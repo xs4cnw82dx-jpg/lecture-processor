@@ -193,15 +193,19 @@ def test_rename_and_cover_endpoints_enforce_editor_access_and_persist(studio):
                 json={'role': 'translate', 'email': 'translator@example.test', 'courses': [eid]})
 
     assert client.post(path + '/title', headers=ADMIN, json={'title': '   '}).status_code == 400
+    assert client.post(path + '/title', headers=EDITOR, json={'title': 'Nieuwe routetitel'}).status_code == 403
+    assert client.post(path + '/cover', json={'cover': {'kind': 'none'}}).status_code == 403
+    assert client.post('/api/academy/team/invitations', headers=ADMIN,
+                       json={'role': 'edit', 'email': 'editor@example.test', 'courses': [eid]}).status_code == 201
     assert client.post(path + '/title', headers=TRANSLATOR, json={'title': 'Hernoemd'}).status_code == 403
-    renamed = client.post(path + '/title', headers=ADMIN, json={'title': 'Nieuwe routetitel'})
+    renamed = client.post(path + '/title', headers=EDITOR, json={'title': 'Nieuwe routetitel'})
     assert renamed.status_code == 200
     assert renamed.get_json() == {'title': 'Nieuwe routetitel'}
     assert client.get(path + '/workspace', headers=ADMIN).json['course']['title'] == 'Nieuwe routetitel'
 
     assert client.post(path + '/cover', headers=TRANSLATOR, json={'cover': {'kind': 'none'}}).status_code == 403
     cover_payload = {'kind': 'xped', 'staticPath': '/static/images/xped/academy-together.webp'}
-    updated = client.post(path + '/cover', headers=ADMIN, json={'cover': cover_payload})
+    updated = client.post(path + '/cover', headers=EDITOR, json={'cover': cover_payload})
     assert updated.status_code == 200
     assert updated.get_json()['cover']['kind'] == 'xped'
     assert updated.get_json()['cover']['staticPath'] == cover_payload['staticPath']
@@ -210,3 +214,80 @@ def test_rename_and_cover_endpoints_enforce_editor_access_and_persist(studio):
     cleared = client.post(path + '/cover', headers=ADMIN, json={'cover': {'kind': 'none'}})
     assert cleared.status_code == 200
     assert cleared.get_json()['cover']['kind'] == 'none'
+
+
+def test_quick_edits_respect_leases_revisions_and_independent_learner_headings(studio):
+    client, course = studio
+    eid = course['id']
+    api = f'/api/elearning/expeditions/{eid}'
+    hub = f'/api/academy/courses/{eid}'
+    session = {**ADMIN, 'X-Elearning-Session': 'builder'}
+    store = service._store(None)
+    path = 'elearning_expeditions/' + eid
+    original_title = course['title']
+    start = course['startPage']
+    long_translation = 'Ü' * 240
+    start['title']['de'] = long_translation
+    store.update_fields(path, {'startPage': start})
+    assert client.post(api + '/sharing', headers=ADMIN, json={'action': 'update_public', 'enabled': True}).status_code == 200
+    lease = client.post(api + '/lease', headers=session, json={'action': 'acquire'}).json
+    rename = {'title': 'Nieuwe titel', 'previousTitle': original_title}
+    no_cover = {'cover': {'kind': 'none'}}
+    assert client.post(hub + '/title', headers=ADMIN, json=rename).status_code == 409
+    assert client.post(hub + '/cover', headers=ADMIN, json=no_cover).status_code == 409
+    assert store.get(path)['revision'] == lease['revision']
+    assert client.post(api + '/lease', headers=session, json={'action': 'release'}).status_code == 200
+
+    assert client.post(hub + '/title', headers=ADMIN, json=rename).status_code == 200
+    assert client.post(hub + '/title', headers=ADMIN, json=rename).status_code == 200
+    after = store.get(path)
+    assert after['revision'] == lease['revision'] + 1
+    assert after['publicRevisionWeeks'][-1]['revision'] == after['revision']
+    assert after['localizedTitle']['nl'] == after['title'] == rename['title']
+    assert after['startPage']['title']['nl'] == after['title']
+    assert after['startPage']['title']['de'] == long_translation
+    assert after['startPage']['title']['_review'] == {'de': True}
+    assert client.post(hub + '/title', headers=ADMIN, json={**rename, 'title': 'Oude tab'}).status_code == 409
+    current = client.post(api + '/lease', headers=session, json={'action': 'acquire'}).json
+    stale = {**course, 'base_revision': lease['revision'], 'lease_token': current['lease_token']}
+    assert client.put(api, headers=session, json=stale).status_code == 409
+    assert client.post(api + '/lease', headers=session, json={'action': 'release'}).status_code == 200
+    after['startPage']['title']['nl'] = 'Losse kop voor deelnemers'
+    store.update_fields(path, {'startPage': after['startPage']})
+    assert client.post(hub + '/title', headers=ADMIN, json={'title': 'Interne titel'}).status_code == 200
+    assert store.get(path)['startPage'] == after['startPage']
+
+
+def test_only_ready_images_from_the_same_course_can_be_attached_as_a_cover(studio):
+    client, course = studio
+    eid = course['id']
+    api = f'/api/academy/courses/{eid}'
+    store = service._store(None)
+    other = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Andere cursus'}).json['expedition']
+    initial = client.get(api + '/workspace', headers=ADMIN).json['cover']
+
+    def use(cover, **kwargs):
+        return client.post(api + '/cover', headers=ADMIN, json={'cover': cover, **kwargs})
+
+    for invalid in [None, {}, {'kind': 'asset'}, {'kind': 'other'}, {'kind': 'xped', 'staticPath': 'broken'},
+                    {'kind': 'xped', 'staticPath': '/static/images/xped/absent-file.png'}]:
+        assert use(invalid).status_code == 400
+    assert client.post(api + '/title', headers=ADMIN, json={'title': ['title']}).status_code == 400
+    assert use({'kind': 'asset', 'assetId': 'not_available'}).status_code == 409
+    for aid, overrides, expected_status in [
+        ('private_image', {'expedition_id': other['id']}, 409), ('course_audio', {'kind': 'audio'}, 400),
+        ('pending_image', {'ready': False}, 409), ('removed_image', {'removing': True}, 409),
+    ]:
+        store.put('elearning_assets/' + aid, {'expedition_id': eid, 'kind': 'image', **overrides})
+        assert use({'kind': 'asset', 'assetId': aid}).status_code == expected_status
+    assert client.get(api + '/workspace', headers=ADMIN).json['cover'] == initial
+
+    store.put('elearning_assets/own_image', {'expedition_id': eid, 'kind': 'image', 'ready': True,
+                                             'pending_session': 'upload-tab', 'attach_until': 150})
+    uploaded = {'kind': 'asset', 'assetId': 'own_image'}
+    assert use(uploaded, previousCover=initial).status_code == 200
+    assert use(uploaded, previousCover=initial).status_code == 200
+    assert store.get('elearning_assets/own_image') == {'expedition_id': eid, 'kind': 'image', 'ready': True}
+    assert client.get(api + '/workspace', headers=ADMIN).json['cover']['assetId'] == 'own_image'
+    assert use({'kind': 'none'}, previousCover=initial).status_code == 409
+    assert store.get('elearning_expeditions/' + eid)['revision'] == course['revision'] + 1

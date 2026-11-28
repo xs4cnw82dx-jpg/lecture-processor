@@ -1067,6 +1067,18 @@ def extract_translation_rows(expedition: dict, source_lang: str = 'nl', target_l
     return rows
 
 
+def set_localized_text(loc, lang, value, *, source_lang=None):
+    if lang == source_lang and loc.get(lang) != value:
+        for other in SUPPORTED_LANGUAGES:
+            if other != lang and loc.get(other, '').strip():
+                loc.setdefault('_review', {})[other] = True
+    loc[lang] = value
+    if isinstance(loc.get('_review'), dict):
+        loc['_review'].pop(lang, None)
+        if not loc['_review']:
+            loc.pop('_review')
+
+
 def apply_translation_patch(
     expedition: dict,
     target_lang: str,
@@ -1088,15 +1100,7 @@ def apply_translation_patch(
             raise ElearningError(f'Unknown translation field: {key}', 400)
         loc = field_index[key]
         value = str(raw_value or '').replace('\r\n', '\n').replace('\r', '\n')
-        if canonical_source and tgt == updated.get('defaultLanguage') and loc.get(tgt) != value:
-            for other in SUPPORTED_LANGUAGES:
-                if other != tgt and loc.get(other, '').strip():
-                    loc.setdefault('_review', {})[other] = True
-        loc[tgt] = value
-        if isinstance(loc.get('_review'), dict) and tgt in loc['_review']:
-            loc['_review'].pop(tgt, None)
-            if not loc['_review']:
-                loc.pop('_review', None)
+        set_localized_text(loc, tgt, value, source_lang=updated.get('defaultLanguage') if canonical_source else None)
 
     if text_updates:
         # Apply each destination field's existing structural limit. Compare

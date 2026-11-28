@@ -19,12 +19,18 @@ def can_reclaim(asset, session):
 
 
 def attach_new_media(tx, previous, updated):
+    attach_media(tx, previous['id'], media_ids(updated) - media_ids(previous))
+
+
+def attach_media(tx, expedition_id, asset_ids, *, required_kind=None):
     pending = []
-    for aid in media_ids(updated) - media_ids(previous):
+    for aid in asset_ids:
         key = 'elearning_assets/' + aid
         asset = tx.get(key)
-        if not asset or asset.get('expedition_id') != previous['id'] or not asset.get('ready', True):
+        if not asset or asset.get('expedition_id') != expedition_id or not asset.get('ready', True) or asset.get('removing'):
             raise ElearningError('An attached file is unavailable. Choose the file again before saving.', 409)
+        if required_kind and (asset.get('kind') or asset.get('content_type', '').split('/')[0]) != required_kind:
+            raise ElearningError('Kies een geldige afbeelding.', 400)
         if asset.get('pending_session'):
             pending.append((key, asset))
     # Firestore transactions must finish all reads before staging writes.

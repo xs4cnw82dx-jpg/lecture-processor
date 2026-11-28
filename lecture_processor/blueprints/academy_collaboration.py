@@ -1,12 +1,14 @@
 """Authenticated course and team views for the Academy."""
+from copy import deepcopy
 from datetime import date
+from pathlib import Path
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, current_app, jsonify, render_template, request
 from google.api_core.exceptions import GoogleAPICallError
 
-from lecture_processor.domains.elearning import model
+from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import elearning_service as studio
+from lecture_processor.services import elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 
@@ -80,66 +82,93 @@ def set_translation_date(expedition_id):
     return jsonify(dueDate=value)
 
 
-@collaboration.post('/courses/<expedition_id>/title')
-def rename_course(expedition_id):
+def _quick_edit(expedition_id, build_changes, *, cover_asset=None):
     runtime = get_runtime()
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict):
-        raise model.ElearningError('Geef een geldige titel op.', 400)
-    raw = str(body.get('title') or '').strip()
-    if not raw or len(raw) > 200:
-        raise model.ElearningError('Geef een titel op van 1 tot 200 tekens.', 400)
 
     def save(unit):
         _, course, _, _, _ = studio.access(
             runtime, expedition_id, required='edit', unit=unit,
-            course_fields={'title', 'defaultLanguage', 'startPage'},
+            course_fields={'title', 'localizedTitle', 'defaultLanguage', 'startPage', 'revision', 'lease', 'share', 'publicRevisionWeeks'},
         )
-        lang = model.normalize_lang(course.get('defaultLanguage', 'nl'))
-        start_page = dict(course.get('startPage') or {})
-        sp_title = dict(start_page.get('title') or {})
-        sp_title[lang] = raw
-        start_page['title'] = sp_title
-        unit.update_fields(
-            studio._exp_path(expedition_id),
-            {'title': raw, 'startPage': start_page, 'updated_at': studio.now()},
-        )
+        changes = build_changes(course)
+        if not changes:
+            return
+        ts = studio.now()
+        if (course.get('lease') or {}).get('expires_at', 0) > ts:
+            raise model.ElearningError('Another collaborator is currently editing.', 409)
+        if cover_asset:
+            elearning_storage.attach_media(unit, expedition_id, [cover_asset], required_kind='image')
+        changes.update(updated_at=ts, revision=course.get('revision', 1) + 1)
+        if (course.get('share') or {}).get('enabled'):
+            revised = {**course, **changes}
+            reporting.record_public_revision(revised, ts)
+            changes['publicRevisionWeeks'] = revised['publicRevisionWeeks']
+        unit.update_fields(studio._exp_path(expedition_id), changes)
 
     studio._store(runtime).atomic(save)
-    return jsonify(title=raw)
+
+
+@collaboration.post('/courses/<expedition_id>/title')
+def rename_course(expedition_id):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get('title'), str):
+        raise model.ElearningError('Geef een geldige titel op.', 400)
+    title = body['title'].strip()
+    if not title or len(title) > 200:
+        raise model.ElearningError('Geef een titel op van 1 tot 200 tekens.', 400)
+
+    def changes(course):
+        if course.get('title') == title:
+            return {}
+        if 'previousTitle' in body and body['previousTitle'] != course.get('title'):
+            raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
+        lang = model.normalize_lang(course.get('defaultLanguage'))
+        localized = deepcopy(course.get('localizedTitle') or {})
+        model.set_localized_text(localized, lang, title, source_lang=lang)
+        changed = {'title': title, 'localizedTitle': localized}
+        start = course.get('startPage') or {}
+        heading = deepcopy(start.get('title'))
+        if isinstance(heading, str):
+            heading = {lang: heading}
+        # The editor can give the learner's welcome page a separate heading.
+        if isinstance(heading, dict) and heading.get(lang) == course.get('title'):
+            model.set_localized_text(heading, lang, title, source_lang=lang)
+            changed['startPage'] = {**start, 'title': heading}
+        return changed
+
+    _quick_edit(expedition_id, changes)
+    return jsonify(title=title)
 
 
 @collaboration.post('/courses/<expedition_id>/cover')
 def update_course_cover(expedition_id):
-    runtime = get_runtime()
     body = request.get_json(silent=True)
-    if not isinstance(body, dict):
+    raw = body.get('cover') if isinstance(body, dict) else None
+    cover = model.safe_media_ref(raw)
+    if not isinstance(raw, dict) or raw.get('kind') != cover['kind']:
         raise model.ElearningError('Kies een geldige afbeelding.', 400)
-    cover_ref = model.safe_media_ref(body.get('cover'))
-    if cover_ref['kind'] not in ('xped', 'asset', 'none'):
-        raise model.ElearningError('Kies een geldige afbeelding.', 400)
+    if cover['kind'] == 'xped':
+        image = Path(current_app.static_folder, cover['staticPath'].removeprefix('/static/'))
+        if not image.is_file():
+            raise model.ElearningError('Kies een geldige afbeelding.', 400)
 
-    def save(unit):
-        _, course, _, _, _ = studio.access(
-            runtime, expedition_id, required='edit', unit=unit,
-            course_fields={'defaultLanguage', 'startPage'},
-        )
-        lang = model.normalize_lang(course.get('defaultLanguage', 'nl'))
-        start_page = dict(course.get('startPage') or {})
-        start_page['heroMedia'] = cover_ref
-        overrides = dict(start_page.get('heroMediaOverrides') or {})
+    def changes(course):
+        current = model.course_cover(course)
+        if current == cover:
+            return {}
+        if 'previousCover' in body and model.safe_media_ref(body['previousCover']) != current:
+            raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
+        start = deepcopy(course.get('startPage') or {})
+        start['heroMedia'] = cover
+        lang = model.normalize_lang(course.get('defaultLanguage'))
+        overrides = start.get('heroMediaOverrides') or {}
         overrides.pop(lang, None)
-        if overrides:
-            start_page['heroMediaOverrides'] = overrides
-        else:
-            start_page.pop('heroMediaOverrides', None)
-        unit.update_fields(
-            studio._exp_path(expedition_id),
-            {'startPage': start_page, 'updated_at': studio.now()},
-        )
+        if not overrides:
+            start.pop('heroMediaOverrides', None)
+        return {'startPage': start}
 
-    studio._store(runtime).atomic(save)
-    return jsonify(cover=cover_ref)
+    _quick_edit(expedition_id, changes, cover_asset=cover.get('assetId'))
+    return jsonify(cover=cover)
 
 
 @collaboration.get('/team')
