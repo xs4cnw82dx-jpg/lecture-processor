@@ -71,7 +71,7 @@ button:disabled { cursor: default; }
   align-items: center;
   justify-content: space-between;
   gap: .75rem;
-  border: 1px solid var(--theme-control-border, var(--theme-line));
+  border: 1px solid var(--theme-control-border);
   border-radius: var(--ac-radius-control);
   background: var(--theme-surface);
   color: var(--theme-ink);

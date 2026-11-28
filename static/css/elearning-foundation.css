@@ -962,7 +962,7 @@
   transition: background-color 140ms var(--ac-ease), border-color 140ms var(--ac-ease), color 140ms var(--ac-ease);
 }
 [data-product="academy"] .el-picker-cat-btn:hover {
-  border-color: var(--theme-control-border-hover);
+  border-color: var(--btn-hover-border);
   color: var(--theme-ink);
 }
 [data-product="academy"] .el-picker-cat-btn.is-active {

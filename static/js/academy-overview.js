@@ -139,10 +139,8 @@
     cohort.replaceChildren(new Option(uiText('overview.allGroups'),''));
     [...new Set([...data.cohorts, ...(value ? [value] : [])])].forEach(name => cohort.add(new Option(defaultGroup(name),name)));
     cohort.value = value; cohort.dispatchEvent(new CustomEvent('academy:options'));
-    const custom = docs.has('from');
-    el('dates').hidden = !custom; el('custom').setAttribute('aria-expanded',String(custom));
     el('from').value = data.period.from; el('to').value = data.period.to;
-    document.querySelectorAll('[data-days]').forEach(b => b.setAttribute('aria-pressed',String(!custom && b.dataset.days === (docs.get('days') || '30'))));
+    setCustomDatesOpen(false);
   }
   function drawFeedback() {
     const list=el('feedback-list'); list.replaceChildren();
@@ -365,9 +363,10 @@
   function setCustomDatesOpen(open) {
     el('dates').hidden = !open;
     el('custom').setAttribute('aria-expanded', String(open));
-    const hasCustomQuery = docs.has('from');
+    const customSelected = open || docs.has('from');
+    el('custom').setAttribute('aria-pressed', String(customSelected));
     document.querySelectorAll('[data-days]').forEach(b => {
-      b.setAttribute('aria-pressed', String(!open && !hasCustomQuery && b.dataset.days === (docs.get('days') || '30')));
+      b.setAttribute('aria-pressed', String(!customSelected && b.dataset.days === (docs.get('days') || '30')));
     });
     window.XpedAcademyControls?.repositionSegments?.();
   }

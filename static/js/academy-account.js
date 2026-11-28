@@ -81,9 +81,13 @@
     if (!settingsToggle || !accountAvatar || !settingsLabel) return;
     if (!user || settingsToggle.closest('.ac-bar-public')) {
       settingsToggle.classList.remove('ac-has-account');
+      settingsToggle.removeAttribute('aria-label');
       accountAvatar.hidden = true;
+      accountAvatar.textContent = '';
       settingsLabel.textContent = defaultSettingsText;
       if (popIdentity) popIdentity.hidden = true;
+      if (popName) popName.textContent = '';
+      if (popEmail) popEmail.textContent = '';
       return;
     }
     const displayName = (user.displayName || '').trim();
@@ -95,6 +99,7 @@
     accountAvatar.textContent = initials;
     accountAvatar.hidden = false;
     settingsLabel.textContent = shortName;
+    settingsToggle.setAttribute('aria-label', shortName + ' · ' + defaultSettingsText);
     settingsToggle.classList.add('ac-has-account');
     if (popIdentity && popName && popEmail) {
       popName.textContent = displayName || shortName;

@@ -284,7 +284,7 @@ html[data-ac-drawer="open"] .ac-nav-backdrop { display: block; position: fixed; 
   html[lang="nl"] .ac-brand-full { width: calc(100% * 129 / 108); }
 }
 @media (max-width: 370px) {
-  .ac-bar-public .ac-settings-trigger svg:last-child { display: none; }
+  .ac-bar-public .ac-settings-caret { display: none; }
 }
 
 .ac-help section { max-width:66ch; margin-block:24px; }
