@@ -32,8 +32,12 @@
   var label = document.getElementById('el-resp-expedition');
   var retry = document.getElementById('el-resp-retry');
   var exportFilteredBtn = document.getElementById('el-resp-export-csv');
+  var resetZone = document.getElementById('academy-reset-zone');
+  var resetZoneTitle = document.getElementById('academy-reset-zone-title');
+  var resetZoneNote = document.getElementById('academy-reset-zone-note');
   var resetButton = document.getElementById('academy-report-reset');
   var resetDialog = document.getElementById('academy-reset-dialog');
+  var resetClose = document.getElementById('academy-reset-close');
   var resetConfirm = document.getElementById('academy-reset-confirm');
   var resetCancel = document.getElementById('academy-reset-cancel');
   var resetError = document.getElementById('academy-reset-error');
@@ -648,9 +652,7 @@
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || i18n.language;
       var courseTitle = data.expedition.title || '';
-      label.textContent = courseTitle;
-      var heroTitle = document.getElementById('el-resp-title');
-      if (heroTitle && courseTitle) heroTitle.textContent = courseTitle;
+      label.textContent = courseTitle || uiText('report.title');
       document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
       document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
       renderFilterControls(data.cohorts || []);
@@ -954,6 +956,12 @@
 
   function updateReset(offer, title) {
     resetOffer = offer && (offer.pending || offer.totalSessions > 0) ? { ...offer, title } : null;
+    if (resetZone) {
+      resetZone.hidden = !resetOffer;
+      resetZone.classList.toggle('is-pending', !!resetOffer?.pending);
+    }
+    if (resetZoneTitle) resetZoneTitle.textContent = resetOffer?.pending ? uiText('report.resetResume') : uiText('report.resetAction');
+    if (resetZoneNote) resetZoneNote.textContent = resetOffer?.pending ? uiText('report.resetResumeDescription') : uiText('report.resetZoneNote');
     resetButton.hidden = !resetOffer;
     resetButton.textContent = resetOffer?.pending ? uiText('report.resetResume') : uiText('report.resetAction');
   }
@@ -974,6 +982,7 @@
 
   function setResetBusy(busy) {
     resetCancel.disabled = busy;
+    if (resetClose) resetClose.disabled = busy;
     window.XpedAcademyControls.busy(resetConfirm, busy);
   }
 
@@ -987,9 +996,18 @@
     if (resetConfirm.disabled) return;
     const refresh = resetAction?.attempted;
     closeReset();
+    if (!resetButton.hidden) resetButton.focus();
     if (refresh) loadResponses();
   }
   resetCancel.addEventListener('click', cancelReset);
+  if (resetClose) resetClose.addEventListener('click', cancelReset);
+  resetDialog.addEventListener('click', function (event) {
+    if (event.target !== resetDialog || resetConfirm.disabled) return;
+    const rect = resetDialog.getBoundingClientRect();
+    const inside = event.clientX >= rect.left && event.clientX <= rect.right
+      && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    if (!inside) cancelReset();
+  });
   resetDialog.addEventListener('cancel', function (event) { event.preventDefault(); cancelReset(); });
   resetDialog.querySelector('form').addEventListener('submit', async function (event) {
     event.preventDefault();

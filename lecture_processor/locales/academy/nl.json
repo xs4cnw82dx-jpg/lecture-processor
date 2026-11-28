@@ -1046,7 +1046,8 @@
     "{pct} answered correctly": "{pct} goed beantwoord",
     "{value} / 5": "{value} / 5",
     "{weeks} weeks: {started} sessions started, {completed} completed.": "{weeks} weken: {started} sessies gestart, {completed} voltooid.",
-    "−{amount} shorter than estimated": "−{amount} korter dan geschat"
+    "−{amount} shorter than estimated": "−{amount} korter dan geschat",
+    "report.resetZoneNote": "Wis alle gedeelde sessies, antwoorden, tijdmetingen en feedback van deze expeditie over alle groepen, talen en periodes. De expeditie en deelnemerslink blijven behouden."
   },
   "shared": {
     " of ": " van ",

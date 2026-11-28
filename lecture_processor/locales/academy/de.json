@@ -1046,7 +1046,8 @@
     "{pct} answered correctly": "{pct} richtig beantwortet",
     "{value} / 5": "{value} / 5",
     "{weeks} weeks: {started} sessions started, {completed} completed.": "{weeks} Wochen: {started} Sitzungen gestartet, {completed} abgeschlossen.",
-    "−{amount} shorter than estimated": "−{amount} kürzer als geschätzt"
+    "−{amount} shorter than estimated": "−{amount} kürzer als geschätzt",
+    "report.resetZoneNote": "Löscht alle geteilten Sitzungen, Antworten, Zeitmessungen und Rückmeldungen dieser Expedition über alle Gruppen, Sprachen und Zeiträume. Die Expedition und der Teilnahmelink bleiben erhalten."
   },
   "shared": {
     " of ": " von ",

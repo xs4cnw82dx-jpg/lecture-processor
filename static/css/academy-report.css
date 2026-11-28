@@ -192,8 +192,128 @@
 }
 #el-response-report.el-resp-updating { opacity: .6; }
 
-#academy-report-reset { color: var(--theme-danger-ink); }
-#academy-reset-dialog p { margin: 0 0 var(--ac-space-3); overflow-wrap: anywhere; }
-#academy-reset-confirm { color: var(--theme-danger-ink); background: var(--theme-danger-soft); border-color: var(--theme-danger-line); }
-#academy-reset-error { color: var(--theme-danger-ink); }
-@media print { #academy-report-reset { display: none; } }
+.xc-report-stack { display: flex; flex-direction: column; gap: 20px; }
+.ac-reset-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  padding: 20px 24px;
+  border: 1px solid var(--theme-danger-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--theme-danger-soft);
+}
+.ac-reset-zone[hidden] { display: none; }
+.ac-reset-zone.is-pending { order: -1; }
+.ac-reset-zone-copy { min-width: 0; flex: 1 1 320px; }
+.ac-reset-zone-copy h2 {
+  margin: 0 0 4px;
+  font: 600 16px/1.35 var(--xped-font-body, sans-serif);
+  color: var(--theme-danger-ink);
+}
+.ac-reset-zone-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--theme-muted-strong);
+  max-width: 68ch;
+}
+#academy-report-reset {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  background: var(--theme-surface);
+  border-color: var(--theme-danger-line);
+  color: var(--theme-danger-ink);
+  font-weight: 600;
+}
+#academy-report-reset:hover {
+  background: var(--theme-danger-ink);
+  border-color: var(--theme-danger-ink);
+  color: var(--theme-surface);
+}
+.ac-reset-dialog {
+  width: min(500px, calc(100vw - 24px));
+  padding: 0;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  box-shadow: var(--ac-shadow-dialog);
+  opacity: 0;
+  transform: translateY(-6px) scale(.98);
+  transition: opacity 180ms var(--ac-ease), transform 180ms var(--ac-ease), overlay 180ms var(--ac-ease), display 180ms var(--ac-ease);
+  transition-behavior: allow-discrete;
+}
+.ac-reset-dialog[open] { opacity: 1; transform: none; }
+@starting-style {
+  .ac-reset-dialog[open] { opacity: 0; transform: translateY(-6px) scale(.98); }
+}
+.ac-reset-dialog::backdrop {
+  background: var(--ac-scrim);
+  opacity: 0;
+  transition: opacity 180ms var(--ac-ease), overlay 180ms var(--ac-ease), display 180ms var(--ac-ease);
+  transition-behavior: allow-discrete;
+}
+.ac-reset-dialog[open]::backdrop { opacity: 1; }
+@starting-style {
+  .ac-reset-dialog[open]::backdrop { opacity: 0; }
+}
+.ac-reset-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--theme-line);
+}
+.ac-reset-dialog-header h2 {
+  margin: 0;
+  font: 700 20px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif));
+  color: var(--theme-ink);
+}
+.ac-reset-dialog-body {
+  padding: 18px 22px 20px;
+}
+.ac-reset-summary {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--theme-danger-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-danger-soft);
+}
+.ac-reset-summary p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  color: var(--theme-danger-ink);
+}
+.ac-reset-summary p + p { margin-top: 4px; }
+#academy-reset-description {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--theme-muted-strong);
+  overflow-wrap: anywhere;
+}
+#academy-reset-error { color: var(--theme-danger-ink); margin: 0 0 12px; font-size: 13px; }
+.ac-reset-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--theme-line);
+}
+#academy-reset-confirm {
+  background: var(--theme-danger-ink);
+  border-color: var(--theme-danger-ink);
+  color: var(--theme-surface);
+  font-weight: 600;
+}
+#academy-reset-confirm:hover:not([disabled]) {
+  opacity: .92;
+}
+@media print { .ac-reset-zone, #academy-report-reset { display: none; } }
