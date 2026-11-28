@@ -153,11 +153,11 @@
 [data-academy-player] [data-learner-appearance="dark"] .academy-segment-thumb {
   background: var(--xped-surface); border-color: var(--xped-border-strong);
 }
-:is([data-product="academy"], [data-academy-player]) .academy-segment-track[data-segment-ready] > button:is(.is-active, [aria-checked="true"]) {
+:is([data-product="academy"], [data-academy-player]) .academy-segment-track[data-segment-ready] > button:is(.is-active, [aria-checked="true"], [aria-pressed="true"], [aria-expanded="true"]) {
   border-color: transparent; background: transparent; box-shadow: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .academy-segment-thumb { transition: transform 150ms var(--ac-ease, ease), width 150ms var(--ac-ease, ease); }
+  .academy-segment-track[data-segment-animated] .academy-segment-thumb { transition: transform 150ms var(--ac-ease, ease), width 150ms var(--ac-ease, ease); }
 }
 :is([data-product="academy"], [data-academy-player]) :focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring, var(--journey-water)); outline-offset: var(--ac-focus-offset); }
 .academy-control-tip {
@@ -169,23 +169,24 @@
   .academy-tip-target { anchor-name: --academy-tip; }
   .academy-control-tip { position-anchor: --academy-tip; position-area: top; position-try-fallbacks: flip-block, flip-inline; inset: auto; margin-block: 6px; justify-self: anchor-center; transform: none; }
 }
-:is([data-product="academy"], [data-academy-player]) details:not(.app-disclosure) > summary:not([data-app-menu]) { list-style: none; cursor: pointer; }
-:is([data-product="academy"], [data-academy-player]) details > summary::-webkit-details-marker { display: none; }
-:is([data-product="academy"], [data-academy-player]) details:not(.app-disclosure,.academy-preferences,[data-app-menu]) > summary::after {
+:is([data-product="academy"], [data-academy-player]) details > summary { list-style: none; cursor: pointer; }
+:is([data-product="academy"], [data-academy-player]) details > summary::marker,
+:is([data-product="academy"], [data-academy-player]) details > summary::-webkit-details-marker { display: none; content: ''; }
+:is([data-product="academy"], [data-academy-player]) details:not(.app-disclosure,.academy-preferences,[data-app-menu],.academy-filter-menu,.academy-report-exports,.el-tr-transfer) > summary::after {
   content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-start: 10px; vertical-align: .16em;
   border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--ac-motion-fast) ease;
 }
-:is([data-product="academy"], [data-academy-player]) details:not(.app-disclosure,.academy-preferences,[data-app-menu])[open] > summary::after { transform: rotate(45deg); }
+:is([data-product="academy"], [data-academy-player]) details:not(.app-disclosure,.academy-preferences,[data-app-menu],.academy-filter-menu,.academy-report-exports,.el-tr-transfer)[open] > summary::after { transform: rotate(45deg); }
 /* Item 89: every Academy disclosure opens and closes with the same height animation where the
    browser supports it. Native <details> semantics and keyboard behaviour are unchanged. */
 @supports (interpolate-size: allow-keywords) {
   :is([data-product="academy"], [data-academy-player]) { interpolate-size: allow-keywords; }
-  :is([data-product="academy"], [data-academy-player]) details:not([data-app-menu], .academy-preferences, .academy-filter-menu, .academy-report-exports)::details-content {
+  :is([data-product="academy"], [data-academy-player]) details:not([data-app-menu], .academy-preferences, .academy-filter-menu, .academy-report-exports, .el-tr-transfer)::details-content {
     block-size: 0;
     overflow-y: clip;
     transition: block-size var(--ac-motion-medium) cubic-bezier(.2, .8, .2, 1), content-visibility var(--ac-motion-medium) allow-discrete;
   }
-  :is([data-product="academy"], [data-academy-player]) details:not([data-app-menu], .academy-preferences, .academy-filter-menu, .academy-report-exports)[open]::details-content { block-size: auto; }
+  :is([data-product="academy"], [data-academy-player]) details:not([data-app-menu], .academy-preferences, .academy-filter-menu, .academy-report-exports, .el-tr-transfer)[open]::details-content { block-size: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   :is([data-product="academy"], [data-academy-player]) details::details-content { transition: none; }

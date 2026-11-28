@@ -96,12 +96,31 @@
     return group;
   }
   function clearDialog() {
-    const dialog = $('dialog');
-    if (dialog?.open) dialog.close();
+    const frame = $('dialog');
     task = null;
+    if (!frame?.open) return;
+    if (frame.dataset.closing) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      frame.close();
+      return;
+    }
+    frame.dataset.closing = 'true';
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      delete frame.dataset.closing;
+      if (frame.open) frame.close();
+    };
+    frame.addEventListener('transitionend', event => {
+      if (event.target === frame) finish();
+    }, { once: true });
+    setTimeout(finish, 240);
   }
   function dialog(title, fields, submit, handle, options = {}) {
     const frame = $('dialog');
+    delete frame.dataset.closing;
     $('dialog-title').textContent = title;
     $('dialog-error').textContent = '';
     $('dialog-fields').replaceChildren(...fields);
@@ -112,8 +131,15 @@
     $('cancel').textContent = handle ? uiText('workspace.cancel') : uiText('workspace.close');
     task = handle;
     frame.classList.toggle('is-sheet', !!options.sheet);
+    frame.classList.toggle('is-wide', !!options.wide);
     frame.showModal();
-    const first = frame.querySelector('.xc-fields input:not([type=checkbox]), .xc-fields select, #xc-cancel');
+    if (window.AppSelect && typeof window.AppSelect.enhance === 'function') {
+      frame.querySelectorAll('select').forEach(select => {
+        select.setAttribute('data-app-select', '');
+        window.AppSelect.enhance(select);
+      });
+    }
+    const first = frame.querySelector('.xc-fields input:not([type=checkbox]):not([type=file]), .xc-fields .app-select-button, .xc-fields select, #xc-cancel');
     first?.focus();
   }
   function confirmInline(button, message, run) {
@@ -232,11 +258,32 @@
     close.focus();
   }
 
+  const XPED_COVERS = [
+    { label: 'Samen op pad', path: '/static/images/xped/academy-together.webp' },
+    { label: 'Rustmoment', path: '/static/images/xped/academy-rest.webp' },
+    { label: 'Eerste stappen', path: '/static/images/xped/academy-steps.webp' },
+    { label: 'Expeditie kaart', path: '/static/images/xped/xped-wandelaar-met-kaart.png' },
+    { label: 'Brein mascotte', path: '/static/images/xped/xped-brein-mascotte-met-gloeilamp.png' },
+    { label: 'Wandelen', path: '/static/images/xped/xped-wandelen.png' },
+    { label: 'Arts & patiënt', path: '/static/images/xped/xped-arts.png' },
+    { label: 'Jan', path: '/static/images/xped/xped-jan.png' },
+    { label: 'Inge', path: '/static/images/xped/xped-inge.png' },
+    { label: 'Esther', path: '/static/images/xped/xped-esther.png' },
+  ];
+
   async function showCover(cover) {
-    if (!cover || cover.kind === 'none') return;
     const version = epoch;
     const image = $('cover-image');
     const figure = $('cover');
+    const canEditCover = !!$('cover-edit');
+    if (!figure || !image) return;
+    if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
+    if (!cover || cover.kind === 'none') {
+      image.removeAttribute('src');
+      figure.classList.add('is-empty');
+      figure.hidden = !canEditCover;
+      return;
+    }
     let source;
     if (cover.kind === 'xped') {
       if (!/^\/static\/images\/xped\/[a-zA-Z0-9_.-]+$/.test(cover.staticPath || '')) return;
@@ -249,9 +296,111 @@
       source = coverURL = URL.createObjectURL(blob);
     } else return;
     image.addEventListener('load', () => {
-      if (isCurrent(version)) figure.hidden = false;
+      if (isCurrent(version)) {
+        figure.classList.remove('is-empty');
+        figure.hidden = false;
+      }
     }, { once: true });
     image.src = source;
+  }
+
+  function coverDialog() {
+    const isDe = lang === 'de';
+    let selected = workspace?.cover ? { ...workspace.cover } : { kind: 'none', assetId: '', staticPath: '' };
+    const uploadRow = node('div', null, 'xc-cover-upload-row');
+    const uploadCopy = node('div');
+    const uploadTitle = node('strong', isDe ? 'Eigenes Bild hochladen' : 'Eigen afbeelding uploaden');
+    const uploadStatus = node('small', isDe ? 'PNG, JPG oder WebP aus deinem Computer' : 'PNG, JPG of WebP vanaf je apparaat');
+    uploadCopy.append(uploadTitle, uploadStatus);
+    const fileInput = node('input', null, 'xc-cover-file-input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.id = 'xc-cover-file';
+    const uploadBtn = action(isDe ? 'Datei wählen' : 'Bestand kiezen', () => fileInput.click(), 'btn small');
+    uploadRow.append(uploadCopy, fileInput, uploadBtn);
+
+    const grid = node('div', null, 'xc-cover-grid');
+    const choices = [];
+    const syncSelection = () => {
+      choices.forEach(({ btn, kind, staticPath }) => {
+        const active = (kind === 'none' && selected.kind === 'none')
+          || (kind === 'xped' && selected.kind === 'xped' && selected.staticPath === staticPath);
+        btn.classList.toggle('is-selected', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    };
+
+    const noneBtn = node('button', null, 'xc-cover-choice');
+    noneBtn.type = 'button';
+    noneBtn.append(node('span', isDe ? 'Kein Bild' : 'Geen afbeelding'));
+    noneBtn.addEventListener('click', () => {
+      selected = { kind: 'none', assetId: '', staticPath: '' };
+      syncSelection();
+    });
+    choices.push({ btn: noneBtn, kind: 'none', staticPath: '' });
+    grid.append(noneBtn);
+
+    for (const item of XPED_COVERS) {
+      const btn = node('button', null, 'xc-cover-choice');
+      btn.type = 'button';
+      const img = node('img');
+      img.src = item.path;
+      img.alt = '';
+      img.loading = 'lazy';
+      btn.append(img, node('span', item.label));
+      btn.addEventListener('click', () => {
+        selected = { kind: 'xped', assetId: '', staticPath: item.path };
+        syncSelection();
+      });
+      choices.push({ btn, kind: 'xped', staticPath: item.path });
+      grid.append(btn);
+    }
+    syncSelection();
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const version = epoch;
+      uploadBtn.disabled = true;
+      $('dialog-error').textContent = '';
+      uploadStatus.textContent = isDe ? 'Wird hochgeladen…' : 'Bezig met uploaden…';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', {
+          method: 'POST', body: fd,
+        });
+        const uploaded = await resp.json();
+        if (!isCurrent(version)) return;
+        if (!resp.ok || !uploaded.asset?.id) throw new Error(uploaded.error || (isDe ? 'Upload fehlgeschlagen.' : 'Upload mislukt.'));
+        selected = { kind: 'asset', assetId: uploaded.asset.id, staticPath: '' };
+        syncSelection();
+        uploadStatus.textContent = (isDe ? 'Bereit: ' : 'Klaar: ') + file.name;
+      } catch (error) {
+        if (isCurrent(version)) {
+          $('dialog-error').textContent = error.message;
+          uploadStatus.textContent = isDe ? 'PNG, JPG oder WebP aus deinem Computer' : 'PNG, JPG of WebP vanaf je apparaat';
+        }
+      } finally {
+        if (isCurrent(version)) {
+          uploadBtn.disabled = false;
+          fileInput.value = '';
+        }
+      }
+    });
+
+    dialog(
+      isDe ? 'Titelbild ändern' : 'Afbeelding wijzigen',
+      [uploadRow, grid],
+      uiText('workspace.save'),
+      async () => {
+        const result = await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/cover', { cover: selected });
+        workspace.cover = result.cover;
+        await showCover(result.cover);
+        notice(isDe ? 'Titelbild gespeichert.' : 'Afbeelding opgeslagen.');
+      },
+      { wide: true },
+    );
   }
 
   function showCourseStatus(course) {
@@ -387,7 +536,11 @@
   function showSharing() {
     const data = sharing.share;
     const host = $('learner-link'); host.replaceChildren();
-    if (data.token) host.append(copyField('/start/' + encodeURIComponent(data.token), uiText('workspace.learnerLink')));
+    if (data.token) {
+      const copyEl = copyField('/start/' + encodeURIComponent(data.token), uiText('workspace.learnerLink'));
+      copyEl.classList.toggle('is-inactive', !data.enabled);
+      host.append(copyEl);
+    }
     if (!$('sharing-settings')) return;
     $('paused-message').value = data.pausedMessage || '';
     $('response-dependency').hidden = !!data.collectResponses;
@@ -506,7 +659,11 @@
     for (const person of people.slice().sort((a,b) => (b.admin || false) - (a.admin || false) || a.email.localeCompare(b.email,lang))) {
       const row = tbody.insertRow(), first = row.insertCell();
       if (focusPerson && [person.email, person.name].some(value => value && value.trim().toLowerCase() === focusPerson)) { row.classList.add('is-selected'); row.tabIndex = -1; }
-      const id = node('div', null, 'xc-identity'), avatar = node('span', (person.name || person.email).split(/[\s.@_-]+/).slice(0,2).map(word => word.charAt(0)).join('').toUpperCase(), 'xc-avatar');
+      const id = node('div', null, 'xc-identity');
+      const avatarText = window.XpedAcademyControls?.initials
+        ? window.XpedAcademyControls.initials(person.name, person.email)
+        : (person.name || person.email).split(/[\s.@_-]+/).slice(0,2).map(word => word.charAt(0)).join('').toUpperCase();
+      const avatar = node('span', avatarText, 'xc-avatar');
       avatar.setAttribute('aria-hidden','true'); const info = node('span', null, 'xc-person-info');
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
       id.append(avatar, info); first.append(id);
@@ -515,13 +672,16 @@
       row.insertCell().textContent = titles.join(' · ');
       const courses = row.insertCell();
       if (person.courses.length) {
-        const showCourses = action(number(person.courses.length), event => {
+        const courseCountLabel = lang === 'de'
+          ? (person.courses.length === 1 ? '1 Expedition' : number(person.courses.length) + ' Expeditionen')
+          : (person.courses.length === 1 ? '1 expeditie' : number(person.courses.length) + ' expedities');
+        const showCourses = action(courseCountLabel, event => {
           const list = node('ul', null, 'xc-course-list'); person.courses.forEach(course => {
             const li = node('li'), anchor = link(course.title, '/expedities/' + encodeURIComponent(course.id));
             anchor.translate = false; li.append(anchor, node('small', roles[course.role])); list.append(li);
           });
           anchoredDetails(event.currentTarget, person.name || person.email, [list]);
-        }, 'xc-text-action');
+        }, 'xc-courses-chip');
         showCourses.setAttribute('aria-haspopup','dialog');
         showCourses.setAttribute('aria-expanded','false');
         showCourses.setAttribute('aria-label',uiText('workspace.personCourses', { person: person.name || person.email, total: number(person.courses.length) }));
@@ -541,15 +701,29 @@
       }
       [...row.cells].forEach((cell, i) => { cell.dataset.column = labels[i]; });
     }
-    $('team-list').replaceChildren(table);
+    const card = node('div', null, 'xc-team-card');
+    card.append(table);
+    $('team-list').replaceChildren(card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
   function bindControls() {
     const handlers = { member: () => memberDialog(), grant: grantDialog, rotate: rotateDialog, team: teamDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
+    const coverEdit = $('cover-edit');
+    if (coverEdit) coverEdit.addEventListener('click', coverDialog);
     const frame = $('dialog');
     $('cancel').addEventListener('click', clearDialog); $('close').addEventListener('click', clearDialog);
-    frame.addEventListener('cancel', event => { if ($('confirm').disabled) event.preventDefault(); });
+    frame.addEventListener('click', event => {
+      if (event.target !== frame || $('confirm').disabled) return;
+      const rect = frame.getBoundingClientRect();
+      const inside = event.clientX >= rect.left && event.clientX <= rect.right
+        && event.clientY >= rect.top && event.clientY <= rect.bottom;
+      if (!inside) clearDialog();
+    });
+    frame.addEventListener('cancel', event => {
+      event.preventDefault();
+      if (!$('confirm').disabled) clearDialog();
+    });
     $('dialog-form').addEventListener('submit', async event => {
       event.preventDefault(); const handler = task;
       if (!handler || $('confirm').disabled) return;

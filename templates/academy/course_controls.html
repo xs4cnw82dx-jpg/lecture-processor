@@ -1,10 +1,19 @@
 {% from 'academy/_collaboration_macros.html' import switch %}
+{% from 'academy/_shell_icons.html' import icon %}
 <header class="xc-page-heading xc-course-heading">
   <div class="xc-course-intro"><p id="xc-state-mark" class="xc-status"></p><h1 id="xc-title" translate="no"></h1>
     <div class="xc-route-summary"><span id="xc-count"></span><span id="xc-strip"></span></div>
-    <a class="btn primary" id="xc-edit" href="{{ url_for('academy.builder', expedition_id=expedition_id) }}">{{ xped_t('workspace.edit') if role != 'translate' else xped_t('workspace.translate') }}</a>
+    <div class="xc-hero-actions">
+      <a class="btn xc-btn-edit" id="xc-edit" href="{{ url_for('academy.builder', expedition_id=expedition_id) }}">{{ xped_t('workspace.edit') if role != 'translate' else xped_t('workspace.translate') }}</a>
+      {% if role != 'translate' %}<a class="btn xc-btn-preview" id="xc-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld') }}">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>{% endif %}
+    </div>
   </div>
-  <div id="xc-cover" class="xc-course-cover" hidden><img id="xc-cover-image" alt="" decoding="async"></div>
+  <div id="xc-cover" class="xc-course-cover" hidden>
+    <img id="xc-cover-image" alt="" decoding="async">
+    {% if role in ['owner', 'edit'] %}
+    <button type="button" class="btn small xc-cover-edit-btn" id="xc-cover-edit">{{ xped_copy('Afbeelding wijzigen', 'Bild ändern') }}</button>
+    {% endif %}
+  </div>
 </header>
 <nav class="xc-tabs" aria-label="{{ xped_t('workspace.coursePages') }}">
   <a href="#overzicht" data-view="overzicht">{{ xped_t('workspace.overview') }}</a>
@@ -42,9 +51,8 @@
   <div class="xc-section-title"><div><h2 id="xc-translation-heading"></h2><p id="xc-coverage"></p></div>
   <a class="btn" id="xc-translate" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='vertalen') }}">{{ xped_t('workspace.openTranslations') }}</a></div>
   {% if role == 'owner' %}
-  <form id="xc-deadline-form" class="xc-form">
-    <label for="xc-deadline">{{ xped_t('workspace.deadline') }}</label>
-    <input type="date" id="xc-deadline">
+  <form id="xc-deadline-form" class="xc-form xc-form-inline">
+    <div class="xc-field"><label for="xc-deadline">{{ xped_t('workspace.deadline') }}</label><input type="date" id="xc-deadline"></div>
     <button class="btn" type="submit">{{ xped_t('workspace.saveDate') }}</button>
   </form>
   {% else %}<p id="xc-deadline-label" hidden></p>{% endif %}

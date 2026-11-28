@@ -7,7 +7,10 @@
 {% include '_academy_header.html' %}
 <main class="ao" id="main-content" tabindex="-1">
   <div class="ao-title"><h1 id="ao-title">{{ xped_t('overview.title') }}</h1>
-    <a id="ao-library" class="ao-text-link" href="/expedities" hidden>{{ xped_t('overview.allCourses') }} {{ icon('arrow',16) }}</a></div>
+    <div class="ao-title-actions">
+      <a id="ao-library" class="ao-text-link" href="/expedities" hidden>{{ xped_t('overview.allCourses') }} {{ icon('arrow',16) }}</a>
+      <a id="ao-new-course" class="btn primary" href="/expedities?actie=nieuw" hidden>{{ xped_copy('Nieuwe expeditie', 'Neue Expedition') }}</a>
+    </div></div>
   <p id="ao-status" role="status" hidden></p>
   <div id="ao-loading" aria-hidden="true" hidden><i></i><i></i><i></i></div>
   <button id="ao-retry" type="button" class="btn" hidden>{{ xped_t('overview.retry') }}</button>
@@ -33,9 +36,9 @@
   </section>
   <section id="ao-stats" hidden aria-label="{{ xped_t('overview.participation') }}">
     <form id="ao-filters" class="ao-filters">
-      <fieldset><legend>{{ xped_t('overview.period') }}</legend><div class="ao-pills">{% for n in [7,30,90] %}<button type="button" data-days="{{ n }}" aria-pressed="{{ 'true' if n == 30 else 'false' }}">{{ xped_t('overview.days', count=n) }}</button>{% endfor %}<button type="button" id="ao-custom" aria-expanded="false">{{ xped_t('overview.custom') }}</button></div></fieldset>
+      <fieldset class="ao-period-field"><legend>{{ xped_t('overview.period') }}</legend><div class="ao-pills">{% for n in [7,30,90] %}<button type="button" data-days="{{ n }}" aria-pressed="{{ 'true' if n == 30 else 'false' }}">{{ xped_t('overview.days', count=n) }}</button>{% endfor %}<button type="button" id="ao-custom" aria-expanded="false">{{ xped_t('overview.custom') }}</button></div>
+      <div id="ao-dates" class="ao-dates" hidden><label>{{ xped_t('overview.from') }}<input type="date" id="ao-from"></label><label>{{ xped_t('overview.until') }}<input type="date" id="ao-to"></label><button class="btn primary" type="submit">{{ xped_t('overview.apply') }}</button></div></fieldset>
       <label>{{ xped_t('overview.group') }}<select id="ao-cohort" data-app-select><option value="">{{ xped_t('overview.allGroups') }}</option></select></label>
-      <div id="ao-dates" class="ao-dates" hidden><label>{{ xped_t('overview.from') }}<input type="date" id="ao-from"></label><label>{{ xped_t('overview.until') }}<input type="date" id="ao-to"></label><button class="btn" type="submit">{{ xped_t('overview.apply') }}</button></div>
     </form>
     <div class="ao-charts"><section class="ao-card ao-completion"><h2>{{ xped_t('overview.completion') }}</h2>
       <div id="ao-completion"></div></section>

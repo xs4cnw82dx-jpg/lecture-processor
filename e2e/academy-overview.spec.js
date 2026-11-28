@@ -94,7 +94,7 @@ test('an admin can dismiss the archived-language notice for previously translate
   await archive.getByRole('button',{name:'Melding verbergen'}).click();
   await expect(archive).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('link',{name:'Nieuwe expeditie',exact:true})).toBeVisible();
+  await expect(page.locator('#ao-courses').getByRole('link',{name:'Nieuwe expeditie',exact:true})).toBeVisible();
   await expect(archive).toBeHidden();
 });
 

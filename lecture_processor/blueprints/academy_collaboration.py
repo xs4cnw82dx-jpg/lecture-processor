@@ -80,6 +80,68 @@ def set_translation_date(expedition_id):
     return jsonify(dueDate=value)
 
 
+@collaboration.post('/courses/<expedition_id>/title')
+def rename_course(expedition_id):
+    runtime = get_runtime()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise model.ElearningError('Geef een geldige titel op.', 400)
+    raw = str(body.get('title') or '').strip()
+    if not raw or len(raw) > 200:
+        raise model.ElearningError('Geef een titel op van 1 tot 200 tekens.', 400)
+
+    def save(unit):
+        _, course, _, _, _ = studio.access(
+            runtime, expedition_id, required='edit', unit=unit,
+            course_fields={'title', 'defaultLanguage', 'startPage'},
+        )
+        lang = model.normalize_lang(course.get('defaultLanguage', 'nl'))
+        start_page = dict(course.get('startPage') or {})
+        sp_title = dict(start_page.get('title') or {})
+        sp_title[lang] = raw
+        start_page['title'] = sp_title
+        unit.update_fields(
+            studio._exp_path(expedition_id),
+            {'title': raw, 'startPage': start_page, 'updated_at': studio.now()},
+        )
+
+    studio._store(runtime).atomic(save)
+    return jsonify(title=raw)
+
+
+@collaboration.post('/courses/<expedition_id>/cover')
+def update_course_cover(expedition_id):
+    runtime = get_runtime()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise model.ElearningError('Kies een geldige afbeelding.', 400)
+    cover_ref = model.safe_media_ref(body.get('cover'))
+    if cover_ref['kind'] not in ('xped', 'asset', 'none'):
+        raise model.ElearningError('Kies een geldige afbeelding.', 400)
+
+    def save(unit):
+        _, course, _, _, _ = studio.access(
+            runtime, expedition_id, required='edit', unit=unit,
+            course_fields={'defaultLanguage', 'startPage'},
+        )
+        lang = model.normalize_lang(course.get('defaultLanguage', 'nl'))
+        start_page = dict(course.get('startPage') or {})
+        start_page['heroMedia'] = cover_ref
+        overrides = dict(start_page.get('heroMediaOverrides') or {})
+        overrides.pop(lang, None)
+        if overrides:
+            start_page['heroMediaOverrides'] = overrides
+        else:
+            start_page.pop('heroMediaOverrides', None)
+        unit.update_fields(
+            studio._exp_path(expedition_id),
+            {'startPage': start_page, 'updated_at': studio.now()},
+        )
+
+    studio._store(runtime).atomic(save)
+    return jsonify(cover=cover_ref)
+
+
 @collaboration.get('/team')
 def team():
     runtime = get_runtime()

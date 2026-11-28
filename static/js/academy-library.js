@@ -127,7 +127,7 @@
     });
   }
 
-  helpTrigger.addEventListener('click', () => help.showModal());
+  if (helpTrigger) helpTrigger.addEventListener('click', () => help?.showModal());
   grid.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
       event.target.closest('input,textarea,select,[contenteditable="true"],[role="menu"],thead')) return;
@@ -177,5 +177,5 @@
   }
 
   window.XpedAcademyLibrary = {sorted, table, fallbackCover, finishRow, showDeletionImpact,
-    showHelp(show) { compactOrder.hidden = !show; helpTrigger.hidden = !show; if (!show && help.open) help.close(); }};
+    showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();

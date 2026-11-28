@@ -705,8 +705,9 @@
     document.title = [mode, course, 'xPED Academy'].filter(Boolean).join(' · ');
     if (grantToken) return;
     document.querySelector('.ac-editor-view').textContent = mode;
-    backLink.querySelector('span').textContent = course || uiText('shell.course');
-    var description = uiText('builder.returnTo', { course: backLink.querySelector('span').textContent });
+    var courseLabel = course || uiText('shell.course');
+    backLink.querySelector('span').textContent = 'Hub';
+    var description = uiText('builder.returnTo', { course: courseLabel });
     backLink.setAttribute('aria-label', description);
     backLink.dataset.academyTip = description;
     backLink.removeAttribute('title');
@@ -1195,7 +1196,7 @@
     readabilityBarEl.textContent = '';
 
     var left = document.createElement('span');
-    var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + ' min read') : (report.seconds + ' sec read');
+    var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + uiText(' min read')) : (report.seconds + uiText(' sec read'));
     var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
     left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
     readabilityBarEl.appendChild(left);
@@ -1659,7 +1660,7 @@
       addRow.className = 'el-add-block-row';
       var addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'el-btn';
+      addBtn.className = 'el-btn el-add-block-btn';
       addBtn.appendChild(Icons.icon('plus', 15));
       addBtn.appendChild(document.createTextNode(uiText('Add Block')));
       addBtn.setAttribute('aria-label', uiText('Add block at end'));
@@ -3082,7 +3083,6 @@
         ['percentage', uiText('Percentage chart')],
         ['placeholder', uiText('Coding Agent Blueprint Slot')],
         ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
-        ['breathing-circle', uiText('Built-in: Calm Guided Breathing')],
         ['custom-svg', uiText('Pasted Custom SVG Artwork')],
       ], function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
       if (d.preset === 'percentage') {
@@ -3215,9 +3215,11 @@
   function translationLocation(location) {
     var i18n = window.ElearningHost.i18n;
     if (!i18n) return location;
+    var known = { Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight') };
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
-      return number ? i18n.t(number[1]) + ' ' + number[2] : i18n.t(part);
+      if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
+      return known[part] || i18n.t(part);
     }).join(' · ');
   }
 
@@ -3722,7 +3724,12 @@
         ta.setAttribute('aria-label', location + ' (' + state.trTarget.toUpperCase() + ')');
         ta.rows = row.source.length > 90 ? 3 : 2;
         // UX-065: Clean placeholder without repeating shortcut
-        ta.placeholder = uiText('Write ') + state.trTarget.toUpperCase() + uiText(' translation…');
+        var targetAdjective = window.Xped?.i18n?.language === 'nl'
+          ? ({ de: 'Duitse', nl: 'Nederlandse', en: 'Engelse' }[state.trTarget] || state.trTarget.toUpperCase())
+          : (window.Xped?.i18n?.language === 'de'
+            ? ({ de: 'deutsche', nl: 'niederländische', en: 'englische' }[state.trTarget] || state.trTarget.toUpperCase())
+            : state.trTarget.toUpperCase());
+        ta.placeholder = uiText('Write ') + targetAdjective + uiText(' translation…');
         ta.value = state.trPendingTexts[row.key] !== undefined ? state.trPendingTexts[row.key] : row.target;
 
         var rowExp = state.exp;
@@ -4117,9 +4124,7 @@
   };
 
   var pickerItem = null;
-  var breathingActivity = { type: 'custom_visual', preset: 'breathing-circle', category: 'pain_tools',
-    label: uiText('Guided breathing'), desc: uiText('A gently expanding circle for a paced breathing exercise.'),
-    aliases: [uiText('breathing visual'), 'ademcirkel', 'ademhaling', 'atemübung', 'atemkreis'] };
+  var pickerCategory = 'all';
 
   var percentageChart = { type: 'custom_visual', preset: 'percentage', category: 'explain',
     label: uiText('Percentage chart'), desc: uiText('Show a percentage with a bar, a caption and its source.'),
@@ -4221,6 +4226,27 @@
     }
   }
 
+  function renderBlockPickerCats() {
+    var host = document.getElementById('el-picker-cats');
+    if (!host) return;
+    host.textContent = '';
+    var tabs = [{ key: 'all', label: uiText('All') }].concat(Model.BLOCK_CATEGORIES || []);
+    tabs.forEach(function (cat) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'el-picker-cat-btn' + (pickerCategory === cat.key ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', String(pickerCategory === cat.key));
+      btn.textContent = cat.label;
+      btn.addEventListener('click', function () {
+        pickerCategory = cat.key;
+        renderBlockPickerCats();
+        var searchInp = document.getElementById('el-picker-search');
+        renderBlockPickerList(searchInp ? searchInp.value : '');
+      });
+      host.appendChild(btn);
+    });
+  }
+
   function renderBlockPickerList(query) {
     var body = document.getElementById('el-picker-body');
     var q = String(query || '').trim().toLowerCase();
@@ -4228,7 +4254,8 @@
     var anyRendered = false;
     var firstItem = null;
     (Model.BLOCK_CATEGORIES || []).forEach(function (cat) {
-      var items = Model.BLOCK_CATALOG.concat(breathingActivity, percentageChart).filter(function (b) {
+      if (!q && pickerCategory !== 'all' && cat.key !== pickerCategory) return;
+      var items = Model.BLOCK_CATALOG.concat(percentageChart).filter(function (b) {
         if (b.category !== cat.key) return false;
         if (!q) return true;
         var hay = (b.label + ' ' + b.desc + ' ' + b.type + ' ' + ((b.aliases || []).join(' '))).toLowerCase();
@@ -4286,7 +4313,7 @@
     if (!anyRendered) {
       var empty = document.createElement('p');
       empty.className = 'xped-caption';
-      empty.textContent = uiText('No blocks match "') + q + uiText('". Try keywords like YouTube, stelling, bronnen, waage, or slider.');
+      empty.textContent = uiText('No blocks match "') + q + uiText('". Try keywords like YouTube, stelling, bronnen, balans, or slider.');
       body.appendChild(empty);
     }
   }
@@ -4322,10 +4349,30 @@
 
   function openBlockPicker() {
     blockPickerDialog.classList.remove('is-reviewing-block');
+    pickerCategory = 'all';
+    renderBlockPickerCats();
     var searchInp = document.getElementById('el-picker-search');
     if (searchInp) searchInp.value = '';
     renderBlockPickerList('');
     blockPickerDialog.showModal();
+  }
+
+  // Close floating CSV transfer menu in Translation Studio on outside click, Escape, or action click.
+  var trTransfer = document.querySelector('details.el-tr-transfer');
+  if (trTransfer) {
+    document.addEventListener('click', function (event) {
+      if (trTransfer.open && !trTransfer.contains(event.target)) trTransfer.open = false;
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && trTransfer.open) {
+        trTransfer.open = false;
+        var summary = trTransfer.querySelector('summary');
+        if (summary) summary.focus();
+      }
+    });
+    trTransfer.querySelectorAll('button').forEach(function (btn) {
+      btn.addEventListener('click', function () { trTransfer.open = false; });
+    });
   }
 
   /* ---- Share, QR & Collaborators Dialog (UX-081..087) ---- */

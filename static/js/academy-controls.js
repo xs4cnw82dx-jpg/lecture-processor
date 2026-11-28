@@ -3,8 +3,9 @@
 
   const doc = document;
   const studio = doc.documentElement.dataset.product === 'academy';
-  // Item 35: comfort, preview-width and preview-appearance switches share one single-choice behaviour.
+  // Item 35: comfort, preview-width, preview-appearance, period and preference switches share one sliding control.
   const segmentSelector = '.el-text-scale-group, .el-theme-toggle-group, .el-vp-switch';
+  const slidingTrackSelector = '.el-mode-tabs, .ac-choice, .ao-pills';
   const optionSelector = 'select:not([multiple]):not([size]):not([data-app-select]):not([hidden])';
 
   function enhanceSelects(scope) {
@@ -56,11 +57,16 @@
     }
   }
 
+  const segmentPositions = [];
+  function repositionSegments() {
+    for (const fn of segmentPositions) fn();
+  }
+
   function initSegments() {
-    const sheet = doc.querySelector('link[data-elearning-styles]')?.sheet;
+    const sheet = (doc.querySelector('link[data-elearning-styles]') || doc.querySelector('link[href*="academy-base.css"]'))?.sheet;
     let thumbNumber = 0;
-    for (const group of doc.querySelectorAll(segmentSelector + ', .el-mode-tabs')) {
-      const isTabList = group.matches('.el-mode-tabs');
+    for (const group of doc.querySelectorAll(segmentSelector + ', ' + slidingTrackSelector)) {
+      const isRadioGroup = group.matches(segmentSelector);
       const thumb = doc.createElement('span');
       thumb.className = 'academy-segment-thumb';
       thumb.id = 'ac-segment-indicator-' + (++thumbNumber);
@@ -72,28 +78,37 @@
       group.prepend(thumb);
       // The selected label can change size after showing a panel, loading fonts or resizing.
       function positionThumb() {
-        const active = group.querySelector('button.is-active');
+        const active = group.querySelector('button.is-active, button[aria-expanded="true"], button[aria-pressed="true"]');
         const visible = Boolean(geometry && active?.offsetWidth);
         group.toggleAttribute('data-segment-ready', visible);
         thumb.hidden = !visible;
-        if (!visible) return;
+        if (!visible) {
+          group.removeAttribute('data-segment-animated');
+          return;
+        }
         geometry.width = active.offsetWidth + 'px';
         geometry.height = active.offsetHeight + 'px';
         geometry.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
+        if (!group.hasAttribute('data-segment-animated')) {
+          root.requestAnimationFrame(() => {
+            if (group.hasAttribute('data-segment-ready')) group.setAttribute('data-segment-animated', '');
+          });
+        }
       }
+      segmentPositions.push(positionThumb);
       function update() {
-        if (!isTabList) syncSegments(group);
+        if (isRadioGroup) syncSegments(group);
         positionThumb();
       }
       update();
       const observer = new MutationObserver(update);
-      observer.observe(group, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-pressed'] });
+      observer.observe(group, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-expanded'] });
       if (root.ResizeObserver) {
         const resize = new root.ResizeObserver(positionThumb);
         resize.observe(group);
         for (const button of group.querySelectorAll('button')) resize.observe(button);
       }
-      if (isTabList) continue;
+      if (!isRadioGroup) continue;
       group.addEventListener('keydown', function (event) {
         const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
         if (!keys.includes(event.key)) return;
@@ -108,6 +123,7 @@
         buttons[next].focus();
       });
     }
+    if (doc.fonts?.ready) doc.fonts.ready.then(repositionSegments);
   }
 
   function initTips() {
@@ -282,7 +298,22 @@
     initSegments();
     initTips();
   }
-  root.XpedAcademyControls = { routeStrip, busy };
+  function initials(name, email) {
+    const raw = String(name || '').trim() || String(email || '').split('@')[0] || '';
+    const parts = raw.split(/[\s.@_-]+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return parts.slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
+  }
+
+  function avatar(name, email) {
+    const badge = doc.createElement('span');
+    badge.className = 'ac-avatar';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = initials(name, email);
+    return badge;
+  }
+
+  root.XpedAcademyControls = { routeStrip, busy, initials, avatar, repositionSegments };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);
   else init();
 })(window);

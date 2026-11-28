@@ -53,7 +53,7 @@
 }
 @media (max-width: 780px) {
   .el-picker-preview-pane { display: none; }
-  .is-reviewing-block #el-picker-body, .is-reviewing-block .el-picker-search-wrap { display: none; }
+  .is-reviewing-block #el-picker-body, .is-reviewing-block .el-picker-search-wrap, .is-reviewing-block .el-picker-cats { display: none; }
   .is-reviewing-block .el-picker-preview-pane { display: grid; position: static; }
   #el-picker-change { display: inline-flex; }
 }

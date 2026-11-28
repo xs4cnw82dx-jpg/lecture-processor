@@ -253,7 +253,7 @@ for (const layout of [
 
 test('the Studio administrator can open Team from the library', async ({ page }) => {
   await signInToLibrary(page);
-  await page.locator('#el-team-link').click();
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
   await expect(page).toHaveURL(academy + '/team');
   await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Uitnodigen' })).toBeVisible();

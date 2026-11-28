@@ -183,3 +183,30 @@ def test_optional_translation_date_is_shared_with_the_assigned_translator(studio
     assert client.get('/api/academy/overview', headers=TRANSLATOR).json['courses'][0]['dueDate'] == '2026-12-02'
     assert set_date(None).json == {'dueDate': None}
     assert client.get(path + '/workspace', headers=ADMIN).json['dueDate'] is None
+
+
+def test_rename_and_cover_endpoints_enforce_editor_access_and_persist(studio):
+    client, course = studio
+    eid = course['id']
+    path = f'/api/academy/courses/{eid}'
+    client.post('/api/academy/team/invitations', headers=ADMIN,
+                json={'role': 'translate', 'email': 'translator@example.test', 'courses': [eid]})
+
+    assert client.post(path + '/title', headers=ADMIN, json={'title': '   '}).status_code == 400
+    assert client.post(path + '/title', headers=TRANSLATOR, json={'title': 'Hernoemd'}).status_code == 403
+    renamed = client.post(path + '/title', headers=ADMIN, json={'title': 'Nieuwe routetitel'})
+    assert renamed.status_code == 200
+    assert renamed.get_json() == {'title': 'Nieuwe routetitel'}
+    assert client.get(path + '/workspace', headers=ADMIN).json['course']['title'] == 'Nieuwe routetitel'
+
+    assert client.post(path + '/cover', headers=TRANSLATOR, json={'cover': {'kind': 'none'}}).status_code == 403
+    cover_payload = {'kind': 'xped', 'staticPath': '/static/images/xped/academy-together.webp'}
+    updated = client.post(path + '/cover', headers=ADMIN, json={'cover': cover_payload})
+    assert updated.status_code == 200
+    assert updated.get_json()['cover']['kind'] == 'xped'
+    assert updated.get_json()['cover']['staticPath'] == cover_payload['staticPath']
+    assert client.get(path + '/workspace', headers=ADMIN).json['cover']['staticPath'] == cover_payload['staticPath']
+
+    cleared = client.post(path + '/cover', headers=ADMIN, json={'cover': {'kind': 'none'}})
+    assert cleared.status_code == 200
+    assert cleared.get_json()['cover']['kind'] == 'none'

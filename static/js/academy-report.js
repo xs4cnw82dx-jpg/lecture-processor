@@ -69,6 +69,32 @@
   periodSelect.addEventListener('change', function () { fromDate.value = toDate.value = ''; loadResponses(); });
   retry.addEventListener('click', loadResponses);
 
+  // Floating filter/export <details> popovers close on outside click, Escape, or opening another popover.
+  var filterPopovers = Array.from(document.querySelectorAll('details.academy-filter-menu, details.academy-report-exports'));
+  filterPopovers.forEach(function (menu) {
+    menu.addEventListener('toggle', function () {
+      if (!menu.open) return;
+      filterPopovers.forEach(function (other) {
+        if (other !== menu && other.open) other.open = false;
+      });
+    });
+  });
+  document.addEventListener('click', function (event) {
+    filterPopovers.forEach(function (menu) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    filterPopovers.forEach(function (menu) {
+      if (menu.open) {
+        menu.open = false;
+        var summary = menu.querySelector('summary');
+        if (summary) summary.focus();
+      }
+    });
+  });
+
   function activityName(type) {
     var names = {
       mcq: uiText('report.activity.mcq'),
@@ -621,9 +647,12 @@
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || i18n.language;
-      label.textContent = data.expedition.title || '';
-      document.title = label.textContent ? uiText('report.title') + ' · ' + label.textContent + ' · xPED Academy' : pageTitle;
-      document.dispatchEvent(new CustomEvent('academy:course-title',{detail:label.textContent}));
+      var courseTitle = data.expedition.title || '';
+      label.textContent = courseTitle;
+      var heroTitle = document.getElementById('el-resp-title');
+      if (heroTitle && courseTitle) heroTitle.textContent = courseTitle;
+      document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
+      document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
       renderFilterControls(data.cohorts || []);
       labelPeriods();
       status.textContent = uiText('report.filteredResults');
@@ -1023,8 +1052,17 @@
     }
   }
 
-  if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () { downloadCsv(true); });
-  document.getElementById('el-resp-export-xlsx').addEventListener('click', function () { downloadCsv(true, 'xlsx'); });
+  if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () {
+    var menu = exportFilteredBtn.closest('details');
+    if (menu) menu.open = false;
+    downloadCsv(true);
+  });
+  var exportXlsxBtn = document.getElementById('el-resp-export-xlsx');
+  exportXlsxBtn.addEventListener('click', function () {
+    var menu = exportXlsxBtn.closest('details');
+    if (menu) menu.open = false;
+    downloadCsv(true, 'xlsx');
+  });
 
   function clearReport() {
     hasLoadedOnce = false;

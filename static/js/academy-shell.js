@@ -32,6 +32,7 @@
       if (!panel.hidden) { closeSettings(false); return; }
       panel.hidden = false;
       settings.setAttribute('aria-expanded', 'true');
+      requestAnimationFrame(function () { window.XpedAcademyControls?.repositionSegments?.(); });
     });
     document.addEventListener('pointerdown', function (event) {
       if (!panel.contains(event.target) && !settings.contains(event.target)) closeSettings(false);

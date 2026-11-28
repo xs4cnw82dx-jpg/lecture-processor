@@ -146,14 +146,13 @@
     " translated": " Übersetzt",
     " translated fields!": " übersetzte Felder!",
     " translation": " Übersetzung",
-    " translation…": " Übersetzung...",
+    " translation…": " Übersetzung…",
     " up": " nach oben",
     " words · ~": " Wörter · ~",
     " · Step ": " · Schritt ",
     "\" down": "nach unten",
     "\" first.": "\" zuerst.",
     "\" up": "„ auf",
-    "\". Try keywords like YouTube, stelling, bronnen, waage, or slider.": "“. Suchen Sie zum Beispiel nach YouTube, Aussage, Quellen, Waage oder Skala.",
     "\"? Anyone using that link will immediately lose access.": "“? Alle Personen, die diesen Link verwenden, verlieren sofort den Zugriff.",
     "(empty)": "(leer)",
     ") must be after Start time (": ") muss nach der Startzeit (",
@@ -166,7 +165,6 @@
     "0:00 / 2:00  ·  Audio recording": "0:00 / 2:00 · Audioaufnahme",
     "0:15 – 2:30  ·  YouTube or Vimeo": "0:15–2:30 · YouTube oder Vimeo",
     "A collaborator": "Eine weitere Person",
-    "A gently expanding circle for a paced breathing exercise.": "Ein Kreis, der sich langsam ausdehnt und zusammenzieht und einen Atemrhythmus vorgibt.",
     "A moment to reflect on what you learned.": "Ein Moment zum Nachdenken über das Gelernte.",
     "Accent Color": "Akzentfarbe",
     "Accessible Alt Description": "Zugängliche Bildbeschreibung",
@@ -203,7 +201,6 @@
     "Block moved to ": "Block verschoben nach ",
     "Block properties": "Blockeigenschaften",
     "Both tabs changed the same part of this expedition. Download your draft before opening the saved version.": "In zwei Tabs wurde derselbe Teil der Expedition bearbeitet. Laden Sie Ihren Entwurf herunter, bevor Sie die gespeicherte Version öffnen.",
-    "Built-in: Calm Guided Breathing": "Integriert: ruhiges Atmen",
     "Built-in: Pain Alarm Volume Dial": "Integriert: Stärke des Schmerzalarms",
     "Centered": "mittig",
     "Chart label": "Diagrammbeschriftung",
@@ -282,7 +279,7 @@
     "Fabel / Myth": "Fabel / Mythos",
     "Factor ": "Faktor ",
     "Feedback Timing": "Zeitpunkt der Rückmeldung",
-    "Feit / Fact": "Feit/Tatsachen",
+    "Feit / Fact": "Fakt / Wahr",
     "Fields appear here when the author adds course content.": "Die Felder erscheinen, sobald Kursinhalte hinzugefügt wurden.",
     "Filter translation rows": "Übersetzungsfelder filtern",
     "Focal Point (crop anchor)": "Bildausschnitt ausrichten",
@@ -293,7 +290,6 @@
     "General Explanation (after answer)": "Allgemeine Erklärung nach der Antwort",
     "Generate a brand-new share URL? The previous link and printed QR codes will stop working.": "Möchten Sie einen neuen Teilnahmelink erstellen? Der bisherige Link und gedruckte QR-Codes funktionieren danach nicht mehr.",
     "Great work — switch back to All fields anytime to review or refine wording.": "Öffnen Sie „Alle Felder“, um Übersetzungen zu prüfen oder zu überarbeiten.",
-    "Guided breathing": "Angeleitetes Atmen",
     "Guided listening exercise": "Angeleitete Hörübung",
     "Helper Note": "Hinweis",
     "Horizontal %": "Horizontal %",
@@ -348,7 +344,7 @@
     "Needs review": "Zur Prüfung",
     "Next missing ": "Nächste Übersetzung ",
     "No active translator links yet.": "Es gibt noch keine aktiven Übersetzungslinks.",
-    "No blocks match \"": "Keine Blocks Übereinstimmung",
+    "No blocks match \"": "Keine Blöcke gefunden für \"",
     "No collaborators invited yet.": "Es wurden noch keine Mitarbeitenden eingeladen.",
     "No course text to translate yet.": "Es gibt noch keinen Kurstext zum Übersetzen.",
     "No fields match this filter.": "Keine Felder für diesen Filter gefunden.",
@@ -518,7 +514,7 @@
     "Wait for the upload to finish before removing media.": "Warten Sie, bis der Upload abgeschlossen ist, bevor Sie Medien entfernen.",
     "Warning: this step has no question block, so learners would never be able to unlock this block! Turn off reveal-after-answer or add a question block.": "Dieser Schritt enthält noch keine Frage. Fügen Sie eine Frage hinzu oder deaktivieren Sie „Nach Antwort anzeigen“, damit Teilnehmende den Block sehen können.",
     "When answered…": "Nach der Antwort…",
-    "Write ": "Schreiben ",
+    "Write ": "Schreibe die ",
     "You already have this expedition open in another browser tab or window{activity}. Taking over stops saves from that tab. Save pending edits there first.": "Sie haben diese Expedition auch in einem anderen Tab oder Fenster geöffnet{activity}. Speichern Sie dort zuerst Ihre Änderungen. Sobald Sie hier weiterarbeiten, können Sie im anderen Tab nichts mehr speichern.",
     "YouTube or Vimeo URL": "YouTube oder Vimeo URL",
     "Your next step": "Ihr nächster Schritt",
@@ -526,7 +522,6 @@
     "add hotspot pin": "Bildpunkt hinzufügen",
     "add option": "Option hinzufügen",
     "apply scale preset": "Skalenvorlage anwenden",
-    "breathing visual": "Atemkreis",
     "builder.approveTranslation": "Übersetzung freigeben",
     "builder.audioFile": "Audiodatei",
     "builder.contentLanguage": "Inhaltssprache",
@@ -593,7 +588,11 @@
     "{language} translator": "Übersetzung {language}",
     "{name} editing": "{name} bearbeitet",
     "{name} is currently editing this expedition{activity}. Preview is available. Taking over stops their unsaved changes from being saved.": "{name} bearbeitet diese Expedition{activity}. Sie können die Vorschau öffnen. Wenn Sie die Bearbeitung übernehmen, gehen noch nicht gespeicherte Änderungen verloren.",
-    "✓ Answer saved": "✓ Antwort gespeichert"
+    "✓ Answer saved": "✓ Antwort gespeichert",
+    " min read": " Min. Lesezeit",
+    " sec read": " Sek. Lesezeit",
+    "\". Try keywords like YouTube, stelling, bronnen, balans, or slider.": "\". Versuche Suchbegriffe wie YouTube, Aussage, Quellen, Waage oder Regler.",
+    "All": "Alle"
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
@@ -686,17 +685,16 @@
     "library.reviewFolder": "Zur Prüfung",
     "library.role": "Rolle",
     "library.shortcutHelp": "Tastenkürzel für Expeditionen",
-    "library.shortcuts": "Tastenkürzel",
     "library.showShortcuts": "Tastenkürzel anzeigen",
     "library.sortAsc": "Aufsteigend sortieren",
     "library.sortBy": "Sortieren nach",
     "library.sortDesc": "Absteigend sortieren",
     "library.structure": "Aufbau",
-    "library.team": "Team",
     "library.translator": "Übersetzer:in",
     "library.unknownImpact": "Die Anzahl gespeicherter Ergebnisse ist unbekannt. Vorhandene Ergebnisse sind nach dem Löschen nicht mehr zugänglich.",
     "library.updated": "Aktualisiert",
-    "m ago": "Vor m vor"
+    "m ago": "Vor m vor",
+    "Could not save.": "Speichern fehlgeschlagen."
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Teilnehmende wählen eine Handlung aus, die in ihrer druckbaren Zusammenfassung erscheint.",
@@ -799,7 +797,10 @@
     "Written response that course authors can read.": "Schriftliche Reflexion, die das Kursteam lesen kann.",
     "YouTube / Vimeo Video": "YouTube / Vimeo Video",
     "xPED Blue": "xPED Blau",
-    "xPED Showcase Example (2 stations with sample blocks)": "xPED-Beispiel mit zwei Stationen und ausgefüllten Blöcken"
+    "xPED Showcase Example (2 stations with sample blocks)": "xPED-Beispiel mit zwei Stationen und ausgefüllten Blöcken",
+    "Eyebrow": "Dachzeile",
+    "Button": "Schaltflächentext",
+    "Highlight": "Kernpunkt"
   },
   "overview": {
     "overview.allCourses": "Alle Expeditionen",
@@ -1398,7 +1399,7 @@
     "Leave a note for your co-editors…": "Notiz für das Team schreiben…",
     "Leescomfort": "Lesekomfort",
     "Live Preview": "Live-Vorschau",
-    "Live Slide Preview": "Live Slide Preview",
+    "Live Slide Preview": "Live-Schrittvorschau",
     "Live canvas": "Arbeitsfläche",
     "Live translated slide preview": "Vorschau des übersetzten Schritts",
     "Loading…": "Wird geladen…",
@@ -1446,7 +1447,6 @@
     "Save access": "Zugriff speichern",
     "Save learner settings": "Teilnahmeeinstellungen speichern",
     "Search blocks": "Suchblöcke",
-    "Search blocks (e.g. YouTube, stelling, bronnen, waage, slider)…": "Suchblöcke (z.B. YouTube, Stelling, Bronnen, Waage, Slider)...",
     "Search expeditions": "Expeditionen suchen",
     "Search expeditions…": "Expedition suchen…",
     "Settings": "Einstellungen",
@@ -1499,7 +1499,9 @@
     "moves to the next missing translation.": "geht es zur nächsten fehlenden Übersetzung.",
     "xPEDitie Route": "xPEDitie Route",
     "← All blocks": "← Alle Blöcke",
-    "← Back to Builder": "← Zurück zur Bearbeitung"
+    "← Back to Builder": "← Zurück zur Bearbeitung",
+    "Block categories": "Blockkategorien",
+    "Search blocks (e.g. YouTube, stelling, bronnen, balans, slider)…": "Blöcke suchen (z. B. YouTube, Aussage, Quellen, Waage, Regler)…"
   },
   "workspace": {
     "workspace.about": "Über diese Expedition",
@@ -1626,6 +1628,9 @@
     "workspace.unknown": "Unbekannt",
     "workspace.updated": "Aktualisiert",
     "workspace.verifyEmail": "Bestätigen Sie Ihre E-Mail-Adresse, um diese Seite zu öffnen.",
-    "workspace.yourRole": "Ihre Rolle"
+    "workspace.yourRole": "Ihre Rolle",
+    "Geef een geldige titel op.": "Gib einen gültigen Titel ein.",
+    "Geef een titel op van 1 tot 200 tekens.": "Gib einen Titel mit 1 bis 200 Zeichen ein.",
+    "Kies een geldige afbeelding.": "Wähle ein gültiges Bild aus."
   }
 }

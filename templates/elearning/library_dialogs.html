@@ -49,6 +49,24 @@
     </div>
   </dialog>
 
+  <dialog class="el-dialog" id="el-rename-dialog" closedby="any" aria-labelledby="el-rename-dialog-title">
+    <div class="el-dialog-header">
+      <h2 id="el-rename-dialog-title">{{ 'Titel ändern' if academy_locale|default('nl') == 'de' else 'Titel wijzigen' }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <form id="el-rename-form" class="el-dialog-body">
+      <div class="el-field">
+        <label for="el-rename-input">{{ tr("Expedition Title") }}</label>
+        <input type="text" id="el-rename-input" maxlength="200" required autofocus>
+      </div>
+      <div class="el-dash-actions">
+        <p class="field-error" id="el-rename-error" role="alert" hidden></p>
+        <button type="button" class="btn" id="el-rename-cancel">{{ tr("Cancel") }}</button>
+        <button type="submit" class="btn primary" id="el-rename-confirm">{{ 'Speichern' if academy_locale|default('nl') == 'de' else 'Opslaan' }}</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="el-dialog" id="el-delete-dialog" closedby="any" aria-labelledby="el-delete-dialog-title">
     <div class="el-dialog-header">
       <h2 id="el-delete-dialog-title">{{ tr("Delete Expedition?") }}</h2>

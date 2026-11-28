@@ -58,7 +58,7 @@
   }
   function notice(text) { status.textContent = text; status.hidden = !text; }
   function hideContent() {
-    for (const id of ['library','welcome','start','stats','courses','feedback','archive','retry','signin','contact']) {
+    for (const id of ['library','new-course','welcome','start','stats','courses','feedback','archive','retry','signin','contact']) {
       if (el(id)) el(id).hidden = true;
     }
     for (const id of ['rows','feedback-list','archive-list','kpis','completion','distribution']) el(id).replaceChildren();
@@ -266,8 +266,12 @@
       if (showRoutes) { const strip=node('div'); routeStrip(strip,c.stations || []); title.append(strip); }
       row.append(title);
       if (editorial) {
-        const [, state] = xped.i18n.courseStatus(c);
-        row.append(node('td',state, c.shareEnabled ? 'ao-published' : ''));
+        const [kind, state] = xped.i18n.courseStatus(c);
+        const statusCell = node('td');
+        const pill = node('span', state, 'ao-status-pill');
+        pill.dataset.state = kind;
+        statusCell.append(pill);
+        row.append(statusCell);
       }
       row.append(translationCell(c));
       if (!editorial) {
@@ -282,7 +286,22 @@
         node('td',duration(c.metrics?.medianSeconds, 'compact') + ' / ' + duration((c.estimate || 0) * 60)),
         node('td',c.drop ? lang(c.drop.title) + ' · ' + percent(c.drop.percent) : '—'));
       row.append(node('td',c.updatedAt ? date(c.updatedAt * 1000,{dateStyle:'medium'}) : '—'));
-      if (editorial) row.append(node('td',c.owner || '—'));
+      if (editorial) {
+        const ownerTd = node('td');
+        if (c.owner || c.ownerName) {
+          const ownerDisplay = (c.ownerName || '').trim() || (c.owner || '').split('@')[0];
+          const wrap = node('span', null, 'ao-owner-cell');
+          wrap.title = c.owner || ownerDisplay;
+          const badge = window.XpedAcademyControls?.avatar
+            ? window.XpedAcademyControls.avatar(c.ownerName || ownerDisplay, c.owner)
+            : node('span', ownerDisplay.slice(0, 2).toUpperCase(), 'ac-avatar');
+          const label = node('span', ownerDisplay);
+          label.translate = false;
+          wrap.append(badge, label);
+          ownerTd.append(wrap);
+        } else ownerTd.textContent = '—';
+        row.append(ownerTd);
+      }
       row.addEventListener('click',event => { if (!event.target.closest('a,button') && !window.getSelection()?.toString()) location.assign(a.href); });
       tbody.append(row);
     });
@@ -305,7 +324,9 @@
       }
       return;
     }
-    el('library').hidden=false; el('courses').hidden=false;
+    el('library').hidden=false;
+    if (el('new-course')) el('new-course').hidden = !canEdit;
+    el('courses').hidden=false;
     showArchivedCourses();
     if (!translationsOnly) {
       filterControls(); drawStats(); drawFeedback(); el('stats').hidden=false; el('feedback').hidden=false;
@@ -341,11 +362,30 @@
   document.querySelectorAll('[data-days]').forEach(btn => btn.addEventListener('click',() => {
     docs.delete('from'); docs.delete('to'); docs.set('days',btn.dataset.days); changePeriod();
   }));
-  el('custom').addEventListener('click',() => {
-    const open = el('dates').hidden;
+  function setCustomDatesOpen(open) {
     el('dates').hidden = !open;
     el('custom').setAttribute('aria-expanded', String(open));
+    const hasCustomQuery = docs.has('from');
+    document.querySelectorAll('[data-days]').forEach(b => {
+      b.setAttribute('aria-pressed', String(!open && !hasCustomQuery && b.dataset.days === (docs.get('days') || '30')));
+    });
+    window.XpedAcademyControls?.repositionSegments?.();
+  }
+  el('custom').addEventListener('click',() => {
+    const open = el('dates').hidden;
+    setCustomDatesOpen(open);
     if (open) (el('from')._appDateInstance?.trigger || el('from')).focus();
+  });
+  document.addEventListener('pointerdown', evt => {
+    if (el('dates').hidden) return;
+    if (evt.target.closest('#ao-dates, #ao-custom, .app-date-panel')) return;
+    setCustomDatesOpen(false);
+  });
+  document.addEventListener('keydown', evt => {
+    if (evt.key === 'Escape' && !el('dates').hidden) {
+      setCustomDatesOpen(false);
+      el('custom').focus();
+    }
   });
   el('filters').addEventListener('submit',evt => {
     evt.preventDefault(); const start=el('from').value, end=el('to').value;

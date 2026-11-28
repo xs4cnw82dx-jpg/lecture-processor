@@ -15,9 +15,13 @@
   var templateSelect = document.getElementById('el-new-template');
   var templatePreviewEl = document.getElementById('el-template-preview');
   var deleteDialog = document.getElementById('el-delete-dialog');
+  var renameDialog = document.getElementById('el-rename-dialog');
+  var renameForm = document.getElementById('el-rename-form');
+  var renameInput = document.getElementById('el-rename-input');
   var importDialog = document.getElementById('el-import-dialog');
   var searchInput = document.getElementById('el-dash-search');
   var pendingDeleteExp = null;
+  var pendingRenameExp = null;
   var pendingImportPayload = null;
   var allExpeditions = [];
   var justDuplicatedId = '';
@@ -433,7 +437,14 @@
       }
       if (!exp.deletionPending && exp.role !== 'translate') {
         actions.appendChild(actionLink(uiText('Responses'), Model.coursePaths(exp.id).report));
-        if (academy) menuItems.push({ label: document.documentElement.lang === 'de' ? 'Freigabe und Zugriff' : 'Delen en toegang', icon: 'share', onClick: function () { window.location.assign(Model.coursePaths(exp.id).overview + '#delen'); } });
+        if (academy) {
+          menuItems.push({
+            label: document.documentElement.lang === 'de' ? 'Titel ändern' : 'Titel wijzigen',
+            icon: 'edit',
+            onClick: function () { openRenameDialog(exp); },
+          });
+          menuItems.push({ label: document.documentElement.lang === 'de' ? 'Freigabe und Zugriff' : 'Delen en toegang', icon: 'share', onClick: function () { window.location.assign(Model.coursePaths(exp.id).overview + '#delen'); } });
+        }
         if (exp.shareEnabled && exp.shareToken) {
           menuItems.push({ label: uiText('Open learner link'), icon: 'external', href: Model.learnerPath(exp.shareToken) });
         }
@@ -529,6 +540,51 @@
     else createDialog.close();
   });
   createDialog.addEventListener('close', function () { createDialog.returnValue = ''; });
+
+  function openRenameDialog(exp) {
+    if (!renameDialog || !renameInput) return;
+    pendingRenameExp = exp;
+    renameInput.value = exp.title || '';
+    var errEl = document.getElementById('el-rename-error');
+    if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+    renameDialog.showModal();
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  if (renameDialog && renameForm) {
+    document.getElementById('el-rename-cancel').addEventListener('click', function () {
+      if (Icons) Icons.closeDialogAnimated(renameDialog);
+      else renameDialog.close();
+    });
+    renameForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (!pendingRenameExp) return;
+      renameInput.value = renameInput.value.trim();
+      if (!renameInput.reportValidity()) return;
+      var target = pendingRenameExp;
+      var confirmBtn = document.getElementById('el-rename-confirm');
+      var errEl = document.getElementById('el-rename-error');
+      if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+      setBusy(confirmBtn, true);
+      try {
+        await api('/api/academy/courses/' + encodeURIComponent(target.id) + '/title', {
+          method: 'POST',
+          body: JSON.stringify({ title: renameInput.value }),
+        });
+        if (Icons) Icons.closeDialogAnimated(renameDialog);
+        else renameDialog.close();
+        toast(document.documentElement.lang === 'de' ? 'Titel gespeichert.' : 'Titel gewijzigd.', 'success');
+        loadList();
+      } catch (err) {
+        if (pendingRenameExp === target && errEl) {
+          errEl.textContent = err.message || uiText('Could not save.');
+          errEl.hidden = false;
+        }
+      } finally { setBusy(confirmBtn, false); }
+    });
+    renameDialog.addEventListener('close', function () { pendingRenameExp = null; renameDialog.returnValue = ''; });
+  }
 
   if (deleteDialog) {
     document.getElementById('el-delete-cancel').addEventListener('click', function () {
