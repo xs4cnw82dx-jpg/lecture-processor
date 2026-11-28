@@ -68,10 +68,8 @@ test('the custom period stays selected when its date picker closes', async ({pag
   await page.goto(academyOrigin + '/?from=2026-11-01&to=2026-11-28');
   const custom = page.getByRole('button', {name:'Aangepast'});
   const week = page.getByRole('button', {name:'7 dagen', exact:true});
-  await expect(custom).toHaveAttribute('aria-expanded', 'false');
-  await expect(custom).toHaveAttribute('aria-pressed', 'true');
-  await custom.click();
   await expect(custom).toHaveAttribute('aria-expanded', 'true');
+  await expect(custom).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(custom).toBeFocused();
   await expect(custom).toHaveAttribute('aria-expanded', 'false');

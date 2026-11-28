@@ -9,6 +9,7 @@
   const presets = [...document.querySelectorAll('[data-preset]')];
   const lang = value => typeof value === 'string' ? value : value?.[language] || value?.nl || value?.de || '';
   const docs = new URLSearchParams(location.search);
+  let customDatesOpen = docs.has('from');
   let generation = 0;
   let data, user, api, auth;
   const covers = new Map();
@@ -140,7 +141,7 @@
     [...new Set([...data.cohorts, ...(value ? [value] : [])])].forEach(name => cohort.add(new Option(defaultGroup(name),name)));
     cohort.value = value; cohort.dispatchEvent(new CustomEvent('academy:options'));
     el('from').value = data.period.from; el('to').value = data.period.to;
-    setCustomDatesOpen(false);
+    setCustomDatesOpen(customDatesOpen);
   }
   function drawFeedback() {
     const list=el('feedback-list'); list.replaceChildren();
@@ -354,6 +355,7 @@
   }
   function changePeriod() {
     const params=docs.toString(); history.replaceState(null,'',location.pathname + (params ? '?' + params : ''));
+    setCustomDatesOpen(false);
     metricFilter=''; refresh();
   }
   el('cohort').addEventListener('change',event => { if (event.target.value) docs.set('cohort',event.target.value); else docs.delete('cohort'); changePeriod(); });
@@ -361,6 +363,7 @@
     docs.delete('from'); docs.delete('to'); docs.set('days',btn.dataset.days); changePeriod();
   }));
   function setCustomDatesOpen(open) {
+    customDatesOpen = open;
     el('dates').hidden = !open;
     el('custom').setAttribute('aria-expanded', String(open));
     const customSelected = open || docs.has('from');
