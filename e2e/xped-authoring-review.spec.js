@@ -137,7 +137,7 @@ test('picker previews a teaching activity before adding it and focuses the inser
   await expect(search).toBeFocused();
   await search.press('Tab');
   await expect(page.locator('[data-picker-key=richtext]')).toBeFocused();
-  for (const [term, type] of [['stelling', 'myth_fact'], ['bronnen', 'sources'], ['peiling', 'mcq'], ['atemkreis', 'breathing-circle']]) {
+  for (const [term, type] of [['stelling', 'myth_fact'], ['bronnen', 'sources'], ['peiling', 'mcq'], ['atemkreis', 'breathing-circle'], ['prozent', 'percentage']]) {
     await search.fill(term);
     await expect(page.locator('[data-picker-key=' + type + ']')).toBeVisible();
     await expect(page.locator('#el-picker-preview')).not.toBeEmpty();

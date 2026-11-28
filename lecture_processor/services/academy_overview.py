@@ -122,6 +122,8 @@ def dashboard(runtime, args):
         entry['stations'] = _stations(exp)
         entry['estimate'] = sum(m.get('estimatedMinutes') or 0 for m in exp.get('modules') or [] if m.get('visibleToLearners', True))
         entry['owner'] = exp.get('owner_email', '') if role == 'owner' else ''
+        if role == 'owner' and exp.get('owner_uid') == user.get('uid'):
+            entry['ownerName'] = (user.get('name') or '').strip()
         entries.append(entry)
         if role == 'translate':
             target = 'nl' if exp.get('defaultLanguage') == 'de' else 'de'

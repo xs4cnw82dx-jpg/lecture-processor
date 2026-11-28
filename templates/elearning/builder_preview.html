@@ -30,8 +30,9 @@
       <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
     </div>
     <div class="el-dialog-body">
+      {% block block_picker_categories %}{% endblock %}
       <div class="el-picker-search-wrap">
-        <input type="search" id="el-picker-search" class="xped-input" autofocus placeholder="{{ tr("Search blocks (e.g. YouTube, stelling, bronnen, waage, slider)…") }}" aria-label="{{ tr("Search blocks") }}">
+        <input type="search" id="el-picker-search" class="xped-input" autofocus placeholder="{% block block_picker_hint %}{{ tr("Search blocks (e.g. YouTube, stelling, bronnen, waage, slider)…") }}{% endblock %}" aria-label="{{ tr("Search blocks") }}">
       </div>
       <div class="el-picker-split">
         <div id="el-picker-body"></div>

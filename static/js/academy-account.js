@@ -70,12 +70,50 @@
 
   var verify = document.getElementById('academy-verify-email');
   if (verify) verify.href = '/inloggen?next=' + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
+  var settingsToggle = document.getElementById('ac-settings-toggle');
+  var accountAvatar = document.getElementById('ac-account-avatar');
+  var settingsLabel = document.getElementById('ac-settings-label');
+  var popIdentity = document.getElementById('ac-pop-identity');
+  var popName = document.getElementById('ac-pop-name');
+  var popEmail = document.getElementById('ac-pop-email');
+  var defaultSettingsText = settingsLabel ? settingsLabel.textContent : '';
+  function updateAccountPill(user) {
+    if (!settingsToggle || !accountAvatar || !settingsLabel) return;
+    if (!user || settingsToggle.closest('.ac-bar-public')) {
+      settingsToggle.classList.remove('ac-has-account');
+      settingsToggle.removeAttribute('aria-label');
+      accountAvatar.hidden = true;
+      accountAvatar.textContent = '';
+      settingsLabel.textContent = defaultSettingsText;
+      if (popIdentity) popIdentity.hidden = true;
+      if (popName) popName.textContent = '';
+      if (popEmail) popEmail.textContent = '';
+      return;
+    }
+    const displayName = (user.displayName || '').trim();
+    const email = (user.email || '').trim();
+    const shortName = displayName ? displayName.split(/\s+/)[0] : (email.split('@')[0] || defaultSettingsText);
+    const initials = window.XpedAcademyControls?.initials
+      ? window.XpedAcademyControls.initials(displayName, email)
+      : (displayName || email || '?').split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
+    accountAvatar.textContent = initials;
+    accountAvatar.hidden = false;
+    settingsLabel.textContent = shortName;
+    settingsToggle.setAttribute('aria-label', shortName + ' · ' + defaultSettingsText);
+    settingsToggle.classList.add('ac-has-account');
+    if (popIdentity && popName && popEmail) {
+      popName.textContent = displayName || shortName;
+      popEmail.textContent = email;
+      popIdentity.hidden = false;
+    }
+  }
   var actor;
   bootstrap.onAuthStateReady(auth, async function (user) {
     const nextActor = user?.uid || null;
     if (actor !== undefined && actor !== nextActor) window.Xped.ux.clearToasts();
     actor = nextActor;
     const requestVersion = ++preferenceVersion;
+    updateAccountPill(user);
     if (button) button.hidden = !user;
     if (verify) verify.hidden = !user || user.emailVerified !== false;
     if (!user || !user.emailVerified) return;

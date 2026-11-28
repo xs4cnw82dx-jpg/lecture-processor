@@ -7,12 +7,26 @@
 {% block body %}
   {% set shell_title = 'Responses & Pilot Analytics' %}
   {% include '_academy_header.html' %}
-    <main class="app-shell-page el-dash" id="main-content" tabindex="-1">
-      <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="el-back-link">{{ tr("← Back to Builder") }}</a>
-      <header class="el-dash-header">
+    <main class="app-shell-page el-dash xc-report-shell" id="main-content" tabindex="-1">
+      <header class="xc-page-heading xc-course-heading xc-report-hero">
+        <div class="xc-course-intro">
+          <h1 id="el-resp-title" class="page-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <div class="xc-hero-actions" id="academy-report-actions" hidden>
+            <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="btn xc-btn-edit">{{ xped_t('workspace.edit') }}</a>
+            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>
+          </div>
+        </div>
+      </header>
+      <nav class="xc-tabs" id="academy-report-tabs" hidden aria-label="{{ xped_t('workspace.coursePages') }}">
+        <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht">{{ xped_t('workspace.overview') }}</a>
+        <a href="{{ url_for('academy.report', expedition_id=expedition_id) }}" aria-current="page">{{ xped_t('workspace.results') }}</a>
+        <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#delen">{{ xped_t('workspace.sharing') }}</a>
+        <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#vertalingen">{{ xped_t('workspace.translations') }}</a>
+        <a id="academy-report-settings" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
+      </nav>
+      <header class="el-dash-header xc-report-toolbar-row">
         <div>
-          <h1 id="el-resp-title" class="page-title" tabindex="-1">{{ tr("Pilot responses") }}</h1>
-          <p class="page-lead" id="el-resp-expedition" translate="no"></p>
+          <h2 class="xc-report-subheading">{{ tr('report.title') }}</h2>
         </div>
         <div class="el-dash-actions" id="el-response-actions" hidden>
 
@@ -35,13 +49,14 @@
           <details class="academy-filter-menu"><summary>{{ tr('report.dateRange') }}</summary>
             <form id="academy-date-filter"><label>{{ tr('report.from') }} <input name="from" type="date"></label>
               <label>{{ tr('report.through') }} <input name="to" type="date"></label>
-              <button class="btn" type="submit">{{ tr('report.apply') }}</button></form>
+              <button class="btn primary" type="submit">{{ tr('report.apply') }}</button></form>
           </details>
           <details class="academy-report-exports"><summary>{{ tr('report.export') }}</summary>
-            <button type="button" class="btn" id="el-resp-export-csv">{{ tr('report.downloadCSV') }}</button>
-            <button type="button" class="btn" id="el-resp-export-xlsx">{{ tr('report.downloadExcel') }}</button>
+            <div class="academy-export-panel">
+              <button type="button" class="btn" id="el-resp-export-csv">{{ tr('report.downloadCSV') }}</button>
+              <button type="button" class="btn" id="el-resp-export-xlsx">{{ tr('report.downloadExcel') }}</button>
+            </div>
           </details>
-          <button class="btn small" type="button" id="academy-report-reset" aria-haspopup="dialog" aria-controls="academy-reset-dialog" hidden>{{ tr('report.resetAction') }}</button>
         </div>
       </header>
 
@@ -50,6 +65,7 @@
       <div id="el-resp-status" role="status"></div>
       <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
       <a class="btn" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+      <div class="xc-report-stack">
       {{ loading('report') }}
       <div id="el-response-report" hidden>
       <section class="el-exp-card el-split-card" id="el-resp-kpis" aria-labelledby="el-resp-kpis-title"></section>
@@ -67,6 +83,15 @@
 
   {% include 'elearning/report_feedback.html' %}
       </div>
+
+      <section class="ac-reset-zone" id="academy-reset-zone" aria-labelledby="academy-reset-zone-title" hidden>
+        <div class="ac-reset-zone-copy">
+          <h2 id="academy-reset-zone-title">{{ tr('report.resetAction') }}</h2>
+          <p id="academy-reset-zone-note">{{ tr('report.resetZoneNote') }}</p>
+        </div>
+        <button class="btn" type="button" id="academy-report-reset" aria-haspopup="dialog" aria-controls="academy-reset-dialog" hidden>{{ tr('report.resetAction') }}</button>
+      </section>
+      </div>
     </main>
 
       {% include '_academy_footer.html' %}
@@ -75,17 +100,22 @@
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
 
-  <dialog class="el-dialog" id="academy-reset-dialog" aria-labelledby="academy-reset-title" aria-describedby="academy-reset-course academy-reset-count academy-reset-description">
-    <div class="el-dialog-header"><h2 id="academy-reset-title"></h2></div>
-    <form class="el-dialog-body">
-      <p><strong id="academy-reset-course" translate="no" data-user-content></strong></p>
-      <p id="academy-reset-count"></p>
+  <dialog class="el-dialog ac-reset-dialog" id="academy-reset-dialog" aria-labelledby="academy-reset-title" aria-describedby="academy-reset-course academy-reset-count academy-reset-description">
+    <div class="el-dialog-header ac-reset-dialog-header">
+      <h2 id="academy-reset-title"></h2>
+      <button type="button" class="xc-close" id="academy-reset-close" aria-label="{{ tr('report.close') }}">×</button>
+    </div>
+    <form class="el-dialog-body ac-reset-dialog-body">
+      <div class="ac-reset-summary">
+        <p><strong id="academy-reset-course" translate="no" data-user-content></strong></p>
+        <p id="academy-reset-count"></p>
+      </div>
       <p id="academy-reset-description"></p>
       <p class="field-error" id="academy-reset-error" role="alert" hidden></p>
-      <div class="el-dash-actions">
+      <footer class="ac-reset-dialog-footer">
         <button type="button" class="btn" id="academy-reset-cancel" autofocus>{{ tr('Cancel') }}</button>
         <button type="submit" class="btn danger" id="academy-reset-confirm"></button>
-      </div>
+      </footer>
     </form>
   </dialog>
 

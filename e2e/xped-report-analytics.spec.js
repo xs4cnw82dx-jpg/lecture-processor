@@ -301,3 +301,25 @@ test.describe('on a touch screen', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
+
+test('report filters fit a phone without moving the report below them', async ({academyPage: page, academyOrigin}) => {
+  await page.setViewportSize({width:375, height:812});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({json:reportData()}));
+  await page.goto(academyOrigin + '/expedities/visual/resultaten');
+  const report = page.locator('#el-response-report');
+  await expect(report).toBeVisible();
+  const top = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
+  for (const menu of await page.locator('#el-response-actions details').all()) {
+    const before = await top();
+    await menu.locator('summary').click();
+    const panel = menu.locator(':scope > :not(summary)');
+    await expect(panel).toBeVisible();
+    const bounds = await panel.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(375);
+    expect(Math.abs(await top() - before)).toBeLessThan(1);
+    await page.keyboard.press('Escape');
+    await expect(menu.locator('summary')).toBeFocused();
+  }
+});

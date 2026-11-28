@@ -49,9 +49,11 @@ def course(expedition_id):
 
 @academy_pages.get('/expedities/<expedition_id>/bewerken')
 def builder(expedition_id):
+    modus = request.args.get('modus')
+    initial_mode = 'translate' if modus == 'vertalen' else ('preview' if modus == 'voorbeeld' else 'edit')
     return elearning.studio_builder_page(
         expedition_id, 'academy/builder.html',
-        initial_mode='translate' if request.args.get('modus') == 'vertalen' else 'edit',
+        initial_mode=initial_mode,
     )
 
 

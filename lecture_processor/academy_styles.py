@@ -16,7 +16,7 @@ _STYLES = {
     'collaboration': _STUDIO + ('academy-collaboration',),
     'library': _BASE + ('elearning-studio',) + _FOUNDATION + ('academy-library',),
     'builder': _BASE + ('elearning-studio', 'elearning-builder-authoring', 'academy-report') + _FOUNDATION,
-    'report': _BASE + ('elearning-studio', 'academy-report') + _FOUNDATION,
+    'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base'),
 }

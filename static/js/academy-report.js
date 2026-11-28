@@ -32,8 +32,12 @@
   var label = document.getElementById('el-resp-expedition');
   var retry = document.getElementById('el-resp-retry');
   var exportFilteredBtn = document.getElementById('el-resp-export-csv');
+  var resetZone = document.getElementById('academy-reset-zone');
+  var resetZoneTitle = document.getElementById('academy-reset-zone-title');
+  var resetZoneNote = document.getElementById('academy-reset-zone-note');
   var resetButton = document.getElementById('academy-report-reset');
   var resetDialog = document.getElementById('academy-reset-dialog');
+  var resetClose = document.getElementById('academy-reset-close');
   var resetConfirm = document.getElementById('academy-reset-confirm');
   var resetCancel = document.getElementById('academy-reset-cancel');
   var resetError = document.getElementById('academy-reset-error');
@@ -68,6 +72,32 @@
   langSelect.addEventListener('change', loadResponses);
   periodSelect.addEventListener('change', function () { fromDate.value = toDate.value = ''; loadResponses(); });
   retry.addEventListener('click', loadResponses);
+
+  // Floating filter/export <details> popovers close on outside click, Escape, or opening another popover.
+  var filterPopovers = Array.from(document.querySelectorAll('details.academy-filter-menu, details.academy-report-exports'));
+  filterPopovers.forEach(function (menu) {
+    menu.addEventListener('toggle', function () {
+      if (!menu.open) return;
+      filterPopovers.forEach(function (other) {
+        if (other !== menu && other.open) other.open = false;
+      });
+    });
+  });
+  document.addEventListener('click', function (event) {
+    filterPopovers.forEach(function (menu) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    filterPopovers.forEach(function (menu) {
+      if (menu.open) {
+        menu.open = false;
+        var summary = menu.querySelector('summary');
+        if (summary) summary.focus();
+      }
+    });
+  });
 
   function activityName(type) {
     var names = {
@@ -137,7 +167,10 @@
     var editorLink = document.getElementById('academy-report-editor');
     var editorQuery = new URLSearchParams({ from: 'responses' });
     if (qs.size) editorQuery.set('filters', qs.toString());
-    editorLink.href = Model.coursePaths(expeditionId).edit + '?' + editorQuery;
+    var editPath = Model.coursePaths(expeditionId).edit;
+    editorLink.href = editPath + '?' + editorQuery;
+    editorQuery.set('modus', 'voorbeeld');
+    document.getElementById('academy-report-preview').href = editPath + '?' + editorQuery;
   }
   // Options are rebuilt rather than relabelled, so the enhanced select picks up the new text.
   function labelPeriods() {
@@ -618,12 +651,16 @@
         }
         throw new Error(data.error || uiText('Could not load responses.'));
       }
+      document.getElementById('academy-report-actions').hidden = false;
+      document.getElementById('academy-report-tabs').hidden = false;
+      document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || i18n.language;
-      label.textContent = data.expedition.title || '';
-      document.title = label.textContent ? uiText('report.title') + ' · ' + label.textContent + ' · xPED Academy' : pageTitle;
-      document.dispatchEvent(new CustomEvent('academy:course-title',{detail:label.textContent}));
+      var courseTitle = data.expedition.title || '';
+      label.textContent = courseTitle || uiText('report.title');
+      document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
+      document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
       renderFilterControls(data.cohorts || []);
       labelPeriods();
       status.textContent = uiText('report.filteredResults');
@@ -925,6 +962,12 @@
 
   function updateReset(offer, title) {
     resetOffer = offer && (offer.pending || offer.totalSessions > 0) ? { ...offer, title } : null;
+    if (resetZone) {
+      resetZone.hidden = !resetOffer;
+      resetZone.classList.toggle('is-pending', !!resetOffer?.pending);
+    }
+    if (resetZoneTitle) resetZoneTitle.textContent = resetOffer?.pending ? uiText('report.resetResume') : uiText('report.resetAction');
+    if (resetZoneNote) resetZoneNote.textContent = resetOffer?.pending ? uiText('report.resetResumeDescription') : uiText('report.resetZoneNote');
     resetButton.hidden = !resetOffer;
     resetButton.textContent = resetOffer?.pending ? uiText('report.resetResume') : uiText('report.resetAction');
   }
@@ -945,6 +988,7 @@
 
   function setResetBusy(busy) {
     resetCancel.disabled = busy;
+    if (resetClose) resetClose.disabled = busy;
     window.XpedAcademyControls.busy(resetConfirm, busy);
   }
 
@@ -958,9 +1002,18 @@
     if (resetConfirm.disabled) return;
     const refresh = resetAction?.attempted;
     closeReset();
+    if (!resetButton.hidden) resetButton.focus();
     if (refresh) loadResponses();
   }
   resetCancel.addEventListener('click', cancelReset);
+  if (resetClose) resetClose.addEventListener('click', cancelReset);
+  resetDialog.addEventListener('click', function (event) {
+    if (event.target !== resetDialog || resetConfirm.disabled) return;
+    const rect = resetDialog.getBoundingClientRect();
+    const inside = event.clientX >= rect.left && event.clientX <= rect.right
+      && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    if (!inside) cancelReset();
+  });
   resetDialog.addEventListener('cancel', function (event) { event.preventDefault(); cancelReset(); });
   resetDialog.querySelector('form').addEventListener('submit', async function (event) {
     event.preventDefault();
@@ -1023,11 +1076,23 @@
     }
   }
 
-  if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () { downloadCsv(true); });
-  document.getElementById('el-resp-export-xlsx').addEventListener('click', function () { downloadCsv(true, 'xlsx'); });
+  if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () {
+    var menu = exportFilteredBtn.closest('details');
+    if (menu) menu.open = false;
+    downloadCsv(true);
+  });
+  var exportXlsxBtn = document.getElementById('el-resp-export-xlsx');
+  exportXlsxBtn.addEventListener('click', function () {
+    var menu = exportXlsxBtn.closest('details');
+    if (menu) menu.open = false;
+    downloadCsv(true, 'xlsx');
+  });
 
   function clearReport() {
     hasLoadedOnce = false;
+    document.getElementById('academy-report-actions').hidden = true;
+    document.getElementById('academy-report-tabs').hidden = true;
+    document.getElementById('academy-report-settings').hidden = true;
     report.setAttribute('aria-busy', 'false');
     report.hidden = true;
     report.classList.remove('el-resp-updating');
@@ -1047,7 +1112,7 @@
     actions.hidden = !user;
     retry.hidden = true;
     document.getElementById('el-signin').hidden = !!user;
-    label.textContent = '';
+    label.textContent = uiText('report.title');
     document.title = pageTitle;
     document.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (user) loadResponses();

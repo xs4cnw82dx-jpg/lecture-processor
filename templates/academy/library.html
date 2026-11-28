@@ -16,7 +16,6 @@
           <img src="{{ url_for('static', filename='images/xped/xped-jan.png') }}" width="175" height="112" alt="">
         </div>
         <div class="el-dash-actions" id="el-author-actions" hidden>
-          <a class="btn" id="el-team-link" href="/team" hidden>{{ xped_t('library.team') }}</a>
           <button type="button" class="btn" id="el-import-json-btn">{{ tr("Import JSON") }}</button>
           <input type="file" id="el-import-json-input" accept="application/json" hidden>
           <button type="button" class="btn primary" id="el-new-expedition-btn">{{ tr("New expedition") }}</button>
@@ -33,7 +32,6 @@
 
       <div class="el-dash-search-row">
         <div id="el-dash-status" class="el-exp-meta" role="status" aria-live="polite"></div>
-        <button type="button" id="ac-library-keys" class="btn small" hidden aria-haspopup="dialog" aria-controls="ac-library-help">{{ xped_t('library.shortcuts') }} <kbd>?</kbd></button>
         <input type="search" id="el-dash-search" class="xped-input el-dash-search-input" placeholder="{{ tr("Search expeditions…") }}" aria-label="{{ tr("Search expeditions") }}" hidden>
       </div>
       <div id="ac-library-order" class="ac-library-order" hidden>
@@ -58,6 +56,24 @@
     <form method="dialog"><button class="btn" autofocus>{{ xped_t('library.close') }}</button></form>
   </dialog>
   {% include '_academy_folders.html' %}
+
+  <dialog class="el-dialog" id="el-rename-dialog" closedby="any" aria-labelledby="el-rename-dialog-title">
+    <div class="el-dialog-header">
+      <h2 id="el-rename-dialog-title">{{ xped_t('library.renameTitle') }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <form id="el-rename-form" class="el-dialog-body">
+      <div class="el-field">
+        <label for="el-rename-input">{{ tr("Expedition Title") }}</label>
+        <input type="text" id="el-rename-input" maxlength="200" required autofocus>
+      </div>
+      <div class="el-dash-actions">
+        <p class="field-error" id="el-rename-error" role="alert" hidden></p>
+        <button type="button" class="btn" id="el-rename-cancel">{{ tr("Cancel") }}</button>
+        <button type="submit" class="btn primary" id="el-rename-confirm">{{ xped_t('Save') }}</button>
+      </div>
+    </form>
+  </dialog>
 
   {% set show_english = false %}
   {% include 'elearning/library_dialogs.html' %}

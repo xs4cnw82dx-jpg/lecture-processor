@@ -63,6 +63,36 @@ test('dashboard filters, statistics and keyboard course links use one overview r
   await expect(page).toHaveURL(/\/expedities\/bewegen$/);
 });
 
+test('the custom period stays selected when its date picker closes', async ({page,academyOrigin}) => {
+  await page.route('**/api/academy/overview*', route => route.fulfill({json:overview([course('pilot','Pilot')])}));
+  await page.goto(academyOrigin + '/?from=2026-11-01&to=2026-11-28');
+  const custom = page.getByRole('button', {name:'Aangepast'});
+  const week = page.getByRole('button', {name:'7 dagen', exact:true});
+  await expect(custom).toHaveAttribute('aria-expanded', 'true');
+  await expect(custom).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(custom).toBeFocused();
+  await expect(custom).toHaveAttribute('aria-expanded', 'false');
+  await expect(custom).toHaveAttribute('aria-pressed', 'true');
+  await week.click();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(custom).toHaveAttribute('aria-pressed', 'false');
+  await custom.click();
+  await page.locator('#ao-dates button[type="submit"]').click();
+  await expect(page).toHaveURL(/from=2026-11-01/);
+  await expect(custom).toHaveAttribute('aria-expanded', 'false');
+  await expect(custom).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the signed-in account button still identifies the settings it opens', async ({page,academyOrigin}) => {
+  await page.route('**/api/academy/overview*', route => route.fulfill({json:overview([])}));
+  await page.goto(academyOrigin);
+  const settings = page.getByRole('button', {name:/Studio.*Instellingen/});
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', {name:'Privacy',exact:true})).toBeVisible();
+});
+
 test('translator home, pending state, retry and a course-free invited account', async ({page,academyOrigin}) => {
   let reads=0;
   const t=course('pilot','Gesunde Bewegung','translate'); delete t.metrics;
@@ -94,7 +124,7 @@ test('an admin can dismiss the archived-language notice for previously translate
   await archive.getByRole('button',{name:'Melding verbergen'}).click();
   await expect(archive).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('link',{name:'Nieuwe expeditie',exact:true})).toBeVisible();
+  await expect(page.locator('#ao-courses').getByRole('link',{name:'Nieuwe expeditie',exact:true})).toBeVisible();
   await expect(archive).toBeHidden();
 });
 
