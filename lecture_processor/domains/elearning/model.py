@@ -15,7 +15,7 @@ from lecture_processor.domains.shared import sanitize_csv_row
 
 SCHEMA_VERSION = 1
 SUPPORTED_LANGUAGES = ('nl', 'en', 'de')
-VALID_DOMAINS = ('bio', 'psycho', 'social', 'general')
+VALID_DOMAINS = ('bio', 'psycho', 'social', 'coral', 'general')
 VALID_STATUSES = ('empty', 'draft', 'review', 'ready')
 VALID_ROLES = ('owner', 'edit', 'translate')
 VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
@@ -430,6 +430,16 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
             cat = str(entry.get('category') or '').strip()
             if cat in ('load', 'resource', 'bio', 'psycho', 'social'):
                 item['category'] = cat
+        if 'domain' in entry:
+            dom = str(entry.get('domain') or '').strip()
+            if dom in VALID_DOMAINS:
+                item['domain'] = dom
+        if 'weight' in entry:
+            try:
+                w = int(entry.get('weight', 1))
+                item['weight'] = max(1, min(5, w))
+            except (TypeError, ValueError):
+                item['weight'] = 1
         if 'x' in entry and 'y' in entry:
             try:
                 item['x'] = round(min(100.0, max(0.0, float(entry['x']))), 2)
@@ -657,6 +667,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'factors': _normalize_option_list(data.get('factors'), default_lang, 12),
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
+            'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
         }
     elif btype == 'bps_triad':
         norm_data = {
@@ -745,7 +756,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
                 'targetStepId': target_step_id,
             })
 
-    return {
+    step_doc = {
         'id': sid,
         'title': normalize_localized(raw.get('title'), 300, default_lang),
         'layout': layout,
@@ -754,6 +765,10 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
         'blocks': blocks,
         'branching': branching,
     }
+    raw_domain = str(raw.get('domain') or '').strip()
+    if raw_domain in VALID_DOMAINS:
+        step_doc['domain'] = raw_domain
+    return step_doc
 
 
 def normalize_module(raw: object, default_lang: str = 'nl') -> dict:

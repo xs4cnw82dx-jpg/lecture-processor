@@ -893,7 +893,28 @@
       });
       renderOrderControl();
       applyQuestionOrder();
-      window.Xped.reportDetails.render(data);
+      window.Xped.reportDetails.render(data, {
+        onUpdateEstimate: async function (moduleId, minutes) {
+          var url = '/api/academy/courses/' + encodeURIComponent(expeditionId)
+            + '/stations/' + encodeURIComponent(moduleId) + '/estimate';
+          var res = await client.authFetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ estimatedMinutes: minutes }),
+          });
+          var body = await res.json();
+          if (!res.ok) throw new Error(uiText(body.error || 'Could not save estimated time.'));
+          (data.stations || []).forEach(function (st) {
+            if (st.moduleId === moduleId) st.estimatedMinutes = body.estimatedMinutes;
+          });
+          (data.expedition.modules || []).forEach(function (mod) {
+            if (mod.id === moduleId) mod.estimatedMinutes = body.estimatedMinutes;
+          });
+          renderTime(data, reportLang, courseLang);
+          platformUx.toast(uiText('report.estimateSaved'), { type: 'success' });
+          return body.estimatedMinutes;
+        },
+      });
 
       // Slide-by-Slide Reviewer Comments with deep links to Builder (UX-118)
       var commentsCard = document.getElementById('el-resp-comments-card');

@@ -105,16 +105,81 @@
     return img;
   }
 
-  function finishRow(row, course, main, languages, detail, time, actions) {
+  function closeStatusMenus(except) {
+    grid.querySelectorAll('.ac-status-menu:not([hidden])').forEach(menu => {
+      if (menu === except) return;
+      menu.hidden = true;
+      menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
+    });
+  }
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.ac-status-wrap')) closeStatusMenus();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeStatusMenus();
+  });
+
+  function buildStatusControl(course, options) {
+    const [kind, text] = state(course);
+    const canToggle = course.role === 'owner' && kind !== 'removing' && typeof options?.onStatusChange === 'function';
+    if (!canToggle) {
+      const status = node('span', text, 'ac-course-state');
+      status.dataset.state = kind;
+      return status;
+    }
+    const wrap = node('div', undefined, 'ac-status-wrap');
+    const trigger = node('button', text, 'ac-course-state is-interactive');
+    trigger.type = 'button';
+    trigger.dataset.state = kind;
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-label', text + ' · ' + uiText('library.changeStatus'));
+    const menu = node('div', undefined, 'ac-status-menu');
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    const isDe = language === 'de';
+    const choices = [
+      { key: 'draft', label: isDe ? 'Entwurf (privat)' : 'Concept (privé)', desc: isDe ? 'Nur für dich und Teammitglieder sichtbar' : 'Alleen zichtbaar voor jou en teamleden', enabled: false, collectResponses: false },
+      { key: 'live', label: isDe ? 'Live (Selbststudium)' : 'Live (zelfstudie)', desc: isDe ? 'Teilnahmelink aktiv, ohne Antworten zu sammeln' : 'Deelnemerslink actief, zonder antwoorden te verzamelen', enabled: true, collectResponses: false },
+      { key: 'collecting', label: isDe ? 'Live · Antworten sammeln' : 'Live · Verzamelt antwoorden', desc: isDe ? 'Teilnahmelink aktiv inkl. Pilot-Ergebnisse' : 'Deelnemerslink actief incl. resultaten verzamelen', enabled: true, collectResponses: true },
+    ];
+    choices.forEach(choice => {
+      const btn = node('button', undefined, 'ac-status-option');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitemradio');
+      const current = (choice.key === 'draft' && (kind === 'draft' || kind === 'paused')) || choice.key === kind;
+      btn.setAttribute('aria-checked', String(current));
+      btn.append(node('span', choice.label), node('small', choice.desc));
+      btn.addEventListener('click', async () => {
+        closeStatusMenus();
+        trigger.disabled = true;
+        try {
+          await options.onStatusChange(course, choice);
+        } finally {
+          trigger.disabled = false;
+        }
+      });
+      menu.append(btn);
+    });
+    trigger.addEventListener('click', event => {
+      event.stopPropagation();
+      const willOpen = menu.hidden;
+      closeStatusMenus(menu);
+      menu.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', String(willOpen));
+    });
+    wrap.append(trigger, menu);
+    return wrap;
+  }
+
+  function finishRow(row, course, main, languages, detail, time, actions, options) {
     const courseLink = main.querySelector('h2 a');
     if (courseLink) row.addEventListener('click', event => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         event.target.closest('a, button, input, time, [role="menu"]') || window.getSelection()?.toString()) return;
       courseLink.click();
     });
-    const [kind, text] = state(course);
-    const status = node('span',text,'ac-course-state');
-    status.dataset.state = kind;
+    const status = buildStatusControl(course, options);
     const structure = node('span', uiText('count.stations', { count: course.moduleCount ?? 0 }));
     structure.append(node('small',uiText('count.steps', { count: course.stepCount ?? 0 })));
     const coverage = node('div'); coverage.append(languages,detail);

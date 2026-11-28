@@ -291,3 +291,54 @@ def test_only_ready_images_from_the_same_course_can_be_attached_as_a_cover(studi
     assert client.get(api + '/workspace', headers=ADMIN).json['cover']['assetId'] == 'own_image'
     assert use({'kind': 'none'}, previousCover=initial).status_code == 409
     assert store.get('elearning_expeditions/' + eid)['revision'] == course['revision'] + 1
+
+
+def test_station_estimate_endpoint_validates_and_persists(studio):
+    client, course = studio
+    eid = course['id']
+    mid = course['modules'][0]['id']
+    url = f'/api/academy/courses/{eid}/stations/{mid}/estimate'
+    assert client.post(url, headers=EDITOR, json={'estimatedMinutes': 8}).status_code == 403
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': 0}).status_code == 400
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': 121}).status_code == 400
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': True}).status_code == 400
+    assert client.post(f'/api/academy/courses/{eid}/stations/missing/estimate', headers=ADMIN, json={'estimatedMinutes': 7}).status_code == 404
+    res = client.post(url, headers=ADMIN, json={'estimatedMinutes': 12})
+    assert res.status_code == 200
+    assert res.get_json() == {'moduleId': mid, 'estimatedMinutes': 12}
+    assert service._store(None).get('elearning_expeditions/' + eid)['modules'][0]['estimatedMinutes'] == 12
+
+
+def test_team_member_update_and_delete_for_admin(studio):
+    client, course = studio
+    eid = course['id']
+    assert client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'translate', 'email': 'translator@example.test', 'courses': [eid],
+    }).status_code == 201
+
+    assert client.post('/api/academy/team/member/update', headers=EDITOR, json={
+        'email': 'translator@example.test', 'name': 'Denied',
+    }).status_code == 403
+
+    updated = client.post('/api/academy/team/member/update', headers=ADMIN, json={
+        'email': 'translator@example.test',
+        'name': 'Lena Vertaler',
+        'avatarTone': 'blue',
+        'avatarInitials': 'LV',
+        'role': 'edit',
+        'courses': [eid],
+    })
+    assert updated.status_code == 200, updated.json
+    team_after = client.get('/api/academy/team', headers=ADMIN).json['people']
+    person = next(p for p in team_after if p['email'] == 'translator@example.test')
+    assert person['name'] == 'Lena Vertaler'
+    assert person['avatarTone'] == 'blue'
+    assert person['avatarInitials'] == 'LV'
+    assert person['courses'][0]['role'] == 'edit'
+
+    admin_email = next(p['email'] for p in team_after if p.get('admin'))
+    assert client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': admin_email}).status_code == 400
+    assert client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': 'translator@example.test'}).status_code == 200
+    remaining = [p['email'] for p in client.get('/api/academy/team', headers=ADMIN).json['people']]
+    assert 'translator@example.test' not in remaining
+    assert client.get(f'/api/academy/courses/{eid}/workspace', headers=TRANSLATOR).status_code == 403

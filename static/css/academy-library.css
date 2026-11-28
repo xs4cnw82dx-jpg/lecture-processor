@@ -16,7 +16,7 @@
 [data-product="academy"] .ac-library-table .el-exp-row-main { gap: 8px; }
 [data-product="academy"] .ac-library-table .el-exp-thumb { flex: none; width: 36px; height: 36px; border: 0; background: var(--ac-selected); }
 [data-product="academy"] .ac-library-table .el-exp-thumb img.is-xped-art { padding: 2px; background: transparent; }
-.ac-course-state { display: inline-flex; gap: 6px; align-items: center; padding: 2px 9px; border-radius: var(--ac-radius-round); background: var(--theme-surface-soft); color: var(--theme-muted-strong); font-size: 12px; font-weight: 600; }
+.ac-course-state { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border: 1px solid transparent; border-radius: var(--ac-radius-round); background: var(--theme-surface-soft); color: var(--theme-muted-strong); font-size: 12px; font-weight: 600; font-family: inherit; }
 .ac-course-state::before { align-self: center; content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
 .ac-course-state[data-state=draft] { background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
 .ac-course-state[data-state=live], .ac-course-state[data-state=collecting] { background: var(--ac-selected); color: var(--ac-selected-ink); }
@@ -24,6 +24,55 @@
 .ac-course-state[data-state=collecting]::before { box-shadow: inset 0 0 0 2px var(--theme-surface); }
 .ac-course-state[data-state=paused]::before { border-style: solid; border-inline-start-width: 4px; }
 .ac-course-state[data-state=removing] { background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+.ac-status-wrap { position: relative; display: inline-flex; }
+.ac-course-state.is-interactive { cursor: pointer; transition: border-color 140ms var(--ac-ease), filter 140ms var(--ac-ease); }
+.ac-course-state.is-interactive:hover { border-color: currentColor; }
+.ac-course-state.is-interactive::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin-inline-start: 2px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 160ms var(--ac-ease);
+}
+.ac-course-state.is-interactive[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+.ac-status-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: var(--z-dropdown, 80);
+  min-width: 236px;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--theme-surface);
+  box-shadow: var(--ac-shadow-popover);
+  transform-origin: top left;
+  animation: ac-status-pop 150ms var(--ac-ease) both;
+}
+@keyframes ac-status-pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
+.ac-status-option {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--theme-ink);
+  text-align: start;
+  font: 500 13px/1.3 var(--ac-font);
+  cursor: pointer;
+  transition: background-color 120ms var(--ac-ease), color 120ms var(--ac-ease);
+}
+.ac-status-option small { font-size: 11.5px; font-weight: 400; color: var(--theme-muted-strong); }
+.ac-status-option:hover { background: var(--theme-surface-soft); }
+.ac-status-option[aria-checked="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); font-weight: 600; }
+.ac-status-option[aria-checked="true"] small { color: var(--ac-selected-ink); }
 [data-product="academy"] .ac-library-table .el-lang-cov-row { display: grid; justify-content: start; gap: 0; margin: 0; }
 [data-product="academy"] .ac-library-table .el-lang-cov { display: inline-flex; align-items: center; gap: 5px; padding: 0; width: fit-content; min-height: 18px; border: 0; border-radius: 0; background: transparent; color: var(--theme-ink-soft); }
 .ac-library-table progress { width: 36px; height: 5px; accent-color: var(--ac-pine); }

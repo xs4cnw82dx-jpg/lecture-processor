@@ -110,6 +110,53 @@
 :is(.academy-report-scroll,.academy-chart-table) :is(th,td) { padding: .6rem .7rem; border-block-end: 1px solid var(--theme-line); text-align: start; }
 :is(.academy-report-scroll,.academy-chart-table) caption { text-align: start; color: var(--theme-muted); padding-block: .5rem; }
 .academy-report-scroll th button,.academy-report-scroll td button,.academy-report-step { border: 0; padding: .2rem 0; background: transparent; color: var(--theme-accent-ink); text-align: start; font: inherit; }
+.academy-report-scroll td .ac-estimate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px dashed var(--theme-control-border);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface-soft);
+  color: var(--theme-ink);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 140ms var(--ac-ease), background-color 140ms var(--ac-ease), color 140ms var(--ac-ease);
+}
+.academy-report-scroll td .ac-estimate-btn:hover {
+  border-style: solid;
+  border-color: var(--ac-pine);
+  background: var(--ac-selected);
+  color: var(--ac-selected-ink);
+}
+.academy-report-scroll td .ac-estimate-btn svg {
+  flex: none;
+  opacity: .68;
+}
+.academy-report-scroll td .ac-estimate-btn:hover svg {
+  opacity: 1;
+}
+.ac-inline-estimate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ac-inline-estimate input[type="number"] {
+  width: 60px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--ac-pine);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.ac-inline-estimate .btn.small {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
 .academy-report-scroll table { min-width: 59rem; }
 .academy-report-scroll :is(th,td) { overflow-wrap: normal; word-break: normal; }
 .academy-report-scroll :is(th,td):first-child { position: sticky; inset-inline-start: 0; width: 10rem; max-width: 13rem; background: var(--theme-surface); }

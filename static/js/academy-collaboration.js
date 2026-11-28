@@ -473,19 +473,66 @@
   function showTranslations() {
     const rows = workspace.translations.filter(row => !$('review-only').checked || row.status !== 'translated');
     const list = $('translation-rows'); list.replaceChildren();
-    if (!rows.length) { list.append(node('p', uiText('workspace.translationsUpToDate'))); return; }
-    for (const row of rows) {
-      const item = node('div', null, 'xc-translation');
-      item.append(userText('p', row.source || row.nl || '—'), userText('p', row.target || '—'));
-      const review = node('div', null, 'xc-translation-action');
-      const status = row.status === 'needs_review' ? uiText('workspace.needsReview') : row.status === 'untranslated' ? uiText('workspace.missing') : uiText('workspace.translated');
-      const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target, filter: 'alle', veld: row.key, tab: 'vertalingen' });
-      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), path + '/bewerken?' + params, 'xc-text-action');
-      edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
-      review.append(node('small', status), edit);
-      item.append(review);
-      list.append(item);
+    if (!rows.length) { list.append(node('p', uiText('workspace.translationsUpToDate'), 'xc-empty')); return; }
+    const sourceLang = (workspace.course.defaultLanguage || 'nl').toUpperCase();
+    const targetLang = (workspace.target || 'de').toUpperCase();
+    const card = node('div', null, 'xc-translation-card');
+    const table = node('table', null, 'xc-translation-table');
+    const headRow = table.createTHead().insertRow();
+    const colLabels = [
+      uiText('workspace.sourceLang', { language: sourceLang }),
+      uiText('workspace.targetLang', { language: targetLang }),
+      'Status',
+      uiText('workspace.actions'),
+    ];
+    for (const label of colLabels) {
+      const th = node('th', label);
+      th.scope = 'col';
+      headRow.append(th);
     }
+    const tbody = table.createTBody();
+    for (const row of rows) {
+      const tr = tbody.insertRow();
+      tr.className = 'xc-translation-row';
+      const srcCell = tr.insertCell();
+      srcCell.className = 'xc-tr-source';
+      srcCell.dataset.column = colLabels[0];
+      srcCell.append(userText('p', row.source || row.nl || '—'));
+
+      const tgtCell = tr.insertCell();
+      tgtCell.className = 'xc-tr-target';
+      tgtCell.dataset.column = colLabels[1];
+      if (row.target) {
+        tgtCell.append(userText('p', row.target));
+      } else {
+        tgtCell.append(node('span', uiText('workspace.notTranslatedYet'), 'xc-tr-empty'));
+      }
+
+      const statusCell = tr.insertCell();
+      statusCell.className = 'xc-tr-status';
+      statusCell.dataset.column = colLabels[2];
+      const statusText = row.status === 'needs_review'
+        ? uiText('workspace.needsReview')
+        : row.status === 'untranslated'
+          ? uiText('workspace.missing')
+          : uiText('workspace.translated');
+      const statusClass = row.status === 'needs_review'
+        ? 'is-review'
+        : row.status === 'untranslated'
+          ? 'is-missing'
+          : 'is-done';
+      statusCell.append(node('span', statusText, 'xc-tr-pill ' + statusClass));
+
+      const actionCell = tr.insertCell();
+      actionCell.className = 'xc-translation-action';
+      actionCell.dataset.column = colLabels[3];
+      const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target, filter: 'alle', veld: row.key, tab: 'vertalingen' });
+      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), path + '/bewerken?' + params, 'btn small xc-tr-edit-btn');
+      edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
+      actionCell.append(edit);
+    }
+    card.append(table);
+    list.append(card);
   }
   function showView() {
     if (teamPage || !workspace) return;
@@ -640,6 +687,128 @@
     const updated = await api('/api/academy/team');
     workspace = updated; showTeam();
   }
+  const AVATAR_TONES = ['mint', 'blue', 'amber', 'coral', 'navy'];
+  function defaultInitials(name, email) {
+    if (window.XpedAcademyControls?.initials) return window.XpedAcademyControls.initials(name, email);
+    return (name || email || '?').split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase() || '?';
+  }
+
+  function editTeamMemberDialog(person) {
+    const previewRow = node('div', null, 'xc-avatar-preview-row');
+    const previewAvatar = node('span', person.avatarInitials || defaultInitials(person.name, person.email), 'xc-avatar is-lg');
+    previewAvatar.dataset.avatarTone = person.avatarTone || 'mint';
+    previewAvatar.setAttribute('aria-hidden', 'true');
+    const previewInfo = node('div', null, 'xc-person-info');
+    const previewName = userText('strong', person.name || person.email);
+    const previewEmail = userText('small', person.email);
+    previewInfo.append(previewName, previewEmail);
+    previewRow.append(previewAvatar, previewInfo);
+
+    const nameField = field(uiText('workspace.displayName'), 'name', 'text');
+    const nameInput = nameField.lastChild;
+    nameInput.required = false;
+    nameInput.maxLength = 80;
+    nameInput.value = person.name || '';
+    nameInput.placeholder = person.email;
+
+    const initialsField = field(uiText('workspace.avatarInitials'), 'avatarInitials', 'text');
+    const initialsInput = initialsField.lastChild;
+    initialsInput.required = false;
+    initialsInput.maxLength = 2;
+    initialsInput.value = person.avatarInitials || '';
+    initialsInput.placeholder = defaultInitials(person.name, person.email);
+
+    const toneFieldset = node('fieldset', null, 'xc-tone-picker');
+    toneFieldset.append(node('legend', uiText('workspace.avatarColor')));
+    const toneList = node('div', null, 'xc-tone-swatches');
+    const currentTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
+    const toneLabels = {
+      mint: uiText('workspace.tone.mint'),
+      blue: uiText('workspace.tone.blue'),
+      amber: uiText('workspace.tone.amber'),
+      coral: uiText('workspace.tone.coral'),
+      navy: uiText('workspace.tone.navy'),
+    };
+    AVATAR_TONES.forEach(tone => {
+      const opt = node('label', null, 'xc-tone-option');
+      const radio = node('input', null, 'sr-only');
+      radio.type = 'radio';
+      radio.name = 'avatarTone';
+      radio.value = tone;
+      radio.checked = tone === currentTone;
+      const swatch = node('span', null, 'xc-tone-swatch');
+      swatch.dataset.avatarTone = tone;
+      swatch.title = toneLabels[tone];
+      const sr = node('span', toneLabels[tone], 'sr-only');
+      radio.addEventListener('change', () => {
+        if (radio.checked) previewAvatar.dataset.avatarTone = tone;
+      });
+      opt.append(radio, swatch, sr);
+      toneList.append(opt);
+    });
+    toneFieldset.append(toneList);
+
+    const syncPreview = () => {
+      const n = nameInput.value.trim();
+      const ini = initialsInput.value.trim().toUpperCase().slice(0, 2);
+      previewName.textContent = n || person.email;
+      const fallbackIni = defaultInitials(n, person.email);
+      initialsInput.placeholder = fallbackIni;
+      previewAvatar.textContent = ini || fallbackIni;
+    };
+    nameInput.addEventListener('input', syncPreview);
+    initialsInput.addEventListener('input', syncPreview);
+
+    const fields = [previewRow, nameField, initialsField, toneFieldset];
+    if (!person.admin) {
+      const currentRole = person.author ? 'author' : (person.courses[0]?.role === 'translate' ? 'translate' : 'edit');
+      const role = field(uiText('workspace.role'), 'role', null, [['author', roles.author], ['edit', roles.edit], ['translate', roles.translate]]);
+      role.lastChild.value = currentRole;
+      const selection = node('fieldset', null, 'xc-course-checks');
+      selection.append(node('legend', uiText('workspace.courses')));
+      const note = node('p');
+      selection.append(note);
+      const updateNote = () => {
+        note.textContent = role.querySelector('select').value === 'author' ? uiText('workspace.authorHelp') : uiText('workspace.selectCourses');
+      };
+      role.lastChild.addEventListener('change', updateNote);
+      updateNote();
+      const assignedIds = new Set(person.courses.map(c => c.id));
+      for (const course of workspace.courses) {
+        const label = node('label', null, 'xc-check');
+        const checkbox = node('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'courses';
+        checkbox.value = course.id;
+        checkbox.checked = assignedIds.has(course.id);
+        label.append(checkbox, userText('span', course.title));
+        selection.append(label);
+      }
+      fields.push(role, selection);
+    }
+
+    dialog(uiText('workspace.editMember'), fields, uiText('workspace.save'), async data => {
+      const payload = {
+        email: person.email,
+        name: String(data.get('name') || '').trim(),
+        avatarInitials: String(data.get('avatarInitials') || '').trim().toUpperCase(),
+        avatarTone: String(data.get('avatarTone') || currentTone),
+      };
+      if (!person.admin) {
+        const chosenRole = String(data.get('role') || 'edit');
+        const chosenCourses = data.getAll('courses');
+        if (!chosenCourses.length && chosenRole !== 'author') {
+          throw new Error(uiText('workspace.chooseOneCourse'));
+        }
+        payload.role = chosenRole;
+        payload.courses = chosenCourses;
+      }
+      await api('/api/academy/team/member/update', payload);
+      await refreshTeam();
+      notice(uiText('workspace.memberUpdated'));
+    }, { sheet: true });
+  }
+
   function showTeam() {
     const people = workspace.people;
     $('team-count').textContent = uiText('workspace.people', { count: people.length });
@@ -652,10 +821,9 @@
       const row = tbody.insertRow(), first = row.insertCell();
       if (focusPerson && [person.email, person.name].some(value => value && value.trim().toLowerCase() === focusPerson)) { row.classList.add('is-selected'); row.tabIndex = -1; }
       const id = node('div', null, 'xc-identity');
-      const avatarText = window.XpedAcademyControls?.initials
-        ? window.XpedAcademyControls.initials(person.name, person.email)
-        : (person.name || person.email).split(/[\s.@_-]+/).slice(0,2).map(word => word.charAt(0)).join('').toUpperCase();
+      const avatarText = person.avatarInitials || defaultInitials(person.name, person.email);
       const avatar = node('span', avatarText, 'xc-avatar');
+      avatar.dataset.avatarTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
       avatar.setAttribute('aria-hidden','true'); const info = node('span', null, 'xc-person-info');
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
       id.append(avatar, info); first.append(id);
@@ -682,15 +850,21 @@
       row.insertCell().textContent = date(person.lastSignIn);
       row.insertCell().append(node('span', person.active || person.admin ? uiText('workspace.active') : workspace.profilesAvailable === false ? uiText('workspace.unknown') : uiText('workspace.invited'), 'xc-person-state' + (person.active || person.admin ? ' is-active' : '')));
       const actions = row.insertCell();
-      if (person.author && !person.admin) {
-        const revokeBtn = action(uiText('workspace.revokeAuthor'), () => confirmInline(revokeBtn, uiText('workspace.revokeAuthorHelp'), async () => {
-          await api('/api/academy/authors', { action:'revoke', email: person.email });
+      actions.className = 'xc-team-actions';
+      const actionWrap = node('div', null, 'xc-team-actions-inner');
+      const editBtn = action(uiText('workspace.edit'), () => editTeamMemberDialog(person), 'xc-text-action');
+      editBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name || person.email));
+      actionWrap.append(editBtn);
+      if (!person.admin) {
+        const deleteBtn = action(uiText('workspace.remove'), () => confirmInline(deleteBtn, uiText('workspace.confirmDeleteMember'), async () => {
+          await api('/api/academy/team/member/delete', { email: person.email });
           await refreshTeam();
-          notice(uiText('workspace.authorRevoked'), async () => {
-            await api('/api/academy/authors', { action:'grant', email: person.email }); await refreshTeam();
-          });
-        }), 'xc-text-action is-danger'); actions.append(revokeBtn);
+          notice(uiText('workspace.memberDeleted'));
+        }), 'xc-text-action is-danger');
+        deleteBtn.setAttribute('aria-label', uiText('workspace.remove') + ' · ' + (person.name || person.email));
+        actionWrap.append(deleteBtn);
       }
+      actions.append(actionWrap);
       [...row.cells].forEach((cell, i) => { cell.dataset.column = labels[i]; });
     }
     const card = node('div', null, 'xc-team-card');

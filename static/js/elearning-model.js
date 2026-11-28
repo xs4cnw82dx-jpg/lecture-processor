@@ -14,6 +14,7 @@
     bio: { nl: 'Biologisch', en: 'Biological', de: 'Biologisch' },
     psycho: { nl: 'Psychologisch', en: 'Psychological', de: 'Psychologisch' },
     social: { nl: 'Sociaal', en: 'Social', de: 'Sozial' },
+    coral: { nl: 'Accent (Koraal)', en: 'Accent (Coral)', de: 'Akzent (Koralle)' },
     general: { nl: 'Algemeen', en: 'General', de: 'Allgemein' },
   };
 
@@ -78,6 +79,12 @@
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sociaal',
+      generalDomain: 'Algemeen',
+      coralDomain: 'Accent',
+      weightLabel: 'Gewicht',
+      addFactorBtn: 'Eigen factor toevoegen',
+      factorPlaceholder: 'Bijv. werkdruk, slaap, wandelen, steun…',
+      removeFactor: 'Verwijder factor',
       customGoalPlaceholder: 'Of voeg je eigen kleine stap toe…',
       addGoal: 'Toevoegen',
       sourcesDefault: 'Wetenschappelijke bronnen & meer lezen',
@@ -197,6 +204,12 @@
       bio: 'Biological',
       psycho: 'Psychological',
       social: 'Social',
+      generalDomain: 'General',
+      coralDomain: 'Accent',
+      weightLabel: 'Weight',
+      addFactorBtn: 'Add your own factor',
+      factorPlaceholder: 'e.g. workload, sleep, walking, support…',
+      removeFactor: 'Remove factor',
       customGoalPlaceholder: 'Or add your own small step…',
       addGoal: 'Add',
       sourcesDefault: 'Scientific sources & further reading',
@@ -316,6 +329,12 @@
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sozial',
+      generalDomain: 'Allgemein',
+      coralDomain: 'Akzent',
+      weightLabel: 'Gewicht',
+      addFactorBtn: 'Eigenen Faktor hinzufügen',
+      factorPlaceholder: 'Z.B. Arbeitsdruck, Schlaf, Spaziergang, Rückhalt…',
+      removeFactor: 'Faktor entfernen',
       customGoalPlaceholder: 'Oder eigenen kleinen Schritt hinzufügen…',
       addGoal: 'Hinzufügen',
       sourcesDefault: 'Wissenschaftliche Quellen & weiterlesen',
@@ -1087,14 +1106,15 @@
     } else if (type === 'balance_scale') {
       data = {
         title: loc('Draagkracht & Draaglast', 'Resources & Load', ''),
-        intro: loc('Schuif de balkjes om te zien wat jouw balans op dit moment beïnvloedt.', 'Adjust the sliders to explore what shapes your balance today.', ''),
+        intro: loc('Schuif de balkjes, kies het gewicht en voeg desgewenst eigen biologische, psychologische of sociale factoren toe.', 'Adjust the sliders, set weights, and add your own biological, psychological, or social factors.', ''),
         loadLabel: loc('Draaglast', 'Load', 'Belastung'),
         resourceLabel: loc('Draagkracht', 'Resources', 'Ressourcen'),
+        allowLearnerPersonalize: true,
         factors: [
-          { id: uid('opt'), label: loc('Slecht slapen / spanning', 'Poor sleep / stress', ''), category: 'load' },
-          { id: uid('opt'), label: loc('Over je grenzen gaan', 'Pushing past limits', ''), category: 'load' },
-          { id: uid('opt'), label: loc('Rustig bewegen op eigen tempo', 'Gentle paced movement', ''), category: 'resource' },
-          { id: uid('opt'), label: loc('Steun uit omgeving & ontspanning', 'Support & relaxation', ''), category: 'resource' },
+          { id: uid('opt'), label: loc('Slecht slapen / vermoeidheid', 'Poor sleep / fatigue', ''), category: 'load', domain: 'bio', weight: 2 },
+          { id: uid('opt'), label: loc('Piekeren / spanning', 'Worry / stress', ''), category: 'load', domain: 'psycho', weight: 1 },
+          { id: uid('opt'), label: loc('Rustig bewegen op eigen tempo', 'Gentle paced movement', ''), category: 'resource', domain: 'bio', weight: 1 },
+          { id: uid('opt'), label: loc('Steun uit omgeving & ontspanning', 'Support & relaxation', ''), category: 'resource', domain: 'social', weight: 2 },
         ],
         overloadTip: loc('Je draaglast weegt nu zwaarder. Een kleine stap richting herstel of doseren helpt het zenuwstelsel kalmeren.', 'Load currently outweighs resources. One small pacing or recovery step helps calm the nervous system.', ''),
         balancedTip: loc('Mooie balans! Jouw draagkracht geeft ruimte om stap voor stap verder te bouwen.', 'Great balance! Your resources give room to build step by step.', ''),
@@ -1135,6 +1155,11 @@
       };
     }
     return { id: id, type: type, data: data, settings: settings };
+  }
+
+  function effectiveStepDomain(mod, step) {
+    if (step && step.domain && step.domain !== 'inherit') return step.domain;
+    return (mod && mod.domain) || 'general';
   }
 
   function createStep(titleNl, titleEn) {
@@ -1673,6 +1698,7 @@
     buildEmbedSrc: buildEmbedSrc,
     resolveMediaUrl: resolveMediaUrl,
     createBlock: createBlock,
+    effectiveStepDomain: effectiveStepDomain,
     createStep: createStep,
     createModule: createModule,
     createExpeditionPreset: createExpeditionPreset,

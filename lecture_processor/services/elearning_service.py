@@ -1226,8 +1226,33 @@ def _learner_answer(block, value):
     if kind == 'scale' and type(value) is int and data['min'] <= value <= data['max']:
         return value
     if kind == 'balance_scale' and isinstance(value, dict):
-        return {item['id']: value[item['id']] for item in data.get('factors', [])
-                if type(value.get(item['id'])) is int and 0 <= value[item['id']] <= 3}
+        factors = data.get('factors', [])
+        factor_ids = {item['id'] for item in factors if isinstance(item, dict) and item.get('id')}
+        cleaned = {item['id']: value[item['id']] for item in factors
+                   if type(value.get(item['id'])) is int and 0 <= value[item['id']] <= 3}
+        raw_weights = value.get('_weights')
+        if isinstance(raw_weights, dict):
+            weights = {k: v for k, v in raw_weights.items() if k in factor_ids and type(v) is int and 1 <= v <= 5}
+            if weights:
+                cleaned['_weights'] = weights
+        raw_custom = value.get('_custom')
+        if isinstance(raw_custom, list):
+            custom = []
+            for entry in raw_custom[:6]:
+                if not isinstance(entry, dict):
+                    continue
+                lbl = str(entry.get('label') or '').strip()[:80]
+                if not lbl:
+                    continue
+                cat = 'resource' if entry.get('category') == 'resource' else 'load'
+                dom = entry.get('domain') if entry.get('domain') in model.VALID_DOMAINS else 'general'
+                val = entry.get('value') if type(entry.get('value')) is int and 0 <= entry.get('value') <= 3 else 1
+                wt = entry.get('weight') if type(entry.get('weight')) is int and 1 <= entry.get('weight') <= 5 else 1
+                cid = str(entry.get('id') or '')[:40] or f'c_{len(custom) + 1}'
+                custom.append({'id': cid, 'label': lbl, 'category': cat, 'domain': dom, 'value': val, 'weight': wt})
+            if custom:
+                cleaned['_custom'] = custom
+        return cleaned
     if kind in ('mcq', 'hotspot', 'ranking'):
         field = {'mcq': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
         ids = {item['id'] for item in data.get(field, [])}
@@ -1408,12 +1433,26 @@ def _aggregate_block(block: dict, values: list) -> dict:
         factors = (block.get('data') or {}).get('factors') or []
         load_ids = {f['id'] for f in factors if f.get('category') == 'load'}
         res_ids = {f['id'] for f in factors if f.get('category') != 'load'}
+        default_weights = {f['id']: max(1, min(5, int(f.get('weight') or 1))) for f in factors if f.get('id')}
         load_sums, res_sums = [], []
         for val in values:
             if not isinstance(val, dict):
                 continue
-            ls = sum(float(v) for k, v in val.items() if k in load_ids and isinstance(v, (int, float)))
-            rs = sum(float(v) for k, v in val.items() if k in res_ids and isinstance(v, (int, float)))
+            override_weights = val.get('_weights') if isinstance(val.get('_weights'), dict) else {}
+            def _wt(fid):
+                raw_w = override_weights.get(fid, default_weights.get(fid, 1))
+                return raw_w if isinstance(raw_w, (int, float)) and 1 <= raw_w <= 5 else 1
+            ls = sum(float(v) * _wt(k) for k, v in val.items() if k in load_ids and isinstance(v, (int, float)))
+            rs = sum(float(v) * _wt(k) for k, v in val.items() if k in res_ids and isinstance(v, (int, float)))
+            for cf in (val.get('_custom') if isinstance(val.get('_custom'), list) else []):
+                if not isinstance(cf, dict):
+                    continue
+                cv = float(cf.get('value', 0)) if isinstance(cf.get('value'), (int, float)) else 0.0
+                cw = float(cf.get('weight', 1)) if isinstance(cf.get('weight'), (int, float)) else 1.0
+                if cf.get('category') == 'resource':
+                    rs += cv * cw
+                else:
+                    ls += cv * cw
             load_sums.append(ls)
             res_sums.append(rs)
         return {

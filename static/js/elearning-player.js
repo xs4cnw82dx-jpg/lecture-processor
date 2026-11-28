@@ -476,8 +476,9 @@
       render();
       return;
     }
-    document.body.setAttribute('data-active-domain', mod.domain || 'general');
     var step = mod.steps[state.stepIdx] || mod.steps[0];
+    var stepDomain = Model.effectiveStepDomain ? Model.effectiveStepDomain(mod, step) : (mod.domain || 'general');
+    document.body.setAttribute('data-active-domain', stepDomain);
     state.lastModIdx = state.modIdx;
     state.lastStepIdx = state.stepIdx;
     if (state.visitedStepIds.indexOf(step.id) < 0) {
@@ -492,7 +493,7 @@
 
     mainEl.textContent = '';
     var card = document.createElement('article');
-    card.className = 'xped-card domain-accent-' + (mod.domain || 'general') + (state.navDir === 'prev' ? ' anim-prev' : ' anim-next');
+    card.className = 'xped-card domain-accent-' + stepDomain + (state.navDir === 'prev' ? ' anim-prev' : ' anim-next');
 
     // Clean quiet breadcrumb + segmented progress bar (hide awkward "Stap 1 van 1"!)
     var kicker = document.createElement('div');
@@ -500,7 +501,7 @@
     var crumb = document.createElement('span');
     crumb.className = 'xped-step-crumb';
     var dot = document.createElement('span');
-    dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+    dot.className = 'xped-domain-dot domain-' + stepDomain;
     crumb.appendChild(dot);
     crumb.appendChild(document.createTextNode(Model.getLocalized(mod.title, lang, defLang) || ('Station ' + (state.modIdx + 1))));
     kicker.appendChild(crumb);

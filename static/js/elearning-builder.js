@@ -753,6 +753,10 @@
 
   function syncPreviewStartPosition() {
     if (!state.exp) return;
+    if (state.previewFrom === 'summary') {
+      state.previewPos = { view: 'summary', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
+      return;
+    }
     var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
     if (state.previewFrom === 'step' && state.selectedTarget.type === 'step') {
       var mIdx = visibleMods.findIndex(function (m) { return m.id === state.selectedTarget.moduleId; });
@@ -816,9 +820,235 @@
   }
 
   function clearDragClasses(rootEl) {
-    rootEl.querySelectorAll('.is-dragover, .is-dragover-before, .is-dragover-after').forEach(function (elNode) {
-      elNode.classList.remove('is-dragover', 'is-dragover-before', 'is-dragover-after');
+    if (!rootEl) return;
+    rootEl.querySelectorAll('.is-dragover, .is-dragover-before, .is-dragover-after, .is-dragging').forEach(function (elNode) {
+      elNode.classList.remove('is-dragover', 'is-dragover-before', 'is-dragover-after', 'is-dragging');
     });
+    rootEl.querySelectorAll('.el-drop-indicator').forEach(function (ind) { ind.remove(); });
+  }
+
+  function animateReorder(container, itemSelector, idAttr, runMutate) {
+    var before = new Map();
+    if (container && !ux.prefersReducedMotion()) {
+      container.querySelectorAll(itemSelector).forEach(function (node) {
+        var id = node.getAttribute(idAttr);
+        if (id) before.set(id, node.getBoundingClientRect().top);
+      });
+    }
+    runMutate();
+    if (!before.size || !container) return;
+    requestAnimationFrame(function () {
+      container.querySelectorAll(itemSelector).forEach(function (node) {
+        var id = node.getAttribute(idAttr);
+        if (!id || !before.has(id) || typeof node.animate !== 'function') return;
+        var dy = before.get(id) - node.getBoundingClientRect().top;
+        if (Math.abs(dy) < 2) return;
+        node.animate(
+          [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0)' }],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      });
+    });
+  }
+
+  function ensureDropIndicator(container, extraClass) {
+    var ind = container.querySelector(':scope > .el-drop-indicator');
+    if (!ind) {
+      ind = document.createElement('div');
+      ind.className = 'el-drop-indicator' + (extraClass ? ' ' + extraClass : '');
+      ind.setAttribute('aria-hidden', 'true');
+    }
+    return ind;
+  }
+
+  var activeColorPopover = null;
+  var activeColorAnchor = null;
+  function closeColorPopover() {
+    var pop = activeColorPopover;
+    var anchor = activeColorAnchor;
+    activeColorPopover = null;
+    activeColorAnchor = null;
+    if (anchor) {
+      anchor.classList.remove('el-color-anchor-active');
+      anchor.setAttribute('aria-expanded', 'false');
+    }
+    if (pop) {
+      try { if (typeof pop.hidePopover === 'function' && pop.matches(':popover-open')) pop.hidePopover(); } catch (_e) {}
+      pop.remove();
+    }
+  }
+
+  var DOMAIN_COLOR_CHOICES = [
+    ['bio', 'Biologisch (Mint)'],
+    ['psycho', 'Psychologisch (Blue)'],
+    ['social', 'Sociaal (Yellow)'],
+    ['coral', 'Accent (Coral)'],
+    ['general', 'General (Neutral Navy)'],
+  ];
+
+  function openDomainColorMenu(anchorEl, currentVal, allowInherit, onSelect) {
+    if (activeColorAnchor === anchorEl && activeColorPopover) {
+      closeColorPopover();
+      return;
+    }
+    closeColorPopover();
+    var pop = document.createElement('div');
+    pop.className = 'el-color-popover';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', uiText('Choose color theme'));
+    var options = allowInherit ? [['inherit', uiText('Same as station')]].concat(DOMAIN_COLOR_CHOICES) : DOMAIN_COLOR_CHOICES;
+    options.forEach(function (entry) {
+      var val = entry[0];
+      var lbl = val === 'inherit' ? entry[1] : uiText(entry[1]);
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'el-color-popover-item' + (val === currentVal ? ' is-active' : '');
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(val === currentVal));
+      var sw = document.createElement('span');
+      sw.className = val === 'inherit' ? 'xped-domain-dot is-inherit' : ('xped-domain-dot domain-' + val);
+      var txt = document.createElement('span');
+      txt.textContent = lbl;
+      item.append(sw, txt);
+      if (val === currentVal) {
+        var chk = Icons.icon('check', 13);
+        chk.classList.add('el-color-check');
+        item.appendChild(chk);
+      }
+      item.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        closeColorPopover();
+        onSelect(val);
+      });
+      pop.appendChild(item);
+    });
+    anchorEl.classList.add('el-color-anchor-active');
+    anchorEl.setAttribute('aria-expanded', 'true');
+    activeColorPopover = pop;
+    activeColorAnchor = anchorEl;
+    if ('showPopover' in HTMLElement.prototype) {
+      pop.popover = 'auto';
+      document.body.appendChild(pop);
+      pop.addEventListener('beforetoggle', function (ev) {
+        if (ev.newState === 'closed' && activeColorPopover === pop) {
+          closeColorPopover();
+        }
+      });
+      pop.showPopover();
+    } else {
+      anchorEl.parentElement.appendChild(pop);
+    }
+  }
+
+  function updateBuilderShareFlags(patch, successMessage) {
+    if (state.role !== 'owner' || !state.exp) return Promise.resolve();
+    var currentShare = Object.assign({}, state.exp.share || {});
+    var payload = Object.assign({ action: 'update_public' }, patch);
+    if ((patch.showPeerResults || patch.collectPilotFeedback || patch.allowStepComments) && !currentShare.collectResponses && patch.collectResponses !== false) {
+      payload.collectResponses = true;
+    }
+    state.shareQueue = state.shareQueue.then(async function () {
+      try {
+        var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        state.exp.share = res.share;
+        if (state.shareData) state.shareData.share = res.share;
+        if (typeof applyConfirmedShare === 'function' && state.shareData) applyConfirmedShare(res.share);
+        updateShareLabel();
+        renderInspector();
+        if (state.mode === 'edit') renderCanvas();
+        if (state.mode === 'preview') renderPreviewMode();
+        if (successMessage) showToast(successMessage);
+      } catch (err) {
+        showToast(err.message || uiText('Could not save sharing settings.'), 'error');
+        renderInspector();
+      }
+    });
+    return state.shareQueue;
+  }
+
+  function jumpToPreviewView(viewName) {
+    state.previewFrom = viewName;
+    if (viewName === 'summary') {
+      state.previewPos = Object.assign({}, state.previewPos, { view: 'summary', consent: state.previewPos.consent || 'share' });
+    } else if (viewName === 'step') {
+      syncPreviewStartPosition();
+      state.previewPos.consent = state.previewPos.consent || 'share';
+    }
+    setMode('preview');
+    updatePreviewStartButtons();
+  }
+
+  function updatePreviewStartButtons() {
+    var btns = [
+      ['el-pv-from-step', 'step'],
+      ['el-pv-from-start', 'start'],
+      ['el-pv-from-summary', 'summary'],
+    ];
+    btns.forEach(function (pair) {
+      var b = document.getElementById(pair[0]);
+      if (!b) return;
+      var on = state.previewFrom === pair[1];
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function buildBuilderFeedbackCard() {
+    var share = state.exp.share || {};
+    var isOwner = state.role === 'owner';
+    var card = document.createElement('div');
+    card.className = 'el-insp-card el-feedback-settings-card';
+    var head = document.createElement('div');
+    head.className = 'el-insp-card-head';
+    head.textContent = uiText('Participants & feedback');
+    card.appendChild(head);
+
+    var note = document.createElement('p');
+    note.className = 'xped-caption';
+    note.textContent = isOwner
+      ? uiText('Enable group results, end-of-course feedback, or per-step comments directly from the editor.')
+      : uiText('Active participant and feedback options for this expedition.');
+    card.appendChild(note);
+
+    var toggles = [
+      ['collectResponses', uiText('workspace.switch.collectResponses')],
+      ['showPeerResults', uiText('workspace.switch.showPeerResults')],
+      ['collectPilotFeedback', uiText('workspace.switch.collectPilotFeedback')],
+      ['allowStepComments', uiText('workspace.switch.allowStepComments')],
+    ];
+    toggles.forEach(function (entry) {
+      var key = entry[0];
+      var lbl = entry[1];
+      var on = key === 'collectResponses' ? !!share.collectResponses : !!(share.collectResponses && share[key]);
+      card.appendChild(fieldCheck(lbl, on, function (checked) {
+        if (!isOwner) return;
+        var patch = {};
+        patch[key] = checked;
+        if (checked && key !== 'collectResponses' && !share.collectResponses) {
+          patch.collectResponses = true;
+        }
+        updateBuilderShareFlags(patch, uiText('Sharing settings saved.'));
+      }, !isOwner));
+    });
+
+    var previewActions = document.createElement('div');
+    previewActions.className = 'el-btn-row el-feedback-preview-row';
+    var pvSummaryBtn = document.createElement('button');
+    pvSummaryBtn.type = 'button';
+    pvSummaryBtn.className = 'el-btn el-btn-sm';
+    pvSummaryBtn.textContent = uiText('Preview feedback card');
+    pvSummaryBtn.addEventListener('click', function () {
+      if (isOwner && !(state.exp.share && state.exp.share.collectPilotFeedback && state.exp.share.collectResponses)) {
+        updateBuilderShareFlags({ collectResponses: true, collectPilotFeedback: true }, uiText('End-of-course feedback enabled.'));
+      }
+      jumpToPreviewView('summary');
+    });
+    previewActions.appendChild(pvSummaryBtn);
+    card.appendChild(previewActions);
+    return card;
   }
 
   var outlineSwitch = document.getElementById('academy-outline-toggle');
@@ -862,37 +1092,98 @@
       if (canEditStructure()) {
         group.draggable = true;
         group.addEventListener('dragstart', function (e) {
-          if (e.target.closest('.el-step-row')) return;
-          state.dragPayload = { kind: 'module', index: mIdx };
+          if (e.target.closest('.el-step-line')) return;
+          state.dragPayload = { kind: 'module', index: mIdx, modId: mod.id };
           e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', mod.id); } catch (_e) {}
+          requestAnimationFrame(function () { group.classList.add('is-dragging'); });
+        });
+        group.addEventListener('dragend', function () {
+          state.dragPayload = null;
+          clearDragClasses(outlineModulesEl);
         });
         group.addEventListener('dragover', function (e) {
-          if (!state.dragPayload || state.dragPayload.kind !== 'module') return;
-          e.preventDefault();
-          var rect = group.getBoundingClientRect();
-          var after = (e.clientY - rect.top) > rect.height / 2;
-          group.classList.toggle('is-dragover-before', !after);
-          group.classList.toggle('is-dragover-after', after);
-          state.dragPayload.insertAfter = after;
-        });
-        group.addEventListener('dragleave', function () {
-          group.classList.remove('is-dragover-before', 'is-dragover-after');
+          if (!state.dragPayload) return;
+          if (state.dragPayload.kind === 'module') {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            var rect = group.getBoundingClientRect();
+            var after = (e.clientY - rect.top) > rect.height / 2;
+            clearDragClasses(outlineModulesEl);
+            group.classList.toggle('is-dragover-before', !after);
+            group.classList.toggle('is-dragover-after', after);
+            state.dragPayload.insertAfter = after;
+            state.dragPayload.targetModIdx = mIdx;
+          } else if (state.dragPayload.kind === 'step') {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            var listEl = group.querySelector('.el-step-list');
+            if (!listEl) return;
+            outlineModulesEl.querySelectorAll('.el-drop-indicator').forEach(function (n) {
+              if (n.parentElement !== listEl) n.remove();
+            });
+            var lines = Array.from(listEl.querySelectorAll(':scope > .el-step-line'));
+            var insertIdx = lines.length;
+            for (var li = 0; li < lines.length; li += 1) {
+              var lRect = lines[li].getBoundingClientRect();
+              if (e.clientY < lRect.top + lRect.height / 2) {
+                insertIdx = li;
+                break;
+              }
+            }
+            var ind = ensureDropIndicator(listEl, 'is-step');
+            if (insertIdx < lines.length) listEl.insertBefore(ind, lines[insertIdx]);
+            else {
+              var addBtnNode = listEl.querySelector(':scope > .el-quiet-add-step');
+              if (addBtnNode) listEl.insertBefore(ind, addBtnNode);
+              else listEl.appendChild(ind);
+            }
+            state.dragPayload.targetModId = mod.id;
+            state.dragPayload.targetIdx = insertIdx;
+          }
         });
         group.addEventListener('drop', function (e) {
-          var after = !!(state.dragPayload && state.dragPayload.insertAfter);
-          clearDragClasses(outlineModulesEl);
-          if (!state.dragPayload || state.dragPayload.kind !== 'module') return;
+          if (!state.dragPayload) return;
           e.preventDefault();
-          var from = state.dragPayload.index;
+          e.stopPropagation();
+          var dp = state.dragPayload;
           state.dragPayload = null;
-          var targetIdx = after ? mIdx + 1 : mIdx;
-          if (from < targetIdx) targetIdx -= 1;
-          if (from === targetIdx) return;
-          mutate(function () {
-            var moved = state.exp.modules.splice(from, 1)[0];
-            state.exp.modules.splice(targetIdx, 0, moved);
-          }, { label: 'reorder station' });
-          announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: targetIdx + 1, total: state.exp.modules.length}));
+          clearDragClasses(outlineModulesEl);
+          if (dp.kind === 'module') {
+            var from = dp.index;
+            var targetIdx = dp.insertAfter ? mIdx + 1 : mIdx;
+            if (from < targetIdx) targetIdx -= 1;
+            if (from === targetIdx) return;
+            animateReorder(outlineModulesEl, '[data-mod-id]', 'data-mod-id', function () {
+              mutate(function () {
+                var moved = state.exp.modules.splice(from, 1)[0];
+                state.exp.modules.splice(targetIdx, 0, moved);
+              }, { label: 'reorder station' });
+            });
+            announceOutline(uiText('Moved {title} to station {position} of {total}', { title: modTitle, position: targetIdx + 1, total: state.exp.modules.length }));
+          } else if (dp.kind === 'step') {
+            var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
+            var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
+            if (!srcMod || !destMod) return;
+            if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
+              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || 'that station';
+              showToast(uiText('Each station must keep at least one step. Add another step to "') + srcTitle + uiText('" first.'));
+              return;
+            }
+            var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
+            if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
+            if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
+            var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || modTitle;
+            animateReorder(outlineModulesEl, '[data-step-id]', 'data-step-id', function () {
+              mutate(function () {
+                var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
+                destMod.steps.splice(destIdx, 0, moved);
+                state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
+              }, { label: 'move step' });
+            });
+            announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
+          }
         });
       }
 
@@ -922,20 +1213,42 @@
       });
       head.appendChild(toggleBtn);
 
+      if (canEditStructure()) {
+        var dotBtn = document.createElement('button');
+        dotBtn.type = 'button';
+        dotBtn.className = 'el-dot-trigger';
+        dotBtn.title = uiText('Change station color');
+        dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
+        dotBtn.setAttribute('aria-haspopup', 'menu');
+        dotBtn.setAttribute('aria-expanded', 'false');
+        var dotInner = document.createElement('span');
+        dotInner.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+        dotBtn.appendChild(dotInner);
+        dotBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          openDomainColorMenu(dotBtn, mod.domain || 'general', false, function (val) {
+            mutate(function () { mod.domain = val; }, { label: uiText('change station theme') });
+          });
+        });
+        head.appendChild(dotBtn);
+      }
+
       var headBtn = document.createElement('button');
       headBtn.type = 'button';
       headBtn.className = 'el-module-title-btn';
-      var dot = document.createElement('span');
-      dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
-      if (mod.domain && mod.domain !== 'general') {
-        dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social') }[mod.domain] || mod.domain;
-        dot.setAttribute('aria-label', dot.title);
-        dot.setAttribute('role', 'img');
+      if (!canEditStructure()) {
+        var dot = document.createElement('span');
+        dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+        if (mod.domain && mod.domain !== 'general') {
+          dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social'), coral: uiText('Accent (Coral)') }[mod.domain] || mod.domain;
+          dot.setAttribute('aria-label', dot.title);
+          dot.setAttribute('role', 'img');
+        }
+        headBtn.appendChild(dot);
       }
       var label = document.createElement('span');
       label.setAttribute('translate', 'no');
       label.textContent = modTitle;
-      headBtn.appendChild(dot);
       headBtn.appendChild(label);
       headBtn.addEventListener('click', function () {
         state.collapsedModules[mod.id] = false;
@@ -1013,6 +1326,7 @@
         var cleanStepTitle = rawStepTitle.replace(/^[123]\. (?=Prikkelende vraag$|Opening question$|Uitleg & video$|Explanation & video$|Korte reflectie$|Short reflection$)/, '');
         var stepLine = document.createElement('div');
         stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
+        stepLine.dataset.stepId = step.id;
         var sbtn = document.createElement('button');
         stepLine.appendChild(sbtn);
         sbtn.dataset.stepId = step.id;
@@ -1020,47 +1334,17 @@
         sbtn.type = 'button';
         sbtn.className = 'el-step-row' + (active ? ' is-active' : '');
         if (canEditStructure()) {
-          sbtn.draggable = true;
-          sbtn.addEventListener('dragstart', function (e) {
+          stepLine.draggable = true;
+          stepLine.addEventListener('dragstart', function (e) {
             e.stopPropagation();
-            state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx };
+            state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx, stepId: step.id };
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', step.id); } catch (_e) {}
+            requestAnimationFrame(function () { stepLine.classList.add('is-dragging'); });
           });
-          sbtn.addEventListener('dragover', function (e) {
-            if (!state.dragPayload || state.dragPayload.kind !== 'step') return;
-            e.preventDefault();
-            var rect = sbtn.getBoundingClientRect();
-            var after = (e.clientY - rect.top) > rect.height / 2;
-            sbtn.classList.toggle('is-dragover-before', !after);
-            sbtn.classList.toggle('is-dragover-after', after);
-            state.dragPayload.insertAfter = after;
-          });
-          sbtn.addEventListener('dragleave', function () {
-            sbtn.classList.remove('is-dragover-before', 'is-dragover-after');
-          });
-          sbtn.addEventListener('drop', function (e) {
-            var after = !!(state.dragPayload && state.dragPayload.insertAfter);
-            clearDragClasses(outlineModulesEl);
-            if (!state.dragPayload || state.dragPayload.kind !== 'step') return;
-            e.preventDefault();
-            e.stopPropagation();
-            var dp = state.dragPayload;
+          stepLine.addEventListener('dragend', function () {
             state.dragPayload = null;
-            var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
-            if (!srcMod) return;
-            if (srcMod.id !== mod.id && srcMod.steps.length <= 1) {
-              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || 'that station';
-              showToast(uiText('Each station must keep at least one step. Add another step to "') + srcTitle + uiText('" first.'));
-              return;
-            }
-            var targetIdx = after ? sIdx + 1 : sIdx;
-            if (srcMod.id === mod.id && dp.fromIdx < targetIdx) targetIdx -= 1;
-            if (srcMod.id === mod.id && dp.fromIdx === targetIdx) return;
-            mutate(function () {
-              var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
-              mod.steps.splice(targetIdx, 0, moved);
-              state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: moved.id };
-            }, { label: 'move step' });
-            announceOutline(uiText('Moved step to position {position} in {station}', {position: targetIdx + 1, station: modTitle}));
+            clearDragClasses(outlineModulesEl);
           });
         }
 
@@ -1071,6 +1355,27 @@
           sGrip.title = uiText('Drag to reorder step');
           sGrip.appendChild(Icons.icon('grip', 12));
           sbtn.appendChild(sGrip);
+
+          var stepDotBtn = document.createElement('button');
+          stepDotBtn.type = 'button';
+          stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
+          stepDotBtn.title = uiText('Change step color');
+          stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
+          stepDotBtn.setAttribute('aria-haspopup', 'menu');
+          stepDotBtn.setAttribute('aria-expanded', 'false');
+          var stepDotInner = document.createElement('span');
+          stepDotInner.className = 'xped-domain-dot domain-' + Model.effectiveStepDomain(mod, step);
+          stepDotBtn.appendChild(stepDotInner);
+          stepDotBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            openDomainColorMenu(stepDotBtn, step.domain || 'inherit', true, function (val) {
+              mutate(function () {
+                if (val === 'inherit') delete step.domain;
+                else step.domain = val;
+              }, { label: uiText('change step theme') });
+            });
+          });
+          stepLine.insertBefore(stepDotBtn, sbtn);
         }
 
         var titleSpan = document.createElement('span');
@@ -1271,6 +1576,18 @@
         blk.settings.textStyles = Object.assign({}, blk.settings.textStyles, { [styleKey]: val });
       }, { label: uiText('change text style') });
       canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] [data-format-field="' + CSS.escape(styleKey) + '"]')?.focus();
+      return;
+    }
+    var factorProp = field.match(/^(factorDomain|factorWeight):(.+)$/);
+    if (factorProp) {
+      var targetF = (blk.data.factors || []).find(function (entry) { return entry.id === factorProp[2]; });
+      if (targetF) {
+        if (factorProp[1] === 'factorDomain') {
+          mutate(function () { targetF.domain = val; }, { label: uiText('change factor color') });
+        } else {
+          mutate(function () { targetF.weight = Math.max(1, Math.min(5, parseInt(val, 10) || 1)); }, { label: uiText('change factor weight') });
+        }
+      }
       return;
     }
     var nestedField = field.match(/^(citation|factorLabel|pinLabel|pinDetail):(.+)$/);
@@ -1538,16 +1855,40 @@
     authorNotesEl.value = pair.step.authorNotes || '';
 
     canvasCardEl.textContent = '';
+    var effDomain = Model.effectiveStepDomain(pair.mod, pair.step);
     var card = document.createElement('div');
-    card.className = 'xped-card domain-accent-' + (pair.mod.domain || 'general');
+    card.className = 'xped-card domain-accent-' + effDomain;
 
     var kicker = document.createElement('div');
     kicker.className = 'xped-step-kicker-row';
     var crumb = document.createElement('span');
     crumb.className = 'xped-step-crumb';
-    var ddot = document.createElement('span');
-    ddot.className = 'xped-domain-dot domain-' + (pair.mod.domain || 'general');
-    crumb.appendChild(ddot);
+    if (canEditStructure()) {
+      var cDotBtn = document.createElement('button');
+      cDotBtn.type = 'button';
+      cDotBtn.className = 'el-dot-trigger';
+      cDotBtn.title = uiText('Change step color');
+      cDotBtn.setAttribute('aria-label', uiText('Change step color'));
+      cDotBtn.setAttribute('aria-haspopup', 'menu');
+      cDotBtn.setAttribute('aria-expanded', 'false');
+      var ddot = document.createElement('span');
+      ddot.className = 'xped-domain-dot domain-' + effDomain;
+      cDotBtn.appendChild(ddot);
+      cDotBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openDomainColorMenu(cDotBtn, pair.step.domain || 'inherit', true, function (val) {
+          mutate(function () {
+            if (val === 'inherit') delete pair.step.domain;
+            else pair.step.domain = val;
+          }, { label: uiText('change step theme') });
+        });
+      });
+      crumb.appendChild(cDotBtn);
+    } else {
+      var ddotRo = document.createElement('span');
+      ddotRo.className = 'xped-domain-dot domain-' + effDomain;
+      crumb.appendChild(ddotRo);
+    }
     var stationName = document.createElement('span');
     stationName.textContent = Model.getLocalized(pair.mod.title, lang, defLang);
     stationName.setAttribute('aria-label', uiText('Station name'));
@@ -1575,6 +1916,48 @@
 
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';
+    if (canEditStructure()) {
+      stack.addEventListener('dragover', function (e) {
+        if (!state.dragPayload || state.dragPayload.kind !== 'block') return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        var wraps = Array.from(stack.querySelectorAll(':scope > .el-canvas-block-wrap'));
+        var insertIdx = wraps.length;
+        for (var wi = 0; wi < wraps.length; wi += 1) {
+          var wRect = wraps[wi].getBoundingClientRect();
+          if (e.clientY < wRect.top + wRect.height / 2) {
+            insertIdx = wi;
+            break;
+          }
+        }
+        var ind = ensureDropIndicator(stack, 'is-block');
+        if (insertIdx < wraps.length) stack.insertBefore(ind, wraps[insertIdx]);
+        else {
+          var addRowNode = stack.querySelector(':scope > .el-add-block-row');
+          if (addRowNode) stack.insertBefore(ind, addRowNode);
+          else stack.appendChild(ind);
+        }
+        state.dragPayload.targetIdx = insertIdx;
+      });
+      stack.addEventListener('drop', function (e) {
+        if (!state.dragPayload || state.dragPayload.kind !== 'block') return;
+        e.preventDefault();
+        e.stopPropagation();
+        var dp = state.dragPayload;
+        state.dragPayload = null;
+        clearDragClasses(stack);
+        var from = dp.fromIdx;
+        var targetIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : pair.step.blocks.length;
+        if (from < targetIdx) targetIdx -= 1;
+        if (from === targetIdx) return;
+        animateReorder(canvasCardEl, '[data-wrap-block-id]', 'data-wrap-block-id', function () {
+          mutate(function () {
+            var moved = pair.step.blocks.splice(from, 1)[0];
+            pair.step.blocks.splice(targetIdx, 0, moved);
+          }, { label: 'reorder block' });
+        });
+      });
+    }
 
     (pair.step.blocks || []).forEach(function (blk, bIdx) {
       var bMeta = Model.getBlockMeta(blk.type);
@@ -1593,38 +1976,15 @@
         });
         wrap.addEventListener('dragend', function () {
           wrap.draggable = false;
+          state.dragPayload = null;
           clearDragClasses(stack);
         });
         wrap.addEventListener('dragstart', function (e) {
           if (!wrap.draggable) { e.preventDefault(); return; }
-          state.dragPayload = { kind: 'block', fromIdx: bIdx };
-        });
-        wrap.addEventListener('dragover', function (e) {
-          if (!state.dragPayload || state.dragPayload.kind !== 'block') return;
-          e.preventDefault();
-          var rect = wrap.getBoundingClientRect();
-          var after = (e.clientY - rect.top) > rect.height / 2;
-          wrap.classList.toggle('is-dragover-before', !after);
-          wrap.classList.toggle('is-dragover-after', after);
-          state.dragPayload.insertAfter = after;
-        });
-        wrap.addEventListener('dragleave', function () {
-          wrap.classList.remove('is-dragover-before', 'is-dragover-after');
-        });
-        wrap.addEventListener('drop', function (e) {
-          var after = !!(state.dragPayload && state.dragPayload.insertAfter);
-          clearDragClasses(stack);
-          if (!state.dragPayload || state.dragPayload.kind !== 'block') return;
-          e.preventDefault();
-          var from = state.dragPayload.fromIdx;
-          state.dragPayload = null;
-          var targetIdx = after ? bIdx + 1 : bIdx;
-          if (from < targetIdx) targetIdx -= 1;
-          if (from === targetIdx) return;
-          mutate(function () {
-            var moved = pair.step.blocks.splice(from, 1)[0];
-            pair.step.blocks.splice(targetIdx, 0, moved);
-          }, { label: 'reorder block' });
+          state.dragPayload = { kind: 'block', fromIdx: bIdx, blockId: blk.id };
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', blk.id); } catch (_e) {}
+          requestAnimationFrame(function () { wrap.classList.add('is-dragging'); });
         });
       }
 
@@ -1670,6 +2030,20 @@
     }
 
     card.appendChild(stack);
+    if (state.exp.share && state.exp.share.collectResponses && state.exp.share.allowStepComments) {
+      var commentCue = document.createElement('div');
+      commentCue.className = 'el-canvas-feature-cue';
+      commentCue.appendChild(Icons.icon('messageCircle', 15));
+      var cueText = document.createElement('span');
+      cueText.textContent = uiText('Learners can leave a comment on this step.');
+      var cuePreview = document.createElement('button');
+      cuePreview.type = 'button';
+      cuePreview.className = 'el-btn el-btn-sm';
+      cuePreview.textContent = uiText('Open preview');
+      cuePreview.addEventListener('click', function () { jumpToPreviewView('step'); });
+      commentCue.append(cueText, cuePreview);
+      card.appendChild(commentCue);
+    }
     canvasCardEl.appendChild(card);
     updateReadabilityCue();
 
@@ -1964,6 +2338,7 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
+  var lastInspectorKey = '';
   function renderInspector() {
     document.querySelectorAll('.el-insp-tab').forEach(function (t) {
       var on = t.getAttribute('data-insp') === state.inspectorTab;
@@ -1971,8 +2346,12 @@
       t.setAttribute('aria-selected', on ? 'true' : 'false');
       t.tabIndex = on ? 0 : -1;
       if (on) inspectorBodyEl.setAttribute('aria-labelledby', t.id);
-      t.tabIndex = on ? 0 : -1;
     });
+    var nextKey = state.inspectorTab + ':' + state.selectedTarget.type + ':' + (state.selectedTarget.stepId || '') + ':' + state.selectedBlockId;
+    if (nextKey !== lastInspectorKey) {
+      inspectorBodyEl.scrollTop = 0;
+      lastInspectorKey = nextKey;
+    }
     inspectorBodyEl.textContent = '';
     if (!state.exp) return;
 
@@ -2143,6 +2522,7 @@
         }));
       });
       inspectorBodyEl.appendChild(completion);
+      inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
       return;
     }
 
@@ -2160,12 +2540,46 @@
       inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
         mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
       }, false, 'stationName'));
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Biopsychosocial Color Theme'), mod.domain || 'general', [
-        ['general', uiText('General (Neutral Navy)')],
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-      ], function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }));
+
+      function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
+        var row = document.createElement('div');
+        row.className = 'el-insp-color-row';
+        var lbl = document.createElement('span');
+        lbl.className = 'el-insp-color-label';
+        lbl.textContent = labelText;
+        var trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'el-color-pill-trigger';
+        trigger.setAttribute('aria-haspopup', 'menu');
+        trigger.setAttribute('aria-expanded', 'false');
+        var dot = document.createElement('span');
+        dot.className = 'xped-domain-dot domain-' + effectiveDomain;
+        var nameMap = {
+          inherit: uiText('Same as station'),
+          bio: uiText('Biologisch (Mint)'),
+          psycho: uiText('Psychologisch (Blue)'),
+          social: uiText('Sociaal (Yellow)'),
+          coral: uiText('Accent (Coral)'),
+          general: uiText('General (Neutral Navy)'),
+        };
+        var txt = document.createElement('span');
+        txt.textContent = nameMap[currentDomain] || nameMap.general;
+        trigger.append(dot, txt, Icons.icon('chevronDown', 13));
+        trigger.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          openDomainColorMenu(trigger, currentDomain, allowInherit, onPick);
+        });
+        row.append(lbl, trigger);
+        return row;
+      }
+
+      inspectorBodyEl.appendChild(buildColorRow(
+        uiText('Biopsychosocial Color Theme'),
+        mod.domain || 'general',
+        mod.domain || 'general',
+        false,
+        function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
+      ));
 
       // UX-108: Validated numeric duration input labeled as author estimate
       var minWrap = document.createElement('div');
@@ -2209,6 +2623,19 @@
       sh.className = 'el-insp-section-title';
       sh.textContent = uiText('Step Readiness & Flow');
       inspectorBodyEl.appendChild(sh);
+
+      inspectorBodyEl.appendChild(buildColorRow(
+        uiText('Step Color Theme'),
+        step.domain || 'inherit',
+        Model.effectiveStepDomain(mod, step),
+        true,
+        function (v) {
+          mutate(function () {
+            if (v === 'inherit') delete step.domain;
+            else step.domain = v;
+          }, { label: uiText('change step theme') });
+        }
+      ));
 
       inspectorBodyEl.appendChild(fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), [
         ['empty', uiText('Empty (awaiting partner content)')],
@@ -2391,6 +2818,7 @@
       dangerRow.appendChild(delStep);
       dangerRow.appendChild(delMod);
       inspectorBodyEl.appendChild(dangerRow);
+      inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
 
       if (soleStep) {
         var soleNote = document.createElement('div');
@@ -2807,6 +3235,9 @@
       }
       inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer stats after answering'), blk.settings.showPeerResults, function (v) {
         mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer results') });
+        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+        }
       }));
 
       (d.options || []).forEach(function (opt, idx) {
@@ -2869,10 +3300,16 @@
       locField(uiText('Helper Note'), 'feedback', true);
       inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer average'), blk.settings.showPeerResults, function (v) {
         mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer average') });
+        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+        }
       }));
     } else if (blk.type === 'wordcloud') {
       inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer word cloud'), blk.settings.showPeerResults, function (v) {
         mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer word cloud') });
+        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+        }
       }));
     } else if (blk.type === 'ranking') {
       (d.items || []).forEach(function (it, idx) {
@@ -3039,20 +3476,80 @@
     } else if (blk.type === 'balance_scale') {
       locField(uiText('Left Label (Load)'), 'loadLabel', false);
       locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learners to adjust weights and add own factors'), d.allowLearnerPersonalize !== false, function (v) {
+        mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
+      }));
+      var bpsFactorChoices = [
+        ['bio', uiText('Biologisch (Mint)')],
+        ['psycho', uiText('Psychologisch (Blue)')],
+        ['social', uiText('Sociaal (Yellow)')],
+        ['coral', uiText('Accent (Coral)')],
+        ['general', uiText('General (Neutral Navy)')],
+      ];
       (d.factors || []).forEach(function (f, idx) {
-        inspectorBodyEl.appendChild(fieldText(uiText('Factor ') + (idx + 1), f.label[lang], function (v) {
+        var fCard = document.createElement('div');
+        fCard.className = 'el-insp-card';
+        var fHead = document.createElement('div');
+        fHead.className = 'el-insp-card-head';
+        fHead.appendChild(document.createTextNode(uiText('Factor ') + (idx + 1)));
+        if ((d.factors || []).length > 2) {
+          var rmF = document.createElement('button');
+          rmF.type = 'button';
+          rmF.className = 'el-btn el-btn-danger el-btn-sm';
+          rmF.textContent = uiText('Remove');
+          rmF.addEventListener('click', function () {
+            mutate(function () { d.factors.splice(idx, 1); }, { label: uiText('remove balance factor') });
+          });
+          fHead.appendChild(rmF);
+        }
+        fCard.appendChild(fHead);
+        fCard.appendChild(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
           mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
         }));
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [['load', uiText('Load (Draaglast)')], ['resource', uiText('Resource (Draagkracht)')]], function (v) {
+        fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
+          ['load', uiText('Load (Draaglast)')],
+          ['resource', uiText('Resource (Draagkracht)')],
+        ], function (v) {
           mutate(function () { f.category = v; }, { label: uiText('change factor side') });
         }));
+        var domSwRow = document.createElement('div');
+        domSwRow.className = 'el-bps-swatch-row';
+        var curDom = f.domain || 'general';
+        bpsFactorChoices.forEach(function (entry) {
+          var sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
+          sw.title = entry[1];
+          sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
+          sw.setAttribute('aria-pressed', String(curDom === entry[0]));
+          var dot = document.createElement('span');
+          dot.className = 'xped-domain-dot domain-' + entry[0];
+          sw.appendChild(dot);
+          sw.addEventListener('click', function () {
+            mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
+          });
+          domSwRow.appendChild(sw);
+        });
+        fCard.appendChild(domSwRow);
+        fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
+          ['1', '1×'],
+          ['2', '2×'],
+          ['3', '3×'],
+          ['4', '4×'],
+          ['5', '5×'],
+        ], function (v) {
+          mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
+        }));
+        inspectorBodyEl.appendChild(fCard);
       });
       var addFac = document.createElement('button');
       addFac.type = 'button';
       addFac.className = 'el-btn el-btn-sm';
       addFac.textContent = uiText('+ Add Factor');
       addFac.addEventListener('click', function () {
-        mutate(function () { d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource' }); }, { label: 'add balance factor' });
+        mutate(function () {
+          d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
+        }, { label: 'add balance factor' });
       });
       inspectorBodyEl.appendChild(addFac);
       locField(uiText('Tip: High Load'), 'overloadTip', true);
@@ -3257,8 +3754,9 @@
       var pill = document.createElement('button');
       pill.type = 'button';
       pill.className = 'el-tr-fallback-pill';
-      pill.textContent = actualLang.toUpperCase() + uiText(' fallback');
-      pill.setAttribute('aria-label', uiText('Translate ') + translationLocation(row.location) + ' (' + actualLang.toUpperCase() + uiText(' fallback)'));
+      pill.textContent = uiText('Translation incomplete');
+      pill.title = actualLang.toUpperCase() + uiText(' fallback');
+      pill.setAttribute('aria-label', uiText('Translate ') + translationLocation(row.location) + ' (' + uiText('Translation incomplete') + ')');
       pill.addEventListener('click', function () {
         var sheet = document.getElementById('el-tr-preview-dialog');
         if (sheet.open) { state.trLastActiveKey = row.key; sheet.close(); }
@@ -3953,6 +4451,66 @@
       sNav.append(sReplay, sStart);
       sumCard.appendChild(sNav);
       previewContainerEl.appendChild(sumCard);
+
+      if (share.collectResponses && share.collectPilotFeedback && state.previewPos.consent !== 'private') {
+        var pilot = document.createElement('section');
+        pilot.className = 'el-pilot-card';
+        var ph2 = document.createElement('h2');
+        ph2.textContent = Model.ui(pLang, 'pilotTitle');
+        pilot.appendChild(ph2);
+        if (state.previewPos.pilotSent) {
+          var thx = document.createElement('p');
+          thx.setAttribute('role', 'status');
+          thx.textContent = Model.ui(pLang, 'pilotThanks');
+          pilot.appendChild(thx);
+        } else {
+          var pvScores = { clarity: 0, engagement: 0 };
+          function addPreviewRating(labelText, key) {
+            var p = document.createElement('p');
+            p.className = 'el-rating-label';
+            p.textContent = labelText;
+            pilot.appendChild(p);
+            var row = document.createElement('div');
+            row.className = 'el-rating-row';
+            row.setAttribute('role', 'group');
+            row.setAttribute('aria-label', labelText);
+            [1, 2, 3, 4, 5].forEach(function (n) {
+              var rb = document.createElement('button');
+              rb.type = 'button';
+              rb.className = 'el-rating-btn';
+              rb.setAttribute('aria-pressed', 'false');
+              rb.textContent = String(n);
+              rb.addEventListener('click', function () {
+                pvScores[key] = n;
+                Array.prototype.forEach.call(row.children, function (button, index) {
+                  button.classList.toggle('is-selected', index + 1 === n);
+                  button.setAttribute('aria-pressed', String(index + 1 === n));
+                });
+              });
+              row.appendChild(rb);
+            });
+            pilot.appendChild(row);
+          }
+          addPreviewRating(Model.ui(pLang, 'pilotClarity'), 'clarity');
+          addPreviewRating(Model.ui(pLang, 'pilotEngagement'), 'engagement');
+          var pvTa = document.createElement('textarea');
+          pvTa.className = 'xped-textarea';
+          pvTa.rows = 3;
+          pvTa.placeholder = Model.ui(pLang, 'pilotComment');
+          pvTa.setAttribute('aria-label', pvTa.placeholder);
+          pilot.appendChild(pvTa);
+          var pvSubmit = document.createElement('button');
+          pvSubmit.type = 'button';
+          pvSubmit.className = 'xped-btn xped-btn-primary el-pilot-submit';
+          pvSubmit.textContent = Model.ui(pLang, 'pilotSubmit');
+          pvSubmit.addEventListener('click', function () {
+            state.previewPos.pilotSent = true;
+            renderPreviewMode();
+          });
+          pilot.appendChild(pvSubmit);
+        }
+        previewContainerEl.appendChild(pilot);
+      }
       return;
     }
 
@@ -3985,9 +4543,10 @@
     var step = (mod.steps || [])[state.previewPos.stepIdx] || (mod.steps || [])[0];
     if (!step) { state.previewPos.view = 'start'; renderPreviewMode(); return; }
 
+    var pvDomain = Model.effectiveStepDomain(mod, step);
     // UX-072: Directional animation anim-next vs anim-prev
     var card = document.createElement('div');
-    card.className = 'xped-card domain-accent-' + (mod.domain || 'general') + (state.previewPos.navDir === 'prev' ? ' anim-prev' : ' anim-next');
+    card.className = 'xped-card domain-accent-' + pvDomain + (state.previewPos.navDir === 'prev' ? ' anim-prev' : ' anim-next');
 
     // UX-078: Station & step breadcrumb inside Preview matching live Player
     var pvKicker = document.createElement('div');
@@ -3995,7 +4554,7 @@
     var pvCrumb = document.createElement('span');
     pvCrumb.className = 'xped-step-crumb';
     var pvDot = document.createElement('span');
-    pvDot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+    pvDot.className = 'xped-domain-dot domain-' + pvDomain;
     pvCrumb.append(pvDot, document.createTextNode(Model.getLocalized(mod.title, pLang, defLang) || (uiText('Station ') + (state.previewPos.modIdx + 1))));
     pvKicker.appendChild(pvCrumb);
     {
@@ -4030,8 +4589,8 @@
         stepHasAnswered: stepHasAnswered,
         answers: state.previewPos.answers,
         collectResponses: state.previewPos.consent === 'share',
-        sharedAnswer: state.previewPos.consent === 'share' && share.showPeerResults && blk.settings && blk.settings.showPeerResults,
-        fetchAggregate: state.previewSamplePeers ? function () { return mockPreviewAggregate(blk); } : null,
+        sharedAnswer: state.previewPos.consent !== 'private' && share.collectResponses && share.showPeerResults && blk.settings && blk.settings.showPeerResults,
+        fetchAggregate: (state.previewSamplePeers || (share.collectResponses && share.showPeerResults)) ? function () { return mockPreviewAggregate(blk); } : null,
         onAnswer: function (bid, val) {
           state.previewPos.answers[bid] = val;
           var nowAns = hasAnyPreviewAnswer();
@@ -4104,6 +4663,51 @@
     nav.appendChild(nextBtn);
     card.appendChild(nav);
     previewContainerEl.appendChild(card);
+
+    if (share.collectResponses && share.allowStepComments && state.previewPos.consent !== 'private') {
+      var revWrap = document.createElement('div');
+      revWrap.className = 'el-review-wrap el-no-print';
+      var revBtn = document.createElement('button');
+      revBtn.type = 'button';
+      revBtn.className = 'xped-btn xped-btn-ghost';
+      revBtn.appendChild(Icons.icon('messageCircle', 16));
+      revBtn.appendChild(document.createTextNode(Model.ui(pLang, 'stepCommentBtn')));
+      revBtn.setAttribute('aria-expanded', 'false');
+      var revPanel = document.createElement('div');
+      revPanel.className = 'el-review-panel';
+      revPanel.hidden = true;
+      var revTitle = document.createElement('strong');
+      revTitle.textContent = Model.ui(pLang, 'stepCommentTitle');
+      var revTa = document.createElement('textarea');
+      revTa.className = 'xped-textarea';
+      revTa.rows = 3;
+      revTa.maxLength = 1200;
+      revTa.placeholder = Model.ui(pLang, 'stepCommentPlaceholder');
+      revTa.setAttribute('aria-label', revTitle.textContent);
+      var revRow = document.createElement('div');
+      revRow.className = 'el-btn-row';
+      var revSend = document.createElement('button');
+      revSend.type = 'button';
+      revSend.className = 'xped-btn xped-btn-primary';
+      revSend.textContent = Model.ui(pLang, 'stepCommentSend');
+      var revStat = document.createElement('span');
+      revStat.className = 'xped-caption';
+      revStat.setAttribute('role', 'status');
+      revRow.append(revSend, revStat);
+      revPanel.append(revTitle, revTa, revRow);
+      revBtn.addEventListener('click', function () {
+        revPanel.hidden = !revPanel.hidden;
+        revBtn.setAttribute('aria-expanded', String(!revPanel.hidden));
+        if (!revPanel.hidden) revTa.focus();
+      });
+      revSend.addEventListener('click', function () {
+        if (!revTa.value.trim()) return;
+        revTa.value = '';
+        revStat.textContent = Model.ui(pLang, 'stepCommentSent');
+      });
+      revWrap.append(revBtn, revPanel);
+      previewContainerEl.appendChild(revWrap);
+    }
   }
 
   /* ---- Visual Block Picker Dialog with Live Preview & Localized Search Aliases (UX-101..104) ---- */
@@ -4135,7 +4739,26 @@
     label: uiText('Percentage chart'), desc: uiText('Show a percentage with a bar, a caption and its source.'),
     aliases: ['percentage', 'procent', 'prozent', 'balk', 'grafiek', 'chart', 'grafik'] };
 
-  var pickerCatalog = Model.BLOCK_CATALOG.concat(percentageChart);
+  var pickerCatalog = Model.BLOCK_CATALOG.concat(percentageChart, [
+    {
+      type: 'story',
+      preset: '__pilot_feedback',
+      category: 'act',
+      ownerOnly: true,
+      label: uiText('workspace.switch.collectPilotFeedback'),
+      desc: uiText('Add a 1–5 clarity & engagement feedback card to the completion page and auto-enable response collection.'),
+      aliases: ['feedback', 'pilot', 'evaluatie', 'beoordeling', 'duidelijkheid', 'betrokkenheid', 'bewertung'],
+    },
+    {
+      type: 'story',
+      preset: '__step_comments',
+      category: 'act',
+      ownerOnly: true,
+      label: uiText('workspace.switch.allowStepComments'),
+      desc: uiText('Let learners leave a comment on every step and auto-enable response collection.'),
+      aliases: ['opmerking', 'opmerkingen', 'comment', 'comments', 'notitie', 'kommentar', 'review'],
+    },
+  ]);
   if (!academyUi) {
     pickerCatalog.push({ type: 'custom_visual', preset: 'breathing-circle', category: 'pain_tools',
       label: uiText('Guided breathing'), desc: uiText('A gently expanding circle for a paced breathing exercise.'),
@@ -4169,6 +4792,47 @@
     var previewEl = document.getElementById('el-picker-preview');
     if (!previewEl) return;
     previewEl.textContent = '';
+    if (item.preset === '__pilot_feedback') {
+      document.getElementById('el-picker-custom-option').hidden = true;
+      var pLangMock = state.editLang || 'nl';
+      var mockPilot = document.createElement('section');
+      mockPilot.className = 'el-pilot-card';
+      var mh = document.createElement('h2');
+      mh.textContent = Model.ui(pLangMock, 'pilotTitle');
+      var mLab = document.createElement('p');
+      mLab.className = 'el-rating-label';
+      mLab.textContent = Model.ui(pLangMock, 'pilotClarity');
+      var mRow = document.createElement('div');
+      mRow.className = 'el-rating-row';
+      [1, 2, 3, 4, 5].forEach(function (n) {
+        var b = document.createElement('span');
+        b.className = 'el-rating-btn' + (n === 4 ? ' is-selected' : '');
+        b.textContent = String(n);
+        mRow.appendChild(b);
+      });
+      var mNote = document.createElement('p');
+      mNote.className = 'xped-caption';
+      mNote.textContent = Model.ui(pLangMock, 'pilotComment');
+      mockPilot.append(mh, mLab, mRow, mNote);
+      mockPilot.inert = true;
+      previewEl.appendChild(mockPilot);
+      return;
+    }
+    if (item.preset === '__step_comments') {
+      document.getElementById('el-picker-custom-option').hidden = true;
+      var cLangMock = state.editLang || 'nl';
+      var mockPanel = document.createElement('div');
+      mockPanel.className = 'el-review-panel';
+      var ct = document.createElement('strong');
+      ct.textContent = Model.ui(cLangMock, 'stepCommentTitle');
+      var cp = document.createElement('p');
+      cp.className = 'xped-caption';
+      cp.textContent = Model.ui(cLangMock, 'stepCommentPlaceholder');
+      mockPanel.append(ct, cp);
+      mockPanel.inert = true;
+      previewEl.appendChild(mockPanel);
+      return;
+    }
     var sample = createPickerBlock(item);
     var customOption = document.getElementById('el-picker-custom-option');
     customOption.hidden = blockType !== 'mini_plan';
@@ -4271,6 +4935,7 @@
     (Model.BLOCK_CATEGORIES || []).forEach(function (cat) {
       if (pickerCategory !== 'all' && cat.key !== pickerCategory) return;
       var items = pickerCatalog.filter(function (b) {
+        if (b.ownerOnly && state.role !== 'owner') return false;
         if (b.category !== cat.key) return false;
         if (!q) return true;
         var hay = (b.label + ' ' + b.desc + ' ' + b.type + ' ' + ((b.aliases || []).join(' '))).toLowerCase();
@@ -4342,6 +5007,16 @@
     var pair = currentModuleAndStep();
     if (!pickerItem || !pair.step) return;
     var item = pickerItem;
+    if (item.preset === '__pilot_feedback') {
+      await Icons.closeDialogAnimated(blockPickerDialog);
+      await updateBuilderShareFlags({ collectResponses: true, collectPilotFeedback: true }, uiText('End-of-course feedback enabled.'));
+      return;
+    }
+    if (item.preset === '__step_comments') {
+      await Icons.closeDialogAnimated(blockPickerDialog);
+      await updateBuilderShareFlags({ collectResponses: true, allowStepComments: true }, uiText('Step comments enabled.'));
+      return;
+    }
     var nb = createPickerBlock(item);
     if (item.type === 'mini_plan') nb.data.allowCustom = item.allowCustom !== false;
     await Icons.closeDialogAnimated(blockPickerDialog);
@@ -5127,25 +5802,29 @@
   // UX-069 & UX-079: Preview starting point & sample peer votes toggle
   var pvFromStep = document.getElementById('el-pv-from-step');
   var pvFromStart = document.getElementById('el-pv-from-start');
+  var pvFromSummary = document.getElementById('el-pv-from-summary');
   if (pvFromStep && pvFromStart) {
     pvFromStep.addEventListener('click', function () {
       state.previewFrom = 'step';
-      pvFromStep.classList.add('is-active');
-      pvFromStart.classList.remove('is-active');
-      pvFromStep.setAttribute('aria-pressed', 'true');
-      pvFromStart.setAttribute('aria-pressed', 'false');
+      updatePreviewStartButtons();
       syncPreviewStartPosition();
       renderPreviewMode();
     });
     pvFromStart.addEventListener('click', function () {
       state.previewFrom = 'start';
-      pvFromStart.classList.add('is-active');
-      pvFromStep.classList.remove('is-active');
-      pvFromStart.setAttribute('aria-pressed', 'true');
-      pvFromStep.setAttribute('aria-pressed', 'false');
+      updatePreviewStartButtons();
       syncPreviewStartPosition();
       renderPreviewMode();
     });
+    if (pvFromSummary) {
+      pvFromSummary.addEventListener('click', function () {
+        state.previewFrom = 'summary';
+        updatePreviewStartButtons();
+        syncPreviewStartPosition();
+        state.previewPos.consent = state.previewPos.consent || 'share';
+        renderPreviewMode();
+      });
+    }
   }
   window.matchMedia('(max-width: 720px)').addEventListener('change', function () {
     if (!state.exp) return;

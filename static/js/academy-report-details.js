@@ -25,7 +25,7 @@
     ['score', uiText('report.correct')],
     ['comments', uiText('report.comments')],
   ];
-  let state, selected = -1, sort = null, descending = false;
+  let state, selected = -1, sort = null, descending = false, callbacks = {};
   const expanded = new Set();
 
   function button(text, action) {
@@ -158,12 +158,97 @@
     return row[key];
   }
 
-  function cells(tr, row, name) {
+  function cells(tr, row, name, isStation) {
     tr.insertCell().append(name);
     const diff = sortValue(row, 'delta');
-    [num(row.reached), num(row.continued), num(row.lost ?? (row.reached - row.continued)), duration(row.time?.median),
-      row.estimatedMinutes ? num(row.estimatedMinutes) + ' min' : '—', diff == null ? '—' : (diff < 0 ? '−' : '+') + duration(Math.abs(diff)),
-      pct(row.correctAnswers, row.gradedAnswers), num(row.comments)].forEach(value => { tr.insertCell().textContent = value; });
+    const values = [
+      num(row.reached),
+      num(row.continued),
+      num(row.lost ?? (row.reached - row.continued)),
+      duration(row.time?.median),
+      row.estimatedMinutes ? num(row.estimatedMinutes) + ' min' : '—',
+      diff == null ? '—' : (diff < 0 ? '−' : '+') + duration(Math.abs(diff)),
+      pct(row.correctAnswers, row.gradedAnswers),
+      num(row.comments),
+    ];
+    values.forEach((value, idx) => {
+      const td = tr.insertCell();
+      if (idx === 4 && isStation && typeof callbacks.onUpdateEstimate === 'function') {
+        const btn = el('button');
+        btn.type = 'button';
+        btn.className = 'ac-estimate-btn';
+        btn.dataset.focusKey = 'est-' + row.moduleId;
+        btn.title = uiText('report.editEstimate');
+        btn.setAttribute('aria-label', uiText('report.editEstimate') + ' · ' + local(row.moduleTitle));
+        btn.append(el('span', value));
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 16 16');
+        svg.setAttribute('width', '12');
+        svg.setAttribute('height', '12');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.6');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        const p1 = document.createElementNS(svgNS, 'path');
+        p1.setAttribute('d', 'M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6l-3 .8.8-3 7.9-7.7Z');
+        svg.append(p1);
+        btn.append(svg);
+        btn.addEventListener('click', () => startEstimateEdit(td, row));
+        td.append(btn);
+      } else {
+        td.textContent = value;
+      }
+    });
+  }
+
+  function startEstimateEdit(td, row) {
+    const form = el('form');
+    form.className = 'ac-inline-estimate';
+    const input = el('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = '120';
+    input.step = '1';
+    input.required = true;
+    input.value = String(row.estimatedMinutes || 5);
+    input.setAttribute('aria-label', uiText('report.estimateMinutes'));
+    const save = el('button', uiText('Save'));
+    save.type = 'submit';
+    save.className = 'btn small primary';
+    const cancel = button('×', () => stations('est-' + row.moduleId));
+    cancel.className = 'btn small';
+    cancel.setAttribute('aria-label', uiText('Cancel'));
+    form.append(input, save, cancel);
+    form.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        stations('est-' + row.moduleId);
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const minutes = parseInt(input.value, 10);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+        input.focus();
+        return;
+      }
+      input.disabled = save.disabled = cancel.disabled = true;
+      try {
+        const saved = await callbacks.onUpdateEstimate(row.moduleId, minutes);
+        row.estimatedMinutes = saved;
+        stations('est-' + row.moduleId);
+      } catch (err) {
+        input.disabled = save.disabled = cancel.disabled = false;
+        if (root.Xped?.ux?.toast) root.Xped.ux.toast(err.message, { type: 'error' });
+        input.focus();
+      }
+    });
+    td.replaceChildren(form);
+    input.focus();
+    input.select();
   }
 
   function stations(focusKey) {
@@ -196,12 +281,12 @@
       trigger.setAttribute('aria-label', local(row.moduleTitle));
       trigger.dataset.focusKey = row.moduleId;
       trigger.setAttribute('aria-expanded', String(expanded.has(row.moduleId)));
-      cells(data.tBodies[0].insertRow(), row, trigger);
+      cells(data.tBodies[0].insertRow(), row, trigger, true);
       if (expanded.has(row.moduleId)) {
         state.funnel.filter(step => step.moduleId === row.moduleId).forEach(step => {
           const tr = data.tBodies[0].insertRow();
           tr.className = 'academy-step-line';
-          cells(tr, step, button(local(step.stepTitle), () => openStep(step.stepId)));
+          cells(tr, step, button(local(step.stepTitle), () => openStep(step.stepId)), false);
         });
       }
     }
@@ -219,8 +304,9 @@
     if (focusKey) Array.from(host.querySelectorAll('[data-focus-key]')).find(n=>n.dataset.focusKey===focusKey)?.focus();
   }
 
-  function render(data) {
+  function render(data, opts) {
     state = data;
+    callbacks = opts || {};
     stations();
     const funnel = document.getElementById('el-resp-funnel');
     const reachTable = tableToggle(uiText('report.stepReach'),
