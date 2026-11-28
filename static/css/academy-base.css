@@ -369,27 +369,3 @@ button:disabled { cursor: default; }
 @media (max-width: 600px) {
   .ac-toast-stack { inset-inline: 16px; justify-items: center; max-width: none; }
 }
-
-/* Shared sliding segmented-control thumb across every Academy page */
-.academy-segment-track { position: relative; isolation: isolate; }
-.academy-segment-track > button { position: relative; z-index: 1; }
-.academy-segment-thumb {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  pointer-events: none;
-  box-sizing: border-box;
-  border: 1px solid var(--theme-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--theme-surface);
-  box-shadow: var(--ac-shadow-raised);
-}
-[data-product="academy"] .academy-segment-track[data-segment-ready] > button:is(.is-active, [aria-checked="true"], [aria-pressed="true"], [aria-expanded="true"]) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .academy-segment-track[data-segment-animated] .academy-segment-thumb { transition: transform 150ms var(--ac-ease), width 150ms var(--ac-ease); }
-}
