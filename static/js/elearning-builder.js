@@ -1660,7 +1660,7 @@
       addRow.className = 'el-add-block-row';
       var addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'el-btn el-add-block-btn';
+      addBtn.className = academyUi ? 'el-btn el-add-block-btn' : 'el-btn';
       addBtn.appendChild(Icons.icon('plus', 15));
       addBtn.appendChild(document.createTextNode(uiText('Add Block')));
       addBtn.setAttribute('aria-label', uiText('Add block at end'));
@@ -3079,12 +3079,17 @@
         mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
       }));
     } else if (blk.type === 'custom_visual') {
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', [
+      var visualModes = [
         ['percentage', uiText('Percentage chart')],
         ['placeholder', uiText('Coding Agent Blueprint Slot')],
         ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
-        ['custom-svg', uiText('Pasted Custom SVG Artwork')],
-      ], function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
+      ];
+      if (!academyUi || d.preset === 'breathing-circle') {
+        visualModes.push(['breathing-circle', uiText('Built-in: Calm Guided Breathing')]);
+      }
+      visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
+        function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
       if (d.preset === 'percentage') {
         var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
           if (number.value && number.validity.valid) {
@@ -3215,7 +3220,7 @@
   function translationLocation(location) {
     var i18n = window.ElearningHost.i18n;
     if (!i18n) return location;
-    var known = { Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight') };
+    var known = academyUi ? { Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight') } : {};
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
       if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
@@ -4130,6 +4135,13 @@
     label: uiText('Percentage chart'), desc: uiText('Show a percentage with a bar, a caption and its source.'),
     aliases: ['percentage', 'procent', 'prozent', 'balk', 'grafiek', 'chart', 'grafik'] };
 
+  var pickerCatalog = Model.BLOCK_CATALOG.concat(percentageChart);
+  if (!academyUi) {
+    pickerCatalog.push({ type: 'custom_visual', preset: 'breathing-circle', category: 'pain_tools',
+      label: uiText('Guided breathing'), desc: uiText('A gently expanding circle for a paced breathing exercise.'),
+      aliases: [uiText('breathing visual'), 'ademcirkel', 'ademhaling', 'atemübung', 'atemkreis'] });
+  }
+
   function createPickerBlock(item) {
     var block = Model.createBlock(item.type);
     if (item.preset) block.data.preset = item.preset;
@@ -4239,7 +4251,10 @@
       btn.textContent = cat.label;
       btn.addEventListener('click', function () {
         pickerCategory = cat.key;
-        renderBlockPickerCats();
+        host.querySelectorAll('button').forEach(function (button) {
+          button.classList.toggle('is-active', button === btn);
+          button.setAttribute('aria-pressed', String(button === btn));
+        });
         var searchInp = document.getElementById('el-picker-search');
         renderBlockPickerList(searchInp ? searchInp.value : '');
       });
@@ -4254,8 +4269,8 @@
     var anyRendered = false;
     var firstItem = null;
     (Model.BLOCK_CATEGORIES || []).forEach(function (cat) {
-      if (!q && pickerCategory !== 'all' && cat.key !== pickerCategory) return;
-      var items = Model.BLOCK_CATALOG.concat(percentageChart).filter(function (b) {
+      if (pickerCategory !== 'all' && cat.key !== pickerCategory) return;
+      var items = pickerCatalog.filter(function (b) {
         if (b.category !== cat.key) return false;
         if (!q) return true;
         var hay = (b.label + ' ' + b.desc + ' ' + b.type + ' ' + ((b.aliases || []).join(' '))).toLowerCase();
@@ -4358,7 +4373,7 @@
   }
 
   // Close floating CSV transfer menu in Translation Studio on outside click, Escape, or action click.
-  var trTransfer = document.querySelector('details.el-tr-transfer');
+  var trTransfer = academyUi && document.querySelector('details.el-tr-transfer');
   if (trTransfer) {
     document.addEventListener('click', function (event) {
       if (trTransfer.open && !trTransfer.contains(event.target)) trTransfer.open = false;

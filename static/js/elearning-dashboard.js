@@ -148,7 +148,11 @@
   async function api(url, options) {
     var response = await client.authFetch(url, options, { ensureJsonContentType: true });
     var data = await response.json();
-    if (!response.ok) throw new Error(uiText(data.error) || uiText('Could not complete this request.'));
+    if (!response.ok) {
+      var error = new Error(uiText(data.error) || uiText('Could not complete this request.'));
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
 
@@ -439,7 +443,7 @@
         actions.appendChild(actionLink(uiText('Responses'), Model.coursePaths(exp.id).report));
         if (academy) {
           menuItems.push({
-            label: document.documentElement.lang === 'de' ? 'Titel ändern' : 'Titel wijzigen',
+            label: uiText('library.renameTitle'),
             icon: 'edit',
             onClick: function () { openRenameDialog(exp); },
           });
@@ -559,29 +563,39 @@
     });
     renameForm.addEventListener('submit', async function (event) {
       event.preventDefault();
-      if (!pendingRenameExp) return;
+      var confirmBtn = document.getElementById('el-rename-confirm');
+      if (!pendingRenameExp || confirmBtn.disabled) return;
       renameInput.value = renameInput.value.trim();
       if (!renameInput.reportValidity()) return;
       var target = pendingRenameExp;
-      var confirmBtn = document.getElementById('el-rename-confirm');
       var errEl = document.getElementById('el-rename-error');
       if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
       setBusy(confirmBtn, true);
+      lockDialog(renameDialog, true);
       try {
         await api('/api/academy/courses/' + encodeURIComponent(target.id) + '/title', {
           method: 'POST',
-          body: JSON.stringify({ title: renameInput.value }),
+          body: JSON.stringify({ title: renameInput.value, previousTitle: target.title }),
         });
-        if (Icons) Icons.closeDialogAnimated(renameDialog);
-        else renameDialog.close();
-        toast(document.documentElement.lang === 'de' ? 'Titel gespeichert.' : 'Titel gewijzigd.', 'success');
+        if (pendingRenameExp !== target) return;
+        renameDialog.close();
+        toast(uiText('library.renamed'), 'success');
         loadList();
       } catch (err) {
-        if (pendingRenameExp === target && errEl) {
-          errEl.textContent = err.message || uiText('Could not save.');
-          errEl.hidden = false;
+        if (pendingRenameExp !== target || err.code === 'auth/session-changed') return;
+        if (err.status === 409) {
+          renameDialog.close();
+          toast(err.message, 'error');
+          loadList();
+        } else {
+          dialogError('rename', err);
         }
-      } finally { setBusy(confirmBtn, false); }
+      } finally {
+        if (pendingRenameExp === target) {
+          lockDialog(renameDialog, false);
+          setBusy(confirmBtn, false);
+        }
+      }
     });
     renameDialog.addEventListener('close', function () { pendingRenameExp = null; renameDialog.returnValue = ''; });
   }
@@ -622,7 +636,7 @@
     dialog.querySelector('[id$="-cancel"]').disabled = saving;
     dialog.toggleAttribute('data-saving', saving);
   }
-  [createDialog, importDialog].forEach(function (dialog) {
+  [createDialog, importDialog, renameDialog].filter(Boolean).forEach(function (dialog) {
     dialog.addEventListener('cancel', function (event) {
       if (dialog.hasAttribute('data-saving')) {
         event.preventDefault();
@@ -753,6 +767,13 @@
     ++listRequest;
     ++importAttempt;
     pendingImportPayload = null;
+    pendingRenameExp = null;
+    if (renameDialog) {
+      if (renameDialog.open) renameDialog.close();
+      lockDialog(renameDialog, false);
+      setBusy(document.getElementById('el-rename-confirm'), false);
+      renameInput.value = '';
+    }
     lockDialog(createDialog, false);
     lockDialog(importDialog, false);
     if (importDialog.open) importDialog.close();

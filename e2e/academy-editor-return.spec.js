@@ -146,3 +146,38 @@ test('an editor can find a destination station by typing in a long course', asyn
     return (await saved.json()).expedition.modules[8].steps.some(row => row.id === step);
   }).toBe(true);
 });
+
+test('an existing breathing block keeps its selected mode while new Academy blocks use the current catalog', async ({academyPage: page, academyOrigin, request}) => {
+  const draft = Model.createExpeditionPreset('blank', 'Bestaande ademcirkel', 'nl');
+  const block = Model.createBlock('custom_visual');
+  block.data.preset = 'breathing-circle';
+  draft.modules[0].steps[0].blocks = [block];
+  const response = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: {Authorization:'Bearer academy-preview-token'}, data: draft,
+  });
+  expect(response.ok()).toBeTruthy();
+  const {expedition} = await response.json();
+  const station = expedition.modules[0];
+  const step = station.steps[0];
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + station.id + '&step=' + step.id);
+  await page.locator('[data-insp=block]').click();
+  const mode = page.getByRole('button', {name:'Weergave', exact:true}).filter({hasText:'Ingebouwd: rustig ademhalen'});
+  await mode.click();
+  await expect(page.getByRole('option', {name:'Ingebouwd: rustig ademhalen'})).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', {name:'Blok aan het einde toevoegen'}).click();
+  const picker = page.locator('#el-block-picker-dialog');
+  const categories = picker.getByRole('group', {name:'Blokcategorieën'});
+  const pain = categories.getByRole('button', {name:'Oefeningen voor pijneducatie'});
+  await pain.click();
+  await expect(pain).toBeFocused();
+  await expect(pain).toHaveAttribute('aria-pressed', 'true');
+  const search = picker.getByRole('searchbox');
+  await search.fill('prozent');
+  await expect(picker.locator('[data-picker-key=percentage]')).toHaveCount(0);
+  await categories.getByRole('button', {name:'Alle', exact:true}).click();
+  await expect(picker.locator('[data-picker-key=percentage]')).toBeVisible();
+  await search.fill('atemkreis');
+  await expect(picker.locator('[data-picker-key=breathing-circle]')).toHaveCount(0);
+  await expect(picker.locator('#el-picker-insert')).toBeDisabled();
+});

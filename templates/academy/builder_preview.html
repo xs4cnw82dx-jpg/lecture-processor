@@ -1,2 +1,6 @@
 {% extends 'elearning/builder_preview.html' %}
 {% block preview_appearance %}{% include 'academy/preview_appearance.html' %}{% endblock %}
+{% block block_picker_categories %}
+  <div class="el-picker-cats" id="el-picker-cats" role="group" aria-label="{{ xped_t("Block categories") }}"></div>
+{% endblock %}
+{% block block_picker_hint %}{{ xped_t("Search blocks (e.g. YouTube, stelling, bronnen, balans, slider)…") }}{% endblock %}

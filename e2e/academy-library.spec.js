@@ -114,3 +114,46 @@ test('an author filters a long folder list with an editable keyboard combobox', 
   await expect(trigger).toBeFocused();
   await expect(trigger).toContainText('Blauw donker');
 });
+
+test('quick rename refreshes a conflicting title and confirms the new value before retrying', async ({page, academyOrigin}) => {
+  await prepareAcademyPage(page, academyOrigin);
+  let title = 'Oude titel';
+  const writes = [];
+  await page.route('**/api/elearning/expeditions', route => route.fulfill({
+    json: {canCreate:true, folders:[], expeditions:[{...items[0], title}]},
+  }));
+  await page.route('**/api/academy/courses/a/title', route => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    if (writes.length === 1) {
+      title = 'Intussen gewijzigd';
+      return route.fulfill({status:409, json:{error:'De titel is gewijzigd.'}});
+    }
+    title = body.title;
+    return route.fulfill({json:{title}});
+  });
+  await page.goto(academyOrigin+'/expedities');
+  const row = page.locator('[data-expedition-row=a]');
+  const rename = async () => {
+    await row.locator('[aria-haspopup=menu]').click();
+    await page.getByRole('menuitem', {name:'Titel wijzigen'}).click();
+  };
+  const dialog = page.getByRole('dialog', {name:'Titel wijzigen'});
+  const input = dialog.getByRole('textbox');
+  const save = dialog.getByRole('button', {name:'Opslaan'});
+  await rename();
+  await expect(input).toHaveValue('Oude titel');
+  await input.fill('Gewenste titel');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText('Intussen gewijzigd');
+  await rename();
+  await expect(input).toHaveValue('Intussen gewijzigd');
+  await input.fill('Nieuwe titel');
+  await save.click();
+  await expect(row).toContainText('Nieuwe titel');
+  expect(writes).toEqual([
+    {title:'Gewenste titel', previousTitle:'Oude titel'},
+    {title:'Nieuwe titel', previousTitle:'Intussen gewijzigd'},
+  ]);
+});
