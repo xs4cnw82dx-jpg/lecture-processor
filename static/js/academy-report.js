@@ -167,7 +167,10 @@
     var editorLink = document.getElementById('academy-report-editor');
     var editorQuery = new URLSearchParams({ from: 'responses' });
     if (qs.size) editorQuery.set('filters', qs.toString());
-    editorLink.href = Model.coursePaths(expeditionId).edit + '?' + editorQuery;
+    var editPath = Model.coursePaths(expeditionId).edit;
+    editorLink.href = editPath + '?' + editorQuery;
+    editorQuery.set('modus', 'voorbeeld');
+    document.getElementById('academy-report-preview').href = editPath + '?' + editorQuery;
   }
   // Options are rebuilt rather than relabelled, so the enhanced select picks up the new text.
   function labelPeriods() {
@@ -648,6 +651,9 @@
         }
         throw new Error(data.error || uiText('Could not load responses.'));
       }
+      document.getElementById('academy-report-actions').hidden = false;
+      document.getElementById('academy-report-tabs').hidden = false;
+      document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || i18n.language;
@@ -1084,6 +1090,9 @@
 
   function clearReport() {
     hasLoadedOnce = false;
+    document.getElementById('academy-report-actions').hidden = true;
+    document.getElementById('academy-report-tabs').hidden = true;
+    document.getElementById('academy-report-settings').hidden = true;
     report.setAttribute('aria-busy', 'false');
     report.hidden = true;
     report.classList.remove('el-resp-updating');
@@ -1103,7 +1112,7 @@
     actions.hidden = !user;
     retry.hidden = true;
     document.getElementById('el-signin').hidden = !!user;
-    label.textContent = '';
+    label.textContent = uiText('report.title');
     document.title = pageTitle;
     document.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (user) loadResponses();

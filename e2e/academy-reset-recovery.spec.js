@@ -86,3 +86,36 @@ test('the German confirmation fits a small screen and Escape returns focus to th
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
+
+test('report filters dismiss with the keyboard, an outside click, or a second menu', async ({academyPage: page, academyOrigin}) => {
+  await page.route('**' + reportPath + '*', route => route.fulfill({json: results(undefined)}));
+  await page.goto(academyOrigin + pagePath + '?days=7');
+  const heading = page.getByRole('heading', {name: title});
+  await expect(heading).toBeVisible();
+  const navigation = page.getByRole('navigation', {name:'Expeditiepagina’s'});
+  await expect(navigation.getByRole('link', {name:'Instellingen'})).toHaveCount(0);
+  const preview = page.getByRole('link', {name:'Voorbeeld', exact:true});
+  const destination = new URL(await preview.getAttribute('href'), academyOrigin);
+  expect(destination.searchParams.get('modus')).toBe('voorbeeld');
+  expect(destination.searchParams.get('filters')).toBe('days=7');
+
+  const dates = page.getByText('Datumbereik', {exact:true});
+  const exports = page.getByText('Exporteren', {exact:true});
+  const dateInput = page.locator('#academy-date-filter input[name=from]');
+  await dates.click();
+  await expect(dateInput).toBeVisible();
+  await exports.click();
+  await expect(dateInput).toBeHidden();
+  const csv = page.getByRole('button', {name:/CSV/});
+  await expect(csv).toBeVisible();
+  await csv.focus();
+  await page.keyboard.press('Escape');
+  await expect(csv).toBeHidden();
+  await expect(exports).toBeFocused();
+
+  const groups = page.getByText('Groepen',{exact:true});
+  await groups.click();
+  await expect(page.locator('#academy-report-groups')).toBeVisible();
+  await heading.click();
+  await expect(page.locator('#academy-report-groups')).toBeHidden();
+});

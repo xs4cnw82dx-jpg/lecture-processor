@@ -11,18 +11,18 @@
       <header class="xc-page-heading xc-course-heading xc-report-hero">
         <div class="xc-course-intro">
           <h1 id="el-resp-title" class="page-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
-          <div class="xc-hero-actions">
+          <div class="xc-hero-actions" id="academy-report-actions" hidden>
             <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="btn xc-btn-edit">{{ xped_t('workspace.edit') }}</a>
-            <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}" class="btn xc-btn-preview">{{ xped_t('workspace.overview') }}</a>
+            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>
           </div>
         </div>
       </header>
-      <nav class="xc-tabs" aria-label="{{ xped_t('workspace.coursePages') }}">
+      <nav class="xc-tabs" id="academy-report-tabs" hidden aria-label="{{ xped_t('workspace.coursePages') }}">
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht">{{ xped_t('workspace.overview') }}</a>
         <a href="{{ url_for('academy.report', expedition_id=expedition_id) }}" aria-current="page">{{ xped_t('workspace.results') }}</a>
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#delen">{{ xped_t('workspace.sharing') }}</a>
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#vertalingen">{{ xped_t('workspace.translations') }}</a>
-        <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
+        <a id="academy-report-settings" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
       </nav>
       <header class="el-dash-header xc-report-toolbar-row">
         <div>
@@ -65,8 +65,8 @@
       <div id="el-resp-status" role="status"></div>
       <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
       <a class="btn" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
-      {{ loading('report') }}
       <div class="xc-report-stack">
+      {{ loading('report') }}
       <div id="el-response-report" hidden>
       <section class="el-exp-card el-split-card" id="el-resp-kpis" aria-labelledby="el-resp-kpis-title"></section>
 

@@ -133,13 +133,11 @@
     frame.classList.toggle('is-sheet', !!options.sheet);
     frame.classList.toggle('is-wide', !!options.wide);
     frame.showModal();
-    if (window.AppSelect && typeof window.AppSelect.enhance === 'function') {
-      frame.querySelectorAll('select').forEach(select => {
-        select.setAttribute('data-app-select', '');
-        window.AppSelect.enhance(select);
-      });
-    }
-    const first = frame.querySelector('.xc-fields input:not([type=checkbox]):not([type=file]), .xc-fields .app-select-button, .xc-fields select, #xc-cancel');
+    frame.querySelectorAll('select').forEach(select => {
+      select.dataset.appSelect = '';
+      window.Xped.ux.enhanceNativeSelect(select);
+    });
+    const first = frame.querySelector('.xc-fields input:not([type=checkbox]):not([type=file]), .xc-fields .app-select-button, #xc-cancel');
     first?.focus();
   }
   function confirmInline(button, message, run) {
@@ -258,135 +256,104 @@
     close.focus();
   }
 
-  const XPED_COVERS = [
-    { label: 'Samen op pad', path: '/static/images/xped/academy-together.webp' },
-    { label: 'Rustmoment', path: '/static/images/xped/academy-rest.webp' },
-    { label: 'Eerste stappen', path: '/static/images/xped/academy-steps.webp' },
-    { label: 'Expeditie kaart', path: '/static/images/xped/xped-wandelaar-met-kaart.png' },
-    { label: 'Brein mascotte', path: '/static/images/xped/xped-brein-mascotte-met-gloeilamp.png' },
-    { label: 'Wandelen', path: '/static/images/xped/xped-wandelen.png' },
-    { label: 'Arts & patiënt', path: '/static/images/xped/xped-arts.png' },
-    { label: 'Jan', path: '/static/images/xped/xped-jan.png' },
-    { label: 'Inge', path: '/static/images/xped/xped-inge.png' },
-    { label: 'Esther', path: '/static/images/xped/xped-esther.png' },
-  ];
+  const coverIds = ['samen-op-route', 'rustmoment', 'eerste-stappen', 'wandelaar-kaart', 'brein-mascotte', 'wandelen', 'arts', 'jan', 'inge', 'esther'];
+  const germanCoverNames = { 'wandelaar-kaart': 'Expeditionskarte', 'brein-mascotte': 'Gehirnmaskottchen', wandelen: 'Wandern', arts: 'Arzt und Patient' };
 
   async function showCover(cover) {
     const version = epoch;
-    const image = $('cover-image');
-    const figure = $('cover');
-    const canEditCover = !!$('cover-edit');
+    const image = $('cover-image'), figure = $('cover');
     if (!figure || !image) return;
+    image.onload = null;
+    image.removeAttribute('src');
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
-    if (!cover || cover.kind === 'none') {
-      image.removeAttribute('src');
-      figure.classList.add('is-empty');
-      figure.hidden = !canEditCover;
-      return;
-    }
+    figure.classList.add('is-empty');
+    figure.hidden = !$('cover-edit');
+    if (!cover || cover.kind === 'none') return;
+
+    const current = () => isCurrent(version) && workspace.cover === cover;
     let source;
     if (cover.kind === 'xped') {
       if (!/^\/static\/images\/xped\/[a-zA-Z0-9_.-]+$/.test(cover.staticPath || '')) return;
       source = cover.staticPath;
     } else if (cover.kind === 'asset' && cover.assetId) {
       const response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets/' + encodeURIComponent(cover.assetId));
-      if (!response.ok || !isCurrent(version)) return;
+      if (!response.ok || !current()) return;
       const blob = await response.blob();
-      if (!isCurrent(version) || !blob.type.startsWith('image/')) return;
+      if (!current() || !blob.type.startsWith('image/')) return;
       source = coverURL = URL.createObjectURL(blob);
     } else return;
-    image.addEventListener('load', () => {
-      if (isCurrent(version)) {
+    image.onload = () => {
+      if (current()) {
         figure.classList.remove('is-empty');
         figure.hidden = false;
       }
-    }, { once: true });
+    };
     image.src = source;
   }
 
   function coverDialog() {
     const isDe = lang === 'de';
-    let selected = workspace?.cover ? { ...workspace.cover } : { kind: 'none', assetId: '', staticPath: '' };
+    const courseEndpoint = '/api/academy/courses/' + encodeURIComponent(courseId);
+    let previousCover = workspace.cover;
+    let selected = previousCover;
+    let file;
     const uploadRow = node('div', null, 'xc-cover-upload-row');
     const uploadCopy = node('div');
     const uploadTitle = node('strong', isDe ? 'Eigenes Bild hochladen' : 'Eigen afbeelding uploaden');
-    const uploadStatus = node('small', isDe ? 'PNG, JPG oder WebP aus deinem Computer' : 'PNG, JPG of WebP vanaf je apparaat');
+    const instructions = isDe ? 'PNG, JPG oder WebP von deinem Gerät' : 'PNG, JPG of WebP vanaf je apparaat';
+    const uploadStatus = node('small', instructions);
+    uploadStatus.setAttribute('role', 'status');
     uploadCopy.append(uploadTitle, uploadStatus);
     const fileInput = node('input', null, 'xc-cover-file-input');
     fileInput.type = 'file';
-    fileInput.accept = 'image/*';
+    fileInput.accept = 'image/png,image/jpeg,image/webp';
+    fileInput.hidden = true;
     fileInput.id = 'xc-cover-file';
     const uploadBtn = action(isDe ? 'Datei wählen' : 'Bestand kiezen', () => fileInput.click(), 'btn small');
     uploadRow.append(uploadCopy, fileInput, uploadBtn);
 
     const grid = node('div', null, 'xc-cover-grid');
     const choices = [];
-    const syncSelection = () => {
-      choices.forEach(({ btn, kind, staticPath }) => {
-        const active = (kind === 'none' && selected.kind === 'none')
-          || (kind === 'xped' && selected.kind === 'xped' && selected.staticPath === staticPath);
+    const updateSelection = () => {
+      choices.forEach(({ btn, cover }) => {
+        const active = !file && cover.kind === selected?.kind && cover.staticPath === selected.staticPath;
         btn.classList.toggle('is-selected', active);
         btn.setAttribute('aria-pressed', String(active));
       });
     };
-
-    const noneBtn = node('button', null, 'xc-cover-choice');
-    noneBtn.type = 'button';
-    noneBtn.append(node('span', isDe ? 'Kein Bild' : 'Geen afbeelding'));
-    noneBtn.addEventListener('click', () => {
-      selected = { kind: 'none', assetId: '', staticPath: '' };
-      syncSelection();
-    });
-    choices.push({ btn: noneBtn, kind: 'none', staticPath: '' });
-    grid.append(noneBtn);
-
-    for (const item of XPED_COVERS) {
-      const btn = node('button', null, 'xc-cover-choice');
-      btn.type = 'button';
-      const img = node('img');
-      img.src = item.path;
-      img.alt = '';
-      img.loading = 'lazy';
-      btn.append(img, node('span', item.label));
-      btn.addEventListener('click', () => {
-        selected = { kind: 'xped', assetId: '', staticPath: item.path };
-        syncSelection();
-      });
-      choices.push({ btn, kind: 'xped', staticPath: item.path });
+    function addChoice(label, path) {
+      const cover = { kind: path ? 'xped' : 'none', assetId: '', staticPath: path };
+      const btn = action('', () => {
+        file = null;
+        fileInput.value = '';
+        uploadStatus.textContent = instructions;
+        selected = cover;
+        updateSelection();
+      }, 'xc-cover-choice');
+      if (path) {
+        const img = node('img');
+        img.src = path;
+        img.alt = '';
+        btn.append(img);
+      }
+      btn.append(node('span', label));
+      choices.push({ btn, cover });
       grid.append(btn);
     }
-    syncSelection();
+    addChoice(isDe ? 'Kein Bild' : 'Geen afbeelding', '');
+    for (const id of coverIds) {
+      const asset = window.XpedElearningModel.XPED_ASSETS.find(item => item.id === id);
+      addChoice(asset.labels?.[lang] || (isDe && germanCoverNames[id]) || asset.label, asset.path);
+    }
+    updateSelection();
 
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      const version = epoch;
-      uploadBtn.disabled = true;
+    fileInput.addEventListener('change', () => {
+      const chosen = fileInput.files[0];
+      if (!chosen) return;
+      file = chosen;
+      uploadStatus.textContent = chosen.name;
       $('dialog-error').textContent = '';
-      uploadStatus.textContent = isDe ? 'Wird hochgeladen…' : 'Bezig met uploaden…';
-      try {
-        const fd = new FormData();
-        fd.append('file', file);
-        const resp = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', {
-          method: 'POST', body: fd,
-        });
-        const uploaded = await resp.json();
-        if (!isCurrent(version)) return;
-        if (!resp.ok || !uploaded.asset?.id) throw new Error(uploaded.error || (isDe ? 'Upload fehlgeschlagen.' : 'Upload mislukt.'));
-        selected = { kind: 'asset', assetId: uploaded.asset.id, staticPath: '' };
-        syncSelection();
-        uploadStatus.textContent = (isDe ? 'Bereit: ' : 'Klaar: ') + file.name;
-      } catch (error) {
-        if (isCurrent(version)) {
-          $('dialog-error').textContent = error.message;
-          uploadStatus.textContent = isDe ? 'PNG, JPG oder WebP aus deinem Computer' : 'PNG, JPG of WebP vanaf je apparaat';
-        }
-      } finally {
-        if (isCurrent(version)) {
-          uploadBtn.disabled = false;
-          fileInput.value = '';
-        }
-      }
+      updateSelection();
     });
 
     dialog(
@@ -394,9 +361,34 @@
       [uploadRow, grid],
       uiText('workspace.save'),
       async () => {
-        const result = await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/cover', { cover: selected });
+        const version = epoch;
+        if (file) {
+          if (file.type && !fileInput.accept.split(',').includes(file.type)) throw new Error(instructions);
+          const fd = new FormData();
+          fd.append('file', file);
+          const response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', { method: 'POST', body: fd });
+          const data = await response.json();
+          if (!isCurrent(version)) return;
+          if (!response.ok || data.asset?.kind !== 'image') {
+            throw new Error(uiText(data.error || 'Upload failed'));
+          }
+          selected = { kind: 'asset', assetId: data.asset.id, staticPath: '' };
+          // Keep the uploaded reference for a retry if saving the cover fails.
+          file = null;
+        }
+        let result;
+        try {
+          result = await api(courseEndpoint + '/cover', { cover: selected, previousCover });
+        } catch (error) {
+          if (error.status === 409 && isCurrent(version)) {
+            const fresh = await api(courseEndpoint + '/workspace');
+            workspace.cover = previousCover = fresh.cover;
+            void showCover(fresh.cover).catch(() => {});
+          }
+          throw error;
+        }
         workspace.cover = result.cover;
-        await showCover(result.cover);
+        void showCover(result.cover).catch(() => {});
         notice(isDe ? 'Titelbild gespeichert.' : 'Afbeelding opgeslagen.');
       },
       { wide: true },
@@ -730,11 +722,14 @@
       const version = epoch;
       const confirm = $('confirm');
       const form = $('dialog-form');
+      const data = new FormData(form);
+      const fields = $('dialog-fields');
+      fields.inert = true;
       confirm.disabled = $('cancel').disabled = $('close').disabled = true;
       confirm.setAttribute('aria-busy','true');
-      try { await handler(new FormData(form)); if (isCurrent(version)) clearDialog(); }
+      try { await handler(data); if (isCurrent(version)) clearDialog(); }
       catch (error) { if (isCurrent(version)) $('dialog-error').textContent = error.message; }
-      finally { if (isCurrent(version)) { confirm.disabled = $('cancel').disabled = $('close').disabled = false; confirm.removeAttribute('aria-busy'); } }
+      finally { if (isCurrent(version)) { fields.inert = false; confirm.disabled = $('cancel').disabled = $('close').disabled = false; confirm.removeAttribute('aria-busy'); } }
     });
   }
   async function load(user) {
