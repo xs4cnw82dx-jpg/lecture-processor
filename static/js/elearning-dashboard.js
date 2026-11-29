@@ -484,7 +484,24 @@
           actions.appendChild(menu.el);
         }
       }
-      if (library) library.finishRow(card, exp, mainWrap, covRow, coverageDetail, timeNode, actions);
+      if (library) library.finishRow(card, exp, mainWrap, covRow, coverageDetail, timeNode, actions, {
+        onStatusChange: async function (course, choice) {
+          try {
+            var res = await api('/api/elearning/expeditions/' + encodeURIComponent(course.id) + '/sharing', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'update_public', enabled: choice.enabled, collectResponses: choice.collectResponses }),
+            });
+            course.shareEnabled = !!(res.share && res.share.enabled);
+            course.collectResponses = !!(res.share && res.share.collectResponses);
+            if (course.shareEnabled) course.hasPublished = true;
+            renderExpeditions(allExpeditions);
+            platformUx.toast(uiText('Status updated.'), { type: 'success' });
+          } catch (err) {
+            platformUx.toast(err.message || uiText('Could not save.'), { type: 'error' });
+          }
+        },
+      });
       else card.append(mainWrap, actions);
       list.appendChild(card);
       if (pendingCopies.has(exp.id)) list.appendChild(pendingCopyRow(exp));

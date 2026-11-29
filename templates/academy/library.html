@@ -23,11 +23,18 @@
       </header>
 
       <div class="academy-folder-bar" id="academy-folder-bar" hidden>
-        <label for="academy-folder-filter">{{ tr("Folder") }}</label>
+        <span class="ac-folder-label-group">
+          <span class="ac-folder-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>
+          </span>
+          <label for="academy-folder-filter">{{ tr("Folder") }}</label>
+        </span>
         <select id="academy-folder-filter" class="xped-input"><option value="*">{{ tr("All expeditions") }}</option></select>
-        <button type="button" class="btn small" id="academy-folder-create">{{ tr("New folder") }}</button>
-        <button type="button" class="btn small" id="academy-folder-rename" hidden>{{ tr("Rename folder") }}</button>
-        <button type="button" class="btn small" id="academy-folder-delete" hidden>{{ tr("Delete folder") }}</button>
+        <div class="ac-folder-actions">
+          <button type="button" class="btn small" id="academy-folder-create">{{ tr("New folder") }}</button>
+          <button type="button" class="btn small" id="academy-folder-rename" hidden>{{ tr("Rename folder") }}</button>
+          <button type="button" class="btn small" id="academy-folder-delete" hidden>{{ tr("Delete folder") }}</button>
+        </div>
       </div>
 
       <div class="el-dash-search-row">

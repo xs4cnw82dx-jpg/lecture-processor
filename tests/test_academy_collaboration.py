@@ -291,3 +291,116 @@ def test_only_ready_images_from_the_same_course_can_be_attached_as_a_cover(studi
     assert client.get(api + '/workspace', headers=ADMIN).json['cover']['assetId'] == 'own_image'
     assert use({'kind': 'none'}, previousCover=initial).status_code == 409
     assert store.get('elearning_expeditions/' + eid)['revision'] == course['revision'] + 1
+
+
+def test_station_estimate_endpoint_validates_and_persists(studio):
+    client, course = studio
+    eid = course['id']
+    mid = course['modules'][0]['id']
+    url = f'/api/academy/courses/{eid}/stations/{mid}/estimate'
+    assert client.post(url, headers=EDITOR, json={'estimatedMinutes': 8}).status_code == 403
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': 0}).status_code == 400
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': 121}).status_code == 400
+    assert client.post(url, headers=ADMIN, json={'estimatedMinutes': True}).status_code == 400
+    assert client.post(f'/api/academy/courses/{eid}/stations/missing/estimate', headers=ADMIN, json={'estimatedMinutes': 7}).status_code == 404
+    res = client.post(url, headers=ADMIN, json={'estimatedMinutes': 12})
+    assert res.status_code == 200
+    assert res.get_json() == {'moduleId': mid, 'estimatedMinutes': 12}
+    assert service._store(None).get('elearning_expeditions/' + eid)['modules'][0]['estimatedMinutes'] == 12
+
+
+def test_team_member_update_and_delete_for_admin(studio):
+    client, course = studio
+    eid = course['id']
+    assert client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'translate', 'email': 'translator@example.test', 'courses': [eid],
+    }).status_code == 201
+
+    assert client.post('/api/academy/team/member/update', headers=EDITOR, json={
+        'email': 'translator@example.test', 'name': 'Denied',
+    }).status_code == 403
+
+    updated = client.post('/api/academy/team/member/update', headers=ADMIN, json={
+        'email': 'translator@example.test',
+        'name': 'Lena Vertaler',
+        'avatarTone': 'blue',
+        'avatarInitials': 'LV',
+        'role': 'edit',
+        'courses': [eid],
+    })
+    assert updated.status_code == 200, updated.json
+    team_after = client.get('/api/academy/team', headers=ADMIN).json['people']
+    person = next(p for p in team_after if p['email'] == 'translator@example.test')
+    assert person['name'] == 'Lena Vertaler'
+    assert person['avatarTone'] == 'blue'
+    assert person['avatarInitials'] == 'LV'
+    assert person['courses'][0]['role'] == 'edit'
+
+    admin_email = next(p['email'] for p in team_after if p.get('admin'))
+    assert client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': admin_email}).status_code == 400
+    assert client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': 'translator@example.test'}).status_code == 200
+    remaining = [p['email'] for p in client.get('/api/academy/team', headers=ADMIN).json['people']]
+    assert 'translator@example.test' not in remaining
+    assert client.get(f'/api/academy/courses/{eid}/workspace', headers=TRANSLATOR).status_code == 403
+
+
+def test_team_preassign_name_snapshot_and_inline_role_switch_preserves_profile(studio):
+    client, course = studio
+    eid = course['id']
+    invited = client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'edit',
+        'email': 'preassigned@example.test',
+        'name': 'Dr. Sofie',
+        'courses': [eid],
+        'includeSnapshot': True,
+    })
+    assert invited.status_code == 201, invited.json
+    person = next(p for p in invited.json['people'] if p['email'] == 'preassigned@example.test')
+    assert person['name'] == 'Dr. Sofie'
+    assert person['courses'][0]['role'] == 'edit'
+    assert not person.get('active')
+
+    # Set custom avatar tone & initials, then do a role-only inline switch (no profile fields).
+    profile_save = client.post('/api/academy/team/member/update', headers=ADMIN, json={
+        'email': 'preassigned@example.test',
+        'name': 'Dr. Sofie',
+        'avatarTone': 'coral',
+        'avatarInitials': 'DS',
+    })
+    assert profile_save.status_code == 200, profile_save.json
+
+    role_only = client.post('/api/academy/team/member/update', headers=ADMIN, json={
+        'email': 'preassigned@example.test',
+        'role': 'author',
+        'courses': [eid],
+    })
+    assert role_only.status_code == 200, role_only.json
+    updated = next(p for p in role_only.json['people'] if p['email'] == 'preassigned@example.test')
+    assert updated['author'] is True
+    assert updated['name'] == 'Dr. Sofie'
+    assert updated['avatarTone'] == 'coral'
+    assert updated['avatarInitials'] == 'DS'
+
+    # Non-admins cannot view team or mutate/delete team members.
+    assert client.post('/api/academy/team/member/delete', headers=EDITOR, json={'email': 'preassigned@example.test'}).status_code == 403
+    deleted = client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': 'preassigned@example.test'})
+    assert deleted.status_code == 200
+    assert all(p['email'] != 'preassigned@example.test' for p in deleted.json['people'])
+
+
+def test_team_updates_cannot_restore_access_or_a_profile_for_an_account_being_removed(studio):
+    client, course = studio
+    email = 'leaving@example.test'
+    store = service._store(None)
+    store.put(service.academy_removal_key(email), {'uid': 'leaving-uid'})
+    for body in (
+        {'email': email, 'role': 'edit', 'courses': [course['id']]},
+        {'email': email, 'role': 'author'},
+        {'email': email, 'name': 'Vertrekkend lid'},
+    ):
+        refused = client.post('/api/academy/team/member/update', headers=ADMIN, json=body)
+        assert refused.status_code == 409, body
+    saved = store.get('elearning_expeditions/' + course['id'])
+    assert email not in (saved.get('members') or {})
+    assert store.get(service._author_key(email)) is None
+    assert store.get(service.academy_member_profile_key(email)) is None

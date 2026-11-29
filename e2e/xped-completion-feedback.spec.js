@@ -98,7 +98,7 @@ test('the chart, custom completion copy and same-tab editing position survive no
   const first = fixture.exp.modules[0].steps[0];
   first.blocks = [];
   await page.goto('/physio/elearning/visual/edit');
-  await page.getByText('Completion page',{exact:true}).click();
+  await page.getByLabel('Settings').getByText('Completion page',{exact:true}).click();
   await page.getByRole('textbox',{name:'Summary title (EN)'}).fill('What I take with me');
   await expect.poll(()=>fixture.writes.at(-1)?.body.startPage.summaryTitle.en).toBe('What I take with me');
   await page.locator('.el-step-row').first().click();

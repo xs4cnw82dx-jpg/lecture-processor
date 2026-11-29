@@ -908,6 +908,10 @@
     if (!summary || event.defaultPrevented) return;
     var details = summary.parentElement;
     if (details.matches(floatingAcademyDisclosure)) return;
+    if (document.documentElement.dataset.product === 'academy' && !details.hasAttribute('data-app-menu')
+      && typeof CSS !== 'undefined' && CSS.supports && CSS.supports('interpolate-size', 'allow-keywords')) {
+      return;
+    }
     if (details.hasAttribute('data-app-menu')) {
       event.preventDefault(); setActionMenuOpen(details, !details.open || details.classList.contains('is-menu-closing')); return;
     }

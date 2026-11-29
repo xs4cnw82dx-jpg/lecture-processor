@@ -68,7 +68,10 @@ test('dragging above or below an outline row matches the line and a sole step st
     const point = { dataTransfer: transfer, clientY: Math.round(rect.y + rect.height * (after ? 0.8 : 0.2)) };
     await src.dispatchEvent('dragstart', point);
     await dest.dispatchEvent('dragover', point);
-    await expect(dest).toHaveClass(new RegExp('is-dragover-' + (after ? 'after' : 'before')));
+    // The insertion line is drawn directly below or above the target row.
+    const line = dest.locator('xpath=..');
+    const neighbour = line.locator(after ? 'xpath=following-sibling::*[1]' : 'xpath=preceding-sibling::*[1]');
+    await expect(neighbour).toHaveClass(/el-drop-indicator/);
     await dest.dispatchEvent('drop', point);
   }
   await drop(first, third, true);

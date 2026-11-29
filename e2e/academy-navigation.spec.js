@@ -35,7 +35,8 @@ for (const width of [1440,390]) {
     await expect(panel).toBeHidden();
     await expect(toggle).toBeFocused();
     await toggle.click();
-    await page.getByRole('heading').first().click();
+    // Click the heading's leading edge: on a phone the open menu covers the rest of it.
+    await page.getByRole('heading').first().click({ position: { x: 2, y: 2 } });
     await expect(panel).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
@@ -63,7 +64,8 @@ test('desktop navigation, collapsed rail and keyboard page search', async ({ pag
   await expect(rail.getByRole('link', { name: 'Expedities' })).toHaveAttribute('aria-current','page');
   const initialWidth = (await rail.boundingBox()).width;
   await page.getByRole('button', { name: 'Zijbalk inklappen' }).click();
-  expect((await rail.boundingBox()).width).toBeLessThan(initialWidth);
+  // The rail animates its width, so wait for the folded size.
+  await expect.poll(async () => (await rail.boundingBox()).width).toBeLessThan(initialWidth);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Zijbalk uitklappen' })).toBeVisible();
   await page.keyboard.press('Control+k');

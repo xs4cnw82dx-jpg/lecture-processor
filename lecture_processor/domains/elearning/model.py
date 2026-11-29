@@ -15,7 +15,7 @@ from lecture_processor.domains.shared import sanitize_csv_row
 
 SCHEMA_VERSION = 1
 SUPPORTED_LANGUAGES = ('nl', 'en', 'de')
-VALID_DOMAINS = ('bio', 'psycho', 'social', 'general')
+VALID_DOMAINS = ('bio', 'psycho', 'social', 'coral', 'general')
 VALID_STATUSES = ('empty', 'draft', 'review', 'ready')
 VALID_ROLES = ('owner', 'edit', 'translate')
 VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
@@ -47,6 +47,8 @@ MAX_MODULES = 30
 MAX_STEPS_PER_MODULE = 40
 MAX_BLOCKS_PER_STEP = 25
 MAX_OPTIONS = 20
+MAX_COHORT_GROUPS = 4
+_COHORT_SLUG_RE = re.compile(r'^[a-zA-Z0-9_.-]{1,48}$')
 
 _ID_RE = re.compile(r'^[a-zA-Z0-9_-]{2,80}$')
 _YT_ID_RE = re.compile(r'^[a-zA-Z0-9_-]{11}$')
@@ -430,6 +432,16 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
             cat = str(entry.get('category') or '').strip()
             if cat in ('load', 'resource', 'bio', 'psycho', 'social'):
                 item['category'] = cat
+        if 'domain' in entry:
+            dom = str(entry.get('domain') or '').strip()
+            if dom in VALID_DOMAINS:
+                item['domain'] = dom
+        if 'weight' in entry:
+            try:
+                w = int(entry.get('weight', 1))
+                item['weight'] = max(1, min(5, w))
+            except (TypeError, ValueError):
+                item['weight'] = 1
         if 'x' in entry and 'y' in entry:
             try:
                 item['x'] = round(min(100.0, max(0.0, float(entry['x']))), 2)
@@ -657,6 +669,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'factors': _normalize_option_list(data.get('factors'), default_lang, 12),
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
+            'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
         }
     elif btype == 'bps_triad':
         norm_data = {
@@ -745,7 +758,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
                 'targetStepId': target_step_id,
             })
 
-    return {
+    step_doc = {
         'id': sid,
         'title': normalize_localized(raw.get('title'), 300, default_lang),
         'layout': layout,
@@ -754,6 +767,10 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
         'blocks': blocks,
         'branching': branching,
     }
+    raw_domain = str(raw.get('domain') or '').strip()
+    if raw_domain in VALID_DOMAINS:
+        step_doc['domain'] = raw_domain
+    return step_doc
 
 
 def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
@@ -1198,6 +1215,55 @@ def collects_responses(share: dict) -> bool:
     return any(share.get(key) is True for key in ('showPeerResults', 'collectPilotFeedback', 'allowStepComments'))
 
 
+def _slugify_cohort(name: str, used: set[str]) -> str:
+    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40] or 'groep'
+    slug = base
+    suffix = 2
+    while slug in used or slug == 'default':
+        slug = f'{base[:36]}-{suffix}'
+        suffix += 1
+    return slug
+
+
+def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
+    """Normalize up to 4 named pilot/test groups stored on course.share.groups."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        if strict:
+            raise ElearningError('Groups must be a list.', 400)
+        return []
+    if strict and len(raw) > MAX_COHORT_GROUPS:
+        raise ElearningError('You can create at most 4 groups per expedition.', 400)
+    groups: list[dict] = []
+    seen_slugs: set[str] = set()
+    seen_names: set[str] = set()
+    for entry in raw[:MAX_COHORT_GROUPS]:
+        if not isinstance(entry, dict):
+            if strict:
+                raise ElearningError('Each group needs a name.', 400)
+            continue
+        name = safe_text(entry.get('name', ''), 48).strip()
+        if not name:
+            if strict:
+                raise ElearningError('Enter a name for each group.', 400)
+            continue
+        lowered = name.lower()
+        if lowered in seen_names:
+            if strict:
+                raise ElearningError('Each group must have a unique name.', 400)
+            continue
+        raw_slug = str(entry.get('slug') or '').strip()
+        if raw_slug and _COHORT_SLUG_RE.fullmatch(raw_slug) and raw_slug != 'default' and raw_slug not in seen_slugs:
+            slug = raw_slug
+        else:
+            slug = _slugify_cohort(name, seen_slugs)
+        seen_names.add(lowered)
+        seen_slugs.add(slug)
+        groups.append({'slug': slug, 'name': name})
+    return groups
+
+
 def response_collection_options(share: dict) -> dict:
     enabled = collects_responses(share)
     return {
@@ -1206,6 +1272,7 @@ def response_collection_options(share: dict) -> dict:
         'showPeerResults': enabled and bool(share.get('showPeerResults')),
         'collectPilotFeedback': enabled and bool(share.get('collectPilotFeedback')),
         'allowStepComments': enabled and bool(share.get('allowStepComments')),
+        'groups': normalize_cohort_groups(share.get('groups')),
     }
 
 
@@ -1225,13 +1292,16 @@ def sanitize_public_expedition(expedition: dict) -> dict:
                         continue
                     block = {**block, 'data': {k: v for k, v in data.items() if k not in ('agentBrief', 'slotId')}}
                 blocks.append(deepcopy(block))
-            clean_steps.append({
+            clean_step = {
                 'id': step['id'],
                 'title': deepcopy(step.get('title', {})),
                 'layout': step.get('layout', 'focused'),
                 'blocks': blocks,
                 'branching': deepcopy(step.get('branching', [])),
-            })
+            }
+            if step.get('domain') in VALID_DOMAINS:
+                clean_step['domain'] = step['domain']
+            clean_steps.append(clean_step)
         clean_modules.append({
             'id': mod['id'],
             'title': deepcopy(mod.get('title', {})),

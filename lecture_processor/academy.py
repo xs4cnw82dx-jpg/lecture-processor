@@ -130,10 +130,14 @@ class AcademyRuntime:
             except exceptions.FirebaseError:
                 return None
             for user in batch.users:
-                if user.email and user.email_verified and not user.disabled:
+                if user.email and not user.disabled:
+                    verified = bool(user.email_verified)
                     profiles[user.email.lower()] = {
-                        'active': True, 'name': user.display_name or '',
-                        'lastSignIn': (user.user_metadata.last_sign_in_timestamp or 0) / 1000,
+                        'active': verified,
+                        'accountCreated': True,
+                        'emailVerified': verified,
+                        'name': user.display_name or '',
+                        'lastSignIn': (user.user_metadata.last_sign_in_timestamp or 0) / 1000 if verified else 0,
                     }
         return profiles
 

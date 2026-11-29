@@ -41,6 +41,17 @@
     {{ switch('allowStepComments', xped_t('workspace.switch.allowStepComments')) }}
     </div>
   </fieldset>
+  <div class="xc-section-title">
+    <div>
+      <h2>{{ xped_t('workspace.groups') }}</h2>
+      <p>{{ xped_t('workspace.groupsHelp') }}</p>
+    </div>
+    <div class="xc-groups-head-actions">
+      <span id="xc-groups-count" class="xc-groups-counter"></span>
+      <button class="btn" type="button" id="xc-add-group" data-xc-open="group">{{ xped_t('workspace.addGroup') }}</button>
+    </div>
+  </div>
+  <ul class="xc-groups-list" id="xc-groups"></ul>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.teamMembers') }}</h2><button class="btn" type="button" data-xc-open="member">{{ xped_t('workspace.addMember') }}</button></div>
   <ul class="xc-people" id="xc-members"></ul>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.translatorLinks') }}</h2><button class="btn" type="button" data-xc-open="grant">{{ xped_t('workspace.createLink') }}</button></div>

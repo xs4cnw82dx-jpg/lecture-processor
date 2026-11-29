@@ -157,6 +157,7 @@ def _start(db, uid, email, destination):
         tx.put(marker, state)
         if email:
             tx.delete(studio._author_key(email))
+            tx.delete(studio.academy_member_profile_key(email))
             tx.put(studio.academy_removal_key(email), {'uid': uid})
         return state
 

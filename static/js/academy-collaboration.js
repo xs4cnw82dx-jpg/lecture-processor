@@ -15,7 +15,8 @@
   const path = '/expedities/' + encodeURIComponent(courseId);
   let focusPerson = new URLSearchParams(location.search).get('persoon')?.trim().toLowerCase();
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
-  let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL;
+  const MAX_GROUPS = 4;
+  let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
   const content = $('content');
 
   function node(tag, value, className) {
@@ -473,19 +474,66 @@
   function showTranslations() {
     const rows = workspace.translations.filter(row => !$('review-only').checked || row.status !== 'translated');
     const list = $('translation-rows'); list.replaceChildren();
-    if (!rows.length) { list.append(node('p', uiText('workspace.translationsUpToDate'))); return; }
-    for (const row of rows) {
-      const item = node('div', null, 'xc-translation');
-      item.append(userText('p', row.source || row.nl || '—'), userText('p', row.target || '—'));
-      const review = node('div', null, 'xc-translation-action');
-      const status = row.status === 'needs_review' ? uiText('workspace.needsReview') : row.status === 'untranslated' ? uiText('workspace.missing') : uiText('workspace.translated');
-      const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target, filter: 'alle', veld: row.key, tab: 'vertalingen' });
-      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), path + '/bewerken?' + params, 'xc-text-action');
-      edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
-      review.append(node('small', status), edit);
-      item.append(review);
-      list.append(item);
+    if (!rows.length) { list.append(node('p', uiText('workspace.translationsUpToDate'), 'xc-empty')); return; }
+    const sourceLang = (workspace.course.defaultLanguage || 'nl').toUpperCase();
+    const targetLang = (workspace.target || 'de').toUpperCase();
+    const card = node('div', null, 'xc-translation-card');
+    const table = node('table', null, 'xc-translation-table');
+    const headRow = table.createTHead().insertRow();
+    const colLabels = [
+      uiText('workspace.sourceLang', { language: sourceLang }),
+      uiText('workspace.targetLang', { language: targetLang }),
+      'Status',
+      uiText('workspace.actions'),
+    ];
+    for (const label of colLabels) {
+      const th = node('th', label);
+      th.scope = 'col';
+      headRow.append(th);
     }
+    const tbody = table.createTBody();
+    for (const row of rows) {
+      const tr = tbody.insertRow();
+      tr.className = 'xc-translation-row';
+      const srcCell = tr.insertCell();
+      srcCell.className = 'xc-tr-source';
+      srcCell.dataset.column = colLabels[0];
+      srcCell.append(userText('p', row.source || row.nl || '—'));
+
+      const tgtCell = tr.insertCell();
+      tgtCell.className = 'xc-tr-target';
+      tgtCell.dataset.column = colLabels[1];
+      if (row.target) {
+        tgtCell.append(userText('p', row.target));
+      } else {
+        tgtCell.append(node('span', uiText('workspace.notTranslatedYet'), 'xc-tr-empty'));
+      }
+
+      const statusCell = tr.insertCell();
+      statusCell.className = 'xc-tr-status';
+      statusCell.dataset.column = colLabels[2];
+      const statusText = row.status === 'needs_review'
+        ? uiText('workspace.needsReview')
+        : row.status === 'untranslated'
+          ? uiText('workspace.missing')
+          : uiText('workspace.translated');
+      const statusClass = row.status === 'needs_review'
+        ? 'is-review'
+        : row.status === 'untranslated'
+          ? 'is-missing'
+          : 'is-done';
+      statusCell.append(node('span', statusText, 'xc-tr-pill ' + statusClass));
+
+      const actionCell = tr.insertCell();
+      actionCell.className = 'xc-translation-action';
+      actionCell.dataset.column = colLabels[3];
+      const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target, filter: 'alle', veld: row.key, tab: 'vertalingen' });
+      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), path + '/bewerken?' + params, 'btn small xc-tr-edit-btn');
+      edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
+      actionCell.append(edit);
+    }
+    card.append(table);
+    list.append(card);
   }
   function showView() {
     if (teamPage || !workspace) return;
@@ -556,6 +604,57 @@
         finally { if (isCurrent(version)) { controls.disabled = false; showSharing(); } }
       };
     }
+    const groupsHost = $('groups'), groupsCount = $('groups-count'), addGroupBtn = $('add-group');
+    if (groupsHost) {
+      const groups = Array.isArray(data.groups) ? data.groups : [];
+      if (groupsCount) groupsCount.textContent = uiText('workspace.groupsCount', { count: groups.length, max: MAX_GROUPS });
+      if (addGroupBtn) {
+        addGroupBtn.disabled = groups.length >= MAX_GROUPS;
+        addGroupBtn.title = groups.length >= MAX_GROUPS ? uiText('workspace.groupsLimitReached') : '';
+      }
+      groupsHost.replaceChildren();
+      if (!groups.length) {
+        groupsHost.append(node('li', uiText('workspace.noGroupsYet'), 'xc-empty'));
+      } else {
+        groups.forEach((group, index) => {
+          const row = node('li', null, 'xc-group-item');
+          const info = node('div', null, 'xc-group-info');
+          const dot = node('span', null, 'xc-group-dot');
+          dot.dataset.groupTone = String(index % 4);
+          dot.setAttribute('aria-hidden', 'true');
+          const meta = node('span', null, 'xc-person-info');
+          meta.append(userText('strong', group.name), node('small', '?cohort=' + group.slug));
+          info.append(dot, meta);
+          row.append(info);
+          if (data.token) {
+            const groupLink = copyField(
+              '/start/' + encodeURIComponent(data.token) + '?cohort=' + encodeURIComponent(group.slug),
+              group.name,
+            );
+            groupLink.classList.toggle('is-inactive', !data.enabled);
+            row.append(groupLink);
+          }
+          const rowActions = node('div', null, 'xc-group-actions');
+          const resultsLink = link(
+            uiText('workspace.results'),
+            path + '/resultaten?cohort=' + encodeURIComponent(group.slug),
+            'xc-text-action',
+          );
+          const editBtn = action(uiText('workspace.edit'), () => groupDialog(group), 'xc-text-action');
+          const removeBtn = action(
+            uiText('workspace.remove'),
+            () => confirmInline(removeBtn, uiText('workspace.confirmRemoveGroup'), () => saveGroups(
+              groups.filter(item => item.slug !== group.slug),
+              uiText('workspace.groupRemoved'),
+            )),
+            'xc-text-action is-danger',
+          );
+          rowActions.append(resultsLink, editBtn, removeBtn);
+          row.append(rowActions);
+          groupsHost.append(row);
+        });
+      }
+    }
     const members = $('members'), grants = $('grants');
     members.replaceChildren(); grants.replaceChildren();
     for (const member of sharing.members) {
@@ -602,6 +701,42 @@
       await loadSharing(true); notice(uiText('workspace.translatorLinkCreated'));
     });
   }
+  async function saveGroups(nextGroups, successMessage, autoCollect = false) {
+    const payload = { action: 'update_public', groups: nextGroups };
+    if (autoCollect && !sharing?.share?.collectResponses) payload.collectResponses = true;
+    const result = await api(shareEndpoint, payload);
+    sharing.share = result.share;
+    workspace.course.share = result.share;
+    showCourseStatus(workspace.course);
+    showSharing();
+    notice(successMessage);
+  }
+  function groupDialog(existing) {
+    const current = Array.isArray(sharing?.share?.groups) ? sharing.share.groups : [];
+    if (!existing && current.length >= MAX_GROUPS) {
+      notice(uiText('workspace.groupsLimitReached'), null, 'error');
+      return;
+    }
+    const nameField = field(uiText('workspace.groupName'), 'name', 'text');
+    const nameInput = nameField.lastChild;
+    nameInput.maxLength = 40;
+    nameInput.placeholder = uiText('workspace.groupNamePlaceholder');
+    if (existing) nameInput.value = existing.name || '';
+    const help = node('p', existing ? uiText('workspace.groupRenameHint') : uiText('workspace.groupCreateHint'), 'xc-dialog-hint');
+    dialog(
+      existing ? uiText('workspace.editGroup') : uiText('workspace.addGroup'),
+      [nameField, help],
+      uiText('workspace.save'),
+      async data => {
+        const cleaned = String(data.get('name') || '').trim();
+        if (!cleaned) throw new Error(uiText('workspace.groupNameRequired'));
+        const next = existing
+          ? current.map(item => item.slug === existing.slug ? { slug: item.slug, name: cleaned } : item)
+          : [...current, { name: cleaned }];
+        await saveGroups(next, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
+      },
+    );
+  }
   function rotateDialog() {
     const title = workspace.course.title;
     const confirmation = field(uiText('workspace.typeCourseTitle'), 'title');
@@ -612,8 +747,24 @@
     }, { danger: true });
   }
 
+  function applyTeamSnapshot(result) {
+    if (!result || !Array.isArray(result.people)) return false;
+    workspace = {
+      ...workspace,
+      people: result.people,
+      courses: Array.isArray(result.courses) ? result.courses : workspace.courses,
+      profilesAvailable: result.profilesAvailable !== undefined ? result.profilesAvailable : workspace.profilesAvailable,
+    };
+    showTeam();
+    return true;
+  }
+
   function teamDialog() {
     const email = field(uiText('workspace.email'), 'email', 'email');
+    const nameField = field(uiText('workspace.displayNameOptional'), 'name', 'text');
+    nameField.lastChild.required = false;
+    nameField.lastChild.maxLength = 80;
+    nameField.lastChild.placeholder = uiText('workspace.displayNamePlaceholder');
     const role = field(uiText('workspace.role'), 'role', null, [['author',roles.author], ['edit',roles.edit], ['translate',roles.translate]]);
     const selection = node('fieldset', null, 'xc-course-checks');
     selection.append(node('legend', uiText('workspace.courses')));
@@ -628,11 +779,17 @@
       const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.name = 'courses'; checkbox.value = course.id;
       label.append(checkbox, userText('span', course.title)); selection.append(label);
     }
-    dialog(uiText('workspace.inviteMember'), [email, role, selection], uiText('workspace.grantAccess'), async data => {
+    dialog(uiText('workspace.inviteMember'), [email, nameField, role, selection], uiText('workspace.grantAccess'), async data => {
       const courses = data.getAll('courses');
       if (!courses.length && data.get('role') !== 'author') throw new Error(uiText('workspace.chooseOneCourse'));
-      await api('/api/academy/team/invitations', { email: data.get('email'), role: data.get('role'), courses });
-      await refreshTeam();
+      const res = await api('/api/academy/team/invitations', {
+        email: data.get('email'),
+        name: String(data.get('name') || '').trim(),
+        role: data.get('role'),
+        courses,
+        includeSnapshot: true,
+      });
+      if (!applyTeamSnapshot(res)) await refreshTeam();
       notice(uiText('workspace.accessGranted'));
     }, { sheet: true });
   }
@@ -640,28 +797,280 @@
     const updated = await api('/api/academy/team');
     workspace = updated; showTeam();
   }
+  const AVATAR_TONES = ['mint', 'blue', 'amber', 'coral', 'navy'];
+  function defaultInitials(name, email) {
+    if (window.XpedAcademyControls?.initials) return window.XpedAcademyControls.initials(name, email);
+    return (name || email || '?').split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase() || '?';
+  }
+  function primaryRoleOf(person) {
+    if (person.admin) return 'admin';
+    if (person.author) return 'author';
+    return person.courses[0]?.role === 'translate' ? 'translate' : 'edit';
+  }
+
+  function editTeamMemberDialog(person, presetRole) {
+    const previewRow = node('div', null, 'xc-avatar-preview-row');
+    const previewAvatar = node('span', person.avatarInitials || defaultInitials(person.name, person.email), 'xc-avatar is-lg');
+    previewAvatar.dataset.avatarTone = person.avatarTone || 'mint';
+    previewAvatar.setAttribute('aria-hidden', 'true');
+    const previewInfo = node('div', null, 'xc-person-info');
+    const previewName = userText('strong', person.name || person.email);
+    const previewEmail = userText('small', person.email);
+    previewInfo.append(previewName, previewEmail);
+    previewRow.append(previewAvatar, previewInfo);
+
+    const nameField = field(uiText('workspace.displayName'), 'name', 'text');
+    const nameInput = nameField.lastChild;
+    nameInput.required = false;
+    nameInput.maxLength = 80;
+    nameInput.value = person.name || '';
+    nameInput.placeholder = person.email;
+
+    const initialsField = field(uiText('workspace.avatarInitials'), 'avatarInitials', 'text');
+    const initialsInput = initialsField.lastChild;
+    initialsInput.required = false;
+    initialsInput.maxLength = 2;
+    initialsInput.value = person.avatarInitials || '';
+    initialsInput.placeholder = defaultInitials(person.name, person.email);
+
+    const toneFieldset = node('fieldset', null, 'xc-tone-picker');
+    toneFieldset.append(node('legend', uiText('workspace.avatarColor')));
+    const toneList = node('div', null, 'xc-tone-swatches');
+    const currentTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
+    const toneLabels = {
+      mint: uiText('workspace.tone.mint'),
+      blue: uiText('workspace.tone.blue'),
+      amber: uiText('workspace.tone.amber'),
+      coral: uiText('workspace.tone.coral'),
+      navy: uiText('workspace.tone.navy'),
+    };
+    AVATAR_TONES.forEach(tone => {
+      const opt = node('label', null, 'xc-tone-option');
+      const radio = node('input', null, 'sr-only');
+      radio.type = 'radio';
+      radio.name = 'avatarTone';
+      radio.value = tone;
+      radio.checked = tone === currentTone;
+      const swatch = node('span', null, 'xc-tone-swatch');
+      swatch.dataset.avatarTone = tone;
+      swatch.title = toneLabels[tone];
+      const sr = node('span', toneLabels[tone], 'sr-only');
+      radio.addEventListener('change', () => {
+        if (radio.checked) previewAvatar.dataset.avatarTone = tone;
+      });
+      opt.append(radio, swatch, sr);
+      toneList.append(opt);
+    });
+    toneFieldset.append(toneList);
+
+    const syncPreview = () => {
+      const n = nameInput.value.trim();
+      const ini = initialsInput.value.trim().toUpperCase().slice(0, 2);
+      previewName.textContent = n || person.email;
+      const fallbackIni = defaultInitials(n, person.email);
+      initialsInput.placeholder = fallbackIni;
+      previewAvatar.textContent = ini || fallbackIni;
+    };
+    nameInput.addEventListener('input', syncPreview);
+    initialsInput.addEventListener('input', syncPreview);
+
+    const fields = [previewRow, nameField, initialsField, toneFieldset];
+    if (!person.admin) {
+      const currentRole = presetRole || primaryRoleOf(person);
+      const role = field(uiText('workspace.role'), 'role', null, [['author', roles.author], ['edit', roles.edit], ['translate', roles.translate]]);
+      role.lastChild.value = currentRole;
+      const selection = node('fieldset', null, 'xc-course-checks');
+      selection.append(node('legend', uiText('workspace.courses')));
+      const note = node('p');
+      selection.append(note);
+      const updateNote = () => {
+        note.textContent = role.querySelector('select').value === 'author' ? uiText('workspace.authorHelp') : uiText('workspace.selectCourses');
+      };
+      role.lastChild.addEventListener('change', updateNote);
+      updateNote();
+      const assignedIds = new Set(person.courses.map(c => c.id));
+      for (const course of workspace.courses) {
+        const label = node('label', null, 'xc-check');
+        const checkbox = node('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'courses';
+        checkbox.value = course.id;
+        checkbox.checked = assignedIds.has(course.id);
+        label.append(checkbox, userText('span', course.title));
+        selection.append(label);
+      }
+      fields.push(role, selection);
+    }
+
+    dialog(uiText('workspace.editMember'), fields, uiText('workspace.save'), async data => {
+      const payload = {
+        email: person.email,
+        name: String(data.get('name') || '').trim(),
+        avatarInitials: String(data.get('avatarInitials') || '').trim().toUpperCase(),
+        avatarTone: String(data.get('avatarTone') || currentTone),
+      };
+      if (!person.admin) {
+        const chosenRole = String(data.get('role') || 'edit');
+        const chosenCourses = data.getAll('courses');
+        if (!chosenCourses.length && chosenRole !== 'author') {
+          throw new Error(uiText('workspace.chooseOneCourse'));
+        }
+        payload.role = chosenRole;
+        payload.courses = chosenCourses;
+      }
+      const res = await api('/api/academy/team/member/update', payload);
+      if (!applyTeamSnapshot(res)) await refreshTeam();
+      notice(uiText('workspace.memberUpdated'));
+    }, { sheet: true });
+  }
+
+  function openRoleMenu(trigger, person) {
+    const previous = doc.querySelector('.xc-role-menu:popover-open');
+    if (previous) {
+      const same = trigger.getAttribute('aria-controls') === previous.id;
+      previous.hidePopover();
+      if (same) return;
+    }
+    if (!('showPopover' in HTMLElement.prototype)) {
+      editTeamMemberDialog(person);
+      return;
+    }
+    const currentRole = primaryRoleOf(person);
+    const menu = node('div', null, 'xc-role-menu');
+    menu.popover = 'auto';
+    menu.id = 'xc-role-menu-' + (++popoverId);
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', uiText('workspace.changeRole') + ' · ' + (person.name || person.email));
+
+    const options = [
+      ['author', roles.author, uiText('workspace.roleDesc.author')],
+      ['edit', roles.edit, uiText('workspace.roleDesc.edit')],
+      ['translate', roles.translate, uiText('workspace.roleDesc.translate')],
+    ];
+    for (const [value, label, desc] of options) {
+      const item = node('button', null, 'xc-role-option' + (value === currentRole ? ' is-selected' : ''));
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(value === currentRole));
+      const textWrap = node('span', null, 'xc-role-option-copy');
+      textWrap.append(node('strong', label), node('small', desc));
+      const mark = node('span', value === currentRole ? '✓' : '', 'xc-role-check');
+      mark.setAttribute('aria-hidden', 'true');
+      item.append(textWrap, mark);
+      item.addEventListener('click', async () => {
+        menu.hidePopover();
+        if (value === currentRole) return;
+        const courseIds = person.courses.map(c => c.id);
+        if (value !== 'author' && !courseIds.length) {
+          editTeamMemberDialog(person, value);
+          return;
+        }
+        trigger.disabled = true;
+        trigger.setAttribute('aria-busy', 'true');
+        try {
+          const res = await api('/api/academy/team/member/update', {
+            email: person.email,
+            role: value,
+            courses: courseIds,
+          });
+          if (!applyTeamSnapshot(res)) await refreshTeam();
+          notice(uiText('workspace.roleUpdated'));
+        } catch (error) {
+          notice(error.message, null, 'error');
+          trigger.disabled = false;
+          trigger.removeAttribute('aria-busy');
+        }
+      });
+      menu.append(item);
+    }
+
+    trigger.parentElement.append(menu);
+    trigger.classList.add('xc-role-anchor-active');
+    trigger.setAttribute('aria-controls', menu.id);
+    trigger.setAttribute('aria-expanded', 'true');
+    menu.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'closed') return;
+      trigger.classList.remove('xc-role-anchor-active');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.removeAttribute('aria-controls');
+      queueMicrotask(() => {
+        if (menu.contains(doc.activeElement) || doc.activeElement === doc.body) trigger.focus();
+        menu.remove();
+      });
+    });
+    menu.showPopover();
+    (menu.querySelector('.is-selected') || menu.querySelector('button'))?.focus();
+  }
+
   function showTeam() {
     const people = workspace.people;
+    const isActivePerson = person => !!(person.active || person.admin);
+    const activeCount = people.filter(isActivePerson).length;
+    const invitedCount = people.length - activeCount;
     $('team-count').textContent = uiText('workspace.people', { count: people.length });
+
+    const filters = node('div', null, 'xc-team-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', uiText('workspace.filterByStatus'));
+    [
+      ['all', uiText('workspace.filterAll'), people.length],
+      ['active', uiText('workspace.active'), activeCount],
+      ['invited', uiText('workspace.invited'), invitedCount],
+    ].forEach(([key, label, count]) => {
+      const btn = action('', () => {
+        teamFilter = key;
+        showTeam();
+      }, 'xc-filter-pill' + (teamFilter === key ? ' is-active' : ''));
+      btn.setAttribute('aria-pressed', String(teamFilter === key));
+      btn.append(node('span', label), node('span', number(count), 'xc-filter-count'));
+      filters.append(btn);
+    });
+
+    const filteredPeople = people.filter(person => {
+      if (teamFilter === 'active') return isActivePerson(person);
+      if (teamFilter === 'invited') return !isActivePerson(person);
+      return true;
+    });
+
     const table = node('table', null, 'xc-team-table');
     const head = table.createTHead().insertRow();
     const labels = [uiText('workspace.person'), uiText('workspace.role'), uiText('workspace.courses'), uiText('workspace.lastSignIn'), 'Status', uiText('workspace.actions')];
     for (const label of labels) { const th = node('th', label); th.scope = 'col'; head.append(th); }
     const tbody = table.createTBody();
-    for (const person of people.slice().sort((a,b) => (b.admin || false) - (a.admin || false) || a.email.localeCompare(b.email,lang))) {
+    const sorted = filteredPeople.slice().sort((a,b) => (b.admin || false) - (a.admin || false) || a.email.localeCompare(b.email,lang));
+    if (!sorted.length) {
+      const emptyRow = tbody.insertRow();
+      const emptyCell = emptyRow.insertCell();
+      emptyCell.colSpan = labels.length;
+      emptyCell.className = 'xc-team-empty-cell';
+      emptyCell.textContent = uiText('workspace.noPeopleInFilter');
+    }
+    for (const person of sorted) {
       const row = tbody.insertRow(), first = row.insertCell();
       if (focusPerson && [person.email, person.name].some(value => value && value.trim().toLowerCase() === focusPerson)) { row.classList.add('is-selected'); row.tabIndex = -1; }
-      const id = node('div', null, 'xc-identity');
-      const avatarText = window.XpedAcademyControls?.initials
-        ? window.XpedAcademyControls.initials(person.name, person.email)
-        : (person.name || person.email).split(/[\s.@_-]+/).slice(0,2).map(word => word.charAt(0)).join('').toUpperCase();
+      const idBtn = action('', () => editTeamMemberDialog(person), 'xc-identity-btn');
+      idBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name || person.email));
+      const avatarText = person.avatarInitials || defaultInitials(person.name, person.email);
       const avatar = node('span', avatarText, 'xc-avatar');
+      avatar.dataset.avatarTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
       avatar.setAttribute('aria-hidden','true'); const info = node('span', null, 'xc-person-info');
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
-      id.append(avatar, info); first.append(id);
+      idBtn.append(avatar, info); first.append(idBtn);
+
       const assigned = [...new Set(person.courses.map(course => course.role).filter(role => role !== 'owner'))];
       const titles = person.admin ? [roles.admin] : [...(person.author ? [roles.author] : []), ...assigned.map(role => roles[role])];
-      row.insertCell().textContent = titles.join(' · ');
+      const roleCell = row.insertCell();
+      if (person.admin) {
+        roleCell.append(node('span', roles.admin, 'xc-role-static'));
+      } else {
+        const roleBtn = action('', event => openRoleMenu(event.currentTarget, person), 'xc-role-trigger');
+        roleBtn.append(node('span', titles.join(' · ') || roles[primaryRoleOf(person)]));
+        roleBtn.setAttribute('aria-haspopup', 'menu');
+        roleBtn.setAttribute('aria-expanded', 'false');
+        roleBtn.setAttribute('aria-label', uiText('workspace.changeRole') + ' · ' + (person.name || person.email));
+        roleCell.append(roleBtn);
+      }
+
       const courses = row.insertCell();
       if (person.courses.length) {
         const courseCountLabel = lang === 'de'
@@ -679,27 +1088,48 @@
         showCourses.setAttribute('aria-label',uiText('workspace.personCourses', { person: person.name || person.email, total: number(person.courses.length) }));
         courses.append(showCourses);
       } else courses.textContent = '0';
+
       row.insertCell().textContent = date(person.lastSignIn);
-      row.insertCell().append(node('span', person.active || person.admin ? uiText('workspace.active') : workspace.profilesAvailable === false ? uiText('workspace.unknown') : uiText('workspace.invited'), 'xc-person-state' + (person.active || person.admin ? ' is-active' : '')));
-      const actions = row.insertCell();
-      if (person.author && !person.admin) {
-        const revokeBtn = action(uiText('workspace.revokeAuthor'), () => confirmInline(revokeBtn, uiText('workspace.revokeAuthorHelp'), async () => {
-          await api('/api/academy/authors', { action:'revoke', email: person.email });
-          await refreshTeam();
-          notice(uiText('workspace.authorRevoked'), async () => {
-            await api('/api/academy/authors', { action:'grant', email: person.email }); await refreshTeam();
-          });
-        }), 'xc-text-action is-danger'); actions.append(revokeBtn);
+
+      let stateLabel, stateClass = 'xc-person-state';
+      if (isActivePerson(person)) {
+        stateLabel = uiText('workspace.active');
+        stateClass += ' is-active';
+      } else if (person.accountCreated) {
+        stateLabel = uiText('workspace.awaitingVerification');
+        stateClass += ' is-pending';
+      } else if (workspace.profilesAvailable === false) {
+        stateLabel = uiText('workspace.unknown');
+      } else {
+        stateLabel = uiText('workspace.invited');
       }
+      row.insertCell().append(node('span', stateLabel, stateClass));
+
+      const actions = row.insertCell();
+      actions.className = 'xc-team-actions';
+      const actionWrap = node('div', null, 'xc-team-actions-inner');
+      const editBtn = action(uiText('workspace.edit'), () => editTeamMemberDialog(person), 'xc-text-action');
+      editBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name || person.email));
+      actionWrap.append(editBtn);
+      if (!person.admin) {
+        const deleteBtn = action(uiText('workspace.remove'), () => confirmInline(deleteBtn, uiText('workspace.confirmDeleteMember'), async () => {
+          const res = await api('/api/academy/team/member/delete', { email: person.email });
+          if (!applyTeamSnapshot(res)) await refreshTeam();
+          notice(uiText('workspace.memberDeleted'));
+        }), 'xc-text-action is-danger');
+        deleteBtn.setAttribute('aria-label', uiText('workspace.remove') + ' · ' + (person.name || person.email));
+        actionWrap.append(deleteBtn);
+      }
+      actions.append(actionWrap);
       [...row.cells].forEach((cell, i) => { cell.dataset.column = labels[i]; });
     }
     const card = node('div', null, 'xc-team-card');
     card.append(table);
-    $('team-list').replaceChildren(card);
+    $('team-list').replaceChildren(filters, card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
   function bindControls() {
-    const handlers = { member: () => memberDialog(), grant: grantDialog, rotate: rotateDialog, team: teamDialog };
+    const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);

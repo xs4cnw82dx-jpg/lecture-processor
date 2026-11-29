@@ -162,31 +162,65 @@
     parent.appendChild(box);
   }
 
-  function renderBalanceSvg(loadTotal, resTotal) {
+  var BPS_COLORS = {
+    bio: '#1fe4a9',
+    psycho: '#2b9be8',
+    social: '#ffd617',
+    coral: '#f27874',
+    general: '#8eb1cc',
+  };
+
+  function renderBalanceSvg(loadTotal, resTotal, loadTokens, resTokens) {
     var ns = 'http://www.w3.org/2000/svg';
     function sEl(tag, attrs) {
       var n = document.createElementNS(ns, tag);
       Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
       return n;
     }
-    var diff = Math.max(-18, Math.min(18, (resTotal - loadTotal) * 2.4));
-    var svg = sEl('svg', { viewBox: '0 0 360 144', class: 'xped-balance-svg', role: 'img', 'aria-label': uiText('Balance scale visual') });
+    var diff = Math.max(-18, Math.min(18, (resTotal - loadTotal) * 1.6));
+    var svg = sEl('svg', { viewBox: '0 0 360 150', class: 'xped-balance-svg', role: 'img', 'aria-label': uiText('Balance scale visual') });
     // Sleek light stand on deep navy stage
-    svg.appendChild(sEl('path', { d: 'M 142 134 L 218 134 L 190 120 L 170 120 Z', fill: 'rgba(255,255,255,0.22)' }));
-    svg.appendChild(sEl('rect', { x: 176, y: 46, width: 8, height: 76, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
-    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff + ' 180 48.5)' });
-    beam.appendChild(sEl('rect', { x: 52, y: 44, width: 256, height: 9, rx: 4.5, fill: '#ffffff' }));
-    beam.appendChild(sEl('circle', { cx: 180, cy: 48.5, r: 9, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
-    // Left pan (Load - coral)
-    beam.appendChild(sEl('line', { x1: 74, y1: 53, x2: 74, y2: 88, stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 2 }));
-    beam.appendChild(sEl('rect', { x: 40, y: 86, width: 68, height: 12, rx: 6, fill: '#f27874' }));
-    var loadR = Math.min(19, 7 + loadTotal * 1.4);
-    beam.appendChild(sEl('circle', { cx: 74, cy: 84 - loadR, r: loadR, fill: '#f27874', opacity: '0.92' }));
-    // Right pan (Resources - bright mint)
-    beam.appendChild(sEl('line', { x1: 286, y1: 53, x2: 286, y2: 88, stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 2 }));
-    beam.appendChild(sEl('rect', { x: 252, y: 86, width: 68, height: 12, rx: 6, fill: '#1fe4a9' }));
-    var resR = Math.min(19, 7 + resTotal * 1.4);
-    beam.appendChild(sEl('circle', { cx: 286, cy: 84 - resR, r: resR, fill: '#1fe4a9', opacity: '0.92' }));
+    svg.appendChild(sEl('path', { d: 'M 142 140 L 218 140 L 190 126 L 170 126 Z', fill: 'rgba(255,255,255,0.22)' }));
+    svg.appendChild(sEl('rect', { x: 176, y: 50, width: 8, height: 78, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
+    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff + ' 180 52.5)' });
+    beam.appendChild(sEl('rect', { x: 46, y: 48, width: 268, height: 9, rx: 4.5, fill: '#ffffff' }));
+    beam.appendChild(sEl('circle', { cx: 180, cy: 52.5, r: 9, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+
+    function drawPan(cx, panColor, tokens, total) {
+      beam.appendChild(sEl('line', { x1: cx, y1: 57, x2: cx, y2: 92, stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 2 }));
+      beam.appendChild(sEl('rect', { x: cx - 38, y: 90, width: 76, height: 11, rx: 5.5, fill: panColor }));
+      var active = (tokens || []).filter(function (t) { return t.score > 0; });
+      if (!active.length) {
+        if (total > 0) {
+          var fallbackR = Math.min(18, 7 + total * 1.1);
+          beam.appendChild(sEl('circle', { cx: cx, cy: 88 - fallbackR, r: fallbackR, fill: panColor, opacity: '0.92' }));
+        }
+        return;
+      }
+      var shown = active.slice(0, 6);
+      var count = shown.length;
+      shown.forEach(function (tok, idx) {
+        var r = Math.min(13, 5 + Math.sqrt(tok.score) * 2.5);
+        var row = idx < 3 ? 0 : 1;
+        var inRow = row === 0 ? Math.min(3, count) : count - 3;
+        var col = row === 0 ? idx : idx - 3;
+        var spread = inRow === 1 ? 0 : (col - (inRow - 1) / 2) * 21;
+        var py = row === 0 ? (88 - r) : (68 - r);
+        var fill = BPS_COLORS[tok.domain] || panColor;
+        beam.appendChild(sEl('circle', {
+          cx: (cx + spread).toFixed(1),
+          cy: py.toFixed(1),
+          r: r.toFixed(1),
+          fill: fill,
+          stroke: '#062940',
+          'stroke-width': 1.5,
+          opacity: '0.96',
+        }));
+      });
+    }
+
+    drawPan(76, '#f27874', loadTokens, loadTotal);
+    drawPan(284, '#1fe4a9', resTokens, resTotal);
     svg.appendChild(beam);
     return svg;
   }
@@ -1622,28 +1656,86 @@
         wrap.appendChild(bi);
       }
       var factors = data.factors || [];
-      var vals = (answers[block.id] && typeof answers[block.id] === 'object') ? Object.assign({}, answers[block.id]) : {};
-      factors.forEach(function (f) { vals[f.id] = Model.balanceScore(vals[f.id]) ?? 1; });
+      var canPersonalize = data.allowLearnerPersonalize !== false;
+      var savedAnswer = (answers[block.id] && typeof answers[block.id] === 'object') ? answers[block.id] : null;
+      var vals = {};
+      var weights = {};
+      factors.forEach(function (f) {
+        vals[f.id] = savedAnswer ? (Model.balanceScore(savedAnswer[f.id]) ?? 1) : 1;
+        var savedW = savedAnswer && savedAnswer._weights && savedAnswer._weights[f.id];
+        var baseW = Number(f.weight || 1);
+        weights[f.id] = Number.isInteger(savedW) && savedW >= 1 && savedW <= 5 ? savedW : Math.max(1, Math.min(5, Math.round(baseW)));
+      });
+      var customFactors = (savedAnswer && Array.isArray(savedAnswer._custom))
+        ? savedAnswer._custom.map(function (c) { return Object.assign({}, c); })
+        : [];
+      var bpsDomainOrder = ['bio', 'psycho', 'social', 'general'];
+      function bpsName(dom) {
+        if (dom === 'bio') return Model.ui(lang, 'bio');
+        if (dom === 'psycho') return Model.ui(lang, 'psycho');
+        if (dom === 'social') return Model.ui(lang, 'social');
+        if (dom === 'coral') return Model.ui(lang, 'coralDomain');
+        return Model.ui(lang, 'generalDomain');
+      }
+      function commitBalance() {
+        if (!interactive) return;
+        var out = Object.assign({}, vals);
+        var wMap = {};
+        var hasCustomWeight = false;
+        factors.forEach(function (f) {
+          var baseW = Math.max(1, Math.min(5, Math.round(Number(f.weight || 1))));
+          if (weights[f.id] !== baseW) {
+            wMap[f.id] = weights[f.id];
+            hasCustomWeight = true;
+          }
+        });
+        if (hasCustomWeight) out._weights = wMap;
+        if (customFactors.length) out._custom = customFactors.map(function (c) { return Object.assign({}, c); });
+        onAnswer(block.id, out);
+      }
 
       var stageBox = el('div', 'xped-balance-stage');
       var visBand = el('div', 'xped-balance-visual-band');
       var statusEl = el('div', 'xped-balance-status');
       var svgSlot = el('div');
-      visBand.appendChild(statusEl);
-      visBand.appendChild(svgSlot);
+      var legendEl = el('div', 'xped-balance-bps-legend');
+      visBand.append(statusEl, svgSlot, legendEl);
       stageBox.appendChild(visBand);
 
       var tipWrap = el('div', 'xped-balance-tip-wrap');
-
-      var interacted = !!(answers[block.id] && typeof answers[block.id] === 'object');
+      var interacted = !!savedAnswer;
 
       function updateBalanceVisual() {
         var loadT = 0;
         var resT = 0;
+        var loadTokens = [];
+        var resTokens = [];
+        var bpsTotals = { bio: 0, psycho: 0, social: 0 };
         factors.forEach(function (f) {
           var v = Number(vals[f.id] || 0);
-          if (f.category === 'resource') resT += v;
-          else loadT += v;
+          var w = Number(weights[f.id] || 1);
+          var score = v * w;
+          var dom = f.domain || 'general';
+          if (bpsTotals[dom] !== undefined) bpsTotals[dom] += score;
+          if (f.category === 'resource') {
+            resT += score;
+            resTokens.push({ domain: dom, score: score });
+          } else {
+            loadT += score;
+            loadTokens.push({ domain: dom, score: score });
+          }
+        });
+        customFactors.forEach(function (cf) {
+          var score = Number(cf.value || 0) * Number(cf.weight || 1);
+          var dom = cf.domain || 'general';
+          if (bpsTotals[dom] !== undefined) bpsTotals[dom] += score;
+          if (cf.category === 'resource') {
+            resT += score;
+            resTokens.push({ domain: dom, score: score });
+          } else {
+            loadT += score;
+            loadTokens.push({ domain: dom, score: score });
+          }
         });
         var statusMap = {
           nl: loadT > resT ? 'Meer draaglast' : (resT > loadT ? 'Sterke draagkracht' : 'In balans'),
@@ -1652,9 +1744,20 @@
         };
         statusEl.textContent = (statusMap[lang] || statusMap.nl) + ' · ' + loadT + uiText(' vs ') + resT;
         svgSlot.textContent = '';
-        var svgNode = renderBalanceSvg(loadT, resT);
+        var svgNode = renderBalanceSvg(loadT, resT, loadTokens, resTokens);
         if (interactive && !interacted) svgNode.classList.add('is-cue-sway');
         svgSlot.appendChild(svgNode);
+
+        legendEl.textContent = '';
+        ['bio', 'psycho', 'social'].forEach(function (dom) {
+          var chip = el('span', 'xped-balance-bps-chip');
+          chip.dataset.bps = dom;
+          var dot = el('span', 'xped-balance-bps-dot');
+          dot.dataset.bps = dom;
+          chip.append(dot, document.createTextNode(bpsName(dom) + ' · ' + bpsTotals[dom]));
+          legendEl.appendChild(chip);
+        });
+
         tipWrap.textContent = '';
         var tipKey = loadT > resT ? 'overloadTip' : 'balancedTip';
         var tipText = loadT > resT
@@ -1677,39 +1780,243 @@
       var loadCol = balanceColumn('load', 'loadLabel');
       var resCol = balanceColumn('resource', 'resourceLabel');
 
-      factors.forEach(function (f) {
+      function renderFactorItem(cfg) {
+        var dom = cfg.domain || 'general';
         var fWrap = el('div', 'xped-balance-factor');
+        fWrap.dataset.bps = dom;
+        var headRow = el('div', 'xped-balance-factor-head');
+        var domainBadge = el(editable ? 'button' : 'span', 'xped-balance-domain-tag');
+        domainBadge.dataset.bps = dom;
+        if (editable) {
+          domainBadge.type = 'button';
+          domainBadge.title = uiText('Click to cycle biopsychosocial factor color');
+          domainBadge.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var nextDom = bpsDomainOrder[(bpsDomainOrder.indexOf(dom) + 1) % bpsDomainOrder.length];
+            onEdit(block, 'factorDomain:' + cfg.id, nextDom);
+          });
+        }
+        var dDot = el('span', 'xped-balance-bps-dot');
+        dDot.dataset.bps = dom;
+        domainBadge.append(dDot, document.createTextNode(bpsName(dom)));
+
+        var scoreBadge = el('span', 'xped-balance-score-pill');
+        function syncScoreLabel() {
+          var w = cfg.getWeight();
+          var v = cfg.getVal();
+          scoreBadge.textContent = w > 1 ? (v + '/3 × ' + w + ' = ' + (v * w)) : (v + '/3');
+        }
+        syncScoreLabel();
+        headRow.append(domainBadge);
+        var rightTools = el('span', 'xped-balance-factor-meta');
+        rightTools.appendChild(scoreBadge);
+        if (cfg.onRemove) {
+          var rmBtn = el('button', 'xped-balance-remove-btn', '×');
+          rmBtn.type = 'button';
+          rmBtn.setAttribute('aria-label', Model.ui(lang, 'removeFactor'));
+          rmBtn.addEventListener('click', cfg.onRemove);
+          rightTools.appendChild(rmBtn);
+        }
+        headRow.appendChild(rightTools);
+
         var flab = document.createElement('label');
-        var vSpan = el('span', '', String(vals[f.id]) + '/3');
-        var factorName = field(el('span', '', Model.getLocalized(f.label, lang, defLang)), f.label);
-        flab.appendChild(makeEditable(factorName, uiText('Factor name'), editable, function (v) { onEdit(block, 'factorLabel:' + f.id, v); }));
-        flab.appendChild(vSpan);
+        flab.className = 'xped-balance-factor-label';
+        if (cfg.isCustom) {
+          flab.textContent = cfg.labelText;
+        } else {
+          var factorName = field(el('span', '', cfg.labelText), cfg.localizedLabel);
+          flab.appendChild(makeEditable(factorName, uiText('Factor name'), editable, function (v) { onEdit(block, 'factorLabel:' + cfg.id, v); }));
+        }
+
         var rng = document.createElement('input');
         rng.type = 'range';
-        flab.htmlFor = rng.id = 'factor-' + instanceId + '-' + f.id;
-        rng.className = 'xped-range ' + (f.category === 'resource' ? 'is-resource' : 'is-load');
+        flab.htmlFor = rng.id = 'factor-' + instanceId + '-' + cfg.id;
+        rng.className = 'xped-range ' + (cfg.category === 'resource' ? 'is-resource' : 'is-load');
+        rng.dataset.bps = dom;
         rng.min = '0';
         rng.max = '3';
-        rng.value = String(vals[f.id]);
+        rng.value = String(cfg.getVal());
         rng.disabled = !interactive && !editable;
         if (interactive || editable) {
           rng.addEventListener('input', function () {
             interacted = true;
-            vals[f.id] = Number(rng.value);
-            vSpan.textContent = rng.value + '/3';
-            if (interactive) onAnswer(block.id, Object.assign({}, vals));
+            cfg.setVal(Number(rng.value));
+            syncScoreLabel();
+            commitBalance();
             updateBalanceVisual();
           });
         }
-        fWrap.appendChild(flab);
-        fWrap.appendChild(rng);
-        if (f.category === 'resource') resCol.appendChild(fWrap);
-        else loadCol.appendChild(fWrap);
-      });
+        fWrap.append(headRow, flab, rng);
 
+        if ((interactive && canPersonalize) || editable || cfg.getWeight() > 1) {
+          var wtRow = el('div', 'xped-balance-weight-row');
+          wtRow.appendChild(el('span', 'xped-balance-weight-label', Model.ui(lang, 'weightLabel')));
+          var stepper = el('div', 'xped-balance-weight-stepper');
+          var dec = el('button', 'xped-weight-btn', '−');
+          dec.type = 'button';
+          var wtVal = el('span', 'xped-weight-val', cfg.getWeight() + '×');
+          var inc = el('button', 'xped-weight-btn', '+');
+          inc.type = 'button';
+          function refreshWeightBtns() {
+            var w = cfg.getWeight();
+            wtVal.textContent = w + '×';
+            dec.disabled = (!interactive && !editable) || w <= 1;
+            inc.disabled = (!interactive && !editable) || w >= 5;
+          }
+          dec.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var next = Math.max(1, cfg.getWeight() - 1);
+            cfg.setWeight(next);
+            interacted = true;
+            refreshWeightBtns();
+            syncScoreLabel();
+            commitBalance();
+            updateBalanceVisual();
+          });
+          inc.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var next = Math.min(5, cfg.getWeight() + 1);
+            cfg.setWeight(next);
+            interacted = true;
+            refreshWeightBtns();
+            syncScoreLabel();
+            commitBalance();
+            updateBalanceVisual();
+          });
+          refreshWeightBtns();
+          stepper.append(dec, wtVal, inc);
+          wtRow.appendChild(stepper);
+          fWrap.appendChild(wtRow);
+        }
+        return fWrap;
+      }
+
+      var loadList = el('div', 'xped-balance-factor-list');
+      var resList = el('div', 'xped-balance-factor-list');
+      loadCol.appendChild(loadList);
+      resCol.appendChild(resList);
+
+      function renderFactorLists() {
+        loadList.textContent = '';
+        resList.textContent = '';
+        factors.forEach(function (f) {
+          var nodeItem = renderFactorItem({
+            id: f.id,
+            category: f.category || 'load',
+            domain: f.domain || 'general',
+            labelText: Model.getLocalized(f.label, lang, defLang),
+            localizedLabel: f.label,
+            isCustom: false,
+            getVal: function () { return vals[f.id]; },
+            setVal: function (v) { vals[f.id] = v; },
+            getWeight: function () { return weights[f.id]; },
+            setWeight: function (w) {
+              weights[f.id] = w;
+              if (editable) onEdit(block, 'factorWeight:' + f.id, w);
+            },
+          });
+          if (f.category === 'resource') resList.appendChild(nodeItem);
+          else loadList.appendChild(nodeItem);
+        });
+        customFactors.forEach(function (cf, idx) {
+          var nodeItem = renderFactorItem({
+            id: cf.id,
+            category: cf.category || 'load',
+            domain: cf.domain || 'general',
+            labelText: cf.label,
+            isCustom: true,
+            getVal: function () { return cf.value; },
+            setVal: function (v) { cf.value = v; },
+            getWeight: function () { return cf.weight; },
+            setWeight: function (w) { cf.weight = w; },
+            onRemove: interactive ? function () {
+              customFactors.splice(idx, 1);
+              commitBalance();
+              renderFactorLists();
+              updateBalanceVisual();
+            } : null,
+          });
+          if (cf.category === 'resource') resList.appendChild(nodeItem);
+          else loadList.appendChild(nodeItem);
+        });
+      }
+
+      renderFactorLists();
       cols.appendChild(loadCol);
       cols.appendChild(resCol);
       stageBox.appendChild(cols);
+
+      if (interactive && canPersonalize) {
+        var addWrap = el('div', 'xped-balance-custom-wrap');
+        var addToggle = el('button', 'xped-btn xped-btn-secondary xped-balance-add-toggle');
+        addToggle.type = 'button';
+        if (Icons) addToggle.appendChild(Icons.icon('plus', 15));
+        addToggle.appendChild(document.createTextNode(Model.ui(lang, 'addFactorBtn')));
+        var addForm = el('div', 'xped-balance-add-form');
+        addForm.hidden = true;
+        var cfName = el('input', 'xped-input');
+        cfName.type = 'text';
+        cfName.maxLength = 80;
+        cfName.placeholder = Model.ui(lang, 'factorPlaceholder');
+        cfName.setAttribute('aria-label', Model.ui(lang, 'addFactorBtn'));
+        var cfSide = el('select', 'xped-input');
+        cfSide.add(new Option(Model.getLocalized(data.loadLabel, lang, defLang) || Model.ui(lang, 'load'), 'load'));
+        cfSide.add(new Option(Model.getLocalized(data.resourceLabel, lang, defLang) || Model.ui(lang, 'resource'), 'resource'));
+        var cfDomRow = el('div', 'xped-balance-dom-picks');
+        var pickedDom = 'psycho';
+        ['bio', 'psycho', 'social'].forEach(function (dom) {
+          var db = el('button', 'xped-balance-dom-pick' + (dom === pickedDom ? ' is-active' : ''));
+          db.type = 'button';
+          db.dataset.bps = dom;
+          db.setAttribute('aria-pressed', String(dom === pickedDom));
+          var dd = el('span', 'xped-balance-bps-dot');
+          dd.dataset.bps = dom;
+          db.append(dd, document.createTextNode(bpsName(dom)));
+          db.addEventListener('click', function () {
+            pickedDom = dom;
+            cfDomRow.querySelectorAll('button').forEach(function (b) {
+              var on = b.dataset.bps === dom;
+              b.classList.toggle('is-active', on);
+              b.setAttribute('aria-pressed', String(on));
+            });
+          });
+          cfDomRow.appendChild(db);
+        });
+        var cfWeight = el('select', 'xped-input');
+        [1, 2, 3, 4, 5].forEach(function (w) { cfWeight.add(new Option(Model.ui(lang, 'weightLabel') + ' ' + w + '×', String(w))); });
+        var cfSubmit = el('button', 'xped-btn xped-btn-primary', Model.ui(lang, 'addGoal'));
+        cfSubmit.type = 'button';
+        function addCustomFactor() {
+          var txt = cfName.value.trim();
+          if (!txt || customFactors.length >= 6) return;
+          interacted = true;
+          customFactors.push({
+            id: Model.uid('cf'),
+            label: txt,
+            category: cfSide.value === 'resource' ? 'resource' : 'load',
+            domain: pickedDom,
+            value: 2,
+            weight: parseInt(cfWeight.value, 10) || 1,
+          });
+          cfName.value = '';
+          addForm.hidden = true;
+          commitBalance();
+          renderFactorLists();
+          updateBalanceVisual();
+        }
+        cfSubmit.addEventListener('click', addCustomFactor);
+        cfName.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addCustomFactor(); } });
+        addToggle.addEventListener('click', function () {
+          addForm.hidden = !addForm.hidden;
+          if (!addForm.hidden) cfName.focus();
+        });
+        var cfControls = el('div', 'xped-balance-add-controls');
+        cfControls.append(cfSide, cfWeight, cfSubmit);
+        addForm.append(cfName, cfDomRow, cfControls);
+        addWrap.append(addToggle, addForm);
+        stageBox.appendChild(addWrap);
+      }
+
       stageBox.appendChild(tipWrap);
       wrap.appendChild(stageBox);
       updateBalanceVisual();

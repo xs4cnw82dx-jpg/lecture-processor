@@ -82,13 +82,15 @@ def set_translation_date(expedition_id):
     return jsonify(dueDate=value)
 
 
-def _quick_edit(expedition_id, build_changes, *, cover_asset=None):
+def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=()):
     runtime = get_runtime()
 
     def save(unit):
+        fields = {'title', 'localizedTitle', 'defaultLanguage', 'startPage', 'revision', 'lease', 'share', 'publicRevisionWeeks'}
+        fields.update(extra_fields)
         _, course, _, _, _ = studio.access(
             runtime, expedition_id, required='edit', unit=unit,
-            course_fields={'title', 'localizedTitle', 'defaultLanguage', 'startPage', 'revision', 'lease', 'share', 'publicRevisionWeeks'},
+            course_fields=fields,
         )
         changes = build_changes(course)
         if not changes:
@@ -106,6 +108,13 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None):
         unit.update_fields(studio._exp_path(expedition_id), changes)
 
     studio._store(runtime).atomic(save)
+
+
+_AVATAR_TONES = ('mint', 'blue', 'amber', 'coral', 'navy')
+
+
+def _profile_key(email):
+    return studio.academy_member_profile_key(email)
 
 
 @collaboration.post('/courses/<expedition_id>/title')
@@ -171,10 +180,28 @@ def update_course_cover(expedition_id):
     return jsonify(cover=cover)
 
 
-@collaboration.get('/team')
-def team():
-    runtime = get_runtime()
-    admin = studio._require_studio_admin(runtime)
+@collaboration.post('/courses/<expedition_id>/stations/<module_id>/estimate')
+def update_station_estimate(expedition_id, module_id):
+    body = request.get_json(silent=True)
+    raw = body.get('estimatedMinutes') if isinstance(body, dict) else None
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1 or raw > 120:
+        raise model.ElearningError('Choose an estimated time between 1 and 120 minutes.', 400)
+
+    def changes(course):
+        modules = deepcopy(course.get('modules') or [])
+        target = next((mod for mod in modules if mod.get('id') == module_id), None)
+        if target is None:
+            raise model.ElearningError('Station not found.', 404)
+        if target.get('estimatedMinutes') == raw:
+            return {}
+        target['estimatedMinutes'] = raw
+        return {'modules': modules}
+
+    _quick_edit(expedition_id, changes, extra_fields=('modules',))
+    return jsonify(moduleId=module_id, estimatedMinutes=raw)
+
+
+def _team_snapshot(runtime, admin):
     db = studio._store(runtime)
     admin_email = studio._verified_member_email(admin)
     people = {admin_email: {'email': admin_email, 'author': True, 'admin': True, 'courses': []}}
@@ -196,9 +223,173 @@ def team():
             person = people.setdefault(email, {'email': email, 'courses': []})
             person['courses'].append({**item, 'role': role})
     profiles = runtime.academy_team_profiles(list(people))
+    stored_profiles = {}
+    for doc in db.list('academy_member_profiles', limit=None):
+        email = doc.get('email')
+        if email:
+            stored_profiles[email] = doc
     for email, person in people.items():
         person.update((profiles or {}).get(email, {}))
-    return jsonify(people=list(people.values()), courses=courses, profilesAvailable=profiles is not None, html=render_template('academy/team_controls.html'))
+        custom = stored_profiles.get(email) or {}
+        if custom.get('name'):
+            person['name'] = custom['name']
+        if custom.get('avatarTone') in _AVATAR_TONES:
+            person['avatarTone'] = custom['avatarTone']
+        if custom.get('avatarInitials'):
+            person['avatarInitials'] = custom['avatarInitials']
+    return list(people.values()), courses, profiles is not None
+
+
+@collaboration.get('/team')
+def team():
+    runtime = get_runtime()
+    admin = studio._require_studio_admin(runtime)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(people=people, courses=courses, profilesAvailable=profiles_available, html=render_template('academy/team_controls.html'))
+
+
+@collaboration.post('/team/member/update')
+def update_team_member():
+    runtime = get_runtime()
+    admin = studio._require_studio_admin(runtime)
+    request.max_content_length = 12000
+    data = studio.payload()
+    email = model.safe_email(data.get('email'))
+    admin_email = studio._verified_member_email(admin)
+    update_profile = any(k in data for k in ('name', 'avatarTone', 'avatarInitials'))
+    profile_doc = None
+    if update_profile:
+        name = str(data.get('name') or '').strip()
+        if len(name) > 80:
+            raise model.ElearningError('Name can be at most 80 characters.', 400)
+        avatar_tone = str(data.get('avatarTone') or 'mint').strip()
+        if avatar_tone not in _AVATAR_TONES:
+            raise model.ElearningError('Choose a valid avatar color.', 400)
+        avatar_initials = str(data.get('avatarInitials') or '').strip().upper()
+        if len(avatar_initials) > 2 or (avatar_initials and not avatar_initials.isalnum()):
+            raise model.ElearningError('Initials can be at most 2 letters or digits.', 400)
+        profile_doc = {
+            'email': email,
+            'name': name,
+            'avatarTone': avatar_tone,
+            'avatarInitials': avatar_initials,
+            'updated_at': studio.now(),
+        }
+    is_self = email == admin_email
+    update_role = (not is_self) and ('role' in data)
+    role = data.get('role') if update_role else None
+    course_ids = []
+    owned_ids = []
+    if update_role:
+        if role not in ('author', 'edit', 'translate'):
+            raise model.ElearningError('Kies een geldig e-mailadres en een rol.', 400)
+        ids = data.get('courses', [])
+        if not isinstance(ids, list) or len(ids) > 100 or (role != 'author' and not ids):
+            raise model.ElearningError('Kies ten minste één en maximaal 100 expedities voor deze rol.', 400)
+        course_ids = list(dict.fromkeys(model.identifier(value, 'expedition id') for value in ids))
+        db = studio._store(runtime)
+        for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
+                                fields=['id', 'members', 'deleted', 'copying']):
+            if course.get('deleted') or course.get('copying'):
+                continue
+            cid = course.get('id') or course['_id']
+            if cid in course_ids or email in (course.get('members') or {}):
+                owned_ids.append(cid)
+        for cid in course_ids:
+            if cid not in owned_ids:
+                owned_ids.append(cid)
+
+    def apply(unit):
+        writes = []
+        if profile_doc is not None or (update_role and (role == 'author' or course_ids)):
+            # An account that is being removed must not regain access or a stored profile.
+            studio._allow_invitation(runtime, unit, email)
+        if update_role:
+            target_set = set(course_ids)
+            member_role = 'translate' if role == 'translate' else 'edit'
+            for cid in owned_ids:
+                _, course, _, _, _ = studio.access(
+                    runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
+                )
+                members = dict(course.get('members') or {})
+                changed = False
+                if cid in target_set:
+                    if len(members) >= 20 and email not in members:
+                        raise model.ElearningError('Een expeditie heeft al 20 teamleden.', 409)
+                    if members.get(email) != member_role:
+                        members[email] = member_role
+                        changed = True
+                elif email in members:
+                    members.pop(email, None)
+                    changed = True
+                if changed:
+                    changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
+                    remove = ()
+                    if '_memberUndo' in course:
+                        studio._take_member_undo(course, email)
+                        if '_memberUndo' in course:
+                            changes['_memberUndo'] = course['_memberUndo']
+                        else:
+                            remove = ('_memberUndo',)
+                    writes.append((studio._exp_path(cid), changes, remove))
+            if role == 'author':
+                unit.put(studio._author_key(email), {'email': email})
+            else:
+                unit.delete(studio._author_key(email))
+            for path, changes, remove in writes:
+                unit.update_fields(path, changes, remove=remove)
+        if profile_doc is not None:
+            unit.put(_profile_key(email), profile_doc)
+
+    studio._store(runtime).atomic(apply)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(ok=True, profile=profile_doc, people=people, courses=courses, profilesAvailable=profiles_available)
+
+
+@collaboration.post('/team/member/delete')
+def delete_team_member():
+    runtime = get_runtime()
+    admin = studio._require_studio_admin(runtime)
+    request.max_content_length = 4000
+    data = studio.payload()
+    email = model.safe_email(data.get('email'))
+    if email == studio._verified_member_email(admin):
+        raise model.ElearningError('You cannot remove your own admin account here.', 400)
+    db = studio._store(runtime)
+    affected_ids = []
+    for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
+                            fields=['id', 'members', 'deleted', 'copying']):
+        if course.get('deleted') or course.get('copying'):
+            continue
+        if email in (course.get('members') or {}):
+            affected_ids.append(course.get('id') or course['_id'])
+
+    def apply(unit):
+        writes = []
+        for cid in affected_ids:
+            _, course, _, _, _ = studio.access(
+                runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
+            )
+            members = dict(course.get('members') or {})
+            if email in members:
+                members.pop(email, None)
+                changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
+                remove = ()
+                if '_memberUndo' in course:
+                    studio._take_member_undo(course, email)
+                    if '_memberUndo' in course:
+                        changes['_memberUndo'] = course['_memberUndo']
+                    else:
+                        remove = ('_memberUndo',)
+                writes.append((studio._exp_path(cid), changes, remove))
+        unit.delete(studio._author_key(email))
+        unit.delete(_profile_key(email))
+        for path, changes, remove in writes:
+            unit.update_fields(path, changes, remove=remove)
+
+    db.atomic(apply)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(ok=True, people=people, courses=courses, profilesAvailable=profiles_available)
 
 
 @collaboration.post('/team/invitations')
@@ -239,7 +430,13 @@ def invite():
         studio._allow_invitation(runtime, unit, email)
         if role == 'author':
             unit.put(studio._author_key(email), {'email': email})
+        name = str(data.get('name') or '').strip()[:80]
+        if name:
+            unit.put(_profile_key(email), {'email': email, 'name': name, 'avatarTone': 'mint', 'avatarInitials': '', 'updated_at': studio.now()})
         for path, changes, remove in selected:
             unit.update_fields(path, changes, remove=remove)
     studio._store(runtime).atomic(apply)
+    if data.get('includeSnapshot'):
+        people, courses, profiles_available = _team_snapshot(runtime, admin)
+        return jsonify(ok=True, people=people, courses=courses, profilesAvailable=profiles_available), 201
     return jsonify(ok=True), 201

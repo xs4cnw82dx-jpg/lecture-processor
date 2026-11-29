@@ -129,6 +129,8 @@ def dashboard(runtime, args):
             target = 'nl' if exp.get('defaultLanguage') == 'de' else 'de'
             entry['dueDate'] = (exp.get('_translationDates') or {}).get(target)
             continue
+        for configured_group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups')):
+            options.add(configured_group['slug'])
         sessions = db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp))
         group = PeriodStatistics()
         ids = [step['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)

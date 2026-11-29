@@ -802,15 +802,16 @@
   box-shadow: 0 1px 2px rgb(13 34 50 / 8%);
 }
 [data-product="academy"] .el-insp-tabs {
+  flex: none;
   display: flex;
   gap: 2px;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0 2px;
+  padding: 6px 12px 0;
   border-block-end: 1px solid var(--theme-line);
   border-radius: 0;
-  background: transparent;
+  background: var(--theme-surface);
 }
 [data-product="academy"] .el-insp-tab {
   flex: 1 1 auto;
@@ -1107,6 +1108,7 @@
 [data-product="academy"] .academy-auth-links { margin-top: 16px; }
 [data-product="academy"] .academy-auth-links button { color: var(--theme-muted-strong); font-size: 13px; text-decoration: none; }
 [data-product="academy"] .academy-auth-links button:hover { color: var(--theme-ink); text-decoration: underline; }
+[data-product="academy"] .academy-auth-links #academy-signup { font-weight: 700; color: var(--theme-ink); }
 [data-product="academy"] .academy-document {
   border-color: var(--theme-line);
   border-radius: var(--ac-radius-surface);
@@ -1221,3 +1223,234 @@
 [data-product="academy"] .el-dd-menu[role="listbox"] { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
 /* A value picker shows its value as text, not as a button label. */
 [data-product="academy"] .el-dd-trigger[aria-haspopup="listbox"] { font-weight: 400; }
+
+/* Clickable station & step color dot triggers + floating Clean xPED color popover */
+[data-product="academy"] .el-dot-trigger {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 140ms var(--ac-ease), border-color 140ms var(--ac-ease), transform 140ms var(--ac-ease);
+}
+[data-product="academy"] .el-dot-trigger:hover {
+  background: var(--theme-surface-soft);
+  border-color: var(--theme-control-border);
+  transform: scale(1.1);
+}
+[data-product="academy"] .el-dot-trigger.is-step-dot {
+  width: 20px;
+  height: 20px;
+  margin-inline-start: 2px;
+}
+[data-product="academy"] .el-dot-trigger.is-step-dot .xped-domain-dot {
+  width: 8px;
+  height: 8px;
+}
+[data-product="academy"] .el-dot-trigger.is-step-dot.is-custom {
+  border-color: var(--theme-control-border);
+  background: var(--theme-surface);
+}
+[data-product="academy"] .el-insp-color-row {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+[data-product="academy"] .el-insp-color-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--theme-muted-strong);
+}
+[data-product="academy"] .el-color-pill-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--theme-control-border);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  font: 500 13px/1.2 var(--ac-font);
+  cursor: pointer;
+  transition: border-color 140ms var(--ac-ease), background-color 140ms var(--ac-ease);
+}
+[data-product="academy"] .el-color-pill-trigger:hover {
+  border-color: var(--ac-pine);
+  background: var(--theme-surface-soft);
+}
+[data-product="academy"] .el-color-pill-trigger svg {
+  margin-inline-start: auto;
+  opacity: .7;
+  transition: transform 160ms var(--ac-ease);
+}
+[data-product="academy"] .el-color-pill-trigger[aria-expanded="true"] {
+  border-color: var(--ac-pine);
+  background: var(--ac-selected);
+  color: var(--ac-selected-ink);
+}
+[data-product="academy"] .el-color-pill-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+[data-product="academy"] .el-color-anchor-active {
+  anchor-name: --el-color-anchor;
+}
+[data-product="academy"] .el-color-popover {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  box-shadow: var(--ac-shadow-popover);
+  display: grid;
+  gap: 2px;
+  z-index: var(--z-dropdown, 80);
+}
+@supports (position-area: block-end) {
+  [data-product="academy"] .el-color-popover {
+    inset: auto;
+    position-anchor: --el-color-anchor;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    margin-block: 6px;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-product="academy"] .el-color-popover:popover-open {
+    animation: ac-color-pop 150ms var(--ac-ease) both;
+  }
+}
+@keyframes ac-color-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+[data-product="academy"] .el-color-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--theme-ink);
+  font: 500 13px/1.2 var(--ac-font);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms var(--ac-ease), color 120ms var(--ac-ease);
+}
+[data-product="academy"] .el-color-popover-item:hover {
+  background: var(--theme-surface-soft);
+}
+[data-product="academy"] .el-color-popover-item.is-active {
+  background: var(--ac-selected);
+  color: var(--ac-selected-ink);
+  font-weight: 600;
+}
+[data-product="academy"] .el-color-popover-item .el-color-check {
+  margin-inline-start: auto;
+}
+[data-product="academy"] .xped-domain-dot.is-inherit {
+  background: transparent;
+  border: 1.5px dashed var(--theme-muted-strong);
+  box-sizing: border-box;
+}
+[data-product="academy"] .el-bps-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 6px 10px;
+}
+[data-product="academy"] .el-bps-swatch-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1.5px solid var(--theme-control-border);
+  border-radius: 50%;
+  background: var(--theme-surface);
+  cursor: pointer;
+  transition: transform 140ms var(--ac-ease), border-color 140ms var(--ac-ease), box-shadow 140ms var(--ac-ease);
+}
+[data-product="academy"] .el-bps-swatch-btn:hover { transform: scale(1.08); }
+[data-product="academy"] .el-bps-swatch-btn.is-active {
+  border-color: var(--ac-pine);
+  box-shadow: 0 0 0 2px var(--ac-selected);
+}
+
+/* Smooth animated drag-and-drop visuals for steps, stations & blocks */
+[data-product="academy"] .el-step-line.is-dragging,
+[data-product="academy"] .el-module-group.is-dragging,
+[data-product="academy"] .el-canvas-block-wrap.is-dragging {
+  opacity: .42;
+  transform: scale(.985);
+  border-style: dashed;
+  border-color: var(--ac-pine);
+  transition: opacity 150ms var(--ac-ease), transform 150ms var(--ac-ease);
+}
+[data-product="academy"] .el-drop-indicator {
+  position: relative;
+  height: 3px;
+  margin-block: 3px;
+  border-radius: var(--ac-radius-round);
+  background: var(--ac-pine);
+  pointer-events: none;
+  animation: ac-drop-line 140ms var(--ac-ease) both;
+}
+[data-product="academy"] .el-drop-indicator::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ac-pine);
+  transform: translateY(-50%);
+}
+[data-product="academy"] .el-drop-indicator.is-block {
+  height: 4px;
+  margin-block: 6px;
+}
+@keyframes ac-drop-line {
+  from { opacity: 0; transform: scaleX(.92); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+/* Builder feedback & step-comment visibility */
+[data-product="academy"] .el-feedback-settings-card {
+  margin-top: 14px;
+}
+[data-product="academy"] .el-feedback-preview-row {
+  margin-top: 8px;
+}
+[data-product="academy"] .el-canvas-feature-cue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 10px 14px;
+  border: 1px dashed var(--ac-coast);
+  border-radius: var(--ac-radius-surface);
+  background: var(--ac-selected);
+  color: var(--ac-selected-ink);
+  font-size: 13px;
+}
+[data-product="academy"] .el-canvas-feature-cue .el-btn {
+  margin-inline-start: auto;
+  flex: none;
+}

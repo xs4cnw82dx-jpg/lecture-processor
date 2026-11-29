@@ -100,16 +100,29 @@
       continueWithUser(result.user);
     });
   });
+  async function sendWithReturnUrl(fn) {
+    const settings = { url: window.location.origin + '/inloggen', handleCodeInApp: false };
+    try {
+      await fn(settings);
+    } catch (err) {
+      if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
+        await fn();
+      } else {
+        throw err;
+      }
+    }
+  }
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     run(async function () {
       if (view === 'reset') {
-        await auth.sendPasswordResetEmail(email.value.trim());
+        await sendWithReturnUrl(function (settings) { return auth.sendPasswordResetEmail(email.value.trim(), settings); });
         status.textContent = uiText('If your email has an account, check your inbox for a reset link.');
       } else if (view === 'signup') {
         const result = await auth.createUserWithEmailAndPassword(email.value.trim(), password.value);
         show('verify');
-        await result.user.sendEmailVerification();
+        await sendWithReturnUrl(function (settings) { return result.user.sendEmailVerification(settings); });
         status.textContent = uiText('Verification email sent.');
       } else {
         const result = await auth.signInWithEmailAndPassword(email.value.trim(), password.value);
@@ -119,7 +132,7 @@
   });
   byId('resend').addEventListener('click', function () {
     run(async function () {
-      await auth.currentUser.sendEmailVerification();
+      await sendWithReturnUrl(function (settings) { return auth.currentUser.sendEmailVerification(settings); });
       status.textContent = uiText('Verification email sent.');
     });
   });
