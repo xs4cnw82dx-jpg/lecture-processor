@@ -2136,6 +2136,40 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .xped-summary-bar { display: block; width: 100%; height: .65rem; margin: .5rem 0; accent-color: var(--xped-blue); }
 .xped-summary-bar.is-load { accent-color: var(--xped-coral); }
 .xped-summary-bar.is-resource { accent-color: var(--xped-mint); }
+
+.xped-stat-highlight {
+  display: grid;
+  gap: 10px;
+  padding: 20px 22px;
+  border-radius: var(--xped-radius-md);
+  background: var(--xped-surface);
+  border: 1.5px solid var(--xped-border);
+}
+.xped-stat-value {
+  font: 700 clamp(2.1rem, 4.5vw, 3.4rem)/1 var(--xped-font-display);
+  color: var(--xped-mint-dark, var(--xped-navy));
+  font-variant-numeric: tabular-nums;
+}
+.xped-stat-highlight.tone-psycho .xped-stat-value { color: var(--xped-blue); }
+.xped-stat-highlight.tone-social .xped-stat-value { color: var(--xped-navy); }
+.xped-stat-highlight.tone-coral .xped-stat-value { color: var(--xped-coral); }
+.xped-stat-bar {
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--xped-canvas);
+}
+.xped-stat-bar::-webkit-progress-bar { background: var(--xped-canvas); border-radius: 999px; }
+.xped-stat-bar::-webkit-progress-value { background: var(--xped-mint); border-radius: 999px; }
+.xped-stat-highlight.tone-psycho .xped-stat-bar::-webkit-progress-value { background: var(--xped-blue); }
+.xped-stat-highlight.tone-social .xped-stat-bar::-webkit-progress-value { background: var(--xped-yellow); }
+.xped-stat-highlight.tone-coral .xped-stat-bar::-webkit-progress-value { background: var(--xped-coral); }
+.xped-stat-headline { margin: 0; font-size: 1.1rem; line-height: 1.35; color: var(--xped-navy); }
+.xped-stat-caption { margin: 0; font-size: .95rem; line-height: 1.5; color: var(--xped-ink-muted); }
+.xped-stat-source { font-size: .82rem; color: var(--xped-ink-muted); }
 .xped-visual-stage.height-compact:has(.xped-custom-svg-art) { min-height: 0; padding: .5rem; }
 .xped-print-course { display: none; }
 @page xped-summary { margin: 17mm 18mm; }

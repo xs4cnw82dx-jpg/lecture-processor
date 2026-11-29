@@ -2,6 +2,7 @@
 from flask import Blueprint, redirect, render_template, request, url_for
 
 from lecture_processor.blueprints import elearning
+from lecture_processor.runtime.container import get_runtime
 
 academy_pages = Blueprint('academy', __name__)
 
@@ -60,6 +61,39 @@ def builder(expedition_id):
 @academy_pages.get('/expedities/<expedition_id>/resultaten')
 def report(expedition_id):
     return elearning.studio_responses_page(expedition_id, 'academy/report.html')
+
+
+@academy_pages.get('/expedities/<expedition_id>/presenteren')
+def presenter(expedition_id):
+    runtime = get_runtime()
+    return elearning.studio_dashboard_page(
+        'academy/presenter.html',
+        academy_view='presenter',
+        expedition_id=expedition_id,
+        elearning_qr_js=runtime.resolve_js_asset('js/elearning-qr.js'),
+        elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+    )
+
+
+@academy_pages.get('/expedities/<expedition_id>/presentator')
+def presenter_notes(expedition_id):
+    return elearning.studio_dashboard_page(
+        'academy/presenter_notes.html', academy_view='presenter_notes', expedition_id=expedition_id,
+    )
+
+
+@academy_pages.get('/doe-mee')
+@academy_pages.get('/doe-mee/<code>')
+def live_join(code=''):
+    runtime = get_runtime()
+    return render_template(
+        'academy/live_join.html',
+        academy_view='live_join',
+        live_code=code.upper(),
+        elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
+        elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
+        elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+    )
 
 
 @academy_pages.get('/resultaten')

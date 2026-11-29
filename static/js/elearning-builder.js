@@ -105,6 +105,7 @@
   var stageFooterEl = document.getElementById('el-stage-footer');
   var readabilityBarEl = document.getElementById('el-readability-bar');
   var authorNotesEl = document.getElementById('el-author-notes');
+  var presenterNotesEl = document.getElementById('el-presenter-notes');
   var inspectorBodyEl = document.getElementById('el-inspector-body');
   var translateRowsEl = document.getElementById('el-translate-rows');
   var translateProgressEl = document.getElementById('el-tr-progress');
@@ -1853,6 +1854,7 @@
     canvasCrumbEl.textContent = uiText('Station ') + (modIndex + 1) + uiText(' · Step ') + (stepIndex + 1) + uiText(' of ') + (pair.mod.steps || []).length + ' · ' + lang.toUpperCase();
     stageFooterEl.hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
+    if (presenterNotesEl) presenterNotesEl.value = pair.step.presenterNotes || '';
 
     canvasCardEl.textContent = '';
     var effDomain = Model.effectiveStepDomain(pair.mod, pair.step);
@@ -3122,6 +3124,27 @@
         ['psycho', uiText('Psychologisch (Blue)')],
         ['social', uiText('Sociaal (Yellow)')],
       ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
+    } else if (blk.type === 'stat_highlight') {
+      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), d.value || '', function (v) {
+        mutate(function () { d.value = v.slice(0, 24); }, { label: uiText('edit stat card') });
+      }, false));
+      inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
+        var trimmed = v.trim();
+        var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
+        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { label: uiText('edit stat card') });
+      }, false));
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'mint', [
+        ['mint', uiText('Biologisch (Mint)')],
+        ['navy', uiText('Navy')],
+        ['yellow', uiText('Sociaal (Yellow)')],
+        ['coral', uiText('Koraal')],
+      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+      locField(uiText('Headline'), 'headline', false);
+      locField(uiText('Explanation'), 'caption', true);
+      locField(uiText('Source label'), 'source', false);
+      inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
+        mutate(function () { d.sourceUrl = v.trim(); }, { label: uiText('edit stat card') });
+      }, false));
     } else if (blk.type === 'story') {
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
       if (d.media && d.media.kind !== 'none') {
@@ -4731,6 +4754,7 @@
     bps_triad: 'compass',
     mini_plan: 'check',
     custom_visual: 'wand',
+    stat_highlight: 'spark',
   };
 
   var pickerItem = null;
@@ -4888,6 +4912,13 @@
       sample.data.media = { kind: 'xped', assetId: '', staticPath: '/static/images/xped/xped-brein-mascotte-met-gloeilamp.png' };
     } else if (blockType === 'sources') {
       sample.data.items = [{ id: 'src_prev', citation: Model.loc('Moseley GL & Butler DS. Explain Pain Supercharged (2017).', 'Moseley GL & Butler DS. Explain Pain Supercharged (2017).', "Moseley GL & Butler DS. Explain Pain Supercharged (2017)."), url: '10.1016/j.jpain.2015.05.005' }];
+    } else if (blockType === 'stat_highlight') {
+      sample.data.value = '37%';
+      sample.data.percent = 37;
+      sample.data.tone = 'mint';
+      sample.data.headline = Model.loc('van de 20-jarigen zonder rugpijn heeft slijtage op een MRI', 'of 20-year-olds without back pain show disc degeneration on MRI', 'der 20-Jährigen ohne Rückenschmerzen zeigen Verschleiß im MRT');
+      sample.data.caption = Model.loc('Een foto vertelt niet of iemand pijn heeft.', 'A scan does not tell whether someone feels pain.', 'Ein Bild sagt nicht aus, ob jemand Schmerzen hat.');
+      sample.data.source = Model.loc('Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015');
     }
     var rendered = Blocks.renderBlock(sample, {
       lang: state.editLang,
@@ -5546,6 +5577,12 @@
     var pair = currentModuleAndStep();
     if (pair.step) mutate(function () { pair.step.authorNotes = authorNotesEl.value; }, { recordUndo: false, rerender: false });
   });
+  if (presenterNotesEl) {
+    presenterNotesEl.addEventListener('input', function () {
+      var pair = currentModuleAndStep();
+      if (pair.step) mutate(function () { pair.step.presenterNotes = presenterNotesEl.value; }, { recordUndo: false, rerender: false });
+    });
+  }
   document.getElementById('el-nav-start-page').addEventListener('click', function () {
     state.selectedTarget = { type: 'startPage' };
     state.selectedBlockId = '';
@@ -5872,23 +5909,26 @@
 
   var pvDesk = document.getElementById('el-pv-desktop');
   var pvMob = document.getElementById('el-pv-mobile');
+  var pvBeamer = document.getElementById('el-pv-beamer');
   if (pvDesk && pvMob) {
-    pvDesk.addEventListener('click', function () {
-      state.previewViewport = 'desktop';
-      pvDesk.classList.add('is-active');
-      pvMob.classList.remove('is-active');
-      pvDesk.setAttribute('aria-pressed', 'true');
-      pvMob.setAttribute('aria-pressed', 'false');
+    var setPvViewport = function (mode) {
+      state.previewViewport = mode;
+      [
+        [pvDesk, 'desktop'],
+        [pvMob, 'mobile'],
+        [pvBeamer, 'beamer'],
+      ].forEach(function (entry) {
+        if (!entry[0]) return;
+        var active = mode === entry[1];
+        entry[0].classList.toggle('is-active', active);
+        entry[0].setAttribute('aria-pressed', String(active));
+      });
+      if (previewContainerEl) previewContainerEl.classList.toggle('is-beamer', mode === 'beamer');
       renderPreviewMode();
-    });
-    pvMob.addEventListener('click', function () {
-      state.previewViewport = 'mobile';
-      pvMob.classList.add('is-active');
-      pvDesk.classList.remove('is-active');
-      pvMob.setAttribute('aria-pressed', 'true');
-      pvDesk.setAttribute('aria-pressed', 'false');
-      renderPreviewMode();
-    });
+    };
+    pvDesk.addEventListener('click', function () { setPvViewport('desktop'); });
+    pvMob.addEventListener('click', function () { setPvViewport('mobile'); });
+    if (pvBeamer) pvBeamer.addEventListener('click', function () { setPvViewport('beamer'); });
   }
   document.getElementById('el-share-rotate-btn').addEventListener('click', async function () {
     var ok = await showConfirmDialog(

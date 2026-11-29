@@ -447,6 +447,13 @@
             icon: 'edit',
             onClick: function () { openRenameDialog(exp); },
           });
+          if (academy && (exp.role === 'owner' || exp.role === 'edit')) {
+            menuItems.push({
+              label: uiText('workspace.present'),
+              icon: 'external',
+              href: '/expedities/' + encodeURIComponent(exp.id) + '/presenteren',
+            });
+          }
           menuItems.push({ label: document.documentElement.lang === 'de' ? 'Freigabe und Zugriff' : 'Delen en toegang', icon: 'share', onClick: function () { window.location.assign(Model.coursePaths(exp.id).overview + '#delen'); } });
         }
         if (exp.shareEnabled && exp.shareToken) {
@@ -526,7 +533,15 @@
       if (request !== listRequest) return;
       allExpeditions = data.expeditions || [];
       canCreate = !academy || data.canCreate === true;
-      if (folders) folders.update(data.folders, canCreate, typeof folderSelection === 'string' ? folderSelection : undefined);
+      var folderList = data.folders;
+      if (academy && canCreate && folders && !window.__xpedDefaultFoldersEnsured) {
+        window.__xpedDefaultFoldersEnsured = true;
+        try {
+          var seeded = await api('/api/academy/folders/ensure-defaults', { method: 'POST', body: '{}' });
+          if (Array.isArray(seeded.folders)) folderList = seeded.folders;
+        } catch (_) { /* Non-fatal if offline or transient */ }
+      }
+      if (folders) folders.update(folderList, canCreate, typeof folderSelection === 'string' ? folderSelection : undefined);
       actionsEl.hidden = !canCreate && !data.studioAdmin;
       document.getElementById('el-new-expedition-btn').hidden = !canCreate;
       document.getElementById('el-import-json-btn').hidden = !canCreate;
@@ -683,9 +698,19 @@
     // The busy state hides the label behind the spinner, so the button keeps its width.
     setBusy(confirm, true, origText);
     lockDialog(createDialog, true);
-    var payload = Model.createExpeditionPreset(preset, titleInput.value, lang, { academy: academy });
-    if (academy) payload.enabledLanguages = ['nl', 'de'];
+    var payload;
     try {
+      if (academy && (preset === 'wij-teams-live' || preset === 'bedrijven-fysiek')) {
+        var starterRes = await api('/api/academy/starters/' + encodeURIComponent(preset));
+        payload = starterRes.expedition;
+        if (titleInput.value) {
+          payload.title = titleInput.value;
+          if (payload.localizedTitle) payload.localizedTitle[payload.defaultLanguage || 'nl'] = titleInput.value;
+        }
+      } else {
+        payload = Model.createExpeditionPreset(preset, titleInput.value, lang, { academy: academy });
+        if (academy) payload.enabledLanguages = ['nl', 'de'];
+      }
       var res = await api('/api/elearning/expeditions', { method: 'POST', body: JSON.stringify(payload) });
       createDialog.close();
       window.location.href = Model.coursePaths(res.expedition.id).edit;

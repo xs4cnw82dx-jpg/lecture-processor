@@ -1,0 +1,1640 @@
+{
+  "title": "Sterk aan het werk: pijn, belasting en herstel",
+  "defaultLanguage": "nl",
+  "enabledLanguages": ["nl"],
+  "deliveryMode": "hybrid",
+  "theme": {
+    "preset": "xped-warm-sand",
+    "showRouteMap": true
+  },
+  "startPage": {
+    "eyebrow": {
+      "nl": "XPEDITIE PIJN VOOR FYSIEK WERK",
+      "en": "",
+      "de": ""
+    },
+    "title": {
+      "nl": "Sterk aan het werk: hoe pijn en herstel echt werken",
+      "en": "",
+      "de": ""
+    },
+    "subtitle": {
+      "nl": "Voor iedereen in de bouw, logistiek, zorg, productie of schoonmaak. Dit is geen standaard tilcursus met 'til met een rechte rug' en ook geen wondermiddel. Je ontdekt hoe jouw lichaam en zenuwstelsel omgaan met zwaar werk, waarom pijn ontstaat en hoe je slimmer herstelt.",
+      "en": "",
+      "de": ""
+    },
+    "heroMedia": {
+      "kind": "xped",
+      "assetId": "",
+      "staticPath": "/static/images/xped/xped-wandelaar-met-kaart.png"
+    },
+    "highlights": [
+      {
+        "id": "hl_1",
+        "text": {
+          "nl": "Waarom pijn een slim alarmsignaal is en geen directe schademeter",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_2",
+        "text": {
+          "nl": "Hoe sterk jouw wervelkolom en gewrichten werkelijk zijn",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_3",
+        "text": {
+          "nl": "Hoe werkdruk, slaap, stress en herstel samen op dezelfde weegschaal liggen",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_4",
+        "text": {
+          "nl": "Hoe je op een zware werkdag slim doseert in plaats van doorbijt en instort",
+          "en": "",
+          "de": ""
+        }
+      }
+    ],
+    "ctaLabel": {
+      "nl": "Start de xPEDitie",
+      "en": "",
+      "de": ""
+    },
+    "summaryTitle": {
+      "nl": "Jouw persoonlijke werk- en herstelkaart",
+      "en": "",
+      "de": ""
+    },
+    "summaryIntro": {
+      "nl": "Goed bezig. Hieronder staan jouw inzichten, jouw balans en jouw concrete stap voor de komende werkweek.",
+      "en": "",
+      "de": ""
+    },
+    "summaryPlanHeading": {
+      "nl": "Mijn stap voor deze werkweek",
+      "en": "",
+      "de": ""
+    },
+    "summaryClosing": {
+      "nl": "Bewaar deze kaart op je telefoon of bespreek jouw stap met een collega of leidinggevende. Kleine aanpassingen op de werkvloer maken op de lange termijn het grootste verschil.",
+      "en": "",
+      "de": ""
+    }
+  },
+  "modules": [
+    {
+      "id": "mod_1",
+      "title": {
+        "nl": "Hard werk, slim alarm",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Waarom een steek in je rug niet meteen betekent dat er iets kapot is",
+        "en": "",
+        "de": ""
+      },
+      "domain": "bio",
+      "estimatedMinutes": 5,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je weet nu dat pijn een alarmsignaal is, dat de situatie meeweegt en dat gewrichten levend weefsel zijn.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_1_1",
+          "title": {
+            "nl": "Het verhaal van Mark op vrijdagmiddag",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "Start ontspannen en stel direct de verwachting bij: we gaan geen vingerwijzende tilcursus doen. Lees het verhaal van Mark kort voor en vraag het team: wie herkent zo'n vrijdagmiddag-moment? Laat deelnemers op hun telefoon kiezen wat hun eerste gedachte meestal is. Benadruk bij de antwoorden dat pijn altijd 100% echt is en dat elke eerste gedachte logisch is.",
+          "blocks": [
+            {
+              "id": "blk_1_1_story",
+              "type": "story",
+              "data": {
+                "speakerName": "Mark (44)",
+                "speakerRole": {
+                  "nl": "Magazijnmedewerker, 16 jaar in de logistiek",
+                  "en": "",
+                  "de": ""
+                },
+                "quote": {
+                  "nl": "Het was vrijdagmiddag na een drukke week met twee zieke collega's en korte nachten. Ik tilde een pallet bij die ik al honderd keer eerder had getild, en ineens schoot het er scherp in mijn onderrug. Mijn eerste gedachte was meteen: het is klaar, mijn rug is helemaal versleten.",
+                  "en": "",
+                  "de": ""
+                },
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-jan.png"
+                },
+                "portraitZoom": 100,
+                "portraitX": 0,
+                "portraitY": 0
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_1_1_mcq",
+              "type": "mcq",
+              "data": {
+                "question": {
+                  "nl": "Wat denk jij als eerste wanneer pijn er tijdens je werk ineens inschiet?",
+                  "en": "",
+                  "de": ""
+                },
+                "subtitle": {
+                  "nl": "Er is geen goed of fout antwoord. Kies wat jij het meest herkent.",
+                  "en": "",
+                  "de": ""
+                },
+                "graded": false,
+                "checkMode": "immediate",
+                "options": [
+                  {
+                    "id": "opt_1_1_a",
+                    "label": {
+                      "nl": "Er is iets kapot of verschoven in mijn rug of gewricht.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Een heel logische gedachte. Bij een plotselinge steek voelt dat direct alsof er iets gescheurd of beschadigd is. In de volgende stappen zie je waarom dat bij zwaar werk gelukkig meestal anders zit.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_1_1_b",
+                    "label": {
+                      "nl": "Ik heb deze week te veel gedaan en te weinig kunnen bijtanken.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Scherp opgemerkt. Slaaptekort, werkdruk en fysieke pieken tellen allemaal mee voor hoe snel jouw lichaam aan de bel trekt.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_1_1_c",
+                    "label": {
+                      "nl": "Even op mijn tanden bijten en doorgaan, dan trekt het vanzelf wel weg.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Herkenbaar op veel werkvloeren. Doorzetten is een mooie eigenschap, maar bij aanhoudende klachten werkt slim verdelen vaak veel beter dan telkens doorduwen.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_1_1_d",
+                    "label": {
+                      "nl": "Ik maak me zorgen of ik maandag wel weer kan werken.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Begrijpelijk. Als je lichaam je gereedschap is, geeft een steek meteen spanning over werk, collega's en inkomen. Die spanning speelt ook een rol bij pijn.",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "explanation": {
+                  "nl": "Pijn is altijd echt. Hoe je zo'n moment beleeft, hangt niet alleen af van die ene tilbeweging, maar ook van de hele werkweek ervoor en wat er door je hoofd gaat.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_1_2",
+          "title": {
+            "nl": "Pijn is een alarm, geen schademeter",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "Gebruik het voorbeeld van Rico Verhoeven met energie. Vraag aan de groep: waarom voelt diezelfde klap in de ring anders dan op straat? Veel mensen roepen 'adrenaline!'. Bevestig dat adrenaline meespeelt, maar leg uit dat het vooral draait om context en dreiging: vanuit het brein lopen honderden dalende zenuwbanen terug naar het ruggenmerg om signalen te dempen of te versterken. Sluit af met de stelling Fabel of Feit.",
+          "blocks": [
+            {
+              "id": "blk_1_2_img",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-brein-mascotte-met-gloeilamp.png"
+                },
+                "layout": "split-right",
+                "align": "center",
+                "focalX": 50,
+                "focalY": 50,
+                "alt": {
+                  "nl": "xPED breinmascotte met gloeilamp als symbool voor het alarmsysteem",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Jouw brein weegt niet alleen de prikkel, maar ook de situatie eromheen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "Waarom een klap in de ring anders voelt dan op straat",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "Stel je kickbokser Rico Verhoeven voor. Krijgt hij op straat uit het niets een harde klap op zijn kaak, dan schrikt hij enorm en doet die klap direct veel pijn. Krijgt hij precies dezelfde klap in de boksring tijdens een wedstrijd, dan voelt hij die op dat moment vaak nauwelijks.\n\nDat komt niet alleen door adrenaline. In jouw lichaam zitten gevaarsensoren (nociceptoren) die waarschuwingssignalen naar je ruggenmerg en brein sturen. Pas daar ontstaat de pijnervaring. Jouw brein kijkt naar de hele situatie en stuurt via honderden dalende zenuwbanen per opstijgende zenuw bij hoeveel waarschuwingssignalen er doorkomen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_1_2_mf",
+              "type": "myth_fact",
+              "data": {
+                "statement": {
+                  "nl": "Hoe heviger de pijn in je rug, schouder of knie, hoe groter de schade in je lichaam.",
+                  "en": "",
+                  "de": ""
+                },
+                "correctAnswer": "myth",
+                "explanation": {
+                  "nl": "Fabel. Pijn werkt als een rookmelder, niet als een schademeter. Soms brandt er alleen een boterham aan en gaat het alarm toch keihard af. Pijn laat zien hoeveel bescherming jouw brein op dat moment nodig vindt, niet hoeveel er kapot is.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "Butler & Moseley, Explain Pain (2013)",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "https://www.noigroup.com/product/explain-pain-second-edition/"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_1_3",
+          "title": {
+            "nl": "Scans, slijtage en de autoband-misvatting",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "big-stat",
+          "status": "ready",
+          "presenterNotes": "Laat het getal 37% even landen. Veel medewerkers denken dat een scan met 'slijtage' het bewijs is dat hun rug of knie op is. Gebruik het diagram Autoband versus Levend gewricht: een autoband is dood rubber dat alleen afslijt. Kraakbeen is levend weefsel dat afbreekt én opbouwt, en de spieren, kapsels en banden om het gewricht heen doen het meeste vangwerk.",
+          "blocks": [
+            {
+              "id": "blk_1_3_stat",
+              "type": "stat_highlight",
+              "data": {
+                "value": "37%",
+                "percent": 37,
+                "tone": "bio",
+                "headline": {
+                  "nl": "van de 20-jarigen zonder enige rugpijn heeft tekenen van discusdegeneratie op een MRI-scan",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Bij 50-jarigen zonder rugklachten loopt dat zelfs op naar 80%. Een scan laat normale veranderingen door leeftijd zien, vergelijkbaar met grijze haren aan de binnenkant. Het verklaart lang niet altijd waarom iemand pijn voelt.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "Brinjikji et al., 2015 (AJNR)",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "https://doi.org/10.3174/ajnr.A4173"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_1_3_svg",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Autoband of levend gewricht?",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Een autoband slijt alleen maar af. Kraakbeen in jouw gewrichten breekt af én bouwt steeds weer op, gesteund door spieren, kapsels en banden.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Vergelijking tussen een slijtende autoband links en een levend gewricht met kraakbeen, spieren, kapsel en banden rechts",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "svg_autoband_vs_gewricht",
+                "height": "medium",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 800 390\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Autoband versus levend gewricht</title><desc>Vergelijking tussen een slijtende autoband en een levend menselijk gewricht met opbouw, afbraak en spierondersteuning.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"390\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Een gewricht is geen autoband</text><rect x=\"24\" y=\"54\" width=\"350\" height=\"316\" rx=\"18\" fill=\"#FCE6E5\" stroke=\"#F27874\" stroke-width=\"2\"/><rect x=\"94\" y=\"70\" width=\"210\" height=\"30\" rx=\"15\" fill=\"#C64038\"/><text x=\"199\" y=\"90\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">FABEL: DE AUTOBAND</text><g id=\"tire_group\"><circle cx=\"174\" cy=\"178\" r=\"54\" fill=\"#2B3645\" stroke=\"#062940\" stroke-width=\"3\"/><circle cx=\"174\" cy=\"178\" r=\"59\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"6\" stroke-dasharray=\"10 8\" opacity=\"0.85\"><animate attributeName=\"opacity\" values=\"0.9;0.2;0.9\" dur=\"4.2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"174\" cy=\"178\" r=\"28\" fill=\"#E8EEF3\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"174\" cy=\"178\" r=\"10\" fill=\"#062940\"/><line x1=\"174\" y1=\"150\" x2=\"174\" y2=\"206\" stroke=\"#062940\" stroke-width=\"3\"/><line x1=\"146\" y1=\"178\" x2=\"202\" y2=\"178\" stroke=\"#062940\" stroke-width=\"3\"/><g><path d=\"M 272 142 L 272 204 M 260 192 L 272 208 L 284 192\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,-4;0,6;0,-4\" dur=\"2.8s\" repeatCount=\"indefinite\"/></g><text x=\"316\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Slijt</text><text x=\"316\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">alleen af</text></g><circle cx=\"52\" cy=\"266\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"271\" font-size=\"15\" fill=\"#062940\">Dood rubber: alleen afbraak</text><circle cx=\"52\" cy=\"300\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"305\" font-size=\"15\" fill=\"#062940\">Herstelt zichzelf niet</text><circle cx=\"52\" cy=\"334\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"339\" font-size=\"15\" fill=\"#062940\">Meer gebruik = sneller op</text><rect x=\"426\" y=\"54\" width=\"350\" height=\"316\" rx=\"18\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"2\"/><rect x=\"486\" y=\"70\" width=\"230\" height=\"30\" rx=\"15\" fill=\"#116C59\"/><text x=\"601\" y=\"90\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">FEIT: LEVEND GEWRICHT</text><g id=\"joint_group\"><ellipse cx=\"601\" cy=\"178\" rx=\"72\" ry=\"54\" fill=\"#E0F0FB\" fill-opacity=\"0.8\" stroke=\"#0C4D7A\" stroke-width=\"2.5\" stroke-dasharray=\"7 4\"/><path d=\"M 526 132 Q 508 178 526 224\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"10\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.7;1;0.7\" dur=\"3.6s\" repeatCount=\"indefinite\"/></path><path d=\"M 676 132 Q 694 178 676 224\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"10\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.7;1;0.7\" dur=\"3.6s\" repeatCount=\"indefinite\"/></path><path d=\"M 579 118 L 623 118 L 628 156 Q 601 170 574 156 Z\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M 574 156 Q 601 172 628 156\" fill=\"none\" stroke=\"#12B37E\" stroke-width=\"8\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.65;1;0.65\" dur=\"3.2s\" repeatCount=\"indefinite\"/></path><path d=\"M 574 200 Q 601 186 628 200 L 623 238 L 579 238 Z\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M 574 200 Q 601 184 628 200\" fill=\"none\" stroke=\"#12B37E\" stroke-width=\"8\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.65;1;0.65\" dur=\"3.2s\" repeatCount=\"indefinite\"/></path><circle cx=\"580\" cy=\"178\" r=\"5\" fill=\"#007ACC\"><animate attributeName=\"cx\" values=\"564;601;638;601;564\" dur=\"4.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"178;172;178;184;178\" dur=\"4.4s\" repeatCount=\"indefinite\"/></circle><circle cx=\"622\" cy=\"178\" r=\"5\" fill=\"#12B37E\"><animate attributeName=\"cx\" values=\"638;601;564;601;638\" dur=\"4.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"178;184;178;172;178\" dur=\"4.4s\" repeatCount=\"indefinite\"/></circle><text x=\"474\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Spieren</text><text x=\"474\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" fill=\"#0C4D7A\">&amp; banden</text><text x=\"728\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Kapsel</text><text x=\"728\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" fill=\"#116C59\">voedt</text></g><circle cx=\"454\" cy=\"266\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"271\" font-size=\"15\" fill=\"#062940\">Opbouw én afbraak van kraakbeen</text><circle cx=\"454\" cy=\"300\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"305\" font-size=\"15\" fill=\"#062940\">Bewegen pompt voeding naar binnen</text><circle cx=\"454\" cy=\"334\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"339\" font-size=\"15\" fill=\"#062940\">Spieren, kapsel en banden vangen op</text><circle cx=\"400\" cy=\"210\" r=\"23\" fill=\"#062940\" stroke=\"#FAF8F4\" stroke-width=\"4\"/><text x=\"400\" y=\"216\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#FAF8F4\">VS</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_1_3_txt",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Bewegen voedt jouw gewrichten",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Veel mensen met zwaar werk horen ooit dat hun rug of knie 'versleten' is. Daardoor lijkt elke zware taak een risico. Toch werkt een menselijk gewricht heel anders dan een autoband.\n\nIn levend kraakbeen vindt voortdurend afbraak én opbouw plaats. Door beweging en afwisseling in druk wordt gewrichtsvloeistof het kraakbeen in en uit gepompt. Bovendien vangt een gewricht de belasting nooit in zijn eentje op: sterke spieren, kapsels en banden rondom het gewricht dragen een groot deel van de kracht.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_2",
+      "title": {
+        "nl": "Hoe sterk is jouw rug echt?",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Anatomie, overbelastingspieken en de poortwachter in je ruggenmerg",
+        "en": "",
+        "de": ""
+      },
+      "domain": "bio",
+      "estimatedMinutes": 6,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je weet nu hoe sterk jouw rug gebouwd is, wat een overbelastingspiek is en hoe de poortwachter signalen filtert.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_2_1",
+          "title": {
+            "nl": "Anatomie-lesje: jouw rug kan enorm veel aan",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Dit is een echt eye-opener moment voor groepen uit de bouw, logistiek en zorg. Vraag eerst: hoeveel kilo druk denken jullie dat de onderrug aankan? Laat mensen raden voordat je 4.000 tot 10.000+ Newton toelicht. Benadruk het actieve systeem: de wervelkolom is geen losse stapel blokjes, maar wordt omringd door rugstrekkers, buikspieren, buikdruk en fascia.",
+          "blocks": [
+            {
+              "id": "blk_2_1_svg",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Sterke wervelkolom + actief spiersysteem",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Een geïsoleerde lendenwervelkolom kan al 4.000 tot 10.000+ Newton aan drukkracht verdragen. In jouw lichaam ondersteunt het actieve systeem van spieren, fascia en buikdruk elke beweging.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Diagram van de vijf lendenwervels met het actieve spiersysteem en een balkvergelijking van krachten in Newton",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "svg_sterke_rug_anatomie",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 800 420\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Anatomie van een sterke rug</title><desc>Lendenwervels met het actieve systeem van rompspieren, rugstrekkers, fascia en buikdruk en een vergelijking van drukkrachten in Newton.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"420\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Hoe sterk is jouw onderrug echt?</text><rect x=\"24\" y=\"54\" width=\"336\" height=\"344\" rx=\"18\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><text x=\"192\" y=\"82\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Wervelkolom + actief systeem</text><g><path d=\"M 164 94 L 164 114 M 157 107 L 164 116 L 171 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 192 92 L 192 114 M 185 107 L 192 116 L 199 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 220 94 L 220 114 M 213 107 L 220 116 L 227 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,-2;0,4;0,-2\" dur=\"3s\" repeatCount=\"indefinite\"/></g><ellipse cx=\"192\" cy=\"216\" rx=\"108\" ry=\"90\" fill=\"#E0F0FB\" fill-opacity=\"0.6\" stroke=\"#0C4D7A\" stroke-width=\"2.5\" stroke-dasharray=\"7 5\"><animate attributeName=\"rx\" values=\"105;112;105\" dur=\"4s\" repeatCount=\"indefinite\"/></ellipse><path d=\"M 118 132 Q 94 216 118 298\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"13\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.75;1;0.75\" dur=\"3.4s\" repeatCount=\"indefinite\"/></path><path d=\"M 266 132 Q 290 216 266 298\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"13\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.75;1;0.75\" dur=\"3.4s\" repeatCount=\"indefinite\"/></path><path d=\"M 136 146 Q 124 216 136 284\" fill=\"none\" stroke=\"#F5B700\" stroke-width=\"5\" stroke-linecap=\"round\" opacity=\"0.9\"/><path d=\"M 248 146 Q 260 216 248 284\" fill=\"none\" stroke=\"#F5B700\" stroke-width=\"5\" stroke-linecap=\"round\" opacity=\"0.9\"/><rect x=\"158\" y=\"128\" width=\"68\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"163\" y=\"153\" width=\"58\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"156\" y=\"164\" width=\"72\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"161\" y=\"189\" width=\"62\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"154\" y=\"200\" width=\"76\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"159\" y=\"225\" width=\"66\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"152\" y=\"236\" width=\"80\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"157\" y=\"261\" width=\"70\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"150\" y=\"272\" width=\"84\" height=\"24\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><text x=\"192\" y=\"144\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L1</text><text x=\"192\" y=\"180\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L2</text><text x=\"192\" y=\"216\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L3</text><text x=\"192\" y=\"252\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L4</text><text x=\"192\" y=\"289\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L5</text><rect x=\"36\" y=\"322\" width=\"150\" height=\"28\" rx=\"14\" fill=\"#DFF2E5\"/><text x=\"111\" y=\"341\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Rugstrekkers</text><rect x=\"198\" y=\"322\" width=\"150\" height=\"28\" rx=\"14\" fill=\"#E0F0FB\"/><text x=\"273\" y=\"341\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Buikdruk &amp; romp</text><rect x=\"92\" y=\"358\" width=\"200\" height=\"28\" rx=\"14\" fill=\"#FCF1D4\"/><text x=\"192\" y=\"377\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#B47409\">Fascia &amp; sterke banden</text><rect x=\"380\" y=\"54\" width=\"396\" height=\"344\" rx=\"18\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><rect x=\"400\" y=\"72\" width=\"356\" height=\"90\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"2\"/><text x=\"578\" y=\"103\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"700\" fill=\"#116C59\">4.000 - 10.000+ Newton</text><text x=\"578\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Drukkracht van een losse wervelkolom</text><text x=\"578\" y=\"149\" text-anchor=\"middle\" font-size=\"14\" fill=\"#116C59\">(ruwweg 400 tot 1.000+ kg druk)</text><text x=\"400\" y=\"192\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Zware krat of doos (20 kg gewicht = ~200 N)</text><rect x=\"400\" y=\"202\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"202\" width=\"42\" height=\"18\" rx=\"9\" fill=\"#F5B700\"/><text x=\"400\" y=\"246\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Losse wervelkolom zonder spieren</text><rect x=\"400\" y=\"256\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"256\" width=\"262\" height=\"18\" rx=\"9\" fill=\"#12B37E\"/><circle cx=\"654\" cy=\"265\" r=\"6\" fill=\"#FAF8F4\"><animate attributeName=\"r\" values=\"4;7;4\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><text x=\"400\" y=\"300\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Met actief spiersysteem, fascia &amp; buikdruk</text><rect x=\"400\" y=\"310\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"310\" width=\"344\" height=\"18\" rx=\"9\" fill=\"#0C4D7A\"/><circle cx=\"736\" cy=\"319\" r=\"6\" fill=\"#F5B700\"><animate attributeName=\"r\" values=\"4;7;4\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><rect x=\"400\" y=\"344\" width=\"356\" height=\"40\" rx=\"12\" fill=\"#FAF8F4\" stroke=\"#D9E2EC\" stroke-width=\"1.5\"/><text x=\"578\" y=\"369\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Jouw rug is gebouwd voor kracht én beweging</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_1_txt",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Waarom veel mensen denken dat hun rug kwetsbaar is",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Jarenlang leerden werknemers dat één verkeerde tilbeweging de rug direct kapot kan maken. Dat advies was goed bedoeld, maar zorgde er vooral voor dat mensen bang werden voor hun eigen rug.\n\nBiomechanisch onderzoek (van onder meer Adams & Hutton, Nachemson en Jäger & Luttmann) laat een heel ander beeld zien. Alleen al een losse lendenwervelkolom zonder spieren verdraagt ruwweg 4.000 tot ruim 10.000 Newton aan drukkracht. En in een levend lichaam staat jouw wervelkolom er nooit alleen voor: het actieve systeem van rompspieren, rugstrekkers, fascia (bindweefsel) en buikdruk werkt samen als een sterk, meebewegend korset.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_2_2",
+          "title": {
+            "nl": "Wat gebeurt er bij een overbelastingspiek?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "coral",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Verbind het anatomie-lesje met de dagelijkse praktijk. Als een rug zo sterk is, hoe kan het er dan toch ineens inschieten? Leg het begrip overbelastingspiek uit: een stapeling van fysieke piekbelasting, vermoeidheid of tijdsdruk, én gedachten zoals 'dit zware tillen is slecht voor mijn rug'. Vraag het team welke combinaties zij op drukke dagen herkennen.",
+          "blocks": [
+            {
+              "id": "blk_2_2_txt",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Meestal niets kapot, wel een piek in belasting",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Als jouw rug zo sterk is, waarom schiet de pijn er dan toch soms ineens in? Bij veruit de meeste rugklachten op de werkvloer is er niets gescheurd of gebroken in de rug zelf. Wat er meestal gebeurt, is een overbelastingspiek.\n\nZo'n piek ontstaat zelden door één losse doos of patiënt. Het is bijna altijd een combinatie van drie factoren tegelijk:\n1. Fysieke piekbelasting: zwaar of onverwacht tillen, lang in dezelfde houding staan of veel herhaalde bewegingen achter elkaar.\n2. Mentale druk en vermoeidheid: tijdsdruk, onderbezetting of slecht slapen.\n3. Gedachten over je rug: als je tijdens het tillen denkt 'dit zware tillen is slecht voor mijn rug', staat je zenuwstelsel al op scherp. Je brein slaat dan nog sneller alarm.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_2_callout",
+              "type": "callout",
+              "data": {
+                "tone": "psycho",
+                "title": {
+                  "nl": "Waarom verkrampen het vaak zwaarder maakt",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Wie verwacht dat tillen slecht is voor de rug, zet ongemerkt alle rompspieren extra strak vast. Daardoor beweeg je houterig, raak je sneller moe en krijgt je brein nog meer signalen dat de situatie spannend is. Ontspannen meebewegen en afwisselen in houding voelt meestal prettiger dan krampachtig recht blijven.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_2_mf",
+              "type": "myth_fact",
+              "data": {
+                "statement": {
+                  "nl": "Als het er bij het tillen scherp inschiet, zit er bijna altijd een wervel scheef of is er iets gescheurd.",
+                  "en": "",
+                  "de": ""
+                },
+                "correctAnswer": "myth",
+                "explanation": {
+                  "nl": "Fabel. Een wervel schiet niet zomaar van zijn plek. Bij meer dan 90% van de lage rugklachten gaat het om een tijdelijke overbelastingspiek en een scherp afgesteld alarmsysteem, niet om ernstige weefselschade.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "KNGF Richtlijn Lage Rugpijn (2021)",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "https://www.kngf.nl/kennisplatform/richtlijnen/lage-rugpijn"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_2_3",
+          "title": {
+            "nl": "De Poortwachter in je ruggenmerg",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Leg aan de hand van het poortwachter-diagram uit hoe modulatie werkt in het ruggenmerg (Melzack & Wall). Gebruik geen simpele volumeknop, maar het beeld van een poortwachter die bepaalt hoeveel signalen worden doorgelaten. Tast en lichte beweging remmen prikkels direct (zoals wrijven over een gestoten scheenbeen), en dalende banen vanuit het brein zetten de poort verder open of dicht. Sluit nuchter af met de rode vlaggen wanneer je wél direct een arts of fysio raadpleegt.",
+          "blocks": [
+            {
+              "id": "blk_2_3_svg",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "De Poortwachter (Gate Control)",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "In het ruggenmerg bepaalt een filter hoeveel waarschuwingssignalen doorgaan naar het brein. Beweging, rust en vertrouwen helpen de poort dichter te zetten.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Schema van de poortwachterstheorie in het ruggenmerg met opstijgende prikkels, een bewegende poort, dalende banen uit het brein en remming door beweging",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "svg_poortwachter",
+                "height": "medium",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 800 390\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>De Poortwachter in het ruggenmerg</title><desc>Diagram van de Gate Control Theory: signalen uit spieren worden in het ruggenmerg gefilterd door beweging en dalende banen vanuit het brein.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"390\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">De Poortwachter in je ruggenmerg</text><rect x=\"30\" y=\"54\" width=\"348\" height=\"72\" rx=\"14\" fill=\"#FCE6E5\" stroke=\"#C64038\" stroke-width=\"2\"/><text x=\"204\" y=\"80\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#C64038\">Zet de poort verder OPEN</text><text x=\"204\" y=\"104\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Stress, haast, piekeren, slecht slapen</text><rect x=\"422\" y=\"54\" width=\"348\" height=\"72\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#116C59\" stroke-width=\"2\"/><text x=\"596\" y=\"80\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#116C59\">Helpt de poort verder DICHT</text><text x=\"596\" y=\"104\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Rustig bewegen, ademhaling, vertrouwen</text><path d=\"M 290 126 Q 345 142 374 150\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M 510 126 Q 455 142 426 150\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"3\" stroke-linecap=\"round\"/><rect x=\"24\" y=\"168\" width=\"164\" height=\"108\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"106\" cy=\"200\" r=\"16\" fill=\"#FCE6E5\" stroke=\"#C64038\" stroke-width=\"2\"/><circle cx=\"106\" cy=\"200\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"r\" values=\"5;9;5\" dur=\"2.2s\" repeatCount=\"indefinite\"/></circle><text x=\"106\" y=\"237\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Spieren &amp; rug</text><text x=\"106\" y=\"258\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Waarschuwing</text><line x1=\"188\" y1=\"222\" x2=\"328\" y2=\"222\" stroke=\"#F27874\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"196\" cy=\"222\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"196;322;196\" keyTimes=\"0;0.99;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;1;1;0\" keyTimes=\"0;0.1;0.88;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/></circle><circle cx=\"238\" cy=\"222\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"196;196;322\" keyTimes=\"0;0.35;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;0;1;0\" keyTimes=\"0;0.35;0.85;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/></circle><rect x=\"330\" y=\"152\" width=\"140\" height=\"140\" rx=\"18\" fill=\"#062940\"/><text x=\"400\" y=\"177\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">RUGGENMERG</text><text x=\"400\" y=\"197\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#F5B700\">Poortwachter</text><rect x=\"378\" y=\"208\" width=\"44\" height=\"68\" rx=\"8\" fill=\"#0C4D7A\" stroke=\"#FAF8F4\" stroke-width=\"1.5\"/><rect x=\"382\" y=\"210\" width=\"36\" height=\"38\" rx=\"6\" fill=\"#12B37E\"><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,0;0,24;0,0\" dur=\"4.6s\" repeatCount=\"indefinite\"/></rect><line x1=\"470\" y1=\"222\" x2=\"610\" y2=\"222\" stroke=\"#0C4D7A\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"480\" cy=\"222\" r=\"6\" fill=\"#007ACC\"><animate attributeName=\"cx\" values=\"478;602;478\" keyTimes=\"0;0.99;1\" dur=\"3.2s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;1;1;0\" keyTimes=\"0;0.12;0.88;1\" dur=\"3.2s\" repeatCount=\"indefinite\"/></circle><rect x=\"612\" y=\"168\" width=\"164\" height=\"108\" rx=\"16\" fill=\"#E0F0FB\" stroke=\"#0C4D7A\" stroke-width=\"2.5\"/><circle cx=\"694\" cy=\"200\" r=\"16\" fill=\"#0C4D7A\"/><circle cx=\"694\" cy=\"200\" r=\"21\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2\"><animate attributeName=\"opacity\" values=\"0.2;0.85;0.2\" dur=\"3.2s\" repeatCount=\"indefinite\"/></circle><text x=\"694\" y=\"237\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Jouw brein</text><text x=\"694\" y=\"258\" text-anchor=\"middle\" font-size=\"14\" fill=\"#0C4D7A\">Pijnervaring</text><line x1=\"400\" y1=\"316\" x2=\"400\" y2=\"295\" stroke=\"#B47409\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><rect x=\"140\" y=\"316\" width=\"520\" height=\"56\" rx=\"14\" fill=\"#FCF1D4\" stroke=\"#F5B700\" stroke-width=\"2\"/><text x=\"400\" y=\"341\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Tast &amp; lichte beweging remmen prikkels direct af</text><text x=\"400\" y=\"362\" text-anchor=\"middle\" font-size=\"14\" fill=\"#5C4300\">Daarom helpt wrijven of rustig blijven bewegen (Melzack &amp; Wall)</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_3_callout",
+              "type": "callout",
+              "data": {
+                "tone": "bio",
+                "title": {
+                  "nl": "Normale opleving of toch even naar arts of fysio?",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Een tijdelijke opleving na een zware werkdag is heel normaal en zakt meestal binnen enkele dagen tot weken weer af als je in beweging blijft en slim doseert.\n\nNeem wel direct contact op met je huisarts, fysiotherapeut of bedrijfsarts bij een harde val of ongeluk, toenemend krachtsverlies of doof gevoel in been of voet, uitstralende pijn die steeds erger wordt, of problemen met plassen of ontlasting.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_3",
+      "title": {
+        "nl": "Draaglast en draagkracht op werk en thuis",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Hoe lichaam, hoofd en omgeving samen bepalen hoeveel je aankan",
+        "en": "",
+        "de": ""
+      },
+      "domain": "social",
+      "estimatedMinutes": 5,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je hebt scherp in beeld wat jouw emmer vult en wat jou juist ruimte en herstel geeft.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_3_1",
+          "title": {
+            "nl": "Alles telt mee in dezelfde emmer",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Loop rustig door de drie kanten van belasting heen: Lichaam & herstel, Hoofd & druk, en Collega's & thuis. Houd het concreet en nuchter: je kunt fysiek werk niet los zien van een slechte nacht, onderbezetting of een fijne ploeg collega's. Vraag de groep: wat geeft jullie op een zware werkdag juist energie?",
+          "blocks": [
+            {
+              "id": "blk_3_1_bps",
+              "type": "bps_triad",
+              "data": {
+                "title": {
+                  "nl": "Lichaam, hoofd en omgeving werken altijd samen",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Je draagt een werkdag niet alleen met je spieren. Bekijk de drie kanten die samen bepalen hoe vol jouw emmer zit.",
+                  "en": "",
+                  "de": ""
+                },
+                "bioTitle": {
+                  "nl": "Lichaam & herstel",
+                  "en": "",
+                  "de": ""
+                },
+                "bioBody": {
+                  "nl": "Zwaar tilwerk, lang staan, herhaalde bewegingen en ploegendiensten vragen veel van je spieren en gewrichten. Hoe goed je slaapt, eet en buiten werktijd beweegt bepaalt voor een groot deel hoe snel je weer oplaadt.",
+                  "en": "",
+                  "de": ""
+                },
+                "psychoTitle": {
+                  "nl": "Hoofd & werkdruk",
+                  "en": "",
+                  "de": ""
+                },
+                "psychoBody": {
+                  "nl": "Tijdsdruk, hoge eisen aan jezelf, piekeren over uitval of steeds op je hoede zijn voor een nieuwe steek houden je zenuwstelsel gespannen. Overzicht over je dag en vertrouwen in je lichaam verlagen die spanning direct.",
+                  "en": "",
+                  "de": ""
+                },
+                "socialTitle": {
+                  "nl": "Collega's & thuis",
+                  "en": "",
+                  "de": ""
+                },
+                "socialBody": {
+                  "nl": "Een ploeg waarin je elkaar helpt tillen, een leidinggevende die meedenkt en begrip thuis geven enorm veel lucht. Sta je er alleen voor, of lopen zorgen over geld en druk thuis op, dan zit dezelfde emmer veel sneller vol.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_3_2",
+          "title": {
+            "nl": "Jouw eigen werk- en thuisbalans",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "Geef deelnemers 2 minuten om hun eigen weegschaal in te vullen op de telefoon. In een teamworkshop kun je de groepsweegschaal tonen of één vrijwilliger in Spotlight bespreken. Let op dat 'Zorgen over geld' en 'Niet op je plek op je werk' apart staan: benoem dat beide op hun eigen manier zwaar kunnen wegen, en focus daarna op welke krachtbronnen aan de rechterkant het team al heeft.",
+          "blocks": [
+            {
+              "id": "blk_3_2_bal",
+              "type": "balance_scale",
+              "data": {
+                "title": {
+                  "nl": "Wat vraagt energie en wat geeft jou energie?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Geef aan hoe zwaar elke factor deze week voor jou weegt. Voeg gerust eigen punten toe die passen bij jouw werk of thuissituatie.",
+                  "en": "",
+                  "de": ""
+                },
+                "loadLabel": {
+                  "nl": "Draaglast (kost energie)",
+                  "en": "",
+                  "de": ""
+                },
+                "resourceLabel": {
+                  "nl": "Draagkracht (geeft energie)",
+                  "en": "",
+                  "de": ""
+                },
+                "allowLearnerPersonalize": true,
+                "factors": [
+                  {
+                    "id": "fac_load_til",
+                    "label": {
+                      "nl": "Zwaar tilwerk & herhaalde bewegingen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_load_slaap",
+                    "label": {
+                      "nl": "Slecht slapen / wisselende diensten",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_load_tijd",
+                    "label": {
+                      "nl": "Tijdsdruk / onderbezetting",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_load_plek",
+                    "label": {
+                      "nl": "Niet op je plek op je werk",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_load_geld",
+                    "label": {
+                      "nl": "Zorgen over geld",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "social",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_res_bewegen",
+                    "label": {
+                      "nl": "Bewegen & sporten in eigen tempo",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_res_herstel",
+                    "label": {
+                      "nl": "Herstelmomenten na werktijd",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_res_collegas",
+                    "label": {
+                      "nl": "Goede sfeer met collega's",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_res_thuis",
+                    "label": {
+                      "nl": "Begrip thuis",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 3
+                  }
+                ],
+                "overloadTip": {
+                  "nl": "Jouw weegschaal slaat nu uit naar de draaglast. Dat verklaart waarom je lichaam sneller aan de bel trekt. Je hoeft niet alles tegelijk op te lossen: één concrete aanpassing die wat druk weghaalt of herstel toevoegt, geeft vaak al merkbaar ruimte.",
+                  "en": "",
+                  "de": ""
+                },
+                "balancedTip": {
+                  "nl": "Jouw draagkracht biedt nu goed tegenwicht aan de werkbelasting. Kijk welke sterke punten rechts je juist in drukke weken wilt bewaken.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_3_3",
+          "title": {
+            "nl": "Even inchecken: hoe staat jouw balans er nu voor?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "Een korte schaalvraag om de temperatuur in het team te meten. Zeg duidelijk: je antwoorden verschijnen zonder naam op het scherm. Bespreek de spreiding: vaak zitten er binnen één team collega's op een 3 én op een 8. Gebruik dat als bruggetje naar Station 4 over slim doseren.",
+          "blocks": [
+            {
+              "id": "blk_3_3_scale",
+              "type": "scale",
+              "data": {
+                "question": {
+                  "nl": "Hoe goed lukt het jou op dit moment om werkbelasting en herstel in balans te houden?",
+                  "en": "",
+                  "de": ""
+                },
+                "min": 0,
+                "max": 10,
+                "minLabel": {
+                  "nl": "0: Ik loop op mijn tenen",
+                  "en": "",
+                  "de": ""
+                },
+                "maxLabel": {
+                  "nl": "10: Goed in balans",
+                  "en": "",
+                  "de": ""
+                },
+                "feedback": {
+                  "nl": "Goed om even stil te staan bij waar je nu staat. Scoor je laag, dan helpt het volgende station om uit de pieken en dalen te komen. Scoor je al hoog, kijk dan hoe je die lijn ook op drukke weken vasthoudt.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_4",
+      "title": {
+        "nl": "Slimmer doseren in plaats van doorbijten",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Uit het patroon van doorduwen op goede dagen en instorten daarna",
+        "en": "",
+        "de": ""
+      },
+      "domain": "coral",
+      "estimatedMinutes": 5,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je kent nu het verschil tussen doorbijten en slim opbouwen, en je weet welke aanpak voor jou werkt op een zware dag.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_4_1",
+          "title": {
+            "nl": "Het verhaal van Mark op een goede dag",
+            "en": "",
+            "de": ""
+          },
+          "domain": "coral",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Uit het Back2Action-onderzoek (Bijker et al., 2024) blijkt dat harde werkers op goede dagen vaak extra meters willen maken om achterstand in te halen, en daarna twee dagen instorten. Vraag aan het team: wie herkent die dinsdagochtend van Mark? Laat de grafiek zien: de rode zaagtandlijn kost steeds meer energie, terwijl de groene lijn door vaste grenzen juist omhoog gaat.",
+          "blocks": [
+            {
+              "id": "blk_4_1_story",
+              "type": "story",
+              "data": {
+                "speakerName": "Mark (44)",
+                "speakerRole": {
+                  "nl": "Magazijnmedewerker",
+                  "en": "",
+                  "de": ""
+                },
+                "quote": {
+                  "nl": "Dinsdagochtend voelde mijn rug ineens een stuk beter. Ik dacht: mooi, meteen meters maken en de achterstand van maandag inhalen. Ik sloeg mijn pauze over en pakte extra pallets mee. Aan het einde van de middag trok alles vast. Woensdag en donderdag kwam ik na mijn dienst bijna niet meer van de bank af.",
+                  "en": "",
+                  "de": ""
+                },
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-inge.png"
+                },
+                "portraitZoom": 100,
+                "portraitX": 0,
+                "portraitY": 0
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_1_svg",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Doorbijten en instorten vs. tijd-contingent opbouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Op goede dagen extra hard doorjagen (boom-and-bust) leidt vaak tot terugval. Met voorspelbare grenzen bouw je stap voor stap meer draagkracht op.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Grafiek met twee lijnen: een grillige rode zaagtandlijn voor doorbijten en instorten, en een rustig stijgende groene lijn voor tijd-contingent opbouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "svg_boom_bust_vs_pacing",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 800 400\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Doorbijten en instorten versus rustig opbouwen</title><desc>Vergelijking tussen de grillige boom-and-bust curve en een stabiele opbouwcurve op basis van tijd en plan.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten vs. slim opbouwen</text><rect x=\"36\" y=\"52\" width=\"728\" height=\"258\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><line x1=\"96\" y1=\"76\" x2=\"96\" y2=\"276\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"96\" y1=\"276\" x2=\"734\" y2=\"276\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><text x=\"108\" y=\"76\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Activiteit / belasting</text><text x=\"134\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Ma</text><text x=\"210\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Di</text><text x=\"292\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Wo</text><text x=\"374\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Do</text><text x=\"456\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Vr</text><text x=\"570\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Week 2</text><text x=\"690\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Week 3</text><line x1=\"96\" y1=\"142\" x2=\"734\" y2=\"142\" stroke=\"#F5B700\" stroke-width=\"2.5\" stroke-dasharray=\"8 6\"/><rect x=\"534\" y=\"108\" width=\"194\" height=\"26\" rx=\"13\" fill=\"#FCF1D4\"/><text x=\"631\" y=\"126\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#B47409\">Overbelastingsgrens</text><path d=\"M 120 220 L 200 92 L 285 256 L 370 248 L 445 124 L 520 260 L 620 248 L 695 258\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"248\" y=\"74\" width=\"184\" height=\"28\" rx=\"14\" fill=\"#FCE6E5\"/><text x=\"340\" y=\"93\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Goede dag: doorbijten!</text><text x=\"328\" y=\"271\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Instorten</text><circle cx=\"120\" cy=\"220\" r=\"7\" fill=\"#C64038\" stroke=\"#FFFFFF\" stroke-width=\"2\"><animate attributeName=\"cx\" values=\"120;200;285;370;445;520;620;695\" dur=\"7s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"220;92;256;248;124;260;248;258\" dur=\"7s\" repeatCount=\"indefinite\"/></circle><path d=\"M 120 232 L 235 220 L 350 206 L 465 190 L 580 172 L 695 154\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"534\" y=\"188\" width=\"194\" height=\"28\" rx=\"14\" fill=\"#DFF2E5\"/><text x=\"631\" y=\"207\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Stabiel meer aan kunnen</text><circle cx=\"120\" cy=\"232\" r=\"7\" fill=\"#12B37E\" stroke=\"#FFFFFF\" stroke-width=\"2\"><animate attributeName=\"cx\" values=\"120;235;350;465;580;695\" dur=\"7s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"232;220;206;190;172;154\" dur=\"7s\" repeatCount=\"indefinite\"/></circle><rect x=\"36\" y=\"324\" width=\"352\" height=\"58\" rx=\"14\" fill=\"#FCE6E5\" stroke=\"#F27874\" stroke-width=\"1.5\"/><line x1=\"54\" y1=\"346\" x2=\"80\" y2=\"346\" stroke=\"#C64038\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><text x=\"92\" y=\"351\" font-size=\"15\" font-weight=\"700\" fill=\"#C64038\">Doorbijten &amp; instorten</text><text x=\"92\" y=\"371\" font-size=\"14\" fill=\"#062940\">Sturen op pijn geeft pieken en terugval</text><rect x=\"412\" y=\"324\" width=\"352\" height=\"58\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"1.5\"/><line x1=\"430\" y1=\"346\" x2=\"456\" y2=\"346\" stroke=\"#116C59\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><text x=\"468\" y=\"351\" font-size=\"15\" font-weight=\"700\" fill=\"#116C59\">Tijd-contingent opbouwen</text><text x=\"468\" y=\"371\" font-size=\"14\" fill=\"#062940\">Sturen op plan bouwt draagkracht op</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_4_2",
+          "title": {
+            "nl": "Het brein moet opnieuw leren dat bewegen weer veilig is",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "Leg bioplasticiteit praktisch uit: net zoals je spieren wennen aan training, went je zenuwstelsel aan rustige, voorspelbare beweging. Benadruk de kernzin: het brein moet opnieuw leren dat bewegen weer veilig is. Gebruik de 24-uurs vuistregel als concreet houvast zodat mensen niet bij elk pijntje hoeven te stoppen, maar ook niet telkens over hun grens gaan.",
+          "blocks": [
+            {
+              "id": "blk_4_2_img",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-wandelen.png"
+                },
+                "layout": "split-left",
+                "align": "center",
+                "focalX": 50,
+                "focalY": 50,
+                "alt": {
+                  "nl": "Mensen die buiten wandelen als voorbeeld van rustig in beweging blijven",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Voorspelbare, haalbare stappen geven je zenuwstelsel opnieuw vertrouwen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "Sturen op een rustig plan in plaats van op pijn",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "Na een periode met pijn zijn er twee bekende uitersten: steeds meer bewegingen vermijden, of op goede dagen keihard doorpakken. Beide houden je alarmsysteem onrustig.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_2_txt",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Bioplasticiteit: jouw zenuwstelsel kan opnieuw wennen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Net zoals je spieren en conditie zich aanpassen aan training, kan ook jouw zenuwstelsel bijleren. Het brein moet opnieuw leren dat bewegen weer veilig is.\n\nDat werkt het beste met tijd-contingent opbouwen: je kiest vooraf een haalbare tijd, taakverdeling of pauze en houdt je daaraan. Op een mindere dag doe je rustig wat er in je plan staat, en op een goede dag stop je ook op tijd in plaats van alles tegelijk in te halen.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_2_callout",
+              "type": "callout",
+              "data": {
+                "tone": "tip",
+                "title": {
+                  "nl": "De 24-uurs vuistregel voor werk en beweging",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Een lichte, bekende gevoeligheid tijdens werk of sport (bijvoorbeeld een 3 of 4 op 10) die binnen 24 uur weer zakt naar je gewone niveau is prima. Merk je de volgende dag telkens een flinke terugslag, dan was de stap net te groot en helpt het om de belasting iets beter te verdelen.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_4_3",
+          "title": {
+            "nl": "Prioriteiten op een zware werkdag",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "Laat iedereen de 5 concrete aanpakken rangschikken op wat in hun eigen werkdag het beste werkt. In een teamworkshop levert de groepsranglijst direct een mooi gesprek op: wat kunnen we al vanaf morgen als team makkelijker maken, bijvoorbeeld rond samen tillen of taken rouleren?",
+          "blocks": [
+            {
+              "id": "blk_4_3_rank",
+              "type": "ranking",
+              "data": {
+                "question": {
+                  "nl": "Welke aanpak helpt jou op een zware werkdag het meest om je energie te verdelen?",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "rnk_1",
+                    "label": {
+                      "nl": "Korte micropauze van 1 minuut tussen zware taken",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "rnk_2",
+                    "label": {
+                      "nl": "Zware en lichtere taken met elkaar afwisselen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "rnk_3",
+                    "label": {
+                      "nl": "Op tijd samen tillen of werk verdelen met een collega",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "rnk_4",
+                    "label": {
+                      "nl": "Na werktijd eerst 10 minuten rustig uitlopen of ontspannen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "rnk_5",
+                    "label": {
+                      "nl": "Op een goede dag stoppen bij je plan in plaats van extra doorpakken",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_5",
+      "title": {
+        "nl": "Jouw werk- en herstelplan",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Van inzicht naar één haalbare stap voor de komende week",
+        "en": "",
+        "de": ""
+      },
+      "domain": "general",
+      "estimatedMinutes": 4,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je hebt de xPEDitie afgerond. Jouw persoonlijke werk- en herstelkaart staat voor je klaar.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_5_1",
+          "title": {
+            "nl": "Korte reflectie",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "quote-stage",
+          "status": "ready",
+          "presenterNotes": "Geef deelnemers een rustige minuut om één gedachte op te schrijven die blijft hangen. In de presentatiemodus komen antwoorden zonder naam op het scherm binnen. Lees er 3 of 4 hardop voor en bekrachtig hoe praktisch en nuchter ze zijn.",
+          "blocks": [
+            {
+              "id": "blk_5_1_refl",
+              "type": "reflection",
+              "data": {
+                "prompt": {
+                  "nl": "Welke gedachte over jouw rug of lichaam neem je mee naar je volgende werkdag?",
+                  "en": "",
+                  "de": ""
+                },
+                "placeholder": {
+                  "nl": "Bijvoorbeeld: Mijn rug is sterker dan ik dacht, en ik hoef op een goede dag niet alles tegelijk in te halen.",
+                  "en": "",
+                  "de": ""
+                },
+                "helperNote": {
+                  "nl": "Jouw antwoord wordt bewaard op je eigen samenvattingskaart aan het einde.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_5_2",
+          "title": {
+            "nl": "Jouw concrete stap voor deze week",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "Laat iedereen 1 tot 3 kleine, haalbare stappen kiezen of zelf typen. Herinner eraan dat een kleine stap die echt lukt op dinsdagochtend veel meer oplevert dan een groot voornemen dat strandt. Wijs erop dat deelnemers hun samenvattingskaart kunnen bewaren op hun telefoon.",
+          "blocks": [
+            {
+              "id": "blk_5_2_plan",
+              "type": "mini_plan",
+              "data": {
+                "title": {
+                  "nl": "Wat zou jij deze week kunnen doen om je werkdag beter in balans te houden?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Kies 1 tot 3 concrete stappen die passen bij jouw werk of thuissituatie, of vul je eigen stap in.",
+                  "en": "",
+                  "de": ""
+                },
+                "instruction": {
+                  "nl": "Kies 1 tot 3 concrete stappen die passen bij jouw werk of thuissituatie, of vul je eigen stap in.",
+                  "en": "",
+                  "de": ""
+                },
+                "allowCustom": true,
+                "maxSelect": 3,
+                "suggestions": [
+                  {
+                    "id": "mp_1",
+                    "label": {
+                      "nl": "Twee keer per dienst een micropauze van 1 minuut nemen en mijn schouders loslaten",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_2",
+                    "label": {
+                      "nl": "Zwaar tilwerk of herhaalde bewegingen vaker afwisselen met een lichtere taak",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_3",
+                    "label": {
+                      "nl": "Op tijd een collega vragen om samen te tillen of werk te verdelen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_4",
+                    "label": {
+                      "nl": "Op een goede dag mijn normale tempo aanhouden in plaats van extra door te jagen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_5",
+                    "label": {
+                      "nl": "Na mijn dienst eerst 10 tot 15 minuten rustig wandelen of tot rust komen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_6",
+                    "label": {
+                      "nl": "Deze week op vaste tijden naar bed gaan voor beter herstel",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_7",
+                    "label": {
+                      "nl": "Met mijn leidinggevende of team bespreken welke taak veel druk geeft",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "goals": [
+                  {
+                    "id": "mp_1",
+                    "label": {
+                      "nl": "Twee keer per dienst een micropauze van 1 minuut nemen en mijn schouders loslaten",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_2",
+                    "label": {
+                      "nl": "Zwaar tilwerk of herhaalde bewegingen vaker afwisselen met een lichtere taak",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_3",
+                    "label": {
+                      "nl": "Op tijd een collega vragen om samen te tillen of werk te verdelen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_4",
+                    "label": {
+                      "nl": "Op een goede dag mijn normale tempo aanhouden in plaats van extra door te jagen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_5",
+                    "label": {
+                      "nl": "Na mijn dienst eerst 10 tot 15 minuten rustig wandelen of tot rust komen",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_6",
+                    "label": {
+                      "nl": "Deze week op vaste tijden naar bed gaan voor beter herstel",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "mp_7",
+                    "label": {
+                      "nl": "Met mijn leidinggevende of team bespreken welke taak veel druk geeft",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_5_3",
+          "title": {
+            "nl": "Bronnen & verder lezen",
+            "en": "",
+            "de": ""
+          },
+          "domain": "general",
+          "layout": "focused",
+          "slideLayout": "standard",
+          "status": "ready",
+          "presenterNotes": "Sluit kort en krachtig af. Benoem dat alle uitleg vandaag is gebaseerd op wetenschappelijk onderzoek, waaronder de Nederlandse Back2Action-studies, biomechanisch rugonderzoek en de KNGF-richtlijn. Wijs werknemers ook op de route binnen het bedrijf (bedrijfsarts, preventiemedewerker of fysiotherapeut) als iemand persoonlijk wil doorpraten.",
+          "blocks": [
+            {
+              "id": "blk_5_3_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Wetenschappelijke bronnen achter deze xPEDitie",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "src_1",
+                    "citation": {
+                      "nl": "Bijker L, Sleijser-Koehorst MLS, Coppieters MW, Cuijpers P, Scholten-Peeters GGM (2022). Back2Action: Effectiveness of physiotherapy blended with eHealth consisting of pain education and behavioural activation versus physiotherapy alone. BMJ Open, 12(4), e056817.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1136/bmjopen-2021-056817"
+                  },
+                  {
+                    "id": "src_2",
+                    "citation": {
+                      "nl": "Bijker L, Sleijser-Koehorst MLS, Coppieters MW, Scholten-Peeters GGM (2024). Patients' perspectives on blended pain neuroscience education and behavioural activation (Back2Action). Musculoskeletal Science and Practice.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/j.msksp.2024.103009"
+                  },
+                  {
+                    "id": "src_3",
+                    "citation": {
+                      "nl": "Brinjikji W, Luetmer PH, Comstock B, et al. (2015). Systematic Literature Review of Imaging Features of Spinal Degeneration in Asymptomatic Populations. AJNR American Journal of Neuroradiology, 36(4), 811-816.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.3174/ajnr.A4173"
+                  },
+                  {
+                    "id": "src_4",
+                    "citation": {
+                      "nl": "Melzack R, Wall PD (1965). Pain Mechanisms: A New Theory (Gate Control Theory). Science, 150(3699), 971-979.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1126/science.150.3699.971"
+                  },
+                  {
+                    "id": "src_5",
+                    "citation": {
+                      "nl": "Butler DS, Moseley GL (2013). Explain Pain (2nd ed.). Noigroup Publications.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://www.noigroup.com/product/explain-pain-second-edition/"
+                  },
+                  {
+                    "id": "src_6",
+                    "citation": {
+                      "nl": "Adams MA, Hutton WC (1982). Prolapsed intervertebral disc: a hyperflexion injury. Spine, 7(3), 184-191; en Jäger M, Luttmann A (1991). Compressive strength of lumbar spine elements related to age, gender, and other influencing factors. Clinical Biomechanics, 6(2), 107-113.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/0268-0033(91)90007-D"
+                  },
+                  {
+                    "id": "src_7",
+                    "citation": {
+                      "nl": "Koninklijk Nederlands Genootschap voor Fysiotherapie (KNGF) (2021). Richtlijn Lage Rugpijn en LRS.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://www.kngf.nl/kennisplatform/richtlijnen/lage-rugpijn"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_5_3_tip",
+              "type": "callout",
+              "data": {
+                "tone": "social",
+                "title": {
+                  "nl": "Wil je persoonlijk doorpraten?",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Blijven klachten lang aanhouden of merk je dat werk en thuis te zwaar worden? Bespreek het met je bedrijfsarts, fysiotherapeut, huisarts of een vertrouwd persoon op je werk. Je hoeft er niet alleen mee rond te lopen.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

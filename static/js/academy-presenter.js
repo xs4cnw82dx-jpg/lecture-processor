@@ -1,0 +1,720 @@
+(function () {
+  'use strict';
+
+  var doc = document;
+  var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
+  var uiText = i18n.t;
+  var Model = window.XpedElearningModel;
+  var Blocks = window.XpedElearningBlocks;
+  var expeditionId = doc.body.dataset.expeditionId || '';
+
+  var loadingEl = doc.getElementById('xp-presenter-loading');
+  var signinEl = doc.getElementById('xp-presenter-signin');
+  var shellEl = doc.getElementById('xp-stage-shell');
+  var stageEl = doc.getElementById('xp-stage');
+  var stationPillEl = doc.getElementById('xp-station-pill');
+  var joinPillEl = doc.getElementById('xp-live-join-pill');
+  var joinCodeMiniEl = doc.getElementById('xp-join-code-mini');
+  var participantPillEl = doc.getElementById('xp-participant-pill');
+  var slideCounterEl = doc.getElementById('xp-slide-counter');
+
+  var btnPrev = doc.getElementById('xp-btn-prev');
+  var btnNext = doc.getElementById('xp-btn-next');
+  var btnResults = doc.getElementById('xp-btn-results');
+  var btnReveal = doc.getElementById('xp-btn-reveal');
+  var btnSpotlight = doc.getElementById('xp-btn-spotlight');
+  var btnLock = doc.getElementById('xp-btn-lock');
+  var btnQr = doc.getElementById('xp-btn-qr');
+  var btnNotes = doc.getElementById('xp-btn-notes');
+  var btnFullscreen = doc.getElementById('xp-btn-fullscreen');
+  var btnEnd = doc.getElementById('xp-btn-end');
+
+  var notesDrawer = doc.getElementById('xp-notes-drawer');
+  var notesBody = doc.getElementById('xp-notes-body');
+  var openNotesWindowBtn = doc.getElementById('xp-open-notes-window');
+  var closeNotesBtn = doc.getElementById('xp-close-notes');
+  var qrDialog = doc.getElementById('xp-qr-dialog');
+  var qrDialogBody = doc.getElementById('xp-qr-dialog-body');
+  var qrDialogClose = doc.getElementById('xp-qr-dialog-close');
+
+  var state = {
+    client: null,
+    session: null,
+    expedition: null,
+    slides: [],
+    participantCount: 0,
+    participants: [],
+    spotlightParticipantNum: null,
+    answeredCount: 0,
+    aggregates: {},
+    spotlightAnswer: null,
+    etag: '',
+    pollTimer: null,
+    busy: false,
+  };
+
+  var channel = typeof BroadcastChannel === 'function'
+    ? new BroadcastChannel('xped-presenter-' + expeditionId)
+    : null;
+
+  function el(tag, className, text) {
+    var node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function loc(val) {
+    var courseLang = (state.expedition && state.expedition.defaultLanguage) || 'nl';
+    return Model.getLocalized(val, i18n.language || courseLang, courseLang);
+  }
+
+  function formatCode(code) {
+    var s = String(code || '');
+    return s.length === 6 ? s.slice(0, 3) + ' ' + s.slice(3) : s;
+  }
+
+  function joinUrl() {
+    return location.origin + '/doe-mee/' + encodeURIComponent(state.session.code);
+  }
+
+  function currentSlide() {
+    var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
+    return idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
+  }
+
+  function nextSlide() {
+    var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
+    return idx < state.slides.length ? state.slides[idx] : null;
+  }
+
+  function assetUrl(assetId) {
+    return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(assetId);
+  }
+
+  function broadcastNotes() {
+    if (!channel || !state.session) return;
+    var slide = currentSlide();
+    var upcoming = nextSlide();
+    channel.postMessage({
+      type: 'state',
+      slideIndex: state.session.currentSlideIndex,
+      totalSlides: state.slides.length,
+      title: slide ? (loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex })) : (state.expedition.title || uiText('presenter.lobbyTitle')),
+      notes: slide ? (slide.presenterNotes || '') : uiText('presenter.lobbyNotes'),
+      nextTitle: upcoming ? (loc(upcoming.title) || uiText('presenter.slideFallback', { n: upcoming.slideIndex })) : uiText('presenter.lastSlide'),
+      participantCount: state.participantCount,
+      answeredCount: state.answeredCount,
+      resultsVisible: !!state.session.resultsVisible,
+      spotlightActive: !!state.session.spotlightSessionId,
+    });
+  }
+
+  if (channel) {
+    channel.addEventListener('message', function (event) {
+      var msg = event.data || {};
+      if (msg.type === 'hello') broadcastNotes();
+      if (msg.type === 'cmd') {
+        if (msg.action === 'prev') navigateSlide(-1);
+        if (msg.action === 'next') navigateSlide(1);
+        if (msg.action === 'toggleResults') patchSession({ resultsVisible: !state.session.resultsVisible });
+        if (msg.action === 'toggleSpotlight') toggleSpotlight();
+        if (msg.action === 'showQR') openQrModal();
+      }
+    });
+  }
+
+  async function patchSession(patch) {
+    if (!state.session || state.busy) return;
+    state.busy = true;
+    try {
+      var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      var data = await resp.json();
+      if (!resp.ok) throw new Error(data.error ? uiText(data.error) : uiText('presenter.updateFailed'));
+      applyPresenterState(data);
+    } catch (err) {
+      if (window.Xped && window.Xped.ux) window.Xped.ux.toast(err.message, { type: 'error' });
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  function applyPresenterState(data) {
+    state.session = data.session;
+    state.participantCount = Number(data.participantCount) || 0;
+    state.participants = Array.isArray(data.participants) ? data.participants : [];
+    state.spotlightParticipantNum = data.spotlightParticipantNum || null;
+    state.answeredCount = Number(data.answeredCount) || 0;
+    state.aggregates = data.aggregates || {};
+    state.spotlightAnswer = data.spotlightAnswer || null;
+    renderAll();
+    broadcastNotes();
+  }
+
+  async function pollState() {
+    if (!state.session || state.busy) return;
+    try {
+      var headers = {};
+      if (state.etag) headers['If-None-Match'] = state.etag;
+      var resp = await state.client.authFetch(
+        '/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state',
+        { headers: headers, cache: 'no-store' },
+      );
+      if (resp.status === 304) return;
+      if (!resp.ok) return;
+      var nextEtag = resp.headers.get('ETag') || '';
+      var data = await resp.json();
+      state.etag = nextEtag;
+      applyPresenterState(data);
+    } catch (_) { /* transient network blip on hall Wi-Fi */ }
+  }
+
+  function startPolling() {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(pollState, 1500);
+  }
+
+  function navigateSlide(delta) {
+    if (!state.session) return;
+    var cur = Number(state.session.currentSlideIndex) || 0;
+    var target = Math.max(0, Math.min(state.slides.length, cur + delta));
+    if (target === cur) return;
+    patchSession({ currentSlideIndex: target });
+  }
+
+  function toggleSpotlight() {
+    if (!state.session) return;
+    if (state.session.spotlightSessionId) {
+      patchSession({ spotlightSessionId: '' });
+    } else {
+      patchSession({ pickRandomSpotlight: true });
+    }
+  }
+
+  function renderLobby() {
+    var wrap = el('section', 'xp-lobby');
+    var left = el('div', 'xp-lobby-copy');
+    var eyebrow = loc(state.expedition.startPage && state.expedition.startPage.eyebrow);
+    if (eyebrow) left.append(el('span', 'xp-eyebrow', eyebrow));
+    left.append(el('h1', 'xp-lobby-title', loc(state.expedition.startPage && state.expedition.startPage.title) || state.expedition.title));
+    var sub = loc(state.expedition.startPage && state.expedition.startPage.subtitle);
+    if (sub) left.append(el('p', 'xp-lobby-sub', sub));
+
+    var hero = state.expedition.startPage && state.expedition.startPage.heroMedia;
+    if (hero && hero.kind === 'xped' && hero.staticPath) {
+      var fig = el('div', 'xp-lobby-art');
+      var img = el('img');
+      img.src = hero.staticPath;
+      img.alt = '';
+      fig.append(img);
+      left.append(fig);
+    }
+
+    var right = el('div', 'xp-lobby-qr-card');
+    right.append(el('span', 'xp-qr-eyebrow', uiText('presenter.scanToJoin')));
+    var qrBox = el('div', 'xp-qr-box');
+    qrBox.append(window.XpedElearningQR.createSvgElement(joinUrl()));
+    right.append(qrBox);
+    right.append(el('p', 'xp-qr-url', location.host + '/doe-mee'));
+    right.append(el('div', 'xp-qr-code-big', formatCode(state.session.code)));
+    var liveCount = el('div', 'xp-lobby-live-count');
+    liveCount.append(el('span', 'xp-live-dot'), el('span', '', uiText('presenter.participantsJoined', { count: state.participantCount })));
+    right.append(liveCount);
+
+    wrap.append(left, right);
+    stageEl.replaceChildren(wrap);
+  }
+
+  function renderEnded() {
+    var wrap = el('section', 'xp-ended');
+    wrap.append(el('span', 'xp-eyebrow', uiText('presenter.sessionEndedEyebrow')));
+    wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
+    wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
+    var actions = el('div', 'xp-ended-actions');
+    var resultsLink = el('a', 'btn primary', uiText('presenter.openResults'));
+    resultsLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?cohort=' + encodeURIComponent(state.session.cohort);
+    var restartBtn = el('button', 'btn', uiText('presenter.newSession'));
+    restartBtn.type = 'button';
+    restartBtn.addEventListener('click', function () { initSession(true); });
+    actions.append(resultsLink, restartBtn);
+    wrap.append(actions);
+    stageEl.replaceChildren(wrap);
+  }
+
+  function renderLivePoll(blk, agg) {
+    var card = el('div', 'xp-live-chart-card');
+    var head = el('div', 'xp-live-chart-head');
+    var qText = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
+    if (qText) head.append(el('h2', 'xp-live-question', qText));
+    var countBadge = el('span', 'xp-vote-pill', uiText('presenter.answersReceived', { count: (agg && agg.count) || 0 }));
+    head.append(countBadge);
+    card.append(head);
+
+    if (!state.session.resultsVisible) {
+      var waiting = el('div', 'xp-live-hidden');
+      waiting.append(
+        el('p', 'xp-live-hidden-title', uiText('presenter.votingOpen')),
+        el('p', 'xp-live-hidden-sub', uiText('presenter.pressRToShow')),
+      );
+      card.append(waiting);
+      return card;
+    }
+
+    var btype = blk.type;
+    if (btype === 'mcq' || btype === 'myth_fact') {
+      var counts = (agg && agg.counts) || {};
+      var total = Object.keys(counts).reduce(function (sum, k) { return sum + (counts[k] || 0); }, 0) || 1;
+      var entries = btype === 'myth_fact'
+        ? [
+          { id: 'myth', label: uiText('presenter.myth'), isCorrect: (blk.data.correctAnswer || 'myth') === 'myth' },
+          { id: 'fact', label: uiText('presenter.fact'), isCorrect: blk.data.correctAnswer === 'fact' },
+        ]
+        : (blk.data.options || []).map(function (o) {
+          return { id: o.id, label: loc(o.label), isCorrect: !!o.isCorrect && blk.data.graded !== false };
+        });
+
+      var bars = el('div', 'xp-bars');
+      entries.forEach(function (entry, idx) {
+        var n = counts[entry.id] || 0;
+        var pct = agg && agg.count ? Math.round((n / total) * 100) : 0;
+        var row = el('div', 'xp-bar-row' + (state.session.revealCorrect && entry.isCorrect ? ' is-correct' : ''));
+        row.dataset.tone = String(idx % 4);
+        var meta = el('div', 'xp-bar-meta');
+        meta.append(el('span', 'xp-bar-label', entry.label));
+        meta.append(el('span', 'xp-bar-val', n + ' (' + pct + '%)'));
+        var prog = el('progress', 'xp-bar-progress');
+        prog.max = 100;
+        prog.value = pct;
+        row.append(meta, prog);
+        bars.append(row);
+      });
+      card.append(bars);
+
+      if (state.session.revealCorrect) {
+        var expl = loc(blk.data.explanation);
+        if (expl) card.append(el('p', 'xp-live-explanation', expl));
+      }
+    } else if (btype === 'scale') {
+      var min = Number(blk.data.min != null ? blk.data.min : 0);
+      var max = Number(blk.data.max != null ? blk.data.max : 10);
+      var buckets = (agg && agg.buckets) || {};
+      var maxCount = Math.max.apply(null, Object.values(buckets).concat([1]));
+      if (agg && agg.average != null) {
+        card.append(el('div', 'xp-scale-avg', uiText('presenter.groupAverage', { value: String(agg.average).replace('.', ',') })));
+      }
+      var grid = el('div', 'xp-scale-bars');
+      for (var v = min; v <= max; v++) {
+        var c = buckets[String(v)] || 0;
+        var col = el('div', 'xp-scale-col');
+        col.append(el('span', 'xp-scale-count', c ? String(c) : ''));
+        var p = el('progress', 'xp-scale-progress');
+        p.max = maxCount;
+        p.value = c;
+        col.append(p, el('span', 'xp-scale-tick', String(v)));
+        grid.append(col);
+      }
+      card.append(grid);
+      var ends = el('div', 'xp-scale-ends');
+      ends.append(el('span', '', loc(blk.data.minLabel)), el('span', '', loc(blk.data.maxLabel)));
+      card.append(ends);
+    } else if (btype === 'wordcloud') {
+      var words = (agg && agg.words) || [];
+      var cloud = el('div', 'xp-wordcloud');
+      if (!words.length) {
+        cloud.append(el('p', 'xp-live-empty', uiText('presenter.waitingForWords')));
+      } else {
+        var topCount = Math.max(1, words[0].count || 1);
+        words.slice(0, 28).forEach(function (item, idx) {
+          var ratio = item.count / topCount;
+          var weight = ratio > 0.75 ? '4' : ratio > 0.45 ? '3' : ratio > 0.25 ? '2' : '1';
+          var chip = el('span', 'xp-cloud-word', item.word);
+          chip.dataset.weight = weight;
+          chip.dataset.tone = String(idx % 4);
+          cloud.append(chip);
+        });
+      }
+      card.append(cloud);
+    } else if (btype === 'balance_scale') {
+      card.append(renderLiveBalance(blk, agg));
+    } else if (btype === 'ranking') {
+      var scores = (agg && agg.scores) || {};
+      var items = (blk.data.items || []).slice().sort(function (a, b) {
+        return (scores[b.id] || 0) - (scores[a.id] || 0);
+      });
+      var topScore = Math.max(1, scores[items[0] && items[0].id] || 1);
+      var rList = el('ol', 'xp-rank-list');
+      items.forEach(function (item, idx) {
+        var sc = scores[item.id] || 0;
+        var li = el('li', 'xp-rank-row');
+        var meta = el('div', 'xp-bar-meta');
+        meta.append(el('span', 'xp-bar-label', (idx + 1) + '. ' + loc(item.label)));
+        meta.append(el('span', 'xp-bar-val', String(sc)));
+        var prog = el('progress', 'xp-bar-progress');
+        prog.max = topScore;
+        prog.value = sc;
+        li.append(meta, prog);
+        rList.append(li);
+      });
+      card.append(rList);
+    } else if (btype === 'reflection') {
+      var cardsWrap = el('div', 'xp-reflection-grid');
+      var list = (agg && agg.items) || [];
+      if (!list.length) {
+        cardsWrap.append(el('p', 'xp-live-empty', uiText('presenter.waitingForAnswers')));
+      } else {
+        list.forEach(function (item) {
+          var note = el('article', 'xp-reflection-card' + (item.hidden ? ' is-hidden' : ''));
+          note.append(el('p', '', item.text));
+          var hideBtn = el('button', 'xp-hide-reflection', item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard'));
+          hideBtn.type = 'button';
+          hideBtn.addEventListener('click', function () {
+            patchSession({ toggleHideReflection: item.id });
+          });
+          note.append(hideBtn);
+          cardsWrap.append(note);
+        });
+      }
+      card.append(cardsWrap);
+    } else if (btype === 'mini_plan') {
+      var countsMap = (agg && agg.counts) || {};
+      var goals = blk.data.suggestions || blk.data.goals || [];
+      var maxG = Math.max.apply(null, Object.values(countsMap).concat([1]));
+      var gBars = el('div', 'xp-bars');
+      goals.forEach(function (g, idx) {
+        var n = countsMap[g.id] || 0;
+        var row = el('div', 'xp-bar-row');
+        row.dataset.tone = String(idx % 4);
+        var meta = el('div', 'xp-bar-meta');
+        meta.append(el('span', 'xp-bar-label', loc(g.label)));
+        meta.append(el('span', 'xp-bar-val', String(n)));
+        var prog = el('progress', 'xp-bar-progress');
+        prog.max = maxG;
+        prog.value = n;
+        row.append(meta, prog);
+        gBars.append(row);
+      });
+      card.append(gBars);
+      if (agg && agg.customGoals && agg.customGoals.length) {
+        var cWrap = el('div', 'xp-custom-goals');
+        agg.customGoals.forEach(function (txt) {
+          cWrap.append(el('span', 'xp-cloud-word', txt));
+        });
+        card.append(cWrap);
+      }
+    }
+    return card;
+  }
+
+  function renderLiveBalance(blk, agg) {
+    var box = el('div', 'xp-balance-stage');
+    var loadScore = 0;
+    var resScore = 0;
+    var activeChipsLoad = [];
+    var activeChipsRes = [];
+    var isSpotlight = !!state.session.spotlightSessionId;
+
+    if (isSpotlight) {
+      var banner = el('div', 'xp-spotlight-banner');
+      var who = state.spotlightParticipantNum
+        ? uiText('presenter.spotlightActiveNum', { n: state.spotlightParticipantNum })
+        : uiText('presenter.spotlightActive');
+      banner.append(el('strong', '', who));
+      box.append(banner);
+    }
+
+    if (isSpotlight && state.spotlightAnswer && state.spotlightAnswer.blockId === blk.id && state.spotlightAnswer.value) {
+      var val = state.spotlightAnswer.value;
+      var factors = blk.data.factors || [];
+      var weights = val._weights || {};
+      factors.forEach(function (f) {
+        var score = Number(val[f.id]) || 0;
+        if (!score) return;
+        var w = Number(weights[f.id] || f.weight || 1);
+        var chip = { label: loc(f.label), domain: f.domain || 'general', pts: score * w };
+        if (f.category === 'load') {
+          loadScore += chip.pts;
+          activeChipsLoad.push(chip);
+        } else {
+          resScore += chip.pts;
+          activeChipsRes.push(chip);
+        }
+      });
+      (val._custom || []).forEach(function (cf) {
+        var pts = (Number(cf.value) || 0) * (Number(cf.weight) || 1);
+        var chip = { label: cf.label || '', domain: cf.domain || 'general', pts: pts };
+        if (cf.category === 'resource') {
+          resScore += pts;
+          activeChipsRes.push(chip);
+        } else {
+          loadScore += pts;
+          activeChipsLoad.push(chip);
+        }
+      });
+    } else if (agg) {
+      loadScore = Number(agg.avgLoad) || 0;
+      resScore = Number(agg.avgResource) || 0;
+    }
+
+    var diff = resScore - loadScore;
+    var tilt = Math.max(-5, Math.min(5, Math.round(diff / 3)));
+
+    var beamWrap = el('div', 'xp-beam-wrap');
+    var beam = el('div', 'xp-beam');
+    beam.dataset.tilt = String(tilt);
+    var leftPan = el('div', 'xp-pan is-load');
+    leftPan.append(el('span', 'xp-pan-label', loc(blk.data.loadLabel) || uiText('presenter.load')), el('strong', 'xp-pan-num', String(Math.round(loadScore))));
+    var rightPan = el('div', 'xp-pan is-resource');
+    rightPan.append(el('span', 'xp-pan-label', loc(blk.data.resourceLabel) || uiText('presenter.resources')), el('strong', 'xp-pan-num', String(Math.round(resScore))));
+    beam.append(leftPan, rightPan);
+    beamWrap.append(beam, el('div', 'xp-fulcrum'));
+    box.append(beamWrap);
+
+    if (activeChipsLoad.length || activeChipsRes.length) {
+      var cols = el('div', 'xp-balance-cols');
+      var lCol = el('div', 'xp-balance-col');
+      activeChipsLoad.forEach(function (c) {
+        var pill = el('span', 'xp-factor-chip', c.label);
+        pill.dataset.domain = c.domain;
+        lCol.append(pill);
+      });
+      var rCol = el('div', 'xp-balance-col');
+      activeChipsRes.forEach(function (c) {
+        var pill = el('span', 'xp-factor-chip', c.label);
+        pill.dataset.domain = c.domain;
+        rCol.append(pill);
+      });
+      cols.append(lCol, rCol);
+      box.append(cols);
+    }
+    return box;
+  }
+
+  function renderSlide(slide) {
+    var frame = el('article', 'xp-slide');
+    frame.dataset.domain = slide.domain || 'general';
+    frame.dataset.layout = slide.slideLayout || 'standard';
+
+    var slideTitle = loc(slide.title);
+    if (slideTitle) {
+      var hdr = el('header', 'xp-slide-header');
+      hdr.append(el('h1', 'xp-slide-title', slideTitle));
+      frame.append(hdr);
+    }
+
+    var contentGrid = el('div', 'xp-slide-content');
+    var courseLang = (state.expedition && state.expedition.defaultLanguage) || 'nl';
+    var renderLang = i18n.language || courseLang;
+
+    (slide.blocks || []).forEach(function (blk) {
+      var isInteractive = ['mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'].includes(blk.type);
+      if (isInteractive) {
+        contentGrid.append(renderLivePoll(blk, state.aggregates[blk.id]));
+      } else if (blk.type === 'stat_highlight') {
+        contentGrid.append(renderStatBlock(blk));
+      } else {
+        var rendered = Blocks.renderBlock(blk, {
+          lang: renderLang,
+          courseLang: courseLang,
+          mode: 'player',
+          assetUrl: assetUrl,
+          answer: null,
+          onAnswer: function () {},
+        });
+        rendered.classList.add('xp-stage-block');
+        contentGrid.append(rendered);
+      }
+    });
+
+    frame.append(contentGrid);
+    stageEl.replaceChildren(frame);
+  }
+
+  function renderStatBlock(blk) {
+    var d = blk.data || {};
+    var card = el('div', 'xp-stat-card');
+    card.dataset.tone = d.tone || 'bio';
+    card.append(el('div', 'xp-stat-value', d.value || ''));
+    var prog = el('progress', 'xp-stat-bar');
+    prog.max = 100;
+    prog.value = Number(d.percent) || 0;
+    card.append(prog);
+    var headline = loc(d.headline);
+    if (headline) card.append(el('h2', 'xp-stat-headline', headline));
+    var caption = loc(d.caption);
+    if (caption) card.append(el('p', 'xp-stat-caption', caption));
+    var source = loc(d.sourceLabel);
+    if (source) card.append(el('small', 'xp-stat-source', source));
+    return card;
+  }
+
+  function renderAll() {
+    if (!state.session) return;
+    var idx = Number(state.session.currentSlideIndex) || 0;
+    var slide = currentSlide();
+    var isEnded = state.session.status === 'ended';
+
+    stationPillEl.textContent = slide ? (loc(slide.moduleTitle) || state.expedition.title) : state.expedition.title;
+    stationPillEl.dataset.domain = slide ? (slide.domain || 'general') : 'general';
+    joinPillEl.hidden = idx === 0 || isEnded;
+    joinCodeMiniEl.textContent = formatCode(state.session.code);
+    participantPillEl.textContent = uiText('presenter.participantsShort', { count: state.participantCount });
+    slideCounterEl.textContent = idx === 0 ? uiText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
+
+    btnPrev.disabled = idx <= 0 || isEnded;
+    btnNext.disabled = idx >= state.slides.length || isEnded;
+
+    var hasInteractive = !!(slide && slide.hasInteractive && !isEnded);
+    var hasGraded = !!(slide && (slide.blocks || []).some(function (b) {
+      return b.type === 'myth_fact' || (b.type === 'mcq' && b.data && b.data.graded !== false);
+    }) && !isEnded);
+    var hasBalance = !!(slide && (slide.blocks || []).some(function (b) {
+      return b.type === 'balance_scale';
+    }) && !isEnded);
+
+    btnResults.hidden = !hasInteractive;
+    btnResults.setAttribute('aria-pressed', String(!!state.session.resultsVisible));
+    btnResults.textContent = state.session.resultsVisible
+      ? uiText('presenter.hideResults')
+      : uiText('presenter.showResultsCount', { count: state.answeredCount });
+
+    btnReveal.hidden = !hasGraded || !state.session.resultsVisible;
+    btnReveal.setAttribute('aria-pressed', String(!!state.session.revealCorrect));
+
+    btnSpotlight.hidden = !hasBalance;
+    btnSpotlight.setAttribute('aria-pressed', String(!!state.session.spotlightSessionId));
+    btnSpotlight.textContent = state.session.spotlightSessionId
+      ? uiText('presenter.endSpotlight')
+      : uiText('presenter.pickOne');
+
+    btnLock.hidden = !hasInteractive;
+    btnLock.setAttribute('aria-pressed', String(!!state.session.votingLocked));
+    btnLock.textContent = state.session.votingLocked ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
+
+    notesBody.textContent = slide
+      ? (slide.presenterNotes || uiText('presenter.noNotesForSlide'))
+      : uiText('presenter.lobbyNotes');
+
+    if (isEnded) renderEnded();
+    else if (idx === 0 || !slide) renderLobby();
+    else renderSlide(slide);
+  }
+
+  function openQrModal() {
+    if (!state.session) return;
+    qrDialogBody.replaceChildren();
+    var box = el('div', 'xp-qr-box');
+    box.append(window.XpedElearningQR.createSvgElement(joinUrl()));
+    qrDialogBody.append(
+      box,
+      el('p', 'xp-qr-url', location.host + '/doe-mee'),
+      el('div', 'xp-qr-code-big', formatCode(state.session.code)),
+    );
+    if (!qrDialog.open) qrDialog.showModal();
+  }
+
+  btnPrev.addEventListener('click', function () { navigateSlide(-1); });
+  btnNext.addEventListener('click', function () { navigateSlide(1); });
+  btnResults.addEventListener('click', function () {
+    patchSession({ resultsVisible: !state.session.resultsVisible });
+  });
+  btnReveal.addEventListener('click', function () {
+    patchSession({ revealCorrect: !state.session.revealCorrect });
+  });
+  btnSpotlight.addEventListener('click', toggleSpotlight);
+  btnLock.addEventListener('click', function () {
+    patchSession({ votingLocked: !state.session.votingLocked });
+  });
+  btnQr.addEventListener('click', openQrModal);
+  qrDialogClose.addEventListener('click', function () { qrDialog.close(); });
+  btnNotes.addEventListener('click', function () {
+    notesDrawer.hidden = !notesDrawer.hidden;
+    btnNotes.setAttribute('aria-pressed', String(!notesDrawer.hidden));
+  });
+  closeNotesBtn.addEventListener('click', function () {
+    notesDrawer.hidden = true;
+    btnNotes.setAttribute('aria-pressed', 'false');
+  });
+  openNotesWindowBtn.addEventListener('click', function () {
+    window.open('/expedities/' + encodeURIComponent(expeditionId) + '/presentator', 'xped-presenter-notes', 'width=960,height=720');
+    setTimeout(broadcastNotes, 600);
+  });
+  btnFullscreen.addEventListener('click', function () {
+    if (!doc.fullscreenElement) doc.documentElement.requestFullscreen().catch(function () {});
+    else doc.exitFullscreen().catch(function () {});
+  });
+  btnEnd.addEventListener('click', function () {
+    patchSession({ status: 'ended' });
+  });
+
+  doc.addEventListener('keydown', function (event) {
+    if (!state.session || qrDialog.open) return;
+    if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    if (event.key === 'ArrowRight' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
+    else if (event.key === 'ArrowLeft') { event.preventDefault(); navigateSlide(-1); }
+    else if (event.key === 'r' || event.key === 'R') {
+      if (!btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
+    } else if (event.key === 'a' || event.key === 'A') {
+      if (!btnReveal.hidden) patchSession({ revealCorrect: !state.session.revealCorrect });
+    } else if (event.key === 's' || event.key === 'S') {
+      if (!btnSpotlight.hidden) toggleSpotlight();
+    } else if (event.key === 'l' || event.key === 'L') {
+      if (!btnLock.hidden) patchSession({ votingLocked: !state.session.votingLocked });
+    } else if (event.key === 'q' || event.key === 'Q') {
+      openQrModal();
+    } else if (event.key === 'n' || event.key === 'N') {
+      notesDrawer.hidden = !notesDrawer.hidden;
+      btnNotes.setAttribute('aria-pressed', String(!notesDrawer.hidden));
+    } else if (event.key === 'f' || event.key === 'F') {
+      btnFullscreen.click();
+    }
+  });
+
+  async function initSession(forceNew) {
+    loadingEl.hidden = false;
+    shellEl.hidden = true;
+    loadingEl.querySelector('p').textContent = uiText('presenter.starting');
+    try {
+      var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forceNew: !!forceNew }),
+      });
+      var data = await resp.json();
+      if (!resp.ok) throw new Error(uiText(data.error || 'Could not start live presentation.'));
+      state.session = data.session;
+      state.slides = data.slides || [];
+      state.expedition = data.expedition || {};
+      state.etag = '';
+      loadingEl.hidden = true;
+      shellEl.hidden = false;
+      renderAll();
+      broadcastNotes();
+      startPolling();
+      await pollState();
+    } catch (err) {
+      loadingEl.querySelector('p').textContent = err.message;
+    }
+  }
+
+  try {
+    var auth = window.Xped.bootstrap.getAuth();
+    state.client = window.Xped.auth.createAuthClient(auth);
+    window.Xped.bootstrap.onAuthStateReady(auth, function (user) {
+      if (!user || !user.emailVerified) {
+        loadingEl.hidden = false;
+        shellEl.hidden = true;
+        signinEl.hidden = false;
+        loadingEl.querySelector('p').textContent = uiText('workspace.signInPrompt');
+        return;
+      }
+      signinEl.hidden = true;
+      initSession(false);
+    });
+  } catch (_) {
+    loadingEl.querySelector('p').textContent = uiText('workspace.authUnavailable');
+  }
+})();

@@ -1909,4 +1909,13 @@ details.el-time-station > summary:focus-visible { outline: 2px solid var(--focus
   font-size: 0.86rem;
 }
 .el-canvas-feature-cue .el-btn { margin-left: auto; }
+#el-preview-container.is-beamer {
+  max-width: 1120px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  padding: 28px 36px;
+  border: 2px solid var(--xped-navy);
+  border-radius: 16px;
+  overflow-y: auto;
+}
 @media (prefers-reduced-motion: reduce) { details.el-time-station > summary::after { transition: none; } }

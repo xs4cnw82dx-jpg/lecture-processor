@@ -12,6 +12,9 @@
         <div class="el-vp-switch el-vp-width-switch" role="group" aria-label="{{ tr("Preview width") }}">
           <button type="button" class="el-vp-btn is-active" id="el-pv-desktop" aria-pressed="true">{{ tr("Available width") }}</button>
           <button type="button" class="el-vp-btn" id="el-pv-mobile" aria-pressed="false">{{ tr("Phone") }}</button>
+          {% if academy_mode %}
+          <button type="button" class="el-vp-btn" id="el-pv-beamer" aria-pressed="false">{{ xped_t('presenter.beamerPreview') }}</button>
+          {% endif %}
         </div>
         {% block preview_appearance %}{% endblock %}
         <label class="el-field-check el-pv-peer-toggle">

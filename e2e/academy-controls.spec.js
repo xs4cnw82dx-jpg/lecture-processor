@@ -159,7 +159,11 @@ test('preview switches are single-choice groups that follow the arrow keys', asy
   await page.locator('[data-mode=preview]').click();
   const width = page.locator('.el-vp-width-switch');
   await expect(width).toHaveAttribute('role', 'radiogroup');
-  const [available, phone] = [width.getByRole('radio').first(), width.getByRole('radio').last()];
+  const [available, phone, beamer] = [
+    width.getByRole('radio').nth(0),
+    width.getByRole('radio').nth(1),
+    width.getByRole('radio').nth(2),
+  ];
   await expect(available).toHaveAttribute('aria-checked', 'true');
   await expect(phone).toHaveAttribute('tabindex', '-1');
   await available.focus();
@@ -168,6 +172,10 @@ test('preview switches are single-choice groups that follow the arrow keys', asy
   await expect(phone).toBeFocused();
   await expect(available).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#el-preview-container')).toHaveClass(/is-mobile/);
+  await page.keyboard.press('ArrowRight');
+  await expect(beamer).toHaveAttribute('aria-checked', 'true');
+  await expect(beamer).toBeFocused();
+  await expect(page.locator('#el-preview-container')).toHaveClass(/is-beamer/);
   const look = page.locator('.el-vp-switch').filter({ has: page.locator('[data-academy-preview-appearance]') });
   const dark = look.getByRole('radio').last();
   await look.getByRole('radio', { checked: true }).focus();

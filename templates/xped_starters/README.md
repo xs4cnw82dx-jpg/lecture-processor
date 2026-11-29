@@ -1,0 +1,138 @@
+# xPED Starters & AI-Agent Ontwerphandleiding
+
+Deze map bevat kant-en-klare, direct importeerbare xPED-expedities (`.json`) voor zowel **live interactieve presentaties** als **zelfstandige e-learnings**. Ze worden ook rechtstreeks aangeboden in xPED Academy via **Nieuwe expeditie → Opzet** (`GET /api/academy/starters/<key>`).
+
+Gebruik deze gids als **volledig handboek** wanneer een menselijke auteur of AI-agent een nieuwe xPED-pijneducatie of interactieve presentatie ontwerpt.
+
+---
+
+## 1. Kernregels voor Toon, Taal & Didactiek (VERPLICHT)
+
+1. **Menselijk, helder Nederlands zonder AI-signalen:**
+   - **GEEN em-dashes (`—`)** in teksten voor deelnemers of slides. Gebruik gewone punten, komma's of dubbele punten.
+   - **GEEN onnatuurlijke middelpunt-opstapelingen (`·`)** in lopende zinnen.
+   - **GEEN stopwoorden of "AI-voorzichtigheid"**: herhaal niet steeds woorden als *"veilige dit"*, *"veilige dat"*, *"zonder verwijt"*, of vijf *"maar..."*-disclaimers achter elkaar. Zeg gewoon helder, eerlijk en direct wat je wilt uitleggen.
+   - **Begrijpelijke taal**: schrijf voor WIJ-teams op B1/A2-niveau (korte zinnen, geen jargon zonder uitleg; zeg bijvoorbeeld *"Je antwoorden verschijnen zonder naam op het scherm"* in plaats van *"anoniem"*).
+2. **Conceptuele verandering zonder weerstand (*Explain Pain* H6 & Leventhal):**
+   - Begin altijd met **erkenning**: pijn is altijd 100% echt en wat iemand tot nu toe dacht is volkomen logisch. Laat niemand zich dom of betrapt voelen.
+   - Bouw elke verschuiving rustig op: *Verkennen → Erkennen → Eén heldere verschuiving → Herkenbaar beeld of metafoor → Concrete betekenis voor het dagelijks leven*.
+3. **Wetenschappelijke nauwkeurigheid (helder gebracht):**
+   - **Pijn is niet gelijk aan schade**: gevaarsensoren (nociceptoren) sturen waarschuwingssignalen; pas in het zenuwstelsel en brein ontstaat de pijnervaring.
+   - **Scans & artrose**: leg uit dat kraakbeen **geen autoband** is die alleen maar slijt. In gewrichten is voortdurend opbouw en afbraak van kraakbeen, en spieren, kapsels en banden om het gewricht heen vangen belasting op. Benoem het bekende MRI-onderzoek: **37% van de 20-jarigen zonder rugklachten** heeft tekenen van discusdegeneratie op een scan (Brinjikji et al., 2015, *AJNR*).
+   - **Modulatie**: gebruik de **Poortwachterstheorie (Gate Control Theory, Melzack & Wall)** over hoeveel waarschuwingssignalen in het ruggenmerg worden doorgelaten (remming vs. versterking via tast/beweging én dalende banen uit het brein), **niet** een simpele volumeknop.
+   - **Context**: gebruik herkenbare voorbeelden zoals **Rico Verhoeven** (een klap op straat doet enorm pijn, dezelfde klap in de ring voelt hij vaak nauwelijks; dat is niet alleen adrenaline, maar context en dreiging, met honderden dalende zenuwbanen per opstijgende zenuw).
+   - **Plasticiteit & bewegen**: wees duidelijk: **"Het brein moet opnieuw leren dat bewegen weer veilig is."**
+   - **DIMs en SIMs**: splits dagelijkse factoren concreet uit (bijv. *Zorgen over geld* los van *Niet op je plek zijn op je werk*) zodat deelnemers zich breed kunnen herkennen.
+
+---
+
+## 2. xPED Design-standaard (Kleuren, Illustraties & Custom SVG's)
+
+AI-agents besteden vaak te weinig aandacht aan vormgeving. Volg daarom strikt het echte **xPED-palet**:
+
+| Rol | Hex | Gebruik |
+|---|---|---|
+| **Warm Sand (achtergrond)** | `#FAF8F4` | Hoofdpagina, rustige SVG-achtergrond |
+| **Deep Navy (koppen & lijnen)** | `#062940` | Display-koppen, assen, contrastelementen |
+| **Emerald Mint (Biologisch / SIM)** | `#116C59` / `#12B37E` / zacht `#DFF2E5` | Biologisch domein, draagkracht, positieve feedback |
+| **xPED Blue (Psychologisch)** | `#0C4D7A` / `#007ACC` / zacht `#E0F0FB` | Psychologisch domein, gedachten/context |
+| **Sun Yellow / Warm Amber (Sociaal)** | `#F5B700` / `#B47409` / zacht `#FCF1D4` | Sociaal domein, opvallende CTA's |
+| **Coral Red (Draaglast / DIM / Accent)** | `#C64038` / `#F27874` / zacht `#FCE6E5` | Draaglast, alarmpiek, aandachtspunt |
+
+### Officiële xPED-illustraties (`kind: "xped"`)
+Gebruik altijd geldige paden onder `/static/images/xped/`:
+- `/static/images/xped/xped-wandelaar-met-kaart.png` — Wandelaar met rugzak, kaart en stok (start/ontdekkingstocht).
+- `/static/images/xped/xped-brein-mascotte-met-gloeilamp.png` — Breinmascotte met gloeilamp (inzicht, brein & alarmsysteem).
+- `/static/images/xped/xped-arts.png` — Gesprek tussen zorgverlener en deelnemer (uitleg, scan bespreken, samen keuzes maken).
+- `/static/images/xped/xped-esther.png` — Moeder met jong kind op een speelkleed (alledaags gezinsleven & rugpijn).
+- `/static/images/xped/xped-inge.png` — Rustig moment bij het raam (herstel, gedachten, rust).
+- `/static/images/xped/xped-jan.png` — Drie mensen samen op pad met rolstoel, kaart en verrekijker (sociaal, samen vooruit).
+- `/static/images/xped/xped-wandelen.png` — Mensen wandelend buiten in beweging (opbouwen, buiten bewegen).
+- `/static/images/xped/academy-welcome.webp`, `academy-together.webp`, `academy-choices.webp`, `academy-steps.webp`, `academy-rest.webp`, `academy-finish.webp`.
+
+### Eisen aan Custom SVG's & Animaties (`type: "custom_visual"`)
+Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, het actiepotentiaal, de poortwachter, kraakbeen vs. autoband of de wervelkolom):
+- Gebruik `preset: "custom-svg"` en plaats de complete, zelfstandige `<svg viewBox="0 0 800 380" role="img" aria-label="...">` in `data.svgMarkup`.
+- **Geen scripts, geen `<foreignObject>`, geen externe URL's** (wordt automatisch geschoond door `sanitize_svg_markup` in `model.py`).
+- Voeg subtiele, rustige **SVG SMIL-animaties** toe (`<animate>`, `<animateTransform>`, `<animateMotion>`) zoals pulserende waarschuwingssignalen langs een zenuwbaan, een openende/sluitende poort of een oplichtende drempelwaarde.
+- Ontwerp met ruime witruimte, afgeronde hoeken (`rx="16"`), leesbare labels (`font-family="system-ui, sans-serif"`, min. `14px` in `viewBox`-eenheden) en hoog contrast in het xPED-palet.
+
+---
+
+## 3. Volledig JSON-schema voor xPED Expedities
+
+```json
+{
+  "title": "Titel van de expeditie (max 200 tekens)",
+  "defaultLanguage": "nl",
+  "enabledLanguages": ["nl"],
+  "deliveryMode": "presentation | elearning | hybrid",
+  "theme": {
+    "preset": "xped-warm-sand",
+    "showRouteMap": true
+  },
+  "startPage": {
+    "eyebrow": { "nl": "Korte categorie", "en": "", "de": "" },
+    "title": { "nl": "Hoofdtitel", "en": "", "de": "" },
+    "subtitle": { "nl": "Heldere inleiding in 1-2 zinnen.", "en": "", "de": "" },
+    "heroMedia": { "kind": "xped", "assetId": "", "staticPath": "/static/images/xped/xped-wandelaar-met-kaart.png" },
+    "highlights": [
+      { "id": "hl_1", "text": { "nl": "Wat deelnemers ontdekken", "en": "", "de": "" } }
+    ],
+    "ctaLabel": { "nl": "Start", "en": "", "de": "" },
+    "summaryTitle": { "nl": "Jouw samenvatting", "en": "", "de": "" },
+    "summaryIntro": { "nl": "Dit neem je vandaag mee.", "en": "", "de": "" },
+    "summaryPlanHeading": { "nl": "Mijn stap voor deze week", "en": "", "de": "" },
+    "summaryClosing": { "nl": "Bewaar deze kaart als afbeelding op je telefoon.", "en": "", "de": "" }
+  },
+  "modules": [
+    {
+      "id": "mod_1",
+      "title": { "nl": "Stationstitel", "en": "", "de": "" },
+      "subtitle": { "nl": "Korte ondertitel", "en": "", "de": "" },
+      "domain": "bio | psycho | social | coral | general",
+      "estimatedMinutes": 5,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": { "nl": "Korte afrondingszin voor dit station.", "en": "", "de": "" },
+      "steps": [
+        {
+          "id": "stp_1",
+          "title": { "nl": "Staptitel / Slidetitel", "en": "", "de": "" },
+          "domain": "bio | psycho | social | coral | general",
+          "layout": "focused",
+          "slideLayout": "standard | hero-split | poll-focus | big-stat | quote-stage",
+          "status": "ready",
+          "presenterNotes": "Wat de spreker vertelt, een zaalvraag en hoe om te gaan met reacties.",
+          "blocks": []
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Beschikbare bloktypes (exacte `type` namen)
+- **Uitleg & Beeld:** `richtext`, `image`, `story`, `callout` (`tone`: `bio|psycho|social|tip`), `stat_highlight` (`value`, `percent`, `tone`, `headline`, `caption`, `sourceLabel`, `sourceUrl`), `custom_visual` (`preset`: `custom-svg`, `svgMarkup`, `height`: `compact|medium|tall`, `caption`), `sources`, `video`, `audio`.
+- **Interactief (werkt in e-learning ÉN live op het grote scherm!):**
+  - `wordcloud` (`question`, `placeholder`, `maxWords`)
+  - `myth_fact` (`statement`, `correctAnswer`: `myth|fact`, `explanation`, `sourceLabel`, `sourceUrl`)
+  - `mcq` (`question`, `subtitle`, `graded`, `checkMode`: `immediate|submit`, `options`: `[{id, label, isCorrect, feedback}]`, `explanation`)
+  - `scale` (`question`, `min`, `max`, `minLabel`, `maxLabel`, `feedback`)
+  - `balance_scale` (`title`, `intro`, `loadLabel`, `resourceLabel`, `allowLearnerPersonalize`, `factors`: `[{id, label, category: "load"|"resource", domain: "bio"|"psycho"|"social", weight: 1..5}]`, `overloadTip`, `balancedTip`) — *ondersteunt in Presentatiemodus ook de 1-deelnemer Spotlight-modus!*
+  - `ranking` (`question`, `items`: `[{id, label}]`)
+  - `reflection` (`prompt`, `placeholder`)
+  - `mini_plan` (`title`, `instruction`, `allowCustom`, `goals`: `[{id, label}]`, `suggestions`: `[{id, label}]`)
+  - `bps_triad` (`title`, `intro`, `bioTitle`, `bioBody`, `psychoTitle`, `psychoBody`, `socialTitle`, `socialBody`)
+
+> **Let op bij `mini_plan`:** Gebruik in `data` zowel `suggestions` (voor de e-learning speler) als `goals` (identieke lijst voor de live presentatiemodus) of laat `suggestions` gevuld — controleer altijd met `model.normalize_expedition_payload(raw)` in Python!
+
+---
+
+## 4. Validatie-checklist vóór oplevering
+
+1. Draai in Python: `model.normalize_expedition_payload(json.loads(open('...').read()))` → **0 fouten**, alle blok-ID's uniek (`^[a-zA-Z0-9_-]{2,80}$`).
+2. Controleer op verboden AI-signalen: **0 em-dashes (`—`)**, geen overdreven herhaling van *"veilig"*, geen belerende taal.
+3. Controleer dat alle `staticPath`-illustraties bestaan in `static/images/xped/`.
+4. Controleer alle `<svg>`-blokken: zichtbaar op 390px telefoon én 1440px beamer, geen tekst-overlap, hoge leesbaarheid.
+5. Voor live presentaties: elke stap heeft bruikbare `presenterNotes` voor de spreker.

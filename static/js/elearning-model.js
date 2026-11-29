@@ -98,6 +98,9 @@
       summarySubtitle: 'Hieronder vind je wat je uit deze xPEDitie meeneemt.',
       summaryEmpty: 'Je hebt deze xPEDitie afgerond.',
       copySummary: 'Kopieer tekst',
+      saveSummaryImage: 'Bewaar als afbeelding',
+      summaryImageSaved: 'Afbeelding opgeslagen.',
+      summaryImageFailed: 'Afbeelding maken is niet gelukt.',
       summaryCopied: 'Tekst gekopieerd.',
       summaryCopyManual: 'Selecteer en kopieer de tekst hieronder.',
       printSummary: 'Print / Bewaar als PDF',
@@ -223,6 +226,9 @@
       summarySubtitle: 'Here’s what you’re taking away from this expedition.',
       summaryEmpty: 'You’ve completed this expedition.',
       copySummary: 'Copy text',
+      saveSummaryImage: 'Save as image',
+      summaryImageSaved: 'Image saved.',
+      summaryImageFailed: 'Could not create image.',
       summaryCopied: 'Text copied.',
       summaryCopyManual: 'Select and copy the text below.',
       printSummary: 'Print / Save as PDF',
@@ -348,6 +354,9 @@
       summarySubtitle: 'Hier findest du, was du aus dieser Expedition mitnimmst.',
       summaryEmpty: 'Du hast diese Expedition abgeschlossen.',
       copySummary: 'Text kopieren',
+      saveSummaryImage: 'Als Bild speichern',
+      summaryImageSaved: 'Bild gespeichert.',
+      summaryImageFailed: 'Bild konnte nicht erstellt werden.',
       summaryCopied: 'Text kopiert.',
       summaryCopyManual: 'Markiere und kopiere den folgenden Text.',
       printSummary: 'Drucken / Als PDF speichern',
@@ -590,6 +599,7 @@
     { type: 'callout', category: 'explain', label: uiText('Key Takeaway'), desc: uiText('Bio / Psycho / Social / Tip highlight card.'), aliases: ['tip', 'inzicht', 'kader', 'samenvatting', 'hinweis', 'merksatz', 'highlight'] },
     { type: 'story', category: 'explain', label: uiText('Patient / Expert Story'), desc: uiText('Authentic quote card with optional portrait.'), aliases: ['verhaal', 'citaat', 'ervaring', 'patiënt', 'quote', 'case', 'geschichte', 'zitat'] },
     { type: 'sources', category: 'explain', label: uiText('Scientific Sources'), desc: uiText('Collapsible academic references drawer.'), aliases: ['bronnen', 'bron', 'referentie', 'literatuur', 'doi', 'citation', 'references', 'quellen'] },
+    { type: 'stat_highlight', category: 'explain', label: uiText('Stat & Bar Highlight'), desc: uiText('Large visual percentage or number with bar and source.'), aliases: ['cijfer', 'percentage', 'statistiek', 'balk', 'onderzoek', 'scan', 'kennzahl', 'prozent'] },
     { type: 'mcq', category: 'ask', label: uiText('Multiple Choice / Poll'), desc: uiText('Single or multi-select with optional peer stats & feedback.'), aliases: ['meerkeuze', 'peiling', 'poll', 'quiz', 'vraag', 'umfrage', 'auswahlfrage'] },
     { type: 'myth_fact', category: 'ask', label: uiText('Myth vs. Fact'), desc: uiText('Modern accessible Feit of Fabel reveal card.'), aliases: ['feit', 'fabel', 'stelling', 'waar', 'onwaar', 'mythos', 'fakt', 'statement'] },
     { type: 'scale', category: 'ask', label: uiText('Confidence Slider'), desc: uiText('Mentimeter-style 0–10 belief or readiness scale.'), aliases: ['schaal', 'schuifbalk', 'slider', 'score', 'cijfer', 'skala', 'regler'] },
@@ -690,6 +700,35 @@
       outline: [
         uiText('Station 1 · Myth vs. Fact, video & reflection'),
         uiText('Station 2 · Balance scale & personal mini-plan'),
+      ],
+    },
+    'wij-teams-live': {
+      key: 'wij-teams-live',
+      label: uiText('library.templateWij'),
+      stations: 4,
+      steps: 15,
+      minutes: 40,
+      summary: uiText('library.templateWijSummary'),
+      outline: [
+        uiText('library.templateWijO1'),
+        uiText('library.templateWijO2'),
+        uiText('library.templateWijO3'),
+        uiText('library.templateWijO4'),
+      ],
+    },
+    'bedrijven-fysiek': {
+      key: 'bedrijven-fysiek',
+      label: uiText('library.templateBedrijven'),
+      stations: 5,
+      steps: 15,
+      minutes: 25,
+      summary: uiText('library.templateBedrijvenSummary'),
+      outline: [
+        uiText('library.templateBedrijvenO1'),
+        uiText('library.templateBedrijvenO2'),
+        uiText('library.templateBedrijvenO3'),
+        uiText('library.templateBedrijvenO4'),
+        uiText('library.templateBedrijvenO5'),
       ],
     },
   };
@@ -1062,6 +1101,16 @@
       data = { speakerName: '', speakerRole: loc('Ervaringsverhaal', 'Patient story', ''), quote: loc('', '', ''), media: { kind: 'xped', assetId: '', staticPath: '/static/images/xped/xped-inge.png' } };
     } else if (type === 'sources') {
       data = { title: loc('Bron', 'Source', 'Quelle'), items: [{ id: uid('src'), citation: loc('', '', ''), url: '' }] };
+    } else if (type === 'stat_highlight') {
+      data = {
+        value: '37%',
+        percent: 37,
+        tone: 'bio',
+        headline: loc('van de 20-jarigen zonder rugklachten heeft tekenen van discusdegeneratie op een MRI-scan.', 'of 20-year-olds without back pain show disc degeneration on MRI.', 'der 20-Jährigen ohne Rückenschmerzen zeigen Bandscheibenveränderungen im MRT.'),
+        caption: loc('Veranderingen op een scan komen veel voor en betekenen niet automatisch dat pijn door schade komt.', 'Scan findings are common and do not automatically mean pain comes from damage.', 'Veränderungen im Scan sind häufig und bedeuten nicht automatisch Schäden als Schmerzursache.'),
+        sourceLabel: loc('Brinjikji et al. (2015), AJNR', 'Brinjikji et al. (2015), AJNR', 'Brinjikji et al. (2015), AJNR'),
+        sourceUrl: 'https://doi.org/10.3174/ajnr.A4173',
+      };
     } else if (type === 'mcq') {
       data = {
         question: loc('', '', ''),

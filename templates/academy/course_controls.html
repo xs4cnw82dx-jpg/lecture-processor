@@ -5,6 +5,7 @@
     <div class="xc-route-summary"><span id="xc-count"></span><span id="xc-strip"></span></div>
     <div class="xc-hero-actions">
       <a class="btn xc-btn-edit" id="xc-edit" href="{{ url_for('academy.builder', expedition_id=expedition_id) }}">{{ xped_t('workspace.edit') if role != 'translate' else xped_t('workspace.translate') }}</a>
+      {% if role in ['owner', 'edit'] %}<a class="btn xc-btn-present" id="xc-present" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}">{{ xped_t('workspace.present') }}</a>{% endif %}
       {% if role != 'translate' %}<a class="btn xc-btn-preview" id="xc-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld') }}">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>{% endif %}
     </div>
   </div>

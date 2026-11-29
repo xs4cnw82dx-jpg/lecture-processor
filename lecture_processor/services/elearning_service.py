@@ -271,6 +271,7 @@ def _summary_card(exp: dict, role: str) -> dict:
         'title': exp.get('title', 'Untitled Expedition'),
         'defaultLanguage': exp.get('defaultLanguage', 'nl'),
         'enabledLanguages': exp.get('enabledLanguages', ['nl']),
+        'deliveryMode': exp.get('deliveryMode', 'elearning') if exp.get('deliveryMode') in model.VALID_DELIVERY_MODES else 'elearning',
         'moduleCount': len(modules),
         'stepCount': step_count,
         'revision': exp.get('revision', 1),

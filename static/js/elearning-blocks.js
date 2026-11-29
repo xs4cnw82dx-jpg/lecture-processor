@@ -2327,6 +2327,44 @@
       return wrap;
     }
 
+    if (block.type === 'stat_highlight') {
+      var statTone = data.tone || 'bio';
+      var statBox = el('div', 'xped-stat-highlight tone-' + statTone);
+      var statVal = el('div', 'xped-stat-value', data.value || '37%');
+      if (editable) {
+        field(statVal, data.value);
+        makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v.slice(0, 24)); });
+      }
+      var statBar = el('progress', 'xped-stat-bar');
+      statBar.max = 100;
+      statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
+      statBar.setAttribute('aria-hidden', 'true');
+      var statHead = styledField('headline', 'h3', 'xped-stat-headline', Model.getLocalized(data.headline, lang, defLang));
+      field(statHead, data.headline);
+      makeEditable(statHead, uiText('Kernboodschap bij dit cijfer…'), editable, function (v) { onEdit(block, 'headline', v); });
+      var statCap = styledField('caption', 'p', 'xped-stat-caption', Model.getLocalized(data.caption, lang, defLang));
+      field(statCap, data.caption);
+      makeEditable(statCap, uiText('Korte toelichting…'), editable, function (v) { onEdit(block, 'caption', v); });
+      statBox.append(statVal, statBar, statHead, statCap);
+      var srcText = Model.getLocalized(data.sourceLabel, lang, defLang);
+      var srcLink = Model.normalizeCitationLink(data.sourceUrl);
+      if (srcText || srcLink.url || editable) {
+        var srcNode = el(srcLink.url && !editable ? 'a' : 'small', 'xped-stat-source', srcText || srcLink.label);
+        if (srcLink.url && !editable) {
+          srcNode.href = srcLink.url;
+          srcNode.target = '_blank';
+          srcNode.rel = 'noopener noreferrer';
+        }
+        if (editable) {
+          field(srcNode, data.sourceLabel);
+          makeEditable(srcNode, uiText('Bronvermelding…'), true, function (v) { onEdit(block, 'sourceLabel', v); });
+        }
+        statBox.append(srcNode);
+      }
+      wrap.append(statBox);
+      return wrap;
+    }
+
     return wrap;
   }
 

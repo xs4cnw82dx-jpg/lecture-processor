@@ -1,0 +1,87 @@
+{% from '_academy_copy.html' import tr with context %}
+<!DOCTYPE html>
+<html lang="{{ academy_locale }}" data-product="academy">
+<head>
+  <meta charset="UTF-8">
+  {% include 'academy/_favicons.html' %}
+  {% include '_academy_locale_head.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ xped_t('presenter.title') }} · xPED Academy</title>
+  <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}">
+</head>
+<body class="xp-presenter-body xped-surface-scope" data-expedition-id="{{ expedition_id }}" data-xped-theme="xped-warm-sand">
+  <div id="xp-presenter-loading" class="xp-presenter-state" role="status">
+    <p>{{ xped_t('presenter.starting') }}</p>
+    <a id="xp-presenter-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
+    <a id="xp-presenter-back" class="btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}">{{ xped_t('presenter.backToCourse') }}</a>
+  </div>
+
+  <div id="xp-stage-shell" class="xp-stage-shell" hidden>
+    <header class="xp-stage-topbar">
+      <div class="xp-stage-brand">
+        <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.png') }}" alt="" class="xp-stage-logo">
+        <span id="xp-station-pill" class="xp-station-pill" translate="no"></span>
+      </div>
+      <div class="xp-stage-meta">
+        <span id="xp-live-join-pill" class="xp-join-pill" hidden>
+          <span class="xp-join-url" translate="no">xped.academy/doe-mee</span>
+          <strong id="xp-join-code-mini" translate="no"></strong>
+        </span>
+        <span id="xp-participant-pill" class="xp-count-pill"></span>
+        <span id="xp-slide-counter" class="xp-slide-counter"></span>
+      </div>
+    </header>
+
+    <main id="xp-stage" class="xp-stage" tabindex="-1" aria-live="polite"></main>
+
+    <aside id="xp-notes-drawer" class="xp-notes-drawer" hidden aria-label="{{ xped_t('presenter.notesTitle') }}">
+      <header class="xp-notes-drawer-head">
+        <h2>{{ xped_t('presenter.notesTitle') }}</h2>
+        <div class="xp-notes-drawer-actions">
+          <button type="button" class="btn small" id="xp-open-notes-window">{{ xped_t('presenter.openSecondScreen') }}</button>
+          <button type="button" class="btn small" id="xp-close-notes">{{ xped_t('workspace.close') }}</button>
+        </div>
+      </header>
+      <div id="xp-notes-body" class="xp-notes-body"></div>
+    </aside>
+
+    <footer class="xp-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
+      <div class="xp-dock-group">
+        <a class="xp-dock-btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" title="{{ xped_t('presenter.backToCourse') }}">{{ xped_t('presenter.exit') }}</a>
+        <button type="button" class="xp-dock-btn" id="xp-btn-prev" aria-label="{{ xped_t('presenter.previousSlide') }}">← {{ xped_t('presenter.prev') }}</button>
+        <button type="button" class="xp-dock-btn is-primary" id="xp-btn-next" aria-label="{{ xped_t('presenter.nextSlide') }}">{{ xped_t('presenter.next') }} →</button>
+      </div>
+      <div class="xp-dock-group">
+        <button type="button" class="xp-dock-btn" id="xp-btn-results" aria-pressed="false" hidden>{{ xped_t('presenter.showResults') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-reveal" aria-pressed="false" hidden>{{ xped_t('presenter.revealAnswer') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-spotlight" aria-pressed="false" hidden>{{ xped_t('presenter.pickOne') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-lock" aria-pressed="false" hidden>{{ xped_t('presenter.lockVoting') }}</button>
+      </div>
+      <div class="xp-dock-group">
+        <button type="button" class="xp-dock-btn" id="xp-btn-qr" aria-haspopup="dialog">{{ xped_t('presenter.showQR') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-notes" aria-pressed="false">{{ xped_t('presenter.notes') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-fullscreen">{{ xped_t('presenter.fullscreen') }}</button>
+        <button type="button" class="xp-dock-btn is-danger" id="xp-btn-end">{{ xped_t('presenter.endSession') }}</button>
+      </div>
+    </footer>
+  </div>
+
+  <dialog id="xp-qr-dialog" class="xp-qr-dialog" aria-labelledby="xp-qr-dialog-title">
+    <header class="xp-qr-dialog-head">
+      <h2 id="xp-qr-dialog-title">{{ xped_t('presenter.joinTitle') }}</h2>
+      <button type="button" class="btn small" id="xp-qr-dialog-close">{{ xped_t('workspace.close') }}</button>
+    </header>
+    <div id="xp-qr-dialog-body" class="xp-qr-dialog-body"></div>
+  </dialog>
+
+  <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
+  <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>
+  {% include 'academy/runtime.html' %}
+  <script src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}"></script>
+  <script src="{{ url_for('static', filename=elearning_qr_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
+  <script defer src="{{ url_for('static', filename='js/academy-presenter.js') }}"></script>
+</body>
+</html>

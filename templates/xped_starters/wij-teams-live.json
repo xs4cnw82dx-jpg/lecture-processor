@@ -1,0 +1,1364 @@
+{
+  "schemaVersion": 1,
+  "title": "Begrijp je pijn, stap voor stap (WIJ-team Groningen)",
+  "defaultLanguage": "nl",
+  "enabledLanguages": [
+    "nl"
+  ],
+  "deliveryMode": "presentation",
+  "theme": {
+    "preset": "xped-warm-sand",
+    "showRouteMap": true
+  },
+  "startPage": {
+    "eyebrow": {
+      "nl": "XPEDITIE PIJN IN DE WIJK",
+      "en": "",
+      "de": ""
+    },
+    "title": {
+      "nl": "Begrijp je pijn, stap voor stap",
+      "en": "",
+      "de": ""
+    },
+    "subtitle": {
+      "nl": "Welkom bij deze bijeenkomst van het WIJ-team in Groningen. Je kunt meedoen op je telefoon, helemaal zonder naam. Gewoon luisteren mag natuurlijk ook.",
+      "en": "",
+      "de": ""
+    },
+    "heroMedia": {
+      "kind": "xped",
+      "assetId": "",
+      "staticPath": "/static/images/xped/xped-wandelaar-met-kaart.png"
+    },
+    "highlights": [
+      {
+        "id": "hl_1",
+        "text": {
+          "nl": "Waarom pijn altijd echt is, en toch niet altijd schade betekent",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_2",
+        "text": {
+          "nl": "Hoe het slimme alarmsysteem in je lichaam werkt",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_3",
+        "text": {
+          "nl": "Wat jou deze week kan helpen om weer iets meer ruimte te krijgen",
+          "en": "",
+          "de": ""
+        }
+      }
+    ],
+    "ctaLabel": {
+      "nl": "Start de bijeenkomst",
+      "en": "",
+      "de": ""
+    },
+    "summaryTitle": {
+      "nl": "Jouw persoonlijke kaart",
+      "en": "",
+      "de": ""
+    },
+    "summaryIntro": {
+      "nl": "Dit neem je vandaag mee uit de bijeenkomst bij het WIJ-team.",
+      "en": "",
+      "de": ""
+    },
+    "summaryPlanHeading": {
+      "nl": "Mijn stap voor deze week",
+      "en": "",
+      "de": ""
+    },
+    "summaryClosing": {
+      "nl": "Bewaar deze samenvatting als afbeelding op je telefoon. Dan heb je jouw stap voor deze week altijd bij de hand.",
+      "en": "",
+      "de": ""
+    }
+  },
+  "modules": [
+    {
+      "id": "mod_1",
+      "title": {
+        "nl": "Station 1: Jouw pijn is echt",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Erkenning, dagelijkse voorbeelden en het verschil tussen pijn en schade.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "coral",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Pijn is altijd echt. Hoeveel pijn je voelt hangt niet alleen af van schade.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_1",
+          "title": {
+            "nl": "Waar denk jij aan bij het woord pijn?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "coral",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: IJsbreker en meteen laten merken dat iedereen mee mag doen op eigen tempo.\nWAT JE ZEGT: \"Welkom allemaal! Fijn dat jullie er zijn. We beginnen rustig met een korte vraag. Pak je telefoon erbij als je wilt. Je antwoorden komen zonder naam op het scherm. Geen telefoon bij je, of liever roepen? Dat mag ook gewoon.\"\nZAALVRAAG: \"Aan welk woord denk jij meteen als je het woord pijn hoort?\"\nOMGAAN MET REACTIES: Lees 3 of 4 woorden hardop voor die op het scherm verschijnen (zoals vermoeiend, lastig, schade, stilzitten, bang). Zeg warm: \"Kijk eens hoeveel herkenning hier staat. Jullie zijn hier duidelijk niet de enigen met dit gevoel.\"",
+          "blocks": [
+            {
+              "id": "blk_1_1",
+              "type": "wordcloud",
+              "data": {
+                "question": {
+                  "nl": "Aan welk woord denk je als je pijn hoort?",
+                  "en": "",
+                  "de": ""
+                },
+                "placeholder": {
+                  "nl": "Typ 1 kort woord, bijvoorbeeld: lastig",
+                  "en": "",
+                  "de": ""
+                },
+                "maxWords": 3
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_2",
+          "title": {
+            "nl": "Jouw pijn is altijd 100% echt",
+            "en": "",
+            "de": ""
+          },
+          "domain": "coral",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Erkenning geven (Explain Pain H6). Niemand mag het gevoel krijgen dat pijn tussen de oren zit of dat wat zij eerder geloofden dom was.\nWAT JE ZEGT: \"Voordat we ook maar iets uitleggen, wil ik een ding heel duidelijk zeggen: alle pijn die je voelt is 100% echt. Pijn is nooit aanstellerij en zit niet tussen je oren. En het is ook heel logisch dat je bij pijn denkt dat er iets kapot is. Dat hebben we allemaal van jongs af aan geleerd.\"\nZAALVRAAG: \"Heb je weleens het gevoel gehad dat mensen niet helemaal begrepen hoeveel last je hebt?\"\nALS IEMAND SCEPTISCH IS (\"Dus je zegt dat het in mijn hoofd zit?\"): Reageer direct en rustig: \"Nee, zeker niet. Je voelt het echt in je rug, knie of nek. Vandaag kijken we samen hoe je lichaam en je brein samen dat alarmsignaal maken, zodat je er meer grip op krijgt.\"",
+          "blocks": [
+            {
+              "id": "blk_2_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Eerst even dit",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Alle pijn die je voelt is echt. Altijd.\n\nAls je al weken, maanden of jaren pijn hebt, kost dat enorm veel energie. Het is heel logisch als je denkt: \"Als het zo zeer doet, dan moet er wel iets kapot zijn.\"\n\nDat hebben de meeste mensen altijd geleerd. Vandaag kijken we rustig of het hele verhaal nog wat groter is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-arts.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "Een zorgverlener in rustig gesprek met een deelnemer over pijn.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Samen rustig kijken naar wat pijn echt is.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_3",
+          "title": {
+            "nl": "Fabel of feit: meer pijn betekent meer schade?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "coral",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: De eerste grote verschuiving: pijn en schade zijn niet hetzelfde.\nWAT JE ZEGT: \"Laten we samen eens stemmen op deze stelling. Er is geen goed of fout om je voor te schamen: kies gewoon wat jouw eerste gevoel zegt.\" Laat eerst stemmen, klik op Resultaten tonen (R), en bespreek even.\nDAARNA KLIK JE OP ANTWOORD TONEN: Gebruik het voorbeeld van het papiersneetje versus de blauwe plek. \"Wie heeft zich weleens gesneden aan een vel papier? Hoeveel schade is dat? Bijna niets! En hoeveel pijn doet het? Enorm! En wie zag onder de douche weleens een grote blauwe plek op zijn been en dacht: waar komt die nou vandaan?\"\nZAALVRAAG: \"Hoe kan het dat een piepklein sneetje veel meer pijn doet dan een grote blauwe plek?\"\nOMGAAN MET SCEPTICISME: \"Bij een gebroken been heb je natuurlijk wel schade en pijn tegelijk. Het gaat erom dat de hoeveelheid pijn niet een op een laat zien hoeveel schade er is.\"",
+          "blocks": [
+            {
+              "id": "blk_3_1",
+              "type": "myth_fact",
+              "data": {
+                "statement": {
+                  "nl": "Meer pijn betekent altijd meer schade in je lichaam.",
+                  "en": "",
+                  "de": ""
+                },
+                "correctAnswer": "myth",
+                "explanation": {
+                  "nl": "Dit is een fabel. Denk aan een klein sneetje van een vel papier: bijna geen schade, toch doet het fel pijn. Andersom zie je onder de douche soms ineens een grote blauwe plek waarvan je niets hebt gevoeld. Pijn is geen schademeter, maar een waarschuwingssysteem.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "Butler & Moseley, Explain Pain",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": ""
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_4",
+          "title": {
+            "nl": "Waarom situatie alles verandert: Rico Verhoeven",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Laten zien dat context en dreiging bepalen hoeveel pijn je voelt, en dat het brein honderden banen omlaag stuurt.\nWAT JE ZEGT: \"Stel je kickbokser Rico Verhoeven voor. Als hij op een rustige zaterdag door de stad loopt en iemand geeft hem totaal onverwacht een harde klap, dan doet dat enorm pijn. Krijgt hij precies diezelfde harde klap in de boksring tijdens een wedstrijd? Dan voelt hij er vaak nauwelijks iets van.\"\nBELANGRIJKE NUANCE: \"Mensen denken vaak: dat komt alleen door adrenaline. Adrenaline speelt mee, maar het is veel meer dan dat. In de ring past de klap bij de situatie en voelt die veel minder bedreigend. Voor elke zenuwbaan die vanuit je lichaam omhoog gaat, lopen er honderden banen vanuit je brein weer terug omlaag.\"\nZAALVRAAG: \"Heb je zelf weleens gemerkt dat je pijn minder voelde toen je ergens helemaal in opging, of juist veel erger toen je schrok of moe was?\"",
+          "blocks": [
+            {
+              "id": "blk_4_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Dezelfde klap, een heel ander gevoel",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Krijgt kickbokser Rico Verhoeven onverwacht een klap op straat? Dan doet dat enorm veel pijn.\n\nKrijgt hij precies dezelfde klap in de ring? Dan voelt hij die vaak nauwelijks.\n\nDat komt niet alleen door adrenaline. In de ring past de klap bij het moment en is de dreiging veel kleiner. Voor elke zenuw die een signaal omhoog stuurt, gaan er honderden banen vanuit je brein omlaag om te beoordelen wat er aan de hand is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_2",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Op straat versus in de ring",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Je brein weegt altijd de hele situatie mee.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Vergelijking tussen een onverwachte klap op straat met veel pijn en dezelfde klap in de ring bij Rico Verhoeven met nauwelijks pijn.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "rico_context",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 400\" preserveAspectRatio=\"xMidYMid meet\"><title>Dezelfde klap, ander gevoel: op straat vergeleken met in de ring</title><desc>Links: een onverwachte klap op straat geeft veel dreiging en veel pijn. Rechts: dezelfde klap in de ring bij Rico Verhoeven past bij de situatie en geeft nauwelijks pijn. Onderaan: een signaal omhoog tegenover honderden dalende banen vanuit het brein.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" rx=\"20\" fill=\"#FAF8F4\" stroke=\"#E5DED2\" stroke-width=\"2\"/><text x=\"400\" y=\"38\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Dezelfde klap, maar een heel andere situatie</text><rect x=\"24\" y=\"58\" width=\"360\" height=\"258\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F27874\" stroke-width=\"2.5\"/><rect x=\"24\" y=\"58\" width=\"360\" height=\"48\" rx=\"16\" fill=\"#FCE6E5\"/><rect x=\"24\" y=\"90\" width=\"360\" height=\"16\" fill=\"#FCE6E5\"/><text x=\"204\" y=\"88\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#C64038\">Op straat (onverwacht)</text><circle cx=\"90\" cy=\"170\" r=\"32\" fill=\"#FCE6E5\" opacity=\"0.9\"><animate attributeName=\"r\" values=\"28;38;28\" dur=\"2.2s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.85;0.25;0.85\" dur=\"2.2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"90\" cy=\"170\" r=\"24\" fill=\"#C64038\"/><rect x=\"86\" y=\"156\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#FFFFFF\"/><circle cx=\"90\" cy=\"180\" r=\"4.5\" fill=\"#FFFFFF\"/><text x=\"142\" y=\"148\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Onverwachte klap</text><text x=\"142\" y=\"172\" font-size=\"14\" fill=\"#2A4458\">Je ziet het niet aankomen.</text><text x=\"142\" y=\"194\" font-size=\"14\" fill=\"#2A4458\">Je brein denkt: groot gevaar!</text><text x=\"48\" y=\"236\" font-size=\"13\" font-weight=\"700\" fill=\"#C64038\">Alarmstand</text><rect x=\"48\" y=\"246\" width=\"312\" height=\"16\" rx=\"8\" fill=\"#FCE6E5\"/><rect x=\"48\" y=\"246\" width=\"280\" height=\"16\" rx=\"8\" fill=\"#C64038\"><animate attributeName=\"opacity\" values=\"1;0.7;1\" dur=\"1.8s\" repeatCount=\"indefinite\"/></rect><rect x=\"120\" y=\"274\" width=\"168\" height=\"30\" rx=\"15\" fill=\"#C64038\"/><text x=\"204\" y=\"294\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FFFFFF\">Veel pijn</text><rect x=\"416\" y=\"58\" width=\"360\" height=\"258\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#12B37E\" stroke-width=\"2.5\"/><rect x=\"416\" y=\"58\" width=\"360\" height=\"48\" rx=\"16\" fill=\"#DFF2E5\"/><rect x=\"416\" y=\"90\" width=\"360\" height=\"16\" fill=\"#DFF2E5\"/><text x=\"596\" y=\"88\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#116C59\">In de ring (Rico Verhoeven)</text><circle cx=\"482\" cy=\"170\" r=\"30\" fill=\"#DFF2E5\" opacity=\"0.8\"><animate attributeName=\"r\" values=\"28;34;28\" dur=\"3.4s\" repeatCount=\"indefinite\"/></circle><path d=\"M482 146 L504 155 L504 172 C504 186 494 195 482 199 C470 195 460 186 460 172 L460 155 Z\" fill=\"#116C59\"/><polyline points=\"473,172 480,179 493,164\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><text x=\"534\" y=\"148\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Klap tijdens de wedstrijd</text><text x=\"534\" y=\"172\" font-size=\"14\" fill=\"#2A4458\">Het past bij de situatie.</text><text x=\"534\" y=\"194\" font-size=\"14\" fill=\"#2A4458\">Je brein remt signalen af.</text><text x=\"440\" y=\"236\" font-size=\"13\" font-weight=\"700\" fill=\"#116C59\">Alarmstand</text><rect x=\"440\" y=\"246\" width=\"312\" height=\"16\" rx=\"8\" fill=\"#DFF2E5\"/><rect x=\"440\" y=\"246\" width=\"76\" height=\"16\" rx=\"8\" fill=\"#12B37E\"/><rect x=\"512\" y=\"274\" width=\"168\" height=\"30\" rx=\"15\" fill=\"#116C59\"/><text x=\"596\" y=\"294\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FFFFFF\">Nauwelijks pijn</text><rect x=\"24\" y=\"330\" width=\"752\" height=\"54\" rx=\"14\" fill=\"#E0F0FB\" stroke=\"#0C4D7A\" stroke-width=\"1.5\"/><circle cx=\"56\" cy=\"357\" r=\"14\" fill=\"#C64038\"/><path d=\"M56 364 L56 350 M50 356 L56 350 L62 356\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><text x=\"82\" y=\"353\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">1 zenuwbaan omhoog</text><text x=\"82\" y=\"372\" font-size=\"13\" fill=\"#2A4458\">vanuit de plek van de klap</text><line x1=\"348\" y1=\"340\" x2=\"348\" y2=\"374\" stroke=\"#9AC3E0\" stroke-width=\"2\"/><circle cx=\"384\" cy=\"357\" r=\"14\" fill=\"#0C4D7A\"/><path d=\"M384 350 L384 364 M378 358 L384 364 L390 358\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"404\" cy=\"357\" r=\"5\" fill=\"#12B37E\"><animate attributeName=\"cy\" values=\"348;366;348\" dur=\"2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"418\" cy=\"357\" r=\"5\" fill=\"#007ACC\"><animate attributeName=\"cy\" values=\"366;348;366\" dur=\"2s\" repeatCount=\"indefinite\"/></circle><text x=\"438\" y=\"353\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Honderden banen omlaag uit je brein</text><text x=\"438\" y=\"372\" font-size=\"13\" fill=\"#2A4458\">Niet alleen adrenaline, vooral de situatie</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_2",
+      "title": {
+        "nl": "Station 2: Het slimme alarmsysteem",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Gevaarsensoren, scans en artrose, de 5 stappen van pijn en 3 soorten pijn.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "bio",
+      "estimatedMinutes": 12,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je lichaam heeft een slim alarmsysteem dat jou wil beschermen. Soms staat het te scherp afgesteld.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_5",
+          "title": {
+            "nl": "Je lichaam heeft gevaarsensoren, geen pijnsensoren",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Begrijpen dat zenuwuiteinden geen pijn versturen, maar waarschuwingssignalen.\nWAT JE ZEGT: \"In je huid, spieren en gewrichten zitten miljoenen kleine melders. Die noemen we geen pijnsensoren, maar gevaarsensoren. Ze reageren op harde druk, hitte, kou of ontsteking. Ze sturen alleen een berichtje naar boven: let op, hier gebeurt iets! Pas in je brein wordt dat berichtje omgezet in pijn, als je brein denkt dat je jezelf moet beschermen.\"\nZAALVRAAG: \"Waarom is het eigenlijk handig dat dit systeem bestaat?\"\nOMGAAN MET REACTIES: Bevestig antwoorden als \"anders verbrand je je hand\". Zeg erbij: \"Precies! Pijn is eigenlijk een bewaker die jou wil beschermen. Alleen kan een bewaker na een tijdje iets te snel op de rode knop drukken.\"",
+          "blocks": [
+            {
+              "id": "blk_5_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Waarschuwingssignalen om jou te beschermen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Overal in je lichaam zitten kleine melders: gevaarsensoren.\n\nZe reageren op druk, warmte, kou of irritatie in het weefsel. Ze sturen geen kant-en-klare pijn naar boven, alleen een waarschuwing: \"Let op, hier gebeurt iets!\"\n\nJe brein bekijkt dat bericht samen met alles wat je ziet, denkt en eerder hebt meegemaakt. Pas daarna maakt je brein pijn om jou te beschermen.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_5_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-brein-mascotte-met-gloeilamp.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "De xPED breinmascotte met een brandende gloeilamp erboven.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Je brein is de controlekamer van je alarmsysteem.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_6",
+          "title": {
+            "nl": "Wat zegt een scan eigenlijk? En wat is artrose?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Angst voor scans en het woord \"slijtage\" wegnemen met heldere feiten.\nWAT JE ZEGT: \"Veel mensen schrikken enorm als een arts zegt: op de foto zien we artrose of een versleten tussenwervelschijf. Dan zie je al snel een versleten autoband voor je. Zo van: als ik nu blijf lopen, rijd ik hem helemaal kapot.\"\nWIJS NAAR HET CIJFER 37%: \"Onderzoekers maakten MRI-scans van mensen van 20 jaar oud die nergens last van hadden. Bij 37% van hen zag de scan al slijtage-tekenen in de rug, zonder een grammetje pijn! Dat zijn eigenlijk rimpels en grijze haren van binnen.\"\nWIJS NAAR HET DIAGRAM: \"En kraakbeen is geen autoband van dood rubber. Het is levend weefsel dat steeds opbouwt en afbreekt. Bovendien werken je spieren, kapsels en banden om het gewricht heen samen om elke stap op te vangen. Bewegen is juist de voeding voor je gewrichten.\"\nZAALVRAAG: \"Wie heeft ooit een uitslag van een foto of scan gekregen waar je erg van schrok?\"\nOMGAAN MET SCEPTICISME: \"Betekent dit dat artrose geen pijn kan doen? Jawel, het kan zeker gevoelig en stijf zijn. Alleen betekent artrose niet dat je gewricht op is of dat bewegen het verder kapotmaakt.\"",
+          "blocks": [
+            {
+              "id": "blk_6_1",
+              "type": "stat_highlight",
+              "data": {
+                "value": "37%",
+                "percent": 37.0,
+                "tone": "bio",
+                "headline": {
+                  "nl": "Van de 20-jarigen zonder rugpijn heeft veranderingen op een MRI-scan",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Een scan laat zien hoe je lichaam er van binnen uitziet, net als grijze haren of rimpels. Een foto kan geen pijn meten. Hoe ouder we worden, hoe vaker dit op scans te zien is, ook bij mensen zonder klachten.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "Brinjikji et al. (2015), American Journal of Neuroradiology",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "https://doi.org/10.3174/ajnr.A4173"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_6_2",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Autoband versus levend gewricht",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Kraakbeen bouwt op en breekt af. Spieren, kapsels en banden vangen samen belasting op.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Diagram dat een slijtende autoband vergelijkt met een levend gewricht met kraakbeen, spieren, kapsels en banden.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "tire_vs_joint",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 420\" preserveAspectRatio=\"xMidYMid meet\"><title>Autoband vergeleken met een levend gewricht</title><desc>Links: een autoband van dood rubber slijt alleen maar weg. Rechts: een levend gewricht heeft kraakbeen dat continu opbouwt en afbreekt, met steun van spieren, kapsels en banden.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"420\" rx=\"20\" fill=\"#FAF8F4\" stroke=\"#E5DED2\" stroke-width=\"2\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Artrose is geen versleten autoband</text><rect x=\"24\" y=\"54\" width=\"356\" height=\"344\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F27874\" stroke-width=\"2.5\"/><rect x=\"24\" y=\"54\" width=\"356\" height=\"46\" rx=\"16\" fill=\"#FCE6E5\"/><rect x=\"24\" y=\"84\" width=\"356\" height=\"16\" fill=\"#FCE6E5\"/><text x=\"202\" y=\"83\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#C64038\">Autoband (dood rubber)</text><circle cx=\"202\" cy=\"180\" r=\"56\" fill=\"#2A3945\" stroke=\"#062940\" stroke-width=\"4\"/><circle cx=\"202\" cy=\"180\" r=\"32\" fill=\"#E9ECEF\" stroke=\"#7A8A96\" stroke-width=\"3\"/><circle cx=\"202\" cy=\"180\" r=\"10\" fill=\"#5D6D79\"/><line x1=\"202\" y1=\"148\" x2=\"202\" y2=\"212\" stroke=\"#7A8A96\" stroke-width=\"3\"/><line x1=\"170\" y1=\"180\" x2=\"234\" y2=\"180\" stroke=\"#7A8A96\" stroke-width=\"3\"/><line x1=\"88\" y1=\"242\" x2=\"316\" y2=\"242\" stroke=\"#B7AEA0\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"172\" cy=\"236\" r=\"3.5\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"185;135\" dur=\"2.2s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.9;0\" dur=\"2.2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"232\" cy=\"236\" r=\"3.5\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"218;270\" dur=\"2.6s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.9;0\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><path d=\"M294 148 L294 210 M284 200 L294 212 L304 200\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><text x=\"302\" y=\"138\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#C64038\">Alleen afname</text><circle cx=\"50\" cy=\"284\" r=\"5\" fill=\"#C64038\"/><text x=\"64\" y=\"289\" font-size=\"14\" fill=\"#062940\">Slijt bij elke kilometer een stukje af</text><circle cx=\"50\" cy=\"320\" r=\"5\" fill=\"#C64038\"/><text x=\"64\" y=\"325\" font-size=\"14\" fill=\"#062940\">Kan zichzelf nooit vernieuwen</text><circle cx=\"50\" cy=\"356\" r=\"5\" fill=\"#C64038\"/><text x=\"64\" y=\"361\" font-size=\"14\" fill=\"#062940\">Hoe vaker je rijdt, hoe dunner het wordt</text><rect x=\"420\" y=\"54\" width=\"356\" height=\"344\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#12B37E\" stroke-width=\"2.5\"/><rect x=\"420\" y=\"54\" width=\"356\" height=\"46\" rx=\"16\" fill=\"#DFF2E5\"/><rect x=\"420\" y=\"84\" width=\"356\" height=\"16\" fill=\"#DFF2E5\"/><text x=\"598\" y=\"83\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#116C59\">Levend gewricht (jouw lichaam)</text><path d=\"M518 134 C492 162 492 204 518 232\" fill=\"none\" stroke=\"#0C4D7A\" stroke-width=\"10\" stroke-linecap=\"round\" opacity=\"0.85\"/><path d=\"M678 134 C704 162 704 204 678 232\" fill=\"none\" stroke=\"#0C4D7A\" stroke-width=\"10\" stroke-linecap=\"round\" opacity=\"0.85\"/><text x=\"466\" y=\"186\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#0C4D7A\">Spieren</text><text x=\"732\" y=\"180\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#0C4D7A\">Kapsel &amp;</text><text x=\"732\" y=\"196\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#0C4D7A\">banden</text><path d=\"M572 114 L624 114 L624 144 C644 152 646 170 624 176 L572 176 C550 170 552 152 572 144 Z\" fill=\"#F2ECE0\" stroke=\"#9A8E7A\" stroke-width=\"2.5\"/><path d=\"M572 252 L624 252 L624 222 C644 214 646 196 624 190 L572 190 C550 196 552 214 572 222 Z\" fill=\"#F2ECE0\" stroke=\"#9A8E7A\" stroke-width=\"2.5\"/><rect x=\"556\" y=\"172\" width=\"84\" height=\"10\" rx=\"5\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.65;1;0.65\" dur=\"2.6s\" repeatCount=\"indefinite\"/></rect><rect x=\"556\" y=\"186\" width=\"84\" height=\"10\" rx=\"5\" fill=\"#116C59\"><animate attributeName=\"fill-opacity\" values=\"1;0.65;1\" dur=\"2.6s\" repeatCount=\"indefinite\"/></rect><circle cx=\"598\" cy=\"184\" r=\"22\" fill=\"none\" stroke=\"#12B37E\" stroke-width=\"2.5\" stroke-dasharray=\"10 6\"><animateTransform attributeName=\"transform\" type=\"rotate\" from=\"0 598 184\" to=\"360 598 184\" dur=\"10s\" repeatCount=\"indefinite\"/></circle><circle cx=\"446\" cy=\"284\" r=\"5\" fill=\"#116C59\"/><text x=\"460\" y=\"289\" font-size=\"14\" fill=\"#062940\">Kraakbeen bouwt op en breekt af</text><circle cx=\"446\" cy=\"320\" r=\"5\" fill=\"#116C59\"/><text x=\"460\" y=\"325\" font-size=\"14\" fill=\"#062940\">Rustig bewegen voedt het gewricht</text><circle cx=\"446\" cy=\"356\" r=\"5\" fill=\"#116C59\"/><text x=\"460\" y=\"361\" font-size=\"14\" fill=\"#062940\">Spieren, kapsels en banden helpen mee</text><circle cx=\"400\" cy=\"216\" r=\"22\" fill=\"#062940\"/><text x=\"400\" y=\"222\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#FFFFFF\">VS</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_7",
+          "title": {
+            "nl": "In 5 stappen van signaal naar pijn",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "status": "ready",
+          "presenterNotes": "DOEL: Speels en helder uitleggen hoe een signaal onderweg wordt verwerkt, inclusief actiepotentiaal (drempel) en de Poortwachterstheorie van Melzack en Wall.\nWAT JE ZEGT: Loop rustig langs de 5 stappen in het plaatje:\n1. Opvangen: een gevaarsensor merkt iets op. Pas als de prikkel hoog genoeg is om over de drempel te komen (het actiepotentiaal), vertrekt er een elektrisch stroompje.\n2. Doorgeven: dat stroompje reist als een snelle trein langs de zenuw omhoog.\n3. Oversteken: bij het ruggenmerg springt het signaal over naar de volgende zenuw.\n4. De Poortwachter: hier staat een poort in je ruggenmerg (de Poortwachterstheorie van Melzack en Wall). Dat is geen simpele volumeknop, maar een poort die bepaalt hoeveel waarschuwingssignalen erdoor mogen. Zachte aanraking (zoals wrijven over je gestoten scheenbeen!), beweging en rustsignalen uit je brein duwen de poort dichter.\n5. Het totaalplaatje: je brein weegt alles bij elkaar en beslist of je pijn voelt.\nZAALVRAAG: \"Waarom wrijf je eigenlijk meteen over je knie of elleboog als je je stoot?\" (Laat de zaal raden: via tastsignalen sluit je de poort een stukje!)",
+          "blocks": [
+            {
+              "id": "blk_7_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "De route van een waarschuwingssignaal",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Let vooral op stap 1 (de drempel) en stap 4 (de Poortwachter in je ruggenmerg).",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Geanimeerd diagram van de 5 stappen van pijnverwerking: opvangen met drempel, doorgeven, oversteken, poortwachter en totaalplaatje.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "five_steps_gate",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 880 430\" preserveAspectRatio=\"xMidYMid meet\"><title>De 5 stappen van pijn, het actiepotentiaal en de poortwachter</title><desc>Vijf stappen van signaal naar pijn: 1 Opvangen met actiepotentiaal-drempel, 2 Doorgeven langs de zenuw, 3 Oversteken, 4 De Poortwachter in het ruggenmerg, 5 Het totaalplaatje in het brein.</desc><rect x=\"0\" y=\"0\" width=\"880\" height=\"430\" rx=\"20\" fill=\"#FAF8F4\" stroke=\"#E5DED2\" stroke-width=\"2\"/><text x=\"440\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">In 5 stappen van signaal naar pijn</text><line x1=\"95\" y1=\"158\" x2=\"785\" y2=\"158\" stroke=\"#CBD5DF\" stroke-width=\"6\" stroke-linecap=\"round\"/><circle cx=\"95\" cy=\"158\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"95;265;435;605;775\" dur=\"4.5s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;1;1;1;0\" keyTimes=\"0;0.1;0.5;0.9;1\" dur=\"4.5s\" repeatCount=\"indefinite\"/></circle><rect x=\"20\" y=\"64\" width=\"152\" height=\"196\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F27874\" stroke-width=\"2.5\"/><circle cx=\"96\" cy=\"94\" r=\"18\" fill=\"#C64038\"/><text x=\"96\" y=\"100\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#FFFFFF\">1</text><text x=\"96\" y=\"130\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Opvangen</text><text x=\"96\" y=\"149\" text-anchor=\"middle\" font-size=\"12\" fill=\"#5D6D79\">(Transductie)</text><line x1=\"40\" y1=\"186\" x2=\"152\" y2=\"186\" stroke=\"#C64038\" stroke-width=\"2\" stroke-dasharray=\"5 4\"/><text x=\"66\" y=\"180\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"700\" fill=\"#C64038\">Drempel</text><polyline points=\"42,208 70,208 86,196 102,168 118,208 150,208\" fill=\"none\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><text x=\"96\" y=\"232\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">Sensor vangt prikkel</text><text x=\"96\" y=\"248\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">en haalt de drempel</text><rect x=\"192\" y=\"64\" width=\"152\" height=\"196\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F5B700\" stroke-width=\"2.5\"/><circle cx=\"268\" cy=\"94\" r=\"18\" fill=\"#B47409\"/><text x=\"268\" y=\"100\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#FFFFFF\">2</text><text x=\"268\" y=\"130\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Doorgeven</text><text x=\"268\" y=\"149\" text-anchor=\"middle\" font-size=\"12\" fill=\"#5D6D79\">(Conductie)</text><line x1=\"214\" y1=\"190\" x2=\"322\" y2=\"190\" stroke=\"#B47409\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"222\" cy=\"190\" r=\"6\" fill=\"#F5B700\"><animate attributeName=\"cx\" values=\"218;318\" dur=\"1.8s\" repeatCount=\"indefinite\"/></circle><text x=\"268\" y=\"232\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">Stroompje reist</text><text x=\"268\" y=\"248\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">langs de zenuw</text><rect x=\"364\" y=\"64\" width=\"152\" height=\"196\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#007ACC\" stroke-width=\"2.5\"/><circle cx=\"440\" cy=\"94\" r=\"18\" fill=\"#0C4D7A\"/><text x=\"440\" y=\"100\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#FFFFFF\">3</text><text x=\"440\" y=\"130\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Oversteken</text><text x=\"440\" y=\"149\" text-anchor=\"middle\" font-size=\"12\" fill=\"#5D6D79\">(Transmissie)</text><rect x=\"386\" y=\"182\" width=\"36\" height=\"16\" rx=\"8\" fill=\"#0C4D7A\"/><rect x=\"458\" y=\"182\" width=\"36\" height=\"16\" rx=\"8\" fill=\"#007ACC\"/><circle cx=\"430\" cy=\"186\" r=\"4\" fill=\"#12B37E\"><animate attributeName=\"cx\" values=\"424;454\" dur=\"1.6s\" repeatCount=\"indefinite\"/></circle><circle cx=\"430\" cy=\"196\" r=\"4\" fill=\"#F5B700\"><animate attributeName=\"cx\" values=\"426;454\" dur=\"2.1s\" repeatCount=\"indefinite\"/></circle><text x=\"440\" y=\"232\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">Signaal steekt over</text><text x=\"440\" y=\"248\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">bij het schakelpunt</text><rect x=\"536\" y=\"64\" width=\"152\" height=\"196\" rx=\"16\" fill=\"#DFF2E5\" stroke=\"#116C59\" stroke-width=\"3\"/><circle cx=\"612\" cy=\"94\" r=\"18\" fill=\"#116C59\"/><text x=\"612\" y=\"100\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#FFFFFF\">4</text><text x=\"612\" y=\"130\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Poortwachter</text><text x=\"612\" y=\"149\" text-anchor=\"middle\" font-size=\"12\" fill=\"#116C59\">(Modulatie)</text><rect x=\"598\" y=\"164\" width=\"28\" height=\"18\" rx=\"4\" fill=\"#116C59\"><animate attributeName=\"y\" values=\"164;172;164\" dur=\"2.8s\" repeatCount=\"indefinite\"/></rect><rect x=\"598\" y=\"198\" width=\"28\" height=\"18\" rx=\"4\" fill=\"#116C59\"><animate attributeName=\"y\" values=\"198;190;198\" dur=\"2.8s\" repeatCount=\"indefinite\"/></rect><line x1=\"556\" y1=\"190\" x2=\"594\" y2=\"190\" stroke=\"#C64038\" stroke-width=\"3\" stroke-linecap=\"round\"/><line x1=\"630\" y1=\"190\" x2=\"668\" y2=\"190\" stroke=\"#116C59\" stroke-width=\"3\" stroke-linecap=\"round\"/><text x=\"612\" y=\"232\" text-anchor=\"middle\" font-size=\"12\" fill=\"#062940\">Laat meer of minder</text><text x=\"612\" y=\"248\" text-anchor=\"middle\" font-size=\"12\" fill=\"#062940\">signalen door</text><rect x=\"708\" y=\"64\" width=\"152\" height=\"196\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"784\" cy=\"94\" r=\"18\" fill=\"#062940\"/><text x=\"784\" y=\"100\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#FFFFFF\">5</text><text x=\"784\" y=\"130\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Totaalplaatje</text><text x=\"784\" y=\"149\" text-anchor=\"middle\" font-size=\"12\" fill=\"#5D6D79\">(Perceptie)</text><circle cx=\"784\" cy=\"188\" r=\"22\" fill=\"#E0F0FB\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"784\" cy=\"188\" r=\"10\" fill=\"#F5B700\"><animate attributeName=\"r\" values=\"8;13;8\" dur=\"2.4s\" repeatCount=\"indefinite\"/></circle><text x=\"784\" y=\"232\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">Je brein weegt alles</text><text x=\"784\" y=\"248\" text-anchor=\"middle\" font-size=\"12\" fill=\"#2A4458\">en maakt de pijn</text><rect x=\"20\" y=\"284\" width=\"408\" height=\"124\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#E5DED2\" stroke-width=\"2\"/><rect x=\"36\" y=\"300\" width=\"12\" height=\"92\" rx=\"6\" fill=\"#C64038\"/><text x=\"64\" y=\"320\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Actiepotentiaal: de drempel</text><text x=\"64\" y=\"346\" font-size=\"13.5\" fill=\"#2A4458\">Kleine prikkel onder de drempel: geen seintje.</text><text x=\"64\" y=\"370\" font-size=\"13.5\" fill=\"#2A4458\">Prikkel over de drempel: het seintje vertrekt!</text><text x=\"64\" y=\"394\" font-size=\"13\" font-weight=\"700\" fill=\"#C64038\">Bij een gevoelig alarm ligt die drempel lager.</text><rect x=\"452\" y=\"284\" width=\"408\" height=\"124\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#116C59\" stroke-width=\"2\"/><rect x=\"468\" y=\"300\" width=\"12\" height=\"92\" rx=\"6\" fill=\"#116C59\"/><text x=\"496\" y=\"320\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">De Poortwachter (Melzack &amp; Wall)</text><text x=\"496\" y=\"346\" font-size=\"13.5\" fill=\"#2A4458\">In je ruggenmerg staat een poort voor signalen.</text><text x=\"496\" y=\"370\" font-size=\"13.5\" fill=\"#2A4458\">Wrijven, bewegen en rust helpen de poort dicht.</text><text x=\"496\" y=\"394\" font-size=\"13\" font-weight=\"700\" fill=\"#116C59\">Zo komen er minder waarschuwingssignalen door.</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_7_2",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Kort samengevat",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "1. Opvangen: een sensor vangt een prikkel op en stuurt pas een seintje als de drempel (het actiepotentiaal) wordt gehaald.\n2. Doorgeven: het signaal reist langs de zenuwbaan omhoog.\n3. Oversteken: het signaal steekt over naar de volgende zenuw.\n4. De Poortwachter: in het ruggenmerg wordt bepaald hoeveel signalen erdoor mogen. Wrijven, bewegen en dalende banen uit je brein kunnen de poort meer dichtdoen.\n5. Het totaalplaatje: je brein maakt uiteindelijk de pijnervaring.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_8",
+          "title": {
+            "nl": "De 3 soorten pijn in gewone taal",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "status": "ready",
+          "presenterNotes": "DOEL: De drie pijnmechanismen (nociceptief, neuropathisch, nociplastisch) glashelder en herkenbaar maken.\nWAT JE ZEGT: \"Niet alle pijn werkt op dezelfde manier. In gewone taal zijn er drie soorten:\"\n1. Weefsel-alarm: je verzwikt je enkel of verbrandt je vinger. Het weefsel geeft terecht een seintje en herstelt meestal binnen weken.\n2. Kabelstoring: een zenuw zelf is geprikkeld of bekneld, zoals bij een hernia met uitstraling. Dat voelt vaak tintelend, brandend of schietend.\n3. Overgevoelig alarm: vergelijk het met een rookmelder in de keuken die al loeit als je een boterham roostert. Er is geen brand, het alarm staat gewoon veel te scherp afgesteld. Dat zie je vaak bij langdurige pijn.\nZAALVRAAG: \"Wie herkent dat beeld van die overgevoelige rookmelder in de keuken?\"\nOMGAAN MET REACTIES: Leg uit dat je ook een combinatie kunt hebben. Het mooie nieuws bij een overgevoelig alarm: je kunt het alarm weer leren om rustiger te staan.",
+          "blocks": [
+            {
+              "id": "blk_8_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Weefsel-alarm, kabelstoring en overgevoelig alarm",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Soms heb je een soort tegelijk, soms een combinatie van twee of drie.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Drie kaarten die weefsel-alarm, kabelstoring en een overgevoelig alarm uitleggen met voorbeelden.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "three_pain_types",
+                "height": "medium",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 840 330\" preserveAspectRatio=\"xMidYMid meet\"><title>De 3 soorten pijn in alledaagse taal</title><desc>Drie kaarten: 1 Weefsel-alarm (nociceptief), 2 Kabelstoring (neuropathisch), 3 Overgevoelig alarm (nociplastisch).</desc><rect x=\"0\" y=\"0\" width=\"840\" height=\"330\" rx=\"20\" fill=\"#FAF8F4\" stroke=\"#E5DED2\" stroke-width=\"2\"/><text x=\"420\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Drie soorten pijn in gewone taal</text><rect x=\"24\" y=\"58\" width=\"248\" height=\"248\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F27874\" stroke-width=\"2.5\"/><rect x=\"24\" y=\"58\" width=\"248\" height=\"52\" rx=\"16\" fill=\"#FCE6E5\"/><rect x=\"24\" y=\"94\" width=\"248\" height=\"16\" fill=\"#FCE6E5\"/><text x=\"148\" y=\"83\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#C64038\">1. Weefsel-alarm</text><text x=\"148\" y=\"102\" text-anchor=\"middle\" font-size=\"12\" fill=\"#7B2D28\">(nociceptieve pijn)</text><circle cx=\"148\" cy=\"158\" r=\"28\" fill=\"#FCE6E5\"><animate attributeName=\"r\" values=\"25;31;25\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><rect x=\"124\" y=\"148\" width=\"48\" height=\"20\" rx=\"10\" fill=\"#C64038\" transform=\"rotate(-30 148 158)\"/><rect x=\"141\" y=\"151\" width=\"14\" height=\"14\" rx=\"3\" fill=\"#FFFFFF\" transform=\"rotate(-30 148 158)\"/><text x=\"148\" y=\"216\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Weefsel geeft seintje</text><text x=\"148\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">Bijvoorbeeld je enkel</text><text x=\"148\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">verzwikken of een wondje.</text><text x=\"148\" y=\"286\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#C64038\">Herstelt vaak met tijd</text><rect x=\"296\" y=\"58\" width=\"248\" height=\"248\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#007ACC\" stroke-width=\"2.5\"/><rect x=\"296\" y=\"58\" width=\"248\" height=\"52\" rx=\"16\" fill=\"#E0F0FB\"/><rect x=\"296\" y=\"94\" width=\"248\" height=\"16\" fill=\"#E0F0FB\"/><text x=\"420\" y=\"83\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#0C4D7A\">2. Kabelstoring</text><text x=\"420\" y=\"102\" text-anchor=\"middle\" font-size=\"12\" fill=\"#0C4D7A\">(neuropathische pijn)</text><line x1=\"364\" y1=\"158\" x2=\"404\" y2=\"158\" stroke=\"#0C4D7A\" stroke-width=\"6\" stroke-linecap=\"round\"/><line x1=\"436\" y1=\"158\" x2=\"476\" y2=\"158\" stroke=\"#0C4D7A\" stroke-width=\"6\" stroke-linecap=\"round\"/><polygon points=\"416,136 404,160 418,160 412,180 436,154 422,154\" fill=\"#F5B700\"><animate attributeName=\"opacity\" values=\"1;0.35;1\" dur=\"1.4s\" repeatCount=\"indefinite\"/></polygon><text x=\"420\" y=\"216\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">De zenuw zelf is geprikkeld</text><text x=\"420\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">Bijvoorbeeld een beknelde</text><text x=\"420\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">zenuw: tintelend of stekend.</text><text x=\"420\" y=\"286\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#0C4D7A\">De kabel stuurt extra ruis</text><rect x=\"568\" y=\"58\" width=\"248\" height=\"248\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F5B700\" stroke-width=\"2.5\"/><rect x=\"568\" y=\"58\" width=\"248\" height=\"52\" rx=\"16\" fill=\"#FCF1D4\"/><rect x=\"568\" y=\"94\" width=\"248\" height=\"16\" fill=\"#FCF1D4\"/><text x=\"692\" y=\"83\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#8C5904\">3. Overgevoelig alarm</text><text x=\"692\" y=\"102\" text-anchor=\"middle\" font-size=\"12\" fill=\"#8C5904\">(nociplastische pijn)</text><rect x=\"656\" y=\"128\" width=\"72\" height=\"16\" rx=\"8\" fill=\"#062940\"/><circle cx=\"692\" cy=\"144\" r=\"5\" fill=\"#C64038\"><animate attributeName=\"opacity\" values=\"1;0.2;1\" dur=\"1.1s\" repeatCount=\"indefinite\"/></circle><path d=\"M674 156 Q692 166 710 156\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"2.5\" stroke-linecap=\"round\"><animate attributeName=\"opacity\" values=\"0.2;1;0.2\" dur=\"1.4s\" repeatCount=\"indefinite\"/></path><rect x=\"676\" y=\"168\" width=\"32\" height=\"24\" rx=\"6\" fill=\"#F5B700\" stroke=\"#B47409\" stroke-width=\"2\"/><text x=\"692\" y=\"216\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Rookmelder staat te scherp</text><text x=\"692\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">Gaat al af bij een</text><text x=\"692\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">geroosterde boterham.</text><text x=\"692\" y=\"286\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#8C5904\">Alarm kan weer rustiger worden</text></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_8_2",
+              "type": "callout",
+              "data": {
+                "tone": "bio",
+                "title": {
+                  "nl": "Goed om te weten",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Bij langdurige pijn blijft het alarmsysteem vaak te scherp staan, ook al is het weefsel al hersteld. De pijn is dan nog steeds echt, net zoals een rookmelder echt keihard geluid maakt bij een geroosterde boterham.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_9",
+          "title": {
+            "nl": "Even checken met elkaar",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: Kennis luchtig verankeren zonder toetsgevoel.\nWAT JE ZEGT: \"Even een korte vraag tussendoor om te kijken of mijn uitleg een beetje duidelijk was! Het is geen examen, gewoon even samen kijken. Stem maar op je telefoon.\"\nSTAPPEN: Wacht tot de meeste deelnemers hebben gestemd, toon de grafiek (R) en klik op Antwoord tonen.\nZAALVRAAG: \"Wat zegt dit over iemand die juist veel pijn heeft, terwijl er op een foto weinig te zien is?\"\nAFSLUITING STATION 2: \"Juist: dan staat het alarmsysteem extra op scherp. In het volgende deel kijken we wat dat alarm rustiger maakt.\"",
+          "blocks": [
+            {
+              "id": "blk_9_1",
+              "type": "mcq",
+              "data": {
+                "question": {
+                  "nl": "Je ziet onder de douche ineens een grote blauwe plek op je been, terwijl je niets hebt gevoeld. Wat past hier het best bij?",
+                  "en": "",
+                  "de": ""
+                },
+                "subtitle": {
+                  "nl": "Kies het antwoord dat het best aansluit bij wat we net hebben besproken.",
+                  "en": "",
+                  "de": ""
+                },
+                "options": [
+                  {
+                    "id": "opt_9_a",
+                    "label": {
+                      "nl": "Mijn zenuwen in mijn been werken niet goed meer.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Je zenuwen werken prima. Ze hebben alleen geen groot gevaar gemeld op dat moment.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_9_b",
+                    "label": {
+                      "nl": "Mijn brein vond de situatie niet bedreigend genoeg voor een pijnsignaal.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": true,
+                    "feedback": {
+                      "nl": "Precies! Je brein woog de situatie en besloot dat pijn op dat moment niet nodig was.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_9_c",
+                    "label": {
+                      "nl": "Een blauwe plek doet bij niemand ooit pijn.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Een flinke stoot kan zeker pijn doen, maar het hangt sterk af van de situatie.",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "graded": true,
+                "checkMode": "immediate",
+                "explanation": {
+                  "nl": "Je brein beslist op basis van de hele situatie of een pijnsignaal nodig is. Schade en pijn lopen dus niet altijd gelijk op.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_3",
+      "title": {
+        "nl": "Station 3: DIM, SIM en jouw medicijnkastje",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Wat zet je alarm harder en wat maakt je eigen medicijnkastje open?",
+        "en": "",
+        "de": ""
+      },
+      "domain": "psycho",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Kleine lichtpuntjes in je dag helpen je brein om je eigen pijnstillers vrij te maken.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_10",
+          "title": {
+            "nl": "DIM, SIM en het medicijnkastje in je brein",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "status": "ready",
+          "presenterNotes": "DOEL: Introduceren van DIM (Danger in Me / Gevaar in Mij), SIM (Safety in Me / Veiligheid in Mij) en het eigen medicijnkastje van het brein.\nWAT JE ZEGT: \"Je brein kijkt de hele dag naar twee stapels informatie. Links zie je DIM: alles wat voelt als gevaar of zware last, zoals slecht slapen, zorgen over rekeningen, gedoe op het werk of angst om te bewegen. Dan gaat het alarm sneller af. Rechts zie je SIM: alles wat rust, steun en vertrouwen geeft, zoals goede uitleg, een rondje lopen, een goed gesprek of iets doen waar je blij van wordt.\"\nWIJS NAAR HET MIDDEN: \"En kijk eens in het midden: in je brein zit een echt medicijnkastje! Je brein maakt zelf krachtige pijnstillers aan, zoals endorfine. Zodra er meer SIM is, gaat dat kastje verder open en zakken die rustsignalen omlaag naar de poortwachter in je ruggenmerg.\"\nZAALVRAAG: \"Wat is voor jou een klein ding op een dag waarvan je merkt dat je schouders even zakken?\"",
+          "blocks": [
+            {
+              "id": "blk_10_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": "Hoe DIM en SIM samenwerken met je medicijnkastje",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Meer rust- en steunsignalen (SIM) zetten het medicijnkastje in je brein verder open.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Schema van DIM (Gevaar in Mij) links, het medicijnkastje in het brein in het midden, en SIM (Veiligheid in Mij) rechts.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "dim_sim_cabinet",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 860 410\" preserveAspectRatio=\"xMidYMid meet\"><title>DIM, SIM en het medicijnkastje in je brein</title><desc>Links: DIM of Gevaar in Mij verhoogt het alarm. Midden: het medicijnkastje in je brein maakt eigen pijnstillers aan die via het ruggenmerg remmen. Rechts: SIM of Veiligheid in Mij opent het medicijnkastje.</desc><rect x=\"0\" y=\"0\" width=\"860\" height=\"410\" rx=\"20\" fill=\"#FAF8F4\" stroke=\"#E5DED2\" stroke-width=\"2\"/><text x=\"430\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">DIM, SIM en het medicijnkastje in je brein</text><rect x=\"24\" y=\"60\" width=\"234\" height=\"324\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#F27874\" stroke-width=\"2.5\"/><rect x=\"24\" y=\"60\" width=\"234\" height=\"54\" rx=\"16\" fill=\"#FCE6E5\"/><rect x=\"24\" y=\"98\" width=\"234\" height=\"16\" fill=\"#FCE6E5\"/><text x=\"141\" y=\"84\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#C64038\">DIM</text><text x=\"141\" y=\"103\" text-anchor=\"middle\" font-size=\"13\" fill=\"#7B2D28\">Gevaar in Mij (draaglast)</text><rect x=\"40\" y=\"132\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#FCE6E5\"/><text x=\"141\" y=\"155\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Slecht slapen</text><rect x=\"40\" y=\"178\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#FCE6E5\"/><text x=\"141\" y=\"201\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Zorgen over geld</text><rect x=\"40\" y=\"224\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#FCE6E5\"/><text x=\"141\" y=\"247\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Onzeker over een scan</text><rect x=\"40\" y=\"270\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#FCE6E5\"/><text x=\"141\" y=\"293\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Bang om te bewegen</text><rect x=\"40\" y=\"328\" width=\"202\" height=\"38\" rx=\"12\" fill=\"#C64038\"/><text x=\"141\" y=\"352\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">Alarm gaat sneller af</text><rect x=\"282\" y=\"60\" width=\"296\" height=\"324\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.5\"/><text x=\"430\" y=\"90\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#062940\">Medicijnkastje in je brein</text><circle cx=\"430\" cy=\"174\" r=\"64\" fill=\"#DFF2E5\"><animate attributeName=\"r\" values=\"58;68;58\" dur=\"3s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.9;0.45;0.9\" dur=\"3s\" repeatCount=\"indefinite\"/></circle><rect x=\"378\" y=\"126\" width=\"104\" height=\"92\" rx=\"14\" fill=\"#116C59\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"386\" y=\"134\" width=\"88\" height=\"76\" rx=\"10\" fill=\"#FAF8F4\"/><rect x=\"422\" y=\"150\" width=\"16\" height=\"44\" rx=\"4\" fill=\"#12B37E\"/><rect x=\"408\" y=\"164\" width=\"44\" height=\"16\" rx=\"4\" fill=\"#12B37E\"/><rect x=\"386\" y=\"134\" width=\"22\" height=\"76\" rx=\"6\" fill=\"#0C4D7A\" opacity=\"0.88\"><animate attributeName=\"x\" values=\"386;366;386\" dur=\"4s\" repeatCount=\"indefinite\"/></rect><rect x=\"452\" y=\"134\" width=\"22\" height=\"76\" rx=\"6\" fill=\"#0C4D7A\" opacity=\"0.88\"><animate attributeName=\"x\" values=\"452;472;452\" dur=\"4s\" repeatCount=\"indefinite\"/></rect><line x1=\"430\" y1=\"220\" x2=\"430\" y2=\"294\" stroke=\"#12B37E\" stroke-width=\"4\" stroke-dasharray=\"6 5\"/><circle cx=\"430\" cy=\"226\" r=\"6\" fill=\"#12B37E\"><animate attributeName=\"cy\" values=\"224;292\" dur=\"2.0s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"1;0.15\" dur=\"2.0s\" repeatCount=\"indefinite\"/></circle><circle cx=\"414\" cy=\"240\" r=\"5\" fill=\"#007ACC\"><animate attributeName=\"cy\" values=\"232;292\" dur=\"2.5s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.9;0.1\" dur=\"2.5s\" repeatCount=\"indefinite\"/></circle><circle cx=\"446\" cy=\"240\" r=\"5\" fill=\"#F5B700\"><animate attributeName=\"cy\" values=\"228;292\" dur=\"2.3s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0.9;0.1\" dur=\"2.3s\" repeatCount=\"indefinite\"/></circle><rect x=\"312\" y=\"298\" width=\"236\" height=\"68\" rx=\"12\" fill=\"#E0F0FB\"/><text x=\"430\" y=\"324\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Lichaamseigen pijnstillers</text><text x=\"430\" y=\"346\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">Endorfine en rustsignalen helpen</text><text x=\"430\" y=\"362\" text-anchor=\"middle\" font-size=\"13\" fill=\"#2A4458\">de poortwachter te kalmeren</text><rect x=\"602\" y=\"60\" width=\"234\" height=\"324\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#12B37E\" stroke-width=\"2.5\"/><rect x=\"602\" y=\"60\" width=\"234\" height=\"54\" rx=\"16\" fill=\"#DFF2E5\"/><rect x=\"602\" y=\"98\" width=\"234\" height=\"16\" fill=\"#DFF2E5\"/><text x=\"719\" y=\"84\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#116C59\">SIM</text><text x=\"719\" y=\"103\" text-anchor=\"middle\" font-size=\"13\" fill=\"#116C59\">Veiligheid in Mij (draagkracht)</text><rect x=\"618\" y=\"132\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#DFF2E5\"/><text x=\"719\" y=\"155\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#062940\">Goede uitleg begrijpen</text><rect x=\"618\" y=\"178\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#DFF2E5\"/><text x=\"719\" y=\"201\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#062940\">Rustig wandelen</text><rect x=\"618\" y=\"224\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#DFF2E5\"/><text x=\"719\" y=\"247\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#062940\">Steun om je heen</text><rect x=\"618\" y=\"270\" width=\"202\" height=\"36\" rx=\"10\" fill=\"#DFF2E5\"/><text x=\"719\" y=\"293\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#062940\">Iets leuks doen</text><rect x=\"618\" y=\"328\" width=\"202\" height=\"38\" rx=\"12\" fill=\"#116C59\"/><text x=\"719\" y=\"352\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">Medicijnkastje gaat open!</text><path d=\"M262 174 L278 174\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\"/><path d=\"M598 174 L582 174\" stroke=\"#116C59\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_10_2",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Twee kanten van de weegschaal",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "DIM (Gevaar in Mij): alles wat spanning, zorgen of onzekerheid geeft. Het alarmsysteem wordt alerter.\n\nSIM (Veiligheid in Mij): alles wat rust, plezier, begrip en steun geeft. Je brein opent dan zijn eigen medicijnkastje met lichaamseigen pijnstillers.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_11",
+          "title": {
+            "nl": "Jouw weegschaal: draaglast en draagkracht",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: Deelnemers laten ervaren dat lichamelijke, psychische en sociale factoren allemaal meewegen op dezelfde weegschaal.\nBELANGRIJK VOOR DE SPREKER (SPOTLIGHT-MODUS): 1. Laat iedereen eerst even kijken op de telefoon en schuiven met de factoren (en eventueel een eigen factor toevoegen).\n2. Vraag een vrijwilliger in de zaal of klik op de knop \"Kies 1 deelnemer\" (Spotlight-modus) in de balk onderaan! Zo vult een deelnemer live op het grote scherm zijn of haar weegschaal in (zonder naam), terwijl de hele zaal meekijkt hoe de balans kantelt.\n3. Bespreek samen: let op de kleuren (groen = lichaam, blauw = gedachten/gevoel, geel = omgeving/sociaal). Wijs erop dat \"Zorgen over geld\" en \"Niet op je plek op je werk\" allebei apart zwaar kunnen wegen!\nZAALVRAAG: \"Wat valt jullie op aan deze weegschaal? Moet alle draaglast eerst weg, of helpt het ook om aan de rechterkant iets toe te voegen?\"\nOMGAAN MET GEVOELIGE ONDERWERPEN: Zorgen over geld of werk zijn heel gewoon in de wijk. Benoem warm dat je bij het WIJ-team ook juist voor dat soort dingen gratis hulp kunt krijgen.",
+          "blocks": [
+            {
+              "id": "blk_11_1",
+              "type": "balance_scale",
+              "data": {
+                "title": {
+                  "nl": "Wat weegt zwaar bij jou, en wat geeft juist energie?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Schuif bij de dingen die voor jou herkenbaar zijn van 0 tot 5. Je mag ook zelf een eigen punt toevoegen.",
+                  "en": "",
+                  "de": ""
+                },
+                "loadLabel": {
+                  "nl": "Draaglast (DIM)",
+                  "en": "",
+                  "de": ""
+                },
+                "resourceLabel": {
+                  "nl": "Draagkracht (SIM)",
+                  "en": "",
+                  "de": ""
+                },
+                "factors": [
+                  {
+                    "id": "fac_geld",
+                    "label": {
+                      "nl": "Zorgen over geld",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_werk",
+                    "label": {
+                      "nl": "Niet op je plek op je werk",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_slaap",
+                    "label": {
+                      "nl": "Slecht slapen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_angst",
+                    "label": {
+                      "nl": "Bang om te bewegen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_pieker",
+                    "label": {
+                      "nl": "Piekeren of veel stress",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_houding",
+                    "label": {
+                      "nl": "Te veel ineens doen of lang stilzitten",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_uitleg",
+                    "label": {
+                      "nl": "Goede uitleg begrijpen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_wandelen",
+                    "label": {
+                      "nl": "Rustig wandelen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_steun",
+                    "label": {
+                      "nl": "Steun van mensen om je heen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_blij",
+                    "label": {
+                      "nl": "Iets doen waar je blij van wordt",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_pauze",
+                    "label": {
+                      "nl": "Korte rustpauzes overdag",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "bio",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_koffie",
+                    "label": {
+                      "nl": "Samen een kop koffie drinken of lachen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 2
+                  }
+                ],
+                "overloadTip": {
+                  "nl": "De linkerkant weegt nu zwaar. Je hoeft niet alles tegelijk op te lossen: een kleine stap aan de rechterkant of hulp vragen bij een zwaar punt maakt al verschil.",
+                  "en": "",
+                  "de": ""
+                },
+                "balancedTip": {
+                  "nl": "Mooi om te zien wat jou helpt om overeind te blijven. Die dingen aan de rechterkant zijn waardevol om elke week ruimte voor te maken.",
+                  "en": "",
+                  "de": ""
+                },
+                "allowLearnerPersonalize": true
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mod_4",
+      "title": {
+        "nl": "Station 4: Bijleren en jouw volgende stap",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Je brein kan opnieuw leren, praktische handvatten en jouw stap voor deze week.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "social",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Kleine, haalbare stappen helpen je brein om weer vertrouwen op te bouwen.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_12",
+          "title": {
+            "nl": "Je brein kan bijleren door rustig te bewegen",
+            "en": "",
+            "de": ""
+          },
+          "domain": "bio",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Hoop en perspectief geven via plasticiteit van het brein en rustig opbouwen van beweging.\nWAT JE ZEGT: \"Het beste nieuws van vandaag: je brein zit niet vastgeroest. Je hele leven lang kan je brein bijleren. Als je lang pijn hebt gehad, heeft je brein geleerd om bij beweging heel snel alarm te slaan. Daarom is dit zo belangrijk: het brein moet opnieuw leren dat bewegen weer veilig is.\"\nHOE DAN?: \"Niet door jezelf af te beulen tot je de volgende dag niet meer op kunt staan, en ook niet door helemaal stil te gaan zitten. Wel door kleine, haalbare stapjes te zetten die je vaker herhaalt. Elke keer dat een klein rondje wandelen goed gaat, krijgt je brein bewijs: zie je wel, mijn lichaam kan dit aan.\"\nZAALVRAAG: \"Wat doe je meestal op een goede dag? Ga je dan soms te lang door, of bouw je rustig op?\"\nOMGAAN MET SCEPTICISME (\"Als ik wandel, krijg ik daarna juist meer pijn!\"): Valideer direct: \"Dat hoor ik heel vaak. Een beetje gevoeligheid na het bewegen betekent meestal niet dat er iets kapot is gegaan, het is vaak een teken dat de stap net iets te groot was. Dan beginnen we gewoon korter, bijvoorbeeld met 5 minuten.\"",
+          "blocks": [
+            {
+              "id": "blk_12_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Opnieuw leren door te doen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Je brein past zich je hele leven aan op wat je meemaakt. Dat noemen we plasticiteit.\n\nHet brein moet opnieuw leren dat bewegen weer veilig is.\n\nDat lukt het best met kleine stappen die je vaak herhaalt. Niet forceren op een goede dag, en niet helemaal stilzitten op een mindere dag. Elke rustige beweging geeft je brein nieuw bewijs dat je lichaam sterk is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_12_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-wandelen.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "Mensen die rustig buiten samen wandelen.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Kleine stappen, vaker herhaald, geven je brein vertrouwen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_13",
+          "title": {
+            "nl": "Hoeveel vertrouwen heb jij nu in rustig bewegen?",
+            "en": "",
+            "de": ""
+          },
+          "domain": "psycho",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: Peilen waar de groep staat en normaliseren dat vertrouwen stap voor stap groeit.\nWAT JE ZEGT: \"We gaan weer even naar je telefoon. Schuif de balk naar een cijfer van 0 tot 10. Elk cijfer is goed, het komt weer zonder naam in beeld.\"\nNA HET TONEN VAN DE GRAFIEK (R): Kijk rustig naar de spreiding. Als er lage scores tussen zitten (bijvoorbeeld een 2 of 3), zeg dan warm: \"Heel eerlijk dat je een laag cijfer geeft. Als je al jaren last hebt, is vertrouwen echt niet in een half uurtje terug. Een puntje omhoog is al winst.\"\nZAALVRAAG: \"Wat zou er nodig zijn om jouw cijfer met een heel klein puntje omhoog te krijgen?\"",
+          "blocks": [
+            {
+              "id": "blk_13_1",
+              "type": "scale",
+              "data": {
+                "question": {
+                  "nl": "Hoeveel vertrouwen heb je er nu in dat rustig bewegen goed is voor je lichaam?",
+                  "en": "",
+                  "de": ""
+                },
+                "min": 0,
+                "max": 10,
+                "minLabel": {
+                  "nl": "0 = Nog geen vertrouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "maxLabel": {
+                  "nl": "10 = Heel veel vertrouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "feedback": {
+                  "nl": "Bedankt voor je eerlijke antwoord. Vertrouwen groeit in kleine stapjes, niet in een dag.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_14",
+          "title": {
+            "nl": "Praktische manieren om met pijn om te gaan",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "hero-split",
+          "status": "ready",
+          "presenterNotes": "DOEL: Concrete, laagdrempelige handvatten meegeven die aansluiten bij het dagelijks leven in Groningen.\nWAT JE ZEGT: \"Je hoeft het niet groots aan te pakken. Deze vijf dingen helpen veel mensen in het dagelijks leven:\"\nLoop de punten links rustig langs (doseren, slaap en rust, leuke dingen blijven doen, praten met iemand die luistert). Wijs daarna rechts op het blok over hulp in de wijk: \"En je hoeft er niet alleen mee rond te lopen. Het WIJ-team hier in de buurt denkt gratis met je mee, of het nu gaat om geldzorgen, activiteiten in de wijk, of iemand om mee te praten. En een fysiotherapeut of huisarts kan samen met jou kijken hoe je rustig beweegt.\"\nZAALVRAAG: \"Welk van deze punten past het best bij jouw dagelijks leven op dit moment?\"",
+          "blocks": [
+            {
+              "id": "blk_14_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Vijf dingen die je zelf kunt proberen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Doseren: doe liever elke dag een klein stukje, dan een keer te veel en daarna dagen uitgeput zijn.\n\nSlaap en rust: vaste tijden om naar bed te gaan helpen je alarmsysteem om tot rust te komen.\n\nLeuke dingen blijven doen: muziek, buiten zijn, een hobby of koffie bij de buren geven je brein fijne signalen.\n\nPraten met iemand die luistert: delen wat je bezighoudt maakt de last vaak lichter.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_14_2",
+              "type": "callout",
+              "data": {
+                "tone": "social",
+                "title": {
+                  "nl": "Hulp dichtbij in de wijk",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Je hoeft het niet alleen te doen.\n\nHet WIJ-team in jouw wijk denkt gratis met je mee over zorgen, eenzaamheid, geld, dagindeling of leuke activiteiten in de buurt.\n\nWil je hulp bij het rustig opbouwen van bewegen? Bespreek het met je fysiotherapeut of huisarts.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "stp_15",
+          "title": {
+            "nl": "Jouw stap voor deze week",
+            "en": "",
+            "de": ""
+          },
+          "domain": "social",
+          "layout": "focused",
+          "slideLayout": "poll-focus",
+          "status": "ready",
+          "presenterNotes": "DOEL: Afsluiten met een kleine, haalbare actie die deelnemers op hun telefoon mee naar huis nemen.\nWAT JE ZEGT: \"We zijn bij de laatste slide! Kijk eens naar de vraag op je scherm: Wat zou jij deze week kunnen doen om je alarmsysteem iets rustiger te krijgen? Kies 1 of 2 kleine stappen die bij jou passen, of typ je eigen idee in. Houd het echt klein en haalbaar!\"\nNA HET INSTUREN: Klik op Resultaten tonen (R) om te vieren welke stappen de groep kiest. Zeg duidelijk tegen de zaal: \"Zodra ik de bijeenkomst afrond, verschijnt jouw persoonlijke samenvattingskaart op je telefoon. Je kunt die kaart opslaan als afbeelding op je telefoon, dan heb je jouw stap voor deze week altijd bij de hand.\"\nZAALVRAAG TER AFSLUITING: \"Wie wil zijn of haar kleine stap voor deze week kort delen met de buurman of buurvrouw?\"\nBEDANK IEDEREEN WARM en blijf nog even hangen voor persoonlijke vragen bij een kop koffie of thee.",
+          "blocks": [
+            {
+              "id": "blk_15_1",
+              "type": "mini_plan",
+              "data": {
+                "title": {
+                  "nl": "Wat zou jij deze week kunnen doen om je alarmsysteem iets rustiger te krijgen?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Kies 1 tot 3 kleine stappen die bij jou passen, of typ je eigen plan. Na afloop kun je jouw samenvattingskaart als afbeelding opslaan op je telefoon.",
+                  "en": "",
+                  "de": ""
+                },
+                "suggestions": [
+                  {
+                    "id": "sug_wandelen",
+                    "label": {
+                      "nl": "Elke dag 10 minuten rustig wandelen in de buurt",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_slaap",
+                    "label": {
+                      "nl": "Op een vaste tijd naar bed gaan voor meer rust",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_leuk",
+                    "label": {
+                      "nl": "Iets plannen waar ik blij van word",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_praten",
+                    "label": {
+                      "nl": "Praten met iemand die ik vertrouw",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_wijteam",
+                    "label": {
+                      "nl": "Bij het WIJ-team vragen wat mij kan helpen bij zorgen of drukte",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_pauze",
+                    "label": {
+                      "nl": "Mijn eigen tempo aanhouden en op tijd een korte pauze nemen",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "allowCustom": true,
+                "maxSelect": 3
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "glossary": []
+}

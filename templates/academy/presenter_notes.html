@@ -1,0 +1,52 @@
+{% from '_academy_copy.html' import tr with context %}
+<!DOCTYPE html>
+<html lang="{{ academy_locale }}" data-product="academy">
+<head>
+  <meta charset="UTF-8">
+  {% include 'academy/_favicons.html' %}
+  {% include '_academy_locale_head.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ xped_t('presenter.notesTitle') }} · xPED Academy</title>
+  <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}">
+</head>
+<body class="xp-notes-window-body" data-expedition-id="{{ expedition_id }}">
+  <main class="xp-notes-window">
+    <header class="xp-notes-win-header">
+      <div>
+        <span class="xp-notes-win-eyebrow">{{ xped_t('presenter.secondScreenEyebrow') }}</span>
+        <h1 id="xpn-slide-title">{{ xped_t('presenter.waitingForStage') }}</h1>
+      </div>
+      <div class="xp-notes-win-stats">
+        <span id="xpn-timer" class="xp-notes-timer">00:00</span>
+        <button type="button" class="btn small" id="xpn-timer-reset">{{ xped_t('presenter.resetTimer') }}</button>
+        <span id="xpn-counts" class="xp-count-pill"></span>
+      </div>
+    </header>
+
+    <section class="xp-notes-win-grid">
+      <article class="xp-notes-win-card">
+        <h2>{{ xped_t('presenter.notesTitle') }}</h2>
+        <div id="xpn-notes" class="xp-notes-win-text"></div>
+      </article>
+      <aside class="xp-notes-win-side">
+        <div class="xp-notes-win-card">
+          <h2>{{ xped_t('presenter.nextSlide') }}</h2>
+          <p id="xpn-next-title" class="xp-notes-next-title"></p>
+        </div>
+        <div class="xp-notes-win-card xp-notes-win-remote">
+          <h2>{{ xped_t('presenter.controls') }}</h2>
+          <div class="xp-notes-remote-btns">
+            <button type="button" class="btn" id="xpn-prev">← {{ xped_t('presenter.prev') }}</button>
+            <button type="button" class="btn primary" id="xpn-next">{{ xped_t('presenter.next') }} →</button>
+            <button type="button" class="btn" id="xpn-results">{{ xped_t('presenter.showResults') }}</button>
+            <button type="button" class="btn" id="xpn-spotlight">{{ xped_t('presenter.pickOne') }}</button>
+            <button type="button" class="btn" id="xpn-qr">{{ xped_t('presenter.showQR') }}</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+  {% include 'academy/runtime.html' %}
+  <script defer src="{{ url_for('static', filename='js/academy-presenter-notes.js') }}"></script>
+</body>
+</html>

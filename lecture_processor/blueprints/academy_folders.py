@@ -9,6 +9,10 @@ from lecture_processor.services import elearning_service as studio
 
 academy_folders_bp = Blueprint('academy_folders', __name__, url_prefix='/api/academy')
 REVIEW_FOLDER = 'account-review'
+DEFAULT_TRACK_FOLDERS = (
+    ('track-wij-teams', 'WIJ-teams Groningen (Live lezingen)'),
+    ('track-bedrijven-fysiek', 'Bedrijven · Fysiek zwaar werk (E-learning)'),
+)
 
 
 @academy_folders_bp.errorhandler(model.ElearningError)
@@ -55,6 +59,36 @@ def create_folder():
 
     studio._store(runtime).atomic(create)
     return jsonify(id=folder_id), 201
+
+
+@academy_folders_bp.post('/folders/ensure-defaults')
+def ensure_default_folders():
+    """Idempotently seed the 2 standard trajectory folders once per author (renameable/deletable)."""
+    runtime = get_runtime()
+    user = studio.identity(runtime, required=True)
+    uid = user['uid']
+    marker_path = f'academy_users/{uid}/meta/default_folders_seeded'
+    db = studio._store(runtime)
+    created = []
+
+    def seed(unit):
+        _author(unit, runtime, user)
+        if unit.get(marker_path):
+            return
+        for fid, fname in DEFAULT_TRACK_FOLDERS:
+            fpath = f'academy_users/{uid}/folders/{fid}'
+            if not unit.get(fpath):
+                unit.put(fpath, {'name': fname})
+                created.append({'id': fid, 'name': fname})
+        unit.put(marker_path, {'seeded': True})
+
+    db.atomic(seed)
+    folders = db.list(f'academy_users/{uid}/folders', limit=None)
+    items = sorted(
+        [{'id': f['_id'], 'name': f['name'], 'deleting': bool(f.get('deleting'))} for f in folders],
+        key=lambda f: (f['name'].casefold(), f['id']),
+    )
+    return jsonify(created=created, folders=items)
 
 
 @academy_folders_bp.route('/folders/<folder_id>', methods=['PATCH', 'DELETE'])

@@ -1,0 +1,310 @@
+.xl-live-body {
+  --xl-sand: #faf8f4;
+  --xl-surface: #ffffff;
+  --xl-soft: #f2eee6;
+  --xl-line: #e2ddd2;
+  --xl-navy: #062940;
+  --xl-ink: #122d3f;
+  --xl-muted: #526776;
+  --xl-mint: #116c59;
+  --xl-mint-soft: #dff2e5;
+  --xl-blue: #0c4d7a;
+  --xl-blue-soft: #e0f0fb;
+  --xl-amber: #b47409;
+  --xl-amber-soft: #fcf1d4;
+  --xl-sun: #f5b700;
+  --xl-coral: #c64038;
+  --xl-coral-soft: #fce6e5;
+  --xl-white: #ffffff;
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--xl-sand);
+  color: var(--xl-ink);
+  font-family: var(--xped-font-body, 'General Sans', system-ui, sans-serif);
+}
+
+.xl-live-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--xl-surface);
+  border-bottom: 1px solid var(--xl-line);
+}
+.xl-live-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--xl-navy);
+}
+.xl-live-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.xl-code-badge {
+  padding: 4px 10px;
+  border-radius: var(--ac-radius-round);
+  background: var(--xl-navy);
+  color: var(--xl-sun);
+  font: 700 13px/1.2 ui-monospace, monospace;
+  letter-spacing: .1em;
+}
+.xl-code-badge[hidden],
+.xl-sent-note[hidden] { display: none !important; }
+
+.xl-live-main {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  padding: 20px 16px 32px;
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.xl-card {
+  display: grid;
+  gap: 16px;
+  padding: 22px 20px;
+  background: var(--xl-surface);
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-surface);
+  box-shadow: var(--ac-shadow-raised);
+}
+.xl-welcome-card, .xl-wait-card, .xl-ended-card { text-align: center; justify-items: center; }
+.xl-welcome-art {
+  width: 150px;
+  height: auto;
+  object-fit: contain;
+}
+.xl-title {
+  margin: 0;
+  font: 700 24px/1.2 var(--ac-font-display, var(--xped-font-display, sans-serif));
+  color: var(--xl-navy);
+}
+.xl-sub, .xl-privacy-line {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--xl-muted);
+}
+.xl-step-tag {
+  padding: 4px 12px;
+  border-radius: var(--ac-radius-round);
+  background: var(--xl-mint-soft);
+  color: var(--xl-mint);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.xl-code-form, .xl-word-form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+.xl-code-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 54px;
+  padding: 10px 16px;
+  border: 2px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-sand);
+  color: var(--xl-navy);
+  font: 700 24px/1.2 ui-monospace, monospace;
+  letter-spacing: .16em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.xl-text-input, .xl-textarea, .xl-select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-surface);
+  color: var(--xl-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.xl-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-navy);
+  color: var(--xl-white);
+  font: 700 17px/1.2 var(--xped-font-body, sans-serif);
+  cursor: pointer;
+}
+.xl-cta-btn:disabled { opacity: .5; cursor: not-allowed; }
+.xl-error {
+  margin: 0;
+  color: var(--xl-coral);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.xl-slide-wrap { display: grid; gap: 16px; }
+.xl-spotlight-host-banner {
+  padding: 12px 16px;
+  border-radius: var(--ac-radius-surface);
+  background: var(--xl-mint);
+  color: var(--xl-white);
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+}
+.xl-question-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--xl-navy);
+}
+.xl-choice-list { display: grid; gap: 10px; }
+.xl-choice-btn {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  border: 2px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-sand);
+  color: var(--xl-navy);
+  font: 600 16px/1.35 var(--xped-font-body, sans-serif);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 140ms var(--ac-ease), background-color 140ms var(--ac-ease);
+}
+.xl-choice-btn.is-selected {
+  border-color: var(--xl-mint);
+  background: var(--xl-mint-soft);
+  color: var(--xl-mint);
+}
+.xl-sent-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-mint-soft);
+  color: var(--xl-mint);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.xl-scale-readout {
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--xl-navy);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.xl-scale-slider {
+  width: 100%;
+  accent-color: var(--xl-mint);
+}
+.xl-scale-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--xl-muted);
+}
+
+.xl-word-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.xl-word-chip {
+  padding: 6px 12px;
+  border-radius: var(--ac-radius-round);
+  background: var(--xl-mint-soft);
+  color: var(--xl-mint);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* Color-first BPS Balance Picker on Phone */
+.xl-balance-picker { display: grid; gap: 14px; }
+.xl-domain-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.xl-domain-pill {
+  padding: 7px 12px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-round);
+  background: var(--xl-surface);
+  color: var(--xl-muted);
+  font: 600 13px/1.2 var(--xped-font-body, sans-serif);
+  cursor: pointer;
+}
+.xl-domain-pill.is-active { background: var(--xl-navy); border-color: var(--xl-navy); color: var(--xl-white); }
+.xl-domain-pill[data-domain="bio"].is-active { background: var(--xl-mint); border-color: var(--xl-mint); }
+.xl-domain-pill[data-domain="psycho"].is-active { background: var(--xl-blue); border-color: var(--xl-blue); }
+.xl-domain-pill[data-domain="social"].is-active { background: var(--xl-amber); border-color: var(--xl-amber); }
+
+.xl-factors-list { display: grid; gap: 10px; }
+.xl-factor-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-sand);
+}
+.xl-factor-top { display: flex; align-items: center; gap: 8px; }
+.xl-domain-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--xl-mint); flex: none; }
+.xl-domain-dot[data-domain="psycho"] { background: var(--xl-blue); }
+.xl-domain-dot[data-domain="social"] { background: var(--xl-amber); }
+.xl-cat-badge {
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: var(--ac-radius-round);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.xl-cat-badge.is-load { background: var(--xl-coral-soft); color: var(--xl-coral); }
+.xl-cat-badge.is-resource { background: var(--xl-mint-soft); color: var(--xl-mint); }
+.xl-factor-slider-row { display: flex; align-items: center; gap: 10px; }
+.xl-factor-num { min-width: 22px; font-weight: 700; text-align: end; font-variant-numeric: tabular-nums; }
+.xl-custom-factor-form { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--xl-line); }
+
+.xl-rank-list { display: grid; gap: 8px; }
+.xl-rank-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-sand);
+}
+.xl-rank-num { font-weight: 700; color: var(--xl-mint); min-width: 20px; }
+.xl-rank-text { flex: 1; font-weight: 500; }
+.xl-rank-move {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-surface);
+  color: var(--xl-navy);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.xl-ended-actions { display: grid; gap: 10px; width: 100%; }
+.xl-wait-pulse {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--xl-mint);
+}
+.xl-live-footer {
+  padding: 14px 16px;
+  text-align: center;
+  font-size: 13px;
+}
+.xl-live-footer a { color: var(--xl-muted); }
