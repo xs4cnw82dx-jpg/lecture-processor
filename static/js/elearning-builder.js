@@ -3756,7 +3756,8 @@
       pill.className = 'el-tr-fallback-pill';
       pill.textContent = uiText('Translation incomplete');
       pill.title = actualLang.toUpperCase() + uiText(' fallback');
-      pill.setAttribute('aria-label', uiText('Translate ') + translationLocation(row.location) + ' (' + uiText('Translation incomplete') + ')');
+      // The name keeps the language actually shown; a title alone is not reliably announced.
+      pill.setAttribute('aria-label', uiText('Translate ') + translationLocation(row.location) + ' (' + pill.title + ') · ' + uiText('Translation incomplete'));
       pill.addEventListener('click', function () {
         var sheet = document.getElementById('el-tr-preview-dialog');
         if (sheet.open) { state.trLastActiveKey = row.key; sheet.close(); }
