@@ -201,10 +201,7 @@ def update_station_estimate(expedition_id, module_id):
     return jsonify(moduleId=module_id, estimatedMinutes=raw)
 
 
-@collaboration.get('/team')
-def team():
-    runtime = get_runtime()
-    admin = studio._require_studio_admin(runtime)
+def _team_snapshot(runtime, admin):
     db = studio._store(runtime)
     admin_email = studio._verified_member_email(admin)
     people = {admin_email: {'email': admin_email, 'author': True, 'admin': True, 'courses': []}}
@@ -240,7 +237,15 @@ def team():
             person['avatarTone'] = custom['avatarTone']
         if custom.get('avatarInitials'):
             person['avatarInitials'] = custom['avatarInitials']
-    return jsonify(people=list(people.values()), courses=courses, profilesAvailable=profiles is not None, html=render_template('academy/team_controls.html'))
+    return list(people.values()), courses, profiles is not None
+
+
+@collaboration.get('/team')
+def team():
+    runtime = get_runtime()
+    admin = studio._require_studio_admin(runtime)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(people=people, courses=courses, profilesAvailable=profiles_available, html=render_template('academy/team_controls.html'))
 
 
 @collaboration.post('/team/member/update')
@@ -251,15 +256,25 @@ def update_team_member():
     data = studio.payload()
     email = model.safe_email(data.get('email'))
     admin_email = studio._verified_member_email(admin)
-    name = str(data.get('name') or '').strip()
-    if len(name) > 80:
-        raise model.ElearningError('Name can be at most 80 characters.', 400)
-    avatar_tone = str(data.get('avatarTone') or 'mint').strip()
-    if avatar_tone not in _AVATAR_TONES:
-        raise model.ElearningError('Choose a valid avatar color.', 400)
-    avatar_initials = str(data.get('avatarInitials') or '').strip().upper()
-    if len(avatar_initials) > 2 or (avatar_initials and not avatar_initials.isalnum()):
-        raise model.ElearningError('Initials can be at most 2 letters or digits.', 400)
+    update_profile = any(k in data for k in ('name', 'avatarTone', 'avatarInitials'))
+    profile_doc = None
+    if update_profile:
+        name = str(data.get('name') or '').strip()
+        if len(name) > 80:
+            raise model.ElearningError('Name can be at most 80 characters.', 400)
+        avatar_tone = str(data.get('avatarTone') or 'mint').strip()
+        if avatar_tone not in _AVATAR_TONES:
+            raise model.ElearningError('Choose a valid avatar color.', 400)
+        avatar_initials = str(data.get('avatarInitials') or '').strip().upper()
+        if len(avatar_initials) > 2 or (avatar_initials and not avatar_initials.isalnum()):
+            raise model.ElearningError('Initials can be at most 2 letters or digits.', 400)
+        profile_doc = {
+            'email': email,
+            'name': name,
+            'avatarTone': avatar_tone,
+            'avatarInitials': avatar_initials,
+            'updated_at': studio.now(),
+        }
     is_self = email == admin_email
     update_role = (not is_self) and ('role' in data)
     role = data.get('role') if update_role else None
@@ -283,14 +298,6 @@ def update_team_member():
         for cid in course_ids:
             if cid not in owned_ids:
                 owned_ids.append(cid)
-
-    profile_doc = {
-        'email': email,
-        'name': name,
-        'avatarTone': avatar_tone,
-        'avatarInitials': avatar_initials,
-        'updated_at': studio.now(),
-    }
 
     def apply(unit):
         writes = []
@@ -329,10 +336,12 @@ def update_team_member():
                 unit.delete(studio._author_key(email))
             for path, changes, remove in writes:
                 unit.update_fields(path, changes, remove=remove)
-        unit.put(_profile_key(email), profile_doc)
+        if profile_doc is not None:
+            unit.put(_profile_key(email), profile_doc)
 
     studio._store(runtime).atomic(apply)
-    return jsonify(ok=True, profile=profile_doc)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(ok=True, profile=profile_doc, people=people, courses=courses, profilesAvailable=profiles_available)
 
 
 @collaboration.post('/team/member/delete')
@@ -377,7 +386,8 @@ def delete_team_member():
             unit.update_fields(path, changes, remove=remove)
 
     db.atomic(apply)
-    return jsonify(ok=True)
+    people, courses, profiles_available = _team_snapshot(runtime, admin)
+    return jsonify(ok=True, people=people, courses=courses, profilesAvailable=profiles_available)
 
 
 @collaboration.post('/team/invitations')
@@ -418,7 +428,13 @@ def invite():
         studio._allow_invitation(runtime, unit, email)
         if role == 'author':
             unit.put(studio._author_key(email), {'email': email})
+        name = str(data.get('name') or '').strip()[:80]
+        if name:
+            unit.put(_profile_key(email), {'email': email, 'name': name, 'avatarTone': 'mint', 'avatarInitials': '', 'updated_at': studio.now()})
         for path, changes, remove in selected:
             unit.update_fields(path, changes, remove=remove)
     studio._store(runtime).atomic(apply)
+    if data.get('includeSnapshot'):
+        people, courses, profiles_available = _team_snapshot(runtime, admin)
+        return jsonify(ok=True, people=people, courses=courses, profilesAvailable=profiles_available), 201
     return jsonify(ok=True), 201

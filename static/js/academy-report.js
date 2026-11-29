@@ -10,12 +10,14 @@
   var Model = window.XpedElearningModel;
   var expeditionId = document.body.dataset.expeditionId || '';
   var kpisEl = document.getElementById('el-resp-kpis');
+  var groupsEl = document.getElementById('el-resp-groups');
   var funnelEl = document.getElementById('el-resp-funnel');
   var blocksEl = document.getElementById('el-resp-blocks');
   var feedbackEl = document.getElementById('el-resp-feedback');
 
   var groupField = document.getElementById('academy-report-groups');
   var activeGroups = new Set();
+  var cohortMeta = {};
   var dates = document.getElementById('academy-date-filter');
   var fromDate = dates.elements.from;
   var toDate = dates.elements.to;
@@ -192,9 +194,13 @@
     toDate.value = params.get('to') || '';
   })();
 
-  function groupName(value) { return value === 'default' ? uiText('report.ungrouped') : value; }
+  function groupName(value) {
+    if (cohortMeta[value] && cohortMeta[value].name) return cohortMeta[value].name;
+    return value === 'default' ? uiText('report.ungrouped') : value;
+  }
 
-  function renderFilterControls(cohorts) {
+  function renderFilterControls(cohorts, meta) {
+    cohortMeta = meta || {};
     var legend = groupField.querySelector('legend');
     groupField.replaceChildren(legend);
     new Set([...cohorts, ...activeGroups]).forEach(function (name) {
@@ -202,7 +208,19 @@
       box.type = 'checkbox';
       box.value = name;
       box.checked = activeGroups.has(name);
-      label.append(box, groupName(name));
+      label.append(box);
+      var info = cohortMeta[name];
+      if (info && info.configured) {
+        var dot = document.createElement('span');
+        dot.className = 'ac-group-dot';
+        dot.dataset.groupTone = String(Number(info.tone) % 4);
+        dot.setAttribute('aria-hidden', 'true');
+        label.append(dot);
+      }
+      var text = document.createElement('span');
+      text.setAttribute('translate', 'no');
+      text.textContent = groupName(name);
+      label.append(text);
       groupField.append(label);
     });
     if (!cohorts.length && !activeGroups.size) {
@@ -210,6 +228,12 @@
       empty.textContent = uiText('report.noGroups');
       groupField.append(empty);
     }
+    var manage = document.createElement('a');
+    manage.className = 'ac-manage-groups-link';
+    manage.href = '/expedities/' + encodeURIComponent(expeditionId) + '#delen';
+    manage.textContent = uiText('report.manageGroups');
+    groupField.append(manage);
+
     chips.replaceChildren();
     for (const [key, value] of filterQuery()) {
       var chip = document.createElement('button');
@@ -228,6 +252,111 @@
       chips.appendChild(chip);
     }
     chips.hidden = !chips.childElementCount;
+  }
+
+  function renderGroupComparison(groups) {
+    if (!groupsEl) return;
+    var list = Array.isArray(groups) ? groups : [];
+    var shouldShow = list.length > 0 && (list.some(function (g) { return g.configured; }) || list.length >= 2);
+    groupsEl.hidden = !shouldShow;
+    if (!shouldShow) {
+      groupsEl.replaceChildren();
+      return;
+    }
+    var head = document.createElement('div');
+    head.className = 'ac-groups-head';
+    var title = document.createElement('h2');
+    title.id = 'el-resp-groups-title';
+    title.textContent = uiText('report.groupComparison');
+    var manageLink = document.createElement('a');
+    manageLink.className = 'ac-groups-head-link';
+    manageLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '#delen';
+    manageLink.textContent = uiText('report.manageGroups');
+    head.append(title, manageLink);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'ac-groups-table-wrap';
+    var table = document.createElement('table');
+    table.className = 'ac-groups-table';
+    var thead = table.createTHead().insertRow();
+    [
+      uiText('report.groupColumn'),
+      uiText('report.sessionsColumn'),
+      uiText('Completed'),
+      uiText('Median active time'),
+      uiText('Clarity'),
+      uiText('Engagement'),
+      uiText('report.filterColumn'),
+    ].forEach(function (headingText) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = headingText;
+      thead.append(th);
+    });
+    var tbody = table.createTBody();
+    list.forEach(function (group) {
+      var tr = tbody.insertRow();
+      var isFiltered = activeGroups.has(group.slug);
+      if (isFiltered) tr.className = 'is-filtered';
+
+      var nameCell = document.createElement('th');
+      nameCell.scope = 'row';
+      var nameWrap = document.createElement('span');
+      nameWrap.className = 'ac-group-cell-name';
+      if (group.configured) {
+        var dot = document.createElement('span');
+        dot.className = 'ac-group-dot';
+        dot.dataset.groupTone = String(Number(group.tone) % 4);
+        dot.setAttribute('aria-hidden', 'true');
+        nameWrap.append(dot);
+      }
+      var nameText = document.createElement('span');
+      nameText.setAttribute('translate', 'no');
+      nameText.textContent = group.name || groupName(group.slug);
+      nameWrap.append(nameText);
+      nameCell.append(nameWrap);
+      tr.append(nameCell);
+
+      var sessionCount = Number(group.sessions) || 0;
+      var sessionsCell = tr.insertCell();
+      sessionsCell.textContent = String(sessionCount);
+
+      var compCell = tr.insertCell();
+      if (sessionCount > 0) {
+        var compWrap = document.createElement('div');
+        compWrap.className = 'ac-group-completion';
+        var pctText = document.createElement('span');
+        pctText.textContent = formatPercent(group.completionRate || 0);
+        compWrap.append(pctText, chartBar(group.completionRate || 0, 'ac-group-bar'));
+        compCell.append(compWrap);
+      } else {
+        compCell.textContent = '—';
+      }
+
+      var timeCell = tr.insertCell();
+      timeCell.textContent = group.medianActiveSeconds != null ? formatDuration(group.medianActiveSeconds) : '—';
+
+      var clarityCell = tr.insertCell();
+      clarityCell.textContent = group.avgClarity != null ? uiText('{value} / 5', { value: formatScore(group.avgClarity) }) : '—';
+
+      var engageCell = tr.insertCell();
+      engageCell.textContent = group.avgEngagement != null ? uiText('{value} / 5', { value: formatScore(group.avgEngagement) }) : '—';
+
+      var filterCell = tr.insertCell();
+      var filterBtn = document.createElement('button');
+      filterBtn.type = 'button';
+      filterBtn.className = 'ac-group-filter-btn' + (isFiltered ? ' is-active' : '');
+      filterBtn.setAttribute('aria-pressed', String(isFiltered));
+      filterBtn.textContent = isFiltered ? uiText('report.filtered') : uiText('report.filterGroup');
+      filterBtn.addEventListener('click', function () {
+        if (activeGroups.has(group.slug)) activeGroups.delete(group.slug);
+        else activeGroups.add(group.slug);
+        loadResponses();
+      });
+      filterCell.append(filterBtn);
+    });
+    wrap.append(table);
+    groupsEl.replaceChildren(head, wrap, chartNote(uiText('report.groupComparisonNote')));
   }
 
   // Bars are <progress> elements: the page policy forbids inline styles.
@@ -661,7 +790,7 @@
       label.textContent = courseTitle || uiText('report.title');
       document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
       document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
-      renderFilterControls(data.cohorts || []);
+      renderFilterControls(data.cohorts || [], data.cohortMeta || {});
       labelPeriods();
       status.textContent = uiText('report.filteredResults');
       report.classList.remove('el-resp-updating');
@@ -671,6 +800,7 @@
 
       var s = data.summary || {};
       renderSummary(s);
+      renderGroupComparison(data.cohortSummary || []);
       lastAnalytics = { data: data, reportLang: reportLang, courseLang: courseLang };
       renderTime(data, reportLang, courseLang);
       renderTrend(data.weekly);
@@ -966,7 +1096,7 @@
           var row = document.createElement('div');
           row.className = 'el-member-row';
           var left = document.createElement('div');
-          left.textContent = '[' + item.cohort + ' · ' + String(item.language || 'nl').toUpperCase() + '] Clarity: ' + (item.clarity || '—') + '/5 · Engagement: ' + (item.engagement || '—') + '/5 — ' + (item.comment || uiText('(no comment)'));
+          left.textContent = '[' + groupName(item.cohort || 'default') + ' · ' + String(item.language || 'nl').toUpperCase() + '] Clarity: ' + (item.clarity || '—') + '/5 · Engagement: ' + (item.engagement || '—') + '/5 — ' + (item.comment || uiText('(no comment)'));
           row.appendChild(left);
           feedbackEl.appendChild(row);
         });
@@ -1118,10 +1248,12 @@
     report.hidden = true;
     report.classList.remove('el-resp-updating');
     lastAnalytics = null;
+    cohortMeta = {};
     window.Xped.reportDetails.reset();
-    [kpisEl, funnelEl, blocksEl, feedbackEl, timeEl, trendEl, orderEl, document.getElementById('el-resp-comments')].forEach(function (el) { el.replaceChildren(); });
+    [kpisEl, groupsEl, funnelEl, blocksEl, feedbackEl, timeEl, trendEl, orderEl, document.getElementById('el-resp-comments')].forEach(function (el) { if (el) el.replaceChildren(); });
+    if (groupsEl) groupsEl.hidden = true;
     timeEl.hidden = trendEl.hidden = orderEl.hidden = true;
-    groupField.querySelectorAll('label,p').forEach(function (item) { item.remove(); });
+    groupField.querySelectorAll('label,p,a').forEach(function (item) { item.remove(); });
     chips.hidden = true;
   }
 

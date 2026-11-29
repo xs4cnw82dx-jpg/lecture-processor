@@ -198,3 +198,99 @@ def test_step_histograms_group_consenting_measurements_in_half_minutes(setup):
     other = _report(client, course_id, '?cohort=b')['funnel']
     assert other[0]['timeHistogram'] == [{'fromSeconds': 300, 'sessionCount': 1}]
     assert other[1]['timeHistogram'] == [{'fromSeconds': 90, 'sessionCount': 1}]
+
+
+def test_cohort_groups_max_four_comparison_and_excel_visualizers(setup):
+    import io
+    from openpyxl import load_workbook
+
+    client, _ = setup
+    payload = {
+        'title': 'Groepen Test', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'],
+        'modules': [
+            {'id': 'mod_a', 'title': {'nl': 'Station A'}, 'domain': 'bio', 'estimatedMinutes': 4, 'visibleToLearners': True,
+             'steps': [
+                 {'id': 's1', 'title': {'nl': 'Stelling'}, 'blocks': [
+                     {'id': 'b_mf', 'type': 'myth_fact', 'data': {'statement': {'nl': 'Rust helpt altijd'}, 'correctAnswer': 'myth'}},
+                 ]},
+                 _step('s2', 'Afronding'),
+             ]},
+        ],
+    }
+    created = client.post('/api/elearning/expeditions', json=payload, headers=auth_headers('owner'))
+    assert created.status_code == 201
+    cid = created.json['expedition']['id']
+    sharing_url = f'/api/elearning/expeditions/{cid}/sharing'
+
+    # Reject more than 4 groups or duplicate names.
+    too_many = client.post(sharing_url, headers=auth_headers('owner'), json={
+        'action': 'update_public',
+        'groups': [{'name': f'Groep {i}'} for i in range(5)],
+    })
+    assert too_many.status_code == 400
+    dup_names = client.post(sharing_url, headers=auth_headers('owner'), json={
+        'action': 'update_public',
+        'groups': [{'name': 'Groep A'}, {'name': 'groep a'}],
+    })
+    assert dup_names.status_code == 400
+
+    # Configure 3 named groups (up to 4 supported).
+    configured = client.post(sharing_url, headers=auth_headers('owner'), json={
+        'action': 'update_public',
+        'enabled': True,
+        'collectResponses': True,
+        'collectPilotFeedback': True,
+        'groups': [{'name': 'Groep A — Fysio'}, {'name': 'Groep B — Huisarts'}, {'name': 'Groep C — Controle'}],
+    })
+    assert configured.status_code == 200, configured.json
+    groups = configured.json['share']['groups']
+    assert len(groups) == 3
+    slug_a, slug_b, slug_c = groups[0]['slug'], groups[1]['slug'], groups[2]['slug']
+
+    # Renaming preserves existing slug so distributed links keep working.
+    renamed = client.post(sharing_url, headers=auth_headers('owner'), json={
+        'action': 'update_public',
+        'groups': [{'slug': slug_a, 'name': 'Groep A — Fysiotherapie'}, groups[1], groups[2]],
+    })
+    assert renamed.status_code == 200
+    assert renamed.json['share']['groups'][0] == {'slug': slug_a, 'name': 'Groep A — Fysiotherapie'}
+
+    token = renamed.json['share']['token']
+    resp_url = f'/api/elearning/public/{token}/responses'
+    for sid, cohort, completed, sec, clarity, engage, ans in (
+        ('lrn_group_a_1', slug_a, True, {'s1': 90, 's2': 60}, 5, 4, 'myth'),
+        ('lrn_group_a_2', slug_a, True, {'s1': 60, 's2': 60}, 4, 5, 'fact'),
+        ('lrn_group_b_1', slug_b, False, {'s1': 120}, 3, 3, 'myth'),
+    ):
+        r = _post_pilot_response(client, resp_url, json={
+            'sessionId': sid,
+            'cohort': cohort,
+            'visitedStepIds': ['s1', 's2'] if completed else ['s1'],
+            'completed': completed,
+            'activeTimeDisclosure': 1,
+            'stepSeconds': sec,
+            'answers': {'b_mf': ans},
+            'pilotFeedback': {'clarity': clarity, 'engagement': engage, 'comment': 'Top'},
+        })
+        assert r.status_code == 200, r.json
+
+    # Filtering to Group A still returns all configured groups in cohortSummary & cohortMeta for comparison.
+    report = _report(client, cid, f'?cohort={slug_a}')
+    assert report['summary']['totalSessions'] == 2
+    assert set(report['cohorts']) >= {slug_a, slug_b, slug_c}
+    assert report['cohortMeta'][slug_a]['name'] == 'Groep A — Fysiotherapie'
+    summary_by_slug = {row['slug']: row for row in report['cohortSummary']}
+    assert summary_by_slug[slug_a]['sessions'] == 2
+    assert summary_by_slug[slug_a]['completionRate'] == 100.0
+    assert summary_by_slug[slug_b]['sessions'] == 1
+    assert summary_by_slug[slug_b]['completionRate'] == 0.0
+    assert summary_by_slug[slug_c]['sessions'] == 0
+
+    # Excel export preserves active 'Resultaten' sheet and adds formatted dashboard + question charts.
+    xlsx = client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner'))
+    assert xlsx.status_code == 200
+    book = load_workbook(io.BytesIO(xlsx.data))
+    assert book.sheetnames == ['Resultaten', 'Grafieken & Overzicht', 'Vraagresultaten']
+    assert book.active.title == 'Resultaten'
+    assert len(book['Grafieken & Overzicht']._charts) >= 3
+    assert len(book['Vraagresultaten']._charts) >= 1

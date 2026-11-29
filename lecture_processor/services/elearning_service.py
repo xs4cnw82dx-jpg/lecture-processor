@@ -763,6 +763,7 @@ def sharing(runtime, expedition_id: str, *, admin=False):
         members = [{'email': em, 'role': r} for em, r in sorted((exp.get('members') or {}).items())]
         share = dict(exp.get('share') or {})
         share['collectResponses'] = model.collects_responses(share)
+        share['groups'] = model.normalize_cohort_groups(share.get('groups'))
         return jsonify(share=share, members=members if role == 'owner' else [], grants=grants if role == 'owner' else [])
 
     body = payload()
@@ -786,6 +787,8 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 share['collectPilotFeedback'] = bool(body['collectPilotFeedback'])
             if 'allowStepComments' in body:
                 share['allowStepComments'] = bool(body['allowStepComments'])
+            if 'groups' in body:
+                share['groups'] = model.normalize_cohort_groups(body['groups'], strict=True)
             if model.response_collection_options(share) != previous:
                 share['collectionVersion'] = secrets.token_urlsafe(12)
             if 'pausedMessage' in body:
@@ -1569,7 +1572,14 @@ def get_responses(runtime, expedition_id: str):
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
     all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
-    cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
+    configured_groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+    configured_slugs = [g['slug'] for g in configured_groups]
+    observed_cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
+    cohorts = list(dict.fromkeys(configured_slugs + observed_cohorts))
+    cohort_meta = {
+        g['slug']: {'name': g['name'], 'tone': idx, 'configured': True}
+        for idx, g in enumerate(configured_groups)
+    }
     rows = [
         r for r in all_rows
         if (not cohort_filter or r.get('cohort') == cohort_filter)
@@ -1644,8 +1654,14 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         stamp = now()
         summary_metrics, stations = reporting.course_metrics(exp, rows, funnel, block_stats)
-        extra = {'stations': stations, 'weekly': reporting.weekly_activity(
-            rows, exp.get('publicRevisionWeeks', []), stamp, *reporting.period_bounds(request.args, stamp))}
+        cohort_comparison = reporting.cohort_summary(exp, all_rows, request.args, stamp)
+        extra = {
+            'stations': stations,
+            'weekly': reporting.weekly_activity(
+                rows, exp.get('publicRevisionWeeks', []), stamp, *reporting.period_bounds(request.args, stamp)),
+            'cohortMeta': cohort_meta,
+            'cohortSummary': cohort_comparison,
+        }
         if role == 'owner':
             reset = exp.get('_statisticsReset') or {}
             extra['statisticsReset'] = {

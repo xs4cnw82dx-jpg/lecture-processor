@@ -17,7 +17,7 @@
 
   var shareToken = document.body.dataset.shareToken || '';
   var params = new URLSearchParams(window.location.search);
-  var cohort = (params.get('cohort') || '').trim() || 'default';
+  var cohort = (params.get('cohort') || params.get('groep') || '').trim() || 'default';
   if (!/^[a-zA-Z0-9_.-]{1,48}$/.test(cohort)) cohort = 'default';
   var queryLang = params.get('lang') || '';
 
@@ -419,7 +419,10 @@
   function renderConsent() {
     mainEl.classList.add('is-step-view');
     document.body.removeAttribute('data-active-domain');
-    RouteMap.renderConsent(mainEl, state.lang, state.exp.modules, { ...state.exp.shareOptions, cohort: cohort, changing: isSharing(), activeTimeDisclosure: !!stepTimer }, function (choice) {
+    var groupList = (state.exp && state.exp.shareOptions && state.exp.shareOptions.groups) || [];
+    var matchedGroup = groupList.find(function (g) { return g.slug === cohort; });
+    var cohortLabel = matchedGroup ? matchedGroup.name : cohort;
+    RouteMap.renderConsent(mainEl, state.lang, state.exp.modules, { ...state.exp.shareOptions, cohort: cohortLabel, changing: isSharing(), activeTimeDisclosure: !!stepTimer }, function (choice) {
       if (!state.consent || state.consent.choice !== choice) setConsent(choice);
       state.view = 'step';
       showCurrentView();
