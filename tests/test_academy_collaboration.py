@@ -5,7 +5,7 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 from google.cloud.firestore_v1 import _helpers
 from google.cloud.firestore_v1.types import (
-    BatchGetDocumentsResponse, BeginTransactionResponse, CommitRequest, CommitResponse, Document,
+    BatchGetDocumentsResponse, BeginTransactionResponse, CommitRequest, CommitResponse, Document, RunQueryResponse,
 )
 from lxml import html
 import pytest
@@ -404,3 +404,97 @@ def test_team_updates_cannot_restore_access_or_a_profile_for_an_account_being_re
     assert email not in (saved.get('members') or {})
     assert store.get(service._author_key(email)) is None
     assert store.get(service.academy_member_profile_key(email)) is None
+
+
+def test_a_named_invitation_keeps_the_avatar_already_chosen_for_that_person(studio):
+    client, course = studio
+    email = 'returning@example.test'
+    assert client.post('/api/academy/team/member/update', headers=ADMIN, json={
+        'email': email, 'name': 'Eerste naam', 'avatarTone': 'coral', 'avatarInitials': 'EN',
+    }).status_code == 200
+    invited = client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'edit', 'email': email, 'name': 'Nieuwe naam', 'courses': [course['id']], 'includeSnapshot': True,
+    })
+    assert invited.status_code == 201, invited.json
+    person = next(p for p in invited.json['people'] if p['email'] == email)
+    assert (person['name'], person['avatarTone'], person['avatarInitials']) == ('Nieuwe naam', 'coral', 'EN')
+
+    newcomer = client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'edit', 'email': 'new@example.test', 'name': 'Nieuw lid', 'courses': [course['id']], 'includeSnapshot': True,
+    })
+    person = next(p for p in newcomer.json['people'] if p['email'] == 'new@example.test')
+    assert person['name'] == 'Nieuw lid' and person['avatarTone'] == 'mint'
+    assert not person.get('avatarInitials')
+
+
+@pytest.mark.parametrize('endpoint, body', [
+    ('/api/academy/team/member/delete', {}),
+    ('/api/academy/team/member/update', {'role': 'translate'}),
+])
+def test_member_changes_include_a_course_the_member_joined_while_the_request_ran(studio, monkeypatch, endpoint, body):
+    client, course = studio
+    email = 'busy@example.test'
+    other = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Tweede route'}).json['expedition']
+    assert client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'role': 'edit', 'email': email, 'courses': [course['id']],
+    }).status_code == 201
+    store = service._store(None)
+    original = store.atomic
+
+    def join_first(operation):
+        # Another admin tab adds the member to a second course just before this change commits.
+        monkeypatch.setattr(store, 'atomic', original)
+        store.update_fields('elearning_expeditions/' + other['id'], {'members': {email: 'edit'}, 'member_emails': [email]})
+        return original(operation)
+
+    monkeypatch.setattr(store, 'atomic', join_first)
+    payload = {'email': email, **body}
+    if body.get('role'):
+        payload['courses'] = [course['id']]
+    assert client.post(endpoint, headers=ADMIN, json=payload).status_code == 200
+    expected = {} if endpoint.endswith('delete') else {email: 'translate'}
+    assert store.get('elearning_expeditions/' + course['id']).get('members') == expected
+    assert email not in (store.get('elearning_expeditions/' + other['id']).get('members') or {})
+
+
+def test_member_removal_finds_the_courses_inside_its_firestore_transaction(studio, monkeypatch):
+    client, _ = studio
+    email = 'leaving@example.test'
+    root = 'projects/demo-academy/databases/(default)/documents/elearning_expeditions/'
+    courses = {
+        'course-a': {'id': 'course-a', 'owner_uid': 'studio-owner', 'members': {email: 'edit', 'stay@example.test': 'edit'}},
+        'course-b': {'id': 'course-b', 'owner_uid': 'studio-owner', 'members': {email: 'translate'}},
+    }
+    db = firestore.Client(project='demo-academy', credentials=AnonymousCredentials())
+    transport = Mock()
+    monkeypatch.setattr(db, '_firestore_api_internal', transport)
+    transport.begin_transaction.return_value = BeginTransactionResponse(transaction=b'remove')
+    transport.commit.return_value = CommitResponse()
+
+    def run_query(request, **_options):
+        # The course lookup must belong to the same transaction as the membership writes.
+        assert request['transaction'] == b'remove'
+        return iter([RunQueryResponse(document=Document(name=root + cid, fields=_helpers.encode_dict(row)))
+                     for cid, row in courses.items()])
+
+    def read_document(request, **_options):
+        name, = request['documents']
+        cid = name.rsplit('/', 1)[-1]
+        if name.startswith(root) and cid in courses:
+            return iter([BatchGetDocumentsResponse(found=Document(name=name, fields=_helpers.encode_dict(courses[cid])))])
+        return iter([BatchGetDocumentsResponse(missing=name)])
+
+    transport.run_query.side_effect = run_query
+    transport.batch_get_documents.side_effect = read_document
+    monkeypatch.setattr(service, '_store', lambda _runtime: ElearningStore(db))
+    monkeypatch.setattr('lecture_processor.blueprints.academy_collaboration._team_snapshot', lambda *_: ([], [], True))
+    response = client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': email})
+    assert response.status_code == 200, response.json
+    transport.run_query.assert_called_once()
+    transport.commit.assert_called_once()
+    commit = CommitRequest(**transport.commit.call_args.kwargs['request'])
+    members = {write.update.name.rsplit('/', 1)[-1]: {k: v.string_value for k, v in write.update.fields['members'].map_value.fields.items()}
+               for write in commit.writes if write.update.name.startswith(root)}
+    assert members == {'course-a': {'stay@example.test': 'edit'}, 'course-b': {}}
+    deleted = {write.delete.rsplit('/', 2)[-2] for write in commit.writes if write.delete}
+    assert deleted == {'academy_authors', 'academy_member_profiles'}
