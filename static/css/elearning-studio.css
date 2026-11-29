@@ -1913,9 +1913,17 @@ details.el-time-station > summary:focus-visible { outline: 2px solid var(--focus
   max-width: 1120px;
   margin-inline: auto;
   aspect-ratio: 16 / 9;
-  padding: 28px 36px;
+  padding: 24px 32px;
   border: 2px solid var(--xped-navy);
   border-radius: 16px;
   overflow-y: auto;
+}
+#el-preview-container.is-beamer .xped-step-card,
+#el-preview-container.is-beamer .el-preview-step-shell {
+  max-width: 1040px;
+  width: 100%;
+}
+#el-preview-container.is-beamer .xped-custom-svg-art {
+  max-height: 480px;
 }
 @media (prefers-reduced-motion: reduce) { details.el-time-station > summary::after { transition: none; } }

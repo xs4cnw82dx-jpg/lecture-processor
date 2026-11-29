@@ -67,17 +67,18 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await expect(presenterPage.locator('.xp-spotlight-banner')).toBeVisible({ timeout: 6000 });
     await expect(phonePage.locator('.xl-spotlight-host-banner')).toBeVisible({ timeout: 6000 });
 
-    // Participant updates a balance slider; stage displays updated pan score and tilted beam.
-    const firstSlider = phonePage.locator('.xl-factor-row input[type="range"]').first();
-    await firstSlider.fill('3');
-    await firstSlider.dispatchEvent('change');
-    await expect(presenterPage.locator('.xp-beam')).toBeVisible({ timeout: 6000 });
-    await expect(presenterPage.locator('.xp-pan.is-load .xp-pan-num')).not.toHaveText('0', { timeout: 6000 });
+    // Participant updates a balance factor via domain-colored level buttons; sculpted SVG scale & factor list update live.
+    const highBtn = phonePage.locator('.xl-factor-row').first().getByRole('radio', { name: 'Heel veel' });
+    await highBtn.click();
+    await expect(presenterPage.locator('.xp-balance-svg-wrap .xped-balance-svg')).toBeVisible({ timeout: 6000 });
+    await expect(presenterPage.locator('.xp-balance-item').first()).toBeVisible({ timeout: 6000 });
 
-    // 6. End session and verify Save-as-Image CTA on participant phone.
+    // 6. End session and verify ONLY the 2 equal-weight options on participant phone (no Open hele xPEDitie).
     await presenterPage.locator('#xp-btn-end').click();
     await expect(presenterPage.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
-    await expect(phonePage.getByRole('button', { name: 'Bewaar als afbeelding' })).toBeVisible({ timeout: 6000 });
+    await expect(phonePage.getByRole('button', { name: /Bewaar als afbeelding/ })).toBeVisible({ timeout: 6000 });
+    await expect(phonePage.getByRole('button', { name: /Kopieer als tekst/ })).toBeVisible();
+    await expect(phonePage.getByRole('link', { name: /Open hele xPEDitie/ })).toHaveCount(0);
   } finally {
     await phoneCtx.close();
   }

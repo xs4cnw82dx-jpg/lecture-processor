@@ -1921,11 +1921,21 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: 600;
   color: var(--xped-ink-muted);
 }
-.xped-preset-svg,
-.xped-custom-svg-art {
+.xped-preset-svg {
   max-width: 100%;
   max-height: 240px;
   height: auto;
+}
+.xped-custom-svg-art {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 560px;
+  height: auto;
+}
+.xped-visual-stage:has(.xped-custom-svg-art) {
+  padding: 10px 12px;
+  min-height: 0;
 }
 @keyframes xpedAlarmSweep {
   0%, 100% { transform: rotate(-42deg); }

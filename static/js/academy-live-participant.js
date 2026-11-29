@@ -331,7 +331,47 @@
     draft._weights = Object.assign({}, draft._weights || {});
     draft._custom = Array.isArray(draft._custom) ? draft._custom.slice() : [];
 
-    // Step 1: Choose Bio / Psycho / Social color category to highlight factors
+    var activeCategory = 'load';
+    var activeDomain = 'all';
+    var domainLabels = {
+      bio: uiText('live.domainBio'),
+      psycho: uiText('live.domainPsycho'),
+      social: uiText('live.domainSocial'),
+      general: uiText('live.domainBio'),
+    };
+    var levels = [
+      [0, uiText('live.levelNone')],
+      [1, uiText('live.levelLow')],
+      [2, uiText('live.levelMed')],
+      [3, uiText('live.levelHigh')],
+    ];
+
+    // Step 1: Clear 2-tab switch (Belasting vs Belastbaarheid) — eliminates repeated pills on every row
+    var catTabs = el('div', 'xl-balance-tabs');
+    catTabs.setAttribute('role', 'tablist');
+    [
+      ['load', loc(blk.data.loadLabel) || uiText('live.load')],
+      ['resource', loc(blk.data.resourceLabel) || uiText('live.resources')],
+    ].forEach(function (pair) {
+      var tab = el('button', 'xl-balance-tab' + (activeCategory === pair[0] ? ' is-active' : ''), pair[1]);
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(activeCategory === pair[0]));
+      tab.dataset.cat = pair[0];
+      tab.addEventListener('click', function () {
+        activeCategory = pair[0];
+        catTabs.querySelectorAll('.xl-balance-tab').forEach(function (btn) {
+          var on = btn.dataset.cat === activeCategory;
+          btn.classList.toggle('is-active', on);
+          btn.setAttribute('aria-selected', String(on));
+        });
+        drawFactors();
+      });
+      catTabs.append(tab);
+    });
+    wrap.append(catTabs);
+
+    // Step 2: Optional Bio / Psycho / Social color filter strip
     var domBar = el('div', 'xl-domain-bar');
     domBar.setAttribute('role', 'group');
     domBar.setAttribute('aria-label', uiText('live.chooseArea'));
@@ -341,17 +381,23 @@
       ['psycho', uiText('live.domainPsycho')],
       ['social', uiText('live.domainSocial')],
     ].forEach(function (pair) {
-      var pill = el('button', 'xl-domain-pill' + (state.selectedDomain === pair[0] ? ' is-active' : ''), pair[1]);
-      pill.type = 'button';
-      pill.dataset.domain = pair[0];
-      pill.addEventListener('click', function () {
-        state.selectedDomain = pair[0];
-        domBar.querySelectorAll('.xl-domain-pill').forEach(function (p) {
-          p.classList.toggle('is-active', p.dataset.domain === pair[0]);
+      var btn = el('button', 'xl-domain-filter' + (activeDomain === pair[0] ? ' is-active' : ''));
+      btn.type = 'button';
+      btn.dataset.domain = pair[0];
+      if (pair[0] !== 'all') {
+        var sw = el('span', 'xl-domain-dot');
+        sw.dataset.domain = pair[0];
+        btn.append(sw);
+      }
+      btn.append(document.createTextNode(pair[1]));
+      btn.addEventListener('click', function () {
+        activeDomain = pair[0];
+        domBar.querySelectorAll('.xl-domain-filter').forEach(function (p) {
+          p.classList.toggle('is-active', p.dataset.domain === activeDomain);
         });
         drawFactors();
       });
-      domBar.append(pill);
+      domBar.append(btn);
     });
     wrap.append(domBar);
 
@@ -359,71 +405,124 @@
     function pushUpdate() {
       submitAnswer(blk.id, draft, statusMsg);
     }
+
     function drawFactors() {
       factorsList.replaceChildren();
-      (blk.data.factors || []).forEach(function (f) {
+      var allItems = (blk.data.factors || []).filter(function (f) {
+        var cat = f.category === 'resource' ? 'resource' : 'load';
         var dom = f.domain || 'general';
-        if (state.selectedDomain !== 'all' && dom !== state.selectedDomain) return;
+        if (cat !== activeCategory) return false;
+        if (activeDomain !== 'all' && dom !== activeDomain) return false;
+        return true;
+      });
+
+      allItems.forEach(function (f) {
+        var dom = f.domain || 'general';
         var row = el('div', 'xl-factor-row');
         row.dataset.domain = dom;
         var top = el('div', 'xl-factor-top');
-        var dot = el('span', 'xl-domain-dot');
-        dot.dataset.domain = dom;
-        var badge = el('span', 'xl-cat-badge ' + (f.category === 'load' ? 'is-load' : 'is-resource'),
-          f.category === 'load' ? uiText('live.load') : uiText('live.resources'));
-        top.append(dot, el('strong', '', loc(f.label)), badge);
-        var val = Number(draft[f.id]) || 0;
-        var range = el('input', 'xl-scale-slider');
-        range.type = 'range';
-        range.min = '0';
-        range.max = '3';
-        range.value = String(val);
-        range.disabled = locked;
-        var num = el('span', 'xl-factor-num', String(val));
-        range.addEventListener('input', function () {
-          num.textContent = range.value;
-          draft[f.id] = Number(range.value);
+        top.append(
+          el('strong', 'xl-factor-name', loc(f.label)),
+          el('span', 'xl-factor-domain-label', domainLabels[dom] || ''),
+        );
+
+        var curVal = Number(draft[f.id]) || 0;
+        var seg = el('div', 'xl-level-group');
+        seg.setAttribute('role', 'radiogroup');
+        seg.setAttribute('aria-label', loc(f.label));
+        seg.dataset.domain = dom;
+        levels.forEach(function (lvl) {
+          var opt = el('button', 'xl-level-btn' + (curVal === lvl[0] ? ' is-active' : ''), lvl[1]);
+          opt.type = 'button';
+          opt.setAttribute('role', 'radio');
+          opt.setAttribute('aria-checked', String(curVal === lvl[0]));
+          opt.dataset.val = String(lvl[0]);
+          opt.disabled = locked;
+          opt.addEventListener('click', function () {
+            draft[f.id] = lvl[0];
+            seg.querySelectorAll('.xl-level-btn').forEach(function (b) {
+              var on = Number(b.dataset.val) === lvl[0];
+              b.classList.toggle('is-active', on);
+              b.setAttribute('aria-checked', String(on));
+            });
+            pushUpdate();
+          });
+          seg.append(opt);
         });
-        range.addEventListener('change', pushUpdate);
-        var sliderRow = el('div', 'xl-factor-slider-row');
-        sliderRow.append(range, num);
-        row.append(top, sliderRow);
+        row.append(top, seg);
+        factorsList.append(row);
+      });
+
+      // Also display any custom factors added in this category
+      draft._custom.forEach(function (cf, idx) {
+        var cat = cf.category === 'resource' ? 'resource' : 'load';
+        if (cat !== activeCategory) return;
+        var dom = cf.domain || 'bio';
+        var row = el('div', 'xl-factor-row');
+        row.dataset.domain = dom;
+        var top = el('div', 'xl-factor-top');
+        top.append(
+          el('strong', 'xl-factor-name', cf.label),
+          el('span', 'xl-factor-domain-label', domainLabels[dom] || ''),
+        );
+        var rm = el('button', 'xl-factor-remove', '×');
+        rm.type = 'button';
+        rm.disabled = locked;
+        rm.addEventListener('click', function () {
+          draft._custom.splice(idx, 1);
+          drawFactors();
+          pushUpdate();
+        });
+        top.append(rm);
+        row.append(top);
         factorsList.append(row);
       });
     }
-    state.selectedDomain = 'all';
-    domBar.querySelector('[data-domain="all"]').classList.add('is-active');
+
     drawFactors();
     wrap.append(factorsList);
 
-    // Quick add own factor with Bio/Psycho/Social color + Load/Resource choice
+    // Clean disclosure to add own factor with Bio/Psycho/Social color choice
+    var customDetails = el('details', 'xl-custom-disclosure');
+    customDetails.append(el('summary', 'xl-custom-summary', uiText('live.addOwnFactorTitle')));
     var customForm = el('form', 'xl-custom-factor-form');
+    var chosenDom = 'bio';
+    var domPicker = el('div', 'xl-domain-bar');
+    [['bio', uiText('live.domainBio')], ['psycho', uiText('live.domainPsycho')], ['social', uiText('live.domainSocial')]].forEach(function (pair) {
+      var b = el('button', 'xl-domain-filter' + (chosenDom === pair[0] ? ' is-active' : ''));
+      b.type = 'button';
+      b.dataset.domain = pair[0];
+      var sw = el('span', 'xl-domain-dot');
+      sw.dataset.domain = pair[0];
+      b.append(sw, document.createTextNode(pair[1]));
+      b.addEventListener('click', function () {
+        chosenDom = pair[0];
+        domPicker.querySelectorAll('.xl-domain-filter').forEach(function (x) {
+          x.classList.toggle('is-active', x.dataset.domain === chosenDom);
+        });
+      });
+      domPicker.append(b);
+    });
     var cName = el('input', 'xl-text-input');
     cName.type = 'text';
     cName.maxLength = 60;
     cName.placeholder = uiText('live.addOwnFactorPlaceholder');
     cName.disabled = locked;
-    var cDom = el('select', 'xl-select');
-    [['bio', uiText('live.domainBio')], ['psycho', uiText('live.domainPsycho')], ['social', uiText('live.domainSocial')]].forEach(function (p) {
-      cDom.add(new Option(p[1], p[0]));
-    });
-    var cCat = el('select', 'xl-select');
-    [['load', uiText('live.load')], ['resource', uiText('live.resources')]].forEach(function (p) {
-      cCat.add(new Option(p[1], p[0]));
-    });
-    var cAdd = el('button', 'btn', uiText('live.addWord'));
+    var cAdd = el('button', 'xl-secondary-btn', uiText('live.addWord'));
     cAdd.type = 'submit';
     cAdd.disabled = locked;
-    customForm.append(cName, cDom, cCat, cAdd);
+    customForm.append(domPicker, cName, cAdd);
     customForm.addEventListener('submit', function (event) {
       event.preventDefault();
       var txt = cName.value.trim();
       if (!txt) return;
-      draft._custom.push({ label: txt, domain: cDom.value, category: cCat.value, value: 3, weight: 2 });
+      draft._custom.push({ label: txt, domain: chosenDom, category: activeCategory, value: 2, weight: 2 });
       cName.value = '';
+      drawFactors();
       pushUpdate();
     });
-    wrap.append(customForm);
+    customDetails.append(customForm);
+    wrap.append(customDetails);
     return wrap;
   }
 
@@ -439,8 +538,12 @@
       : [{ heading: state.data.title || 'xPEDitie Pijn', tone: 'mint', items: [uiText('live.defaultTakeaway')] }];
 
     var actions = el('div', 'xl-ended-actions');
-    var saveImgBtn = el('button', 'xl-cta-btn', uiText('live.saveAsImage'));
+    var saveImgBtn = el('button', 'xl-ended-option', '');
     saveImgBtn.type = 'button';
+    saveImgBtn.append(
+      el('strong', 'xl-ended-option-title', uiText('live.saveAsImage')),
+      el('span', 'xl-ended-option-sub', uiText('live.saveAsImageSub')),
+    );
     saveImgBtn.addEventListener('click', async function () {
       saveImgBtn.disabled = true;
       try {
@@ -456,25 +559,22 @@
     });
     actions.append(saveImgBtn);
 
-    var copyBtn = el('button', 'btn', uiText('live.copySummary'));
+    var copyBtn = el('button', 'xl-ended-option', '');
     copyBtn.type = 'button';
+    var copyTitle = el('strong', 'xl-ended-option-title', uiText('live.copySummary'));
+    var copySub = el('span', 'xl-ended-option-sub', uiText('live.copySummarySub'));
+    copyBtn.append(copyTitle, copySub);
     copyBtn.addEventListener('click', async function () {
       var plain = (state.data.title || 'xPEDitie Pijn') + '\n\n' + sections.map(function (s) {
         return s.heading + ':\n' + s.items.map(function (it) { return '- ' + it; }).join('\n');
       }).join('\n\n');
       try {
         await navigator.clipboard.writeText(plain);
-        copyBtn.textContent = uiText('live.copied');
-        setTimeout(function () { copyBtn.textContent = uiText('live.copySummary'); }, 1800);
+        copyTitle.textContent = uiText('live.copied');
+        setTimeout(function () { copyTitle.textContent = uiText('live.copySummary'); }, 1800);
       } catch (_) { /* ignore */ }
     });
     actions.append(copyBtn);
-
-    if (state.data.shareToken) {
-      var fullLink = el('a', 'btn', uiText('live.openFullCourse'));
-      fullLink.href = '/start/' + encodeURIComponent(state.data.shareToken);
-      actions.append(fullLink);
-    }
 
     card.append(actions);
     mainEl.replaceChildren(card);

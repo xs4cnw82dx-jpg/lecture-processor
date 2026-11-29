@@ -308,14 +308,26 @@ def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
     assert len(normalized['modules']) >= 4
     root = Path(__file__).resolve().parents[1]
     svg_count = 0
+    sources_by_step = {}
     for mod in normalized['modules']:
         for step in mod['steps']:
             assert (step.get('presenterNotes') or '').strip(), f'Missing presenterNotes on {step["id"]}'
             for blk in step['blocks']:
+                if blk['type'] == 'sources':
+                    sources_by_step[step['id']] = len(blk['data'].get('items') or [])
+                    continue
+                vis = json.dumps(blk['data'], ensure_ascii=False).lower()
+                assert 'tintelend' not in vis and 'stekend' not in vis, f'Nocebo text in {starter_key}/{step["id"]}'
+                if starter_key == 'wij-teams-live':
+                    for jargon in ('transductie', 'conductie', 'transmissie', 'perceptie', 'melzack'):
+                        assert jargon not in vis, f'Jargon "{jargon}" on visible block in {step["id"]}'
                 if blk['type'] == 'custom_visual' and blk['data'].get('svgMarkup'):
                     svg_count += 1
                 sp = ((blk.get('data') or {}).get('media') or {}).get('staticPath') or ''
                 if sp:
                     assert (root / sp.lstrip('/')).is_file(), f'Missing image {sp}'
     assert svg_count >= 4
+    assert len(sources_by_step) >= 5
+    if starter_key == 'bedrijven-fysiek':
+        assert sources_by_step.get('stp_2_1', 0) >= 2
     assert client.get('/api/academy/starters/nonexistent-key', headers=_auth()).status_code == 404

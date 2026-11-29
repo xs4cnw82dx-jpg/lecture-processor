@@ -318,8 +318,9 @@ _SVG_ATTRS = set(
     'fill fill-opacity fill-rule stroke stroke-width stroke-linejoin stroke-linecap '
     'stroke-dasharray stroke-dashoffset stroke-opacity opacity transform clip-path mask '
     'offset stop-color stop-opacity gradientUnits gradientTransform fx fy '
-    'font-size font-weight text-anchor dominant-baseline'.split()
+    'font-family font-size font-weight letter-spacing text-anchor dominant-baseline'.split()
 )
+_SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
 
@@ -349,6 +350,8 @@ def sanitize_svg_markup(raw: object) -> str:
         clean = ET.Element(tag)
         for name, value in node.attrib.items():
             if name not in allowed:
+                continue
+            if name == 'font-family' and not _SAFE_SVG_FONT_RE.fullmatch(value):
                 continue
             # Paint servers are confined to fragment references in this drawing.
             if any(c in value for c in '()') and name in ('fill', 'stroke', 'clip-path', 'mask'):

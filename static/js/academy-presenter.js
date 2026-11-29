@@ -51,6 +51,8 @@
     etag: '',
     pollTimer: null,
     busy: false,
+    slideDir: 'next',
+    prevBalance: null,
   };
 
   var channel = typeof BroadcastChannel === 'function'
@@ -88,8 +90,31 @@
     return idx < state.slides.length ? state.slides[idx] : null;
   }
 
+  var blobCache = {};
   function assetUrl(assetId) {
     return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(assetId);
+  }
+
+  function setMediaSource(node, url) {
+    if (!url) return;
+    if (!url.startsWith('/api/')) {
+      node.src = url;
+      return;
+    }
+    if (blobCache[url]) {
+      node.src = blobCache[url];
+      return;
+    }
+    if (!state.client) return;
+    state.client.authFetch(url).then(function (resp) {
+      if (!resp.ok) return null;
+      return resp.blob();
+    }).then(function (blob) {
+      if (!blob) return;
+      var objUrl = URL.createObjectURL(blob);
+      blobCache[url] = objUrl;
+      node.src = objUrl;
+    }).catch(function () { /* ignore */ });
   }
 
   function broadcastNotes() {
@@ -183,6 +208,8 @@
     var cur = Number(state.session.currentSlideIndex) || 0;
     var target = Math.max(0, Math.min(state.slides.length, cur + delta));
     if (target === cur) return;
+    state.slideDir = delta < 0 ? 'prev' : 'next';
+    state.prevBalance = null;
     patchSession({ currentSlideIndex: target });
   }
 
@@ -205,11 +232,11 @@
     if (sub) left.append(el('p', 'xp-lobby-sub', sub));
 
     var hero = state.expedition.startPage && state.expedition.startPage.heroMedia;
-    if (hero && hero.kind === 'xped' && hero.staticPath) {
+    if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
       var fig = el('div', 'xp-lobby-art');
       var img = el('img');
-      img.src = hero.staticPath;
       img.alt = '';
+      setMediaSource(img, hero.kind === 'asset' ? assetUrl(hero.assetId) : hero.staticPath);
       fig.append(img);
       left.append(fig);
     }
@@ -409,20 +436,29 @@
     return card;
   }
 
+  function levelLabel(score) {
+    if (score >= 3) return uiText('presenter.levelHigh');
+    if (score === 2) return uiText('presenter.levelMed');
+    return uiText('presenter.levelLow');
+  }
+
   function renderLiveBalance(blk, agg) {
     var box = el('div', 'xp-balance-stage');
     var loadScore = 0;
     var resScore = 0;
-    var activeChipsLoad = [];
-    var activeChipsRes = [];
+    var loadItems = [];
+    var resItems = [];
+    var currentScores = {};
     var isSpotlight = !!state.session.spotlightSessionId;
+    var prev = state.prevBalance && state.prevBalance.blockId === blk.id ? state.prevBalance : null;
 
     if (isSpotlight) {
       var banner = el('div', 'xp-spotlight-banner');
+      var dot = el('span', 'xp-live-dot');
       var who = state.spotlightParticipantNum
         ? uiText('presenter.spotlightActiveNum', { n: state.spotlightParticipantNum })
         : uiText('presenter.spotlightActive');
-      banner.append(el('strong', '', who));
+      banner.append(dot, el('strong', '', who));
       box.append(banner);
     }
 
@@ -434,24 +470,33 @@
         var score = Number(val[f.id]) || 0;
         if (!score) return;
         var w = Number(weights[f.id] || f.weight || 1);
-        var chip = { label: loc(f.label), domain: f.domain || 'general', pts: score * w };
+        var pts = score * w;
+        var key = 'f:' + f.id;
+        currentScores[key] = score;
+        var changed = !!(prev && prev.scores[key] !== score);
+        var entry = { key: key, label: loc(f.label), domain: f.domain || 'general', score: score, pts: pts, changed: changed };
         if (f.category === 'load') {
-          loadScore += chip.pts;
-          activeChipsLoad.push(chip);
+          loadScore += pts;
+          loadItems.push(entry);
         } else {
-          resScore += chip.pts;
-          activeChipsRes.push(chip);
+          resScore += pts;
+          resItems.push(entry);
         }
       });
-      (val._custom || []).forEach(function (cf) {
-        var pts = (Number(cf.value) || 0) * (Number(cf.weight) || 1);
-        var chip = { label: cf.label || '', domain: cf.domain || 'general', pts: pts };
+      (val._custom || []).forEach(function (cf, idx) {
+        var score = Number(cf.value) || 0;
+        if (!score) return;
+        var pts = score * (Number(cf.weight) || 1);
+        var key = 'c:' + (cf.id || idx) + ':' + (cf.label || '');
+        currentScores[key] = score;
+        var changed = !!(prev && prev.scores[key] !== score);
+        var entry = { key: key, label: cf.label || '', domain: cf.domain || 'general', score: score, pts: pts, changed: changed };
         if (cf.category === 'resource') {
           resScore += pts;
-          activeChipsRes.push(chip);
+          resItems.push(entry);
         } else {
           loadScore += pts;
-          activeChipsLoad.push(chip);
+          loadItems.push(entry);
         }
       });
     } else if (agg) {
@@ -459,35 +504,69 @@
       resScore = Number(agg.avgResource) || 0;
     }
 
-    var diff = resScore - loadScore;
-    var tilt = Math.max(-5, Math.min(5, Math.round(diff / 3)));
+    var diff = Math.max(-18, Math.min(18, (resScore - loadScore) * 1.6));
+    var prevDiff = prev ? prev.prevDiff : diff;
+    state.prevBalance = { blockId: blk.id, prevDiff: diff, scores: currentScores };
 
-    var beamWrap = el('div', 'xp-beam-wrap');
-    var beam = el('div', 'xp-beam');
-    beam.dataset.tilt = String(tilt);
-    var leftPan = el('div', 'xp-pan is-load');
-    leftPan.append(el('span', 'xp-pan-label', loc(blk.data.loadLabel) || uiText('presenter.load')), el('strong', 'xp-pan-num', String(Math.round(loadScore))));
-    var rightPan = el('div', 'xp-pan is-resource');
-    rightPan.append(el('span', 'xp-pan-label', loc(blk.data.resourceLabel) || uiText('presenter.resources')), el('strong', 'xp-pan-num', String(Math.round(resScore))));
-    beam.append(leftPan, rightPan);
-    beamWrap.append(beam, el('div', 'xp-fulcrum'));
-    box.append(beamWrap);
+    var loadLabel = loc(blk.data.loadLabel) || uiText('presenter.load');
+    var resLabel = loc(blk.data.resourceLabel) || uiText('presenter.resources');
 
-    if (activeChipsLoad.length || activeChipsRes.length) {
+    // Sculpted xPED SVG balance scale (consistent with the e-learning balance scale)
+    var visualPanel = el('div', 'xp-balance-visual-panel');
+    var statusRow = el('div', 'xp-balance-status-row');
+    var loadReadout = el('span', 'xp-balance-readout is-load', loadLabel + ' ' + Math.round(loadScore));
+    var stateText = loadScore > resScore
+      ? uiText('presenter.balanceMoreLoad')
+      : (resScore > loadScore ? uiText('presenter.balanceMoreResources') : uiText('presenter.balanceEven'));
+    var midReadout = el('strong', 'xp-balance-state', stateText);
+    var resReadout = el('span', 'xp-balance-readout is-resource', resLabel + ' ' + Math.round(resScore));
+    statusRow.append(loadReadout, midReadout, resReadout);
+
+    var svgWrap = el('div', 'xp-balance-svg-wrap');
+    if (Blocks && typeof Blocks.renderBalanceSvg === 'function') {
+      svgWrap.append(Blocks.renderBalanceSvg(
+        loadScore,
+        resScore,
+        loadItems.map(function (it) { return { domain: it.domain, score: it.pts, changed: it.changed }; }),
+        resItems.map(function (it) { return { domain: it.domain, score: it.pts, changed: it.changed }; }),
+        { prevDiff: prevDiff, showPanLabels: true, loadLabel: loadLabel, resLabel: resLabel },
+      ));
+    }
+
+    var legend = el('div', 'xp-balance-legend');
+    [
+      ['bio', uiText('presenter.domainBio')],
+      ['psycho', uiText('presenter.domainPsycho')],
+      ['social', uiText('presenter.domainSocial')],
+    ].forEach(function (pair) {
+      var item = el('span', 'xp-balance-legend-item');
+      var sw = el('span', 'xp-balance-legend-dot');
+      sw.dataset.domain = pair[0];
+      item.append(sw, document.createTextNode(pair[1]));
+      legend.append(item);
+    });
+    visualPanel.append(statusRow, svgWrap, legend);
+    box.append(visualPanel);
+
+    if (loadItems.length || resItems.length) {
       var cols = el('div', 'xp-balance-cols');
-      var lCol = el('div', 'xp-balance-col');
-      activeChipsLoad.forEach(function (c) {
-        var pill = el('span', 'xp-factor-chip', c.label);
-        pill.dataset.domain = c.domain;
-        lCol.append(pill);
-      });
-      var rCol = el('div', 'xp-balance-col');
-      activeChipsRes.forEach(function (c) {
-        var pill = el('span', 'xp-factor-chip', c.label);
-        pill.dataset.domain = c.domain;
-        rCol.append(pill);
-      });
-      cols.append(lCol, rCol);
+      function buildCol(title, items, kind) {
+        var col = el('div', 'xp-balance-col is-' + kind);
+        col.append(el('h3', 'xp-balance-col-title', title));
+        var list = el('ul', 'xp-balance-list');
+        items.forEach(function (c) {
+          var li = el('li', 'xp-balance-item' + (c.changed ? ' is-just-changed' : ''));
+          li.dataset.domain = c.domain;
+          li.append(
+            el('span', 'xp-balance-item-name', c.label),
+            el('span', 'xp-balance-item-level', levelLabel(c.score)),
+          );
+          list.append(li);
+        });
+        col.append(list);
+        return col;
+      }
+      cols.append(buildCol(loadLabel, loadItems, 'load'), buildCol(resLabel, resItems, 'resource'));
       box.append(cols);
     }
     return box;
@@ -497,6 +576,7 @@
     var frame = el('article', 'xp-slide');
     frame.dataset.domain = slide.domain || 'general';
     frame.dataset.layout = slide.slideLayout || 'standard';
+    frame.dataset.dir = state.slideDir || 'next';
 
     var slideTitle = loc(slide.title);
     if (slideTitle) {
@@ -506,6 +586,7 @@
     }
 
     var contentGrid = el('div', 'xp-slide-content');
+    var footerSources = [];
     var courseLang = (state.expedition && state.expedition.defaultLanguage) || 'nl';
     var renderLang = i18n.language || courseLang;
 
@@ -518,18 +599,26 @@
       } else {
         var rendered = Blocks.renderBlock(blk, {
           lang: renderLang,
-          courseLang: courseLang,
-          mode: 'player',
+          defaultLang: courseLang,
+          interactive: false,
+          editable: false,
           assetUrl: assetUrl,
-          answer: null,
+          setMediaSource: setMediaSource,
+          answers: {},
           onAnswer: function () {},
         });
         rendered.classList.add('xp-stage-block');
-        contentGrid.append(rendered);
+        if (blk.type === 'sources') {
+          rendered.classList.add('xp-stage-sources');
+          footerSources.push(rendered);
+        } else {
+          contentGrid.append(rendered);
+        }
       }
     });
 
     frame.append(contentGrid);
+    footerSources.forEach(function (srcEl) { frame.append(srcEl); });
     stageEl.replaceChildren(frame);
   }
 
@@ -557,7 +646,7 @@
     var slide = currentSlide();
     var isEnded = state.session.status === 'ended';
 
-    stationPillEl.textContent = slide ? (loc(slide.moduleTitle) || state.expedition.title) : state.expedition.title;
+    stationPillEl.textContent = slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
     stationPillEl.dataset.domain = slide ? (slide.domain || 'general') : 'general';
     joinPillEl.hidden = idx === 0 || isEnded;
     joinCodeMiniEl.textContent = formatCode(state.session.code);

@@ -1,7 +1,15 @@
 {
+  "schemaVersion": 1,
   "title": "Sterk aan het werk: pijn, belasting en herstel",
+  "localizedTitle": {
+    "nl": "Sterk aan het werk: pijn, belasting en herstel",
+    "en": "",
+    "de": ""
+  },
   "defaultLanguage": "nl",
-  "enabledLanguages": ["nl"],
+  "enabledLanguages": [
+    "nl"
+  ],
   "deliveryMode": "hybrid",
   "theme": {
     "preset": "xped-warm-sand",
@@ -26,8 +34,11 @@
     "heroMedia": {
       "kind": "xped",
       "assetId": "",
-      "staticPath": "/static/images/xped/xped-wandelaar-met-kaart.png"
+      "staticPath": "/static/images/xped/samen-op-pad-met-route.png"
     },
+    "heroMediaOverrides": {},
+    "heroVideoUrl": "",
+    "heroVideoEmbedUrl": "",
     "highlights": [
       {
         "id": "hl_1",
@@ -118,11 +129,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "bio",
           "layout": "focused",
-          "slideLayout": "hero-split",
           "status": "ready",
-          "presenterNotes": "Start ontspannen en stel direct de verwachting bij: we gaan geen vingerwijzende tilcursus doen. Lees het verhaal van Mark kort voor en vraag het team: wie herkent zo'n vrijdagmiddag-moment? Laat deelnemers op hun telefoon kiezen wat hun eerste gedachte meestal is. Benadruk bij de antwoorden dat pijn altijd 100% echt is en dat elke eerste gedachte logisch is.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_1_1_story",
@@ -170,8 +179,6 @@
                   "en": "",
                   "de": ""
                 },
-                "graded": false,
-                "checkMode": "immediate",
                 "options": [
                   {
                     "id": "opt_1_1_a",
@@ -230,6 +237,8 @@
                     }
                   }
                 ],
+                "graded": false,
+                "checkMode": "immediate",
                 "explanation": {
                   "nl": "Pijn is altijd echt. Hoe je zo'n moment beleeft, hangt niet alleen af van die ene tilbeweging, maar ook van de hele werkweek ervoor en wat er door je hoofd gaat.",
                   "en": "",
@@ -244,7 +253,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Start ontspannen en stel direct de verwachting bij: we gaan geen vingerwijzende tilcursus doen. Lees het verhaal van Mark kort voor en vraag het team: wie herkent zo'n vrijdagmiddag-moment? Laat deelnemers op hun telefoon kiezen wat hun eerste gedachte meestal is. Benadruk bij de antwoorden dat pijn altijd 100% echt is en dat elke eerste gedachte logisch is.",
+          "slideLayout": "hero-split",
+          "domain": "bio"
         },
         {
           "id": "stp_1_2",
@@ -253,11 +266,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "psycho",
           "layout": "focused",
-          "slideLayout": "hero-split",
           "status": "ready",
-          "presenterNotes": "Gebruik het voorbeeld van Rico Verhoeven met energie. Vraag aan de groep: waarom voelt diezelfde klap in de ring anders dan op straat? Veel mensen roepen 'adrenaline!'. Bevestig dat adrenaline meespeelt, maar leg uit dat het vooral draait om context en dreiging: vanuit het brein lopen honderden dalende zenuwbanen terug naar het ruggenmerg om signalen te dempen of te versterken. Sluit af met de stelling Fabel of Feit.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_1_2_img",
@@ -270,8 +281,8 @@
                 },
                 "layout": "split-right",
                 "align": "center",
-                "focalX": 50,
-                "focalY": 50,
+                "focalX": 50.0,
+                "focalY": 50.0,
                 "alt": {
                   "nl": "xPED breinmascotte met gloeilamp als symbool voor het alarmsysteem",
                   "en": "",
@@ -293,7 +304,8 @@
                   "de": ""
                 },
                 "sideTextBelow": false,
-                "crop": false
+                "crop": false,
+                "mediaOverrides": {}
               },
               "settings": {
                 "required": false,
@@ -318,12 +330,12 @@
                   "en": "",
                   "de": ""
                 },
+                "sourceUrl": "https://www.noigroup.com/product/explain-pain-second-edition/",
                 "sourceLabel": {
                   "nl": "Butler & Moseley, Explain Pain (2013)",
                   "en": "",
                   "de": ""
-                },
-                "sourceUrl": "https://www.noigroup.com/product/explain-pain-second-edition/"
+                }
               },
               "settings": {
                 "required": false,
@@ -332,8 +344,41 @@
                 "saveToSummary": true,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_1_2_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_1_2_src_1",
+                    "citation": {
+                      "nl": "Moseley GL & Arntz A (2007). The context of a noxious stimulus affects the pain it evokes. Pain, 133, 64–71.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/j.pain.2007.03.002"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Gebruik het voorbeeld van Rico Verhoeven met energie. Vraag aan de groep: waarom voelt diezelfde klap in de ring anders dan op straat? Veel mensen roepen 'adrenaline!'. Bevestig dat adrenaline meespeelt, maar leg uit dat het vooral draait om context en dreiging: vanuit het brein lopen honderden dalende zenuwbanen terug naar het ruggenmerg om signalen te dempen of te versterken. Sluit af met de stelling Fabel of Feit.",
+          "slideLayout": "hero-split",
+          "domain": "psycho"
         },
         {
           "id": "stp_1_3",
@@ -342,18 +387,16 @@
             "en": "",
             "de": ""
           },
-          "domain": "bio",
           "layout": "focused",
-          "slideLayout": "big-stat",
           "status": "ready",
-          "presenterNotes": "Laat het getal 37% even landen. Veel medewerkers denken dat een scan met 'slijtage' het bewijs is dat hun rug of knie op is. Gebruik het diagram Autoband versus Levend gewricht: een autoband is dood rubber dat alleen afslijt. Kraakbeen is levend weefsel dat afbreekt én opbouwt, en de spieren, kapsels en banden om het gewricht heen doen het meeste vangwerk.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_1_3_stat",
               "type": "stat_highlight",
               "data": {
                 "value": "37%",
-                "percent": 37,
+                "percent": 37.0,
                 "tone": "bio",
                 "headline": {
                   "nl": "van de 20-jarigen zonder enige rugpijn heeft tekenen van discusdegeneratie op een MRI-scan",
@@ -385,9 +428,7 @@
               "type": "custom_visual",
               "data": {
                 "title": {
-                  "nl": "Autoband of levend gewricht?",
-                  "en": "",
-                  "de": ""
+                  "nl": ""
                 },
                 "caption": {
                   "nl": "Een autoband slijt alleen maar af. Kraakbeen in jouw gewrichten breekt af én bouwt steeds weer op, gesteund door spieren, kapsels en banden.",
@@ -401,9 +442,10 @@
                 },
                 "agentBrief": "",
                 "slotId": "svg_autoband_vs_gewricht",
-                "height": "medium",
+                "height": "tall",
                 "preset": "custom-svg",
-                "svgMarkup": "<svg viewBox=\"0 0 800 390\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Autoband versus levend gewricht</title><desc>Vergelijking tussen een slijtende autoband en een levend menselijk gewricht met opbouw, afbraak en spierondersteuning.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"390\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Een gewricht is geen autoband</text><rect x=\"24\" y=\"54\" width=\"350\" height=\"316\" rx=\"18\" fill=\"#FCE6E5\" stroke=\"#F27874\" stroke-width=\"2\"/><rect x=\"94\" y=\"70\" width=\"210\" height=\"30\" rx=\"15\" fill=\"#C64038\"/><text x=\"199\" y=\"90\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">FABEL: DE AUTOBAND</text><g id=\"tire_group\"><circle cx=\"174\" cy=\"178\" r=\"54\" fill=\"#2B3645\" stroke=\"#062940\" stroke-width=\"3\"/><circle cx=\"174\" cy=\"178\" r=\"59\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"6\" stroke-dasharray=\"10 8\" opacity=\"0.85\"><animate attributeName=\"opacity\" values=\"0.9;0.2;0.9\" dur=\"4.2s\" repeatCount=\"indefinite\"/></circle><circle cx=\"174\" cy=\"178\" r=\"28\" fill=\"#E8EEF3\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"174\" cy=\"178\" r=\"10\" fill=\"#062940\"/><line x1=\"174\" y1=\"150\" x2=\"174\" y2=\"206\" stroke=\"#062940\" stroke-width=\"3\"/><line x1=\"146\" y1=\"178\" x2=\"202\" y2=\"178\" stroke=\"#062940\" stroke-width=\"3\"/><g><path d=\"M 272 142 L 272 204 M 260 192 L 272 208 L 284 192\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,-4;0,6;0,-4\" dur=\"2.8s\" repeatCount=\"indefinite\"/></g><text x=\"316\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Slijt</text><text x=\"316\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">alleen af</text></g><circle cx=\"52\" cy=\"266\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"271\" font-size=\"15\" fill=\"#062940\">Dood rubber: alleen afbraak</text><circle cx=\"52\" cy=\"300\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"305\" font-size=\"15\" fill=\"#062940\">Herstelt zichzelf niet</text><circle cx=\"52\" cy=\"334\" r=\"5\" fill=\"#C64038\"/><text x=\"68\" y=\"339\" font-size=\"15\" fill=\"#062940\">Meer gebruik = sneller op</text><rect x=\"426\" y=\"54\" width=\"350\" height=\"316\" rx=\"18\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"2\"/><rect x=\"486\" y=\"70\" width=\"230\" height=\"30\" rx=\"15\" fill=\"#116C59\"/><text x=\"601\" y=\"90\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">FEIT: LEVEND GEWRICHT</text><g id=\"joint_group\"><ellipse cx=\"601\" cy=\"178\" rx=\"72\" ry=\"54\" fill=\"#E0F0FB\" fill-opacity=\"0.8\" stroke=\"#0C4D7A\" stroke-width=\"2.5\" stroke-dasharray=\"7 4\"/><path d=\"M 526 132 Q 508 178 526 224\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"10\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.7;1;0.7\" dur=\"3.6s\" repeatCount=\"indefinite\"/></path><path d=\"M 676 132 Q 694 178 676 224\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"10\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.7;1;0.7\" dur=\"3.6s\" repeatCount=\"indefinite\"/></path><path d=\"M 579 118 L 623 118 L 628 156 Q 601 170 574 156 Z\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M 574 156 Q 601 172 628 156\" fill=\"none\" stroke=\"#12B37E\" stroke-width=\"8\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.65;1;0.65\" dur=\"3.2s\" repeatCount=\"indefinite\"/></path><path d=\"M 574 200 Q 601 186 628 200 L 623 238 L 579 238 Z\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M 574 200 Q 601 184 628 200\" fill=\"none\" stroke=\"#12B37E\" stroke-width=\"8\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.65;1;0.65\" dur=\"3.2s\" repeatCount=\"indefinite\"/></path><circle cx=\"580\" cy=\"178\" r=\"5\" fill=\"#007ACC\"><animate attributeName=\"cx\" values=\"564;601;638;601;564\" dur=\"4.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"178;172;178;184;178\" dur=\"4.4s\" repeatCount=\"indefinite\"/></circle><circle cx=\"622\" cy=\"178\" r=\"5\" fill=\"#12B37E\"><animate attributeName=\"cx\" values=\"638;601;564;601;638\" dur=\"4.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"178;184;178;172;178\" dur=\"4.4s\" repeatCount=\"indefinite\"/></circle><text x=\"474\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Spieren</text><text x=\"474\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" fill=\"#0C4D7A\">&amp; banden</text><text x=\"728\" y=\"174\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Kapsel</text><text x=\"728\" y=\"192\" text-anchor=\"middle\" font-size=\"14\" fill=\"#116C59\">voedt</text></g><circle cx=\"454\" cy=\"266\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"271\" font-size=\"15\" fill=\"#062940\">Opbouw én afbraak van kraakbeen</text><circle cx=\"454\" cy=\"300\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"305\" font-size=\"15\" fill=\"#062940\">Bewegen pompt voeding naar binnen</text><circle cx=\"454\" cy=\"334\" r=\"5\" fill=\"#116C59\"/><text x=\"470\" y=\"339\" font-size=\"15\" fill=\"#062940\">Spieren, kapsel en banden vangen op</text><circle cx=\"400\" cy=\"210\" r=\"23\" fill=\"#062940\" stroke=\"#FAF8F4\" stroke-width=\"4\"/><text x=\"400\" y=\"216\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#FAF8F4\">VS</text></svg>"
+                "svgMarkup": "<svg font-family=\"Helvetica Neue, Arial, sans-serif\" viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF8F4\" /><text x=\"480\" y=\"38\" text-anchor=\"middle\" font-size=\"21\" font-weight=\"700\" fill=\"#062940\">Een gewricht is geen autoband</text><rect x=\"32\" y=\"60\" width=\"424\" height=\"354\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"32\" y=\"60\" width=\"424\" height=\"5\" rx=\"2\" fill=\"#64748B\" /><text x=\"58\" y=\"96\" font-size=\"13\" font-weight=\"700\" fill=\"#64748B\">DOOD MATERIAAL</text><text x=\"58\" y=\"122\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Autoband</text><g transform=\"translate(215 204)\"><line x1=\"-108\" y1=\"54\" x2=\"108\" y2=\"54\" stroke=\"#CBD5E1\" stroke-width=\"3\" stroke-linecap=\"round\" /><circle cx=\"0\" cy=\"0\" r=\"50\" fill=\"#334155\" /><circle cx=\"0\" cy=\"0\" r=\"50\" fill=\"none\" stroke=\"#94A3B8\" stroke-width=\"4\" stroke-dasharray=\"10 8\"><animateTransform attributeName=\"transform\" type=\"rotate\" from=\"0 0 0\" to=\"360 0 0\" dur=\"14s\" repeatCount=\"indefinite\" /></circle><circle cx=\"0\" cy=\"0\" r=\"24\" fill=\"#E2E8F0\" /><circle cx=\"0\" cy=\"0\" r=\"8\" fill=\"#475569\" /><line x1=\"0\" y1=\"-24\" x2=\"0\" y2=\"24\" stroke=\"#64748B\" stroke-width=\"3\" /><line x1=\"-24\" y1=\"0\" x2=\"24\" y2=\"0\" stroke=\"#64748B\" stroke-width=\"3\" /></g><path d=\"M 318 164 L 318 236 M 310 227 L 318 236 L 326 227\" fill=\"none\" stroke=\"#64748B\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" /><text x=\"334\" y=\"196\" font-size=\"13\" font-weight=\"600\" fill=\"#526776\">Alleen</text><text x=\"334\" y=\"213\" font-size=\"13\" font-weight=\"600\" fill=\"#526776\">afname</text><line x1=\"58\" y1=\"286\" x2=\"430\" y2=\"286\" stroke=\"#E2DDD2\" stroke-width=\"1\" /><text x=\"58\" y=\"316\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Rubber slijt bij elke kilometer een beetje af</text><text x=\"58\" y=\"346\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Het materiaal kan zichzelf nooit vernieuwen</text><text x=\"58\" y=\"376\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Meer gebruik betekent altijd sneller op</text><text x=\"480\" y=\"236\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#526776\">vs</text><rect x=\"504\" y=\"60\" width=\"424\" height=\"354\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"504\" y=\"60\" width=\"424\" height=\"5\" rx=\"2\" fill=\"#0F765E\" /><text x=\"530\" y=\"96\" font-size=\"13\" font-weight=\"700\" fill=\"#0F765E\">LEVEND WEEFSEL</text><text x=\"530\" y=\"122\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Jouw gewricht</text><g transform=\"translate(716 204)\"><path d=\"M -68 -44 C -90 -16 -90 16 -68 44\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"7\" stroke-linecap=\"round\" /><path d=\"M 68 -44 C 90 -16 90 16 68 44\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"7\" stroke-linecap=\"round\" /><ellipse cx=\"0\" cy=\"0\" rx=\"52\" ry=\"44\" fill=\"#EAF4FC\" opacity=\"0.55\" stroke=\"#007ACC\" stroke-width=\"1.5\" stroke-dasharray=\"4 4\" /><path d=\"M -26 -54 L -26 -24 C -26 -10 26 -10 26 -24 L 26 -54 Z\" fill=\"#F2EEE6\" stroke=\"#062940\" stroke-width=\"2\" /><path d=\"M -26 54 L -26 24 C -26 10 26 10 26 24 L 26 54 Z\" fill=\"#F2EEE6\" stroke=\"#062940\" stroke-width=\"2\" /><path d=\"M -28 -14 C -10 -5 10 -5 28 -14\" fill=\"none\" stroke=\"#1FE4A9\" stroke-width=\"6.5\" stroke-linecap=\"round\" /><path d=\"M -28 14 C -10 5 10 5 28 14\" fill=\"none\" stroke=\"#0F765E\" stroke-width=\"6.5\" stroke-linecap=\"round\" /><text x=\"-102\" y=\"-4\" text-anchor=\"end\" font-size=\"13\" font-weight=\"600\" fill=\"#007ACC\">Spieren</text><text x=\"-102\" y=\"13\" text-anchor=\"end\" font-size=\"12.5\" fill=\"#526776\">&amp; banden</text><text x=\"102\" y=\"-4\" text-anchor=\"start\" font-size=\"13\" font-weight=\"600\" fill=\"#0F765E\">Kraakbeen</text><text x=\"102\" y=\"13\" text-anchor=\"start\" font-size=\"12.5\" fill=\"#526776\">voedt zich</text></g><line x1=\"530\" y1=\"286\" x2=\"902\" y2=\"286\" stroke=\"#E2DDD2\" stroke-width=\"1\" /><text x=\"530\" y=\"316\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Kraakbeen breekt af én bouwt zichzelf weer op</text><text x=\"530\" y=\"346\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Rustig bewegen pompt voeding het gewricht in</text><text x=\"530\" y=\"376\" font-size=\"14.5\" fill=\"#1E3A4C\">•  Spieren, kapsel en banden vangen samen druk op</text></svg>",
+                "svg": "<svg viewBox=\"0 0 960 430\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Helvetica Neue, Arial, sans-serif\">\n  <rect width=\"960\" height=\"430\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"700\" fill=\"#062940\">Een gewricht is geen autoband</text>\n  <line x1=\"480\" y1=\"68\" x2=\"480\" y2=\"394\" stroke=\"#DFD7CA\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n\n  <g>\n    <text x=\"240\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#526778\">DOOD MATERIAAL</text>\n    <text x=\"240\" y=\"108\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"700\" fill=\"#062940\">Autoband</text>\n\n    <g transform=\"translate(80, 128)\">\n      <line x1=\"20\" y1=\"126\" x2=\"300\" y2=\"126\" stroke=\"#C9BFB0\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n      <line x1=\"42\" y1=\"134\" x2=\"104\" y2=\"134\" stroke=\"#DFD7CA\" stroke-width=\"2\" stroke-dasharray=\"6 6\"/>\n\n      <circle cx=\"136\" cy=\"70\" r=\"54\" fill=\"#3B4D5B\" stroke=\"#062940\" stroke-width=\"2.2\"/>\n      <circle cx=\"136\" cy=\"70\" r=\"44\" fill=\"none\" stroke=\"#5E7180\" stroke-width=\"3\" stroke-dasharray=\"9 6\"/>\n      <circle cx=\"136\" cy=\"70\" r=\"24\" fill=\"#E8ECEF\" stroke=\"#062940\" stroke-width=\"2\"/>\n      <circle cx=\"136\" cy=\"70\" r=\"9\" fill=\"#3B4D5B\"/>\n      <line x1=\"136\" y1=\"46\" x2=\"136\" y2=\"94\" stroke=\"#3B4D5B\" stroke-width=\"2.5\"/>\n      <line x1=\"112\" y1=\"70\" x2=\"160\" y2=\"70\" stroke=\"#3B4D5B\" stroke-width=\"2.5\"/>\n\n      <path d=\"M214 36 L214 114\" stroke=\"#526778\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n      <polyline points=\"205,104 214,116 223,104\" fill=\"none\" stroke=\"#526778\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      <text x=\"232\" y=\"66\" font-size=\"13.5\" font-weight=\"700\" fill=\"#526778\">Alleen afname</text>\n      <text x=\"232\" y=\"84\" font-size=\"12\" fill=\"#6B7C8A\">Profiel wordt steeds</text>\n      <text x=\"232\" y=\"100\" font-size=\"12\" fill=\"#6B7C8A\">dunner door gebruik</text>\n    </g>\n\n    <g transform=\"translate(66, 294)\" font-size=\"13.5\" fill=\"#172B3A\">\n      <circle cx=\"0\" cy=\"-4\" r=\"3\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"0\">Rubber slijt bij elke kilometer een beetje af</text>\n      <circle cx=\"0\" cy=\"24\" r=\"3\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"28\">Het materiaal kan zichzelf nooit vernieuwen</text>\n      <circle cx=\"0\" cy=\"52\" r=\"3\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"56\">Meer gebruik betekent altijd sneller op</text>\n    </g>\n  </g>\n\n  <g>\n    <text x=\"720\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">LEVEND WEEFSEL</text>\n    <text x=\"720\" y=\"108\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"700\" fill=\"#062940\">Jouw gewricht</text>\n\n    <g transform=\"translate(546, 122)\">\n      <ellipse cx=\"174\" cy=\"76\" rx=\"68\" ry=\"58\" fill=\"#DCEFFA\" fill-opacity=\"0.55\" stroke=\"#5AC0F2\" stroke-width=\"1.5\" stroke-dasharray=\"5 4\"/>\n\n      <path d=\"M148 16 L148 44 C144 54 140 60 144 66 C152 72 196 72 204 66 C208 60 204 54 200 44 L200 16 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n      <path d=\"M148 136 L148 108 C144 98 140 92 144 86 C152 80 196 80 204 86 C208 92 204 98 200 108 L200 136 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n\n      <path d=\"M144 66 C158 75 190 75 204 66\" fill=\"none\" stroke=\"#1FE4A9\" stroke-width=\"6.5\" stroke-linecap=\"round\"/>\n      <path d=\"M144 86 C158 77 190 77 204 86\" fill=\"none\" stroke=\"#1FE4A9\" stroke-width=\"6.5\" stroke-linecap=\"round\"/>\n\n      <path d=\"M120 26 C100 54 100 98 120 126\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n      <path d=\"M228 26 C248 54 248 98 228 126\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n\n      <path d=\"M158 76 C168 72 180 72 190 76\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.8\" stroke-dasharray=\"3 3\"/>\n\n      <text x=\"92\" y=\"66\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Spieren</text>\n      <text x=\"92\" y=\"83\" text-anchor=\"end\" font-size=\"12\" fill=\"#526778\">&amp; banden</text>\n      <text x=\"256\" y=\"66\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">Kraakbeen</text>\n      <text x=\"256\" y=\"83\" font-size=\"12\" fill=\"#526778\">voedt &amp; herstelt</text>\n    </g>\n\n    <g transform=\"translate(546, 294)\" font-size=\"13.5\" fill=\"#172B3A\">\n      <circle cx=\"0\" cy=\"-4\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"0\">Kraakbeen breekt af én bouwt zichzelf weer op</text>\n      <circle cx=\"0\" cy=\"24\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"28\">Rustig bewegen pompt voeding het gewricht in</text>\n      <circle cx=\"0\" cy=\"52\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"56\">Spieren, kapsel en banden vangen samen druk op</text>\n    </g>\n  </g>\n</svg>"
               },
               "settings": {
                 "required": false,
@@ -435,8 +477,41 @@
                 "saveToSummary": false,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_1_3_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_1_3_src_1",
+                    "citation": {
+                      "nl": "Brinjikji W et al. (2015). Systematic literature review of imaging features of spinal degeneration in asymptomatic populations. AJNR, 36(4), 811–816.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.3174/ajnr.A4173"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Laat het getal 37% even landen. Veel medewerkers denken dat een scan met 'slijtage' het bewijs is dat hun rug of knie op is. Gebruik het diagram Autoband versus Levend gewricht: een autoband is dood rubber dat alleen afslijt. Kraakbeen is levend weefsel dat afbreekt én opbouwt, en de spieren, kapsels en banden om het gewricht heen doen het meeste vangwerk.",
+          "slideLayout": "big-stat",
+          "domain": "bio"
         }
       ]
     },
@@ -469,20 +544,16 @@
             "en": "",
             "de": ""
           },
-          "domain": "bio",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Dit is een echt eye-opener moment voor groepen uit de bouw, logistiek en zorg. Vraag eerst: hoeveel kilo druk denken jullie dat de onderrug aankan? Laat mensen raden voordat je 4.000 tot 10.000+ Newton toelicht. Benadruk het actieve systeem: de wervelkolom is geen losse stapel blokjes, maar wordt omringd door rugstrekkers, buikspieren, buikdruk en fascia.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_2_1_svg",
               "type": "custom_visual",
               "data": {
                 "title": {
-                  "nl": "Sterke wervelkolom + actief spiersysteem",
-                  "en": "",
-                  "de": ""
+                  "nl": ""
                 },
                 "caption": {
                   "nl": "Een geïsoleerde lendenwervelkolom kan al 4.000 tot 10.000+ Newton aan drukkracht verdragen. In jouw lichaam ondersteunt het actieve systeem van spieren, fascia en buikdruk elke beweging.",
@@ -498,7 +569,8 @@
                 "slotId": "svg_sterke_rug_anatomie",
                 "height": "tall",
                 "preset": "custom-svg",
-                "svgMarkup": "<svg viewBox=\"0 0 800 420\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Anatomie van een sterke rug</title><desc>Lendenwervels met het actieve systeem van rompspieren, rugstrekkers, fascia en buikdruk en een vergelijking van drukkrachten in Newton.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"420\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Hoe sterk is jouw onderrug echt?</text><rect x=\"24\" y=\"54\" width=\"336\" height=\"344\" rx=\"18\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><text x=\"192\" y=\"82\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Wervelkolom + actief systeem</text><g><path d=\"M 164 94 L 164 114 M 157 107 L 164 116 L 171 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 192 92 L 192 114 M 185 107 L 192 116 L 199 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 220 94 L 220 114 M 213 107 L 220 116 L 227 107\" fill=\"none\" stroke=\"#B47409\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,-2;0,4;0,-2\" dur=\"3s\" repeatCount=\"indefinite\"/></g><ellipse cx=\"192\" cy=\"216\" rx=\"108\" ry=\"90\" fill=\"#E0F0FB\" fill-opacity=\"0.6\" stroke=\"#0C4D7A\" stroke-width=\"2.5\" stroke-dasharray=\"7 5\"><animate attributeName=\"rx\" values=\"105;112;105\" dur=\"4s\" repeatCount=\"indefinite\"/></ellipse><path d=\"M 118 132 Q 94 216 118 298\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"13\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.75;1;0.75\" dur=\"3.4s\" repeatCount=\"indefinite\"/></path><path d=\"M 266 132 Q 290 216 266 298\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"13\" stroke-linecap=\"round\"><animate attributeName=\"stroke-opacity\" values=\"0.75;1;0.75\" dur=\"3.4s\" repeatCount=\"indefinite\"/></path><path d=\"M 136 146 Q 124 216 136 284\" fill=\"none\" stroke=\"#F5B700\" stroke-width=\"5\" stroke-linecap=\"round\" opacity=\"0.9\"/><path d=\"M 248 146 Q 260 216 248 284\" fill=\"none\" stroke=\"#F5B700\" stroke-width=\"5\" stroke-linecap=\"round\" opacity=\"0.9\"/><rect x=\"158\" y=\"128\" width=\"68\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"163\" y=\"153\" width=\"58\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"156\" y=\"164\" width=\"72\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"161\" y=\"189\" width=\"62\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"154\" y=\"200\" width=\"76\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"159\" y=\"225\" width=\"66\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"152\" y=\"236\" width=\"80\" height=\"23\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><rect x=\"157\" y=\"261\" width=\"70\" height=\"9\" rx=\"4\" fill=\"#12B37E\"><animate attributeName=\"fill-opacity\" values=\"0.7;1;0.7\" dur=\"3s\" repeatCount=\"indefinite\"/></rect><rect x=\"150\" y=\"272\" width=\"84\" height=\"24\" rx=\"7\" fill=\"#FAF8F4\" stroke=\"#062940\" stroke-width=\"2.5\"/><text x=\"192\" y=\"144\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L1</text><text x=\"192\" y=\"180\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L2</text><text x=\"192\" y=\"216\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L3</text><text x=\"192\" y=\"252\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L4</text><text x=\"192\" y=\"289\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">L5</text><rect x=\"36\" y=\"322\" width=\"150\" height=\"28\" rx=\"14\" fill=\"#DFF2E5\"/><text x=\"111\" y=\"341\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Rugstrekkers</text><rect x=\"198\" y=\"322\" width=\"150\" height=\"28\" rx=\"14\" fill=\"#E0F0FB\"/><text x=\"273\" y=\"341\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Buikdruk &amp; romp</text><rect x=\"92\" y=\"358\" width=\"200\" height=\"28\" rx=\"14\" fill=\"#FCF1D4\"/><text x=\"192\" y=\"377\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#B47409\">Fascia &amp; sterke banden</text><rect x=\"380\" y=\"54\" width=\"396\" height=\"344\" rx=\"18\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><rect x=\"400\" y=\"72\" width=\"356\" height=\"90\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"2\"/><text x=\"578\" y=\"103\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"700\" fill=\"#116C59\">4.000 - 10.000+ Newton</text><text x=\"578\" y=\"128\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Drukkracht van een losse wervelkolom</text><text x=\"578\" y=\"149\" text-anchor=\"middle\" font-size=\"14\" fill=\"#116C59\">(ruwweg 400 tot 1.000+ kg druk)</text><text x=\"400\" y=\"192\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Zware krat of doos (20 kg gewicht = ~200 N)</text><rect x=\"400\" y=\"202\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"202\" width=\"42\" height=\"18\" rx=\"9\" fill=\"#F5B700\"/><text x=\"400\" y=\"246\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Losse wervelkolom zonder spieren</text><rect x=\"400\" y=\"256\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"256\" width=\"262\" height=\"18\" rx=\"9\" fill=\"#12B37E\"/><circle cx=\"654\" cy=\"265\" r=\"6\" fill=\"#FAF8F4\"><animate attributeName=\"r\" values=\"4;7;4\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><text x=\"400\" y=\"300\" font-size=\"14\" font-weight=\"700\" fill=\"#0C4D7A\">Met actief spiersysteem, fascia &amp; buikdruk</text><rect x=\"400\" y=\"310\" width=\"356\" height=\"18\" rx=\"9\" fill=\"#EEF2F6\"/><rect x=\"400\" y=\"310\" width=\"344\" height=\"18\" rx=\"9\" fill=\"#0C4D7A\"/><circle cx=\"736\" cy=\"319\" r=\"6\" fill=\"#F5B700\"><animate attributeName=\"r\" values=\"4;7;4\" dur=\"2.6s\" repeatCount=\"indefinite\"/></circle><rect x=\"400\" y=\"344\" width=\"356\" height=\"40\" rx=\"12\" fill=\"#FAF8F4\" stroke=\"#D9E2EC\" stroke-width=\"1.5\"/><text x=\"578\" y=\"369\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Jouw rug is gebouwd voor kracht én beweging</text></svg>"
+                "svgMarkup": "<svg font-family=\"Helvetica Neue, Arial, sans-serif\" viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF8F4\" /><text x=\"480\" y=\"38\" text-anchor=\"middle\" font-size=\"21\" font-weight=\"700\" fill=\"#062940\">Hoe sterk is jouw onderrug echt?</text><rect x=\"32\" y=\"60\" width=\"440\" height=\"354\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><text x=\"56\" y=\"92\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">ANATOMIE</text><text x=\"56\" y=\"116\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Wervelkolom + actief spiersysteem</text><g transform=\"translate(252 252)\"><rect x=\"-106\" y=\"-96\" width=\"212\" height=\"192\" rx=\"52\" fill=\"#EAF4FC\" opacity=\"0.65\" /><path d=\"M -84 -86 C -102 -36 -102 36 -84 86 L -66 86 C -80 36 -80 -36 -66 -86 Z\" fill=\"#0F765E\" opacity=\"0.82\" /><path d=\"M 84 -86 C 102 -36 102 36 84 86 L 66 86 C 80 36 80 -36 66 -86 Z\" fill=\"#007ACC\" opacity=\"0.82\" /><path d=\"M -56 -82 C -64 -28 -64 28 -56 82\" fill=\"none\" stroke=\"#062940\" stroke-width=\"2\" stroke-dasharray=\"5 4\" opacity=\"0.45\" /><path d=\"M 56 -82 C 64 -28 64 28 56 82\" fill=\"none\" stroke=\"#062940\" stroke-width=\"2\" stroke-dasharray=\"5 4\" opacity=\"0.45\" /><g stroke=\"#B07A06\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"><path d=\"M 0 -116 L 0 -92 M -6 -98 L 0 -92 L 6 -98\"><animate attributeName=\"opacity\" values=\"0.45;1;0.45\" dur=\"2.2s\" repeatCount=\"indefinite\" /></path><path d=\"M -38 -112 L -56 -88 M -56 -96 L -56 -88 L -48 -90\"><animate attributeName=\"opacity\" values=\"0.45;1;0.45\" dur=\"2.2s\" repeatCount=\"indefinite\" /></path><path d=\"M 38 -112 L 56 -88 M 56 -96 L 56 -88 L 48 -90\"><animate attributeName=\"opacity\" values=\"0.45;1;0.45\" dur=\"2.2s\" repeatCount=\"indefinite\" /></path></g><rect x=\"-36\" y=\"-86\" width=\"72\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" /><text x=\"0\" y=\"-69\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">L1</text><rect x=\"-31\" y=\"-58\" width=\"62\" height=\"9\" rx=\"4.5\" fill=\"#1FE4A9\" /><rect x=\"-38\" y=\"-45\" width=\"76\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" /><text x=\"0\" y=\"-28\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">L2</text><rect x=\"-33\" y=\"-17\" width=\"66\" height=\"9\" rx=\"4.5\" fill=\"#1FE4A9\" /><rect x=\"-40\" y=\"-4\" width=\"80\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" /><text x=\"0\" y=\"13\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">L3</text><rect x=\"-35\" y=\"24\" width=\"70\" height=\"9\" rx=\"4.5\" fill=\"#1FE4A9\" /><rect x=\"-42\" y=\"37\" width=\"84\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" /><text x=\"0\" y=\"54\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">L4</text><rect x=\"-37\" y=\"65\" width=\"74\" height=\"9\" rx=\"4.5\" fill=\"#1FE4A9\" /><rect x=\"-44\" y=\"78\" width=\"88\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" /><text x=\"0\" y=\"95\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">L5</text><text x=\"-112\" y=\"-12\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#0F765E\">Rugspieren</text><text x=\"-112\" y=\"6\" text-anchor=\"end\" font-size=\"12\" fill=\"#526776\">&amp; fascia</text><text x=\"112\" y=\"-12\" text-anchor=\"start\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Buikdruk</text><text x=\"112\" y=\"6\" text-anchor=\"start\" font-size=\"12\" fill=\"#526776\">&amp; romp</text></g><text x=\"252\" y=\"394\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526776\">Schijven, spieren en buikdruk verdelen elke tilbeweging</text><rect x=\"494\" y=\"60\" width=\"434\" height=\"354\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"518\" y=\"84\" width=\"386\" height=\"96\" rx=\"10\" fill=\"#062940\" /><text x=\"711\" y=\"124\" text-anchor=\"middle\" font-size=\"28\" font-weight=\"700\" fill=\"#FFFFFF\">4.000 – 10.000+ Newton</text><text x=\"711\" y=\"150\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#76F6CF\">Drukkracht van een losse onderrug (400 tot 1.000+ kg)</text><text x=\"518\" y=\"214\" font-size=\"14\" font-weight=\"600\" fill=\"#062940\">Zware krat of doos van 20 kg (~200 N)</text><rect x=\"518\" y=\"224\" width=\"386\" height=\"14\" rx=\"7\" fill=\"#F2EEE6\" /><rect x=\"518\" y=\"224\" width=\"48\" height=\"14\" rx=\"7\" fill=\"#B07A06\" /><text x=\"518\" y=\"268\" font-size=\"14\" font-weight=\"600\" fill=\"#062940\">Losse wervelkolom zonder spieren</text><rect x=\"518\" y=\"278\" width=\"386\" height=\"14\" rx=\"7\" fill=\"#F2EEE6\" /><rect x=\"518\" y=\"278\" width=\"268\" height=\"14\" rx=\"7\" fill=\"#0F765E\" /><text x=\"518\" y=\"322\" font-size=\"14\" font-weight=\"600\" fill=\"#062940\">Met actief spiersysteem, fascia en buikdruk</text><rect x=\"518\" y=\"332\" width=\"386\" height=\"14\" rx=\"7\" fill=\"#F2EEE6\" /><rect x=\"518\" y=\"332\" width=\"368\" height=\"14\" rx=\"7\" fill=\"#007ACC\" /><line x1=\"518\" y1=\"368\" x2=\"904\" y2=\"368\" stroke=\"#E2DDD2\" stroke-width=\"1\" /><text x=\"518\" y=\"394\" font-size=\"14\" font-weight=\"600\" fill=\"#062940\">Je rug is gebouwd voor kracht én beweging.</text></svg>",
+                "svg": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Helvetica Neue, Arial, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"700\" fill=\"#062940\">Hoe sterk is jouw onderrug echt?</text>\n  <line x1=\"470\" y1=\"68\" x2=\"470\" y2=\"404\" stroke=\"#DFD7CA\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n\n  <g transform=\"translate(52, 72)\">\n    <text x=\"190\" y=\"16\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">ANATOMIE</text>\n    <text x=\"190\" y=\"38\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#062940\">Wervelkolom + actief spiersysteem</text>\n\n    <path d=\"M138 66 L154 88 M190 58 L190 88 M242 66 L226 88\" stroke=\"#D99B00\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n    <polygon points=\"156,91 146,85 156,80\" fill=\"#D99B00\"/>\n    <polygon points=\"190,92 184,82 196,82\" fill=\"#D99B00\"/>\n    <polygon points=\"224,91 224,80 234,85\" fill=\"#D99B00\"/>\n\n    <path d=\"M108 100 C92 162 94 228 112 288 L268 288 C286 228 288 162 272 100 Z\" fill=\"#DCEFFA\" fill-opacity=\"0.5\"/>\n    <path d=\"M118 100 C102 160 104 224 122 284\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"13\" stroke-linecap=\"round\"/>\n    <path d=\"M262 100 C278 160 276 224 258 284\" fill=\"none\" stroke=\"#5AC0F2\" stroke-width=\"13\" stroke-linecap=\"round\"/>\n    <path d=\"M134 102 C126 162 128 224 138 284\" fill=\"none\" stroke=\"#526778\" stroke-width=\"1.6\" stroke-dasharray=\"4 4\"/>\n    <path d=\"M246 102 C254 162 252 224 242 284\" fill=\"none\" stroke=\"#526778\" stroke-width=\"1.6\" stroke-dasharray=\"4 4\"/>\n\n    <rect x=\"160\" y=\"98\" width=\"60\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <text x=\"190\" y=\"114\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#062940\">L1</text>\n    <rect x=\"166\" y=\"126\" width=\"48\" height=\"8\" rx=\"4\" fill=\"#1FE4A9\"/>\n\n    <rect x=\"158\" y=\"138\" width=\"64\" height=\"24\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <text x=\"190\" y=\"154\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#062940\">L2</text>\n    <rect x=\"164\" y=\"166\" width=\"52\" height=\"8\" rx=\"4\" fill=\"#1FE4A9\"/>\n\n    <rect x=\"156\" y=\"178\" width=\"68\" height=\"25\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <text x=\"190\" y=\"195\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#062940\">L3</text>\n    <rect x=\"162\" y=\"207\" width=\"56\" height=\"8\" rx=\"4\" fill=\"#1FE4A9\"/>\n\n    <rect x=\"154\" y=\"219\" width=\"72\" height=\"25\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <text x=\"190\" y=\"236\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#062940\">L4</text>\n    <rect x=\"160\" y=\"248\" width=\"60\" height=\"8\" rx=\"4\" fill=\"#1FE4A9\"/>\n\n    <rect x=\"152\" y=\"260\" width=\"76\" height=\"26\" rx=\"7\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <text x=\"190\" y=\"278\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#062940\">L5</text>\n\n    <text x=\"92\" y=\"182\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Rugspieren</text>\n    <text x=\"92\" y=\"199\" text-anchor=\"end\" font-size=\"12\" fill=\"#526778\">&amp; fascia</text>\n    <text x=\"288\" y=\"182\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">Buikdruk</text>\n    <text x=\"288\" y=\"199\" font-size=\"12\" fill=\"#526778\">&amp; romp</text>\n\n    <text x=\"190\" y=\"324\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">Schijven, spieren en buikdruk verdelen elke tilbeweging</text>\n  </g>\n\n  <g transform=\"translate(510, 74)\">\n    <rect x=\"0\" y=\"0\" width=\"398\" height=\"92\" rx=\"12\" fill=\"#062940\"/>\n    <text x=\"199\" y=\"42\" text-anchor=\"middle\" font-size=\"28\" font-weight=\"700\" fill=\"#FFFFFF\">4.000 – 10.000+ Newton</text>\n    <text x=\"199\" y=\"69\" text-anchor=\"middle\" font-size=\"13\" fill=\"#76F6CF\">Drukkracht van een losse onderrug (400 tot 1.000+ kg)</text>\n\n    <g transform=\"translate(0, 126)\">\n      <text x=\"0\" y=\"0\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Zware krat of doos van 20 kg (~200 N)</text>\n      <rect x=\"0\" y=\"10\" width=\"398\" height=\"12\" rx=\"6\" fill=\"#EDE6DB\"/>\n      <rect x=\"0\" y=\"10\" width=\"46\" height=\"12\" rx=\"6\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1\"/>\n\n      <text x=\"0\" y=\"60\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Losse wervelkolom zonder spieren</text>\n      <rect x=\"0\" y=\"70\" width=\"398\" height=\"12\" rx=\"6\" fill=\"#EDE6DB\"/>\n      <rect x=\"0\" y=\"70\" width=\"272\" height=\"12\" rx=\"6\" fill=\"#5AC0F2\"/>\n\n      <text x=\"0\" y=\"120\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Met actief spiersysteem, fascia en buikdruk</text>\n      <rect x=\"0\" y=\"130\" width=\"398\" height=\"12\" rx=\"6\" fill=\"#EDE6DB\"/>\n      <rect x=\"0\" y=\"130\" width=\"376\" height=\"12\" rx=\"6\" fill=\"#007ACC\"/>\n    </g>\n\n    <line x1=\"0\" y1=\"296\" x2=\"398\" y2=\"296\" stroke=\"#DFD7CA\" stroke-width=\"1.5\"/>\n    <text x=\"0\" y=\"324\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Je rug is gebouwd voor kracht én beweging.</text>\n  </g>\n</svg>"
               },
               "settings": {
                 "required": false,
@@ -530,8 +602,58 @@
                 "saveToSummary": false,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_2_1_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_2_1_src_1",
+                    "citation": {
+                      "nl": "Brinckmann P, Biggemann M & Hilweg D (1989). Prediction of the compressive strength of human lumbar vertebrae. Clinical Biomechanics, 4(Suppl 2), S1–S27.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/0268-0033(89)90071-5"
+                  },
+                  {
+                    "id": "blk_2_1_src_2",
+                    "citation": {
+                      "nl": "Adams MA & Hutton WC (1980). The effect of posture on the role of the apophysial joints in resisting intervertebral compressive forces. JBJS Br, 62(3), 358–362.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://pubmed.ncbi.nlm.nih.gov/6447702/"
+                  },
+                  {
+                    "id": "blk_2_1_src_3",
+                    "citation": {
+                      "nl": "Jäger M & Luttmann A (1991). Compressive strength of lumbar spine elements related to age, gender, and other influencing factors. Journal of Electromyography and Kinesiology, 1(4), 291–294.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/1050-6411(91)90016-X"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Dit is een echt eye-opener moment voor groepen uit de bouw, logistiek en zorg. Vraag eerst: hoeveel kilo druk denken jullie dat de onderrug aankan? Laat mensen raden voordat je 4.000 tot 10.000+ Newton toelicht. Benadruk het actieve systeem: de wervelkolom is geen losse stapel blokjes, maar wordt omringd door rugstrekkers, buikspieren, buikdruk en fascia.",
+          "domain": "bio"
         },
         {
           "id": "stp_2_2",
@@ -540,11 +662,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "coral",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Verbind het anatomie-lesje met de dagelijkse praktijk. Als een rug zo sterk is, hoe kan het er dan toch ineens inschieten? Leg het begrip overbelastingspiek uit: een stapeling van fysieke piekbelasting, vermoeidheid of tijdsdruk, én gedachten zoals 'dit zware tillen is slecht voor mijn rug'. Vraag het team welke combinaties zij op drukke dagen herkennen.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_2_2_txt",
@@ -608,12 +728,12 @@
                   "en": "",
                   "de": ""
                 },
+                "sourceUrl": "https://www.kngf.nl/kennisplatform/richtlijnen/lage-rugpijn",
                 "sourceLabel": {
                   "nl": "KNGF Richtlijn Lage Rugpijn (2021)",
                   "en": "",
                   "de": ""
-                },
-                "sourceUrl": "https://www.kngf.nl/kennisplatform/richtlijnen/lage-rugpijn"
+                }
               },
               "settings": {
                 "required": false,
@@ -622,8 +742,40 @@
                 "saveToSummary": true,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_2_2_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_2_2_src_1",
+                    "citation": {
+                      "nl": "KNGF-richtlijn Lage rugpijn en lumbosacraal radiculair syndroom (2021). Koninklijk Nederlands Genootschap voor Fysiotherapie.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://www.kngf.nl/kennisplatform/richtlijnen/lage-rugpijn-en-lrs"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Verbind het anatomie-lesje met de dagelijkse praktijk. Als een rug zo sterk is, hoe kan het er dan toch ineens inschieten? Leg het begrip overbelastingspiek uit: een stapeling van fysieke piekbelasting, vermoeidheid of tijdsdruk, én gedachten zoals 'dit zware tillen is slecht voor mijn rug'. Vraag het team welke combinaties zij op drukke dagen herkennen.",
+          "domain": "coral"
         },
         {
           "id": "stp_2_3",
@@ -632,20 +784,16 @@
             "en": "",
             "de": ""
           },
-          "domain": "psycho",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Leg aan de hand van het poortwachter-diagram uit hoe modulatie werkt in het ruggenmerg (Melzack & Wall). Gebruik geen simpele volumeknop, maar het beeld van een poortwachter die bepaalt hoeveel signalen worden doorgelaten. Tast en lichte beweging remmen prikkels direct (zoals wrijven over een gestoten scheenbeen), en dalende banen vanuit het brein zetten de poort verder open of dicht. Sluit nuchter af met de rode vlaggen wanneer je wél direct een arts of fysio raadpleegt.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_2_3_svg",
               "type": "custom_visual",
               "data": {
                 "title": {
-                  "nl": "De Poortwachter (Gate Control)",
-                  "en": "",
-                  "de": ""
+                  "nl": ""
                 },
                 "caption": {
                   "nl": "In het ruggenmerg bepaalt een filter hoeveel waarschuwingssignalen doorgaan naar het brein. Beweging, rust en vertrouwen helpen de poort dichter te zetten.",
@@ -659,9 +807,10 @@
                 },
                 "agentBrief": "",
                 "slotId": "svg_poortwachter",
-                "height": "medium",
+                "height": "tall",
                 "preset": "custom-svg",
-                "svgMarkup": "<svg viewBox=\"0 0 800 390\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>De Poortwachter in het ruggenmerg</title><desc>Diagram van de Gate Control Theory: signalen uit spieren worden in het ruggenmerg gefilterd door beweging en dalende banen vanuit het brein.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"390\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">De Poortwachter in je ruggenmerg</text><rect x=\"30\" y=\"54\" width=\"348\" height=\"72\" rx=\"14\" fill=\"#FCE6E5\" stroke=\"#C64038\" stroke-width=\"2\"/><text x=\"204\" y=\"80\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#C64038\">Zet de poort verder OPEN</text><text x=\"204\" y=\"104\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Stress, haast, piekeren, slecht slapen</text><rect x=\"422\" y=\"54\" width=\"348\" height=\"72\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#116C59\" stroke-width=\"2\"/><text x=\"596\" y=\"80\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#116C59\">Helpt de poort verder DICHT</text><text x=\"596\" y=\"104\" text-anchor=\"middle\" font-size=\"14\" fill=\"#062940\">Rustig bewegen, ademhaling, vertrouwen</text><path d=\"M 290 126 Q 345 142 374 150\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M 510 126 Q 455 142 426 150\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"3\" stroke-linecap=\"round\"/><rect x=\"24\" y=\"168\" width=\"164\" height=\"108\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.5\"/><circle cx=\"106\" cy=\"200\" r=\"16\" fill=\"#FCE6E5\" stroke=\"#C64038\" stroke-width=\"2\"/><circle cx=\"106\" cy=\"200\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"r\" values=\"5;9;5\" dur=\"2.2s\" repeatCount=\"indefinite\"/></circle><text x=\"106\" y=\"237\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Spieren &amp; rug</text><text x=\"106\" y=\"258\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Waarschuwing</text><line x1=\"188\" y1=\"222\" x2=\"328\" y2=\"222\" stroke=\"#F27874\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"196\" cy=\"222\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"196;322;196\" keyTimes=\"0;0.99;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;1;1;0\" keyTimes=\"0;0.1;0.88;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/></circle><circle cx=\"238\" cy=\"222\" r=\"7\" fill=\"#C64038\"><animate attributeName=\"cx\" values=\"196;196;322\" keyTimes=\"0;0.35;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;0;1;0\" keyTimes=\"0;0.35;0.85;1\" dur=\"2.4s\" repeatCount=\"indefinite\"/></circle><rect x=\"330\" y=\"152\" width=\"140\" height=\"140\" rx=\"18\" fill=\"#062940\"/><text x=\"400\" y=\"177\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#FAF8F4\">RUGGENMERG</text><text x=\"400\" y=\"197\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#F5B700\">Poortwachter</text><rect x=\"378\" y=\"208\" width=\"44\" height=\"68\" rx=\"8\" fill=\"#0C4D7A\" stroke=\"#FAF8F4\" stroke-width=\"1.5\"/><rect x=\"382\" y=\"210\" width=\"36\" height=\"38\" rx=\"6\" fill=\"#12B37E\"><animateTransform attributeName=\"transform\" type=\"translate\" values=\"0,0;0,24;0,0\" dur=\"4.6s\" repeatCount=\"indefinite\"/></rect><line x1=\"470\" y1=\"222\" x2=\"610\" y2=\"222\" stroke=\"#0C4D7A\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"480\" cy=\"222\" r=\"6\" fill=\"#007ACC\"><animate attributeName=\"cx\" values=\"478;602;478\" keyTimes=\"0;0.99;1\" dur=\"3.2s\" repeatCount=\"indefinite\"/><animate attributeName=\"opacity\" values=\"0;1;1;0\" keyTimes=\"0;0.12;0.88;1\" dur=\"3.2s\" repeatCount=\"indefinite\"/></circle><rect x=\"612\" y=\"168\" width=\"164\" height=\"108\" rx=\"16\" fill=\"#E0F0FB\" stroke=\"#0C4D7A\" stroke-width=\"2.5\"/><circle cx=\"694\" cy=\"200\" r=\"16\" fill=\"#0C4D7A\"/><circle cx=\"694\" cy=\"200\" r=\"21\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2\"><animate attributeName=\"opacity\" values=\"0.2;0.85;0.2\" dur=\"3.2s\" repeatCount=\"indefinite\"/></circle><text x=\"694\" y=\"237\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Jouw brein</text><text x=\"694\" y=\"258\" text-anchor=\"middle\" font-size=\"14\" fill=\"#0C4D7A\">Pijnervaring</text><line x1=\"400\" y1=\"316\" x2=\"400\" y2=\"295\" stroke=\"#B47409\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><rect x=\"140\" y=\"316\" width=\"520\" height=\"56\" rx=\"14\" fill=\"#FCF1D4\" stroke=\"#F5B700\" stroke-width=\"2\"/><text x=\"400\" y=\"341\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Tast &amp; lichte beweging remmen prikkels direct af</text><text x=\"400\" y=\"362\" text-anchor=\"middle\" font-size=\"14\" fill=\"#5C4300\">Daarom helpt wrijven of rustig blijven bewegen (Melzack &amp; Wall)</text></svg>"
+                "svgMarkup": "<svg font-family=\"Helvetica Neue, Arial, sans-serif\" viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF8F4\" /><text x=\"480\" y=\"38\" text-anchor=\"middle\" font-size=\"21\" font-weight=\"700\" fill=\"#062940\">De Poortwachter in je ruggenmerg</text><rect x=\"44\" y=\"64\" width=\"406\" height=\"82\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"44\" y=\"64\" width=\"5\" height=\"82\" rx=\"2\" fill=\"#C45A4A\" /><text x=\"68\" y=\"96\" font-size=\"15.5\" font-weight=\"700\" fill=\"#062940\">Zet de poort verder open</text><text x=\"68\" y=\"122\" font-size=\"14\" fill=\"#526776\">Stress, tijdsdruk, piekeren en slecht slapen</text><rect x=\"510\" y=\"64\" width=\"406\" height=\"82\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"510\" y=\"64\" width=\"5\" height=\"82\" rx=\"2\" fill=\"#0F765E\" /><text x=\"534\" y=\"96\" font-size=\"15.5\" font-weight=\"700\" fill=\"#062940\">Helpt de poort verder dicht</text><text x=\"534\" y=\"122\" font-size=\"14\" fill=\"#526776\">Rustig bewegen, ademhaling, vertrouwen en herstel</text><path d=\"M 380 146 C 412 164 434 172 448 184\" fill=\"none\" stroke=\"#C45A4A\" stroke-width=\"2.5\" stroke-linecap=\"round\" /><path d=\"M 580 146 C 548 164 526 172 512 184\" fill=\"none\" stroke=\"#0F765E\" stroke-width=\"2.5\" stroke-linecap=\"round\" /><line x1=\"254\" y1=\"242\" x2=\"394\" y2=\"242\" stroke=\"#007ACC\" stroke-width=\"4\" stroke-linecap=\"round\" /><line x1=\"566\" y1=\"242\" x2=\"706\" y2=\"242\" stroke=\"#062940\" stroke-width=\"4\" stroke-linecap=\"round\" /><circle cx=\"264\" cy=\"242\" r=\"5.5\" fill=\"#007ACC\"><animate attributeName=\"cx\" values=\"260;390\" dur=\"1.7s\" repeatCount=\"indefinite\" /></circle><circle cx=\"576\" cy=\"242\" r=\"5.5\" fill=\"#1FE4A9\"><animate attributeName=\"cx\" values=\"572;702\" dur=\"2.1s\" repeatCount=\"indefinite\" /></circle><rect x=\"44\" y=\"196\" width=\"210\" height=\"92\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#007ACC\" stroke-width=\"2\" /><text x=\"149\" y=\"232\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Spieren &amp; rug</text><text x=\"149\" y=\"258\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#526776\">Waarschuwingssignaal</text><rect x=\"394\" y=\"176\" width=\"172\" height=\"132\" rx=\"14\" fill=\"#062940\" /><text x=\"480\" y=\"204\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#76F6CF\">RUGGENMERG</text><text x=\"480\" y=\"224\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"700\" fill=\"#FFFFFF\">Poortwachter</text><rect x=\"454\" y=\"236\" width=\"52\" height=\"54\" rx=\"8\" fill=\"#103A57\" stroke=\"#76F6CF\" stroke-width=\"1.6\" /><rect x=\"460\" y=\"244\" width=\"40\" height=\"38\" rx=\"5\" fill=\"#1FE4A9\"><animate attributeName=\"y\" values=\"264;244;264\" dur=\"3.4s\" repeatCount=\"indefinite\" /></rect><rect x=\"706\" y=\"196\" width=\"210\" height=\"92\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" /><text x=\"811\" y=\"232\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#062940\">Jouw brein</text><text x=\"811\" y=\"258\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"#526776\">Bepaalt de pijnervaring</text><path d=\"M 480 342 L 480 310 M 474 318 L 480 310 L 486 318\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" /><rect x=\"170\" y=\"344\" width=\"620\" height=\"68\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"170\" y=\"344\" width=\"5\" height=\"68\" rx=\"2\" fill=\"#007ACC\" /><text x=\"196\" y=\"374\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Tast en lichte beweging remmen prikkels direct af</text><text x=\"196\" y=\"396\" font-size=\"13.5\" fill=\"#526776\">Daarom helpt wrijven over een zere plek of rustig blijven bewegen meteen.</text></svg>",
+                "svg": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Helvetica Neue, Arial, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"700\" fill=\"#062940\">De Poortwachter in je ruggenmerg</text>\n\n  <path d=\"M210 214 L388 214\" stroke=\"#007ACC\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>\n  <polygon points=\"396,214 384,207 384,221\" fill=\"#007ACC\"/>\n\n  <path d=\"M560 214 L728 214\" stroke=\"#062940\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>\n  <polygon points=\"736,214 724,207 724,221\" fill=\"#062940\"/>\n\n  <path d=\"M776 156 C724 98 570 98 524 152\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.6\" stroke-dasharray=\"6 4\" stroke-linecap=\"round\"/>\n  <polygon points=\"518,158 531,154 522,145\" fill=\"#E06B50\"/>\n\n  <path d=\"M776 266 C724 316 588 316 538 264\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n  <polygon points=\"532,258 545,261 536,271\" fill=\"#007ACC\"/>\n\n  <g transform=\"translate(60, 148)\">\n    <path d=\"M46 16 C38 42 40 88 52 118\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"10\" stroke-linecap=\"round\"/>\n    <path d=\"M104 16 C112 42 110 88 98 118\" fill=\"none\" stroke=\"#5AC0F2\" stroke-width=\"10\" stroke-linecap=\"round\"/>\n    <rect x=\"60\" y=\"18\" width=\"30\" height=\"18\" rx=\"5\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <rect x=\"58\" y=\"42\" width=\"34\" height=\"18\" rx=\"5\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <rect x=\"56\" y=\"66\" width=\"38\" height=\"18\" rx=\"5\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <rect x=\"56\" y=\"90\" width=\"38\" height=\"18\" rx=\"5\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <circle cx=\"96\" cy=\"68\" r=\"7\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <text x=\"75\" y=\"142\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Spieren &amp; rug</text>\n    <text x=\"75\" y=\"160\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Waarschuwingssignaal</text>\n  </g>\n\n  <g transform=\"translate(398, 152)\">\n    <ellipse cx=\"78\" cy=\"62\" rx=\"74\" ry=\"56\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.4\"/>\n    <path d=\"M50 38 C58 48 64 50 78 50 C92 50 98 48 106 38 C118 42 120 56 108 62 C120 68 118 82 106 86 C98 76 92 74 78 74 C64 74 58 76 50 86 C38 82 36 68 48 62 C36 56 38 42 50 38 Z\" fill=\"#EDE6DB\" stroke=\"#526778\" stroke-width=\"1.6\"/>\n    <rect x=\"72\" y=\"28\" width=\"12\" height=\"24\" rx=\"4\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.6\"/>\n    <rect x=\"72\" y=\"72\" width=\"12\" height=\"24\" rx=\"4\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.6\"/>\n    <text x=\"78\" y=\"142\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Poortwachter</text>\n    <text x=\"78\" y=\"160\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Regelt de doorgang</text>\n  </g>\n\n  <g transform=\"translate(744, 150)\">\n    <path d=\"M46 102 C22 102 12 86 18 70 C8 58 14 40 28 36 C32 20 50 12 68 18 C82 10 104 14 114 30 C130 34 138 52 132 68 C138 82 126 98 110 98 C100 106 84 106 76 98 C66 106 54 106 46 102 Z\" fill=\"#DDFBF1\" stroke=\"#062940\" stroke-width=\"2.2\"/>\n    <path d=\"M42 46 C48 38 60 40 62 48 M78 36 C90 34 98 42 94 52 M48 76 C60 70 72 76 68 86 M88 70 C102 68 110 76 104 84\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n    <text x=\"74\" y=\"142\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Jouw brein</text>\n    <text x=\"74\" y=\"160\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Bepaalt de pijnervaring</text>\n  </g>\n\n  <g transform=\"translate(474, 70)\">\n    <text x=\"152\" y=\"14\" text-anchor=\"middle\" font-size=\"13.5\" font-weight=\"700\" fill=\"#C9593F\">Zet de poort verder open</text>\n    <text x=\"152\" y=\"32\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">Stress, tijdsdruk, piekeren en slecht slapen</text>\n  </g>\n\n  <g transform=\"translate(474, 342)\">\n    <text x=\"152\" y=\"14\" text-anchor=\"middle\" font-size=\"13.5\" font-weight=\"700\" fill=\"#007ACC\">Helpt de poort verder dicht</text>\n    <text x=\"152\" y=\"32\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">Rustig bewegen, ademhaling, vertrouwen en herstel</text>\n  </g>\n\n  <line x1=\"48\" y1=\"388\" x2=\"912\" y2=\"388\" stroke=\"#DFD7CA\" stroke-width=\"1.5\"/>\n  <rect x=\"48\" y=\"400\" width=\"4\" height=\"24\" rx=\"2\" fill=\"#007ACC\"/>\n  <text x=\"64\" y=\"417\" font-size=\"13\" fill=\"#062940\"><tspan font-weight=\"700\">Direct effect bij de poort:</tspan> wrijven over een zere plek of rustig blijven bewegen remt prikkels meteen af.</text>\n</svg>"
               },
               "settings": {
                 "required": false,
@@ -694,8 +843,40 @@
                 "saveToSummary": false,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_2_3_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_2_3_src_1",
+                    "citation": {
+                      "nl": "Melzack R & Wall PD (1965). Pain mechanisms: a new theory. Science, 150(3699), 971–979.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1126/science.150.3699.971"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Leg aan de hand van het poortwachter-diagram uit hoe modulatie werkt in het ruggenmerg (Melzack & Wall). Gebruik geen simpele volumeknop, maar het beeld van een poortwachter die bepaalt hoeveel signalen worden doorgelaten. Tast en lichte beweging remmen prikkels direct (zoals wrijven over een gestoten scheenbeen), en dalende banen vanuit het brein zetten de poort verder open of dicht. Sluit nuchter af met de rode vlaggen wanneer je wél direct een arts of fysio raadpleegt.",
+          "domain": "psycho"
         }
       ]
     },
@@ -728,11 +909,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "social",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Loop rustig door de drie kanten van belasting heen: Lichaam & herstel, Hoofd & druk, en Collega's & thuis. Houd het concreet en nuchter: je kunt fysiek werk niet los zien van een slechte nacht, onderbezetting of een fijne ploeg collega's. Vraag de groep: wat geeft jullie op een zware werkdag juist energie?",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_3_1_bps",
@@ -787,7 +966,10 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Loop rustig door de drie kanten van belasting heen: Lichaam & herstel, Hoofd & druk, en Collega's & thuis. Houd het concreet en nuchter: je kunt fysiek werk niet los zien van een slechte nacht, onderbezetting of een fijne ploeg collega's. Vraag de groep: wat geeft jullie op een zware werkdag juist energie?",
+          "domain": "social"
         },
         {
           "id": "stp_3_2",
@@ -796,11 +978,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "social",
           "layout": "focused",
-          "slideLayout": "poll-focus",
           "status": "ready",
-          "presenterNotes": "Geef deelnemers 2 minuten om hun eigen weegschaal in te vullen op de telefoon. In een teamworkshop kun je de groepsweegschaal tonen of één vrijwilliger in Spotlight bespreken. Let op dat 'Zorgen over geld' en 'Niet op je plek op je werk' apart staan: benoem dat beide op hun eigen manier zwaar kunnen wegen, en focus daarna op welke krachtbronnen aan de rechterkant het team al heeft.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_3_2_bal",
@@ -817,16 +997,15 @@
                   "de": ""
                 },
                 "loadLabel": {
-                  "nl": "Draaglast (kost energie)",
+                  "nl": "Belasting",
                   "en": "",
                   "de": ""
                 },
                 "resourceLabel": {
-                  "nl": "Draagkracht (geeft energie)",
+                  "nl": "Belastbaarheid",
                   "en": "",
                   "de": ""
                 },
-                "allowLearnerPersonalize": true,
                 "factors": [
                   {
                     "id": "fac_load_til",
@@ -937,7 +1116,8 @@
                   "nl": "Jouw draagkracht biedt nu goed tegenwicht aan de werkbelasting. Kijk welke sterke punten rechts je juist in drukke weken wilt bewaken.",
                   "en": "",
                   "de": ""
-                }
+                },
+                "allowLearnerPersonalize": true
               },
               "settings": {
                 "required": false,
@@ -947,7 +1127,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Geef deelnemers 2 minuten om hun eigen weegschaal in te vullen op de telefoon. In een teamworkshop kun je de groepsweegschaal tonen of één vrijwilliger in Spotlight bespreken. Let op dat 'Zorgen over geld' en 'Niet op je plek op je werk' apart staan: benoem dat beide op hun eigen manier zwaar kunnen wegen, en focus daarna op welke krachtbronnen aan de rechterkant het team al heeft.",
+          "slideLayout": "poll-focus",
+          "domain": "social"
         },
         {
           "id": "stp_3_3",
@@ -956,11 +1140,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "psycho",
           "layout": "focused",
-          "slideLayout": "poll-focus",
           "status": "ready",
-          "presenterNotes": "Een korte schaalvraag om de temperatuur in het team te meten. Zeg duidelijk: je antwoorden verschijnen zonder naam op het scherm. Bespreek de spreiding: vaak zitten er binnen één team collega's op een 3 én op een 8. Gebruik dat als bruggetje naar Station 4 over slim doseren.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_3_3_scale",
@@ -997,7 +1179,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Een korte schaalvraag om de temperatuur in het team te meten. Zeg duidelijk: je antwoorden verschijnen zonder naam op het scherm. Bespreek de spreiding: vaak zitten er binnen één team collega's op een 3 én op een 8. Gebruik dat als bruggetje naar Station 4 over slim doseren.",
+          "slideLayout": "poll-focus",
+          "domain": "psycho"
         }
       ]
     },
@@ -1030,11 +1216,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "coral",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Uit het Back2Action-onderzoek (Bijker et al., 2024) blijkt dat harde werkers op goede dagen vaak extra meters willen maken om achterstand in te halen, en daarna twee dagen instorten. Vraag aan het team: wie herkent die dinsdagochtend van Mark? Laat de grafiek zien: de rode zaagtandlijn kost steeds meer energie, terwijl de groene lijn door vaste grenzen juist omhoog gaat.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_4_1_story",
@@ -1073,9 +1257,7 @@
               "type": "custom_visual",
               "data": {
                 "title": {
-                  "nl": "Doorbijten en instorten vs. tijd-contingent opbouwen",
-                  "en": "",
-                  "de": ""
+                  "nl": ""
                 },
                 "caption": {
                   "nl": "Op goede dagen extra hard doorjagen (boom-and-bust) leidt vaak tot terugval. Met voorspelbare grenzen bouw je stap voor stap meer draagkracht op.",
@@ -1091,7 +1273,37 @@
                 "slotId": "svg_boom_bust_vs_pacing",
                 "height": "tall",
                 "preset": "custom-svg",
-                "svgMarkup": "<svg viewBox=\"0 0 800 400\" preserveAspectRatio=\"xMidYMid meet\" xmlns=\"http://www.w3.org/2000/svg\"><title>Doorbijten en instorten versus rustig opbouwen</title><desc>Vergelijking tussen de grillige boom-and-bust curve en een stabiele opbouwcurve op basis van tijd en plan.</desc><rect x=\"0\" y=\"0\" width=\"800\" height=\"400\" rx=\"20\" fill=\"#FAF8F4\"/><text x=\"400\" y=\"36\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten vs. slim opbouwen</text><rect x=\"36\" y=\"52\" width=\"728\" height=\"258\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D9E2EC\" stroke-width=\"2\"/><line x1=\"96\" y1=\"76\" x2=\"96\" y2=\"276\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"96\" y1=\"276\" x2=\"734\" y2=\"276\" stroke=\"#062940\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><text x=\"108\" y=\"76\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Activiteit / belasting</text><text x=\"134\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Ma</text><text x=\"210\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Di</text><text x=\"292\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Wo</text><text x=\"374\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Do</text><text x=\"456\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Vr</text><text x=\"570\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Week 2</text><text x=\"690\" y=\"297\" text-anchor=\"middle\" font-size=\"14\" fill=\"#4A5A6A\">Week 3</text><line x1=\"96\" y1=\"142\" x2=\"734\" y2=\"142\" stroke=\"#F5B700\" stroke-width=\"2.5\" stroke-dasharray=\"8 6\"/><rect x=\"534\" y=\"108\" width=\"194\" height=\"26\" rx=\"13\" fill=\"#FCF1D4\"/><text x=\"631\" y=\"126\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#B47409\">Overbelastingsgrens</text><path d=\"M 120 220 L 200 92 L 285 256 L 370 248 L 445 124 L 520 260 L 620 248 L 695 258\" fill=\"none\" stroke=\"#C64038\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"248\" y=\"74\" width=\"184\" height=\"28\" rx=\"14\" fill=\"#FCE6E5\"/><text x=\"340\" y=\"93\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Goede dag: doorbijten!</text><text x=\"328\" y=\"271\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#C64038\">Instorten</text><circle cx=\"120\" cy=\"220\" r=\"7\" fill=\"#C64038\" stroke=\"#FFFFFF\" stroke-width=\"2\"><animate attributeName=\"cx\" values=\"120;200;285;370;445;520;620;695\" dur=\"7s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"220;92;256;248;124;260;248;258\" dur=\"7s\" repeatCount=\"indefinite\"/></circle><path d=\"M 120 232 L 235 220 L 350 206 L 465 190 L 580 172 L 695 154\" fill=\"none\" stroke=\"#116C59\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"534\" y=\"188\" width=\"194\" height=\"28\" rx=\"14\" fill=\"#DFF2E5\"/><text x=\"631\" y=\"207\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#116C59\">Stabiel meer aan kunnen</text><circle cx=\"120\" cy=\"232\" r=\"7\" fill=\"#12B37E\" stroke=\"#FFFFFF\" stroke-width=\"2\"><animate attributeName=\"cx\" values=\"120;235;350;465;580;695\" dur=\"7s\" repeatCount=\"indefinite\"/><animate attributeName=\"cy\" values=\"232;220;206;190;172;154\" dur=\"7s\" repeatCount=\"indefinite\"/></circle><rect x=\"36\" y=\"324\" width=\"352\" height=\"58\" rx=\"14\" fill=\"#FCE6E5\" stroke=\"#F27874\" stroke-width=\"1.5\"/><line x1=\"54\" y1=\"346\" x2=\"80\" y2=\"346\" stroke=\"#C64038\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><text x=\"92\" y=\"351\" font-size=\"15\" font-weight=\"700\" fill=\"#C64038\">Doorbijten &amp; instorten</text><text x=\"92\" y=\"371\" font-size=\"14\" fill=\"#062940\">Sturen op pijn geeft pieken en terugval</text><rect x=\"412\" y=\"324\" width=\"352\" height=\"58\" rx=\"14\" fill=\"#DFF2E5\" stroke=\"#12B37E\" stroke-width=\"1.5\"/><line x1=\"430\" y1=\"346\" x2=\"456\" y2=\"346\" stroke=\"#116C59\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><text x=\"468\" y=\"351\" font-size=\"15\" font-weight=\"700\" fill=\"#116C59\">Tijd-contingent opbouwen</text><text x=\"468\" y=\"371\" font-size=\"14\" fill=\"#062940\">Sturen op plan bouwt draagkracht op</text></svg>"
+                "svgMarkup": "<svg font-family=\"Helvetica Neue, Arial, sans-serif\" viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF8F4\" /><text x=\"480\" y=\"38\" text-anchor=\"middle\" font-size=\"21\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten versus slim opbouwen</text><rect x=\"32\" y=\"60\" width=\"896\" height=\"272\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><line x1=\"92\" y1=\"118\" x2=\"886\" y2=\"118\" stroke=\"#F2EEE6\" stroke-width=\"1\" /><line x1=\"92\" y1=\"210\" x2=\"886\" y2=\"210\" stroke=\"#F2EEE6\" stroke-width=\"1\" /><line x1=\"92\" y1=\"86\" x2=\"92\" y2=\"294\" stroke=\"#062940\" stroke-width=\"2\" /><line x1=\"92\" y1=\"294\" x2=\"886\" y2=\"294\" stroke=\"#062940\" stroke-width=\"2\" /><text x=\"104\" y=\"96\" font-size=\"13\" font-weight=\"700\" fill=\"#526776\">Activiteit en belasting</text><line x1=\"92\" y1=\"158\" x2=\"886\" y2=\"158\" stroke=\"#B07A06\" stroke-width=\"2\" stroke-dasharray=\"7 6\" /><text x=\"880\" y=\"148\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#B07A06\">Overbelastingsgrens</text><polyline points=\"116,248 214,106 322,276 420,270 526,136 632,282 746,272 860,280\" fill=\"none\" stroke=\"#C45A4A\" stroke-width=\"3.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" /><text x=\"234\" y=\"110\" font-size=\"13.5\" font-weight=\"700\" fill=\"#C45A4A\">Goede dag: extra doorbijten</text><text x=\"372\" y=\"290\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#C45A4A\">Instorten</text><polyline points=\"116,258 260,244 410,226 560,208 710,188 860,170\" fill=\"none\" stroke=\"#0F765E\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" /><text x=\"860\" y=\"216\" text-anchor=\"end\" font-size=\"13.5\" font-weight=\"700\" fill=\"#0F765E\">Stabiel meer aan kunnen</text><circle cx=\"214\" cy=\"106\" r=\"5.5\" fill=\"#C45A4A\"><animate attributeName=\"r\" values=\"5;7.5;5\" dur=\"2.4s\" repeatCount=\"indefinite\" /></circle><circle cx=\"860\" cy=\"170\" r=\"6\" fill=\"#1FE4A9\" stroke=\"#062940\" stroke-width=\"2\"><animate attributeName=\"r\" values=\"5.5;8;5.5\" dur=\"2.4s\" repeatCount=\"indefinite\" /></circle><g font-size=\"13\" fill=\"#526776\" text-anchor=\"middle\"><text x=\"116\" y=\"316\">Ma</text><text x=\"214\" y=\"316\">Di</text><text x=\"322\" y=\"316\">Wo</text><text x=\"420\" y=\"316\">Do</text><text x=\"526\" y=\"316\">Vr</text><text x=\"690\" y=\"316\">Week 2</text><text x=\"850\" y=\"316\">Week 3</text></g><rect x=\"32\" y=\"348\" width=\"434\" height=\"68\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"32\" y=\"348\" width=\"5\" height=\"68\" rx=\"2\" fill=\"#C45A4A\" /><text x=\"56\" y=\"376\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Doorbijten en instorten</text><text x=\"56\" y=\"398\" font-size=\"13.5\" fill=\"#526776\">Sturen op pijn geeft hoge pieken en een harde terugval</text><rect x=\"494\" y=\"348\" width=\"434\" height=\"68\" rx=\"12\" fill=\"#FFFFFF\" stroke=\"#E2DDD2\" stroke-width=\"1.5\" /><rect x=\"494\" y=\"348\" width=\"5\" height=\"68\" rx=\"2\" fill=\"#0F765E\" /><text x=\"518\" y=\"376\" font-size=\"15\" font-weight=\"700\" fill=\"#062940\">Tijd-contingent opbouwen</text><text x=\"518\" y=\"398\" font-size=\"13.5\" fill=\"#526776\">Sturen op plan en tempo bouwt rustig draagkracht op</text></svg>",
+                "svg": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"Helvetica Neue, Arial, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-size=\"22\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten versus slim opbouwen</text>\n\n  <g transform=\"translate(64, 72)\">\n    <line x1=\"0\" y1=\"224\" x2=\"832\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <line x1=\"0\" y1=\"18\" x2=\"0\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n\n    <line x1=\"0\" y1=\"86\" x2=\"832\" y2=\"86\" stroke=\"#D99B00\" stroke-width=\"2\" stroke-dasharray=\"7 6\"/>\n    <text x=\"826\" y=\"76\" text-anchor=\"end\" font-size=\"12.5\" font-weight=\"700\" fill=\"#B57600\">Overbelastingsgrens</text>\n    <text x=\"0\" y=\"8\" font-size=\"12\" font-weight=\"700\" fill=\"#526778\">Activiteit en belasting</text>\n\n    <polyline points=\"20,180 144,32 252,204 358,196 472,56 582,208 696,200 812,208\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"3.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n    <circle cx=\"144\" cy=\"32\" r=\"6\" fill=\"#E06B50\"/>\n    <text x=\"158\" y=\"37\" font-size=\"13\" font-weight=\"700\" fill=\"#C9593F\">Goede dag: extra doorbijten</text>\n    <text x=\"270\" y=\"216\" font-size=\"12.5\" font-weight=\"700\" fill=\"#C9593F\">Instorten</text>\n\n    <polyline points=\"20,186 210,164 420,140 624,114 812,92\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n    <circle cx=\"812\" cy=\"92\" r=\"6.5\" fill=\"#FFFFFF\" stroke=\"#007ACC\" stroke-width=\"3\"/>\n    <text x=\"812\" y=\"124\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Stabiel meer aan kunnen</text>\n\n    <g font-size=\"12\" fill=\"#526778\" text-anchor=\"middle\">\n      <text x=\"20\" y=\"246\">Ma</text>\n      <text x=\"144\" y=\"246\">Di</text>\n      <text x=\"252\" y=\"246\">Wo</text>\n      <text x=\"358\" y=\"246\">Do</text>\n      <text x=\"472\" y=\"246\">Vr</text>\n      <text x=\"636\" y=\"246\">Week 2</text>\n      <text x=\"802\" y=\"246\">Week 3</text>\n    </g>\n  </g>\n\n  <line x1=\"64\" y1=\"344\" x2=\"896\" y2=\"344\" stroke=\"#DFD7CA\" stroke-width=\"1.5\"/>\n\n  <g transform=\"translate(64, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#E06B50\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Doorbijten en instorten</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op pijn geeft hoge pieken en een harde terugval</text>\n  </g>\n\n  <g transform=\"translate(500, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#007ACC\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Tijd-contingent opbouwen</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op plan en tempo bouwt rustig draagkracht op</text>\n  </g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_1_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_4_1_src_1",
+                    "citation": {
+                      "nl": "Bijker L et al. (2024). Work-related experiences of people with persistent low back pain in physically demanding jobs (Back2Action). Journal of Occupational Rehabilitation.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": ""
+                  }
+                ]
               },
               "settings": {
                 "required": false,
@@ -1101,7 +1313,10 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Uit het Back2Action-onderzoek (Bijker et al., 2024) blijkt dat harde werkers op goede dagen vaak extra meters willen maken om achterstand in te halen, en daarna twee dagen instorten. Vraag aan het team: wie herkent die dinsdagochtend van Mark? Laat de grafiek zien: de rode zaagtandlijn kost steeds meer energie, terwijl de groene lijn door vaste grenzen juist omhoog gaat.",
+          "domain": "coral"
         },
         {
           "id": "stp_4_2",
@@ -1110,11 +1325,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "bio",
           "layout": "focused",
-          "slideLayout": "hero-split",
           "status": "ready",
-          "presenterNotes": "Leg bioplasticiteit praktisch uit: net zoals je spieren wennen aan training, went je zenuwstelsel aan rustige, voorspelbare beweging. Benadruk de kernzin: het brein moet opnieuw leren dat bewegen weer veilig is. Gebruik de 24-uurs vuistregel als concreet houvast zodat mensen niet bij elk pijntje hoeven te stoppen, maar ook niet telkens over hun grens gaan.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_4_2_img",
@@ -1123,12 +1336,12 @@
                 "media": {
                   "kind": "xped",
                   "assetId": "",
-                  "staticPath": "/static/images/xped/xped-wandelen.png"
+                  "staticPath": "/static/images/xped/samen-oefenen-en-balans.png"
                 },
                 "layout": "split-left",
                 "align": "center",
-                "focalX": 50,
-                "focalY": 50,
+                "focalX": 50.0,
+                "focalY": 50.0,
                 "alt": {
                   "nl": "Mensen die buiten wandelen als voorbeeld van rustig in beweging blijven",
                   "en": "",
@@ -1150,7 +1363,8 @@
                   "de": ""
                 },
                 "sideTextBelow": false,
-                "crop": false
+                "crop": false,
+                "mediaOverrides": {}
               },
               "settings": {
                 "required": false,
@@ -1206,8 +1420,50 @@
                 "saveToSummary": false,
                 "revealAfterAnswer": false
               }
+            },
+            {
+              "id": "blk_4_2_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_4_2_src_1",
+                    "citation": {
+                      "nl": "Bijker L et al. (2022). Back2Action: study protocol for a multidisciplinary intervention for workers with low back pain. BMC Musculoskeletal Disorders.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": ""
+                  },
+                  {
+                    "id": "blk_4_2_src_2",
+                    "citation": {
+                      "nl": "Pocovi NC et al. (2024). WalkBack trial: progressive walking and education for low back pain. The Lancet.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://pubmed.ncbi.nlm.nih.gov/38908392/"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Leg bioplasticiteit praktisch uit: net zoals je spieren wennen aan training, went je zenuwstelsel aan rustige, voorspelbare beweging. Benadruk de kernzin: het brein moet opnieuw leren dat bewegen weer veilig is. Gebruik de 24-uurs vuistregel als concreet houvast zodat mensen niet bij elk pijntje hoeven te stoppen, maar ook niet telkens over hun grens gaan.",
+          "slideLayout": "hero-split",
+          "domain": "bio"
         },
         {
           "id": "stp_4_3",
@@ -1216,11 +1472,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "social",
           "layout": "focused",
-          "slideLayout": "poll-focus",
           "status": "ready",
-          "presenterNotes": "Laat iedereen de 5 concrete aanpakken rangschikken op wat in hun eigen werkdag het beste werkt. In een teamworkshop levert de groepsranglijst direct een mooi gesprek op: wat kunnen we al vanaf morgen als team makkelijker maken, bijvoorbeeld rond samen tillen of taken rouleren?",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_4_3_rank",
@@ -1282,7 +1536,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Laat iedereen de 5 concrete aanpakken rangschikken op wat in hun eigen werkdag het beste werkt. In een teamworkshop levert de groepsranglijst direct een mooi gesprek op: wat kunnen we al vanaf morgen als team makkelijker maken, bijvoorbeeld rond samen tillen of taken rouleren?",
+          "slideLayout": "poll-focus",
+          "domain": "social"
         }
       ]
     },
@@ -1315,11 +1573,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "psycho",
           "layout": "focused",
-          "slideLayout": "quote-stage",
           "status": "ready",
-          "presenterNotes": "Geef deelnemers een rustige minuut om één gedachte op te schrijven die blijft hangen. In de presentatiemodus komen antwoorden zonder naam op het scherm binnen. Lees er 3 of 4 hardop voor en bekrachtig hoe praktisch en nuchter ze zijn.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_5_1_refl",
@@ -1349,7 +1605,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Geef deelnemers een rustige minuut om één gedachte op te schrijven die blijft hangen. In de presentatiemodus komen antwoorden zonder naam op het scherm binnen. Lees er 3 of 4 hardop voor en bekrachtig hoe praktisch en nuchter ze zijn.",
+          "slideLayout": "quote-stage",
+          "domain": "psycho"
         },
         {
           "id": "stp_5_2",
@@ -1358,11 +1618,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "bio",
           "layout": "focused",
-          "slideLayout": "poll-focus",
           "status": "ready",
-          "presenterNotes": "Laat iedereen 1 tot 3 kleine, haalbare stappen kiezen of zelf typen. Herinner eraan dat een kleine stap die echt lukt op dinsdagochtend veel meer oplevert dan een groot voornemen dat strandt. Wijs erop dat deelnemers hun samenvattingskaart kunnen bewaren op hun telefoon.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_5_2_plan",
@@ -1378,13 +1636,6 @@
                   "en": "",
                   "de": ""
                 },
-                "instruction": {
-                  "nl": "Kies 1 tot 3 concrete stappen die passen bij jouw werk of thuissituatie, of vul je eigen stap in.",
-                  "en": "",
-                  "de": ""
-                },
-                "allowCustom": true,
-                "maxSelect": 3,
                 "suggestions": [
                   {
                     "id": "mp_1",
@@ -1443,64 +1694,8 @@
                     }
                   }
                 ],
-                "goals": [
-                  {
-                    "id": "mp_1",
-                    "label": {
-                      "nl": "Twee keer per dienst een micropauze van 1 minuut nemen en mijn schouders loslaten",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_2",
-                    "label": {
-                      "nl": "Zwaar tilwerk of herhaalde bewegingen vaker afwisselen met een lichtere taak",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_3",
-                    "label": {
-                      "nl": "Op tijd een collega vragen om samen te tillen of werk te verdelen",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_4",
-                    "label": {
-                      "nl": "Op een goede dag mijn normale tempo aanhouden in plaats van extra door te jagen",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_5",
-                    "label": {
-                      "nl": "Na mijn dienst eerst 10 tot 15 minuten rustig wandelen of tot rust komen",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_6",
-                    "label": {
-                      "nl": "Deze week op vaste tijden naar bed gaan voor beter herstel",
-                      "en": "",
-                      "de": ""
-                    }
-                  },
-                  {
-                    "id": "mp_7",
-                    "label": {
-                      "nl": "Met mijn leidinggevende of team bespreken welke taak veel druk geeft",
-                      "en": "",
-                      "de": ""
-                    }
-                  }
-                ]
+                "allowCustom": true,
+                "maxSelect": 3
               },
               "settings": {
                 "required": false,
@@ -1510,7 +1705,11 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Laat iedereen 1 tot 3 kleine, haalbare stappen kiezen of zelf typen. Herinner eraan dat een kleine stap die echt lukt op dinsdagochtend veel meer oplevert dan een groot voornemen dat strandt. Wijs erop dat deelnemers hun samenvattingskaart kunnen bewaren op hun telefoon.",
+          "slideLayout": "poll-focus",
+          "domain": "bio"
         },
         {
           "id": "stp_5_3",
@@ -1519,11 +1718,9 @@
             "en": "",
             "de": ""
           },
-          "domain": "general",
           "layout": "focused",
-          "slideLayout": "standard",
           "status": "ready",
-          "presenterNotes": "Sluit kort en krachtig af. Benoem dat alle uitleg vandaag is gebaseerd op wetenschappelijk onderzoek, waaronder de Nederlandse Back2Action-studies, biomechanisch rugonderzoek en de KNGF-richtlijn. Wijs werknemers ook op de route binnen het bedrijf (bedrijfsarts, preventiemedewerker of fysiotherapeut) als iemand persoonlijk wil doorpraten.",
+          "authorNotes": "",
           "blocks": [
             {
               "id": "blk_5_3_src",
@@ -1632,9 +1829,13 @@
                 "revealAfterAnswer": false
               }
             }
-          ]
+          ],
+          "branching": [],
+          "presenterNotes": "Sluit kort en krachtig af. Benoem dat alle uitleg vandaag is gebaseerd op wetenschappelijk onderzoek, waaronder de Nederlandse Back2Action-studies, biomechanisch rugonderzoek en de KNGF-richtlijn. Wijs werknemers ook op de route binnen het bedrijf (bedrijfsarts, preventiemedewerker of fysiotherapeut) als iemand persoonlijk wil doorpraten.",
+          "domain": "general"
         }
       ]
     }
-  ]
+  ],
+  "glossary": []
 }

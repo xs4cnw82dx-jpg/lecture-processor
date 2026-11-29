@@ -170,25 +170,71 @@
     general: '#8eb1cc',
   };
 
-  function renderBalanceSvg(loadTotal, resTotal, loadTokens, resTokens) {
+  function renderBalanceSvg(loadTotal, resTotal, loadTokens, resTokens, opts) {
     var ns = 'http://www.w3.org/2000/svg';
+    var options = opts || {};
     function sEl(tag, attrs) {
       var n = document.createElementNS(ns, tag);
       Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
       return n;
     }
     var diff = Math.max(-18, Math.min(18, (resTotal - loadTotal) * 1.6));
-    var svg = sEl('svg', { viewBox: '0 0 360 150', class: 'xped-balance-svg', role: 'img', 'aria-label': uiText('Balance scale visual') });
-    // Sleek light stand on deep navy stage
-    svg.appendChild(sEl('path', { d: 'M 142 140 L 218 140 L 190 126 L 170 126 Z', fill: 'rgba(255,255,255,0.22)' }));
-    svg.appendChild(sEl('rect', { x: 176, y: 50, width: 8, height: 78, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
-    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff + ' 180 52.5)' });
-    beam.appendChild(sEl('rect', { x: 46, y: 48, width: 268, height: 9, rx: 4.5, fill: '#ffffff' }));
-    beam.appendChild(sEl('circle', { cx: 180, cy: 52.5, r: 9, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+    var hasPrev = typeof options.prevDiff === 'number' && Math.abs(options.prevDiff - diff) > 0.1;
+    var showLabels = !!options.showPanLabels;
+    var svg = sEl('svg', {
+      viewBox: showLabels ? '0 0 420 176' : '0 0 360 150',
+      class: 'xped-balance-svg',
+      role: 'img',
+      'aria-label': uiText('Balance scale visual'),
+    });
+    var cxCenter = showLabels ? 210 : 180;
+    var leftCx = showLabels ? 92 : 76;
+    var rightCx = showLabels ? 328 : 284;
+    var beamX = showLabels ? 56 : 46;
+    var beamW = showLabels ? 308 : 268;
 
-    function drawPan(cx, panColor, tokens, total) {
-      beam.appendChild(sEl('line', { x1: cx, y1: 57, x2: cx, y2: 92, stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 2 }));
-      beam.appendChild(sEl('rect', { x: cx - 38, y: 90, width: 76, height: 11, rx: 5.5, fill: panColor }));
+    // Sleek architectural stand on deep xPED navy stage
+    svg.appendChild(sEl('path', {
+      d: 'M ' + (cxCenter - 40) + ' 142 L ' + (cxCenter + 40) + ' 142 L ' + (cxCenter + 12) + ' 126 L ' + (cxCenter - 12) + ' 126 Z',
+      fill: 'rgba(255,255,255,0.22)',
+    }));
+    svg.appendChild(sEl('rect', { x: cxCenter - 4, y: 50, width: 8, height: 78, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
+
+    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff.toFixed(1) + ' ' + cxCenter + ' 52.5)' });
+    if (hasPrev) {
+      beam.appendChild(sEl('animateTransform', {
+        attributeName: 'transform',
+        type: 'rotate',
+        from: options.prevDiff.toFixed(1) + ' ' + cxCenter + ' 52.5',
+        to: diff.toFixed(1) + ' ' + cxCenter + ' 52.5',
+        dur: '0.58s',
+        calcMode: 'spline',
+        keyTimes: '0;1',
+        keySplines: '0.22 1 0.36 1',
+        fill: 'freeze',
+      }));
+    }
+    beam.appendChild(sEl('rect', { x: beamX, y: 48, width: beamW, height: 8, rx: 4, fill: '#ffffff' }));
+    beam.appendChild(sEl('circle', { cx: cxCenter, cy: 52, r: 8.5, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+
+    function drawPan(cx, panColor, tokens, total, panLabel) {
+      // Twin delicate suspension cords for a refined balance look
+      beam.appendChild(sEl('line', { x1: cx - 18, y1: 56, x2: cx - 32, y2: 92, stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 1.6 }));
+      beam.appendChild(sEl('line', { x1: cx + 18, y1: 56, x2: cx + 32, y2: 92, stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 1.6 }));
+      beam.appendChild(sEl('rect', { x: cx - 42, y: 90, width: 84, height: 10, rx: 5, fill: panColor }));
+      if (showLabels && panLabel) {
+        var lbl = sEl('text', {
+          x: cx,
+          y: 118,
+          'text-anchor': 'middle',
+          fill: 'rgba(255,255,255,0.88)',
+          'font-size': '11.5',
+          'font-weight': '600',
+          'font-family': 'General Sans, system-ui, sans-serif',
+        });
+        lbl.textContent = panLabel;
+        beam.appendChild(lbl);
+      }
       var active = (tokens || []).filter(function (t) { return t.score > 0; });
       if (!active.length) {
         if (total > 0) {
@@ -200,27 +246,66 @@
       var shown = active.slice(0, 6);
       var count = shown.length;
       shown.forEach(function (tok, idx) {
-        var r = Math.min(13, 5 + Math.sqrt(tok.score) * 2.5);
+        var r = Math.min(13, 5.5 + Math.sqrt(tok.score) * 2.5);
         var row = idx < 3 ? 0 : 1;
         var inRow = row === 0 ? Math.min(3, count) : count - 3;
         var col = row === 0 ? idx : idx - 3;
-        var spread = inRow === 1 ? 0 : (col - (inRow - 1) / 2) * 21;
-        var py = row === 0 ? (88 - r) : (68 - r);
+        var spread = inRow === 1 ? 0 : (col - (inRow - 1) / 2) * 22;
+        var px = (cx + spread).toFixed(1);
+        var py = (row === 0 ? (88 - r) : (68 - r)).toFixed(1);
         var fill = BPS_COLORS[tok.domain] || panColor;
-        beam.appendChild(sEl('circle', {
-          cx: (cx + spread).toFixed(1),
-          cy: py.toFixed(1),
+        if (tok.changed) {
+          // Soft "poef" ripple burst + light-blue dashed halo ring that fades gently
+          var burst = sEl('circle', {
+            cx: px,
+            cy: py,
+            r: r.toFixed(1),
+            fill: 'none',
+            stroke: '#76f6cf',
+            'stroke-width': 2.4,
+            opacity: '0.9',
+          });
+          burst.appendChild(sEl('animate', { attributeName: 'r', from: r.toFixed(1), to: (r + 18).toFixed(1), dur: '0.95s', fill: 'freeze' }));
+          burst.appendChild(sEl('animate', { attributeName: 'opacity', from: '0.92', to: '0', dur: '0.95s', fill: 'freeze' }));
+          beam.appendChild(burst);
+
+          var halo = sEl('circle', {
+            cx: px,
+            cy: py,
+            r: (r + 4.5).toFixed(1),
+            fill: 'none',
+            stroke: '#7cc8f8',
+            'stroke-width': 1.8,
+            'stroke-dasharray': '3 3',
+            opacity: '0.95',
+          });
+          halo.appendChild(sEl('animate', { attributeName: 'opacity', values: '0.95;0.95;0', keyTimes: '0;0.72;1', dur: '2.6s', fill: 'freeze' }));
+          beam.appendChild(halo);
+        }
+        var orb = sEl('circle', {
+          cx: px,
+          cy: py,
           r: r.toFixed(1),
           fill: fill,
           stroke: '#062940',
           'stroke-width': 1.5,
-          opacity: '0.96',
-        }));
+          opacity: '0.98',
+        });
+        if (tok.changed) {
+          orb.appendChild(sEl('animate', {
+            attributeName: 'r',
+            values: (r * 0.45).toFixed(1) + ';' + (r * 1.2).toFixed(1) + ';' + r.toFixed(1),
+            keyTimes: '0;0.55;1',
+            dur: '0.45s',
+            fill: 'freeze',
+          }));
+        }
+        beam.appendChild(orb);
       });
     }
 
-    drawPan(76, '#f27874', loadTokens, loadTotal);
-    drawPan(284, '#1fe4a9', resTokens, resTotal);
+    drawPan(leftCx, '#d97a74', loadTokens, loadTotal, options.loadLabel || '');
+    drawPan(rightCx, '#1fe4a9', resTokens, resTotal, options.resLabel || '');
     svg.appendChild(beam);
     return svg;
   }
@@ -2370,6 +2455,7 @@
 
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
+    renderBalanceSvg: renderBalanceSvg,
     pinMarker: pinMarker,
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,

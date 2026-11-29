@@ -46,22 +46,23 @@
     </aside>
 
     <footer class="xp-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
-      <div class="xp-dock-group">
-        <a class="xp-dock-btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" title="{{ xped_t('presenter.backToCourse') }}">{{ xped_t('presenter.exit') }}</a>
-        <button type="button" class="xp-dock-btn" id="xp-btn-prev" aria-label="{{ xped_t('presenter.previousSlide') }}">← {{ xped_t('presenter.prev') }}</button>
-        <button type="button" class="xp-dock-btn is-primary" id="xp-btn-next" aria-label="{{ xped_t('presenter.nextSlide') }}">{{ xped_t('presenter.next') }} →</button>
+      <div class="xp-dock-group xp-dock-nav">
+        <button type="button" class="xp-dock-btn is-nav" id="xp-btn-prev" aria-label="{{ xped_t('presenter.previousSlide') }}">← {{ xped_t('presenter.prev') }}</button>
+        <button type="button" class="xp-dock-btn is-nav" id="xp-btn-next" aria-label="{{ xped_t('presenter.nextSlide') }}">{{ xped_t('presenter.next') }} →</button>
       </div>
-      <div class="xp-dock-group">
+      <div class="xp-dock-group xp-dock-live">
         <button type="button" class="xp-dock-btn" id="xp-btn-results" aria-pressed="false" hidden>{{ xped_t('presenter.showResults') }}</button>
         <button type="button" class="xp-dock-btn" id="xp-btn-reveal" aria-pressed="false" hidden>{{ xped_t('presenter.revealAnswer') }}</button>
         <button type="button" class="xp-dock-btn" id="xp-btn-spotlight" aria-pressed="false" hidden>{{ xped_t('presenter.pickOne') }}</button>
         <button type="button" class="xp-dock-btn" id="xp-btn-lock" aria-pressed="false" hidden>{{ xped_t('presenter.lockVoting') }}</button>
       </div>
-      <div class="xp-dock-group">
+      <div class="xp-dock-group xp-dock-tools">
         <button type="button" class="xp-dock-btn" id="xp-btn-qr" aria-haspopup="dialog">{{ xped_t('presenter.showQR') }}</button>
-        <button type="button" class="xp-dock-btn" id="xp-btn-notes" aria-pressed="false">{{ xped_t('presenter.notes') }}</button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-notes" aria-pressed="false">{{ xped_t('presenter.notesShort') }}</button>
         <button type="button" class="xp-dock-btn" id="xp-btn-fullscreen">{{ xped_t('presenter.fullscreen') }}</button>
-        <button type="button" class="xp-dock-btn is-danger" id="xp-btn-end">{{ xped_t('presenter.endSession') }}</button>
+        <span class="xp-dock-sep" aria-hidden="true"></span>
+        <a class="xp-dock-btn is-subtle" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" title="{{ xped_t('presenter.backToCourse') }}">{{ xped_t('presenter.exit') }}</a>
+        <button type="button" class="xp-dock-btn is-end" id="xp-btn-end">{{ xped_t('presenter.endSession') }}</button>
       </div>
     </footer>
   </div>

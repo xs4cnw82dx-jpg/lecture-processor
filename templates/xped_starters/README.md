@@ -129,10 +129,12 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
 
 ---
 
-## 4. Validatie-checklist vóór oplevering
+## 4. Validatie-checklist & Kwaliteitsregels vóór oplevering
 
-1. Draai in Python: `model.normalize_expedition_payload(json.loads(open('...').read()))` → **0 fouten**, alle blok-ID's uniek (`^[a-zA-Z0-9_-]{2,80}$`).
-2. Controleer op verboden AI-signalen: **0 em-dashes (`—`)**, geen overdreven herhaling van *"veilig"*, geen belerende taal.
-3. Controleer dat alle `staticPath`-illustraties bestaan in `static/images/xped/`.
-4. Controleer alle `<svg>`-blokken: zichtbaar op 390px telefoon én 1440px beamer, geen tekst-overlap, hoge leesbaarheid.
-5. Voor live presentaties: elke stap heeft bruikbare `presenterNotes` voor de spreker.
+1. Draai in Python: `model.validate_authored_expedition(json.loads(open('...').read()))` → **0 fouten**, alle blok-ID's uniek (`^[a-zA-Z0-9_-]{2,80}$`).
+2. **Geen AI-tells:** **0 em-dashes (`—`)**, geen pill-spam (geen kleur-pills boven kaarten of bullets), geen verkeerslicht-rood/groen design — gebruik het officiële xPED-palet (`#062940`, `#007ACC`, `#0F765E`, `#1FE4A9`, `#FAF8F4`, `#FFFFFF`).
+3. **Doelgroep & geen nocebo:** geen Latijns jargon tussen haakjes op B1-publieksdia's (geen `(Transductie)`, `(nociceptief)` of auteursnamen zoals `Melzack & Wall` in een dia-diagram) en geen nocebo-voorbeelden zoals *"tintelend of stekend = zenuwschade"*.
+4. **Consistente bronnen:** plaats bij elk cijfer of onderzoek een inklapbaar xPED `sources`-blok op de stap zelf (gelijk aan de e-learning cursussen).
+5. **Psychologische veiligheid in Spotlight-modus:** frame een live groeps-weegschaal altijd als een algemene oefencasus (*"Stel: iemand heeft al langere tijd rugpijn…"*), zodat niemand privé-geldzorgen op het grote scherm hoeft in te vullen.
+6. **xPED-assets & leesbare SVG's:** gebruik officiële xPED-illustraties uit `static/images/xped/` (o.a. `gesprek-aan-tafel-met-flipover.png`, `samen-op-pad-met-route.png`, `samen-oefenen-en-balans.png`, `samen-steun-en-verbinding.png`, `thuis-lezen-en-rusten.png`, `xped-arts.png`, `xped-brein-mascotte-met-gloeilamp.png`), gebruik `height: "tall"` voor brede 960×440 custom SVGs, en controleer elke SVG visueel op 390px en 1440px.
+7. Voor live presentaties: elke stap heeft bruikbare, natuurlijke `presenterNotes` voor de spreker.
