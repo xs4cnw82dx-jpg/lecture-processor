@@ -66,7 +66,7 @@ test('the owner sees the affected result count or an explicit unknown state befo
   });
   await page.goto(academyOrigin+'/expedities');
   const select = async id => {
-    await page.locator('[data-expedition-row="'+id+'"] [aria-haspopup="menu"]').click();
+    await page.locator('[data-expedition-row="'+id+'"]').getByRole('button', {name:/^Meer acties voor /}).click();
     await page.getByRole('menuitem',{name:'Verwijderen',exact:true}).click();
   };
   const dialog=page.locator('#el-delete-dialog');
@@ -135,7 +135,7 @@ test('quick rename refreshes a conflicting title and confirms the new value befo
   await page.goto(academyOrigin+'/expedities');
   const row = page.locator('[data-expedition-row=a]');
   const rename = async () => {
-    await row.locator('[aria-haspopup=menu]').click();
+    await row.getByRole('button', {name:/^Meer acties voor /}).click();
     await page.getByRole('menuitem', {name:'Titel wijzigen'}).click();
   };
   const dialog = page.getByRole('dialog', {name:'Titel wijzigen'});

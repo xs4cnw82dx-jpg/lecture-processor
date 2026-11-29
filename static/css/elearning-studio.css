@@ -660,6 +660,8 @@ button.el-dropzone {
   min-height: 0;
   overflow-y: auto;
   padding: 14px 14px 28px;
+  /* Keyboard focus scrolls a control fully clear of the edge, focus ring included. */
+  scroll-padding-block: 12px;
 }
 .el-insp-tab {
   border: 0;
@@ -1864,7 +1866,7 @@ details.el-time-station > summary:focus-visible { outline: 2px solid var(--focus
   box-shadow: 0 12px 30px rgba(6, 41, 64, 0.16);
   display: grid;
   gap: 2px;
-  z-index: 90;
+  z-index: var(--z-popover);
 }
 .el-color-popover-item {
   display: flex;

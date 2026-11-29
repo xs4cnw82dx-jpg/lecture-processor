@@ -184,6 +184,15 @@ def test_a_new_invitation_waits_until_firebase_has_confirmed_identity_deletion(a
     assert db.get(receipt) == {'status': 'deleted'}
 
 
+def test_deleting_an_account_removes_the_team_profile_kept_for_it(accounts):
+    from lecture_processor.services import elearning_service as studio
+    client, store, claims, _, _ = accounts
+    profile = studio.academy_member_profile_key(claims['email'])
+    store.put(profile, {'email': claims['email'], 'name': 'Auteur', 'avatarTone': 'blue'})
+    assert submit(client).json == {'complete': True}
+    assert store.get(profile) is None
+
+
 def test_an_empty_account_can_delete_when_no_recipient_is_available(accounts, monkeypatch):
     from lecture_processor.services import academy_accounts as service
     client, _, _, remote, _ = accounts

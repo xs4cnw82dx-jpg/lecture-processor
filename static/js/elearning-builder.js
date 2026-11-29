@@ -1175,7 +1175,7 @@
             if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
             if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
             var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || modTitle;
-            animateReorder(outlineModulesEl, '[data-step-id]', 'data-step-id', function () {
+            animateReorder(outlineModulesEl, '[data-line-step-id]', 'data-line-step-id', function () {
               mutate(function () {
                 var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
                 destMod.steps.splice(destIdx, 0, moved);
@@ -1326,7 +1326,7 @@
         var cleanStepTitle = rawStepTitle.replace(/^[123]\. (?=Prikkelende vraag$|Opening question$|Uitleg & video$|Explanation & video$|Korte reflectie$|Short reflection$)/, '');
         var stepLine = document.createElement('div');
         stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
-        stepLine.dataset.stepId = step.id;
+        stepLine.dataset.lineStepId = step.id;
         var sbtn = document.createElement('button');
         stepLine.appendChild(sbtn);
         sbtn.dataset.stepId = step.id;

@@ -120,6 +120,10 @@ def academy_removal_key(email):
     return 'academy_account_removals/' + _digest(email)
 
 
+def academy_member_profile_key(email):
+    return 'academy_member_profiles/' + _digest(email)
+
+
 def _allow_invitation(runtime, unit, email):
     if not current_app.config.get('XPED_ACADEMY'):
         return
@@ -789,7 +793,10 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 share['allowStepComments'] = bool(body['allowStepComments'])
             if 'groups' in body:
                 share['groups'] = model.normalize_cohort_groups(body['groups'], strict=True)
-            if model.response_collection_options(share) != previous:
+            # Group names and links only label sessions. Changing them must not
+            # invalidate the consent of learners who are already responding.
+            current = model.response_collection_options(share)
+            if {**current, 'groups': None} != {**previous, 'groups': None}:
                 share['collectionVersion'] = secrets.token_urlsafe(12)
             if 'pausedMessage' in body:
                 share['pausedMessage'] = model.safe_text(body['pausedMessage'], 400)

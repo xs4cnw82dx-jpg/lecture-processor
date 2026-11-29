@@ -386,3 +386,21 @@ def test_team_preassign_name_snapshot_and_inline_role_switch_preserves_profile(s
     deleted = client.post('/api/academy/team/member/delete', headers=ADMIN, json={'email': 'preassigned@example.test'})
     assert deleted.status_code == 200
     assert all(p['email'] != 'preassigned@example.test' for p in deleted.json['people'])
+
+
+def test_team_updates_cannot_restore_access_or_a_profile_for_an_account_being_removed(studio):
+    client, course = studio
+    email = 'leaving@example.test'
+    store = service._store(None)
+    store.put(service.academy_removal_key(email), {'uid': 'leaving-uid'})
+    for body in (
+        {'email': email, 'role': 'edit', 'courses': [course['id']]},
+        {'email': email, 'role': 'author'},
+        {'email': email, 'name': 'Vertrekkend lid'},
+    ):
+        refused = client.post('/api/academy/team/member/update', headers=ADMIN, json=body)
+        assert refused.status_code == 409, body
+    saved = store.get('elearning_expeditions/' + course['id'])
+    assert email not in (saved.get('members') or {})
+    assert store.get(service._author_key(email)) is None
+    assert store.get(service.academy_member_profile_key(email)) is None

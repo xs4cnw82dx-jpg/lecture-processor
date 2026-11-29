@@ -114,7 +114,7 @@ _AVATAR_TONES = ('mint', 'blue', 'amber', 'coral', 'navy')
 
 
 def _profile_key(email):
-    return 'academy_member_profiles/' + studio._digest(email)
+    return studio.academy_member_profile_key(email)
 
 
 @collaboration.post('/courses/<expedition_id>/title')
@@ -301,6 +301,9 @@ def update_team_member():
 
     def apply(unit):
         writes = []
+        if profile_doc is not None or (update_role and (role == 'author' or course_ids)):
+            # An account that is being removed must not regain access or a stored profile.
+            studio._allow_invitation(runtime, unit, email)
         if update_role:
             target_set = set(course_ids)
             member_role = 'translate' if role == 'translate' else 'edit'
@@ -330,7 +333,6 @@ def update_team_member():
                             remove = ('_memberUndo',)
                     writes.append((studio._exp_path(cid), changes, remove))
             if role == 'author':
-                studio._allow_invitation(runtime, unit, email)
                 unit.put(studio._author_key(email), {'email': email})
             else:
                 unit.delete(studio._author_key(email))

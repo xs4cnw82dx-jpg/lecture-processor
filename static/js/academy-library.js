@@ -201,7 +201,7 @@
     const key = event.key;
     if (key === '?') { event.preventDefault(); help.showModal(); return; }
     if (key === '.') {
-      const menu = active.querySelector('[aria-haspopup="menu"]');
+      const menu = active.querySelector('.el-exp-card-actions [aria-haspopup="menu"]');
       if (menu) { event.preventDefault(); if (menu.getAttribute('aria-expanded') !== 'true') menu.click(); }
       return;
     }

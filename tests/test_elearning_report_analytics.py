@@ -294,3 +294,33 @@ def test_cohort_groups_max_four_comparison_and_excel_visualizers(setup):
     assert book.active.title == 'Resultaten'
     assert len(book['Grafieken & Overzicht']._charts) >= 3
     assert len(book['Vraagresultaten']._charts) >= 1
+
+
+def test_editing_groups_keeps_responding_learners_consent(setup):
+    client, _ = setup
+    course_id, url = _course(client)
+    sharing_url = f'/api/elearning/expeditions/{course_id}/sharing'
+    public_url = url.removesuffix('/responses')
+    version = client.get(public_url).json['expedition']['shareOptions']['collectionVersion']
+    body = {'sessionId': 'lrn_before_groups', 'visitedStepIds': ['s1'], 'completed': False,
+            'consent': True, 'collectionVersion': version}
+    assert client.post(url, json=body).status_code == 200
+
+    added = client.post(sharing_url, headers=auth_headers('owner'),
+                        json={'action': 'update_public', 'groups': [{'name': 'Ochtend'}]})
+    assert added.status_code == 200
+    slug = added.json['share']['groups'][0]['slug']
+    renamed = client.post(sharing_url, headers=auth_headers('owner'),
+                          json={'action': 'update_public', 'groups': [{'slug': slug, 'name': 'Ochtendgroep'}]})
+    assert renamed.status_code == 200
+
+    options = client.get(public_url).json['expedition']['shareOptions']
+    assert options['collectionVersion'] == version
+    assert options['groups'] == [{'slug': slug, 'name': 'Ochtendgroep'}]
+    resumed = client.post(url, json={**body, 'visitedStepIds': ['s1', 's2']})
+    assert resumed.status_code == 200, resumed.json
+
+    feedback = client.post(sharing_url, headers=auth_headers('owner'),
+                           json={'action': 'update_public', 'collectPilotFeedback': True})
+    assert feedback.status_code == 200
+    assert client.get(public_url).json['expedition']['shareOptions']['collectionVersion'] != version
