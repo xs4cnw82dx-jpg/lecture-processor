@@ -152,6 +152,19 @@ class ElearningStore:
                 record('reads', max(1, len(page)))
                 return page
 
+            def list(_, collection: str, field=None, value=None, operator: str = '==', limit: int | None = None, fields=None):
+                """Query inside the transaction, so a concurrent change to a returned document conflicts."""
+                query = self.db.collection(collection)
+                if field:
+                    query = apply_where(query, field, operator, value)
+                if fields:
+                    query = query.select(fields)
+                if limit is not None:
+                    query = query.limit(limit)
+                rows = [dict(decode(doc.to_dict()), _id=doc.id) for doc in query.stream(transaction=transaction)]
+                record('reads', max(1, len(rows)))
+                return rows
+
             def put(_, path: str, value: dict) -> None:
                 record('writes')
                 transaction.set(self.ref(path), document_fields(value))

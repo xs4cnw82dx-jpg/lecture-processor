@@ -117,6 +117,24 @@ def _profile_key(email):
     return studio.academy_member_profile_key(email)
 
 
+def _member_course_ids(unit, admin_uid, email, selected=()):
+    """Read the admin's live courses inside the transaction and return those the member is on.
+
+    Reading them in the same transaction as the membership writes means a course the
+    member joins meanwhile cannot be missed: the two changes conflict and one retries.
+    """
+    found = []
+    for course in unit.list('elearning_expeditions', 'owner_uid', admin_uid, limit=None,
+                            fields=['id', 'members', 'deleted', 'copying']):
+        if course.get('deleted') or course.get('copying'):
+            continue
+        course_id = course.get('id') or course['_id']
+        if course_id in selected or email in (course.get('members') or {}):
+            found.append(course_id)
+    found.extend(course_id for course_id in selected if course_id not in found)
+    return found
+
+
 @collaboration.post('/courses/<expedition_id>/title')
 def rename_course(expedition_id):
     body = request.get_json(silent=True)
@@ -279,7 +297,6 @@ def update_team_member():
     update_role = (not is_self) and ('role' in data)
     role = data.get('role') if update_role else None
     course_ids = []
-    owned_ids = []
     if update_role:
         if role not in ('author', 'edit', 'translate'):
             raise model.ElearningError('Kies een geldig e-mailadres en een rol.', 400)
@@ -287,17 +304,6 @@ def update_team_member():
         if not isinstance(ids, list) or len(ids) > 100 or (role != 'author' and not ids):
             raise model.ElearningError('Kies ten minste één en maximaal 100 expedities voor deze rol.', 400)
         course_ids = list(dict.fromkeys(model.identifier(value, 'expedition id') for value in ids))
-        db = studio._store(runtime)
-        for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
-                                fields=['id', 'members', 'deleted', 'copying']):
-            if course.get('deleted') or course.get('copying'):
-                continue
-            cid = course.get('id') or course['_id']
-            if cid in course_ids or email in (course.get('members') or {}):
-                owned_ids.append(cid)
-        for cid in course_ids:
-            if cid not in owned_ids:
-                owned_ids.append(cid)
 
     def apply(unit):
         writes = []
@@ -307,7 +313,7 @@ def update_team_member():
         if update_role:
             target_set = set(course_ids)
             member_role = 'translate' if role == 'translate' else 'edit'
-            for cid in owned_ids:
+            for cid in _member_course_ids(unit, admin['uid'], email, course_ids):
                 _, course, _, _, _ = studio.access(
                     runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
                 )
@@ -356,17 +362,10 @@ def delete_team_member():
     if email == studio._verified_member_email(admin):
         raise model.ElearningError('You cannot remove your own admin account here.', 400)
     db = studio._store(runtime)
-    affected_ids = []
-    for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
-                            fields=['id', 'members', 'deleted', 'copying']):
-        if course.get('deleted') or course.get('copying'):
-            continue
-        if email in (course.get('members') or {}):
-            affected_ids.append(course.get('id') or course['_id'])
 
     def apply(unit):
         writes = []
-        for cid in affected_ids:
+        for cid in _member_course_ids(unit, admin['uid'], email):
             _, course, _, _, _ = studio.access(
                 runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
             )
@@ -428,11 +427,15 @@ def invite():
                     remove = ('_memberUndo',)
             selected.append((studio._exp_path(course_id), changes, remove))
         studio._allow_invitation(runtime, unit, email)
+        name = str(data.get('name') or '').strip()[:80]
+        saved = (unit.get(_profile_key(email)) or {}) if name else {}
         if role == 'author':
             unit.put(studio._author_key(email), {'email': email})
-        name = str(data.get('name') or '').strip()[:80]
         if name:
-            unit.put(_profile_key(email), {'email': email, 'name': name, 'avatarTone': 'mint', 'avatarInitials': '', 'updated_at': studio.now()})
+            # A name given with the invitation replaces only the name, never a chosen avatar.
+            tone = saved.get('avatarTone') if saved.get('avatarTone') in _AVATAR_TONES else 'mint'
+            unit.put(_profile_key(email), {'email': email, 'name': name, 'avatarTone': tone,
+                                           'avatarInitials': str(saved.get('avatarInitials') or ''), 'updated_at': studio.now()})
         for path, changes, remove in selected:
             unit.update_fields(path, changes, remove=remove)
     studio._store(runtime).atomic(apply)
