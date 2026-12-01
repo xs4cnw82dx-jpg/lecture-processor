@@ -852,7 +852,7 @@
   border: 1px solid var(--xp-line);
   border-radius: var(--ac-radius-surface);
   box-shadow: var(--ac-shadow-dialog);
-  z-index: 40;
+  z-index: var(--z-dropdown);
   animation: xp-popover-in 200ms var(--ac-ease) both;
 }
 @keyframes xp-popover-in {

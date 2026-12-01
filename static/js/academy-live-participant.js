@@ -32,6 +32,9 @@
     lastRenderedKey: '',
     balanceDraft: {},
     selectedDomain: 'bio',
+    // The collection version the phone was told about when it joined. Answers are only
+    // added to the course results under that version.
+    consentVersion: '',
   };
 
   function el(tag, className, text) {
@@ -92,12 +95,13 @@
     }
     card.append(
       el('h1', 'xl-title', state.data.title || uiText('live.pageTitle')),
-      el('p', 'xl-privacy-line', uiText('live.noNameNotice')),
+      el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
     );
     var joinBtn = el('button', 'xl-cta-btn', uiText('live.joinNow'));
     joinBtn.type = 'button';
     joinBtn.addEventListener('click', function () {
       state.joined = true;
+      state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
       state.lastRenderedKey = '';
       renderLiveView();
       startPolling();
@@ -111,7 +115,13 @@
       var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code) + '/answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: sid, blockId: blockId, value: value }),
+        body: JSON.stringify({
+          sessionId: sid,
+          blockId: blockId,
+          value: value,
+          consent: Boolean(state.consentVersion),
+          collectionVersion: state.consentVersion,
+        }),
       });
       var data = await resp.json();
       if (!resp.ok) throw new Error(uiText(data.error || 'Could not send answer.'));
@@ -402,8 +412,13 @@
     wrap.append(domBar);
 
     var factorsList = el('div', 'xl-factors-list');
+    var pushTimer = null;
     function pushUpdate() {
-      submitAnswer(blk.id, draft, statusMsg);
+      // Several quick taps send one answer.
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(function () {
+        submitAnswer(blk.id, Object.assign({}, draft), statusMsg);
+      }, 350);
     }
 
     function drawFactors() {
@@ -601,6 +616,7 @@
     state.lastRenderedKey = key;
 
     if (state.data.status === 'ended') {
+      stopPolling();
       renderEndedView();
       return;
     }
@@ -678,8 +694,13 @@
     }
   }
 
-  function startPolling() {
+  function stopPolling() {
     if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+
+  function startPolling() {
+    stopPolling();
     state.pollTimer = setInterval(function () { fetchState(false); }, 1500);
   }
 

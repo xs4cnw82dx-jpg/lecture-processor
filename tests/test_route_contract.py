@@ -59,6 +59,11 @@ EXPECTED_ROUTES = [
     ('GET', '/api/elearning/public/<share_token>/assets/<asset_id>', 'elearning.api_public_asset'),
     ('POST', '/api/elearning/public/<share_token>/responses', 'elearning.api_public_submit'),
     ('GET', '/api/elearning/public/<share_token>/aggregates/<block_id>', 'elearning.api_public_aggregates'),
+    ('GET', '/api/elearning/live-sessions/<code>/presenter-state', 'elearning.api_live_session_presenter_state'),
+    ('GET', '/api/elearning/public/live/<code>', 'elearning.api_public_live_state'),
+    ('PATCH', '/api/elearning/live-sessions/<code>', 'elearning.api_live_session_update'),
+    ('POST', '/api/elearning/expeditions/<expedition_id>/live-sessions', 'elearning.api_live_session_create'),
+    ('POST', '/api/elearning/public/live/<code>/answer', 'elearning.api_public_live_answer'),
 
     ('GET', '/', 'pages.index'),
     ('GET', '/admin', 'pages.admin_dashboard'),

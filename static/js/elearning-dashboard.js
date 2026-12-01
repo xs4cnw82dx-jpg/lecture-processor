@@ -538,7 +538,14 @@
         window.__xpedDefaultFoldersEnsured = true;
         try {
           var seeded = await api('/api/academy/folders/ensure-defaults', { method: 'POST', body: '{}' });
-          if (Array.isArray(seeded.folders)) folderList = seeded.folders;
+          // Add only the folders this call created; the library listing stays the source of truth.
+          var created = Array.isArray(seeded.created) ? seeded.created : [];
+          if (created.length) {
+            var known = {};
+            (folderList || []).forEach(function (f) { known[f.id] = true; });
+            folderList = (folderList || []).concat(created.filter(function (f) { return !known[f.id]; }))
+              .sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); });
+          }
         } catch (_) { /* Non-fatal if offline or transient */ }
       }
       if (folders) folders.update(folderList, canCreate, typeof folderSelection === 'string' ? folderSelection : undefined);

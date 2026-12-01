@@ -33,7 +33,8 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
   const phonePage = await phoneCtx.newPage();
   try {
     await phonePage.goto(academyOrigin + '/doe-mee/' + code);
-    await expect(phonePage.locator('.xl-privacy-line')).toHaveText('Je antwoorden verschijnen zonder naam op het scherm.');
+    // This course does not collect responses, so the phone says its answers are not kept.
+    await expect(phonePage.locator('.xl-privacy-line')).toHaveText('Je antwoorden verschijnen zonder naam op het scherm. Na de sessie worden ze niet bewaard.');
     const welcomeText = await phonePage.locator('#xl-main').textContent();
     expect(welcomeText.toLowerCase()).not.toContain('anoniem');
     await phonePage.getByRole('button', { name: 'Doe mee' }).click();

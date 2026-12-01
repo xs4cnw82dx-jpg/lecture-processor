@@ -4847,7 +4847,11 @@
     label: uiText('Percentage chart'), desc: uiText('Show a percentage with a bar, a caption and its source.'),
     aliases: ['percentage', 'procent', 'prozent', 'balk', 'grafiek', 'chart', 'grafik'] };
 
-  var pickerCatalog = Model.BLOCK_CATALOG.concat(percentageChart, [
+  // The established percentage chart stays the first match when a search also finds the stat highlight.
+  var baseCatalog = Model.BLOCK_CATALOG.slice();
+  var statIndex = baseCatalog.findIndex(function (b) { return b.type === 'stat_highlight'; });
+  baseCatalog.splice(statIndex < 0 ? baseCatalog.length : statIndex, 0, percentageChart);
+  var pickerCatalog = baseCatalog.concat([
     {
       type: 'story',
       preset: '__pilot_feedback',

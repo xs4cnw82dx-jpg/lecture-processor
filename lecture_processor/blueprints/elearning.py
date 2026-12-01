@@ -36,12 +36,20 @@ def _guard_rate_limits():
         else:
             request.max_content_length = 2 * 1024 * 1024
         is_public = request.path.startswith('/api/elearning/public/')
-        allowed, retry = limiter.check_rate_limit(
-            key='elearning:' + ('public:' if is_public else 'write:') + (request.remote_addr or 'unknown'),
-            limit=60 if is_public else 180,
-            window_seconds=60,
-            runtime=runtime,
-        )
+        address = request.remote_addr or 'unknown'
+        if request.endpoint == 'elearning.api_public_live_answer':
+            # A room on one venue network shares an address, so live answers get their own
+            # wider bucket here and the live service also limits each phone.
+            allowed, retry = limiter.check_rate_limit(
+                key='elearning:live:' + address, limit=900, window_seconds=60, runtime=runtime, local_only=True,
+            )
+        else:
+            allowed, retry = limiter.check_rate_limit(
+                key='elearning:' + ('public:' if is_public else 'write:') + address,
+                limit=60 if is_public else 180,
+                window_seconds=60,
+                runtime=runtime,
+            )
         if not allowed:
             return jsonify(error='Please wait a moment before trying again.'), 429, {'Retry-After': str(retry)}
 

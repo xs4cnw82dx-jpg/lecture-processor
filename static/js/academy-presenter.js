@@ -176,6 +176,7 @@
     state.answeredCount = Number(data.answeredCount) || 0;
     state.aggregates = data.aggregates || {};
     state.spotlightAnswer = data.spotlightAnswer || null;
+    if (state.expedition && typeof data.storesAnswers === 'boolean') state.expedition.storesAnswers = data.storesAnswers;
     renderAll();
     broadcastNotes();
   }
@@ -267,7 +268,9 @@
     var restartBtn = el('button', 'btn', uiText('presenter.newSession'));
     restartBtn.type = 'button';
     restartBtn.addEventListener('click', function () { initSession(true); });
-    actions.append(resultsLink, restartBtn);
+    // Live answers reach the course results only when the course collects responses.
+    if (state.expedition && state.expedition.storesAnswers) actions.append(resultsLink);
+    actions.append(restartBtn);
     wrap.append(actions);
     stageEl.replaceChildren(wrap);
   }
