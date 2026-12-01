@@ -1,0 +1,1620 @@
+{
+  "schemaVersion": 1,
+  "title": "Begrijp je pijn, stap voor stap",
+  "localizedTitle": {
+    "nl": "Begrijp je pijn, stap voor stap",
+    "en": "",
+    "de": ""
+  },
+  "defaultLanguage": "nl",
+  "enabledLanguages": [
+    "nl"
+  ],
+  "deliveryMode": "presentation",
+  "theme": {
+    "preset": "xped-warm-sand",
+    "showRouteMap": true
+  },
+  "startPage": {
+    "eyebrow": {
+      "nl": "xPEDitie Pijn · WIJ-team Groningen",
+      "en": "",
+      "de": ""
+    },
+    "title": {
+      "nl": "Begrijp je pijn, stap voor stap",
+      "en": "",
+      "de": ""
+    },
+    "subtitle": {
+      "nl": "Welkom bij deze bijeenkomst van het WIJ-team in Groningen. Je kunt meedoen op je telefoon, helemaal zonder naam. Gewoon luisteren mag natuurlijk ook.",
+      "en": "",
+      "de": ""
+    },
+    "heroMedia": {
+      "kind": "xped",
+      "assetId": "",
+      "staticPath": "/static/images/xped/gesprek-aan-tafel-met-flipover.png"
+    },
+    "heroMediaOverrides": {},
+    "heroVideoUrl": "",
+    "heroVideoEmbedUrl": "",
+    "highlights": [
+      {
+        "id": "hl_1",
+        "text": {
+          "nl": "Waarom pijn altijd echt is, en toch niet altijd schade betekent",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_2",
+        "text": {
+          "nl": "Hoe het slimme alarmsysteem in je lichaam werkt",
+          "en": "",
+          "de": ""
+        }
+      },
+      {
+        "id": "hl_3",
+        "text": {
+          "nl": "Wat jou deze week kan helpen om weer iets meer ruimte te krijgen",
+          "en": "",
+          "de": ""
+        }
+      }
+    ],
+    "ctaLabel": {
+      "nl": "Start de bijeenkomst",
+      "en": "",
+      "de": ""
+    },
+    "summaryTitle": {
+      "nl": "Jouw persoonlijke kaart",
+      "en": "",
+      "de": ""
+    },
+    "summaryIntro": {
+      "nl": "Dit neem je vandaag mee uit de bijeenkomst bij het WIJ-team.",
+      "en": "",
+      "de": ""
+    },
+    "summaryPlanHeading": {
+      "nl": "Mijn stap voor deze week",
+      "en": "",
+      "de": ""
+    },
+    "summaryClosing": {
+      "nl": "Bewaar deze samenvatting als afbeelding op je telefoon. Dan heb je jouw stap voor deze week altijd bij de hand.",
+      "en": "",
+      "de": ""
+    }
+  },
+  "modules": [
+    {
+      "id": "mod_1",
+      "title": {
+        "nl": "Station 1: Jouw pijn is echt",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Erkenning, dagelijkse voorbeelden en het verschil tussen pijn en schade.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "coral",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Pijn is altijd echt. Hoeveel pijn je voelt hangt niet alleen af van schade.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_1",
+          "title": {
+            "nl": "Waar denk jij aan bij het woord pijn?",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_1_1",
+              "type": "wordcloud",
+              "data": {
+                "question": {
+                  "nl": "Aan welk woord denk je als je pijn hoort?",
+                  "en": "",
+                  "de": ""
+                },
+                "placeholder": {
+                  "nl": "Typ 1 kort woord, bijvoorbeeld: lastig",
+                  "en": "",
+                  "de": ""
+                },
+                "maxWords": 3
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: IJsbreker en meteen laten merken dat iedereen mee mag doen op eigen tempo.\nWAT JE ZEGT: \"Welkom allemaal! Fijn dat jullie er zijn. We beginnen rustig met een korte vraag. Pak je telefoon erbij als je wilt. Je antwoorden komen zonder naam op het scherm. Geen telefoon bij je, of liever roepen? Dat mag ook gewoon.\"\nZAALVRAAG: \"Aan welk woord denk jij meteen als je het woord pijn hoort?\"\nOMGAAN MET REACTIES: Lees 3 of 4 woorden hardop voor die op het scherm verschijnen (zoals vermoeiend, lastig, schade, stilzitten, bang). Zeg warm: \"Kijk eens hoeveel herkenning hier staat. Jullie zijn hier duidelijk niet de enigen met dit gevoel.\"",
+          "slideLayout": "poll-focus",
+          "domain": "coral"
+        },
+        {
+          "id": "stp_2",
+          "title": {
+            "nl": "Jouw pijn is altijd 100% echt",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_2_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Eerst even dit",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Alle pijn die je voelt is echt. Altijd.\n\nAls je al weken, maanden of jaren pijn hebt, kost dat enorm veel energie. Het is heel logisch als je denkt: \"Als het zo zeer doet, dan moet er wel iets kapot zijn.\"\n\nDat hebben de meeste mensen altijd geleerd. Vandaag kijken we rustig of het hele verhaal nog wat groter is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_2_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-arts.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "Een zorgverlener in rustig gesprek met een deelnemer over pijn.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Samen rustig kijken naar wat pijn echt is.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Erkenning geven (Explain Pain H6). Niemand mag het gevoel krijgen dat pijn tussen de oren zit of dat wat zij eerder geloofden dom was.\nWAT JE ZEGT: \"Voordat we ook maar iets uitleggen, wil ik een ding heel duidelijk zeggen: alle pijn die je voelt is 100% echt. Pijn is nooit aanstellerij en zit niet tussen je oren. En het is ook heel logisch dat je bij pijn denkt dat er iets kapot is. Dat hebben we allemaal van jongs af aan geleerd.\"\nZAALVRAAG: \"Heb je weleens het gevoel gehad dat mensen niet helemaal begrepen hoeveel last je hebt?\"\nALS IEMAND SCEPTISCH IS (\"Dus je zegt dat het in mijn hoofd zit?\"): Reageer direct en rustig: \"Nee, zeker niet. Je voelt het echt in je rug, knie of nek. Vandaag kijken we samen hoe je lichaam en je brein samen dat alarmsignaal maken, zodat je er meer grip op krijgt.\"",
+          "slideLayout": "hero-split",
+          "domain": "coral"
+        },
+        {
+          "id": "stp_3",
+          "title": {
+            "nl": "Fabel of feit: meer pijn betekent meer schade?",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_3_1",
+              "type": "myth_fact",
+              "data": {
+                "statement": {
+                  "nl": "Meer pijn betekent altijd meer schade in je lichaam.",
+                  "en": "",
+                  "de": ""
+                },
+                "correctAnswer": "myth",
+                "explanation": {
+                  "nl": "Dit is een fabel. Denk aan een klein sneetje van een vel papier: bijna geen schade, toch doet het fel pijn. Andersom zie je onder de douche soms ineens een grote blauwe plek waarvan je niets hebt gevoeld. Pijn is geen schademeter, maar een waarschuwingssysteem.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "",
+                "sourceLabel": {
+                  "nl": "Butler & Moseley, Explain Pain",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: De eerste grote verschuiving: pijn en schade zijn niet hetzelfde.\nWAT JE ZEGT: \"Laten we samen eens stemmen op deze stelling. Er is geen goed of fout om je voor te schamen: kies gewoon wat jouw eerste gevoel zegt.\" Laat eerst stemmen, klik op Resultaten tonen (R), en bespreek even.\nDAARNA KLIK JE OP ANTWOORD TONEN: Gebruik het voorbeeld van het papiersneetje versus de blauwe plek. \"Wie heeft zich weleens gesneden aan een vel papier? Hoeveel schade is dat? Bijna niets! En hoeveel pijn doet het? Enorm! En wie zag onder de douche weleens een grote blauwe plek op zijn been en dacht: waar komt die nou vandaan?\"\nZAALVRAAG: \"Hoe kan het dat een piepklein sneetje veel meer pijn doet dan een grote blauwe plek?\"\nOMGAAN MET SCEPTICISME: \"Bij een gebroken been heb je natuurlijk wel schade en pijn tegelijk. Het gaat erom dat de hoeveelheid pijn niet een op een laat zien hoeveel schade er is.\"",
+          "slideLayout": "poll-focus",
+          "domain": "coral"
+        },
+        {
+          "id": "stp_4",
+          "title": {
+            "nl": "Waarom situatie alles verandert: Rico Verhoeven",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_4_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Dezelfde klap, een heel ander gevoel",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Krijgt kickbokser Rico Verhoeven onverwacht een klap op straat? Dan doet dat enorm veel pijn.\n\nKrijgt hij precies dezelfde klap in de ring? Dan voelt hij die vaak nauwelijks.\n\nDat komt niet alleen door adrenaline. In de ring past de klap bij het moment en is de dreiging veel kleiner. Voor elke zenuw die een signaal omhoog stuurt, gaan er honderden banen vanuit je brein omlaag om te beoordelen wat er aan de hand is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_2",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": ""
+                },
+                "caption": {
+                  "nl": "Je brein weegt altijd de hele situatie mee.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Vergelijking tussen een onverwachte klap op straat met veel pijn en dezelfde klap in de ring bij Rico Verhoeven met nauwelijks pijn.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "rico_context",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">Dezelfde klap, een heel andere reactie van je brein</text>\n  <line x1=\"480\" y1=\"68\" x2=\"480\" y2=\"352\" stroke=\"#DDD5C8\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n\n  <g>\n    <text x=\"240\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#C25238\">ONVERWACHT OP STRAAT</text>\n    <text x=\"240\" y=\"106\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#062940\">Gevaar voelt hoog · alarm op scherp</text>\n\n    <g transform=\"translate(54, 124)\">\n      <path d=\"M54 158 C54 128 74 114 96 112 L96 98 L128 98 L128 112 C150 114 170 128 170 158 Z\" fill=\"#F4EFE6\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <path d=\"M96 112 Q112 122 128 112\" fill=\"none\" stroke=\"#062940\" stroke-width=\"1.6\"/>\n      <path d=\"M78 66 C76 34 92 18 114 18 C138 18 152 34 150 62 L156 72 C158 76 154 79 150 79 L148 92 C146 99 138 102 126 102 L96 102 C84 102 78 90 78 66 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <g transform=\"translate(83, 24) scale(0.41)\">\n      <path d=\"M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z\" fill=\"#FCECE7\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n      <path d=\"M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n      <path d=\"M93 108 L109 108 M95 113 L107 113\" stroke=\"#E06B50\" stroke-width=\"1.2\" stroke-linecap=\"round\"/>\n      <path d=\"M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"1.9\" stroke-linecap=\"round\"/>\n      <path d=\"M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n    </g>\n\n      <path d=\"M62 36 C50 48 50 72 62 84\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n      <path d=\"M48 26 C32 44 32 76 48 94\" fill=\"none\" stroke=\"#FFD617\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n      <path d=\"M164 36 C176 48 176 72 164 84\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n      <path d=\"M178 26 C194 44 194 76 178 94\" fill=\"none\" stroke=\"#FFD617\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n\n      <path d=\"M14 120 L40 120\" stroke=\"#E06B50\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n      <polygon points=\"44,120 33,113 33,127\" fill=\"#E06B50\"/>\n      <circle cx=\"56\" cy=\"120\" r=\"13\" fill=\"#FFD617\" fill-opacity=\"0.38\"/>\n      <circle cx=\"56\" cy=\"120\" r=\"5.5\" fill=\"#E06B50\"/>\n\n      <path d=\"M226 154 L226 42\" stroke=\"#E06B50\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n      <polygon points=\"226,28 217,45 235,45\" fill=\"#E06B50\"/>\n      <text x=\"244\" y=\"62\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Signaal omhoog</text>\n      <text x=\"244\" y=\"80\" font-size=\"12\" fill=\"#526778\">Komt ongeremd binnen</text>\n      <line x1=\"244\" y1=\"98\" x2=\"390\" y2=\"98\" stroke=\"#DDD5C8\" stroke-width=\"1.2\"/>\n      <text x=\"244\" y=\"118\" font-size=\"13\" font-weight=\"700\" fill=\"#C25238\">Geen rem omlaag</text>\n      <text x=\"244\" y=\"136\" font-size=\"12\" fill=\"#526778\">Brein zet poort wijd open</text>\n    </g>\n\n    <text x=\"240\" y=\"318\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Gevolg: direct veel pijn om je te beschermen</text>\n    <text x=\"240\" y=\"338\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">Je ziet het niet aankomen; gevaar staat voorop</text>\n  </g>\n\n  <g>\n    <text x=\"720\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">IN DE RING BIJ RICO VERHOEVEN</text>\n    <text x=\"720\" y=\"106\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"700\" fill=\"#062940\">Verwacht · sterke rem vanuit je brein</text>\n\n    <g transform=\"translate(502, 124)\">\n      <line x1=\"8\" y1=\"68\" x2=\"54\" y2=\"68\" stroke=\"#DDD5C8\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n      <line x1=\"8\" y1=\"92\" x2=\"54\" y2=\"92\" stroke=\"#DDD5C8\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n      <line x1=\"8\" y1=\"116\" x2=\"48\" y2=\"116\" stroke=\"#DDD5C8\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n      <line x1=\"12\" y1=\"48\" x2=\"12\" y2=\"146\" stroke=\"#526778\" stroke-width=\"3\" stroke-linecap=\"round\"/>\n\n      <path d=\"M46 158 C46 128 66 114 88 112 L88 98 L120 98 L120 112 C142 114 162 128 162 158 Z\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <path d=\"M88 112 Q104 122 120 112\" fill=\"none\" stroke=\"#062940\" stroke-width=\"1.6\"/>\n      <path d=\"M70 66 C68 34 84 18 106 18 C130 18 144 34 142 62 L148 72 C150 76 146 79 142 79 L140 92 C138 99 130 102 118 102 L88 102 C76 102 70 90 70 66 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <g transform=\"translate(75, 24) scale(0.41)\">\n      <path d=\"M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z\" fill=\"#DDFBF1\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n      <path d=\"M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n      <path d=\"M93 108 L109 108 M95 113 L107 113\" stroke=\"#007ACC\" stroke-width=\"1.2\" stroke-linecap=\"round\"/>\n      <path d=\"M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.9\" stroke-linecap=\"round\"/>\n      <path d=\"M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n    </g>\n\n      <g transform=\"translate(138, 78)\">\n        <path d=\"M6 16 C6 4 20 2 30 6 C40 10 42 22 36 32 L12 32 C6 28 6 22 6 16 Z\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/>\n        <path d=\"M4 18 C0 18 0 28 8 28 L14 28\" fill=\"#299AE0\" stroke=\"#062940\" stroke-width=\"1.7\" stroke-linejoin=\"round\"/>\n        <rect x=\"10\" y=\"31\" width=\"24\" height=\"11\" rx=\"3\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n        <line x1=\"16\" y1=\"36.5\" x2=\"28\" y2=\"36.5\" stroke=\"#007ACC\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n        <path d=\"M13 11 C19 8 27 9 32 14\" fill=\"none\" stroke=\"#DCEFFA\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n      </g>\n\n      <path d=\"M202 152 L202 104\" stroke=\"#E06B50\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>\n      <polygon points=\"202,94 196,106 208,106\" fill=\"#E06B50\"/>\n\n      <path d=\"M222 34 L222 138\" stroke=\"#007ACC\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n      <path d=\"M232 34 L232 138\" stroke=\"#007ACC\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n      <path d=\"M242 34 L242 138\" stroke=\"#5AC0F2\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n      <polygon points=\"222,146 217,135 227,135\" fill=\"#007ACC\"/>\n      <polygon points=\"232,146 227,135 237,135\" fill=\"#007ACC\"/>\n      <polygon points=\"242,146 237,135 247,135\" fill=\"#5AC0F2\"/>\n\n      <text x=\"258\" y=\"62\" font-size=\"13.5\" font-weight=\"700\" fill=\"#007ACC\">Honderden banen omlaag</text>\n      <text x=\"258\" y=\"80\" font-size=\"12\" fill=\"#526778\">Brein dempt het signaal</text>\n      <line x1=\"258\" y1=\"98\" x2=\"416\" y2=\"98\" stroke=\"#DDD5C8\" stroke-width=\"1.2\"/>\n      <text x=\"258\" y=\"118\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">1 baan omhoog</text>\n      <text x=\"258\" y=\"136\" font-size=\"12\" fill=\"#526778\">Wordt direct afgeremd</text>\n    </g>\n\n    <text x=\"720\" y=\"318\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Gevolg: nauwelijks pijn tijdens het gevecht</text>\n    <text x=\"720\" y=\"338\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">De klap hoort bij de wedstrijd; het brein remt af</text>\n  </g>\n\n  <line x1=\"48\" y1=\"370\" x2=\"912\" y2=\"370\" stroke=\"#DDD5C8\" stroke-width=\"1.5\"/>\n  <rect x=\"48\" y=\"387\" width=\"4\" height=\"28\" rx=\"2\" fill=\"#007ACC\"/>\n  <text x=\"64\" y=\"400\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Niet alleen adrenaline, vooral de situatie bepaalt hoe luid het alarm klinkt.</text>\n  <text x=\"64\" y=\"418\" font-size=\"12.5\" fill=\"#526778\">Er loopt maar 1 baan omhoog, maar je brein stuurt honderden banen terug om signalen te dempen of te versterken.</text>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_4_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_4_src_1",
+                    "citation": {
+                      "nl": "Moseley GL & Arntz A (2007). The context of a noxious stimulus affects the pain it evokes. Pain, 133, 64–71.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1016/j.pain.2007.03.002"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Laten zien dat context en dreiging bepalen hoeveel pijn je voelt, en dat het brein honderden banen omlaag stuurt.\nWAT JE ZEGT: \"Stel je kickbokser Rico Verhoeven voor. Als hij op een rustige zaterdag door de stad loopt en iemand geeft hem totaal onverwacht een harde klap, dan doet dat enorm pijn. Krijgt hij precies diezelfde harde klap in de boksring tijdens een wedstrijd? Dan voelt hij er vaak nauwelijks iets van.\"\nBELANGRIJKE NUANCE: \"Mensen denken vaak: dat komt alleen door adrenaline. Adrenaline speelt mee, maar het is veel meer dan dat. In de ring past de klap bij de situatie en voelt die veel minder bedreigend. Voor elke zenuwbaan die vanuit je lichaam omhoog gaat, lopen er honderden banen vanuit je brein weer terug omlaag.\"\nZAALVRAAG: \"Heb je zelf weleens gemerkt dat je pijn minder voelde toen je ergens helemaal in opging, of juist veel erger toen je schrok of moe was?\"",
+          "slideLayout": "hero-split",
+          "domain": "psycho"
+        }
+      ]
+    },
+    {
+      "id": "mod_2",
+      "title": {
+        "nl": "Station 2: Het slimme alarmsysteem",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Gevaarsensoren, scans en artrose, de 5 stappen van pijn en 3 soorten pijn.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "bio",
+      "estimatedMinutes": 12,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Je lichaam heeft een slim alarmsysteem dat jou wil beschermen. Soms staat het te scherp afgesteld.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_5",
+          "title": {
+            "nl": "Je lichaam heeft gevaarsensoren, geen pijnsensoren",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_5_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Waarschuwingssignalen om jou te beschermen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Overal in je lichaam zitten kleine melders: gevaarsensoren.\n\nZe reageren op druk, warmte, kou of irritatie in het weefsel. Ze sturen geen kant-en-klare pijn naar boven, alleen een waarschuwing: \"Let op, hier gebeurt iets!\"\n\nJe brein bekijkt dat bericht samen met alles wat je ziet, denkt en eerder hebt meegemaakt. Pas daarna maakt je brein pijn om jou te beschermen.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_5_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/xped-brein-mascotte-met-gloeilamp.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "De xPED breinmascotte met een brandende gloeilamp erboven.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Je brein is de controlekamer van je alarmsysteem.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Begrijpen dat zenuwuiteinden geen pijn versturen, maar waarschuwingssignalen.\nWAT JE ZEGT: \"In je huid, spieren en gewrichten zitten miljoenen kleine melders. Die noemen we geen pijnsensoren, maar gevaarsensoren. Ze reageren op harde druk, hitte, kou of ontsteking. Ze sturen alleen een berichtje naar boven: let op, hier gebeurt iets! Pas in je brein wordt dat berichtje omgezet in pijn, als je brein denkt dat je jezelf moet beschermen.\"\nZAALVRAAG: \"Waarom is het eigenlijk handig dat dit systeem bestaat?\"\nOMGAAN MET REACTIES: Bevestig antwoorden als \"anders verbrand je je hand\". Zeg erbij: \"Precies! Pijn is eigenlijk een bewaker die jou wil beschermen. Alleen kan een bewaker na een tijdje iets te snel op de rode knop drukken.\"",
+          "slideLayout": "hero-split",
+          "domain": "bio"
+        },
+        {
+          "id": "stp_6",
+          "title": {
+            "nl": "Wat zegt een scan eigenlijk? En wat is artrose?",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_6_1",
+              "type": "stat_highlight",
+              "data": {
+                "value": "37%",
+                "percent": 37.0,
+                "tone": "bio",
+                "headline": {
+                  "nl": "Van de 20-jarigen zonder rugpijn heeft veranderingen op een MRI-scan",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Een scan laat zien hoe je lichaam er van binnen uitziet, net als grijze haren of rimpels. Een foto kan geen pijn meten. Hoe ouder we worden, hoe vaker dit op scans te zien is, ook bij mensen zonder klachten.",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceLabel": {
+                  "nl": "Brinjikji et al. (2015), American Journal of Neuroradiology",
+                  "en": "",
+                  "de": ""
+                },
+                "sourceUrl": "https://doi.org/10.3174/ajnr.A4173"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_6_2",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": ""
+                },
+                "caption": {
+                  "nl": "Kraakbeen bouwt op en breekt af. Spieren, kapsels en banden vangen samen belasting op.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Diagram dat een slijtende autoband vergelijkt met een levend gewricht met kraakbeen, spieren, kapsels en banden.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "tire_vs_joint",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 960 430\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"430\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">Een gewricht is geen autoband</text>\n  <line x1=\"480\" y1=\"68\" x2=\"480\" y2=\"394\" stroke=\"#DDD5C8\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n\n  <g>\n    <text x=\"240\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#526778\">DOOD MATERIAAL</text>\n    <text x=\"240\" y=\"108\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"700\" fill=\"#062940\">Autoband</text>\n\n    <g transform=\"translate(68, 122)\">\n      <line x1=\"18\" y1=\"134\" x2=\"318\" y2=\"134\" stroke=\"#DDD5C8\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n      <line x1=\"42\" y1=\"142\" x2=\"112\" y2=\"142\" stroke=\"#DDD5C8\" stroke-width=\"2\" stroke-dasharray=\"6 6\"/>\n\n      <g>\n      <circle cx=\"132\" cy=\"74\" r=\"58\" fill=\"#062940\" stroke=\"#062940\" stroke-width=\"2\"/>\n      <rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(0.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(22.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(45.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(67.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(90.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(112.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(135.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(157.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(180.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(202.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(225.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(247.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(270.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(292.5 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(315.0 132 74)\"/><rect x=\"127.5\" y=\"18.5\" width=\"9\" height=\"6\" rx=\"1.6\" fill=\"#004C7A\" transform=\"rotate(337.5 132 74)\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"47\" fill=\"#004C7A\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"41\" fill=\"#10344E\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"27\" fill=\"#5AC0F2\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"22\" fill=\"#E6F4FD\"/>\n      <line x1=\"132\" y1=\"74\" x2=\"152.0\" y2=\"67.5\" stroke=\"#062940\" stroke-width=\"4.4\" stroke-linecap=\"round\"/><line x1=\"132\" y1=\"74\" x2=\"144.3\" y2=\"91.0\" stroke=\"#062940\" stroke-width=\"4.4\" stroke-linecap=\"round\"/><line x1=\"132\" y1=\"74\" x2=\"119.7\" y2=\"91.0\" stroke=\"#062940\" stroke-width=\"4.4\" stroke-linecap=\"round\"/><line x1=\"132\" y1=\"74\" x2=\"112.0\" y2=\"67.5\" stroke=\"#062940\" stroke-width=\"4.4\" stroke-linecap=\"round\"/><line x1=\"132\" y1=\"74\" x2=\"132.0\" y2=\"53.0\" stroke=\"#062940\" stroke-width=\"4.4\" stroke-linecap=\"round\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"6.8\" fill=\"#004C7A\"/>\n      <circle cx=\"132\" cy=\"74\" r=\"2.6\" fill=\"#5AC0F2\"/>\n      <line x1=\"88\" y1=\"50\" x2=\"100\" y2=\"44\" stroke=\"#FFF4B8\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n      <line x1=\"83\" y1=\"60\" x2=\"93\" y2=\"55\" stroke=\"#FFF4B8\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n    </g>\n\n      <path d=\"M214 34 L214 118\" stroke=\"#526778\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n      <polyline points=\"205,108 214,120 223,108\" fill=\"none\" stroke=\"#526778\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      <text x=\"232\" y=\"66\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">Alleen afname</text>\n      <text x=\"232\" y=\"85\" font-size=\"12\" fill=\"#526778\">Profiel wordt steeds</text>\n      <text x=\"232\" y=\"101\" font-size=\"12\" fill=\"#526778\">dunner door gebruik</text>\n    </g>\n\n    <g transform=\"translate(66, 294)\" font-size=\"13.5\" fill=\"#172B3A\">\n      <circle cx=\"0\" cy=\"-4\" r=\"3.2\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"0\">Rubber slijt bij elke kilometer een beetje af</text>\n      <circle cx=\"0\" cy=\"24\" r=\"3.2\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"28\">Het materiaal kan zichzelf nooit vernieuwen</text>\n      <circle cx=\"0\" cy=\"52\" r=\"3.2\" fill=\"#526778\"/>\n      <text x=\"14\" y=\"56\">Meer gebruik betekent altijd sneller op</text>\n    </g>\n  </g>\n\n  <g>\n    <text x=\"720\" y=\"84\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">LEVEND WEEFSEL</text>\n    <text x=\"720\" y=\"108\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"700\" fill=\"#062940\">Jouw gewricht</text>\n\n    <g transform=\"translate(534, 118)\">\n      <ellipse cx=\"186\" cy=\"78\" rx=\"70\" ry=\"60\" fill=\"#DCEFFA\" fill-opacity=\"0.65\" stroke=\"#5AC0F2\" stroke-width=\"1.6\" stroke-dasharray=\"5 4\"/>\n\n      <path d=\"M164 12 L208 12 L208 38 C212 48 220 56 218 66 C214 73 200 76 186 76 C172 76 158 73 154 66 C152 56 160 48 164 38 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <path d=\"M174 16 L174 44 C172 52 168 58 164 62\" fill=\"none\" stroke=\"#F2EFE9\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n\n      <path d=\"M164 144 L208 144 L208 118 C212 108 220 100 218 90 C214 83 200 80 186 80 C172 80 158 83 154 90 C152 100 160 108 164 118 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <path d=\"M174 140 L174 112 C172 104 168 98 164 94\" fill=\"none\" stroke=\"#F2EFE9\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n\n      <path d=\"M154 65 C170 76 202 76 218 65\" fill=\"none\" stroke=\"#1FE4A9\" stroke-width=\"7.5\" stroke-linecap=\"round\"/>\n      <path d=\"M162 68 C176 73 196 73 210 68\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.6\" stroke-opacity=\"0.7\" stroke-linecap=\"round\"/>\n      <path d=\"M154 91 C170 80 202 80 218 91\" fill=\"none\" stroke=\"#1FE4A9\" stroke-width=\"7.5\" stroke-linecap=\"round\"/>\n      <path d=\"M162 88 C176 83 196 83 210 88\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.6\" stroke-opacity=\"0.7\" stroke-linecap=\"round\"/>\n\n      <path d=\"M170 78 C180 74 192 74 202 78\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n      <polygon points=\"205,78 198,74 198,82\" fill=\"#007ACC\"/>\n\n      <g>\n      <path d=\"M139 18 C110 50 110 106 139 138 C145 96 143 60 139 18 Z\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/>\n      <path d=\"M135 42 C118 50.0 118 106.0 135 114\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.3\" stroke-opacity=\"0.55\" stroke-linecap=\"round\"/>\n      <path d=\"M138 50 C124 56.0 124 100.0 138 106\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.1\" stroke-opacity=\"0.45\" stroke-linecap=\"round\"/>\n    </g>\n      <g>\n      <path d=\"M233 18 C262 50 262 106 233 138 C227 96 229 60 233 18 Z\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/>\n      <path d=\"M237 42 C254 50.0 254 106.0 237 114\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.3\" stroke-opacity=\"0.55\" stroke-linecap=\"round\"/>\n      <path d=\"M234 50 C248 56.0 248 100.0 234 106\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.1\" stroke-opacity=\"0.45\" stroke-linecap=\"round\"/>\n    </g>\n\n      <text x=\"98\" y=\"70\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Spieren</text>\n      <text x=\"98\" y=\"87\" text-anchor=\"end\" font-size=\"12\" fill=\"#526778\">&amp; banden</text>\n      <text x=\"272\" y=\"70\" font-size=\"13\" font-weight=\"700\" fill=\"#062940\">Kraakbeen</text>\n      <text x=\"272\" y=\"87\" font-size=\"12\" fill=\"#526778\">voedt &amp; herstelt</text>\n    </g>\n\n    <g transform=\"translate(546, 294)\" font-size=\"13.5\" fill=\"#172B3A\">\n      <circle cx=\"0\" cy=\"-4\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"0\">Kraakbeen breekt af én bouwt zichzelf weer op</text>\n      <circle cx=\"0\" cy=\"24\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"28\">Rustig bewegen pompt voeding het gewricht in</text>\n      <circle cx=\"0\" cy=\"52\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"14\" y=\"56\">Spieren, kapsel en banden vangen samen druk op</text>\n    </g>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_6_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_6_src_1",
+                    "citation": {
+                      "nl": "Brinjikji W et al. (2015). Systematic literature review of imaging features of spinal degeneration in asymptomatic populations. AJNR, 36(4), 811–816.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.3174/ajnr.A4173"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Angst voor scans en het woord \"slijtage\" wegnemen met heldere feiten.\nWAT JE ZEGT: \"Veel mensen schrikken enorm als een arts zegt: op de foto zien we artrose of een versleten tussenwervelschijf. Dan zie je al snel een versleten autoband voor je. Zo van: als ik nu blijf lopen, rijd ik hem helemaal kapot.\"\nWIJS NAAR HET CIJFER 37%: \"Onderzoekers maakten MRI-scans van mensen van 20 jaar oud die nergens last van hadden. Bij 37% van hen zag de scan al slijtage-tekenen in de rug, zonder een grammetje pijn! Dat zijn eigenlijk rimpels en grijze haren van binnen.\"\nWIJS NAAR HET DIAGRAM: \"En kraakbeen is geen autoband van dood rubber. Het is levend weefsel dat steeds opbouwt en afbreekt. Bovendien werken je spieren, kapsels en banden om het gewricht heen samen om elke stap op te vangen. Bewegen is juist de voeding voor je gewrichten.\"\nZAALVRAAG: \"Wie heeft ooit een uitslag van een foto of scan gekregen waar je erg van schrok?\"\nOMGAAN MET SCEPTICISME: \"Betekent dit dat artrose geen pijn kan doen? Jawel, het kan zeker gevoelig en stijf zijn. Alleen betekent artrose niet dat je gewricht op is of dat bewegen het verder kapotmaakt.\"",
+          "slideLayout": "hero-split",
+          "domain": "bio"
+        },
+        {
+          "id": "stp_7",
+          "title": {
+            "nl": "In 5 stappen van prikkel naar pijn",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_7_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": ""
+                },
+                "caption": {
+                  "nl": "Let vooral op stap 1 (de drempel) en stap 4 (de Poortwachter in je ruggenmerg).",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Geanimeerd diagram van de 5 stappen van pijnverwerking: opvangen met drempel, doorgeven, oversteken, poortwachter en totaalplaatje.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "five_steps_gate",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 960 450\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"450\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">In 5 stappen van prikkel naar pijn</text>\n\n  <path d=\"M112 176 L830 176\" fill=\"none\" stroke=\"#DCEFFA\" stroke-width=\"12\" stroke-linecap=\"round\"/>\n\n  <g transform=\"translate(36, 102)\">\n    <path d=\"M12 104 Q72 94 132 104 L132 128 L12 128 Z\" fill=\"#E8CCB0\" stroke=\"#062940\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n    <path d=\"M12 104 Q72 94 132 104 L132 114 Q72 104 12 114 Z\" fill=\"#F2DEC8\"/>\n    <path d=\"M12 104 Q72 94 132 104\" fill=\"none\" stroke=\"#D8A27A\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>\n\n    <path d=\"M72 122 L72 78 M72 94 L54 82 M72 92 L90 80 M72 78 L62 66 M72 78 L82 66 M54 82 L44 74 M90 80 L100 72\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n    <circle cx=\"62\" cy=\"66\" r=\"2.2\" fill=\"#007ACC\"/>\n    <circle cx=\"82\" cy=\"66\" r=\"2.2\" fill=\"#007ACC\"/>\n\n    <line x1=\"16\" y1=\"54\" x2=\"128\" y2=\"54\" stroke=\"#E06B50\" stroke-width=\"1.6\" stroke-dasharray=\"4 3\"/>\n    <text x=\"86\" y=\"47\" font-size=\"10.5\" font-weight=\"700\" fill=\"#C25238\">Drempel</text>\n    <path d=\"M18 66 C34 66 42 64 52 34 C60 64 70 66 86 66\" fill=\"none\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n    <circle cx=\"52\" cy=\"34\" r=\"4\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.4\"/>\n  </g>\n\n  <g transform=\"translate(214, 102)\">\n    <line x1=\"6\" y1=\"74\" x2=\"150\" y2=\"74\" stroke=\"#062940\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n    <line x1=\"6\" y1=\"74\" x2=\"150\" y2=\"74\" stroke=\"#FFD617\" stroke-width=\"1.2\" stroke-dasharray=\"4 4\"/>\n\n    <rect x=\"16\" y=\"61\" width=\"36\" height=\"26\" rx=\"11\" fill=\"#DCEFFA\" stroke=\"#007ACC\" stroke-width=\"2\"/>\n    <line x1=\"23\" y1=\"68\" x2=\"45\" y2=\"68\" stroke=\"#FFFFFF\" stroke-width=\"2\" stroke-opacity=\"0.8\" stroke-linecap=\"round\"/>\n    <rect x=\"60\" y=\"61\" width=\"36\" height=\"26\" rx=\"11\" fill=\"#DCEFFA\" stroke=\"#007ACC\" stroke-width=\"2\"/>\n    <line x1=\"67\" y1=\"68\" x2=\"89\" y2=\"68\" stroke=\"#FFFFFF\" stroke-width=\"2\" stroke-opacity=\"0.8\" stroke-linecap=\"round\"/>\n    <rect x=\"104\" y=\"61\" width=\"36\" height=\"26\" rx=\"11\" fill=\"#DCEFFA\" stroke=\"#007ACC\" stroke-width=\"2\"/>\n    <line x1=\"111\" y1=\"68\" x2=\"133\" y2=\"68\" stroke=\"#FFFFFF\" stroke-width=\"2\" stroke-opacity=\"0.8\" stroke-linecap=\"round\"/>\n\n    <path d=\"M56 54 C64 34 90 34 100 54\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n    <path d=\"M100 54 C108 34 134 34 142 52\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n    <polygon points=\"145,56 135,51 144,44\" fill=\"#007ACC\"/>\n    <circle cx=\"56\" cy=\"74\" r=\"3.2\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.2\"/>\n    <circle cx=\"100\" cy=\"74\" r=\"3.2\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.2\"/>\n  </g>\n\n  <g transform=\"translate(394, 102)\">\n    <path d=\"M12 65 L38 65 C50 65 56 50 66 54 C74 58 74 90 66 94 C56 98 50 83 38 83 L12 83 Z\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n    <circle cx=\"56\" cy=\"67\" r=\"4\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.1\"/>\n    <circle cx=\"58\" cy=\"79\" r=\"4\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.1\"/>\n\n    <circle cx=\"79\" cy=\"61\" r=\"3.5\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.2\"/>\n    <circle cx=\"85\" cy=\"74\" r=\"3.5\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.2\"/>\n    <circle cx=\"78\" cy=\"86\" r=\"3.5\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.2\"/>\n\n    <path d=\"M142 56 L112 56 C100 56 94 64 94 74 C94 84 100 92 112 92 L142 92\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n    <path d=\"M92 64 L98 64 M92 74 L98 74 M92 84 L98 84\" stroke=\"#007ACC\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n\n    <path d=\"M72 44 L92 44\" stroke=\"#526778\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n    <polygon points=\"96,44 89,40 89,48\" fill=\"#526778\"/>\n  </g>\n\n  <g transform=\"translate(574, 102)\">\n    <ellipse cx=\"78\" cy=\"74\" rx=\"56\" ry=\"44\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\"/>\n    <path d=\"M56 54 C62 62 67 64 78 64 C89 64 94 62 100 54 C109 57 111 67 102 74 C111 81 109 91 100 94 C94 86 89 84 78 84 C67 84 62 86 56 94 C47 91 45 81 54 74 C45 67 47 57 56 54 Z\" fill=\"#EBE4D8\" stroke=\"#526778\" stroke-width=\"1.5\"/>\n\n    <polygon points=\"73,46 83,46 83,66 78,70 73,66\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/>\n    <polygon points=\"73,102 83,102 83,82 78,78 73,82\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/>\n\n    <path d=\"M78 18 L78 39\" stroke=\"#007ACC\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n    <polygon points=\"78,43 73,35 83,35\" fill=\"#007ACC\"/>\n    <text x=\"78\" y=\"13\" text-anchor=\"middle\" font-size=\"10.5\" font-weight=\"700\" fill=\"#007ACC\">Rem / regelaar</text>\n  </g>\n\n  <g transform=\"translate(768, 126) scale(0.84)\">\n      <path d=\"M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z\" fill=\"#DDFBF1\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n      <path d=\"M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n      <path d=\"M93 108 L109 108 M95 113 L107 113\" stroke=\"#007ACC\" stroke-width=\"1.2\" stroke-linecap=\"round\"/>\n      <path d=\"M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.9\" stroke-linecap=\"round\"/>\n      <path d=\"M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n      <path d=\"M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n    </g>\n\n  <g>\n    <circle cx=\"108\" cy=\"264\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"108\" y=\"269\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">1</text>\n    <text x=\"108\" y=\"294\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Opvangen</text>\n    <text x=\"108\" y=\"313\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Prikkel haalt de</text>\n    <text x=\"108\" y=\"328\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">drempelwaarde</text>\n\n    <circle cx=\"292\" cy=\"264\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"292\" y=\"269\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">2</text>\n    <text x=\"292\" y=\"294\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Doorgeven</text>\n    <text x=\"292\" y=\"313\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Stroompje reist</text>\n    <text x=\"292\" y=\"328\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">langs de zenuwbaan</text>\n\n    <circle cx=\"472\" cy=\"264\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"472\" y=\"269\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">3</text>\n    <text x=\"472\" y=\"294\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Oversteken</text>\n    <text x=\"472\" y=\"313\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Boodschapper steekt</text>\n    <text x=\"472\" y=\"328\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">over bij schakelpunt</text>\n\n    <circle cx=\"652\" cy=\"264\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"652\" y=\"269\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">4</text>\n    <text x=\"652\" y=\"294\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Poortwachter</text>\n    <text x=\"652\" y=\"313\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Ruggenmerg laat meer</text>\n    <text x=\"652\" y=\"328\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">of minder door</text>\n\n    <circle cx=\"836\" cy=\"264\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"836\" y=\"269\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">5</text>\n    <text x=\"836\" y=\"294\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Totaalplaatje</text>\n    <text x=\"836\" y=\"313\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">Je brein weegt alles</text>\n    <text x=\"836\" y=\"328\" text-anchor=\"middle\" font-size=\"12\" fill=\"#526778\">en maakt de pijn</text>\n  </g>\n\n  <line x1=\"48\" y1=\"354\" x2=\"912\" y2=\"354\" stroke=\"#DDD5C8\" stroke-width=\"1.5\"/>\n\n  <g transform=\"translate(48, 376)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"48\" rx=\"2\" fill=\"#062940\"/>\n    <text x=\"16\" y=\"13\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">De drempelwaarde</text>\n    <text x=\"16\" y=\"31\" font-size=\"12.5\" fill=\"#526778\">Blijft een prikkel onder de drempel, dan gebeurt er niets.</text>\n    <text x=\"16\" y=\"48\" font-size=\"12.5\" font-weight=\"700\" fill=\"#007ACC\">Bij een overgevoelig alarm ligt die drempel lager.</text>\n  </g>\n\n  <g transform=\"translate(500, 376)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"48\" rx=\"2\" fill=\"#007ACC\"/>\n    <text x=\"16\" y=\"13\" font-size=\"13.5\" font-weight=\"700\" fill=\"#062940\">De poort in je ruggenmerg</text>\n    <text x=\"16\" y=\"31\" font-size=\"12.5\" fill=\"#526778\">Wrijven, rustig bewegen en geruststelling helpen de poort dicht.</text>\n    <text x=\"16\" y=\"48\" font-size=\"12.5\" font-weight=\"700\" fill=\"#007ACC\">Zo bereiken minder waarschuwingssignalen je brein.</text>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_7_2",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Kort samengevat",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Een prikkel gaat niet rechtstreeks als pijn naar je hoofd. Eerst moet een prikkel sterk genoeg zijn om over de drempel heen te komen. Daarna reist het seintje via je ruggenmerg naar boven. Daar staat een poortwachter die bepaalt hoeveel signalen er door mogen. Pas in je brein wordt alles gewogen en ontstaat pijn.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_7_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_7_src_1",
+                    "citation": {
+                      "nl": "Melzack R & Wall PD (1965). Pain mechanisms: a new theory. Science, 150(3699), 971–979.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://doi.org/10.1126/science.150.3699.971"
+                  },
+                  {
+                    "id": "blk_7_src_2",
+                    "citation": {
+                      "nl": "Butler DS & Moseley GL (2013). Explain Pain (2e editie). Noigroup Publications.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": ""
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Rustig en beeldend uitleggen hoe een prikkel onderweg wordt verwerkt, zonder ingewikkeld medisch jargon.\n\nWAT JE ZEGT: \"Loop even mee langs de 5 stappen. Eerst vangt een melder een prikkel op. Alleen als de prikkel over de drempel komt, vertrekt er een stroompje. Onderweg in je ruggenmerg staat een poortwachter. Dat is geen simpele volumeknop, maar een poort die meer of minder signalen doorlaat. Wrijven over een gestoten knie of rustig bewegen helpt die poort een stukje dicht te zetten. Pas in je brein wordt het totaalplaatje gemaakt.\"\n\nACHTERGROND VOOR JOU ALS SPREKER: De 5 stappen komen overeen met transductie, conductie, transmissie, modulatie (Poortwachterstheorie van Melzack en Wall) en perceptie. Je hoeft die termen in de zaal niet te noemen, tenzij iemand ernaar vraagt.",
+          "domain": "bio"
+        },
+        {
+          "id": "stp_8",
+          "title": {
+            "nl": "De 3 soorten pijn",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_8_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": ""
+                },
+                "caption": {
+                  "nl": "Soms heb je een soort tegelijk, soms een combinatie van twee of drie.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Drie kaarten die weefsel-alarm, kabelstoring en een overgevoelig alarm uitleggen met voorbeelden.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "three_pain_types",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">De 3 soorten pijn</text>\n\n  <line x1=\"328\" y1=\"76\" x2=\"328\" y2=\"404\" stroke=\"#DDD5C8\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n  <line x1=\"632\" y1=\"76\" x2=\"632\" y2=\"404\" stroke=\"#DDD5C8\" stroke-width=\"1.5\" stroke-dasharray=\"4 5\"/>\n\n  <g transform=\"translate(44, 78)\">\n    <circle cx=\"128\" cy=\"18\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"128\" y=\"23\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">1</text>\n    <text x=\"128\" y=\"54\" text-anchor=\"middle\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Weefsel-alarm</text>\n\n    <g transform=\"translate(36, 68)\">\n      <path d=\"M68 12 L100 12 C100 36 102 62 104 72 C106 80 120 88 142 94 C154 97 154 114 138 116 L68 116 C54 116 48 104 54 90 C60 78 66 72 68 58 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n      <path d=\"M64 110 C82 110 116 110 138 110\" fill=\"none\" stroke=\"#DDD5C8\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n      <circle cx=\"84\" cy=\"86\" r=\"17\" fill=\"#FFD617\" fill-opacity=\"0.38\"/>\n      <circle cx=\"84\" cy=\"86\" r=\"10\" fill=\"#E06B50\" fill-opacity=\"0.35\"/>\n      <circle cx=\"84\" cy=\"86\" r=\"5\" fill=\"#E06B50\"/>\n      <path d=\"M46 74 C38 82 38 94 46 102\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n      <path d=\"M34 66 C22 78 22 98 34 110\" fill=\"none\" stroke=\"#FFD617\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n      <path d=\"M84 62 L84 26\" stroke=\"#007ACC\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n      <polygon points=\"84,18 78,29 90,29\" fill=\"#007ACC\"/>\n    </g>\n\n    <text x=\"128\" y=\"218\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Weefsel geeft een seintje</text>\n    <text x=\"128\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">Bijvoorbeeld een verzwikte enkel,</text>\n    <text x=\"128\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">een wondje of spierpijn.</text>\n    <text x=\"128\" y=\"302\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Herstelt meestal met tijd</text>\n  </g>\n\n  <g transform=\"translate(352, 78)\">\n    <circle cx=\"128\" cy=\"18\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"128\" y=\"23\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">2</text>\n    <text x=\"128\" y=\"54\" text-anchor=\"middle\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Kabelstoring</text>\n\n    <g transform=\"translate(26, 72)\">\n      <path d=\"M12 52 L72 52 C84 52 90 61 102 61 C114 61 120 52 132 52 L192 52\" fill=\"none\" stroke=\"#062940\" stroke-width=\"20\" stroke-linecap=\"round\"/>\n      <path d=\"M12 52 L72 52 C84 52 90 61 102 61 C114 61 120 52 132 52 L192 52\" fill=\"none\" stroke=\"#DCEFFA\" stroke-width=\"14\" stroke-linecap=\"round\"/>\n      <path d=\"M14 48 L72 48 C84 48 90 57 102 57 C114 57 120 48 132 48 L190 48\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n      <path d=\"M14 53 L72 53 C84 53 90 62 102 62 C114 62 120 53 132 53 L190 53\" fill=\"none\" stroke=\"#5AC0F2\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n      <path d=\"M14 57 L72 57 C84 57 90 65 102 65 C114 65 120 57 132 57 L190 57\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n\n      <path d=\"M88 18 L116 18 L108 42 C105 47 99 47 96 42 Z\" fill=\"#F4EFE6\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <line x1=\"102\" y1=\"8\" x2=\"102\" y2=\"18\" stroke=\"#E06B50\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n\n      <polyline points=\"92,76 99,66 104,76 112,64\" fill=\"none\" stroke=\"#FFD617\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      <polyline points=\"72,82 79,72 84,80\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      <polyline points=\"120,80 125,72 132,82\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n    </g>\n\n    <text x=\"128\" y=\"218\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">De zenuwkabel is geprikkeld</text>\n    <text x=\"128\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">Net als bij je telefoonbotje stoten</text>\n    <text x=\"128\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">of wanneer een zenuw klem zit.</text>\n    <text x=\"128\" y=\"302\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Een behandelaar kijkt mee</text>\n  </g>\n\n  <g transform=\"translate(658, 78)\">\n    <circle cx=\"128\" cy=\"18\" r=\"14\" fill=\"#062940\"/>\n    <text x=\"128\" y=\"23\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#FFFFFF\">3</text>\n    <text x=\"128\" y=\"54\" text-anchor=\"middle\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Overgevoelig alarm</text>\n\n    <g transform=\"translate(34, 66)\">\n      <line x1=\"34\" y1=\"8\" x2=\"154\" y2=\"8\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n      <path d=\"M64 8 L124 8 L118 26 C117 28 115 29 112 29 L76 29 C73 29 71 28 70 26 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <line x1=\"76\" y1=\"15\" x2=\"86\" y2=\"15\" stroke=\"#526778\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n      <line x1=\"102\" y1=\"15\" x2=\"112\" y2=\"15\" stroke=\"#526778\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n      <circle cx=\"94\" cy=\"21\" r=\"4\" fill=\"#E06B50\"/>\n\n      <path d=\"M52 14 C44 22 44 33 52 40 M136 14 C144 22 144 33 136 40\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n      <path d=\"M40 10 C30 22 30 37 40 48 M148 10 C158 22 158 37 148 48\" fill=\"none\" stroke=\"#FFD617\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n\n      <path d=\"M86 58 C82 50 90 44 86 38 M102 58 C98 50 106 44 102 38\" fill=\"none\" stroke=\"#526778\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n\n      <path d=\"M74 78 L74 66 C74 58 83 55 94 55 C105 55 114 58 114 66 L114 78 Z\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n      <path d=\"M80 74 L80 67 C80 62 86 61 94 61 C102 61 108 62 108 67 L108 74\" fill=\"none\" stroke=\"#E5A800\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n\n      <rect x=\"58\" y=\"76\" width=\"72\" height=\"38\" rx=\"11\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"2\"/>\n      <line x1=\"70\" y1=\"84\" x2=\"118\" y2=\"84\" stroke=\"#FFFFFF\" stroke-width=\"2.4\" stroke-opacity=\"0.85\" stroke-linecap=\"round\"/>\n      <rect x=\"130\" y=\"88\" width=\"9\" height=\"7\" rx=\"2\" fill=\"#062940\"/>\n      <rect x=\"66\" y=\"114\" width=\"10\" height=\"5\" rx=\"2\" fill=\"#062940\"/>\n      <rect x=\"112\" y=\"114\" width=\"10\" height=\"5\" rx=\"2\" fill=\"#062940\"/>\n    </g>\n\n    <text x=\"128\" y=\"218\" text-anchor=\"middle\" font-size=\"14.5\" font-weight=\"700\" fill=\"#062940\">Rookmelder staat te scherp</text>\n    <text x=\"128\" y=\"242\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">Het alarm gaat al af bij een</text>\n    <text x=\"128\" y=\"260\" text-anchor=\"middle\" font-size=\"13\" fill=\"#526778\">geroosterde boterham.</text>\n    <text x=\"128\" y=\"302\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Alarm kan weer rustiger worden</text>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_8_2",
+              "type": "callout",
+              "data": {
+                "tone": "bio",
+                "title": {
+                  "nl": "Goed om te weten",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Soms spelen meerdere soorten tegelijk mee. Hoe pijn aanvoelt zegt alleen niet alles over de oorzaak. Een huisarts of fysiotherapeut kan helpen om samen goed te kijken wat er bij jou speelt.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_8_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_8_src_1",
+                    "citation": {
+                      "nl": "International Association for the Study of Pain (IASP). Terminology: nociceptive, neuropathic, and nociplastic pain.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://www.iasp-pain.org/resources/terminology/"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Helder maken dat pijn verschillende oorzaken kan hebben, zonder mensen bang te maken.\n\nWAT JE ZEGT: \"Niet elke pijn werkt precies hetzelfde. Soms geeft weefsel zelf een seintje, bijvoorbeeld bij een verzwikte enkel. Soms raakt een zenuwkabel zelf geïrriteerd, net als wanneer je je telefoonbotje stoot. En heel vaak bij langdurige pijn staat vooral het alarmsysteem extra scherp afgesteld, zoals een rookmelder die al afgaat bij een geroosterde boterham.\"\n\nLET OP (GEEN NOCEBO): Zeg nadrukkelijk niet dat tintelingen of steken automatisch zenuwschade betekenen. Benoem dat gevoel alleen geen diagnose is en dat een fysiotherapeut of huisarts altijd kan helpen om dit rustig uit te zoeken.",
+          "domain": "bio"
+        },
+        {
+          "id": "stp_9",
+          "title": {
+            "nl": "Even checken met elkaar",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_9_1",
+              "type": "mcq",
+              "data": {
+                "question": {
+                  "nl": "Je ziet onder de douche ineens een grote blauwe plek op je been, terwijl je niets hebt gevoeld. Wat past hier het best bij?",
+                  "en": "",
+                  "de": ""
+                },
+                "subtitle": {
+                  "nl": "Kies het antwoord dat het best aansluit bij wat we net hebben besproken.",
+                  "en": "",
+                  "de": ""
+                },
+                "options": [
+                  {
+                    "id": "opt_9_a",
+                    "label": {
+                      "nl": "Mijn zenuwen in mijn been werken niet goed meer.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Je zenuwen werken prima. Ze hebben alleen geen groot gevaar gemeld op dat moment.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_9_b",
+                    "label": {
+                      "nl": "Mijn brein vond de situatie niet bedreigend genoeg voor een pijnsignaal.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": true,
+                    "feedback": {
+                      "nl": "Precies! Je brein woog de situatie en besloot dat pijn op dat moment niet nodig was.",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "opt_9_c",
+                    "label": {
+                      "nl": "Een blauwe plek doet bij niemand ooit pijn.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "isCorrect": false,
+                    "feedback": {
+                      "nl": "Een flinke stoot kan zeker pijn doen, maar het hangt sterk af van de situatie.",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "graded": true,
+                "checkMode": "immediate",
+                "explanation": {
+                  "nl": "Je brein beslist op basis van de hele situatie of een pijnsignaal nodig is. Schade en pijn lopen dus niet altijd gelijk op.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Kennis luchtig verankeren zonder toetsgevoel.\nWAT JE ZEGT: \"Even een korte vraag tussendoor om te kijken of mijn uitleg een beetje duidelijk was! Het is geen examen, gewoon even samen kijken. Stem maar op je telefoon.\"\nSTAPPEN: Wacht tot de meeste deelnemers hebben gestemd, toon de grafiek (R) en klik op Antwoord tonen.\nZAALVRAAG: \"Wat zegt dit over iemand die juist veel pijn heeft, terwijl er op een foto weinig te zien is?\"\nAFSLUITING STATION 2: \"Juist: dan staat het alarmsysteem extra op scherp. In het volgende deel kijken we wat dat alarm rustiger maakt.\"",
+          "slideLayout": "poll-focus",
+          "domain": "bio"
+        }
+      ]
+    },
+    {
+      "id": "mod_3",
+      "title": {
+        "nl": "Station 3: Gevaar, veiligheid en jouw medicijnkastje",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Wat zet je alarm harder en wat maakt je eigen medicijnkastje open?",
+        "en": "",
+        "de": ""
+      },
+      "domain": "psycho",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Kleine lichtpuntjes in je dag helpen je brein om je eigen pijnstillers vrij te maken.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_10",
+          "title": {
+            "nl": "Gevaar, veiligheid en het medicijnkastje in je brein",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_10_1",
+              "type": "custom_visual",
+              "data": {
+                "title": {
+                  "nl": ""
+                },
+                "caption": {
+                  "nl": "Meer rust- en steunsignalen (SIM) zetten het medicijnkastje in je brein verder open.",
+                  "en": "",
+                  "de": ""
+                },
+                "alt": {
+                  "nl": "Schema van DIM (Gevaar in Mij) links, het medicijnkastje in het brein in het midden, en SIM (Veiligheid in Mij) rechts.",
+                  "en": "",
+                  "de": ""
+                },
+                "agentBrief": "",
+                "slotId": "dim_sim_cabinet",
+                "height": "tall",
+                "preset": "custom-svg",
+                "svgMarkup": "<svg viewBox=\"0 0 960 450\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"450\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">Wat maakt het alarm scherper of rustiger?</text>\n\n  <g transform=\"translate(46, 86)\">\n    <text x=\"0\" y=\"14\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#C25238\">MEER ERVAREN GEVAAR</text>\n    <text x=\"0\" y=\"38\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Zet het alarm scherper</text>\n    <line x1=\"0\" y1=\"54\" x2=\"216\" y2=\"54\" stroke=\"#E06B50\" stroke-width=\"2\"/>\n\n    <g transform=\"translate(0, 82)\" font-size=\"14\" fill=\"#172B3A\">\n      <circle cx=\"5\" cy=\"-4\" r=\"3.5\" fill=\"#E06B50\"/>\n      <text x=\"18\" y=\"0\">Slecht slapen</text>\n      <circle cx=\"5\" cy=\"30\" r=\"3.5\" fill=\"#E06B50\"/>\n      <text x=\"18\" y=\"34\">Zorgen over geld</text>\n      <circle cx=\"5\" cy=\"64\" r=\"3.5\" fill=\"#E06B50\"/>\n      <text x=\"18\" y=\"68\">Onzeker over een scan</text>\n      <circle cx=\"5\" cy=\"98\" r=\"3.5\" fill=\"#E06B50\"/>\n      <text x=\"18\" y=\"102\">Bang om te bewegen</text>\n    </g>\n\n    <path d=\"M214 134 L286 134\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"2.5\" stroke-dasharray=\"5 4\" stroke-linecap=\"round\"/>\n    <polygon points=\"292,134 282,128 282,140\" fill=\"#E06B50\"/>\n\n    <text x=\"0\" y=\"252\" font-size=\"13\" font-weight=\"700\" fill=\"#C25238\">Poort gaat makkelijker open</text>\n    <text x=\"0\" y=\"271\" font-size=\"12\" fill=\"#526778\">Het brein blijft extra alert</text>\n  </g>\n\n  <g transform=\"translate(342, 72)\">\n    <text x=\"138\" y=\"16\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">LICHAAMSEIGEN PIJNREM</text>\n    <text x=\"138\" y=\"40\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"700\" fill=\"#062940\">Medicijnkastje in je brein</text>\n\n    <path d=\"M78 248 L78 222 C60 202 52 176 52 148 C52 98 88 68 136 68 C184 68 214 96 214 140 L214 156 L226 176 C228 180 225 184 220 184 L214 184 L214 214 C214 220 209 224 202 224 L174 224 L174 248 Z\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n\n    <rect x=\"82\" y=\"94\" width=\"102\" height=\"108\" rx=\"10\" fill=\"#F4EFE6\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <line x1=\"88\" y1=\"149\" x2=\"178\" y2=\"149\" stroke=\"#062940\" stroke-width=\"2\"/>\n    <line x1=\"88\" y1=\"194\" x2=\"178\" y2=\"194\" stroke=\"#DDD5C8\" stroke-width=\"1.5\"/>\n\n    <rect x=\"94\" y=\"120\" width=\"18\" height=\"28\" rx=\"4\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <rect x=\"98\" y=\"113\" width=\"10\" height=\"7\" rx=\"2\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.4\"/>\n    <rect x=\"98\" y=\"129\" width=\"10\" height=\"9\" rx=\"1.5\" fill=\"#FFFFFF\" fill-opacity=\"0.92\"/>\n\n    <rect x=\"120\" y=\"111\" width=\"22\" height=\"37\" rx=\"5\" fill=\"#1FE4A9\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <rect x=\"125\" y=\"104\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.4\"/>\n    <rect x=\"125\" y=\"123\" width=\"12\" height=\"12\" rx=\"1.5\" fill=\"#FFFFFF\" fill-opacity=\"0.94\"/>\n\n    <rect x=\"150\" y=\"123\" width=\"20\" height=\"25\" rx=\"4\" fill=\"#FFD617\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <rect x=\"154\" y=\"116\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.4\"/>\n    <line x1=\"155\" y1=\"135\" x2=\"165\" y2=\"135\" stroke=\"#062940\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n\n    <rect x=\"98\" y=\"164\" width=\"22\" height=\"28\" rx=\"5\" fill=\"#DCEFFA\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <rect x=\"103\" y=\"157\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#007ACC\" stroke=\"#062940\" stroke-width=\"1.3\"/>\n    <rect x=\"102\" y=\"172\" width=\"14\" height=\"10\" rx=\"1.5\" fill=\"#FFFFFF\" fill-opacity=\"0.9\"/>\n\n    <rect x=\"130\" y=\"169\" width=\"38\" height=\"23\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#062940\" stroke-width=\"1.5\"/>\n    <rect x=\"135\" y=\"174\" width=\"10\" height=\"13\" rx=\"2\" fill=\"#FFD617\"/>\n    <line x1=\"149\" y1=\"177\" x2=\"163\" y2=\"177\" stroke=\"#007ACC\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n    <line x1=\"149\" y1=\"184\" x2=\"160\" y2=\"184\" stroke=\"#526778\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n\n    <path d=\"M120 250 L120 284\" stroke=\"#007ACC\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n    <path d=\"M134 250 L134 290\" stroke=\"#007ACC\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n    <path d=\"M148 250 L148 284\" stroke=\"#5AC0F2\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n    <polygon points=\"134,298 128,287 140,287\" fill=\"#007ACC\"/>\n\n    <text x=\"134\" y=\"322\" text-anchor=\"middle\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Eigen pijnstillers &amp; rustsignalen</text>\n    <text x=\"134\" y=\"341\" text-anchor=\"middle\" font-size=\"12.5\" fill=\"#526778\">Endorfine en rust kalmeren de poortwachter</text>\n  </g>\n\n  <g transform=\"translate(686, 86)\">\n    <text x=\"0\" y=\"14\" font-size=\"12\" font-weight=\"700\" letter-spacing=\"1.2\" fill=\"#007ACC\">MEER ERVAREN VEILIGHEID</text>\n    <text x=\"0\" y=\"38\" font-size=\"18\" font-weight=\"700\" fill=\"#062940\">Helpt het alarm kalmeren</text>\n    <line x1=\"0\" y1=\"54\" x2=\"224\" y2=\"54\" stroke=\"#007ACC\" stroke-width=\"2\"/>\n\n    <g transform=\"translate(0, 82)\" font-size=\"14\" fill=\"#172B3A\">\n      <circle cx=\"5\" cy=\"-4\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"18\" y=\"0\">Goede uitleg begrijpen</text>\n      <circle cx=\"5\" cy=\"30\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"18\" y=\"34\">Rustig wandelen</text>\n      <circle cx=\"5\" cy=\"64\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"18\" y=\"68\">Steun om je heen</text>\n      <circle cx=\"5\" cy=\"98\" r=\"3.5\" fill=\"#007ACC\"/>\n      <text x=\"18\" y=\"102\">Iets leuks doen</text>\n    </g>\n\n    <path d=\"M-10 134 L-82 134\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n    <polygon points=\"-88,134 -78,128 -78,140\" fill=\"#007ACC\"/>\n\n    <text x=\"0\" y=\"252\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Medicijnkastje gaat open</text>\n    <text x=\"0\" y=\"271\" font-size=\"12\" fill=\"#526778\">Meer remmende signalen omlaag</text>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_10_2",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Twee kanten van de weegschaal",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Meer ervaren gevaar: alles wat spanning, zorgen of onzekerheid geeft. Dan staat het alarmsysteem scherper afgesteld.\n\nMeer ervaren veiligheid: alles wat rust, begrip, steun of plezier geeft. Dan opent het eigen medicijnkastje in je brein en komen er rustsignalen omlaag.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_10_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_10_src_1",
+                    "citation": {
+                      "nl": "Moseley GL & Butler DS (2015). Explain Pain Protectometer. Noigroup Publications.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": ""
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Introduceren van DIM (Danger in Me / Gevaar in Mij), SIM (Safety in Me / Veiligheid in Mij) en het eigen medicijnkastje van het brein.\nWAT JE ZEGT: \"Je brein kijkt de hele dag naar twee stapels informatie. Links zie je DIM: alles wat voelt als gevaar of zware last, zoals slecht slapen, zorgen over rekeningen, gedoe op het werk of angst om te bewegen. Dan gaat het alarm sneller af. Rechts zie je SIM: alles wat rust, steun en vertrouwen geeft, zoals goede uitleg, een rondje lopen, een goed gesprek of iets doen waar je blij van wordt.\"\nWIJS NAAR HET MIDDEN: \"En kijk eens in het midden: in je brein zit een echt medicijnkastje! Je brein maakt zelf krachtige pijnstillers aan, zoals endorfine. Zodra er meer SIM is, gaat dat kastje verder open en zakken die rustsignalen omlaag naar de poortwachter in je ruggenmerg.\"\nZAALVRAAG: \"Wat is voor jou een klein ding op een dag waarvan je merkt dat je schouders even zakken?\"",
+          "domain": "psycho"
+        },
+        {
+          "id": "stp_11",
+          "title": {
+            "nl": "Samen oefenen met de weegschaal",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_11_1",
+              "type": "balance_scale",
+              "data": {
+                "title": {
+                  "nl": "Oefening met de groep: wat maakt het verschil?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Stel: iemand heeft al langere tijd rugpijn. Welke factoren verhogen de belasting, en wat geeft juist steun en belastbaarheid?",
+                  "en": "",
+                  "de": ""
+                },
+                "loadLabel": {
+                  "nl": "Belasting",
+                  "en": "",
+                  "de": ""
+                },
+                "resourceLabel": {
+                  "nl": "Belastbaarheid",
+                  "en": "",
+                  "de": ""
+                },
+                "factors": [
+                  {
+                    "id": "fac_geld",
+                    "label": {
+                      "nl": "Zorgen over geld",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_werk",
+                    "label": {
+                      "nl": "Niet op je plek op je werk",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_slaap",
+                    "label": {
+                      "nl": "Slecht slapen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_angst",
+                    "label": {
+                      "nl": "Bang om te bewegen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_pieker",
+                    "label": {
+                      "nl": "Piekeren of veel stress",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_houding",
+                    "label": {
+                      "nl": "Te veel ineens doen of lang stilzitten",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "load",
+                    "domain": "bio",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_uitleg",
+                    "label": {
+                      "nl": "Goede uitleg begrijpen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_wandelen",
+                    "label": {
+                      "nl": "Rustig wandelen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "bio",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_steun",
+                    "label": {
+                      "nl": "Steun van mensen om je heen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_blij",
+                    "label": {
+                      "nl": "Iets doen waar je blij van wordt",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "psycho",
+                    "weight": 3
+                  },
+                  {
+                    "id": "fac_pauze",
+                    "label": {
+                      "nl": "Korte rustpauzes overdag",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "bio",
+                    "weight": 2
+                  },
+                  {
+                    "id": "fac_koffie",
+                    "label": {
+                      "nl": "Samen een kop koffie drinken of lachen",
+                      "en": "",
+                      "de": ""
+                    },
+                    "category": "resource",
+                    "domain": "social",
+                    "weight": 2
+                  }
+                ],
+                "overloadTip": {
+                  "nl": "De linkerkant weegt nu zwaar. Je hoeft niet alles tegelijk op te lossen: een kleine stap aan de rechterkant of hulp vragen bij een zwaar punt maakt al verschil.",
+                  "en": "",
+                  "de": ""
+                },
+                "balancedTip": {
+                  "nl": "Mooi om te zien wat jou helpt om overeind te blijven. Die dingen aan de rechterkant zijn waardevol om elke week ruimte voor te maken.",
+                  "en": "",
+                  "de": ""
+                },
+                "allowLearnerPersonalize": true
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Samen met de hele zaal ervaren hoe lichaam, gedachten en omgeving allemaal op dezelfde weegschaal meetellen, zonder dat iemand persoonlijke geldzorgen hoeft te delen.\n\nHOE JE SPOTLIGHT GEBRUIKT:\n1. Klik onderaan op \"Kies 1 deelnemer\". Die persoon ziet op de telefoon: \"Jij bent nu gekozen! De groep kijkt mee op het scherm.\"\n2. Zeg direct geruststellend tegen de zaal: \"We doen dit als algemene oefening voor iemand met langdurige rugpijn. Jij hoeft niets over jezelf te vertellen. Roep maar vanuit de zaal welke factor we zullen aanklikken!\"\n3. Laat de gekozen deelnemer op Belasting en Belastbaarheid tikken. Op het grote scherm licht elke wijziging direct even op en kantelt de weegschaal live mee.\n4. Bespreek samen: kijk eens hoe zowel slaap, zorgen over geld, werkplezier als een goed gesprek allemaal op dezelfde schaal landen.",
+          "slideLayout": "poll-focus",
+          "domain": "social"
+        }
+      ]
+    },
+    {
+      "id": "mod_4",
+      "title": {
+        "nl": "Station 4: Bijleren en jouw volgende stap",
+        "en": "",
+        "de": ""
+      },
+      "subtitle": {
+        "nl": "Je brein kan opnieuw leren, praktische handvatten en jouw stap voor deze week.",
+        "en": "",
+        "de": ""
+      },
+      "domain": "social",
+      "estimatedMinutes": 10,
+      "status": "ready",
+      "visibleToLearners": true,
+      "milestoneMessage": {
+        "nl": "Kleine, haalbare stappen helpen je brein om weer vertrouwen op te bouwen.",
+        "en": "",
+        "de": ""
+      },
+      "steps": [
+        {
+          "id": "stp_12",
+          "title": {
+            "nl": "Je brein kan bijleren door rustig te bewegen",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_12_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Opnieuw leren door te doen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Je brein past zich je hele leven aan op wat je meemaakt. Dat noemen we plasticiteit.\n\nHet brein moet opnieuw leren dat bewegen weer veilig is.\n\nDat lukt het best met kleine stappen die je vaak herhaalt. Niet forceren op een goede dag, en niet helemaal stilzitten op een mindere dag. Elke rustige beweging geeft je brein nieuw bewijs dat je lichaam sterk is.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_12_2",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/samen-op-pad-met-route.png"
+                },
+                "layout": "framed",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "Mensen die rustig buiten samen wandelen.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Kleine stappen, vaker herhaald, geven je brein vertrouwen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_12_src",
+              "type": "sources",
+              "data": {
+                "title": {
+                  "nl": "Bronnen",
+                  "en": "",
+                  "de": ""
+                },
+                "items": [
+                  {
+                    "id": "blk_12_src_1",
+                    "citation": {
+                      "nl": "Pocovi NC et al. (2024). Effectiveness and cost-effectiveness of an individualised, progressive walking and education intervention for the prevention of low back pain recurrence (WalkBack). The Lancet.",
+                      "en": "",
+                      "de": ""
+                    },
+                    "url": "https://pubmed.ncbi.nlm.nih.gov/38908392/"
+                  }
+                ]
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Hoop en perspectief geven via plasticiteit van het brein en rustig opbouwen van beweging.\nWAT JE ZEGT: \"Het beste nieuws van vandaag: je brein zit niet vastgeroest. Je hele leven lang kan je brein bijleren. Als je lang pijn hebt gehad, heeft je brein geleerd om bij beweging heel snel alarm te slaan. Daarom is dit zo belangrijk: het brein moet opnieuw leren dat bewegen weer veilig is.\"\nHOE DAN?: \"Niet door jezelf af te beulen tot je de volgende dag niet meer op kunt staan, en ook niet door helemaal stil te gaan zitten. Wel door kleine, haalbare stapjes te zetten die je vaker herhaalt. Elke keer dat een klein rondje wandelen goed gaat, krijgt je brein bewijs: zie je wel, mijn lichaam kan dit aan.\"\nZAALVRAAG: \"Wat doe je meestal op een goede dag? Ga je dan soms te lang door, of bouw je rustig op?\"\nOMGAAN MET SCEPTICISME (\"Als ik wandel, krijg ik daarna juist meer pijn!\"): Valideer direct: \"Dat hoor ik heel vaak. Een beetje gevoeligheid na het bewegen betekent meestal niet dat er iets kapot is gegaan, het is vaak een teken dat de stap net iets te groot was. Dan beginnen we gewoon korter, bijvoorbeeld met 5 minuten.\"",
+          "slideLayout": "hero-split",
+          "domain": "bio"
+        },
+        {
+          "id": "stp_13",
+          "title": {
+            "nl": "Hoeveel vertrouwen heb jij nu in rustig bewegen?",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_13_1",
+              "type": "scale",
+              "data": {
+                "question": {
+                  "nl": "Hoeveel vertrouwen heb je er nu in dat rustig bewegen goed is voor je lichaam?",
+                  "en": "",
+                  "de": ""
+                },
+                "min": 0,
+                "max": 10,
+                "minLabel": {
+                  "nl": "0 = Nog geen vertrouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "maxLabel": {
+                  "nl": "10 = Heel veel vertrouwen",
+                  "en": "",
+                  "de": ""
+                },
+                "feedback": {
+                  "nl": "Bedankt voor je eerlijke antwoord. Vertrouwen groeit in kleine stapjes, niet in een dag.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Peilen waar de groep staat en normaliseren dat vertrouwen stap voor stap groeit.\nWAT JE ZEGT: \"We gaan weer even naar je telefoon. Schuif de balk naar een cijfer van 0 tot 10. Elk cijfer is goed, het komt weer zonder naam in beeld.\"\nNA HET TONEN VAN DE GRAFIEK (R): Kijk rustig naar de spreiding. Als er lage scores tussen zitten (bijvoorbeeld een 2 of 3), zeg dan warm: \"Heel eerlijk dat je een laag cijfer geeft. Als je al jaren last hebt, is vertrouwen echt niet in een half uurtje terug. Een puntje omhoog is al winst.\"\nZAALVRAAG: \"Wat zou er nodig zijn om jouw cijfer met een heel klein puntje omhoog te krijgen?\"",
+          "slideLayout": "poll-focus",
+          "domain": "psycho"
+        },
+        {
+          "id": "stp_14",
+          "title": {
+            "nl": "Praktische manieren om met pijn om te gaan",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_14_img",
+              "type": "image",
+              "data": {
+                "media": {
+                  "kind": "xped",
+                  "assetId": "",
+                  "staticPath": "/static/images/xped/samen-steun-en-verbinding.png"
+                },
+                "layout": "full",
+                "align": "center",
+                "focalX": 50.0,
+                "focalY": 50.0,
+                "alt": {
+                  "nl": "Illustratie van mensen die elkaar steunen en samen een gesprek voeren.",
+                  "en": "",
+                  "de": ""
+                },
+                "caption": {
+                  "nl": "Je hoeft het niet alleen te doen: kleine stappen en steun uit je omgeving helpen.",
+                  "en": "",
+                  "de": ""
+                },
+                "sideHeading": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideBody": {
+                  "nl": "",
+                  "en": "",
+                  "de": ""
+                },
+                "sideTextBelow": false,
+                "crop": false,
+                "mediaOverrides": {}
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_14_1",
+              "type": "richtext",
+              "data": {
+                "heading": {
+                  "nl": "Vijf dingen die je zelf kunt proberen",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Doseren: doe liever elke dag een klein stukje, dan een keer te veel en daarna dagen uitgeput zijn.\n\nSlaap en rust: vaste tijden om naar bed te gaan helpen je alarmsysteem om tot rust te komen.\n\nLeuke dingen blijven doen: muziek, buiten zijn, een hobby of koffie bij de buren geven je brein fijne signalen.\n\nPraten met iemand die luistert: delen wat je bezighoudt maakt de last vaak lichter.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            },
+            {
+              "id": "blk_14_2",
+              "type": "callout",
+              "data": {
+                "tone": "social",
+                "title": {
+                  "nl": "Hulp dichtbij in de wijk",
+                  "en": "",
+                  "de": ""
+                },
+                "body": {
+                  "nl": "Je hoeft het niet alleen te doen.\n\nHet WIJ-team in jouw wijk denkt gratis met je mee over zorgen, eenzaamheid, geld, dagindeling of leuke activiteiten in de buurt.\n\nWil je hulp bij het rustig opbouwen van bewegen? Bespreek het met je fysiotherapeut of huisarts.",
+                  "en": "",
+                  "de": ""
+                }
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": false,
+                "allowMultiple": false,
+                "saveToSummary": false,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Concrete, laagdrempelige handvatten meegeven die aansluiten bij het dagelijks leven in Groningen.\nWAT JE ZEGT: \"Je hoeft het niet groots aan te pakken. Deze vijf dingen helpen veel mensen in het dagelijks leven:\"\nLoop de punten links rustig langs (doseren, slaap en rust, leuke dingen blijven doen, praten met iemand die luistert). Wijs daarna rechts op het blok over hulp in de wijk: \"En je hoeft er niet alleen mee rond te lopen. Het WIJ-team hier in de buurt denkt gratis met je mee, of het nu gaat om geldzorgen, activiteiten in de wijk, of iemand om mee te praten. En een fysiotherapeut of huisarts kan samen met jou kijken hoe je rustig beweegt.\"\nZAALVRAAG: \"Welk van deze punten past het best bij jouw dagelijks leven op dit moment?\"",
+          "slideLayout": "hero-split",
+          "domain": "social"
+        },
+        {
+          "id": "stp_15",
+          "title": {
+            "nl": "Jouw stap voor deze week",
+            "en": "",
+            "de": ""
+          },
+          "layout": "focused",
+          "status": "ready",
+          "authorNotes": "",
+          "blocks": [
+            {
+              "id": "blk_15_1",
+              "type": "mini_plan",
+              "data": {
+                "title": {
+                  "nl": "Wat zou jij deze week kunnen doen om je alarmsysteem iets rustiger te krijgen?",
+                  "en": "",
+                  "de": ""
+                },
+                "intro": {
+                  "nl": "Kies 1 tot 3 kleine stappen die bij jou passen, of typ je eigen plan. Na afloop kun je jouw samenvattingskaart als afbeelding opslaan op je telefoon.",
+                  "en": "",
+                  "de": ""
+                },
+                "suggestions": [
+                  {
+                    "id": "sug_wandelen",
+                    "label": {
+                      "nl": "Elke dag 10 minuten rustig wandelen in de buurt",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_slaap",
+                    "label": {
+                      "nl": "Op een vaste tijd naar bed gaan voor meer rust",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_leuk",
+                    "label": {
+                      "nl": "Iets plannen waar ik blij van word",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_praten",
+                    "label": {
+                      "nl": "Praten met iemand die ik vertrouw",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_wijteam",
+                    "label": {
+                      "nl": "Bij het WIJ-team vragen wat mij kan helpen bij zorgen of drukte",
+                      "en": "",
+                      "de": ""
+                    }
+                  },
+                  {
+                    "id": "sug_pauze",
+                    "label": {
+                      "nl": "Mijn eigen tempo aanhouden en op tijd een korte pauze nemen",
+                      "en": "",
+                      "de": ""
+                    }
+                  }
+                ],
+                "allowCustom": true,
+                "maxSelect": 3
+              },
+              "settings": {
+                "required": false,
+                "showPeerResults": true,
+                "allowMultiple": false,
+                "saveToSummary": true,
+                "revealAfterAnswer": false
+              }
+            }
+          ],
+          "branching": [],
+          "presenterNotes": "DOEL: Afsluiten met een kleine, haalbare actie die deelnemers op hun telefoon mee naar huis nemen.\nWAT JE ZEGT: \"We zijn bij de laatste slide! Kijk eens naar de vraag op je scherm: Wat zou jij deze week kunnen doen om je alarmsysteem iets rustiger te krijgen? Kies 1 of 2 kleine stappen die bij jou passen, of typ je eigen idee in. Houd het echt klein en haalbaar!\"\nNA HET INSTUREN: Klik op Resultaten tonen (R) om te vieren welke stappen de groep kiest. Zeg duidelijk tegen de zaal: \"Zodra ik de bijeenkomst afrond, verschijnt jouw persoonlijke samenvattingskaart op je telefoon. Je kunt die kaart opslaan als afbeelding op je telefoon, dan heb je jouw stap voor deze week altijd bij de hand.\"\nZAALVRAAG TER AFSLUITING: \"Wie wil zijn of haar kleine stap voor deze week kort delen met de buurman of buurvrouw?\"\nBEDANK IEDEREEN WARM en blijf nog even hangen voor persoonlijke vragen bij een kop koffie of thee.",
+          "slideLayout": "poll-focus",
+          "domain": "social"
+        }
+      ]
+    }
+  ],
+  "glossary": []
+}

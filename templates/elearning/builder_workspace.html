@@ -54,6 +54,15 @@
             <textarea id="el-author-notes" class="xped-textarea" rows="3" placeholder="{{ tr("Leave a note for your co-editors…") }}"></textarea>
           </div>
         </details>
+        {% if academy_mode %}
+        <details class="el-notes-drawer" id="el-presenter-notes-drawer">
+          <summary><span>{{ xped_t('presenter.notesTitle') }}</span></summary>
+          <div class="el-notes-drawer-body">
+            <label for="el-presenter-notes">{{ xped_t('presenter.notesHelp') }}</label>
+            <textarea id="el-presenter-notes" class="xped-textarea" rows="3" placeholder="{{ xped_t('presenter.notesPlaceholder') }}"></textarea>
+          </div>
+        </details>
+        {% endif %}
       </div>
     </section>
 

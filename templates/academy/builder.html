@@ -55,6 +55,9 @@
           <div id="el-more-menu-host"></div>
         </div>
       </div>
+      {% if expedition_id and not grant_token %}
+      <a class="el-btn" id="el-present-btn" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}">{{ xped_t('workspace.present') }}</a>
+      {% endif %}
       <button type="button" class="el-btn el-btn-primary" id="el-share-btn" hidden>{{ tr("Share") }}</button>
     </div>
   </header>

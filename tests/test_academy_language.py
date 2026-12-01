@@ -190,6 +190,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
         'lecture_processor/services/academy_accounts.py',
         'lecture_processor/services/elearning_service.py',
         'lecture_processor/services/elearning_storage.py',
+        'lecture_processor/services/elearning_live.py',
     )
     for path in (root / name for name in error_sources):
         for call in ast.walk(ast.parse(path.read_text())):

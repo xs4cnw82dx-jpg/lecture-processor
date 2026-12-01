@@ -1,6 +1,7 @@
 """Authenticated course and team views for the Academy."""
 from copy import deepcopy
 from datetime import date
+import json
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, render_template, request
@@ -21,6 +22,21 @@ def rejected(error):
 @collaboration.errorhandler(GoogleAPICallError)
 def unavailable(_error):
     return jsonify(error='De gegevens zijn tijdelijk niet beschikbaar.'), 503
+
+
+@collaboration.get('/starters/<starter_key>')
+def starter_template(starter_key):
+    runtime = get_runtime()
+    user = studio.identity(runtime, required=True)
+    if not studio._can_author(runtime, user):
+        raise model.ElearningError('An author invitation is required for this action.', 403)
+    if starter_key not in ('wij-teams-live', 'bedrijven-fysiek'):
+        raise model.ElearningError('Starter template not found.', 404)
+    starter_path = Path(current_app.root_path, 'templates', 'xped_starters', f'{starter_key}.json')
+    if not starter_path.is_file():
+        raise model.ElearningError('Starter template not found.', 404)
+    raw = json.loads(starter_path.read_text(encoding='utf-8'))
+    return jsonify(expedition=model.normalize_expedition_payload(raw))
 
 
 @collaboration.get('/courses/<expedition_id>/workspace')

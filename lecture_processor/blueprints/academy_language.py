@@ -90,13 +90,16 @@ def locale_context():
 
 @academy_language_bp.get('/academy/messages/<language_code>/<section>.js')
 def messages(language_code, section):
-    if language_code not in LANGUAGES or section not in ('account', 'signin', 'library', 'builder', 'report', 'player', 'shared', 'overview', 'workspace', 'indexes'):
+    if language_code not in LANGUAGES or section not in (
+        'account', 'signin', 'library', 'builder', 'report', 'player',
+        'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live',
+    ):
         abort(404)
     groups = catalog(language_code)
     selected = dict(groups.get('shared', {}))
-    if section in ('overview', 'library', 'builder', 'report', 'player'):
+    if section in ('overview', 'library', 'builder', 'report', 'player', 'presenter', 'live'):
         selected.update(groups.get('model', {}))
-    if section in ('builder', 'player'):
+    if section in ('builder', 'player', 'presenter', 'live'):
         selected.update(groups.get('activity', {}))
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}

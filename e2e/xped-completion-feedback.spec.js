@@ -152,7 +152,7 @@ test('an author can enlarge an SVG at phone width and return to the same editor'
   await zoom.click();
   const art = page.getByRole('dialog').getByRole('img',{name:'Two paths on a map'});
   await expect(art).toBeVisible();
-  expect(await art.evaluate(async img=>{await img.decode();return img.clientWidth;})).toBeGreaterThan(330);
+  expect(await art.evaluate(svg=>svg.querySelector('path') ? svg.getBoundingClientRect().width : 0)).toBeGreaterThan(330);
   await page.getByRole('dialog').screenshot({path:info.outputPath('enlarged-phone-map.png')});
   await page.keyboard.press('Escape');
   await expect(zoom).toBeFocused();

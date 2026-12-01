@@ -1,0 +1,33 @@
+{% from '_academy_copy.html' import tr with context %}
+<!DOCTYPE html>
+<html lang="{{ academy_locale }}" data-product="academy" data-academy-player>
+<head>
+  <meta charset="UTF-8">
+  {% include 'academy/_favicons.html' %}
+  {% include '_academy_locale_head.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ xped_t('live.pageTitle') }} · xPEDitie Pijn</title>
+  <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
+</head>
+<body class="xl-live-body xped-surface-scope" data-live-code="{{ live_code }}" data-xped-theme="xped-warm-sand">
+  <header class="xl-live-header">
+    <div class="xl-live-brand">
+      <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.png') }}" alt="" class="xl-live-logo">
+      <strong>xPEDitie Pijn</strong>
+    </div>
+    <span id="xl-code-badge" class="xl-code-badge" hidden translate="no"></span>
+  </header>
+
+  <main id="xl-main" class="xl-live-main" tabindex="-1"></main>
+
+  <footer class="xl-live-footer">
+    <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>
+  </footer>
+
+  <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
+  <script src="{{ url_for('static', filename='js/academy-summary-card.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/academy-live-participant.js') }}"></script>
+</body>
+</html>

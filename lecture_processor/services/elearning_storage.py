@@ -132,7 +132,7 @@ def delete_expedition(db, eid, uid, *, authorize=None):
     # Each successfully deleted page disappears from the next query. The parent
     # retains ownership through interruptions, so the same request can resume.
     for collection in ('elearning_share_index', 'elearning_grant_tokens', 'elearning_grants',
-                       'elearning_assets', 'elearning_responses'):
+                       'elearning_assets', 'elearning_responses', 'elearning_live_sessions'):
         while rows := db.list(collection, 'expedition_id', eid, limit=100):
             for row in rows:
                 if collection == 'elearning_assets':

@@ -613,12 +613,55 @@
           manual.select();
         }
       });
+      var saveImg = null;
+      if (root.XpedSummaryCard && typeof root.XpedSummaryCard.saveAsImage === 'function') {
+        saveImg = document.createElement('button');
+        saveImg.type = 'button';
+        saveImg.className = 'xped-btn xped-btn-primary';
+        saveImg.textContent = Model.ui(lang, 'saveSummaryImage');
+        saveImg.addEventListener('click', async function () {
+          saveImg.disabled = true;
+          var imgSections = [];
+          if (plans.length) imgSections.push({ heading: summaryText('summaryPlanHeading', 'myMiniPlan'), tone: 'mint', items: plans });
+          if (balances.length) {
+            imgSections.push({
+              heading: Model.ui(lang, 'myBalance'),
+              tone: 'blue',
+              items: balances.map(function (b) {
+                return b.loadLabel + ': ' + b.loadTotal + ' / ' + b.resLabel + ': ' + b.resTotal;
+              }),
+            });
+          }
+          if (insights.length) imgSections.push({ heading: Model.ui(lang, 'myInsights'), tone: 'amber', items: insights });
+          if (reflections.length) {
+            imgSections.push({
+              heading: Model.ui(lang, 'myReflections'),
+              tone: 'coral',
+              items: reflections.map(function (r) { return r.q + ': ' + r.a; }),
+            });
+          }
+          try {
+            var res = await root.XpedSummaryCard.saveAsImage({
+              title: Model.getLocalized(exp.startPage && exp.startPage.title, lang, defLang) || exp.title || 'xPEDitie Pijn',
+              subtitle: summaryText('summaryTitle', 'summaryTitle'),
+              sections: imgSections,
+              lang: lang,
+            });
+            if (res !== 'cancelled') status.textContent = Model.ui(lang, 'summaryImageSaved');
+          } catch (_err) {
+            status.textContent = Model.ui(lang, 'summaryImageFailed');
+          } finally {
+            saveImg.disabled = false;
+          }
+        });
+      }
       var print = document.createElement('button');
       print.type = 'button';
       print.className = 'xped-btn xped-btn-secondary';
       print.textContent = Model.ui(lang, 'printSummary');
       print.addEventListener('click', function () { window.print(); });
-      exportRow.append(copy, print, status, manual);
+      if (saveImg) exportRow.append(saveImg, copy, print, status, manual);
+      else exportRow.append(copy, print, status, manual);
       card.appendChild(exportRow);
     }
     return card;

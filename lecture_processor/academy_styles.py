@@ -19,6 +19,8 @@ _STYLES = {
     'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base'),
+    'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-presenter'),
+    'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-live-participant'),
 }
 
 

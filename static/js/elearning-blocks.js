@@ -50,12 +50,26 @@
 
   // Reuse bounded numeric rules on the course stylesheet for image positioning.
   var imageRules = new WeakMap();
+  function findStyleSheet() {
+    var preferred = document.querySelector('link[data-elearning-styles]')?.sheet;
+    if (preferred) return preferred;
+    for (var i = 0; i < document.styleSheets.length; i += 1) {
+      try {
+        if (document.styleSheets[i].cssRules) return document.styleSheets[i];
+      } catch (_err) { /* ignore cross-origin sheets */ }
+    }
+    return null;
+  }
   function imageProperty(image, property, value, unit) {
-    var sheet = document.querySelector('link[data-elearning-styles]')?.sheet;
+    var sheet = findStyleSheet();
     if (!sheet) return;
     var rules = imageRules.get(sheet) || new Set();
     imageRules.set(sheet, rules);
-    var name = property + '-' + value;
+    var prefix = property + '-';
+    Array.from(image.classList).forEach(function (cls) {
+      if (cls.indexOf(prefix) === 0) image.classList.remove(cls);
+    });
+    var name = prefix + value;
     if (!rules.has(name)) {
       sheet.insertRule('.' + name + '{--' + property + ':' + value + unit + '}', sheet.cssRules.length);
       rules.add(name);
@@ -70,6 +84,12 @@
   function setImageFocal(image, x, y) {
     imageProperty(image, 'xped-focal-x', integer(x, 0, 100, 50), '%');
     imageProperty(image, 'xped-focal-y', integer(y, 0, 100, 50), '%');
+  }
+
+  function setImageFreeform(node, x, y, w) {
+    imageProperty(node, 'xped-free-x', integer(Number(x), 4, 96, 50), '%');
+    imageProperty(node, 'xped-free-y', integer(Number(y), 6, 94, 50), '%');
+    imageProperty(node, 'xped-free-w', integer(Number(w), 15, 95, 38), '%');
   }
 
   function framePortrait(image, data) {
@@ -170,25 +190,71 @@
     general: '#8eb1cc',
   };
 
-  function renderBalanceSvg(loadTotal, resTotal, loadTokens, resTokens) {
+  function renderBalanceSvg(loadTotal, resTotal, loadTokens, resTokens, opts) {
     var ns = 'http://www.w3.org/2000/svg';
+    var options = opts || {};
     function sEl(tag, attrs) {
       var n = document.createElementNS(ns, tag);
       Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
       return n;
     }
     var diff = Math.max(-18, Math.min(18, (resTotal - loadTotal) * 1.6));
-    var svg = sEl('svg', { viewBox: '0 0 360 150', class: 'xped-balance-svg', role: 'img', 'aria-label': uiText('Balance scale visual') });
-    // Sleek light stand on deep navy stage
-    svg.appendChild(sEl('path', { d: 'M 142 140 L 218 140 L 190 126 L 170 126 Z', fill: 'rgba(255,255,255,0.22)' }));
-    svg.appendChild(sEl('rect', { x: 176, y: 50, width: 8, height: 78, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
-    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff + ' 180 52.5)' });
-    beam.appendChild(sEl('rect', { x: 46, y: 48, width: 268, height: 9, rx: 4.5, fill: '#ffffff' }));
-    beam.appendChild(sEl('circle', { cx: 180, cy: 52.5, r: 9, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+    var hasPrev = typeof options.prevDiff === 'number' && Math.abs(options.prevDiff - diff) > 0.1;
+    var showLabels = !!options.showPanLabels;
+    var svg = sEl('svg', {
+      viewBox: showLabels ? '0 0 420 176' : '0 0 360 150',
+      class: 'xped-balance-svg',
+      role: 'img',
+      'aria-label': uiText('Balance scale visual'),
+    });
+    var cxCenter = showLabels ? 210 : 180;
+    var leftCx = showLabels ? 92 : 76;
+    var rightCx = showLabels ? 328 : 284;
+    var beamX = showLabels ? 56 : 46;
+    var beamW = showLabels ? 308 : 268;
 
-    function drawPan(cx, panColor, tokens, total) {
-      beam.appendChild(sEl('line', { x1: cx, y1: 57, x2: cx, y2: 92, stroke: 'rgba(255,255,255,0.55)', 'stroke-width': 2 }));
-      beam.appendChild(sEl('rect', { x: cx - 38, y: 90, width: 76, height: 11, rx: 5.5, fill: panColor }));
+    // Sleek architectural stand on deep xPED navy stage
+    svg.appendChild(sEl('path', {
+      d: 'M ' + (cxCenter - 40) + ' 142 L ' + (cxCenter + 40) + ' 142 L ' + (cxCenter + 12) + ' 126 L ' + (cxCenter - 12) + ' 126 Z',
+      fill: 'rgba(255,255,255,0.22)',
+    }));
+    svg.appendChild(sEl('rect', { x: cxCenter - 4, y: 50, width: 8, height: 78, rx: 4, fill: 'rgba(255,255,255,0.34)' }));
+
+    var beam = sEl('g', { class: 'xped-balance-beam', transform: 'rotate(' + diff.toFixed(1) + ' ' + cxCenter + ' 52.5)' });
+    if (hasPrev) {
+      beam.appendChild(sEl('animateTransform', {
+        attributeName: 'transform',
+        type: 'rotate',
+        from: options.prevDiff.toFixed(1) + ' ' + cxCenter + ' 52.5',
+        to: diff.toFixed(1) + ' ' + cxCenter + ' 52.5',
+        dur: '0.58s',
+        calcMode: 'spline',
+        keyTimes: '0;1',
+        keySplines: '0.22 1 0.36 1',
+        fill: 'freeze',
+      }));
+    }
+    beam.appendChild(sEl('rect', { x: beamX, y: 48, width: beamW, height: 8, rx: 4, fill: '#ffffff' }));
+    beam.appendChild(sEl('circle', { cx: cxCenter, cy: 52, r: 8.5, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+
+    function drawPan(cx, panColor, tokens, total, panLabel) {
+      // Twin delicate suspension cords for a refined balance look
+      beam.appendChild(sEl('line', { x1: cx - 18, y1: 56, x2: cx - 32, y2: 92, stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 1.6 }));
+      beam.appendChild(sEl('line', { x1: cx + 18, y1: 56, x2: cx + 32, y2: 92, stroke: 'rgba(255,255,255,0.45)', 'stroke-width': 1.6 }));
+      beam.appendChild(sEl('rect', { x: cx - 42, y: 90, width: 84, height: 10, rx: 5, fill: panColor }));
+      if (showLabels && panLabel) {
+        var lbl = sEl('text', {
+          x: cx,
+          y: 118,
+          'text-anchor': 'middle',
+          fill: 'rgba(255,255,255,0.88)',
+          'font-size': '11.5',
+          'font-weight': '600',
+          'font-family': 'General Sans, system-ui, sans-serif',
+        });
+        lbl.textContent = panLabel;
+        beam.appendChild(lbl);
+      }
       var active = (tokens || []).filter(function (t) { return t.score > 0; });
       if (!active.length) {
         if (total > 0) {
@@ -200,27 +266,66 @@
       var shown = active.slice(0, 6);
       var count = shown.length;
       shown.forEach(function (tok, idx) {
-        var r = Math.min(13, 5 + Math.sqrt(tok.score) * 2.5);
+        var r = Math.min(13, 5.5 + Math.sqrt(tok.score) * 2.5);
         var row = idx < 3 ? 0 : 1;
         var inRow = row === 0 ? Math.min(3, count) : count - 3;
         var col = row === 0 ? idx : idx - 3;
-        var spread = inRow === 1 ? 0 : (col - (inRow - 1) / 2) * 21;
-        var py = row === 0 ? (88 - r) : (68 - r);
+        var spread = inRow === 1 ? 0 : (col - (inRow - 1) / 2) * 22;
+        var px = (cx + spread).toFixed(1);
+        var py = (row === 0 ? (88 - r) : (68 - r)).toFixed(1);
         var fill = BPS_COLORS[tok.domain] || panColor;
-        beam.appendChild(sEl('circle', {
-          cx: (cx + spread).toFixed(1),
-          cy: py.toFixed(1),
+        if (tok.changed) {
+          // Soft "poef" ripple burst + light-blue dashed halo ring that fades gently
+          var burst = sEl('circle', {
+            cx: px,
+            cy: py,
+            r: r.toFixed(1),
+            fill: 'none',
+            stroke: '#76f6cf',
+            'stroke-width': 2.4,
+            opacity: '0.9',
+          });
+          burst.appendChild(sEl('animate', { attributeName: 'r', from: r.toFixed(1), to: (r + 18).toFixed(1), dur: '0.95s', fill: 'freeze' }));
+          burst.appendChild(sEl('animate', { attributeName: 'opacity', from: '0.92', to: '0', dur: '0.95s', fill: 'freeze' }));
+          beam.appendChild(burst);
+
+          var halo = sEl('circle', {
+            cx: px,
+            cy: py,
+            r: (r + 4.5).toFixed(1),
+            fill: 'none',
+            stroke: '#7cc8f8',
+            'stroke-width': 1.8,
+            'stroke-dasharray': '3 3',
+            opacity: '0.95',
+          });
+          halo.appendChild(sEl('animate', { attributeName: 'opacity', values: '0.95;0.95;0', keyTimes: '0;0.72;1', dur: '2.6s', fill: 'freeze' }));
+          beam.appendChild(halo);
+        }
+        var orb = sEl('circle', {
+          cx: px,
+          cy: py,
           r: r.toFixed(1),
           fill: fill,
           stroke: '#062940',
           'stroke-width': 1.5,
-          opacity: '0.96',
-        }));
+          opacity: '0.98',
+        });
+        if (tok.changed) {
+          orb.appendChild(sEl('animate', {
+            attributeName: 'r',
+            values: (r * 0.45).toFixed(1) + ';' + (r * 1.2).toFixed(1) + ';' + r.toFixed(1),
+            keyTimes: '0;0.55;1',
+            dur: '0.45s',
+            fill: 'freeze',
+          }));
+        }
+        beam.appendChild(orb);
       });
     }
 
-    drawPan(76, '#f27874', loadTokens, loadTotal);
-    drawPan(284, '#1fe4a9', resTokens, resTotal);
+    drawPan(leftCx, '#d97a74', loadTokens, loadTotal, options.loadLabel || '');
+    drawPan(rightCx, '#1fe4a9', resTokens, resTotal, options.resLabel || '');
     svg.appendChild(beam);
     return svg;
   }
@@ -748,6 +853,83 @@
         imgWrap.appendChild(side);
       }
       wrap.appendChild(imgWrap);
+      if (layout === 'freeform') {
+        wrap.classList.add('is-freeform-image');
+        var fx = Number.isFinite(Number(data.posX)) ? Number(data.posX) : 50;
+        var fy = Number.isFinite(Number(data.posY)) ? Number(data.posY) : 50;
+        var fw = Number.isFinite(Number(data.widthPct)) ? Number(data.widthPct) : 38;
+        setImageFreeform(wrap, fx, fy, fw);
+        if (editable) {
+          var dragSurface = fig;
+          dragSurface.classList.add('is-freeform-draggable');
+          dragSurface.title = uiText('Drag to place freely on slide');
+          var resizeHandle = el('button', 'xped-freeform-resize');
+          resizeHandle.type = 'button';
+          resizeHandle.setAttribute('aria-label', uiText('Drag to resize image'));
+          fig.appendChild(resizeHandle);
+
+          dragSurface.addEventListener('pointerdown', function (ev) {
+            if (ev.target.closest('[contenteditable="true"], button, input, .xped-freeform-resize')) return;
+            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+            if (!host) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            notifyFocus();
+            var rect = host.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            var startX = ev.clientX;
+            var startY = ev.clientY;
+            var curX = fx;
+            var curY = fy;
+            wrap.classList.add('is-dragging-freeform');
+            function onMove(mv) {
+              curX = Math.max(4, Math.min(96, Math.round(fx + ((mv.clientX - startX) / rect.width) * 100)));
+              curY = Math.max(6, Math.min(94, Math.round(fy + ((mv.clientY - startY) / rect.height) * 100)));
+              setImageFreeform(wrap, curX, curY, fw);
+            }
+            function onUp() {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              wrap.classList.remove('is-dragging-freeform');
+              if (curX !== fx || curY !== fy) {
+                fx = curX;
+                fy = curY;
+                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+              }
+            }
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+
+          resizeHandle.addEventListener('pointerdown', function (ev) {
+            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+            if (!host) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            notifyFocus();
+            var rect = host.getBoundingClientRect();
+            if (!rect.width) return;
+            var startX = ev.clientX;
+            var curW = fw;
+            wrap.classList.add('is-dragging-freeform');
+            function onMove(mv) {
+              curW = Math.max(15, Math.min(95, Math.round(fw + ((mv.clientX - startX) / rect.width) * 180)));
+              setImageFreeform(wrap, fx, fy, curW);
+            }
+            function onUp() {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              wrap.classList.remove('is-dragging-freeform');
+              if (curW !== fw) {
+                fw = curW;
+                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+              }
+            }
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+        }
+      }
       return wrap;
     }
 
@@ -2230,10 +2412,16 @@
         cvStage.classList.add('is-navy');
         cvStage.appendChild(svgB);
       } else if (preset === 'custom-svg' && data.svgMarkup) {
-        var illustration = el('img', 'xped-custom-svg-art');
-        illustration.alt = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
-        illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
-        cvStage.appendChild(illustration);
+        var altText = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
+        var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
+        if (inlineArt) {
+          cvStage.appendChild(inlineArt);
+        } else {
+          var illustration = el('img', 'xped-custom-svg-art');
+          illustration.alt = altText;
+          illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
+          cvStage.appendChild(illustration);
+        }
       } else {
         cvStage.classList.add('is-blueprint');
         var bpTop = el('div', 'xped-bp-head');
@@ -2327,11 +2515,134 @@
       return wrap;
     }
 
+    if (block.type === 'stat_highlight') {
+      var statTone = data.tone || 'bio';
+      var statBox = el('div', 'xped-stat-highlight tone-' + statTone);
+      var statVal = el('div', 'xped-stat-value', data.value || '37%');
+      if (editable) {
+        field(statVal, data.value);
+        makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v.slice(0, 24)); });
+      }
+      var statBar = el('progress', 'xped-stat-bar');
+      statBar.max = 100;
+      statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
+      statBar.setAttribute('aria-hidden', 'true');
+      var statHead = styledField('headline', 'h3', 'xped-stat-headline', Model.getLocalized(data.headline, lang, defLang));
+      field(statHead, data.headline);
+      makeEditable(statHead, uiText('Kernboodschap bij dit cijfer…'), editable, function (v) { onEdit(block, 'headline', v); });
+      var statCap = styledField('caption', 'p', 'xped-stat-caption', Model.getLocalized(data.caption, lang, defLang));
+      field(statCap, data.caption);
+      makeEditable(statCap, uiText('Korte toelichting…'), editable, function (v) { onEdit(block, 'caption', v); });
+      statBox.append(statVal, statBar, statHead, statCap);
+      var srcText = Model.getLocalized(data.sourceLabel, lang, defLang);
+      var srcLink = Model.normalizeCitationLink(data.sourceUrl);
+      if (srcText || srcLink.url || editable) {
+        var srcNode = el(srcLink.url && !editable ? 'a' : 'small', 'xped-stat-source', srcText || srcLink.label);
+        if (srcLink.url && !editable) {
+          srcNode.href = srcLink.url;
+          srcNode.target = '_blank';
+          srcNode.rel = 'noopener noreferrer';
+        }
+        if (editable) {
+          field(srcNode, data.sourceLabel);
+          makeEditable(srcNode, uiText('Bronvermelding…'), true, function (v) { onEdit(block, 'sourceLabel', v); });
+        }
+        statBox.append(srcNode);
+      }
+      wrap.append(statBox);
+      return wrap;
+    }
+
     return wrap;
+  }
+
+  var SAFE_SVG_TAGS = {
+    svg: 1, g: 1, path: 1, circle: 1, ellipse: 1, rect: 1, line: 1, polyline: 1, polygon: 1,
+    text: 1, tspan: 1, defs: 1, linearGradient: 1, radialGradient: 1, stop: 1, clipPath: 1,
+    mask: 1, title: 1, desc: 1, animate: 1, animateTransform: 1,
+  };
+  var SAFE_SVG_ATTRS = {
+    id: 1, viewBox: 1, preserveAspectRatio: 1, x: 1, y: 1, x1: 1, y1: 1, x2: 1, y2: 1,
+    cx: 1, cy: 1, r: 1, rx: 1, ry: 1, d: 1, points: 1, width: 1, height: 1,
+    fill: 1, 'fill-opacity': 1, 'fill-rule': 1, stroke: 1, 'stroke-width': 1,
+    'stroke-linejoin': 1, 'stroke-linecap': 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1,
+    'stroke-opacity': 1, opacity: 1, transform: 1, 'clip-path': 1, mask: 1,
+    offset: 1, 'stop-color': 1, 'stop-opacity': 1, gradientUnits: 1, gradientTransform: 1,
+    fx: 1, fy: 1, 'font-family': 1, 'font-size': 1, 'font-weight': 1, 'letter-spacing': 1,
+    'text-anchor': 1, 'dominant-baseline': 1,
+  };
+  var SAFE_ANIM_ATTRS = {
+    attributeName: 1, type: 1, from: 1, to: 1, values: 1, dur: 1, repeatCount: 1, keyTimes: 1,
+  };
+  var SAFE_ANIM_TARGETS = {
+    opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, transform: 1,
+    r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
+  };
+  var SAFE_SVG_FONT_RE = /^[A-Za-z0-9 ,'"-]+$/;
+  var SAFE_SVG_PAINT_RE = /^(?:url\(#[a-zA-Z_][\w.-]*\)|rgba?\([\d .,/%]+\))$/;
+
+  function renderSafeInlineSvg(markup, altText) {
+    if (!markup || typeof markup !== 'string' || markup.indexOf('<!') !== -1 || typeof DOMParser === 'undefined') {
+      return null;
+    }
+    var parsed;
+    try {
+      parsed = new DOMParser().parseFromString(markup.trim(), 'image/svg+xml');
+    } catch (_err) {
+      return null;
+    }
+    var srcRoot = parsed && parsed.documentElement;
+    if (!srcRoot || srcRoot.localName !== 'svg' || parsed.getElementsByTagName('parsererror').length) {
+      return null;
+    }
+    var svgNs = 'http://www.w3.org/2000/svg';
+    function rebuild(node, depth) {
+      if (depth > 32) return null;
+      if (node.nodeType === 3) {
+        return document.createTextNode(node.nodeValue || '');
+      }
+      if (node.nodeType !== 1) return null;
+      var tag = node.localName;
+      if (!SAFE_SVG_TAGS[tag]) return null;
+      var isAnim = tag === 'animate' || tag === 'animateTransform';
+      if (isAnim && !SAFE_ANIM_TARGETS[node.getAttribute('attributeName') || '']) return null;
+      var allowed = isAnim ? SAFE_ANIM_ATTRS : SAFE_SVG_ATTRS;
+      var clean = document.createElementNS(svgNs, tag);
+      for (var i = 0; i < node.attributes.length; i += 1) {
+        var attr = node.attributes[i];
+        var name = attr.name;
+        var val = attr.value;
+        if (!allowed[name]) continue;
+        if (name === 'font-family' && !SAFE_SVG_FONT_RE.test(val)) continue;
+        if ((name === 'fill' || name === 'stroke' || name === 'clip-path' || name === 'mask')
+            && (val.indexOf('(') !== -1 || val.indexOf(')') !== -1)
+            && !SAFE_SVG_PAINT_RE.test(val)) {
+          continue;
+        }
+        clean.setAttribute(name, val);
+      }
+      for (var c = 0; c < node.childNodes.length; c += 1) {
+        var child = rebuild(node.childNodes[c], depth + 1);
+        if (child) clean.appendChild(child);
+      }
+      return clean;
+    }
+    var safeRoot = rebuild(srcRoot, 0);
+    if (!safeRoot) return null;
+    safeRoot.setAttribute('class', 'xped-custom-svg-art');
+    safeRoot.setAttribute('role', 'img');
+    safeRoot.setAttribute('aria-label', altText || '');
+    safeRoot.setAttribute('focusable', 'false');
+    if (!safeRoot.getAttribute('font-family')) {
+      safeRoot.setAttribute('font-family', 'General Sans, sans-serif');
+    }
+    return safeRoot;
   }
 
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
+    renderBalanceSvg: renderBalanceSvg,
+    renderSafeInlineSvg: renderSafeInlineSvg,
     pinMarker: pinMarker,
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,

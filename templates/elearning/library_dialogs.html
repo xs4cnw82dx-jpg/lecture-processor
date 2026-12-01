@@ -22,6 +22,10 @@
           <option value="blank">{{ tr("Blank expedition") }}</option>
           <option value="bps-skeleton">{{ tr("Three-station outline") }}</option>
           <option value="showcase">{{ tr("Interactive example") }}</option>
+          {% if academy_mode %}
+          <option value="wij-teams-live">{{ xped_t('library.templateWij') }}</option>
+          <option value="bedrijven-fysiek">{{ xped_t('library.templateBedrijven') }}</option>
+          {% endif %}
         </select>
       </div>
       <div class="el-template-preview" id="el-template-preview" aria-live="polite"></div>

@@ -61,6 +61,17 @@
   border-color: var(--xc-teal-hover);
   color: var(--xc-teal-ink);
 }
+.xc-course-heading .btn.xc-btn-present {
+  background: var(--xc-navy);
+  color: var(--xc-teal-ink);
+  border-color: var(--xc-navy);
+  font-weight: 600;
+}
+.xc-course-heading .btn.xc-btn-present:hover {
+  background: var(--xc-forest);
+  border-color: var(--xc-forest);
+  color: var(--xc-teal-ink);
+}
 .xc-course-heading .btn.xc-btn-preview {
   background: var(--xc-surface);
   color: var(--xc-ink);

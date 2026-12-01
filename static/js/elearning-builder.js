@@ -105,6 +105,7 @@
   var stageFooterEl = document.getElementById('el-stage-footer');
   var readabilityBarEl = document.getElementById('el-readability-bar');
   var authorNotesEl = document.getElementById('el-author-notes');
+  var presenterNotesEl = document.getElementById('el-presenter-notes');
   var inspectorBodyEl = document.getElementById('el-inspector-body');
   var translateRowsEl = document.getElementById('el-translate-rows');
   var translateProgressEl = document.getElementById('el-tr-progress');
@@ -1551,6 +1552,14 @@
       showToast(uiText('Hotspot pin placed — edit its title, color, and explanation in Settings.'));
       return;
     }
+    if (field === 'freeform' && val) {
+      mutate(function () {
+        blk.data.posX = Math.max(4, Math.min(96, Number(val.posX) || 50));
+        blk.data.posY = Math.max(6, Math.min(94, Number(val.posY) || 50));
+        blk.data.widthPct = Math.max(15, Math.min(95, Number(val.widthPct) || 38));
+      }, { label: uiText('move image'), skipCanvas: true });
+      return;
+    }
     if (field === 'movePin' && val && val.id) {
       var targetPin = (blk.data.pins || []).find(function (p) { return p.id === val.id; });
       if (targetPin) {
@@ -1853,6 +1862,7 @@
     canvasCrumbEl.textContent = uiText('Station ') + (modIndex + 1) + uiText(' · Step ') + (stepIndex + 1) + uiText(' of ') + (pair.mod.steps || []).length + ' · ' + lang.toUpperCase();
     stageFooterEl.hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
+    if (presenterNotesEl) presenterNotesEl.value = pair.step.presenterNotes || '';
 
     canvasCardEl.textContent = '';
     var effDomain = Model.effectiveStepDomain(pair.mod, pair.step);
@@ -3056,12 +3066,48 @@
         ['framed', uiText('Framed Visual')],
         ['split-left', uiText('Split: Image Left')],
         ['split-right', uiText('Split: Image Right')],
+        ['freeform', uiText('Freeform (drag anywhere on slide)')],
       ], function (v) {
         mutate(function () {
-          if (wasSplit && hasSideText && (v === 'full' || v === 'framed')) d.sideTextBelow = true;
+          if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
           d.layout = v;
+          if (v === 'freeform') {
+            if (!Number.isFinite(Number(d.posX))) d.posX = 50;
+            if (!Number.isFinite(Number(d.posY))) d.posY = 50;
+            if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
+          }
         }, { label: uiText('change image layout') });
       }));
+      if (d.layout === 'freeform') {
+        var freeHint = document.createElement('p');
+        freeHint.className = 'el-inspector-hint';
+        freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
+        inspectorBodyEl.appendChild(freeHint);
+        [
+          ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
+          ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
+          ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
+        ].forEach(function (spec) {
+          var row = document.createElement('label');
+          row.className = 'el-field';
+          var cap = document.createElement('span');
+          cap.className = 'el-field-label';
+          var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
+          cap.textContent = spec[1] + ': ' + curVal + '%';
+          var rng = document.createElement('input');
+          rng.type = 'range';
+          rng.min = String(spec[2]);
+          rng.max = String(spec[3]);
+          rng.value = String(curVal);
+          rng.addEventListener('input', function () {
+            var next = Number(rng.value);
+            cap.textContent = spec[1] + ': ' + next + '%';
+            mutate(function () { d[spec[0]] = next; }, { label: spec[5] });
+          });
+          row.append(cap, rng);
+          inspectorBodyEl.appendChild(row);
+        });
+      }
       if (!wasSplit && hasSideText) {
         inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
           mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
@@ -3122,6 +3168,27 @@
         ['psycho', uiText('Psychologisch (Blue)')],
         ['social', uiText('Sociaal (Yellow)')],
       ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
+    } else if (blk.type === 'stat_highlight') {
+      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), d.value || '', function (v) {
+        mutate(function () { d.value = v.slice(0, 24); }, { label: uiText('edit stat card') });
+      }, false));
+      inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
+        var trimmed = v.trim();
+        var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
+        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { label: uiText('edit stat card') });
+      }, false));
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'mint', [
+        ['mint', uiText('Biologisch (Mint)')],
+        ['navy', uiText('Navy')],
+        ['yellow', uiText('Sociaal (Yellow)')],
+        ['coral', uiText('Koraal')],
+      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+      locField(uiText('Headline'), 'headline', false);
+      locField(uiText('Explanation'), 'caption', true);
+      locField(uiText('Source label'), 'source', false);
+      inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
+        mutate(function () { d.sourceUrl = v.trim(); }, { label: uiText('edit stat card') });
+      }, false));
     } else if (blk.type === 'story') {
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
       if (d.media && d.media.kind !== 'none') {
@@ -3622,12 +3689,22 @@
           phone.className = 'el-svg-phone-preview';
           var toggle = document.createElement('summary');
           toggle.textContent = uiText('Phone preview');
-          var art = document.createElement('img');
-          art.alt = Model.getLocalized(d.alt, lang, defLang);
+          var artWrap = document.createElement('div');
+          artWrap.className = 'el-svg-phone-art';
           function refreshArt(value) {
-            art.hidden = !value;
-            if (value) art.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
-            else art.removeAttribute('src');
+            artWrap.hidden = !value;
+            artWrap.textContent = '';
+            if (!value) return;
+            var altVal = Model.getLocalized(d.alt, lang, defLang);
+            var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
+            if (safeSvg) {
+              artWrap.appendChild(safeSvg);
+            } else {
+              var fallbackImg = document.createElement('img');
+              fallbackImg.alt = altVal;
+              fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
+              artWrap.appendChild(fallbackImg);
+            }
           }
           refreshArt(d.svgMarkup);
           var zoom = document.createElement('button');
@@ -3643,12 +3720,41 @@
             done.className = 'el-btn';
             done.textContent = uiText('Close');
             done.addEventListener('click', function () { dialog.close(); });
-            dialog.append(art.cloneNode(true), done);
+            dialog.append(artWrap.cloneNode(true), done);
             document.body.appendChild(dialog);
             dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
             dialog.showModal();
           });
-          phone.append(toggle, art, zoom);
+          phone.append(toggle, artWrap, zoom);
+          if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+            try {
+              var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
+              var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
+                ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
+                : [];
+              if (textNodes.length) {
+                var svgTextsBox = document.createElement('details');
+                svgTextsBox.className = 'el-svg-text-editor';
+                var svgTextsSum = document.createElement('summary');
+                svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
+                svgTextsBox.appendChild(svgTextsSum);
+                textNodes.forEach(function (tn, idx) {
+                  var initial = (tn.textContent || '').trim();
+                  var label = uiText('Diagram text') + ' ' + (idx + 1);
+                  svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
+                    var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
+                    var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
+                    if (!list[idx]) return;
+                    list[idx].textContent = nextVal;
+                    var serialized = new XMLSerializer().serializeToString(doc.documentElement);
+                    refreshArt(serialized);
+                    mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
+                  }, false));
+                });
+                inspectorBodyEl.appendChild(svgTextsBox);
+              }
+            } catch (_svgErr) { /* ignore malformed draft SVG */ }
+          }
           inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
             mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
@@ -4731,6 +4837,7 @@
     bps_triad: 'compass',
     mini_plan: 'check',
     custom_visual: 'wand',
+    stat_highlight: 'spark',
   };
 
   var pickerItem = null;
@@ -4740,7 +4847,11 @@
     label: uiText('Percentage chart'), desc: uiText('Show a percentage with a bar, a caption and its source.'),
     aliases: ['percentage', 'procent', 'prozent', 'balk', 'grafiek', 'chart', 'grafik'] };
 
-  var pickerCatalog = Model.BLOCK_CATALOG.concat(percentageChart, [
+  // The established percentage chart stays the first match when a search also finds the stat highlight.
+  var baseCatalog = Model.BLOCK_CATALOG.slice();
+  var statIndex = baseCatalog.findIndex(function (b) { return b.type === 'stat_highlight'; });
+  baseCatalog.splice(statIndex < 0 ? baseCatalog.length : statIndex, 0, percentageChart);
+  var pickerCatalog = baseCatalog.concat([
     {
       type: 'story',
       preset: '__pilot_feedback',
@@ -4888,6 +4999,13 @@
       sample.data.media = { kind: 'xped', assetId: '', staticPath: '/static/images/xped/xped-brein-mascotte-met-gloeilamp.png' };
     } else if (blockType === 'sources') {
       sample.data.items = [{ id: 'src_prev', citation: Model.loc('Moseley GL & Butler DS. Explain Pain Supercharged (2017).', 'Moseley GL & Butler DS. Explain Pain Supercharged (2017).', "Moseley GL & Butler DS. Explain Pain Supercharged (2017)."), url: '10.1016/j.jpain.2015.05.005' }];
+    } else if (blockType === 'stat_highlight') {
+      sample.data.value = '37%';
+      sample.data.percent = 37;
+      sample.data.tone = 'mint';
+      sample.data.headline = Model.loc('van de 20-jarigen zonder rugpijn heeft slijtage op een MRI', 'of 20-year-olds without back pain show disc degeneration on MRI', 'der 20-Jährigen ohne Rückenschmerzen zeigen Verschleiß im MRT');
+      sample.data.caption = Model.loc('Een foto vertelt niet of iemand pijn heeft.', 'A scan does not tell whether someone feels pain.', 'Ein Bild sagt nicht aus, ob jemand Schmerzen hat.');
+      sample.data.source = Model.loc('Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015');
     }
     var rendered = Blocks.renderBlock(sample, {
       lang: state.editLang,
@@ -5546,6 +5664,12 @@
     var pair = currentModuleAndStep();
     if (pair.step) mutate(function () { pair.step.authorNotes = authorNotesEl.value; }, { recordUndo: false, rerender: false });
   });
+  if (presenterNotesEl) {
+    presenterNotesEl.addEventListener('input', function () {
+      var pair = currentModuleAndStep();
+      if (pair.step) mutate(function () { pair.step.presenterNotes = presenterNotesEl.value; }, { recordUndo: false, rerender: false });
+    });
+  }
   document.getElementById('el-nav-start-page').addEventListener('click', function () {
     state.selectedTarget = { type: 'startPage' };
     state.selectedBlockId = '';
@@ -5872,23 +5996,26 @@
 
   var pvDesk = document.getElementById('el-pv-desktop');
   var pvMob = document.getElementById('el-pv-mobile');
+  var pvBeamer = document.getElementById('el-pv-beamer');
   if (pvDesk && pvMob) {
-    pvDesk.addEventListener('click', function () {
-      state.previewViewport = 'desktop';
-      pvDesk.classList.add('is-active');
-      pvMob.classList.remove('is-active');
-      pvDesk.setAttribute('aria-pressed', 'true');
-      pvMob.setAttribute('aria-pressed', 'false');
+    var setPvViewport = function (mode) {
+      state.previewViewport = mode;
+      [
+        [pvDesk, 'desktop'],
+        [pvMob, 'mobile'],
+        [pvBeamer, 'beamer'],
+      ].forEach(function (entry) {
+        if (!entry[0]) return;
+        var active = mode === entry[1];
+        entry[0].classList.toggle('is-active', active);
+        entry[0].setAttribute('aria-pressed', String(active));
+      });
+      if (previewContainerEl) previewContainerEl.classList.toggle('is-beamer', mode === 'beamer');
       renderPreviewMode();
-    });
-    pvMob.addEventListener('click', function () {
-      state.previewViewport = 'mobile';
-      pvMob.classList.add('is-active');
-      pvDesk.classList.remove('is-active');
-      pvMob.setAttribute('aria-pressed', 'true');
-      pvDesk.setAttribute('aria-pressed', 'false');
-      renderPreviewMode();
-    });
+    };
+    pvDesk.addEventListener('click', function () { setPvViewport('desktop'); });
+    pvMob.addEventListener('click', function () { setPvViewport('mobile'); });
+    if (pvBeamer) pvBeamer.addEventListener('click', function () { setPvViewport('beamer'); });
   }
   document.getElementById('el-share-rotate-btn').addEventListener('click', async function () {
     var ok = await showConfirmDialog(

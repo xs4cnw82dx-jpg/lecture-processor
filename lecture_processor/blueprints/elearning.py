@@ -13,7 +13,7 @@ from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.runtime.http_security import build_content_security_policy
-from lecture_processor.services import elearning_service as service
+from lecture_processor.services import elearning_live, elearning_service as service
 
 elearning_bp = Blueprint('elearning', __name__)
 logger = logging.getLogger(__name__)
@@ -26,22 +26,30 @@ _VIDEO_FRAME_SOURCES = (
 
 @elearning_bp.before_request
 def _guard_rate_limits():
-    if request.path.startswith('/api/elearning') and request.method in ('POST', 'PUT', 'DELETE'):
+    if request.path.startswith('/api/elearning') and request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
         runtime = get_runtime()
         # Bound public submissions independently of the app-wide lecture upload limit.
         if request.endpoint == 'elearning.api_expedition_upload_asset':
             request.max_content_length = service.MAX_AUDIO_BYTES + 1024 * 1024
-        elif request.endpoint == 'elearning.api_public_submit':
+        elif request.endpoint in ('elearning.api_public_submit', 'elearning.api_public_live_answer'):
             request.max_content_length = 512 * 1024
         else:
             request.max_content_length = 2 * 1024 * 1024
         is_public = request.path.startswith('/api/elearning/public/')
-        allowed, retry = limiter.check_rate_limit(
-            key='elearning:' + ('public:' if is_public else 'write:') + (request.remote_addr or 'unknown'),
-            limit=60 if is_public else 180,
-            window_seconds=60,
-            runtime=runtime,
-        )
+        address = request.remote_addr or 'unknown'
+        if request.endpoint == 'elearning.api_public_live_answer':
+            # A room on one venue network shares an address, so live answers get their own
+            # wider bucket here and the live service also limits each phone.
+            allowed, retry = limiter.check_rate_limit(
+                key='elearning:live:' + address, limit=900, window_seconds=60, runtime=runtime, local_only=True,
+            )
+        else:
+            allowed, retry = limiter.check_rate_limit(
+                key='elearning:' + ('public:' if is_public else 'write:') + address,
+                limit=60 if is_public else 180,
+                window_seconds=60,
+                runtime=runtime,
+            )
         if not allowed:
             return jsonify(error='Please wait a moment before trying again.'), 429, {'Retry-After': str(retry)}
 
@@ -317,3 +325,30 @@ def api_public_submit(share_token: str):
 @elearning_bp.route('/api/elearning/public/<share_token>/aggregates/<block_id>', methods=['GET'])
 def api_public_aggregates(share_token: str, block_id: str):
     return service.public_get_aggregates(get_runtime(), share_token, block_id)
+
+
+# --- Live Interactive Presentation API ---
+
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-sessions', methods=['POST'])
+def api_live_session_create(expedition_id: str):
+    return elearning_live.create_or_resume_live_session(get_runtime(), expedition_id)
+
+
+@elearning_bp.route('/api/elearning/live-sessions/<code>', methods=['PATCH'])
+def api_live_session_update(code: str):
+    return elearning_live.update_live_session(get_runtime(), code)
+
+
+@elearning_bp.route('/api/elearning/live-sessions/<code>/presenter-state', methods=['GET'])
+def api_live_session_presenter_state(code: str):
+    return elearning_live.get_presenter_state(get_runtime(), code)
+
+
+@elearning_bp.route('/api/elearning/public/live/<code>', methods=['GET'])
+def api_public_live_state(code: str):
+    return elearning_live.public_get_live_state(get_runtime(), code)
+
+
+@elearning_bp.route('/api/elearning/public/live/<code>/answer', methods=['POST'])
+def api_public_live_answer(code: str):
+    return elearning_live.public_submit_live_answer(get_runtime(), code)

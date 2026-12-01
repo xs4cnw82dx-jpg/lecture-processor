@@ -20,7 +20,9 @@ Deploy the repository's main branch to a Python web service using the version in
 | Start command | `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 'lecture_processor.academy:create_app()'` |
 | Health check | `/healthz` |
 
-The in-process rate limiter shares state across threads in one worker. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
+The in-process rate limiter shares state across threads in one worker. Live presentations keep connected phones and on-screen answers in that worker too, so keep one worker on one instance. A restart during a live session drops the connected-phone count and any answers that were not saved to the course results; the session itself continues.
+
+Live answers are added to the course results only when the course collects responses. The join screen tells participants which applies before they join. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
 
 ## Configuration
 

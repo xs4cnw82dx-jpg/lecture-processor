@@ -19,8 +19,10 @@ VALID_DOMAINS = ('bio', 'psycho', 'social', 'coral', 'general')
 VALID_STATUSES = ('empty', 'draft', 'review', 'ready')
 VALID_ROLES = ('owner', 'edit', 'translate')
 VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
+VALID_DELIVERY_MODES = ('elearning', 'presentation', 'hybrid')
 VALID_STEP_LAYOUTS = ('focused', 'scroll')
-VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed')
+VALID_SLIDE_LAYOUTS = ('standard', 'hero-split', 'poll-focus', 'big-stat', 'quote-stage')
+VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed', 'freeform')
 VALID_CALLOUT_TONES = ('bio', 'psycho', 'social', 'tip')
 VALID_BLOCK_TYPES = (
     'richtext',
@@ -30,6 +32,7 @@ VALID_BLOCK_TYPES = (
     'callout',
     'story',
     'sources',
+    'stat_highlight',
     'mcq',
     'myth_fact',
     'scale',
@@ -51,6 +54,11 @@ MAX_COHORT_GROUPS = 4
 _COHORT_SLUG_RE = re.compile(r'^[a-zA-Z0-9_.-]{1,48}$')
 
 _ID_RE = re.compile(r'^[a-zA-Z0-9_-]{2,80}$')
+_SESSION_ID_RE = re.compile(r'^[a-zA-Z0-9_-]{8,80}$')
+
+
+def valid_session_id(value: object) -> bool:
+    return isinstance(value, str) and bool(_SESSION_ID_RE.fullmatch(value))
 _YT_ID_RE = re.compile(r'^[a-zA-Z0-9_-]{11}$')
 _VIMEO_ID_RE = re.compile(r'^\d{5,15}$')
 _SAFE_XPED_ASSET_RE = re.compile(r'^/static/images/xped/[a-zA-Z0-9_.-]+\.(?:png|svg|webp|jpg)$')
@@ -68,6 +76,7 @@ BLOCK_LOCATION_LABELS = {
     'callout': 'Callout Box',
     'story': 'Patient / Case Story',
     'sources': 'Sources & Citations',
+    'stat_highlight': 'Stat & Bar Highlight',
     'mcq': 'Multiple Choice',
     'myth_fact': 'Myth vs. Fact',
     'scale': 'Rating Slider',
@@ -309,8 +318,9 @@ _SVG_ATTRS = set(
     'fill fill-opacity fill-rule stroke stroke-width stroke-linejoin stroke-linecap '
     'stroke-dasharray stroke-dashoffset stroke-opacity opacity transform clip-path mask '
     'offset stop-color stop-opacity gradientUnits gradientTransform fx fy '
-    'font-size font-weight text-anchor dominant-baseline'.split()
+    'font-family font-size font-weight letter-spacing text-anchor dominant-baseline'.split()
 )
+_SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
 
@@ -340,6 +350,8 @@ def sanitize_svg_markup(raw: object) -> str:
         clean = ET.Element(tag)
         for name, value in node.attrib.items():
             if name not in allowed:
+                continue
+            if name == 'font-family' and not _SAFE_SVG_FONT_RE.fullmatch(value):
                 continue
             # Paint servers are confined to fragment references in this drawing.
             if any(c in value for c in '()') and name in ('fill', 'stroke', 'clip-path', 'mask'):
@@ -526,12 +538,21 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             focal_y = round(min(100.0, max(0.0, float(data.get('focalY', 50)))), 1)
         except (TypeError, ValueError):
             focal_x, focal_y = 50.0, 50.0
+        try:
+            pos_x = round(min(96.0, max(4.0, float(data.get('posX', 50)))), 1)
+            pos_y = round(min(94.0, max(6.0, float(data.get('posY', 50)))), 1)
+            width_pct = round(min(95.0, max(15.0, float(data.get('widthPct', 38)))), 1)
+        except (TypeError, ValueError):
+            pos_x, pos_y, width_pct = 50.0, 50.0, 38.0
         norm_data = {
             'media': safe_media_ref(data.get('media')),
             'layout': layout,
             'align': align,
             'focalX': focal_x,
             'focalY': focal_y,
+            'posX': pos_x,
+            'posY': pos_y,
+            'widthPct': width_pct,
             'alt': normalize_localized(data.get('alt'), 400, default_lang),
             'caption': normalize_localized(data.get('caption'), 600, default_lang),
             'sideHeading': normalize_localized(data.get('sideHeading'), 300, default_lang),
@@ -588,6 +609,23 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         norm_data = {
             'title': normalize_localized(data.get('title'), 200, default_lang),
             'items': items,
+        }
+    elif btype == 'stat_highlight':
+        tone = str(data.get('tone') or 'bio').strip()
+        if tone not in VALID_DOMAINS:
+            tone = 'bio'
+        try:
+            pct = round(min(100.0, max(0.0, float(data.get('percent', 37)))), 1)
+        except (TypeError, ValueError):
+            pct = 37.0
+        norm_data = {
+            'value': safe_text(data.get('value', '37%'), 24).strip() or '37%',
+            'percent': pct,
+            'tone': tone,
+            'headline': normalize_localized(data.get('headline'), 300, default_lang),
+            'caption': normalize_localized(data.get('caption'), 1000, default_lang),
+            'sourceLabel': normalize_localized(data.get('sourceLabel'), 200, default_lang),
+            'sourceUrl': safe_external_url(data.get('sourceUrl', '')),
         }
     elif btype == 'mcq':
         norm_options = _normalize_option_list(data.get('options'), default_lang, MAX_OPTIONS)
@@ -767,6 +805,12 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
         'blocks': blocks,
         'branching': branching,
     }
+    raw_notes = safe_text(raw.get('presenterNotes', ''), 4000)
+    if raw_notes:
+        step_doc['presenterNotes'] = raw_notes
+    raw_slide_layout = str(raw.get('slideLayout') or '').strip()
+    if raw_slide_layout in VALID_SLIDE_LAYOUTS and raw_slide_layout != 'standard':
+        step_doc['slideLayout'] = raw_slide_layout
     raw_domain = str(raw.get('domain') or '').strip()
     if raw_domain in VALID_DOMAINS:
         step_doc['domain'] = raw_domain
@@ -889,12 +933,16 @@ def normalize_expedition_payload(raw: object) -> dict:
         if nl_t or en_t or de_t:
             glossary.append({'id': gid, 'nl': nl_t, 'en': en_t, 'de': de_t})
 
+    raw_delivery = str(raw.get('deliveryMode') or 'elearning').strip()
+    delivery_mode = raw_delivery if raw_delivery in VALID_DELIVERY_MODES else 'elearning'
+
     return {
         'schemaVersion': SCHEMA_VERSION,
         'title': plain_title,
         'localizedTitle': title_loc,
         'defaultLanguage': default_lang,
         'enabledLanguages': enabled,
+        'deliveryMode': delivery_mode,
         'theme': theme,
         'startPage': start_page,
         'modules': modules,
@@ -1301,6 +1349,8 @@ def sanitize_public_expedition(expedition: dict) -> dict:
             }
             if step.get('domain') in VALID_DOMAINS:
                 clean_step['domain'] = step['domain']
+            if step.get('slideLayout') in VALID_SLIDE_LAYOUTS:
+                clean_step['slideLayout'] = step['slideLayout']
             clean_steps.append(clean_step)
         clean_modules.append({
             'id': mod['id'],
@@ -1318,6 +1368,7 @@ def sanitize_public_expedition(expedition: dict) -> dict:
         'title': expedition.get('title', ''),
         'defaultLanguage': expedition.get('defaultLanguage', 'nl'),
         'enabledLanguages': list(expedition.get('enabledLanguages', ['nl'])),
+        'deliveryMode': expedition.get('deliveryMode', 'elearning') if expedition.get('deliveryMode') in VALID_DELIVERY_MODES else 'elearning',
         'theme': deepcopy(expedition.get('theme', {'preset': 'xped-warm-sand', 'showRouteMap': True})),
         'startPage': deepcopy(expedition.get('startPage', {})),
         'modules': clean_modules,
