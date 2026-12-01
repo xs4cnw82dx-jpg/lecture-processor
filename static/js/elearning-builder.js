@@ -1552,6 +1552,14 @@
       showToast(uiText('Hotspot pin placed — edit its title, color, and explanation in Settings.'));
       return;
     }
+    if (field === 'freeform' && val) {
+      mutate(function () {
+        blk.data.posX = Math.max(4, Math.min(96, Number(val.posX) || 50));
+        blk.data.posY = Math.max(6, Math.min(94, Number(val.posY) || 50));
+        blk.data.widthPct = Math.max(15, Math.min(95, Number(val.widthPct) || 38));
+      }, { label: uiText('move image'), skipCanvas: true });
+      return;
+    }
     if (field === 'movePin' && val && val.id) {
       var targetPin = (blk.data.pins || []).find(function (p) { return p.id === val.id; });
       if (targetPin) {
@@ -3058,12 +3066,48 @@
         ['framed', uiText('Framed Visual')],
         ['split-left', uiText('Split: Image Left')],
         ['split-right', uiText('Split: Image Right')],
+        ['freeform', uiText('Freeform (drag anywhere on slide)')],
       ], function (v) {
         mutate(function () {
-          if (wasSplit && hasSideText && (v === 'full' || v === 'framed')) d.sideTextBelow = true;
+          if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
           d.layout = v;
+          if (v === 'freeform') {
+            if (!Number.isFinite(Number(d.posX))) d.posX = 50;
+            if (!Number.isFinite(Number(d.posY))) d.posY = 50;
+            if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
+          }
         }, { label: uiText('change image layout') });
       }));
+      if (d.layout === 'freeform') {
+        var freeHint = document.createElement('p');
+        freeHint.className = 'el-inspector-hint';
+        freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
+        inspectorBodyEl.appendChild(freeHint);
+        [
+          ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
+          ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
+          ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
+        ].forEach(function (spec) {
+          var row = document.createElement('label');
+          row.className = 'el-field';
+          var cap = document.createElement('span');
+          cap.className = 'el-field-label';
+          var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
+          cap.textContent = spec[1] + ': ' + curVal + '%';
+          var rng = document.createElement('input');
+          rng.type = 'range';
+          rng.min = String(spec[2]);
+          rng.max = String(spec[3]);
+          rng.value = String(curVal);
+          rng.addEventListener('input', function () {
+            var next = Number(rng.value);
+            cap.textContent = spec[1] + ': ' + next + '%';
+            mutate(function () { d[spec[0]] = next; }, { label: spec[5] });
+          });
+          row.append(cap, rng);
+          inspectorBodyEl.appendChild(row);
+        });
+      }
       if (!wasSplit && hasSideText) {
         inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
           mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
@@ -3645,12 +3689,22 @@
           phone.className = 'el-svg-phone-preview';
           var toggle = document.createElement('summary');
           toggle.textContent = uiText('Phone preview');
-          var art = document.createElement('img');
-          art.alt = Model.getLocalized(d.alt, lang, defLang);
+          var artWrap = document.createElement('div');
+          artWrap.className = 'el-svg-phone-art';
           function refreshArt(value) {
-            art.hidden = !value;
-            if (value) art.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
-            else art.removeAttribute('src');
+            artWrap.hidden = !value;
+            artWrap.textContent = '';
+            if (!value) return;
+            var altVal = Model.getLocalized(d.alt, lang, defLang);
+            var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
+            if (safeSvg) {
+              artWrap.appendChild(safeSvg);
+            } else {
+              var fallbackImg = document.createElement('img');
+              fallbackImg.alt = altVal;
+              fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
+              artWrap.appendChild(fallbackImg);
+            }
           }
           refreshArt(d.svgMarkup);
           var zoom = document.createElement('button');
@@ -3666,12 +3720,41 @@
             done.className = 'el-btn';
             done.textContent = uiText('Close');
             done.addEventListener('click', function () { dialog.close(); });
-            dialog.append(art.cloneNode(true), done);
+            dialog.append(artWrap.cloneNode(true), done);
             document.body.appendChild(dialog);
             dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
             dialog.showModal();
           });
-          phone.append(toggle, art, zoom);
+          phone.append(toggle, artWrap, zoom);
+          if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+            try {
+              var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
+              var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
+                ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
+                : [];
+              if (textNodes.length) {
+                var svgTextsBox = document.createElement('details');
+                svgTextsBox.className = 'el-svg-text-editor';
+                var svgTextsSum = document.createElement('summary');
+                svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
+                svgTextsBox.appendChild(svgTextsSum);
+                textNodes.forEach(function (tn, idx) {
+                  var initial = (tn.textContent || '').trim();
+                  var label = uiText('Diagram text') + ' ' + (idx + 1);
+                  svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
+                    var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
+                    var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
+                    if (!list[idx]) return;
+                    list[idx].textContent = nextVal;
+                    var serialized = new XMLSerializer().serializeToString(doc.documentElement);
+                    refreshArt(serialized);
+                    mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
+                  }, false));
+                });
+                inspectorBodyEl.appendChild(svgTextsBox);
+              }
+            } catch (_svgErr) { /* ignore malformed draft SVG */ }
+          }
           inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
             mutate(function () { d.svgMarkup = v; }, { recordUndo: false });

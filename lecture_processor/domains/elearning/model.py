@@ -22,7 +22,7 @@ VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
 VALID_DELIVERY_MODES = ('elearning', 'presentation', 'hybrid')
 VALID_STEP_LAYOUTS = ('focused', 'scroll')
 VALID_SLIDE_LAYOUTS = ('standard', 'hero-split', 'poll-focus', 'big-stat', 'quote-stage')
-VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed')
+VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed', 'freeform')
 VALID_CALLOUT_TONES = ('bio', 'psycho', 'social', 'tip')
 VALID_BLOCK_TYPES = (
     'richtext',
@@ -538,12 +538,21 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             focal_y = round(min(100.0, max(0.0, float(data.get('focalY', 50)))), 1)
         except (TypeError, ValueError):
             focal_x, focal_y = 50.0, 50.0
+        try:
+            pos_x = round(min(96.0, max(4.0, float(data.get('posX', 50)))), 1)
+            pos_y = round(min(94.0, max(6.0, float(data.get('posY', 50)))), 1)
+            width_pct = round(min(95.0, max(15.0, float(data.get('widthPct', 38)))), 1)
+        except (TypeError, ValueError):
+            pos_x, pos_y, width_pct = 50.0, 50.0, 38.0
         norm_data = {
             'media': safe_media_ref(data.get('media')),
             'layout': layout,
             'align': align,
             'focalX': focal_x,
             'focalY': focal_y,
+            'posX': pos_x,
+            'posY': pos_y,
+            'widthPct': width_pct,
             'alt': normalize_localized(data.get('alt'), 400, default_lang),
             'caption': normalize_localized(data.get('caption'), 600, default_lang),
             'sideHeading': normalize_localized(data.get('sideHeading'), 300, default_lang),

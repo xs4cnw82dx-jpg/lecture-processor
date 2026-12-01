@@ -50,12 +50,26 @@
 
   // Reuse bounded numeric rules on the course stylesheet for image positioning.
   var imageRules = new WeakMap();
+  function findStyleSheet() {
+    var preferred = document.querySelector('link[data-elearning-styles]')?.sheet;
+    if (preferred) return preferred;
+    for (var i = 0; i < document.styleSheets.length; i += 1) {
+      try {
+        if (document.styleSheets[i].cssRules) return document.styleSheets[i];
+      } catch (_err) { /* ignore cross-origin sheets */ }
+    }
+    return null;
+  }
   function imageProperty(image, property, value, unit) {
-    var sheet = document.querySelector('link[data-elearning-styles]')?.sheet;
+    var sheet = findStyleSheet();
     if (!sheet) return;
     var rules = imageRules.get(sheet) || new Set();
     imageRules.set(sheet, rules);
-    var name = property + '-' + value;
+    var prefix = property + '-';
+    Array.from(image.classList).forEach(function (cls) {
+      if (cls.indexOf(prefix) === 0) image.classList.remove(cls);
+    });
+    var name = prefix + value;
     if (!rules.has(name)) {
       sheet.insertRule('.' + name + '{--' + property + ':' + value + unit + '}', sheet.cssRules.length);
       rules.add(name);
@@ -70,6 +84,12 @@
   function setImageFocal(image, x, y) {
     imageProperty(image, 'xped-focal-x', integer(x, 0, 100, 50), '%');
     imageProperty(image, 'xped-focal-y', integer(y, 0, 100, 50), '%');
+  }
+
+  function setImageFreeform(node, x, y, w) {
+    imageProperty(node, 'xped-free-x', integer(Number(x), 4, 96, 50), '%');
+    imageProperty(node, 'xped-free-y', integer(Number(y), 6, 94, 50), '%');
+    imageProperty(node, 'xped-free-w', integer(Number(w), 15, 95, 38), '%');
   }
 
   function framePortrait(image, data) {
@@ -833,6 +853,83 @@
         imgWrap.appendChild(side);
       }
       wrap.appendChild(imgWrap);
+      if (layout === 'freeform') {
+        wrap.classList.add('is-freeform-image');
+        var fx = Number.isFinite(Number(data.posX)) ? Number(data.posX) : 50;
+        var fy = Number.isFinite(Number(data.posY)) ? Number(data.posY) : 50;
+        var fw = Number.isFinite(Number(data.widthPct)) ? Number(data.widthPct) : 38;
+        setImageFreeform(wrap, fx, fy, fw);
+        if (editable) {
+          var dragSurface = fig;
+          dragSurface.classList.add('is-freeform-draggable');
+          dragSurface.title = uiText('Drag to place freely on slide');
+          var resizeHandle = el('button', 'xped-freeform-resize');
+          resizeHandle.type = 'button';
+          resizeHandle.setAttribute('aria-label', uiText('Drag to resize image'));
+          fig.appendChild(resizeHandle);
+
+          dragSurface.addEventListener('pointerdown', function (ev) {
+            if (ev.target.closest('[contenteditable="true"], button, input, .xped-freeform-resize')) return;
+            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+            if (!host) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            notifyFocus();
+            var rect = host.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            var startX = ev.clientX;
+            var startY = ev.clientY;
+            var curX = fx;
+            var curY = fy;
+            wrap.classList.add('is-dragging-freeform');
+            function onMove(mv) {
+              curX = Math.max(4, Math.min(96, Math.round(fx + ((mv.clientX - startX) / rect.width) * 100)));
+              curY = Math.max(6, Math.min(94, Math.round(fy + ((mv.clientY - startY) / rect.height) * 100)));
+              setImageFreeform(wrap, curX, curY, fw);
+            }
+            function onUp() {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              wrap.classList.remove('is-dragging-freeform');
+              if (curX !== fx || curY !== fy) {
+                fx = curX;
+                fy = curY;
+                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+              }
+            }
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+
+          resizeHandle.addEventListener('pointerdown', function (ev) {
+            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+            if (!host) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            notifyFocus();
+            var rect = host.getBoundingClientRect();
+            if (!rect.width) return;
+            var startX = ev.clientX;
+            var curW = fw;
+            wrap.classList.add('is-dragging-freeform');
+            function onMove(mv) {
+              curW = Math.max(15, Math.min(95, Math.round(fw + ((mv.clientX - startX) / rect.width) * 180)));
+              setImageFreeform(wrap, fx, fy, curW);
+            }
+            function onUp() {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              wrap.classList.remove('is-dragging-freeform');
+              if (curW !== fw) {
+                fw = curW;
+                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+              }
+            }
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+        }
+      }
       return wrap;
     }
 
@@ -2315,10 +2412,16 @@
         cvStage.classList.add('is-navy');
         cvStage.appendChild(svgB);
       } else if (preset === 'custom-svg' && data.svgMarkup) {
-        var illustration = el('img', 'xped-custom-svg-art');
-        illustration.alt = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
-        illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
-        cvStage.appendChild(illustration);
+        var altText = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
+        var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
+        if (inlineArt) {
+          cvStage.appendChild(inlineArt);
+        } else {
+          var illustration = el('img', 'xped-custom-svg-art');
+          illustration.alt = altText;
+          illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
+          cvStage.appendChild(illustration);
+        }
       } else {
         cvStage.classList.add('is-blueprint');
         var bpTop = el('div', 'xped-bp-head');
@@ -2453,9 +2556,93 @@
     return wrap;
   }
 
+  var SAFE_SVG_TAGS = {
+    svg: 1, g: 1, path: 1, circle: 1, ellipse: 1, rect: 1, line: 1, polyline: 1, polygon: 1,
+    text: 1, tspan: 1, defs: 1, linearGradient: 1, radialGradient: 1, stop: 1, clipPath: 1,
+    mask: 1, title: 1, desc: 1, animate: 1, animateTransform: 1,
+  };
+  var SAFE_SVG_ATTRS = {
+    id: 1, viewBox: 1, preserveAspectRatio: 1, x: 1, y: 1, x1: 1, y1: 1, x2: 1, y2: 1,
+    cx: 1, cy: 1, r: 1, rx: 1, ry: 1, d: 1, points: 1, width: 1, height: 1,
+    fill: 1, 'fill-opacity': 1, 'fill-rule': 1, stroke: 1, 'stroke-width': 1,
+    'stroke-linejoin': 1, 'stroke-linecap': 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1,
+    'stroke-opacity': 1, opacity: 1, transform: 1, 'clip-path': 1, mask: 1,
+    offset: 1, 'stop-color': 1, 'stop-opacity': 1, gradientUnits: 1, gradientTransform: 1,
+    fx: 1, fy: 1, 'font-family': 1, 'font-size': 1, 'font-weight': 1, 'letter-spacing': 1,
+    'text-anchor': 1, 'dominant-baseline': 1,
+  };
+  var SAFE_ANIM_ATTRS = {
+    attributeName: 1, type: 1, from: 1, to: 1, values: 1, dur: 1, repeatCount: 1, keyTimes: 1,
+  };
+  var SAFE_ANIM_TARGETS = {
+    opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, transform: 1,
+    r: 1, rx: 1, ry: 1, cx: 1, cy: 1, x: 1, y: 1,
+  };
+  var SAFE_SVG_FONT_RE = /^[A-Za-z0-9 ,'"-]+$/;
+  var SAFE_SVG_PAINT_RE = /^(?:url\(#[a-zA-Z_][\w.-]*\)|rgba?\([\d .,/%]+\))$/;
+
+  function renderSafeInlineSvg(markup, altText) {
+    if (!markup || typeof markup !== 'string' || markup.indexOf('<!') !== -1 || typeof DOMParser === 'undefined') {
+      return null;
+    }
+    var parsed;
+    try {
+      parsed = new DOMParser().parseFromString(markup.trim(), 'image/svg+xml');
+    } catch (_err) {
+      return null;
+    }
+    var srcRoot = parsed && parsed.documentElement;
+    if (!srcRoot || srcRoot.localName !== 'svg' || parsed.getElementsByTagName('parsererror').length) {
+      return null;
+    }
+    var svgNs = 'http://www.w3.org/2000/svg';
+    function rebuild(node, depth) {
+      if (depth > 32) return null;
+      if (node.nodeType === 3) {
+        return document.createTextNode(node.nodeValue || '');
+      }
+      if (node.nodeType !== 1) return null;
+      var tag = node.localName;
+      if (!SAFE_SVG_TAGS[tag]) return null;
+      var isAnim = tag === 'animate' || tag === 'animateTransform';
+      if (isAnim && !SAFE_ANIM_TARGETS[node.getAttribute('attributeName') || '']) return null;
+      var allowed = isAnim ? SAFE_ANIM_ATTRS : SAFE_SVG_ATTRS;
+      var clean = document.createElementNS(svgNs, tag);
+      for (var i = 0; i < node.attributes.length; i += 1) {
+        var attr = node.attributes[i];
+        var name = attr.name;
+        var val = attr.value;
+        if (!allowed[name]) continue;
+        if (name === 'font-family' && !SAFE_SVG_FONT_RE.test(val)) continue;
+        if ((name === 'fill' || name === 'stroke' || name === 'clip-path' || name === 'mask')
+            && (val.indexOf('(') !== -1 || val.indexOf(')') !== -1)
+            && !SAFE_SVG_PAINT_RE.test(val)) {
+          continue;
+        }
+        clean.setAttribute(name, val);
+      }
+      for (var c = 0; c < node.childNodes.length; c += 1) {
+        var child = rebuild(node.childNodes[c], depth + 1);
+        if (child) clean.appendChild(child);
+      }
+      return clean;
+    }
+    var safeRoot = rebuild(srcRoot, 0);
+    if (!safeRoot) return null;
+    safeRoot.setAttribute('class', 'xped-custom-svg-art');
+    safeRoot.setAttribute('role', 'img');
+    safeRoot.setAttribute('aria-label', altText || '');
+    safeRoot.setAttribute('focusable', 'false');
+    if (!safeRoot.getAttribute('font-family')) {
+      safeRoot.setAttribute('font-family', 'General Sans, sans-serif');
+    }
+    return safeRoot;
+  }
+
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
     renderBalanceSvg: renderBalanceSvg,
+    renderSafeInlineSvg: renderSafeInlineSvg,
     pinMarker: pinMarker,
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,

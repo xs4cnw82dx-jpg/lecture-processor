@@ -928,6 +928,16 @@
 }
 .xp-qr-dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .xp-qr-dialog-head h2 { margin: 0; font-size: 20px; color: var(--xp-navy); }
+.xp-slide { position: relative; }
+.xp-slide-corner-logo {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  width: 34px;
+  height: auto;
+  opacity: 0.82;
+  pointer-events: none;
+}
 .xp-qr-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 
 .xp-ended {

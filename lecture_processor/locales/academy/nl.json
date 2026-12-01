@@ -637,7 +637,18 @@
     "edit stat card": "cijferkaart bewerken",
     "presenter.beamerPreview": "Beamer (16:9)",
     "presenter.notesPlaceholder": "Schrijf hier je spreektekst, voorbeeldverhalen of gespreksvragen voor de zaal…",
-    "presenter.notesHelp": "Alleen zichtbaar op jouw presentatorscherm. Deelnemers zien deze notities niet."
+    "presenter.notesHelp": "Alleen zichtbaar op jouw presentatorscherm. Deelnemers zien deze notities niet.",
+    "Freeform (drag anywhere on slide)": "Vrij plaatsen (slepen over dia)",
+    "Drag the image directly on the slide or adjust position and width below.": "Sleep de afbeelding rechtstreeks over de dia of pas positie en breedte hieronder aan.",
+    "Horizontal (%)": "Horizontaal (%)",
+    "Vertical (%)": "Verticaal (%)",
+    "Width (%)": "Breedte (%)",
+    "move image": "afbeelding verplaatsen",
+    "resize image": "formaat afbeelding aanpassen",
+    "Drag to place freely on slide": "Sleep om vrij over de dia te plaatsen",
+    "Drag to resize image": "Sleep om formaat aan te passen",
+    "Edit text inside diagram": "Teksten in diagram bewerken",
+    "Diagram text": "Tekst"
   },
   "indexes": {
     "indexes.authUnavailable": "Inloggen is tijdelijk niet beschikbaar. Ververs de pagina om het opnieuw te proberen.",

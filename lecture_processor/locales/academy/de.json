@@ -637,7 +637,18 @@
     "edit stat card": "Kennzahlkarte bearbeiten",
     "presenter.beamerPreview": "Beamer (16:9)",
     "presenter.notesPlaceholder": "Schreibe hier deinen Sprechtext, Beispiele oder Gesprächsfragen für den Raum…",
-    "presenter.notesHelp": "Nur auf deinem Präsentationsbildschirm sichtbar. Teilnehmende sehen diese Notizen nicht."
+    "presenter.notesHelp": "Nur auf deinem Präsentationsbildschirm sichtbar. Teilnehmende sehen diese Notizen nicht.",
+    "Freeform (drag anywhere on slide)": "Frei platzieren (auf Folie ziehen)",
+    "Drag the image directly on the slide or adjust position and width below.": "Bild direkt auf der Folie ziehen oder Position und Breite unten anpassen.",
+    "Horizontal (%)": "Horizontal (%)",
+    "Vertical (%)": "Vertikal (%)",
+    "Width (%)": "Breite (%)",
+    "move image": "Bild verschieben",
+    "resize image": "Bildgröße anpassen",
+    "Drag to place freely on slide": "Ziehen, um frei auf der Folie zu platzieren",
+    "Drag to resize image": "Ziehen, um Größe anzupassen",
+    "Edit text inside diagram": "Texte im Diagramm bearbeiten",
+    "Diagram text": "Text"
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",

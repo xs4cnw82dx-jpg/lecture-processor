@@ -619,6 +619,17 @@
 
     frame.append(contentGrid);
     footerSources.forEach(function (srcEl) { frame.append(srcEl); });
+    var hasCustomSvg = (slide.blocks || []).some(function (b) {
+      return b.type === 'custom_visual' && b.data && b.data.preset === 'custom-svg' && b.data.svgMarkup;
+    });
+    if (!hasCustomSvg) {
+      var cornerMark = document.createElement('img');
+      cornerMark.className = 'xp-slide-corner-logo';
+      cornerMark.src = '/static/images/xped/xped-beeldmerk-kleur.png';
+      cornerMark.alt = '';
+      cornerMark.setAttribute('aria-hidden', 'true');
+      frame.append(cornerMark);
+    }
     stageEl.replaceChildren(frame);
   }
 
