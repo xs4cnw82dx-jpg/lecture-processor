@@ -573,7 +573,8 @@
     }
 
     var hasAnswers = !!(plans.length || reflections.length || balances.length || insights.length);
-    sub.textContent = summaryText('summaryIntro', hasAnswers ? 'summarySubtitle' : 'summaryEmpty');
+    // The author's text speaks about saving the answers, so it waits until there are any.
+    sub.textContent = hasAnswers ? summaryText('summaryIntro', 'summarySubtitle') : Model.ui(lang, 'summaryEmpty');
     var closing = summaryText('summaryClosing');
     if (closing) {
       var note = document.createElement('p');

@@ -80,6 +80,7 @@
   text-align: center;
 }
 .xp-qr-heading { font-size: 28px; line-height: 1.2; }
+p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--xp-mint); font-size: 20px; font-weight: 600; line-height: 1.3; }
 .xp-qr-box {
   box-sizing: border-box;
   width: 320px;
@@ -176,12 +177,12 @@
 /* Text blocks */
 .xp-canvas .xp-stage-block { font-size: 24px; line-height: 1.45; }
 .xp-stage-block[data-kind="text"], .xp-stat-card { flex: none; }
-.xp-stage-block :is(.xped-question-text, [data-text-style="h2"], .xped-richtext-body h2) {
+.xp-canvas .xp-stage-block.xped-block :is(.xped-question-text, [data-text-style="h2"], .xped-richtext-body h2) {
   margin: 0 0 10px;
   color: var(--xp-navy);
   font: 700 32px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif));
 }
-.xp-stage-block :is([data-text-style="h3"], .xped-richtext-body h3) {
+.xp-canvas .xp-stage-block.xped-block :is([data-text-style="h3"], .xped-richtext-body h3) {
   margin: 0 0 8px;
   color: var(--xp-navy);
   font: 700 28px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif));

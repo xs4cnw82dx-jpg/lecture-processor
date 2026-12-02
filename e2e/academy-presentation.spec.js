@@ -36,7 +36,7 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     // This course does not collect responses, so the phone says its answers are not kept.
     await expect(phonePage.locator('.xl-privacy-line')).toHaveText('Je antwoorden verschijnen zonder naam op het scherm. Na de sessie worden ze niet bewaard.');
     const welcomeText = await phonePage.locator('#xl-main').textContent();
-    expect(welcomeText.toLowerCase()).not.toContain('anoniem');
+    expect(welcomeText).toContain('Deelname is anoniem');
     await phonePage.getByRole('button', { name: 'Doe mee' }).click();
     await expect(phonePage.getByRole('heading', { name: 'Je bent verbonden!' })).toBeVisible();
 
@@ -50,7 +50,7 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await expect(wordInput).toBeVisible({ timeout: 6000 });
     await wordInput.fill('Frustratie');
     await phonePage.locator('.xl-word-form button[type="submit"]').click();
-    await expect(phonePage.locator('.xl-sent-note')).toContainText('Antwoord verzonden!');
+    await expect(phonePage.locator('#xl-status-text')).toContainText('Verstuurd');
 
     // Presenter reveals live wordcloud on stage.
     await expect(presenterPage.locator('#xp-btn-results')).toContainText('1', { timeout: 6000 });
@@ -204,8 +204,8 @@ test('phones see translated choices and browser shortcuts leave the live session
   try {
     await phonePage.goto(academyOrigin + '/doe-mee/' + code);
     await phonePage.getByRole('button', { name: 'Doe mee' }).click();
-    await expect(phonePage.getByRole('button', { name: 'Fabel', exact: true })).toBeVisible({ timeout: 6000 });
-    await expect(phonePage.getByRole('button', { name: 'Feit', exact: true })).toBeVisible();
+    await expect(phonePage.getByRole('radio', { name: 'Fabel', exact: true })).toBeVisible({ timeout: 6000 });
+    await expect(phonePage.getByRole('radio', { name: 'Feit', exact: true })).toBeVisible();
     // The phone page does not download the course editor's block renderer.
     expect(await phonePage.evaluate(() => typeof window.XpedElearningBlocks)).toBe('undefined');
   } finally {
@@ -233,6 +233,7 @@ test('the start screen centres the code and counts participants once', async ({ 
   await startSession(page, academyOrigin, request);
   await expect(page.locator('#xp-participant-pill')).toBeHidden();
   await expect(page.locator('.xp-lobby-count-text')).toBeVisible();
+  await expect(page.locator('.xp-lobby-qr-card')).toContainText('Deelname is anoniem');
   // The letters, without the gap that follows the last one, sit in the middle of the navy box.
   const centred = locator => locator.evaluate(node => {
     const range = document.createRange();

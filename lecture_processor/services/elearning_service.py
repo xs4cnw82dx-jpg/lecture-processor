@@ -1719,7 +1719,8 @@ def public_submit_response(runtime, share_token: str):
                     continue
                 module, step = steps[sid]
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
-                                 'reviewer': model.safe_text(item.get('reviewer'), 80),
+                                 # The group, never what a browser sends, so no name can end up here.
+                                 'reviewer': cohort,
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
                                  'createdAt': _comment_time(saved_times.get((sid, comment), item.get('createdAt')),
                                                             started_at, ts)})

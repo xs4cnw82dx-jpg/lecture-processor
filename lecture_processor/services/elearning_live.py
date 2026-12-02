@@ -696,7 +696,8 @@ def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id:
 
     Each consent version gets its own row, so answers given under earlier settings keep their own consent.
     """
-    ts = studio.now()
+    # Whole hours: a row says when the session was, not when one person tapped an answer.
+    ts = studio.now() // 3600 * 3600
     session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
 
     def save(tx):

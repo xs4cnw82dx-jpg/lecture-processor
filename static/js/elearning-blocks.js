@@ -470,6 +470,21 @@
     return result.trimEnd();
   }
 
+  function openDrawing(markup, alt, lang, opener) {
+    var viewer = el('dialog', 'xped-drawing-viewer');
+    viewer.setAttribute('aria-label', alt);
+    var close = el('button', '', root.XpedElearningModel.ui(lang, 'closeDrawing'));
+    close.type = 'button';
+    close.addEventListener('click', function () { viewer.close(); });
+    var body = el('div');
+    body.tabIndex = 0;
+    body.appendChild(renderSafeInlineSvg(markup, alt));
+    viewer.append(close, body);
+    viewer.addEventListener('close', function () { viewer.remove(); opener.focus(); });
+    document.body.appendChild(viewer);
+    viewer.showModal();
+  }
+
   // One look and one animation (in CSS) for every source list, in each view.
   function renderSourcesBox(items, opts) {
     var Model = root.XpedElearningModel;
@@ -2433,6 +2448,11 @@
         var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
         if (inlineArt) {
           cvStage.appendChild(inlineArt);
+          if (interactive && !editable) {
+            var enlarge = el('button', 'xped-enlarge', Model.ui(lang, 'enlargeDrawing'));
+            enlarge.type = 'button';
+            enlarge.addEventListener('click', function () { openDrawing(data.svgMarkup, altText, lang, enlarge); });
+          }
         } else {
           var illustration = el('img', 'xped-custom-svg-art');
           illustration.alt = altText;
@@ -2513,6 +2533,7 @@
       }
 
       wrap.appendChild(cvStage);
+      if (enlarge) wrap.appendChild(enlarge);
       var cvCap = Model.getLocalized(data.caption, lang, defLang);
       if (cvCap || editable) {
         var cvCapEl = styledField('caption', 'p', 'xped-caption', cvCap);

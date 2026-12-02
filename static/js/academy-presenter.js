@@ -106,6 +106,12 @@
     return node;
   }
 
+  function anonymousNotice() {
+    var notice = el('p', 'xp-anonymous');
+    notice.append(Icons.icon('lock', 20), doc.createTextNode(uiText('presenter.anonymousNotice')));
+    return notice;
+  }
+
   function setLabel(button, text) {
     button.querySelector('.xp-dock-label').textContent = text;
   }
@@ -382,7 +388,7 @@
     }
 
     var right = el('div', 'xp-lobby-qr-card');
-    right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
+    right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')), anonymousNotice());
     var qrBox = el('div', 'xp-qr-box');
     qrBox.append(window.XpedElearningQR.createSvgElement(joinUrl()));
     right.append(qrBox);
@@ -531,6 +537,7 @@
     var box = el('div', 'xp-qr-box');
     box.append(window.XpedElearningQR.createSvgElement(joinUrl()));
     qrDialogBody.append(
+      anonymousNotice(),
       box,
       el('p', 'xp-qr-url', location.host + '/doe-mee'),
       codeBox('xp-qr-code-big'),

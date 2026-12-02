@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   {% include 'academy/_favicons.html' %}
   {% include '_academy_locale_head.html' %}
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ xped_t('live.pageTitle') }} · xPEDitie Pijn</title>
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
@@ -20,6 +20,16 @@
   </header>
 
   <main id="xl-main" class="xl-live-main" tabindex="-1"></main>
+
+  <div id="xl-status" class="xl-status" hidden>
+    <span id="xl-status-text" role="status"></span>
+    <button type="button" id="xl-status-retry" hidden>{{ xped_t('live.tryAgain') }}</button>
+  </div>
+
+  <dialog id="xl-viewer" class="xl-viewer" aria-label="{{ xped_t('live.showDrawing') }}">
+    <button type="button" id="xl-viewer-close" class="xl-secondary-btn">{{ xped_t('live.closeDrawing') }}</button>
+    <div id="xl-viewer-body" class="xl-viewer-body" tabindex="0"></div>
+  </dialog>
 
   <footer class="xl-live-footer">
     <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>

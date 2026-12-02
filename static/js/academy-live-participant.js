@@ -5,21 +5,38 @@
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
   var SUPPORTED_LANGS = ['nl', 'de', 'en'];
+  var QUESTIONS = ['mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'];
+  // What this phone keeps of a session, so a reload loses nothing.
+  var KEEP_DAYS = 7;
 
   var mainEl = doc.getElementById('xl-main');
   var codeBadge = doc.getElementById('xl-code-badge');
+  var statusBar = doc.getElementById('xl-status');
+  var statusText = doc.getElementById('xl-status-text');
+  var statusRetry = doc.getElementById('xl-status-retry');
+  var viewer = doc.getElementById('xl-viewer');
+  var viewerBody = doc.getElementById('xl-viewer-body');
   var initialCode = (doc.body.dataset.liveCode || '').trim().toUpperCase();
 
-  var sidKey = 'xped_live_sid';
+  function read(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return null; }
+  }
+  function write(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) { /* A private window keeps nothing; the session itself still works. */ }
+  }
+
   var sid = '';
   try {
-    sid = localStorage.getItem(sidKey) || '';
+    sid = localStorage.getItem('xped_live_sid') || '';
     if (!/^[a-zA-Z0-9_-]{8,80}$/.test(sid)) {
       sid = 'lrn_' + crypto.randomUUID();
-      localStorage.setItem(sidKey, sid);
+      localStorage.setItem('xped_live_sid', sid);
     }
   } catch (_) {
-    sid = 'lrn_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sid = sid || 'lrn_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   }
 
   var state = {
@@ -28,12 +45,15 @@
     data: null,
     etag: '',
     pollTimer: null,
-    savedTakeaways: [],
     lastRenderedKey: '',
-    balanceDraft: {},
-    selectedDomain: 'bio',
     // Answers this phone sent, so a poll that crossed an answer cannot undo it on screen.
     localAnswers: {},
+    // Answers for the closing card, by question, in slide order.
+    kept: {},
+    // Text typed but not sent yet, by question.
+    drafts: {},
+    // Answers on their way or waiting for a connection, by question.
+    pending: {},
     polling: false,
     inFlight: false,
     failures: 0,
@@ -50,6 +70,12 @@
     if (text !== undefined && text !== null) node.textContent = text;
     return node;
   }
+  function button(className, text, onClick) {
+    var node = el('button', className, text);
+    node.type = 'button';
+    node.addEventListener('click', onClick);
+    return node;
+  }
 
   function loc(val) {
     var courseLang = (state.data && state.data.defaultLanguage) || 'nl';
@@ -62,8 +88,141 @@
     return '';
   }
 
+  /* ---- What this phone remembers ---- */
+  function keepKey() { return 'xped-live:' + state.code; }
+  function forgetOld() {
+    try {
+      Object.keys(localStorage).filter(function (key) { return key.indexOf('xped-live:') === 0; }).forEach(function (key) {
+        var saved = read(key);
+        if (!saved || Date.now() - saved.at > KEEP_DAYS * 86400000) localStorage.removeItem(key);
+      });
+    } catch (_) { /* no storage */ }
+  }
+  function remember() {
+    if (!state.joined) return;
+    write(keepKey(), { at: Date.now(), consentVersion: state.consentVersion, kept: state.kept, drafts: state.drafts });
+  }
+  function restore() {
+    var saved = read(keepKey());
+    if (!saved || typeof saved !== 'object') return false;
+    state.joined = true;
+    state.consentVersion = String(saved.consentVersion || '');
+    state.kept = saved.kept || {};
+    state.drafts = saved.drafts || {};
+    return true;
+  }
+
+  /* ---- One status line at the bottom, always in the same place ---- */
+  function showStatus(kind, text) {
+    statusBar.hidden = !text;
+    statusBar.dataset.kind = kind || '';
+    statusText.textContent = text || '';
+    statusRetry.hidden = kind !== 'failed';
+  }
+  function showAnswerStatus() {
+    var ids = state.questionIds || [];
+    if (!ids.length) return showStatus('', '');
+    if (state.data.votingLocked) return showStatus('locked', uiText('live.votingClosed'));
+    if (ids.some(function (id) { return state.pending[id] && state.pending[id].failed; })) return undefined;
+    if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
+    var answers = state.data.myAnswers || {};
+    if (ids.some(function (id) { return answers[id] !== undefined; })) return showStatus('sent', uiText('live.autoSaved'));
+    return showStatus('', '');
+  }
+  statusRetry.addEventListener('click', function () { sendWaiting(); });
+
+  /* ---- Sending ---- */
+  var sendTimers = {};
+  // Remembers the answer at once and sends it, after a short pause when more taps may follow.
+  function answer(blk, value, options) {
+    var wait = (options && options.wait) || 0;
+    state.pending[blk.id] = { value: value, block: blk };
+    showAnswerStatus();
+    clearTimeout(sendTimers[blk.id]);
+    return new Promise(function (resolve) {
+      sendTimers[blk.id] = setTimeout(function () { deliver(blk.id).then(resolve); }, wait);
+    });
+  }
+
+  async function deliver(blockId) {
+    var item = state.pending[blockId];
+    if (!item) return true;
+    item.failed = false;
+    showAnswerStatus();
+    var data = {};
+    try {
+      var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code) + '/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: sid,
+          blockId: blockId,
+          value: item.value,
+          consent: Boolean(state.consentVersion),
+          collectionVersion: state.consentVersion,
+        }),
+      });
+      try { data = await resp.json(); } catch (_) { data = {}; }
+      if (!resp.ok) {
+        var refused = new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
+        // A refusal is final for this answer; a busy or unreachable server is worth another try.
+        refused.final = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
+        throw refused;
+      }
+    } catch (err) {
+      if (state.pending[blockId] !== item) return false;
+      if (err.final) {
+        delete state.pending[blockId];
+        showStatus('refused', err.message);
+        return false;
+      }
+      item.failed = true;
+      showStatus('failed', uiText('live.retry'));
+      return false;
+    }
+    if (state.pending[blockId] === item) delete state.pending[blockId];
+    state.data.myAnswers = state.data.myAnswers || {};
+    state.data.myAnswers[blockId] = data.value;
+    state.localAnswers[blockId] = data.value;
+    var entry = cardEntry(item.block, data.value);
+    if (entry) state.kept[blockId] = entry;
+    else delete state.kept[blockId];
+    remember();
+    showAnswerStatus();
+    return true;
+  }
+  function sendWaiting() {
+    Object.keys(state.pending).forEach(function (id) { if (state.pending[id].failed) deliver(id); });
+  }
+  window.addEventListener('online', sendWaiting);
+
+  // What an answer contributes to the card people take home.
+  function cardEntry(blk, value) {
+    var slide = Number(state.data.slideIndex) || 0;
+    var heading = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
+    function labels(ids, list) {
+      return (list || []).filter(function (item) { return ids.includes(item.id); }).map(function (item) { return loc(item.label); });
+    }
+    var items = [];
+    if (blk.type === 'reflection') items = [String(value || '')];
+    else if (blk.type === 'mini_plan') items = labels(value.ids || [], blk.data.suggestions).concat(value.custom || []);
+    else if (blk.type === 'mcq') items = labels([].concat(value), blk.data.options);
+    else if (blk.type === 'scale') items = [String(value)];
+    else if (blk.type === 'wordcloud') items = value;
+    else return null;
+    items = items.filter(Boolean);
+    return items.length ? { slide: slide, kind: blk.type, heading: heading, items: items } : null;
+  }
+
+  /* ---- Screens before the first question ---- */
+  function show() {
+    var nodes = Array.from(arguments);
+    mainEl.replaceChildren.apply(mainEl, nodes);
+  }
+
   function renderCodeEntry(errorText) {
     codeBadge.hidden = true;
+    showStatus('', '');
     var card = el('section', 'xl-card xl-join-card');
     card.append(
       el('h1', 'xl-title', uiText('live.enterCodeTitle')),
@@ -74,13 +233,19 @@
     input.type = 'text';
     input.maxLength = 7;
     input.autocomplete = 'off';
+    input.autocapitalize = 'characters';
+    input.spellcheck = false;
     input.placeholder = 'K4M 8P2';
     input.value = state.code;
     input.setAttribute('aria-label', uiText('live.codeLabel'));
     var btn = el('button', 'xl-cta-btn', uiText('live.openSession'));
     btn.type = 'submit';
     form.append(input, btn);
-    if (errorText) card.append(el('p', 'xl-error', errorText));
+    if (errorText) {
+      var error = el('p', 'xl-error', errorText);
+      error.setAttribute('role', 'alert');
+      card.append(error);
+    }
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       var cleaned = input.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -90,282 +255,416 @@
       }
       state.code = cleaned;
       history.replaceState(null, '', '/doe-mee/' + encodeURIComponent(cleaned));
-      fetchState(true);
+      start();
     });
     card.append(form);
-    mainEl.replaceChildren(card);
+    show(card);
     input.focus();
+  }
+
+  function picture(media, className) {
+    if (!media || media.kind !== 'xped' || !media.staticPath) return null;
+    var img = el('img', className);
+    img.decoding = 'async';
+    img.alt = '';
+    // A room full of phones loads the light WebP; the original is only a fallback.
+    img.onerror = function () {
+      img.onerror = null;
+      img.src = media.staticPath;
+    };
+    img.src = media.staticPath.replace(/\.png$/, '.webp');
+    return img;
   }
 
   function renderWelcomeCard() {
     var card = el('section', 'xl-card xl-welcome-card');
-    var hero = state.data.startPage && state.data.startPage.heroMedia;
-    if (hero && hero.kind === 'xped' && hero.staticPath) {
-      var img = el('img', 'xl-welcome-art');
-      img.decoding = 'async';
-      img.width = 150;
-      img.height = 150;
-      // A room full of phones loads the light WebP; the original is only a fallback.
-      img.onerror = function () {
-        img.onerror = null;
-        img.src = hero.staticPath;
-      };
-      img.src = hero.staticPath.replace(/\.png$/, '.webp');
-      img.alt = '';
-      card.append(img);
+    var art = picture(state.data.startPage && state.data.startPage.heroMedia, 'xl-welcome-art');
+    if (art) {
+      art.width = 150;
+      art.height = 150;
+      card.append(art);
     }
     card.append(
       el('h1', 'xl-title', state.data.title || uiText('live.pageTitle')),
+      el('p', 'xl-anonymous', uiText('live.anonymous')),
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
+      button('xl-cta-btn', uiText('live.joinNow'), function () {
+        state.joined = true;
+        state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
+        state.lastRenderedKey = '';
+        remember();
+        keepAwake();
+        renderLiveView();
+        startPolling();
+      }),
     );
-    var joinBtn = el('button', 'xl-cta-btn', uiText('live.joinNow'));
-    joinBtn.type = 'button';
-    joinBtn.addEventListener('click', function () {
-      state.joined = true;
-      state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
-      state.lastRenderedKey = '';
-      renderLiveView();
-      startPolling();
+    show(card);
+  }
+
+  // The screen stays on during the session where the phone allows it.
+  var wakeLock = null;
+  function keepAwake() {
+    if (!navigator.wakeLock || doc.hidden || !state.joined || (state.data && state.data.status === 'ended')) return;
+    navigator.wakeLock.request('screen').then(function (lock) { wakeLock = lock; }).catch(function () { /* low battery */ });
+  }
+  function letSleep() {
+    if (wakeLock) wakeLock.release().catch(function () {});
+    wakeLock = null;
+  }
+
+  /* ---- Questions ---- */
+  function choiceList(choices, selected, multiple, onChange) {
+    var list = el('div', 'xl-choice-list');
+    list.setAttribute('role', multiple ? 'group' : 'radiogroup');
+    choices.forEach(function (choice) {
+      var btn = el('button', 'xl-choice-btn');
+      btn.type = 'button';
+      btn.dataset.option = choice.id;
+      btn.setAttribute('role', multiple ? 'checkbox' : 'radio');
+      var mark = el('span', 'xl-choice-mark' + (multiple ? ' is-box' : ''));
+      mark.setAttribute('aria-hidden', 'true');
+      btn.append(el('span', 'xl-choice-text', choice.label), mark);
+      btn.addEventListener('click', function () { onChange(choice.id); });
+      list.append(btn);
     });
-    card.append(joinBtn);
-    mainEl.replaceChildren(card);
-  }
-
-  async function submitAnswer(blockId, value, feedbackEl) {
-    try {
-      var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code) + '/answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: sid,
-          blockId: blockId,
-          value: value,
-          consent: Boolean(state.consentVersion),
-          collectionVersion: state.consentVersion,
-        }),
+    function draw(ids) {
+      list.querySelectorAll('.xl-choice-btn').forEach(function (btn) {
+        var on = ids.includes(btn.dataset.option);
+        btn.classList.toggle('is-selected', on);
+        btn.setAttribute('aria-checked', String(on));
       });
-      var data = {};
-      try { data = await resp.json(); } catch (_) { data = {}; }
-      if (!resp.ok) throw new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
-      state.data.myAnswers = state.data.myAnswers || {};
-      state.data.myAnswers[blockId] = data.value;
-      state.localAnswers[blockId] = data.value;
-      if (feedbackEl) {
-        feedbackEl.textContent = uiText('live.answerSent');
-        feedbackEl.hidden = false;
-      }
-      return true;
-    } catch (err) {
-      if (feedbackEl) {
-        feedbackEl.textContent = err.message;
-        feedbackEl.hidden = false;
-      }
-      return false;
     }
+    draw(selected);
+    return { node: list, draw: draw };
   }
 
-  function recordTakeaway(heading, text) {
-    if (!text) return;
-    var existing = state.savedTakeaways.find(function (t) { return t.heading === heading; });
-    if (existing) existing.items = [text];
-    else state.savedTakeaways.push({ heading: heading, tone: 'mint', items: [text] });
-  }
-
-  function renderBlockControl(blk) {
-    var box = el('section', 'xl-card xl-question-card');
-    var qText = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
-    if (qText) box.append(el('h2', 'xl-question-title', qText));
-
-    var statusMsg = el('p', 'xl-sent-note');
-    statusMsg.setAttribute('role', 'status');
-    var existing = state.data.myAnswers && state.data.myAnswers[blk.id];
-    statusMsg.hidden = existing === undefined;
-    if (existing !== undefined) statusMsg.textContent = uiText('live.answerSent');
-
-    var locked = !!state.data.votingLocked;
-    var btype = blk.type;
-
-    if (btype === 'mcq' || btype === 'myth_fact') {
-      var choices = btype === 'myth_fact'
-        ? [
-          { id: 'myth', label: uiText('live.myth') },
-          { id: 'fact', label: uiText('live.fact') },
-        ]
-        : (blk.data.options || []).map(function (o) { return { id: o.id, label: loc(o.label) }; });
-      var list = el('div', 'xl-choice-list');
-      choices.forEach(function (ch) {
-        var btn = el('button', 'xl-choice-btn' + (existing === ch.id ? ' is-selected' : ''), ch.label);
-        btn.type = 'button';
-        btn.disabled = locked;
-        btn.addEventListener('click', async function () {
-          var previous = list.querySelector('.xl-choice-btn.is-selected');
-          list.querySelectorAll('.xl-choice-btn').forEach(function (b) { b.classList.remove('is-selected'); });
-          btn.classList.add('is-selected');
-          if (!(await submitAnswer(blk.id, ch.id, statusMsg))) {
-            btn.classList.remove('is-selected');
-            if (previous) previous.classList.add('is-selected');
-          }
-        });
-        list.append(btn);
-      });
-      box.append(list);
-    } else if (btype === 'scale') {
-      var min = Number(blk.data.min != null ? blk.data.min : 0);
-      var max = Number(blk.data.max != null ? blk.data.max : 10);
-      var currentVal = existing != null ? Number(existing) : Math.round((min + max) / 2);
-      var valDisplay = el('div', 'xl-scale-readout', String(currentVal));
-      var slider = el('input', 'xl-scale-slider');
-      slider.type = 'range';
-      slider.min = String(min);
-      slider.max = String(max);
-      slider.value = String(currentVal);
-      slider.disabled = locked;
-      slider.addEventListener('input', function () { valDisplay.textContent = slider.value; });
-      var ends = el('div', 'xl-scale-ends');
-      ends.append(el('span', '', loc(blk.data.minLabel)), el('span', '', loc(blk.data.maxLabel)));
-      var sendBtn = el('button', 'xl-cta-btn', uiText('live.sendAnswer'));
-      sendBtn.type = 'button';
-      sendBtn.disabled = locked;
-      sendBtn.addEventListener('click', function () {
-        submitAnswer(blk.id, Number(slider.value), statusMsg);
-      });
-      box.append(valDisplay, slider, ends, sendBtn);
-    } else if (btype === 'wordcloud') {
-      var words = Array.isArray(existing) ? existing.slice() : [];
-      var form = el('form', 'xl-word-form');
-      var input = el('input', 'xl-text-input');
-      input.type = 'text';
-      input.maxLength = 40;
-      input.placeholder = uiText('live.wordPlaceholder');
-      input.disabled = locked;
-      var addBtn = el('button', 'xl-cta-btn', uiText('live.addWord'));
-      addBtn.type = 'submit';
-      addBtn.disabled = locked;
-      form.append(input, addBtn);
-      var chips = el('div', 'xl-word-chips');
-      function drawChips() {
-        chips.replaceChildren();
-        words.forEach(function (w) { chips.append(el('span', 'xl-word-chip', w)); });
+  function choiceControl(blk, existing) {
+    var multiple = blk.type === 'mcq' && !!(blk.settings && blk.settings.allowMultiple);
+    var choices = blk.type === 'myth_fact'
+      ? [{ id: 'myth', label: uiText('live.myth') }, { id: 'fact', label: uiText('live.fact') }]
+      : (blk.data.options || []).map(function (option) { return { id: option.id, label: loc(option.label) }; });
+    var selected = existing === undefined ? [] : [].concat(existing);
+    var box = el('div', 'xl-control');
+    var hint = multiple ? uiText('live.multiHint') : loc(blk.data.subtitle);
+    if (hint) box.append(el('p', 'xl-hint', hint));
+    var list = choiceList(choices, selected, multiple, async function (id) {
+      var before = selected;
+      if (!multiple) selected = [id];
+      else selected = selected.includes(id) ? selected.filter(function (other) { return other !== id; }) : selected.concat(id);
+      list.draw(selected);
+      var sent = await answer(blk, multiple ? selected : id, { wait: multiple ? 450 : 0 });
+      if (!sent && !state.pending[blk.id]) {
+        selected = before;
+        list.draw(selected);
       }
-      drawChips();
-      form.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        var w = input.value.trim();
-        if (!w || words.length >= 3) return;
-        var next = words.concat([w]);
-        if (await submitAnswer(blk.id, next, statusMsg)) {
-          // A word counts only once it has been sent.
-          words = next;
-          input.value = '';
-          drawChips();
-        }
-      });
-      box.append(form, chips);
-    } else if (btype === 'reflection') {
-      var ta = el('textarea', 'xl-textarea');
-      ta.rows = 3;
-      ta.maxLength = 400;
-      ta.placeholder = loc(blk.data.placeholder) || uiText('live.reflectionPlaceholder');
-      ta.value = typeof existing === 'string' ? existing : '';
-      ta.disabled = locked;
-      var sendRef = el('button', 'xl-cta-btn', uiText('live.sendAnswer'));
-      sendRef.type = 'button';
-      sendRef.disabled = locked;
-      sendRef.addEventListener('click', async function () {
-        var txt = ta.value.trim();
-        if (!txt) return;
-        if (await submitAnswer(blk.id, txt, statusMsg)) {
-          recordTakeaway(uiText('live.takeawayReflection'), txt);
-        }
-      });
-      box.append(ta, sendRef);
-    } else if (btype === 'balance_scale') {
-      box.append(renderBalanceControl(blk, existing, locked, statusMsg));
-    } else if (btype === 'mini_plan') {
-      var suggestions = blk.data.suggestions || blk.data.goals || [];
-      var maxSelect = Number(blk.data.maxSelect) || 3;
-      var existingIds = existing && (Array.isArray(existing.ids) ? existing.ids : (Array.isArray(existing.selected) ? existing.selected : []));
-      var selectedIds = new Set(existingIds || []);
-      var goalsWrap = el('div', 'xl-choice-list');
-      suggestions.forEach(function (g) {
-        var gLabel = loc(g.label);
-        var btn = el('button', 'xl-choice-btn' + (selectedIds.has(g.id) ? ' is-selected' : ''), gLabel);
-        btn.type = 'button';
-        btn.disabled = locked;
-        btn.addEventListener('click', function () {
-          if (selectedIds.has(g.id)) selectedIds.delete(g.id);
-          else if (selectedIds.size < maxSelect) selectedIds.add(g.id);
-          btn.classList.toggle('is-selected', selectedIds.has(g.id));
-        });
-        goalsWrap.append(btn);
-      });
-      var customInput = el('input', 'xl-text-input');
-      customInput.type = 'text';
-      customInput.maxLength = 160;
-      customInput.placeholder = uiText('live.customStepPlaceholder');
-      var existingCustom = existing && (Array.isArray(existing.custom) ? existing.custom[0] : existing.customGoal);
-      customInput.value = existingCustom || '';
-      customInput.disabled = locked;
-      var savePlan = el('button', 'xl-cta-btn', uiText('live.saveMyStep'));
-      savePlan.type = 'button';
-      savePlan.disabled = locked;
-      savePlan.addEventListener('click', async function () {
-        var customText = customInput.value.trim();
-        var payload = { ids: Array.from(selectedIds), custom: customText ? [customText] : [] };
-        if (!payload.ids.length && !payload.custom.length) return;
-        if (await submitAnswer(blk.id, payload, statusMsg)) {
-          var chosenTexts = suggestions
-            .filter(function (g) { return selectedIds.has(g.id); })
-            .map(function (g) { return loc(g.label); });
-          if (customText) chosenTexts.push(customText);
-          state.savedTakeaways = state.savedTakeaways.filter(function (t) { return t.heading !== uiText('live.takeawayStep'); });
-          state.savedTakeaways.push({ heading: uiText('live.takeawayStep'), tone: 'mint', items: chosenTexts });
-        }
-      });
-      box.append(goalsWrap, customInput, savePlan);
-    } else if (btype === 'ranking') {
-      var ordered = Array.isArray(existing) && existing.length
-        ? existing.slice()
-        : (blk.data.items || []).map(function (i) { return i.id; });
-      var byId = {};
-      (blk.data.items || []).forEach(function (i) { byId[i.id] = loc(i.label); });
-      var rWrap = el('div', 'xl-rank-list');
-      function drawRank() {
-        rWrap.replaceChildren();
-        ordered.forEach(function (id, idx) {
-          var row = el('div', 'xl-rank-item');
-          row.append(el('span', 'xl-rank-num', String(idx + 1)), el('span', 'xl-rank-text', byId[id] || id));
-          var up = el('button', 'xl-rank-move', '↑');
-          up.type = 'button';
-          up.disabled = locked || idx === 0;
-          up.addEventListener('click', function () {
-            var tmp = ordered[idx - 1]; ordered[idx - 1] = ordered[idx]; ordered[idx] = tmp;
-            drawRank();
-          });
-          var down = el('button', 'xl-rank-move', '↓');
-          down.type = 'button';
-          down.disabled = locked || idx === ordered.length - 1;
-          down.addEventListener('click', function () {
-            var tmp = ordered[idx + 1]; ordered[idx + 1] = ordered[idx]; ordered[idx] = tmp;
-            drawRank();
-          });
-          row.append(up, down);
-          rWrap.append(row);
-        });
-      }
-      drawRank();
-      var sendRank = el('button', 'xl-cta-btn', uiText('live.sendAnswer'));
-      sendRank.type = 'button';
-      sendRank.disabled = locked;
-      sendRank.addEventListener('click', function () { submitAnswer(blk.id, ordered, statusMsg); });
-      box.append(rWrap, sendRank);
-    }
-
-    box.append(statusMsg);
+    });
+    box.append(list.node);
     return box;
   }
 
-  function renderBalanceControl(blk, existing, locked, statusMsg) {
+  function scaleControl(blk, existing) {
+    var min = Number(blk.data.min != null ? blk.data.min : 0);
+    var max = Number(blk.data.max != null ? blk.data.max : 10);
+    var box = el('div', 'xl-control');
+    var ends = el('div', 'xl-scale-ends');
+    ends.append(el('span', '', loc(blk.data.minLabel)), el('span', '', loc(blk.data.maxLabel)));
+    if (max - min <= 10) {
+      // Numbers to tap: nobody has to aim with a small slider.
+      var current = existing;
+      var grid = el('div', 'xl-number-grid');
+      grid.setAttribute('role', 'radiogroup');
+      var draw = function () {
+        grid.querySelectorAll('button').forEach(function (btn) {
+          var on = Number(btn.dataset.value) === current;
+          btn.classList.toggle('is-selected', on);
+          btn.setAttribute('aria-checked', String(on));
+        });
+      };
+      for (var value = min; value <= max; value++) {
+        var btn = el('button', 'xl-number', String(value));
+        btn.type = 'button';
+        btn.dataset.value = String(value);
+        btn.setAttribute('role', 'radio');
+        btn.addEventListener('click', function (event) {
+          current = Number(event.currentTarget.dataset.value);
+          draw();
+          answer(blk, current, { wait: 250 });
+        });
+        grid.append(btn);
+      }
+      draw();
+      box.append(grid, ends);
+      return box;
+    }
+    var readout = el('output', 'xl-scale-readout', existing != null ? String(existing) : '–');
+    var slider = el('input', 'xl-scale-slider');
+    slider.type = 'range';
+    slider.min = String(min);
+    slider.max = String(max);
+    slider.value = String(existing != null ? existing : Math.round((min + max) / 2));
+    slider.setAttribute('aria-label', loc(blk.data.question));
+    slider.addEventListener('input', function () { readout.textContent = slider.value; });
+    slider.addEventListener('change', function () { answer(blk, Number(slider.value), { wait: 250 }); });
+    box.append(readout, slider, ends);
+    return box;
+  }
+
+  function textHint() { return el('p', 'xl-hint', uiText('live.noPersonalData')); }
+  function draftOf(blk, field, fallback) {
+    field.value = state.drafts[blk.id] !== undefined ? state.drafts[blk.id] : fallback || '';
+    field.addEventListener('input', function () {
+      state.drafts[blk.id] = field.value;
+      remember();
+    });
+  }
+  function dropDraft(blk) {
+    delete state.drafts[blk.id];
+    remember();
+  }
+
+  function wordControl(blk, existing) {
+    var words = Array.isArray(existing) ? existing.slice() : [];
+    var most = Math.max(1, Number(blk.data.maxWords) || 3);
+    var box = el('div', 'xl-control');
+    var form = el('form', 'xl-word-form');
+    var input = el('input', 'xl-text-input');
+    input.type = 'text';
+    input.maxLength = 40;
+    input.placeholder = loc(blk.data.placeholder) || uiText('live.wordPlaceholder');
+    input.setAttribute('aria-label', loc(blk.data.question) || uiText('live.wordPlaceholder'));
+    input.enterKeyHint = 'send';
+    draftOf(blk, input);
+    var add = el('button', 'xl-cta-btn', uiText('live.sendAnswer'));
+    add.type = 'submit';
+    var chips = el('div', 'xl-word-chips');
+    var left = el('p', 'xl-hint');
+    function draw() {
+      chips.replaceChildren.apply(chips, words.map(function (word, index) {
+        var chip = el('span', 'xl-word-chip', word);
+        var remove = button('xl-chip-remove', '×', function () { change(words.filter(function (_, i) { return i !== index; })); });
+        remove.setAttribute('aria-label', uiText('live.removeWord', { word: word }));
+        chip.append(remove);
+        return chip;
+      }));
+      form.hidden = words.length >= most;
+      left.textContent = uiText('live.wordsUsed', { count: words.length, max: most });
+    }
+    async function change(next) {
+      var before = words;
+      words = next;
+      draw();
+      if (!await answer(blk, next) && !state.pending[blk.id]) {
+        words = before;
+        draw();
+        return false;
+      }
+      return true;
+    }
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var word = input.value.trim();
+      if (!word) return;
+      input.value = '';
+      dropDraft(blk);
+      if (!await change(words.concat(word)) && !state.pending[blk.id]) input.value = word;
+      if (!form.hidden) input.focus({ preventScroll: true });
+    });
+    form.append(input, add);
+    draw();
+    box.append(form, chips, left, textHint());
+    return box;
+  }
+
+  function reflectionControl(blk, existing) {
+    var box = el('div', 'xl-control');
+    var area = el('textarea', 'xl-textarea');
+    area.rows = 4;
+    area.maxLength = 400;
+    area.placeholder = loc(blk.data.placeholder) || uiText('live.reflectionPlaceholder');
+    area.setAttribute('aria-label', loc(blk.data.prompt));
+    draftOf(blk, area, typeof existing === 'string' ? existing : '');
+    var send = button('xl-cta-btn', uiText('live.sendAnswer'), async function () {
+      var text = area.value.trim();
+      if (text && await answer(blk, text)) dropDraft(blk);
+    });
+    box.append(area, send, textHint());
+    return box;
+  }
+
+  function planControl(blk, existing) {
+    var suggestions = blk.data.suggestions || [];
+    var most = Number(blk.data.maxSelect) || 3;
+    var ids = existing && Array.isArray(existing.ids) ? existing.ids.slice() : [];
+    var own = existing && Array.isArray(existing.custom) ? existing.custom.slice() : [];
+    var box = el('div', 'xl-control');
+    var count = el('p', 'xl-hint');
+    count.setAttribute('role', 'status');
+    function total() { return ids.length + own.length; }
+    var ownList = el('div', 'xl-word-chips');
+    function draw(full) {
+      list.draw(ids);
+      count.textContent = full ? uiText('live.planFull', { max: most }) : uiText('live.planCount', { count: total(), max: most });
+      ownList.replaceChildren.apply(ownList, own.map(function (text, index) {
+        var chip = el('span', 'xl-word-chip', text);
+        var remove = button('xl-chip-remove', '×', function () { own.splice(index, 1); draw(); save(); });
+        remove.setAttribute('aria-label', uiText('live.removeWord', { word: text }));
+        chip.append(remove);
+        return chip;
+      }));
+    }
+    function save() { return answer(blk, { ids: ids.slice(), custom: own.slice() }, { wait: 450 }); }
+    var list = choiceList(suggestions.map(function (item) { return { id: item.id, label: loc(item.label) }; }), ids, true, function (id) {
+      if (ids.includes(id)) ids = ids.filter(function (other) { return other !== id; });
+      else if (total() >= most) return draw(true);
+      else ids = ids.concat(id);
+      draw();
+      return save();
+    });
+    box.append(count, list.node);
+    if (blk.data.allowCustom !== false) {
+      var form = el('form', 'xl-word-form');
+      var input = el('input', 'xl-text-input');
+      input.type = 'text';
+      input.maxLength = 160;
+      input.placeholder = uiText('live.customStepPlaceholder');
+      input.setAttribute('aria-label', uiText('live.customStepPlaceholder'));
+      draftOf(blk, input);
+      var add = el('button', 'xl-secondary-btn', uiText('live.addWord'));
+      add.type = 'submit';
+      form.append(input, add);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var text = input.value.trim();
+        if (!text) return;
+        if (total() >= most) return draw(true);
+        own.push(text);
+        input.value = '';
+        dropDraft(blk);
+        draw();
+        save();
+      });
+      box.append(ownList, form);
+    }
+    draw();
+    return box;
+  }
+
+  function rankingControl(blk, existing) {
+    var labels = {};
+    (blk.data.items || []).forEach(function (item) { labels[item.id] = loc(item.label); });
+    var order = Array.isArray(existing) && existing.length ? existing.slice() : Object.keys(labels);
+    var box = el('div', 'xl-control');
+    var list = el('div', 'xl-rank-list');
+    function move(index, delta) {
+      var moved = order.splice(index, 1)[0];
+      order.splice(index + delta, 0, moved);
+      draw();
+      answer(blk, order.slice(), { wait: 600 });
+      var target = list.children[index + delta].querySelector(delta < 0 ? '.is-up' : '.is-down');
+      (target.disabled ? list.children[index + delta].querySelector('button:not(:disabled)') : target).focus();
+    }
+    function draw() {
+      list.replaceChildren.apply(list, order.map(function (id, index) {
+        var row = el('div', 'xl-rank-item');
+        var up = button('xl-rank-move is-up', '↑', function () { move(index, -1); });
+        var down = button('xl-rank-move is-down', '↓', function () { move(index, 1); });
+        up.disabled = index === 0;
+        down.disabled = index === order.length - 1;
+        up.setAttribute('aria-label', uiText('live.moveUp', { item: labels[id] || '' }));
+        down.setAttribute('aria-label', uiText('live.moveDown', { item: labels[id] || '' }));
+        row.append(el('span', 'xl-rank-num', String(index + 1)), el('span', 'xl-rank-text', labels[id] || ''), up, down);
+        return row;
+      }));
+    }
+    draw();
+    box.append(list);
+    return box;
+  }
+
+  var CONTROLS = {
+    mcq: choiceControl, myth_fact: choiceControl, scale: scaleControl, wordcloud: wordControl,
+    reflection: reflectionControl, mini_plan: planControl, ranking: rankingControl, balance_scale: renderBalanceControl,
+  };
+
+  function renderQuestion(blk) {
+    var card = el('section', 'xl-card xl-question-card');
+    card.dataset.blockId = blk.id;
+    var text = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
+    if (text) card.append(el('h2', 'xl-question-title', text));
+    // Closing the answers disables every control at once, without drawing the question again.
+    var fields = el('fieldset', 'xl-fields');
+    fields.append(CONTROLS[blk.type](blk, (state.data.myAnswers || {})[blk.id]));
+    card.append(fields);
+    return card;
+  }
+
+  // The right answer, once the presenter shows it in the room.
+  function showReveal() {
+    (state.data.currentSlide && state.data.currentSlide.blocks || []).forEach(function (blk) {
+      if (blk.type !== 'myth_fact' && !(blk.type === 'mcq' && blk.data.graded !== false)) return;
+      var card = mainEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"]');
+      if (!card) return;
+      var on = !!(state.data.revealCorrect && state.data.resultsVisible);
+      var right = blk.type === 'myth_fact' ? [blk.data.correctAnswer || 'myth']
+        : (blk.data.options || []).filter(function (option) { return option.isCorrect; }).map(function (option) { return option.id; });
+      card.querySelectorAll('.xl-choice-btn').forEach(function (btn) {
+        btn.classList.toggle('is-correct', on && right.includes(btn.dataset.option));
+      });
+      var old = card.querySelector('.xl-explanation');
+      if (old && !on) old.remove();
+      if (on && !old && loc(blk.data.explanation)) card.append(el('p', 'xl-explanation', loc(blk.data.explanation)));
+    });
+  }
+
+  /* ---- A slide without a question: its message in short, and its pictures ---- */
+  function firstSentences(text, max) {
+    var plain = String(text || '').replace(/[#*_>]+/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+    var sentences = plain.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) || [];
+    var out = '';
+    for (var i = 0; i < sentences.length && i < 3; i++) {
+      if (out && (out + sentences[i]).length > max) break;
+      out += sentences[i];
+    }
+    return out.trim();
+  }
+
+  function openDrawing(source, alt) {
+    var img = el('img', 'xl-viewer-image');
+    img.alt = alt || '';
+    img.src = source;
+    viewerBody.replaceChildren(img);
+    viewer.showModal();
+    viewerBody.scrollLeft = 0;
+  }
+  doc.getElementById('xl-viewer-close').addEventListener('click', function () { viewer.close(); });
+
+  function renderInfoSlide(slide) {
+    var blocks = slide.blocks || [];
+    var card = el('section', 'xl-card xl-info-card');
+    card.append(el('p', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title), el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')));
+    var text = blocks.map(function (blk) {
+      if (blk.type === 'richtext' || blk.type === 'callout') return firstSentences(loc(blk.data.body), 260);
+      if (blk.type === 'stat_highlight') return [blk.data.value, loc(blk.data.headline)].filter(Boolean).join(' · ');
+      return '';
+    }).find(Boolean);
+    if (text) card.append(el('p', 'xl-info-text', text));
+    blocks.forEach(function (blk) {
+      if (blk.type === 'image') {
+        var img = picture(blk.data.media, 'xl-info-image');
+        if (!img) return;
+        img.alt = loc(blk.data.alt);
+        card.append(img);
+      }
+      if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkup) {
+        var source = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkup);
+        card.append(button('xl-secondary-btn', uiText('live.showDrawing'), function () { openDrawing(source, loc(blk.data.alt)); }));
+      }
+    });
+    card.append(el('p', 'xl-hint', uiText('live.lookAtScreenHelp')));
+    return card;
+  }
+
+  function renderBalanceControl(blk, existing) {
     var wrap = el('div', 'xl-balance-picker');
     var draft = existing && typeof existing === 'object' ? Object.assign({}, existing) : {};
     draft._weights = Object.assign({}, draft._weights || {});
@@ -442,13 +741,9 @@
     wrap.append(domBar);
 
     var factorsList = el('div', 'xl-factors-list');
-    var pushTimer = null;
     function pushUpdate() {
       // Several quick taps send one answer.
-      clearTimeout(pushTimer);
-      pushTimer = setTimeout(function () {
-        submitAnswer(blk.id, Object.assign({}, draft), statusMsg);
-      }, 350);
+      answer(blk, Object.assign({}, draft), { wait: 350 });
     }
 
     function drawFactors() {
@@ -482,7 +777,6 @@
           opt.setAttribute('role', 'radio');
           opt.setAttribute('aria-checked', String(curVal === lvl[0]));
           opt.dataset.val = String(lvl[0]);
-          opt.disabled = locked;
           opt.addEventListener('click', function () {
             draft[f.id] = lvl[0];
             seg.querySelectorAll('.xl-level-btn').forEach(function (b) {
@@ -512,7 +806,6 @@
         );
         var rm = el('button', 'xl-factor-remove', '×');
         rm.type = 'button';
-        rm.disabled = locked;
         rm.addEventListener('click', function () {
           draft._custom.splice(idx, 1);
           drawFactors();
@@ -552,10 +845,8 @@
     cName.type = 'text';
     cName.maxLength = 60;
     cName.placeholder = uiText('live.addOwnFactorPlaceholder');
-    cName.disabled = locked;
     var cAdd = el('button', 'xl-secondary-btn', uiText('live.addWord'));
     cAdd.type = 'submit';
-    cAdd.disabled = locked;
     customForm.append(domPicker, cName, cAdd);
     customForm.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -578,8 +869,9 @@
       el('p', 'xl-sub', uiText('live.endedHelp')),
     );
 
-    var sections = state.savedTakeaways.length
-      ? state.savedTakeaways
+    var kept = Object.values(state.kept).sort(function (a, b) { return a.slide - b.slide; });
+    var sections = kept.length
+      ? kept.map(function (entry) { return { heading: entry.heading, tone: 'mint', items: entry.items }; })
       : [{ heading: state.data.title || 'xPEDitie Pijn', tone: 'mint', items: [uiText('live.defaultTakeaway')] }];
 
     var actions = el('div', 'xl-ended-actions');
@@ -629,8 +921,13 @@
     });
     actions.append(copyBtn);
 
-    card.append(actions, saveStatus);
-    mainEl.replaceChildren(card);
+    card.append(actions, saveStatus, button('xl-text-btn', uiText('live.clearPhone'), function () {
+      write(keepKey(), null);
+      state.kept = {};
+      state.drafts = {};
+      show(el('p', 'xl-card xl-sub', uiText('live.phoneCleared')));
+    }));
+    show(card);
   }
 
   var summaryCardPromise = null;
@@ -654,7 +951,7 @@
     codeBadge.hidden = false;
     codeBadge.textContent = state.code.slice(0, 3) + ' ' + state.code.slice(3);
 
-    if (!state.joined) {
+    if (!state.joined && state.data.status !== 'ended') {
       renderWelcomeCard();
       return;
     }
@@ -662,15 +959,24 @@
     var key = [
       state.data.status,
       state.data.slideIndex,
-      state.data.votingLocked ? '1' : '0',
       state.data.spotlightActive ? '1' : '0',
       state.data.isSpotlightHost ? '1' : '0',
     ].join('|');
-    if (key === state.lastRenderedKey) return;
+    if (key === state.lastRenderedKey) {
+      // Only switches changed: the question stays as it is, with its focus and its text.
+      mainEl.querySelectorAll('.xl-fields').forEach(function (fields) { fields.disabled = !!state.data.votingLocked; });
+      showReveal();
+      showAnswerStatus();
+      return;
+    }
+    var unsent = (state.questionIds || []).some(function (id) { return String(state.drafts[id] || '').trim(); });
     state.lastRenderedKey = key;
+    state.questionIds = [];
+    showStatus('', '');
 
     if (state.data.status === 'ended') {
       stopPolling();
+      letSleep();
       renderEndedView();
       return;
     }
@@ -683,7 +989,7 @@
         el('h1', 'xl-title', uiText('live.connectedTitle')),
         el('p', 'xl-sub', uiText('live.waitingForStart')),
       );
-      mainEl.replaceChildren(waitCard);
+      show(waitCard);
       return;
     }
 
@@ -693,33 +999,27 @@
         el('h1', 'xl-title', uiText('live.spotlightWatchTitle')),
         el('p', 'xl-sub', uiText('live.spotlightWatchHelp')),
       );
-      mainEl.replaceChildren(pauseCard);
+      show(pauseCard);
       return;
     }
 
-    var interactiveBlocks = (slide.blocks || []).filter(function (b) {
-      return ['mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'].includes(b.type);
-    });
-
-    if (!interactiveBlocks.length) {
-      var lookCard = el('section', 'xl-card xl-wait-card');
-      lookCard.append(
-        el('span', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title),
-        el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')),
-        el('p', 'xl-sub', uiText('live.lookAtScreenHelp')),
-      );
-      mainEl.replaceChildren(lookCard);
-      return;
+    var questions = (slide.blocks || []).filter(function (b) { return QUESTIONS.includes(b.type); });
+    if (questions.length) {
+      state.questionIds = questions.map(function (b) { return b.id; });
+      var container = el('div', 'xl-slide-wrap');
+      container.append(el('p', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title));
+      if (state.data.isSpotlightHost) container.append(el('div', 'xl-spotlight-host-banner', uiText('live.youAreOnScreen')));
+      container.append.apply(container, questions.map(renderQuestion));
+      container.querySelectorAll('.xl-fields').forEach(function (fields) { fields.disabled = !!state.data.votingLocked; });
+      show(container);
+      showReveal();
+      showAnswerStatus();
+    } else show(renderInfoSlide(slide));
+    window.scrollTo({ top: 0 });
+    if (unsent && !questions.some(function (b) { return state.drafts[b.id]; })) {
+      showStatus('note', uiText('live.draftKept'));
+      setTimeout(function () { if (statusBar.dataset.kind === 'note') showAnswerStatus(); }, 4000);
     }
-
-    var container = el('div', 'xl-slide-wrap');
-    if (state.data.isSpotlightHost) {
-      container.append(el('div', 'xl-spotlight-host-banner', uiText('live.youAreOnScreen')));
-    }
-    interactiveBlocks.forEach(function (blk) {
-      container.append(renderBlockControl(blk));
-    });
-    mainEl.replaceChildren(container);
   }
 
   async function fetchState(initial) {
@@ -747,7 +1047,11 @@
       // A slower, older reply must not replace a newer one.
       if (seq < state.appliedSeq) return true;
       state.appliedSeq = seq;
-      if (state.data && data.slideIndex !== state.data.slideIndex) state.localAnswers = {};
+      if (state.data && data.slideIndex !== state.data.slideIndex) {
+        state.localAnswers = {};
+        // An answer that could not be sent belongs to the slide that has passed.
+        Object.keys(state.pending).forEach(function (id) { if (state.pending[id].failed) delete state.pending[id]; });
+      }
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
@@ -774,7 +1078,11 @@
     var delay = doc.hidden ? 15000 : Math.min(15000, 1500 * Math.pow(2, state.failures));
     state.pollTimer = setTimeout(async function () {
       var ok = await fetchState(false);
+      var back = ok && state.failures > 1;
       state.failures = ok ? 0 : Math.min(state.failures + 1, 4);
+      if (state.failures === 2) showStatus('offline', uiText('live.offline'));
+      if (back) showAnswerStatus();
+      if (ok) sendWaiting();
       scheduleNextPoll();
     }, delay + Math.floor(Math.random() * 250));
   }
@@ -787,12 +1095,25 @@
   }
 
   doc.addEventListener('visibilitychange', function () {
-    if (!doc.hidden && state.polling) {
+    if (doc.hidden) return;
+    if (state.polling) {
       clearTimeout(state.pollTimer);
       fetchState(false).then(scheduleNextPoll);
     }
+    keepAwake();
   });
 
-  if (state.code) fetchState(true);
+  // A phone that already joined goes straight back to its question or its closing card.
+  function start() {
+    var back = restore();
+    fetchState(true).then(function () {
+      if (!back || !state.data || state.data.status === 'ended') return;
+      keepAwake();
+      startPolling();
+    });
+  }
+
+  forgetOld();
+  if (state.code) start();
   else renderCodeEntry();
 })();
