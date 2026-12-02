@@ -7,7 +7,7 @@
   var doc = document;
   var WIDTH = 1280;
   var HEIGHT = 720;
-  var POLLS = ['mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'];
+  var POLLS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   var MEDIA = ['image', 'custom_visual', 'video', 'hotspot'];
   // Text shrinks in these steps before a slide is shown in parts. The last steps are for one block that fills a slide.
   var ZOOMS = ['100', '94', '88'];
@@ -161,6 +161,90 @@
             item.row.classList.toggle('is-correct', !!(view.session.resultsVisible && view.session.revealCorrect && item.entry.isCorrect));
           });
           explanation.hidden = !(view.session.resultsVisible && view.session.revealCorrect && explanation.textContent);
+        },
+      };
+    }
+
+    /* Pictures side by side. A check-up shows the answers of the start and of now under each other. */
+    function picturePoll(block) {
+      var body = el('div', 'xp-poll-body xp-picture-poll');
+      if (block.settings && block.settings.allowMultiple) body.append(el('p', 'xp-picture-hint', Model.ui(options.lang(), 'multipleAnswers')));
+      var grid = contentBlock(Object.assign({}, block, { type: 'image_cards', data: Object.assign({}, block.data, { title: null }) }));
+      grid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+        var results = el('div', 'xp-picture-results');
+        results.append(bar(block.data.checkupOf ? 'is-start' : ''));
+        if (block.data.checkupOf) results.append(bar('is-now'));
+        card.append(results);
+      });
+      function bar(kind) {
+        var row = el('div', 'xp-picture-result ' + kind);
+        var progress = el('progress', 'xp-bar-progress');
+        progress.max = 100;
+        progress.setAttribute('aria-hidden', 'true');
+        row.append(el('span', 'xp-picture-value'), progress);
+        return row;
+      }
+      var explanation = el('p', 'xp-live-explanation', loc(block.data.explanation));
+      var note = el('p', 'xp-picture-hint');
+      body.append(grid, note, explanation);
+      return {
+        node: body,
+        update: function (view, agg) {
+          var shown = view.session.resultsVisible;
+          var sets = block.data.checkupOf ? { 'is-start': agg && agg.baseline, 'is-now': agg } : { '': agg };
+          Object.keys(sets).forEach(function (kind) {
+            var set = sets[kind];
+            grid.querySelectorAll('.xp-picture-result' + (kind ? '.' + kind : '')).forEach(function (row) {
+              var n = (set && set.counts && set.counts[row.closest('.xped-picture-card').dataset.option]) || 0;
+              var percent = set && set.count ? Math.round(n / set.count * 100) : 0;
+              var label = kind === 'is-start' ? uiText('presenter.checkupStart') + ': ' : kind === 'is-now' ? uiText('presenter.checkupNow') + ': ' : '';
+              row.querySelector('.xp-picture-value').textContent = !shown ? '' : set && set.count ? label + percent + '% (' + n + ')' : label + '–';
+              row.querySelector('progress').value = shown ? percent : 0;
+            });
+          });
+          grid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+            var option = (block.data.options || []).find(function (entry) { return entry.id === card.dataset.option; });
+            card.classList.toggle('is-correct', !!(shown && view.session.revealCorrect && block.data.graded && option && option.isCorrect));
+          });
+          note.textContent = !shown || !block.data.checkupOf ? '' : agg && agg.baseline
+            ? uiText('presenter.checkupCounts', { start: agg.baseline.count, now: (agg && agg.count) || 0 }) : uiText('presenter.checkupNoStart');
+          note.hidden = !note.textContent;
+          explanation.hidden = !(shown && view.session.revealCorrect && explanation.textContent);
+        },
+      };
+    }
+
+    /* Background questions: only totals of the group, and only when the presenter asks for them. */
+    function profilePoll(block) {
+      var body = el('div', 'xp-poll-body xp-profile-poll');
+      var lists = (block.data.questions || []).map(function (question) {
+        var box = el('section', 'xp-profile-question');
+        box.append(el('h3', '', loc(question.label)));
+        var bars = barRows(Model.profileOptions(block.data, question.id).map(function (option) { return { id: option.id, label: loc(option.label) }; }), 'xp-bars');
+        bars.node.classList.add('is-dense');
+        box.append(bars.node);
+        body.append(box);
+        return { id: question.id, bars: bars };
+      });
+      var src = Model.resolveMediaUrl(block.data.media, null, options.lang(), options.assetUrl);
+      if (src) {
+        var picture = el('img', 'xp-profile-picture');
+        picture.alt = '';
+        options.setMediaSource(picture, src);
+        body.append(picture);
+        body.classList.add('has-picture');
+      }
+      return {
+        node: body,
+        update: function (view, agg) {
+          lists.forEach(function (list) {
+            var counts = (agg && agg.questions && agg.questions[list.id]) || {};
+            var most = Math.max.apply(null, Object.values(counts).concat([1]));
+            list.bars.rows.forEach(function (item) {
+              var n = view.session.resultsVisible ? counts[item.entry.id] || 0 : 0;
+              list.bars.set(item, view.session.resultsVisible ? String(n) : '', n, most);
+            });
+          });
         },
       };
     }
@@ -391,6 +475,7 @@
     }
 
     var RENDERERS = {
+      image_choice: picturePoll, profile_form: profilePoll,
       mcq: choicePoll, myth_fact: choicePoll, scale: scalePoll, ranking: rankingPoll, mini_plan: planPoll,
       wordcloud: wordPoll, reflection: reflectionPoll, balance_scale: balancePoll,
     };
@@ -401,6 +486,7 @@
       card.dataset.poll = block.type;
       var head = el('div', 'xp-live-chart-head');
       if (question) head.append(el('h2', 'xp-live-question', question));
+      if (block.type === 'profile_form' && loc(block.data.intro)) head.append(el('p', 'xp-profile-intro', loc(block.data.intro)));
       var count = el('span', 'xp-vote-pill');
       head.append(count);
       var poll = RENDERERS[block.type](block);
@@ -512,7 +598,8 @@
         return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) { return smallestWords(svg) < READABLE; });
       }
       function overflows() {
-        return Array.from(content.children).some(function (column) { return column.scrollHeight > column.clientHeight + 2; });
+        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"]), .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
+          .some(function (box) { return box.scrollHeight > box.clientHeight + 2; });
       }
       // Returns the zoom at which these blocks fit, or '' when they do not.
       function fits(shown, zooms) {

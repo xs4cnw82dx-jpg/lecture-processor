@@ -546,7 +546,7 @@
     h1.textContent = stTitle;
     card.appendChild(h1);
 
-    var interactiveTypes = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1 };
+    var interactiveTypes = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
     function hasAnyStepAnswer() {
       return (step.blocks || []).some(function (b) {
         return interactiveTypes[b.type] && Model.hasMeaningfulAnswer(state.answers[b.id]);

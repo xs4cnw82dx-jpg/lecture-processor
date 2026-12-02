@@ -650,6 +650,256 @@
     }
   }
 
+  /* ---- Lists of choices in the settings: one row per choice, with its own move and remove ---- */
+  function listRow(index, total, onMove, onRemove, name) {
+    var row = document.createElement('span');
+    row.className = 'el-list-tools';
+    [['chevronUp', uiText('builder.moveEntryUp', { name: name }), index === 0, function () { onMove(-1); }],
+      ['chevronDown', uiText('builder.moveEntryDown', { name: name }), index === total - 1, function () { onMove(1); }],
+      ['trash', uiText('builder.removeEntry', { name: name }), !onRemove, onRemove]].forEach(function (tool) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'el-list-tool' + (tool[0] === 'trash' ? ' is-danger' : '');
+      btn.title = tool[1];
+      btn.setAttribute('aria-label', tool[1]);
+      btn.disabled = !!tool[2];
+      btn.appendChild(Icons.icon(tool[0], 15));
+      btn.addEventListener('click', tool[3] || function () {});
+      row.appendChild(btn);
+    });
+    return row;
+  }
+  function moveEntry(list, entry, delta) {
+    var at = list.indexOf(entry);
+    list.splice(at, 1);
+    list.splice(at + delta, 0, entry);
+  }
+  function addButton(label, disabled, onClick) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'el-btn el-btn-sm';
+    btn.textContent = label;
+    btn.disabled = !!disabled;
+    btn.addEventListener('click', onClick);
+    inspectorBodyEl.appendChild(btn);
+    return btn;
+  }
+  function inspectorCard(title, tools) {
+    var card = document.createElement('div');
+    card.className = 'el-insp-card';
+    var head = document.createElement('div');
+    head.className = 'el-insp-card-head';
+    var name = document.createElement('span');
+    name.textContent = title;
+    head.append(name);
+    if (tools) head.append(tools);
+    card.appendChild(head);
+    inspectorBodyEl.appendChild(card);
+    return card;
+  }
+  function localizedField(label, entry, key, lang, multi) {
+    return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
+      mutate(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }, { recordUndo: false });
+    }, multi);
+  }
+
+  function buildPictureInspector(blk, d, lang, locField) {
+    var question = blk.type === 'image_choice';
+    if (question) {
+      var earlier = [];
+      (state.exp.modules || []).forEach(function (mod) {
+        (mod.steps || []).forEach(function (step) {
+          (step.blocks || []).forEach(function (other) { if (other.type === 'image_choice' && !other.data.checkupOf) earlier.push(other); });
+        });
+      });
+      var here = earlier.indexOf(blk);
+      earlier = here < 0 ? earlier : earlier.slice(0, here);
+      if (earlier.length || d.checkupOf) {
+        inspectorBodyEl.appendChild(fieldSelect(uiText('builder.checkup'), d.checkupOf || '', [['', uiText('builder.checkupNone')]].concat(earlier.map(function (other) {
+          return [other.id, Model.getLocalized(other.data.question, lang, state.exp.defaultLanguage) || uiText('model.imageChoice')];
+        })), function (v) { mutate(function () { d.checkupOf = v; d.graded = !!v || d.graded; }, { label: uiText('builder.checkup') }); }));
+        var help = document.createElement('p');
+        help.className = 'xped-caption el-source-hint';
+        help.textContent = uiText('builder.checkupHelp');
+        inspectorBodyEl.appendChild(help);
+      }
+      if (!d.checkupOf) {
+        inspectorBodyEl.appendChild(fieldCheck(uiText('Allow multiple selections'), blk.settings.allowMultiple, function (v) {
+          mutate(function () { blk.settings.allowMultiple = v; }, { label: uiText('Allow multiple selections') });
+        }));
+      }
+      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.hasRightAnswer'), d.graded, function (v) {
+        mutate(function () { d.graded = v; }, { label: uiText('builder.hasRightAnswer') });
+      }));
+      if (d.graded) locField(uiText('General Explanation (after answer)'), 'explanation', true);
+    }
+    if (d.checkupOf) return;
+    d.options.forEach(function (option, index) {
+      var title = uiText('builder.pictureNumber', { n: index + 1 });
+      var card = inspectorCard(title, listRow(index, d.options.length, function (delta) {
+        mutate(function () { moveEntry(d.options, option, delta); }, { label: uiText('builder.movePicture') });
+      }, d.options.length > 2 ? function () {
+        mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
+      } : null, title));
+      card.append(localizedField(uiText('Label'), option, 'label', lang), localizedField(uiText('builder.pictureDetail'), option, 'detail', lang));
+      card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, function (ref, asset) {
+        mutate(function () {
+          option.media = ref;
+          option.svgMarkup = '';
+          if (asset && asset.alt) option.alt = Object.assign({}, option.alt, asset.alt);
+        }, { label: uiText('update image') });
+      }, false));
+      if (!option.media || option.media.kind === 'none') {
+        var svg = fieldText(uiText('builder.pasteSvg'), option.svgMarkup || '', function (v) {
+          mutate(function () { option.svgMarkup = v; }, { recordUndo: false });
+        }, true);
+        svg.querySelector('textarea').rows = 3;
+        card.appendChild(svg);
+      }
+      card.appendChild(localizedField(uiText('builder.pictureAlt'), option, 'alt', lang));
+      if (question && d.graded) {
+        card.appendChild(fieldCheck(uiText('Mark as correct answer'), !!option.isCorrect, function (v) {
+          mutate(function () { option.isCorrect = v; }, { label: uiText('toggle correct option') });
+        }));
+      }
+    });
+    addButton(uiText('builder.addPictureCard'), d.options.length >= 4, function () {
+      mutate(function () {
+        d.options.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), alt: Model.loc('', '', ''), isCorrect: false,
+          media: { kind: 'none', assetId: '', staticPath: '' }, svgMarkup: '' });
+      }, { label: uiText('builder.addPictureCard') });
+    });
+  }
+
+  function buildProfileInspector(blk, d, lang) {
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref, asset) {
+      mutate(function () {
+        d.media = ref;
+        if (asset && asset.alt) d.alt = Object.assign({}, d.alt, asset.alt);
+      }, { label: uiText('update image') });
+    }, false));
+    var note = document.createElement('p');
+    note.className = 'xped-caption';
+    note.textContent = uiText('builder.profileButtonsOnly');
+    inspectorBodyEl.appendChild(note);
+    d.questions.forEach(function (question, index) {
+      var name = uiText('builder.profileQuestion', { n: index + 1 });
+      var card = inspectorCard(name, listRow(index, d.questions.length, function (delta) {
+        mutate(function () { moveEntry(d.questions, question, delta); }, { label: uiText('builder.moveQuestion') });
+      }, d.questions.length > 1 ? function () {
+        mutate(function () {
+          d.questions.splice(index, 1);
+          d.options = d.options.filter(function (option) { return option.question !== question.id; });
+        }, { label: uiText('builder.removeQuestion') });
+      } : null, name));
+      card.append(localizedField(uiText('builder.questionText'), question, 'label', lang), fieldCheck(uiText('Allow multiple selections'), question.multiple, function (v) {
+        mutate(function () { question.multiple = v; }, { label: uiText('Allow multiple selections') });
+      }));
+      var shown = Model.profileOptions(d, question.id);
+      shown.forEach(function (option, at) {
+        var row = document.createElement('div');
+        row.className = 'el-option-row';
+        var optionName = uiText('builder.optionNumber', { n: at + 1 });
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.value = (option.label && option.label[lang]) || '';
+        input.setAttribute('aria-label', optionName);
+        input.addEventListener('input', function () {
+          mutate(function () { option.label = Model.setLocalized(option.label, lang, input.value); }, { recordUndo: false });
+        });
+        input.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter') { event.preventDefault(); addOption(question, option); }
+        });
+        row.append(input, listRow(at, shown.length, function (delta) {
+          mutate(function () {
+            // Swap within this question; the other questions' options stay where they are.
+            var other = shown[at + delta], a = d.options.indexOf(option), b = d.options.indexOf(other);
+            d.options[a] = other;
+            d.options[b] = option;
+          }, { label: uiText('builder.moveOption') });
+        }, shown.length > 2 ? function () {
+          // Its name stays in the results of people who already chose it.
+          mutate(function () { option.retired = true; }, { label: uiText('builder.removeOption') });
+        } : null, optionName));
+        card.appendChild(row);
+      });
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'el-btn el-btn-sm';
+      add.textContent = uiText('builder.addOption');
+      add.disabled = shown.length >= 12;
+      add.addEventListener('click', function () { addOption(question, shown[shown.length - 1]); });
+      card.appendChild(add);
+    });
+    function addOption(question, after) {
+      if (Model.profileOptions(d, question.id).length >= 12) return;
+      mutate(function () {
+        var at = d.options.indexOf(after);
+        d.options.splice(at < 0 ? d.options.length : at + 1, 0, { id: Model.uid('opt'), question: question.id, label: Model.loc('', '', '') });
+      }, { label: uiText('builder.addOption') });
+    }
+    addButton(uiText('builder.addQuestion'), d.questions.length >= 8, function () {
+      mutate(function () {
+        var id = Model.uid('q');
+        d.questions.push({ id: id, label: Model.loc('', '', ''), multiple: false });
+        [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], ['Zeg ik liever niet', 'I would rather not say', 'Möchte ich nicht sagen']].forEach(function (label) {
+          d.options.push({ id: Model.uid('opt'), question: id, label: Model.loc(label[0], label[1], label[2]) });
+        });
+      }, { label: uiText('builder.addQuestion') });
+    });
+  }
+
+  function buildTableInspector(d, lang, locField, sourceHint) {
+    var paste = fieldText(uiText('builder.pasteTable'), '', function (v) {
+      var lines = v.split(/\r?\n/).filter(function (line) { return line.trim(); }).map(function (line) { return line.split('\t').map(function (cell) { return cell.trim(); }); });
+      if (lines.length < 2 || lines[0].length < 2) return;
+      mutate(function () {
+        var make = function (prefix, text) { return { id: Model.uid(prefix), label: Model.setLocalized(Model.loc('', '', ''), lang, text) }; };
+        d.columns = lines[0].slice(1, 6).map(function (text) { return make('col', text); });
+        d.rows = lines.slice(1, 11).map(function (cells) { return Object.assign(make('row', cells[0]), { values: d.columns.map(function (_, i) { return cells[i + 1] || ''; }) }); });
+      }, { label: uiText('builder.pasteTable') });
+    }, true);
+    inspectorBodyEl.appendChild(paste);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('builder.tableBars'), d.bars !== false, function (v) {
+      mutate(function () { d.bars = v; }, { label: uiText('builder.tableBars') });
+    }));
+    d.columns.forEach(function (column, index) {
+      var name = uiText('builder.tableColumn', { n: index + 1 });
+      var card = inspectorCard(name, listRow(index, d.columns.length, function (delta) {
+        mutate(function () {
+          moveEntry(d.columns, column, delta);
+          d.rows.forEach(function (row) { var value = row.values.splice(index, 1)[0]; row.values.splice(index + delta, 0, value); });
+        }, { label: name });
+      }, d.columns.length > 1 ? function () {
+        mutate(function () { d.columns.splice(index, 1); d.rows.forEach(function (row) { row.values.splice(index, 1); }); }, { label: name });
+      } : null, name));
+      card.appendChild(localizedField(uiText('Label'), column, 'label', lang));
+    });
+    addButton(uiText('builder.addColumn'), d.columns.length >= 5, function () {
+      mutate(function () { d.columns.push({ id: Model.uid('col'), label: Model.loc('', '', '') }); d.rows.forEach(function (row) { row.values.push(''); }); }, { label: uiText('builder.addColumn') });
+    });
+    d.rows.forEach(function (row, index) {
+      var name = uiText('builder.tableRow', { n: index + 1 });
+      var card = inspectorCard(name, listRow(index, d.rows.length, function (delta) {
+        mutate(function () { moveEntry(d.rows, row, delta); }, { label: name });
+      }, d.rows.length > 1 ? function () { mutate(function () { d.rows.splice(index, 1); }, { label: name }); } : null, name));
+      card.appendChild(localizedField(uiText('Label'), row, 'label', lang));
+      d.columns.forEach(function (column, at) {
+        card.appendChild(fieldText(Model.getLocalized(column.label, lang, state.exp.defaultLanguage) || uiText('builder.tableColumn', { n: at + 1 }), row.values[at] || '', function (v) {
+          mutate(function () { row.values[at] = v; }, { recordUndo: false });
+        }));
+      });
+    });
+    addButton(uiText('builder.addRow'), d.rows.length >= 10, function () {
+      mutate(function () { d.rows.push({ id: Model.uid('row'), label: Model.loc('', '', ''), values: d.columns.map(function () { return ''; }) }); }, { label: uiText('builder.addRow') });
+    });
+    locField(uiText('Source label'), 'sourceLabel', false);
+    inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
+      mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
+    }));
+    sourceHint();
+  }
+
   function mutate(fn, opts) {
     if (!canEditStructure() || !state.leaseToken || !state.exp || leavingAccount) return;
     if (!opts || opts.recordUndo !== false) {
@@ -664,6 +914,7 @@
       }
     }
     fn();
+    if (academyUi) Model.syncCheckups(state.exp);
     if (opts && opts.recordUndo === false && inspectorBodyEl.contains(document.activeElement)) {
       var block = currentBlock();
       var node = block && canvasCardEl.querySelector('[data-block-id="' + CSS.escape(block.id) + '"]');
@@ -690,9 +941,15 @@
     }).find(function (block) { return block.id === id; });
   }
 
+  // A block has one upload at a time; the pictures of a picture question each have their own.
+  function uploadKey(target) {
+    if (target === 'startPage') return 'startPage';
+    return target && target.id ? target.id + (target.optionId ? '~' + target.optionId : '') : 'media';
+  }
+
   var uploadsInProgress = 0;
   async function uploadFileForBlock(blk, file) {
-    var upKey = blk === 'startPage' ? 'startPage' : (blk && blk.id ? blk.id : 'media');
+    var upKey = uploadKey(blk);
     uploadsInProgress++;
     var operation = { status: 'uploading', fileName: file.name || uiText('media file'), error: '', file: file };
     state.blockUploads[upKey] = operation;
@@ -703,13 +960,16 @@
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets', { method: 'POST', body: fd });
       if (state.blockUploads[upKey] !== operation || leavingAccount || !state.exp) return;
       delete state.blockUploads[upKey];
-      var target = blk === 'startPage' ? state.exp.startPage : findLiveBlock(upKey);
+      var target = blk === 'startPage' ? state.exp.startPage : findLiveBlock(blk.id);
+      var picture = target && blk.optionId && (target.data.options || []).find(function (option) { return option.id === blk.optionId; });
+      if (blk.optionId && !picture) return;
       if (!target) return;
       mutate(function () {
         if (blk === 'startPage') {
           state.exp.startPage.heroMedia = { kind: 'asset', assetId: res.asset.id, staticPath: '' };
         } else {
-          target.data.media = { kind: 'asset', assetId: res.asset.id, staticPath: '' };
+          (picture || target.data).media = { kind: 'asset', assetId: res.asset.id, staticPath: '' };
+          if (picture) picture.svgMarkup = '';
         }
       }, { label: uiText('upload media') });
       showToast(uiText('Uploaded ') + (file.name || uiText('media')));
@@ -1807,6 +2067,14 @@
       }
       return;
     }
+    var pictureField = field.match(/^(optionDetail|profileQuestion):(.+)$/);
+    if (pictureField) {
+      var detailOf = pictureField[1] === 'optionDetail';
+      var entryFor = ((detailOf ? blk.data.options : blk.data.questions) || []).find(function (entry) { return entry.id === pictureField[2]; });
+      var entryKey = detailOf ? 'detail' : 'label';
+      if (entryFor) mutate(function () { entryFor[entryKey] = Model.setLocalized(entryFor[entryKey], lang, val); }, { recordUndo: false, rerender: false });
+      return;
+    }
     if (field.indexOf('option:') === 0) {
       var oid = field.slice(7);
       var opt = (blk.data.options || []).find(function (o) { return o.id === oid; });
@@ -2418,7 +2686,7 @@
   function buildVisualPicker(currentRef, targetForUpload, onPick, audioOnly) {
     var box = document.createElement('div');
     box.className = 'el-field';
-    var upKey = targetForUpload === 'startPage' ? 'startPage' : (targetForUpload && targetForUpload.id ? targetForUpload.id : 'media');
+    var upKey = uploadKey(targetForUpload);
     var hasMedia = !!(currentRef && currentRef.kind !== 'none');
     function chooseMedia(ref, asset) {
       delete state.blockUploads[upKey];
@@ -3111,7 +3379,7 @@
 
     // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
     if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
-      var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1 };
+      var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
       var eligible = (pair.step.blocks || []).filter(function (b) { return b.id !== blk.id && !!interactiveSet[b.type] && !(b.settings && b.settings.revealAfterAnswer); });
       var stepHasInteractive = eligible.length > 0;
       var revOn = !!(blk.settings && blk.settings.revealAfterAnswer);
@@ -3849,9 +4117,17 @@
       locField(uiText('Social Explanation'), 'socialBody', true);
     } else if (blk.type === 'mini_plan') {
       (d.suggestions || []).forEach(function (sug, idx) {
-        inspectorBodyEl.appendChild(fieldText(uiText('Step Suggestion ') + (idx + 1), sug.label[lang], function (v) {
+        var sugName = uiText('Step Suggestion ') + (idx + 1);
+        var sugRow = document.createElement('div');
+        sugRow.className = 'el-option-row';
+        sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
           mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-        }));
+        }), listRow(idx, d.suggestions.length, function (delta) {
+          mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
+        }, d.suggestions.length > 1 ? function () {
+          mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
+        } : null, sugName));
+        inspectorBodyEl.appendChild(sugRow);
       });
       var addSug = document.createElement('button');
       addSug.type = 'button';
@@ -3864,6 +4140,12 @@
       inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
         mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
       }));
+    } else if (blk.type === 'image_choice' || blk.type === 'image_cards') {
+      buildPictureInspector(blk, d, lang, locField);
+    } else if (blk.type === 'profile_form') {
+      buildProfileInspector(blk, d, lang);
+    } else if (blk.type === 'data_table') {
+      buildTableInspector(d, lang, locField, sourceHint);
     } else if (blk.type === 'custom_visual') {
       var visualModes = [
         ['percentage', uiText('Percentage chart')],
@@ -3982,6 +4264,11 @@
             refreshArt(v);
             mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
           }, true));
+          if (academyUi) {
+            inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
+              mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+            }, true));
+          }
           inspectorBodyEl.appendChild(phone);
         }
       }
@@ -4901,7 +5188,7 @@
     h1.textContent = stTitle;
     card.appendChild(h1);
 
-    var interactiveTypes = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1 };
+    var interactiveTypes = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
     function hasAnyPreviewAnswer() {
       return (step.blocks || []).some(function (b) {
         return interactiveTypes[b.type] && Model.hasMeaningfulAnswer(state.previewPos.answers[b.id]);
@@ -5070,6 +5357,10 @@
     mini_plan: 'check',
     custom_visual: 'wand',
     stat_highlight: 'spark',
+    image_choice: 'image',
+    image_cards: 'image',
+    profile_form: 'list',
+    data_table: 'chart',
   };
 
   var pickerItem = null;
@@ -5080,7 +5371,7 @@
     aliases: ['percentage', 'procent', 'prozent', 'balk', 'grafiek', 'chart', 'grafik'] };
 
   // The established percentage chart stays the first match when a search also finds the stat highlight.
-  var baseCatalog = Model.BLOCK_CATALOG.slice();
+  var baseCatalog = Model.BLOCK_CATALOG.filter(function (b) { return academyUi || !b.academyOnly; });
   var statIndex = baseCatalog.findIndex(function (b) { return b.type === 'stat_highlight'; });
   baseCatalog.splice(statIndex < 0 ? baseCatalog.length : statIndex, 0, percentageChart);
   // Owners can also switch on the learner feedback features from the picker. They change

@@ -35,7 +35,7 @@ _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
 _SWEEP_INTERVAL_SECONDS = 30.0
 PHONE_ANSWERS_PER_MINUTE = 90
-_POLL_TYPES = ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale')
+_POLL_TYPES = ('mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale', 'profile_form')
 _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 # What a presenter poll or update needs to authorize and to notice a changed course.
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
@@ -318,6 +318,10 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
     with _LIVE_LOCK:
         answers_snapshot = {blk.get('id'): dict(entry['answers'].get(blk.get('id'), {}))
                             for blk in slide.get('blocks') or []}
+        # A check-up shows what the same room answered at the start.
+        first_answers = {blk['id']: list(entry['answers'].get(blk['data']['checkupOf'], {}).values())
+                         for blk in slide.get('blocks') or []
+                         if blk.get('type') == 'image_choice' and (blk.get('data') or {}).get('checkupOf')}
 
     for blk in slide.get('blocks') or []:
         btype = blk.get('type')
@@ -330,6 +334,8 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
             agg = studio._aggregate_block(blk, list(by_key.values()))
             if btype == 'balance_scale' and spotlight_key and spotlight_key in by_key:
                 spotlight_answer = {'blockId': bid, 'value': by_key[spotlight_key]}
+            if first_answers.get(bid):
+                agg['baseline'] = studio._aggregate_block(blk, first_answers[bid])
             aggregates[bid] = agg
         elif btype == 'reflection':
             answered.update(by_key.keys())

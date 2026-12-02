@@ -470,6 +470,15 @@
     return result.trimEnd();
   }
 
+  function drawProfile(row, questionId) {
+    var picked = row.profilePicked ? row.profilePicked(questionId) : [];
+    row.querySelectorAll('.xped-profile-option').forEach(function (choice) {
+      var on = picked.includes(choice.dataset.option);
+      choice.classList.toggle('is-selected', on);
+      if (choice.tagName === 'BUTTON') choice.setAttribute('aria-checked', String(on));
+    });
+  }
+
   function openDrawing(markup, alt, lang, opener) {
     var viewer = el('dialog', 'xped-drawing-viewer');
     viewer.setAttribute('aria-label', alt);
@@ -2385,6 +2394,196 @@
       return wrap;
     }
 
+    if (block.type === 'image_choice' || block.type === 'image_cards') {
+      // Cards with one picture each. As a question each card is a button, with a small box at the top.
+      var isQuestion = block.type === 'image_choice';
+      var pictureTitle = styledField(isQuestion ? 'question' : 'title', 'h3', 'xped-question-text', Model.getLocalized(isQuestion ? data.question : data.title, lang, defLang));
+      field(pictureTitle, isQuestion ? data.question : data.title);
+      makeEditable(pictureTitle, isQuestion ? uiText('Click to write your question…') : uiText('Optional section heading…'), editable,
+        function (v) { onEdit(block, isQuestion ? 'question' : 'title', v); }, notifyFocus);
+      if (editable || pictureTitle.textContent.trim()) wrap.appendChild(pictureTitle);
+      var manyPictures = isQuestion && !!(block.settings && block.settings.allowMultiple);
+      if (manyPictures) wrap.appendChild(el('p', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
+      var chosenPictures = [].concat(answers[block.id] || []);
+      var pictureGrid = el('div', 'xped-picture-grid');
+      pictureGrid.dataset.count = String((data.options || []).length);
+      if (isQuestion) {
+        pictureGrid.setAttribute('role', manyPictures ? 'group' : 'radiogroup');
+        labelControl(pictureGrid, pictureTitle);
+      }
+      var pictureFeedback = el('div');
+      pictureFeedback.setAttribute('aria-live', 'polite');
+      // A check-up repeats an earlier question, so its cards are edited there.
+      var ownCards = editable && !data.checkupOf;
+      (data.options || []).forEach(function (option) {
+        var card = el(isQuestion && !editable ? 'button' : 'article', 'xped-picture-card');
+        card.dataset.option = option.id;
+        if (isQuestion && !editable) {
+          card.type = 'button';
+          card.setAttribute('role', manyPictures ? 'checkbox' : 'radio');
+        }
+        if (isQuestion) {
+          var mark = el('span', 'xped-picture-mark' + (manyPictures ? ' is-box' : ''));
+          mark.setAttribute('aria-hidden', 'true');
+          card.appendChild(mark);
+        }
+        var art = el('span', 'xped-picture-art');
+        var optionUrl = Model.resolveMediaUrl(option.media, null, lang, assetUrl);
+        var drawing = option.svgMarkup && renderSafeInlineSvg(option.svgMarkup, Model.getLocalized(option.alt, lang, defLang));
+        if (drawing) art.appendChild(drawing);
+        else if (optionUrl) {
+          var optionImage = document.createElement('img');
+          optionImage.alt = Model.getLocalized(option.alt, lang, defLang);
+          optionImage.loading = 'lazy';
+          setMediaSource(optionImage, optionUrl);
+          field(optionImage, option.alt);
+          art.appendChild(optionImage);
+        } else if (ownCards) {
+          art.appendChild(createDropzone(uiText('builder.addPicture'), uiText('builder.addPictureHint'), 'image/png,image/jpeg,image/webp',
+            onUploadFile ? function (file) { onUploadFile({ id: block.id, optionId: option.id }, file); } : null));
+        }
+        card.appendChild(art);
+        var copy = el('span', 'xped-picture-copy');
+        var label = el('strong', 'xped-picture-label', Model.getLocalized(option.label, lang, defLang));
+        field(label, option.label);
+        makeEditable(label, uiText('Label'), ownCards, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+        copy.appendChild(label);
+        var detail = Model.getLocalized(option.detail, lang, defLang);
+        if (detail || ownCards) {
+          var detailNode = el('span', 'xped-picture-detail', detail);
+          field(detailNode, option.detail);
+          makeEditable(detailNode, uiText('builder.pictureDetail'), ownCards, function (v) { onEdit(block, 'optionDetail:' + option.id, v); }, notifyFocus);
+          copy.appendChild(detailNode);
+        }
+        card.appendChild(copy);
+        if (isQuestion && interactive) {
+          card.addEventListener('click', function () {
+            if (!manyPictures) chosenPictures = [option.id];
+            else chosenPictures = chosenPictures.includes(option.id) ? chosenPictures.filter(function (id) { return id !== option.id; }) : chosenPictures.concat(option.id);
+            drawPictures();
+            onAnswer(block.id, manyPictures ? chosenPictures.slice() : option.id);
+          });
+        }
+        pictureGrid.appendChild(card);
+      });
+      var drawPictures = function () {
+        pictureGrid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+          var on = chosenPictures.includes(card.dataset.option);
+          card.classList.toggle('is-selected', on);
+          if (isQuestion && !editable) card.setAttribute('aria-checked', String(on));
+        });
+        pictureFeedback.textContent = '';
+        var explanation = Model.getLocalized(data.explanation, lang, defLang);
+        if (interactive && data.graded && chosenPictures.length && explanation) {
+          pictureFeedback.appendChild(el('p', 'xped-feedback-box is-gentle', explanation));
+        }
+      };
+      drawPictures();
+      wrap.append(pictureGrid, pictureFeedback);
+      return wrap;
+    }
+
+    if (block.type === 'profile_form') {
+      var profileTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+      field(profileTitle, data.title);
+      makeEditable(profileTitle, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+      var profileHead = el('div', 'xped-profile-head');
+      var profileCopy = el('div');
+      if (editable || profileTitle.textContent.trim()) profileCopy.appendChild(profileTitle);
+      appendCopy(profileCopy, 'intro', 'xped-profile-intro', uiText('Optional helper subtitle…'));
+      profileHead.appendChild(profileCopy);
+      var profileUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
+      if (profileUrl) {
+        var profileImage = el('img', 'xped-profile-art');
+        profileImage.alt = Model.getLocalized(data.alt, lang, defLang);
+        setMediaSource(profileImage, profileUrl);
+        profileHead.appendChild(profileImage);
+      }
+      wrap.appendChild(profileHead);
+      var profileAnswers = answers[block.id] && typeof answers[block.id] === 'object' ? Object.assign({}, answers[block.id]) : {};
+      (data.questions || []).forEach(function (question) {
+        var group = el('div', 'xped-profile-question');
+        var heading = el('strong', '', Model.getLocalized(question.label, lang, defLang));
+        heading.id = 'profile-' + instanceId + '-' + question.id;
+        field(heading, question.label);
+        makeEditable(heading, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'profileQuestion:' + question.id, v); }, notifyFocus);
+        group.appendChild(heading);
+        if (question.multiple) group.appendChild(el('span', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
+        var row = el('div', 'xped-profile-options');
+        row.setAttribute('role', question.multiple ? 'group' : 'radiogroup');
+        row.setAttribute('aria-labelledby', heading.id);
+        row.profilePicked = function (id) { return profileAnswers[id] || []; };
+        Model.profileOptions(data, question.id).forEach(function (option) {
+          var choice = el(editable ? 'span' : 'button', 'xped-profile-option', Model.getLocalized(option.label, lang, defLang));
+          choice.dataset.option = option.id;
+          field(choice, option.label);
+          if (editable) makeEditable(choice, uiText('Label'), true, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+          else {
+            choice.type = 'button';
+            choice.setAttribute('role', question.multiple ? 'checkbox' : 'radio');
+          }
+          if (interactive) {
+            choice.addEventListener('click', function () {
+              var picked = profileAnswers[question.id] || [];
+              if (!question.multiple) profileAnswers[question.id] = [option.id];
+              else profileAnswers[question.id] = picked.includes(option.id) ? picked.filter(function (id) { return id !== option.id; }) : picked.concat(option.id);
+              drawProfile(row, question.id);
+              onAnswer(block.id, Object.assign({}, profileAnswers));
+            });
+          }
+          row.appendChild(choice);
+        });
+        group.appendChild(row);
+        wrap.appendChild(group);
+        drawProfile(row, question.id);
+      });
+      return wrap;
+    }
+
+    if (block.type === 'data_table') {
+      var tableTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+      field(tableTitle, data.title);
+      makeEditable(tableTitle, uiText('builder.tableTitle'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+      if (editable || tableTitle.textContent.trim()) wrap.appendChild(tableTitle);
+      var tableBox = el('div', 'xped-table-box');
+      var table = el('table', 'xped-table');
+      if (tableTitle.textContent.trim()) {
+        tableTitle.id = 'table-' + instanceId;
+        table.setAttribute('aria-labelledby', tableTitle.id);
+      }
+      var headRow = table.createTHead().insertRow();
+      headRow.appendChild(el('td'));
+      (data.columns || []).forEach(function (column) {
+        var th = field(el('th', '', Model.getLocalized(column.label, lang, defLang)), column.label);
+        th.scope = 'col';
+        headRow.appendChild(th);
+      });
+      var tableBody = table.createTBody();
+      (data.rows || []).forEach(function (row) {
+        var tr = tableBody.insertRow();
+        var th = field(el('th', '', Model.getLocalized(row.label, lang, defLang)), row.label);
+        th.scope = 'row';
+        tr.appendChild(th);
+        (row.values || []).forEach(function (value, index) {
+          var cell = tr.insertCell();
+          cell.dataset.column = Model.getLocalized(((data.columns || [])[index] || {}).label, lang, defLang);
+          cell.appendChild(el('span', 'xped-table-value', value));
+          var percent = data.bars !== false && /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(value);
+          if (percent) {
+            var bar = el('progress', 'xped-table-bar');
+            bar.max = 100;
+            bar.value = Number(percent[1].replace(',', '.'));
+            bar.setAttribute('aria-hidden', 'true');
+            cell.appendChild(bar);
+          }
+        });
+      });
+      tableBox.appendChild(table);
+      wrap.appendChild(tableBox);
+      appendCopy(wrap, 'caption', 'xped-caption', uiText('Optional visual caption…'));
+      return wrap;
+    }
+
     if (block.type === 'custom_visual') {
       // Placeholder briefs belong to the authoring canvas.
       if (!editable && !['alarm-dial', 'breathing-circle', 'percentage'].includes(data.preset)
@@ -2448,7 +2647,14 @@
         var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
         if (inlineArt) {
           cvStage.appendChild(inlineArt);
-          if (interactive && !editable) {
+          // The upright version takes over on a phone. Only the visible one is announced.
+          var uprightArt = !editable && data.svgMarkupMobile && renderSafeInlineSvg(data.svgMarkupMobile, altText);
+          if (uprightArt) {
+            inlineArt.classList.add('is-wide');
+            uprightArt.classList.add('is-upright');
+            cvStage.appendChild(uprightArt);
+          }
+          if (interactive && !editable && !uprightArt) {
             var enlarge = el('button', 'xped-enlarge', Model.ui(lang, 'enlargeDrawing'));
             enlarge.type = 'button';
             enlarge.addEventListener('click', function () { openDrawing(data.svgMarkup, altText, lang, enlarge); });
@@ -2634,6 +2840,8 @@
       return null;
     }
     var svgNs = 'http://www.w3.org/2000/svg';
+    // Each copy gets names of its own: two drawings on a page may both define "a" for a gradient.
+    var prefix = 'd' + (++renderInstance) + '-';
     function rebuild(node, depth) {
       if (depth > 32) return null;
       if (node.nodeType === 3) {
@@ -2657,6 +2865,8 @@
             && !SAFE_SVG_PAINT_RE.test(val)) {
           continue;
         }
+        if (name === 'id') val = prefix + val;
+        else if (val.indexOf('url(#') === 0) val = 'url(#' + prefix + val.slice(5);
         clean.setAttribute(name, val);
       }
       for (var c = 0; c < node.childNodes.length; c += 1) {

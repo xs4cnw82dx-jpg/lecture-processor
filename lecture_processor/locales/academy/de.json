@@ -676,7 +676,41 @@
     "builder.ratioMedia": "Mehr Bild",
     "builder.titleAlign": "Titel",
     "builder.alignLeft": "Links",
-    "builder.alignCenter": "Zentriert"
+    "builder.alignCenter": "Zentriert",
+    "builder.moveEntryUp": "{name} nach oben",
+    "builder.moveEntryDown": "{name} nach unten",
+    "builder.removeEntry": "{name} entfernen",
+    "builder.checkup": "Frühere Frage erneut stellen (Check-up)",
+    "builder.checkupNone": "Nein, das ist eine neue Frage",
+    "builder.checkupHelp": "Die Auswahl kommt aus der früheren Frage. Der Beamer zeigt Anfang und Jetzt nebeneinander.",
+    "builder.hasRightAnswer": "Diese Frage hat eine richtige Antwort",
+    "builder.pictureNumber": "Bild {n}",
+    "builder.movePicture": "Bild verschieben",
+    "builder.removePicture": "Bild entfernen",
+    "builder.pictureDetail": "Kurze Erklärung (optional)",
+    "builder.pictureAlt": "Beschreibung für Menschen, die das Bild nicht sehen",
+    "builder.pasteSvg": "Oder füge eine Zeichnung ein (SVG)",
+    "builder.addPicture": "Bild hinzufügen",
+    "builder.addPictureHint": "Lade eine Datei hoch oder wähle rechts eine Illustration",
+    "builder.addPictureCard": "+ Bild hinzufügen",
+    "builder.profileButtonsOnly": "Nur Auswahlknöpfe: So kann niemand einen Namen oder andere persönliche Daten eingeben. Eine entfernte Auswahl bleibt in den Ergebnissen derjenigen stehen, die sie schon gewählt haben.",
+    "builder.profileQuestion": "Frage {n}",
+    "builder.moveQuestion": "Frage verschieben",
+    "builder.removeQuestion": "Frage entfernen",
+    "builder.questionText": "Frage",
+    "builder.optionNumber": "Auswahl {n}",
+    "builder.moveOption": "Auswahl verschieben",
+    "builder.removeOption": "Auswahl entfernen",
+    "builder.addOption": "+ Auswahl hinzufügen",
+    "builder.addQuestion": "+ Frage hinzufügen",
+    "builder.tableTitle": "Titel der Tabelle …",
+    "builder.pasteTable": "Tabelle aus Excel einfügen",
+    "builder.tableBars": "Balken bei Prozentwerten zeigen",
+    "builder.tableColumn": "Spalte {n}",
+    "builder.tableRow": "Zeile {n}",
+    "builder.addColumn": "+ Spalte hinzufügen",
+    "builder.addRow": "+ Zeile hinzufügen",
+    "builder.svgMobile": "Hochformat-Zeichnung für das Handy (SVG, optional)"
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
@@ -923,7 +957,15 @@
     "Large visual percentage or number with bar and source.": "Große Prozent- oder Kennzahl mit Balken und Quellenangabe.",
     "Kernboodschap bij dit cijfer…": "Kernaussage zu dieser Zahl…",
     "Korte toelichting…": "Kurze Erläuterung…",
-    "Bronvermelding…": "Quellenangabe…"
+    "Bronvermelding…": "Quellenangabe…",
+    "model.imageChoice": "Bildauswahl",
+    "model.imageChoiceHelp": "Frage mit zwei bis vier Bildern nebeneinander. Kann am Ende als Check-up wiederkommen.",
+    "model.profileForm": "Über dich (Datenerfassung)",
+    "model.profileFormHelp": "Anonyme Fragen zu Ausbildung, Arbeit, Sport und Rente. Alles lässt sich anpassen.",
+    "model.imageCards": "Drei Felder mit Bild",
+    "model.imageCardsHelp": "Erklärung in zwei bis vier Feldern nebeneinander, jedes mit eigenem Bild.",
+    "model.dataTable": "Tabelle",
+    "model.dataTableHelp": "Zahlen in Zeilen und Spalten, mit Balken bei Prozentwerten. Einfügen aus Excel ist möglich."
   },
   "overview": {
     "overview.allCourses": "Alle Expeditionen",
@@ -1971,7 +2013,8 @@
     "live.moveUp": "{item} nach oben",
     "live.moveDown": "{item} nach unten",
     "live.clearPhone": "Meine Antworten auf diesem Handy löschen",
-    "live.phoneCleared": "Deine Antworten wurden von diesem Handy gelöscht."
+    "live.phoneCleared": "Deine Antworten wurden von diesem Handy gelöscht.",
+    "live.profileCount": "{count, plural, one {1 von {total} ausgefüllt} other {# von {total} ausgefüllt}}"
   },
   "slide": {
     "presenter.answersReceived": "{count, plural, =0 {0 Antworten} one {1 Antwort} other {# Antworten}}",
@@ -1997,6 +2040,10 @@
     "presenter.load": "Belastung",
     "presenter.resources": "Belastbarkeit",
     "presenter.partOf": "Teil {n} von {total}",
-    "presenter.votingClosed": "Die Antworten sind geschlossen"
+    "presenter.votingClosed": "Die Antworten sind geschlossen",
+    "presenter.checkupStart": "Anfang",
+    "presenter.checkupNow": "Jetzt",
+    "presenter.checkupCounts": "{start} Antworten am Anfang, {now} jetzt",
+    "presenter.checkupNoStart": "Es gibt keine Antworten vom Anfang dieser Sitzung."
   }
 }

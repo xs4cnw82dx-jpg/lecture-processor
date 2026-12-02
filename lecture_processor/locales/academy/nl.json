@@ -676,7 +676,41 @@
     "builder.ratioMedia": "Meer beeld",
     "builder.titleAlign": "Titel",
     "builder.alignLeft": "Links",
-    "builder.alignCenter": "In het midden"
+    "builder.alignCenter": "In het midden",
+    "builder.moveEntryUp": "{name} omhoog",
+    "builder.moveEntryDown": "{name} omlaag",
+    "builder.removeEntry": "{name} verwijderen",
+    "builder.checkup": "Vraag van eerder opnieuw stellen (check-up)",
+    "builder.checkupNone": "Nee, dit is een nieuwe vraag",
+    "builder.checkupHelp": "De keuzes komen uit de eerdere vraag. De beamer toont het begin en nu naast elkaar.",
+    "builder.hasRightAnswer": "Deze vraag heeft een goed antwoord",
+    "builder.pictureNumber": "Plaatje {n}",
+    "builder.movePicture": "plaatje verplaatsen",
+    "builder.removePicture": "plaatje verwijderen",
+    "builder.pictureDetail": "Korte uitleg (optioneel)",
+    "builder.pictureAlt": "Beschrijving voor wie het plaatje niet ziet",
+    "builder.pasteSvg": "Of plak een tekening (SVG)",
+    "builder.addPicture": "Voeg een beeld toe",
+    "builder.addPictureHint": "Upload een bestand of kies rechts een tekening",
+    "builder.addPictureCard": "+ Plaatje toevoegen",
+    "builder.profileButtonsOnly": "Alleen keuzeknoppen: zo kan niemand een naam of andere persoonlijke gegevens typen. Een verwijderde keuze blijft in de resultaten staan bij wie hem al koos.",
+    "builder.profileQuestion": "Vraag {n}",
+    "builder.moveQuestion": "vraag verplaatsen",
+    "builder.removeQuestion": "vraag verwijderen",
+    "builder.questionText": "Vraag",
+    "builder.optionNumber": "Keuze {n}",
+    "builder.moveOption": "keuze verplaatsen",
+    "builder.removeOption": "keuze verwijderen",
+    "builder.addOption": "+ Keuze toevoegen",
+    "builder.addQuestion": "+ Vraag toevoegen",
+    "builder.tableTitle": "Titel van de tabel…",
+    "builder.pasteTable": "Plak een tabel uit Excel",
+    "builder.tableBars": "Toon een balkje bij percentages",
+    "builder.tableColumn": "Kolom {n}",
+    "builder.tableRow": "Rij {n}",
+    "builder.addColumn": "+ Kolom toevoegen",
+    "builder.addRow": "+ Rij toevoegen",
+    "builder.svgMobile": "Staande tekening voor de telefoon (SVG, optioneel)"
   },
   "indexes": {
     "indexes.authUnavailable": "Inloggen is tijdelijk niet beschikbaar. Ververs de pagina om het opnieuw te proberen.",
@@ -923,7 +957,15 @@
     "Large visual percentage or number with bar and source.": "Groot percentage of getal met visuele balk en bronvermelding.",
     "Kernboodschap bij dit cijfer…": "Kernboodschap bij dit cijfer…",
     "Korte toelichting…": "Korte toelichting…",
-    "Bronvermelding…": "Bronvermelding…"
+    "Bronvermelding…": "Bronvermelding…",
+    "model.imageChoice": "Plaatjeskeuze",
+    "model.imageChoiceHelp": "Vraag met twee tot vier plaatjes naast elkaar. Kan aan het eind terugkomen als check-up.",
+    "model.profileForm": "Over jou (dataverzameling)",
+    "model.profileFormHelp": "Anonieme vragen over opleiding, werk, sport en pensioen. Alles is aan te passen.",
+    "model.imageCards": "Drie vakken met beeld",
+    "model.imageCardsHelp": "Uitleg in twee tot vier vakken naast elkaar, elk met een eigen beeld.",
+    "model.dataTable": "Tabel",
+    "model.dataTableHelp": "Cijfers in rijen en kolommen, met balkjes bij percentages. Plakken uit Excel kan."
   },
   "overview": {
     "overview.allCourses": "Alle expedities",
@@ -1971,7 +2013,8 @@
     "live.moveUp": "{item} omhoog",
     "live.moveDown": "{item} omlaag",
     "live.clearPhone": "Wis mijn antwoorden van deze telefoon",
-    "live.phoneCleared": "Je antwoorden zijn van deze telefoon gewist."
+    "live.phoneCleared": "Je antwoorden zijn van deze telefoon gewist.",
+    "live.profileCount": "{count, plural, one {1 van {total} ingevuld} other {# van {total} ingevuld}}"
   },
   "slide": {
     "presenter.answersReceived": "{count, plural, =0 {0 antwoorden} one {1 antwoord} other {# antwoorden}}",
@@ -1997,6 +2040,10 @@
     "presenter.load": "Belasting",
     "presenter.resources": "Belastbaarheid",
     "presenter.partOf": "Deel {n} van {total}",
-    "presenter.votingClosed": "De antwoorden zijn gesloten"
+    "presenter.votingClosed": "De antwoorden zijn gesloten",
+    "presenter.checkupStart": "Begin",
+    "presenter.checkupNow": "Nu",
+    "presenter.checkupCounts": "{start} antwoorden aan het begin, {now} nu",
+    "presenter.checkupNoStart": "Er zijn geen antwoorden van het begin van deze sessie."
   }
 }

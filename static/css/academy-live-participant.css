@@ -481,3 +481,21 @@
   font-size: 13px;
 }
 .xl-live-footer a { color: var(--xl-muted); }
+
+/* Pictures, background questions and tables on the phone */
+.xl-choice-text small { display: block; margin-top: 3px; color: var(--xl-muted); font-size: 15px; font-weight: 400; line-height: 1.4; }
+.xl-choice-btn.has-picture { min-height: 104px; padding: 10px 14px 10px 10px; }
+.xl-choice-picture { flex: none; width: 104px; height: 88px; object-fit: contain; }
+.xl-choice-btn.has-picture .xl-choice-text, .xl-picture-row .xl-choice-text { flex: 1; }
+.xl-profile-question { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--xl-line); }
+.xl-profile-question h3 { margin: 0; color: var(--xl-navy); font-size: 18px; line-height: 1.35; }
+.xl-profile-question .xl-choice-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.xl-profile-question .xl-choice-btn { width: auto; min-height: 48px; padding: 8px 16px; border-radius: var(--ac-radius-round); font-size: 16px; }
+.xl-profile-question .xl-choice-mark { display: none; }
+.xl-profile-question .xl-choice-btn.is-selected { border-color: var(--xl-navy); background: var(--xl-navy); color: var(--xl-white); }
+.xl-picture-row { display: flex; align-items: center; gap: 14px; width: 100%; color: var(--xl-navy); font-weight: 600; }
+.xl-info-drawing { display: block; width: 100%; height: auto; }
+.xl-table-row { display: flex; flex-wrap: wrap; gap: 4px 12px; width: 100%; padding-top: 12px; border-top: 1px solid var(--xl-line); }
+.xl-table-row strong { flex: 1 1 100%; color: var(--xl-navy); font-size: 16px; line-height: 1.35; }
+.xl-table-row span { flex: 1 1 0; min-width: 0; color: var(--xl-muted); font-size: 15px; }
+.xl-table-row b { display: block; color: var(--xl-navy); font-size: 20px; }

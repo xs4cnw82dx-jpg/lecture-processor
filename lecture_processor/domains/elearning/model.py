@@ -45,6 +45,10 @@ VALID_BLOCK_TYPES = (
     'balance_scale',
     'bps_triad',
     'mini_plan',
+    'image_choice',
+    'image_cards',
+    'profile_form',
+    'data_table',
     'custom_visual',
 )
 
@@ -53,6 +57,9 @@ MAX_STEPS_PER_MODULE = 40
 MAX_BLOCKS_PER_STEP = 25
 MAX_OPTIONS = 20
 MAX_COHORT_GROUPS = 4
+MAX_FACTORS = 30
+MAX_PICTURES = 4
+MAX_PROFILE_QUESTIONS = 8
 _COHORT_SLUG_RE = re.compile(r'^[a-zA-Z0-9_.-]{1,48}$')
 
 _ID_RE = re.compile(r'^[a-zA-Z0-9_-]{2,80}$')
@@ -89,6 +96,10 @@ BLOCK_LOCATION_LABELS = {
     'balance_scale': 'Load vs. Resources Scale',
     'bps_triad': 'Biopsychosocial Explorer',
     'mini_plan': 'Personal Mini-Plan',
+    'image_choice': 'Picture Question',
+    'image_cards': 'Picture Cards',
+    'profile_form': 'About You',
+    'data_table': 'Table',
     'custom_visual': 'Custom Visual / Animation',
 }
 
@@ -486,6 +497,63 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
     return result
 
 
+def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
+    """Choices or cards that each show one picture: an image or a drawing, never both."""
+    entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
+    options = _normalize_option_list(entries, default_lang, MAX_PICTURES)
+    for option, entry in zip(options, entries):
+        option['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
+        option['alt'] = normalize_localized(entry.get('alt'), 400, default_lang)
+        option['media'] = safe_media_ref(entry.get('media'))
+        option['svgMarkup'] = sanitize_svg_markup(entry.get('svgMarkup', '')) if option['media']['kind'] == 'none' else ''
+    return options
+
+
+def _normalize_profile(data: dict, default_lang: str) -> dict:
+    """Questions about someone's background, answered with buttons only, so nobody can type a name."""
+    questions = _normalize_option_list(data.get('questions'), default_lang, MAX_PROFILE_QUESTIONS)
+    raw_questions = [entry for entry in data.get('questions') or [] if isinstance(entry, dict)]
+    for question, entry in zip(questions, raw_questions):
+        question['multiple'] = bool(entry.get('multiple', False))
+    renamed = {str(entry.get('id') or ''): question['id'] for question, entry in zip(questions, raw_questions)}
+    raw_options = [entry for entry in data.get('options') or []
+                   if isinstance(entry, dict) and str(entry.get('question') or '') in renamed]
+    options = _normalize_option_list(raw_options, default_lang, MAX_PROFILE_QUESTIONS * 12)
+    for option, entry in zip(options, raw_options):
+        option['question'] = renamed[str(entry.get('question') or '')]
+        # A choice that people already picked keeps its name in the results after it was removed.
+        if entry.get('retired'):
+            option['retired'] = True
+    return {'questions': questions, 'options': options}
+
+
+def _normalize_table(data: dict, default_lang: str) -> dict:
+    columns = _normalize_option_list(data.get('columns'), default_lang, 5)
+    raw_rows = [entry for entry in data.get('rows') or [] if isinstance(entry, dict)]
+    rows = _normalize_option_list(raw_rows, default_lang, 10)
+    for row, entry in zip(rows, raw_rows):
+        values = entry.get('values') if isinstance(entry.get('values'), list) else []
+        row['values'] = [safe_text(value, 40).strip() for value in (values + [''] * len(columns))[:len(columns)]]
+    return {'columns': columns, 'rows': rows}
+
+
+def sync_checkups(modules: list[dict]) -> None:
+    """A check-up asks an earlier picture question again: it always has that question's choices."""
+    earlier = {}
+    for module in modules:
+        for step in module.get('steps', []):
+            for block in step.get('blocks', []):
+                if block['type'] != 'image_choice':
+                    continue
+                first = earlier.get(block['data'].get('checkupOf'))
+                if first:
+                    block['data']['options'] = deepcopy(first['data']['options'])
+                    block['settings']['allowMultiple'] = first['settings']['allowMultiple']
+                else:
+                    block['data']['checkupOf'] = ''
+                    earlier[block['id']] = block
+
+
 def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each block must be an object.', 400)
@@ -716,7 +784,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'intro': normalize_localized(data.get('intro'), 1000, default_lang),
             'loadLabel': normalize_localized(data.get('loadLabel'), 150, default_lang),
             'resourceLabel': normalize_localized(data.get('resourceLabel'), 150, default_lang),
-            'factors': _normalize_option_list(data.get('factors'), default_lang, 12),
+            'factors': _normalize_option_list(data.get('factors'), default_lang, MAX_FACTORS),
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
@@ -741,6 +809,37 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'allowCustom': bool(data.get('allowCustom', True)),
             'maxSelect': max_select,
         }
+    elif btype in ('image_choice', 'image_cards'):
+        norm_data = {
+            'question' if btype == 'image_choice' else 'title': normalize_localized(
+                data.get('question' if btype == 'image_choice' else 'title'), 600, default_lang),
+            'options': _normalize_pictures(data.get('options'), default_lang),
+        }
+        if btype == 'image_choice':
+            checkup = str(data.get('checkupOf') or '').strip()
+            norm_data.update(
+                subtitle=normalize_localized(data.get('subtitle'), 300, default_lang),
+                graded=bool(data.get('graded', False)),
+                explanation=normalize_localized(data.get('explanation'), 2000, default_lang),
+                checkupOf=checkup if _ID_RE.fullmatch(checkup) else '',
+            )
+    elif btype == 'profile_form':
+        norm_data = {
+            'title': normalize_localized(data.get('title'), 400, default_lang),
+            'intro': normalize_localized(data.get('intro'), 1000, default_lang),
+            'media': safe_media_ref(data.get('media')),
+            'alt': normalize_localized(data.get('alt'), 400, default_lang),
+            **_normalize_profile(data, default_lang),
+        }
+    elif btype == 'data_table':
+        norm_data = {
+            'title': normalize_localized(data.get('title'), 400, default_lang),
+            'caption': normalize_localized(data.get('caption'), 600, default_lang),
+            'bars': bool(data.get('bars', True)),
+            'sourceLabel': normalize_localized(data.get('sourceLabel'), 400, default_lang),
+            'sourceUrl': safe_external_url(data.get('sourceUrl', '')),
+            **_normalize_table(data, default_lang),
+        }
     elif btype == 'custom_visual':
         height_mode = str(data.get('height') or 'medium').strip()
         if height_mode not in ('compact', 'medium', 'tall'):
@@ -757,6 +856,8 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'height': height_mode,
             'preset': preset_anim,
             'svgMarkup': sanitize_svg_markup(data.get('svgMarkup', '')),
+            # An upright version for phones, where a wide drawing is too small to read.
+            'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', '')),
         }
         if preset_anim == 'percentage':
             try:
@@ -922,6 +1023,7 @@ def normalize_expedition_payload(raw: object) -> dict:
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
     modules = [normalize_module(m, default_lang) for m in raw_modules]
+    sync_checkups(modules)
 
     title_raw = raw.get('title')
     if isinstance(title_raw, dict):
@@ -1039,6 +1141,9 @@ def _walk_localized_fields(expedition: dict):
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
                 data = blk.get('data') or {}
                 for key, value in data.items():
+                    # A check-up's choices are translated with the question it repeats.
+                    if key == 'options' and data.get('checkupOf'):
+                        continue
                     f_label = FIELD_LOCATION_LABELS.get(key, key)
                     if isinstance(value, dict) and all(lang in value for lang in SUPPORTED_LANGUAGES):
                         yield (f'{b_prefix}.{key}', f'{b_label} · {f_label}', value)
@@ -1406,6 +1511,8 @@ def media_refs(expedition):
                 data = block.get('data') or {}
                 yield data.get('media')
                 yield from (data.get('mediaOverrides') or {}).values()
+                if block.get('type') in ('image_choice', 'image_cards'):
+                    yield from (option.get('media') for option in data.get('options') or [])
 
 
 def media_ids(expedition):

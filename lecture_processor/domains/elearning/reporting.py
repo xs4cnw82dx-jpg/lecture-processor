@@ -146,11 +146,17 @@ def weekly_activity(rows, markers, now, since, until):
     return result
 
 
+# Questions with a total of their own in the report, and every question an export lists.
+REPORTED_TYPES = ('mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection',
+                  'balance_scale', 'mini_plan', 'profile_form')
+ANSWERED_TYPES = REPORTED_TYPES + ('hotspot',)
+
+
 def _grade(block, answer):
     data = block.get('data') or {}
     if block['type'] == 'myth_fact':
         return answer == data.get('correctAnswer', 'myth')
-    if block['type'] == 'mcq' and data.get('graded'):
+    if block['type'] in ('mcq', 'image_choice') and data.get('graded'):
         correct = {opt['id'] for opt in data.get('options', []) if opt.get('isCorrect')}
         selected = set(answer if isinstance(answer, list) else [answer])
         return selected == correct if correct else None
@@ -168,7 +174,7 @@ def course_metrics(course, rows, funnel, block_stats):
     times = [measured_seconds(row) for row in rows]
     correct_by_block, answered_by_block = Counter(), Counter()
     questions = {block['id']: (step['id'], block) for step in order for block in step.get('blocks', [])
-                 if block['type'] in ('myth_fact', 'mcq')}
+                 if block['type'] in ('myth_fact', 'mcq', 'image_choice')}
     for ordinal, row in enumerate(rows):
         visited = set(positions).intersection(row.get('visitedStepIds') or [])
         furthest = max((positions[sid] for sid in visited), default=-1)
@@ -285,7 +291,7 @@ def _export_rows(course, rows):
     modules = [(module['id'], [s['id'] for s in module.get('steps', [])]) for module in course.get('modules', [])]
     step_ids = [sid for _, ids in modules for sid in ids]
     block_ids = [b['id'] for m in course.get('modules', []) for s in m.get('steps', []) for b in s.get('blocks', [])
-                 if b['type'] in ('mcq','myth_fact','scale','reflection','wordcloud','ranking','balance_scale','mini_plan','hotspot')]
+                 if b['type'] in ANSWERED_TYPES]
     yield (['session_id','cohort','language','started_at','updated_at','completed','clarity','engagement','pilot_comment',
             'step_comments','active_seconds']
            + ['station_seconds_' + mid for mid, _ in modules] + ['seconds_' + sid for sid in step_ids] + block_ids)
@@ -371,7 +377,7 @@ def _build_excel_workbook(course, rows, now):
                 'stepId': step['id'], 'stepTitle': step.get('title', {}), 'reached': reached,
             })
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'balance_scale', 'wordcloud'):
+                if blk['type'] in ('mcq', 'image_choice', 'myth_fact', 'scale', 'balance_scale', 'wordcloud'):
                     block_stats[blk['id']] = {}
     summary_metrics, stations = course_metrics(course, rows, funnel, block_stats)
     total_sessions = len(rows)
@@ -532,7 +538,7 @@ def _build_excel_workbook(course, rows, now):
         for step in mod.get('steps', []):
             for blk in step.get('blocks', []):
                 btype = blk.get('type')
-                if btype not in ('mcq', 'myth_fact', 'scale', 'balance_scale'):
+                if btype not in ('mcq', 'image_choice', 'myth_fact', 'scale', 'balance_scale'):
                     continue
                 bdata = blk.get('data') or {}
                 values = [r['answers'][blk['id']] for r in rows if blk['id'] in (r.get('answers') or {})]
@@ -543,7 +549,7 @@ def _build_excel_workbook(course, rows, now):
                 qh.font = sec_font
                 qr += 1
                 hdr_row = qr
-                if btype in ('mcq', 'myth_fact'):
+                if btype in ('mcq', 'image_choice', 'myth_fact'):
                     for ci, col_name in enumerate(('Optie', 'Aantal', 'Aandeel'), start=1):
                         hc = set_text(q_ws, qr, ci, col_name)
                         hc.fill = navy_fill

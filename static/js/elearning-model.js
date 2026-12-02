@@ -144,6 +144,7 @@
       movedItem: '{label} verplaatst naar positie {pos} van {total}',
       sourcesBar: 'Bron',
       sourcesBarMany: 'Bronnen ({n})',
+      multipleAnswers: 'Meerdere antwoorden mogelijk',
       enlargeDrawing: 'Vergroot de tekening',
       closeDrawing: 'Sluiten',
       openSource: 'Open bron ({host})',
@@ -275,6 +276,7 @@
       movedItem: 'Moved {label} to position {pos} of {total}',
       sourcesBar: 'Source',
       sourcesBarMany: 'Sources ({n})',
+      multipleAnswers: 'You can choose more than one answer',
       enlargeDrawing: 'Enlarge the drawing',
       closeDrawing: 'Close',
       openSource: 'Open source ({host})',
@@ -406,6 +408,7 @@
       movedItem: '{label} auf Position {pos} von {total} verschoben',
       sourcesBar: 'Quelle',
       sourcesBarMany: 'Quellen ({n})',
+      multipleAnswers: 'Mehrere Antworten möglich',
       enlargeDrawing: 'Zeichnung vergrößern',
       closeDrawing: 'Schließen',
       openSource: 'Quelle öffnen ({host})',
@@ -574,6 +577,12 @@
       },
     },
     {
+      id: 'checklist', academyOnly: true,
+      label: 'Vragenlijst', labels: { nl: 'Vragenlijst', de: 'Fragebogen', en: 'Checklist' },
+      path: '/static/images/xped/checklist.png',
+      alt: { nl: 'Een lijst met afgevinkte vakjes.', de: 'Eine Liste mit abgehakten Kästchen.', en: 'A list with ticked boxes.' },
+    },
+    {
       id: 'samen-op-route', academyOnly: true,
       label: 'Samen op pad', labels: { nl: 'Samen op pad', de: 'Gemeinsam unterwegs', en: 'Travelling together' },
       path: '/static/images/xped/academy-together.webp',
@@ -607,6 +616,7 @@
     'academy-together': [840, 331, []],
     'academy-welcome': [435, 588, []],
     'bed-en-slaap': [197, 214, [96]],
+    'checklist': [301, 301, [96, 192]],
     'brein-symbool': [241, 241, [96]],
     'gesprek-aan-tafel-met-flipover': [1254, 1254, [96, 192, 600]],
     'gesprek': [287, 249, [96, 192]],
@@ -730,6 +740,10 @@
     { type: 'balance_scale', category: 'pain_tools', label: uiText('Balance Scale (Waage)'), desc: uiText('Modernized Draagkracht vs. Draaglast interactive scale.'), aliases: ['weegschaal', 'draagkracht', 'draaglast', 'balans', 'waage', 'belastung', 'ressourcen'] },
     { type: 'bps_triad', category: 'pain_tools', label: uiText('Biopsychosocial Triad'), desc: uiText('Interactive Bio · Psycho · Sociaal explorer.'), aliases: ['bps', 'biopsychosociaal', 'driehoek', 'pijlers', 'biopsychosozial'] },
     { type: 'mini_plan', category: 'pain_tools', label: uiText('Personal Mini-Plan'), desc: uiText('Action chip selector compiled into printable summary.'), aliases: ['actieplan', 'doel', 'kleine stap', 'mini-plan', 'plan', 'ziel', 'schritte'] },
+    { type: 'image_choice', category: 'ask', academyOnly: true, label: uiText('model.imageChoice'), desc: uiText('model.imageChoiceHelp'), aliases: ['plaatjes', 'plaatjeskeuze', 'afbeelding', 'drie vakken', 'foto', 'keuze', 'check-up', 'bildauswahl', 'bilder'] },
+    { type: 'profile_form', category: 'ask', academyOnly: true, label: uiText('model.profileForm'), desc: uiText('model.profileFormHelp'), aliases: ['dataverzameling', 'gegevens', 'over jou', 'achtergrond', 'opleiding', 'werk', 'pensioen', 'sport', 'profiel', 'daten', 'ausbildung', 'arbeit'] },
+    { type: 'image_cards', category: 'explain', academyOnly: true, label: uiText('model.imageCards'), desc: uiText('model.imageCardsHelp'), aliases: ['drie vakken', 'kaarten', 'kolommen', 'plaatjes', 'vergelijken', 'karten', 'drei felder'] },
+    { type: 'data_table', category: 'explain', academyOnly: true, label: uiText('model.dataTable'), desc: uiText('model.dataTableHelp'), aliases: ['tabel', 'cijfers', 'onderzoek', 'percentages', 'tabelle', 'zahlen'] },
     { type: 'custom_visual', category: 'advanced', label: uiText('Custom SVG / Animation Slot'), desc: uiText('Reserve a stage for a coding agent SVG/animation or pick a built-in pain animation.'), aliases: ['svg', 'animatie', 'custom', 'visualisatie', 'agent', 'animation', 'grafikslot'] },
   ];
 
@@ -954,7 +968,7 @@
     (blocks || []).forEach(function (block) {
       var data = block.data || {};
       if (block.type === 'sources') (data.items || []).forEach(function (item) { add(item.citation, item.url); });
-      else if (block.type === 'stat_highlight' || block.type === 'myth_fact') add(data.sourceLabel, data.sourceUrl);
+      else if (block.type === 'stat_highlight' || block.type === 'myth_fact' || block.type === 'data_table') add(data.sourceLabel, data.sourceUrl);
       else if (block.type === 'custom_visual' && data.preset === 'percentage') add(data.citation, data.sourceUrl);
     });
     return items;
@@ -974,6 +988,31 @@
     var text = String(label || '').trim();
     if (!text) return String(value);
     return new RegExp('^' + value + '(?!\\d)').test(text) ? text : value + ' · ' + text;
+  }
+
+  // The choices of one background question. Removed choices stay only in the results.
+  function profileOptions(data, questionId) {
+    return (data.options || []).filter(function (option) { return option.question === questionId && !option.retired; });
+  }
+
+  // A check-up asks an earlier picture question again and always has that question's choices.
+  function syncCheckups(exp) {
+    var earlier = {};
+    (exp.modules || []).forEach(function (mod) {
+      (mod.steps || []).forEach(function (step) {
+        (step.blocks || []).forEach(function (block) {
+          if (block.type !== 'image_choice') return;
+          var first = earlier[block.data.checkupOf];
+          if (first) {
+            block.data.options = JSON.parse(JSON.stringify(first.data.options));
+            block.settings.allowMultiple = first.settings.allowMultiple;
+          } else {
+            block.data.checkupOf = '';
+            earlier[block.id] = block;
+          }
+        });
+      });
+    });
   }
 
   function hasMeaningfulAnswer(val) {
@@ -1247,6 +1286,44 @@
     return '';
   }
 
+  // The standard questions about someone's background. Only buttons, so nobody can type a name.
+  function createProfile() {
+    var rather = ['Zeg ik liever niet', 'I would rather not say', 'Möchte ich nicht sagen'];
+    var asked = [
+      ['Wat is je hoogst afgeronde opleiding?', 'What is your highest completed education?', 'Was ist dein höchster Abschluss?', [
+        ['Geen of basisonderwijs', 'None or primary school', 'Kein oder Grundschulabschluss'],
+        ['Vmbo of mbo 1', 'Lower secondary or vocational level 1', 'Hauptschul- oder vergleichbarer Abschluss'],
+        ['Havo, vwo of mbo 2 tot 4', 'Upper secondary or vocational level 2 to 4', 'Mittlerer Schulabschluss, Abitur oder Ausbildung'],
+        ['Hbo of universiteit', 'College or university', 'Hochschule oder Universität'],
+        ['Anders', 'Other', 'Anderer Abschluss'], rather]],
+      ['Werk je op dit moment?', 'Do you have paid work at the moment?', 'Arbeitest du zurzeit?', [
+        ['Nee, ik werk niet', 'No, I do not work', 'Nein, ich arbeite nicht'],
+        ['Ja, minder dan 12 uur per week', 'Yes, less than 12 hours a week', 'Ja, weniger als 12 Stunden pro Woche'],
+        ['Ja, 12 tot 24 uur per week', 'Yes, 12 to 24 hours a week', 'Ja, 12 bis 24 Stunden pro Woche'],
+        ['Ja, 25 tot 36 uur per week', 'Yes, 25 to 36 hours a week', 'Ja, 25 bis 36 Stunden pro Woche'],
+        ['Ja, meer dan 36 uur per week', 'Yes, more than 36 hours a week', 'Ja, mehr als 36 Stunden pro Woche'], rather]],
+      ['Doe je aan sport?', 'Do you do sports?', 'Treibst du Sport?', [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], rather]],
+      ['Heb je de pensioenleeftijd bereikt?', 'Have you reached retirement age?', 'Hast du das Rentenalter erreicht?',
+        [['Nee, nog niet', 'No, not yet', 'Nein, noch nicht'], ['Ja', 'Yes', 'Ja'], rather]],
+    ];
+    var questions = [], options = [];
+    asked.forEach(function (entry) {
+      var id = uid('q');
+      questions.push({ id: id, label: loc(entry[0], entry[1], entry[2]), multiple: false });
+      entry[3].forEach(function (label) { options.push({ id: uid('opt'), question: id, label: loc(label[0], label[1], label[2]) }); });
+    });
+    return {
+      title: loc('Vertel kort iets over jezelf', 'Tell us a little about yourself', 'Erzähl kurz etwas über dich'),
+      intro: loc('Dit helpt ons om de resultaten beter te begrijpen. Je hoeft niets in te vullen wat je niet wilt. Deelname is anoniem.',
+        'This helps us understand the results. Leave out anything you prefer not to share. Taking part is anonymous.',
+        'Das hilft uns, die Ergebnisse besser zu verstehen. Du musst nichts angeben, was du nicht möchtest. Die Teilnahme ist anonym.'),
+      media: { kind: 'xped', assetId: '', staticPath: '/static/images/xped/checklist.png' },
+      alt: loc('Een lijst met afgevinkte vakjes.', 'A list with ticked boxes.', 'Eine Liste mit abgehakten Kästchen.'),
+      questions: questions,
+      options: options,
+    };
+  }
+
   function createBlock(type) {
     var id = uid('blk');
     var settings = {
@@ -1359,6 +1436,24 @@
         ],
         allowCustom: true,
         maxSelect: 3,
+      };
+    } else if (type === 'image_choice' || type === 'image_cards') {
+      var pictures = [['Links', 'Left', 'Links'], ['Midden', 'Middle', 'Mitte'], ['Rechts', 'Right', 'Rechts']].map(function (entry) {
+        return { id: uid('opt'), label: loc(entry[0], entry[1], entry[2]), detail: loc('', '', ''), alt: loc('', '', ''), isCorrect: false,
+          media: { kind: 'none', assetId: '', staticPath: '' }, svgMarkup: '' };
+      });
+      data = type === 'image_choice'
+        ? { question: loc('', '', ''), subtitle: loc('', '', ''), options: pictures, graded: false, explanation: loc('', '', ''), checkupOf: '' }
+        : { title: loc('', '', ''), options: pictures };
+      settings.allowMultiple = type === 'image_choice';
+      settings.saveToSummary = type === 'image_choice';
+    } else if (type === 'profile_form') {
+      data = createProfile();
+    } else if (type === 'data_table') {
+      data = {
+        title: loc('', '', ''), caption: loc('', '', ''), bars: true, sourceLabel: loc('', '', ''), sourceUrl: '',
+        columns: [0, 1].map(function (index) { return { id: uid('col'), label: loc('Kolom ' + (index + 1), 'Column ' + (index + 1), 'Spalte ' + (index + 1)) }; }),
+        rows: [0, 1].map(function (index) { return { id: uid('row'), label: loc('Rij ' + (index + 1), 'Row ' + (index + 1), 'Zeile ' + (index + 1)), values: ['', ''] }; }),
       };
     } else if (type === 'custom_visual') {
       data = {
@@ -1576,6 +1671,7 @@
           var data = blk.data || {};
           Object.keys(data).forEach(function (k) {
             if (blk.type === 'reflection' && k === 'helperNote') return;
+            if (k === 'options' && data.checkupOf) return;
             var fLab = FIELD_LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2');
             var val = data[k];
             if (val && typeof val === 'object' && !Array.isArray(val) && ('nl' in val && 'en' in val && 'de' in val)) {
@@ -1902,6 +1998,8 @@
     normalizeCitationLink: normalizeCitationLink,
     collectStepSources: collectStepSources,
     scaleEndLabel: scaleEndLabel,
+    profileOptions: profileOptions,
+    syncCheckups: syncCheckups,
     sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
     balanceScore: balanceScore,

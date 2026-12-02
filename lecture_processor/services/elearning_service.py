@@ -1576,13 +1576,28 @@ def _learner_answer(block, value):
             if custom:
                 cleaned['_custom'] = custom
         return cleaned
-    if kind in ('mcq', 'hotspot', 'ranking'):
-        field = {'mcq': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
+    if kind == 'profile_form' and isinstance(value, dict):
+        offered = {}
+        for option in data.get('options', []):
+            if not option.get('retired'):
+                offered.setdefault(option['question'], set()).add(option['id'])
+        cleaned = {}
+        for question in data.get('questions', []):
+            chosen = value.get(question['id'])
+            chosen = list(dict.fromkeys(v for v in (chosen if isinstance(chosen, list) else [chosen])
+                                        if isinstance(v, str) and v in offered.get(question['id'], ())))
+            if chosen:
+                cleaned[question['id']] = chosen if question.get('multiple') else chosen[:1]
+        return cleaned
+    if kind in ('mcq', 'image_choice', 'hotspot', 'ranking'):
+        field = {'mcq': 'options', 'image_choice': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
         ids = {item['id'] for item in data.get(field, [])}
         if isinstance(value, str) and value in ids:
             return value
         if isinstance(value, list) and kind != 'hotspot':
-            return list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            chosen = list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            single = kind != 'ranking' and not (block.get('settings') or {}).get('allowMultiple')
+            return chosen[:1] if single else chosen
     if kind == 'wordcloud' and isinstance(value, list):
         count = data.get('maxWords', 3)
         return [v[:40] for v in value[:count] if isinstance(v, str)]
@@ -1738,7 +1753,15 @@ def public_submit_response(runtime, share_token: str):
 def _aggregate_block(block: dict, values: list) -> dict:
     btype = block['type']
     count = len(values)
-    if btype in ('mcq', 'myth_fact'):
+    if btype == 'profile_form':
+        questions = {question['id']: Counter() for question in (block.get('data') or {}).get('questions', [])}
+        for val in values:
+            for qid, chosen in (val.items() if isinstance(val, dict) else ()):
+                if qid in questions and isinstance(chosen, list):
+                    questions[qid].update(item for item in set(chosen) if isinstance(item, str))
+        return {'type': btype, 'count': sum(bool(val) for val in values),
+                'questions': {qid: dict(counts) for qid, counts in questions.items()}}
+    if btype in ('mcq', 'image_choice', 'myth_fact'):
         counts = Counter()
         for val in values:
             if isinstance(val, list):
@@ -1977,7 +2000,7 @@ def get_responses(runtime, expedition_id: str):
                 'reached': reached,
             })
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'):
+                if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
                     values = [r['answers'][bid] for r in rows if bid in (r.get('answers') or {})]
                     agg = _aggregate_block(blk, values)
@@ -2082,7 +2105,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     for mod in exp.get('modules', []):
         for step in mod.get('steps', []):
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'reflection', 'wordcloud', 'ranking', 'balance_scale', 'mini_plan', 'hotspot'):
+                if blk['type'] in reporting.ANSWERED_TYPES:
                     block_ids.append(blk['id'])
 
     buf = io.StringIO()
