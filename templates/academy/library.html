@@ -50,6 +50,11 @@
       <button type="button" class="btn small" id="el-retry" hidden>{{ tr("Try again") }}</button>
       <section class="el-exp-list" id="el-dash-grid" aria-label="{{ tr("Expeditions") }}"></section>
       {{ loading('library') }}
+      <details class="ac-trash" id="ac-trash" hidden>
+        <summary><span id="ac-trash-title"></span></summary>
+        <p class="ac-trash-help">{{ xped_t('trash.help') }}</p>
+        <ul id="ac-trash-list"></ul>
+      </details>
     </main>
 
       {% include '_academy_footer.html' %}
@@ -82,7 +87,25 @@
     </form>
   </dialog>
 
+  <dialog class="el-dialog" id="ac-erase-dialog" closedby="any" aria-labelledby="ac-erase-title" aria-describedby="ac-erase-effect">
+    <div class="el-dialog-header">
+      <h2 id="ac-erase-title">{{ xped_t('trash.eraseTitle') }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <form class="el-dialog-body" id="ac-erase-form">
+      <p id="ac-erase-name" translate="no"></p>
+      <p id="ac-erase-effect" role="status"></p>
+      <label class="ac-erase-check"><input type="checkbox" id="ac-erase-agree" required> <span>{{ xped_t('trash.understand') }}</span></label>
+      <div class="el-dash-actions">
+        <p class="field-error" id="ac-erase-error" role="alert" hidden></p>
+        <button type="button" class="btn" id="ac-erase-cancel">{{ tr("Cancel") }}</button>
+        <button type="submit" class="btn danger" id="ac-erase-confirm">{{ xped_t('trash.erase') }}</button>
+      </div>
+    </form>
+  </dialog>
+
   {% set show_english = false %}
+  {% set use_trash = true %}
   {% include 'elearning/library_dialogs.html' %}
   {% include 'academy/runtime.html' %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>

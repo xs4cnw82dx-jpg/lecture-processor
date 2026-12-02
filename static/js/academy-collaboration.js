@@ -779,6 +779,16 @@
     }, { danger: true });
   }
 
+  function trashDialog() {
+    const title = workspace.course.title || uiText('workspace.course');
+    dialog(uiText('workspace.trashTitle'), [userText('strong', title), node('p', uiText('workspace.trashHelp'))], uiText('workspace.trashMove'), async () => {
+      await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/trash', {});
+      // The library offers the way back.
+      try { sessionStorage.setItem('xped-trashed', JSON.stringify({ id: courseId, title })); } catch { /* The trash list still shows it. */ }
+      location.assign('/expedities');
+    }, { danger: true });
+  }
+
   function applyTeamSnapshot(result) {
     if (!result || !Array.isArray(result.people)) return false;
     workspace = {
@@ -1172,7 +1182,7 @@
     link.closest('.xc-hero-actions').after(node('p', uiText('workspace.presentRunning'), 'xc-running-note'));
   }
   function bindControls() {
-    const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog };
+    const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);

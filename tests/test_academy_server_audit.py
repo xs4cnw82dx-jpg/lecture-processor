@@ -399,6 +399,8 @@ def test_learner_requests_reuse_the_public_course_but_follow_sharing_changes_at_
     assert rotated.status_code == 200
     assert client.get(public).status_code == 404
     assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 200
+    assert client.post(f"/api/academy/courses/{course['id']}/trash", headers=ADMIN, json={}).status_code == 200
+    assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 404
     assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN).status_code == 200
     assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 404
 

@@ -74,8 +74,8 @@ def store_asset(db, meta, data, *, authorize=None):
     def reserve(tx):
         if authorize:
             authorize(tx)
-        course = tx.get(root, fields=['deleted', 'asset_bytes'])
-        if course is None or course.get('deleted'):
+        course = tx.get(root, fields=['deleted', 'trashedAt', 'asset_bytes'])
+        if course is None or course.get('deleted') or course.get('trashedAt'):
             raise ElearningError('This expedition is unavailable.', 404)
         usage = tx.get('book_usage/storage') or {'bytes': 0}
         course_bytes = course.get('asset_bytes', 0) + len(data)
@@ -90,8 +90,8 @@ def store_asset(db, meta, data, *, authorize=None):
         if authorize:
             authorize(tx)
         current = tx.get(key)
-        course = tx.get(root, fields=['deleted'])
-        if not current or current.get('removing') or course is None or course.get('deleted'):
+        course = tx.get(root, fields=['deleted', 'trashedAt'])
+        if not current or current.get('removing') or course is None or course.get('deleted') or course.get('trashedAt'):
             raise ElearningError('This upload was removed.', 409)
         current['ready'] = True
         if current.get('pending_session'):

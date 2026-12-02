@@ -70,12 +70,12 @@ _public_views = OrderedDict()
 _PUBLIC_VIEW_ENTRIES = 48
 PUBLIC_VIEW_SECONDS = 30
 _public_lock = Lock()
-PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', '_statisticsReset',
+PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage')
 SUMMARY_VERSION = 1
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
-LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'title', 'defaultLanguage',
+LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
                   'enabledLanguages', 'deliveryMode', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
                   'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
 
@@ -243,8 +243,8 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         exp = db.get(path)
     else:
         # Always read every field used to authorize the caller, even on a projection.
-        exp = db.get(path, fields={'owner_uid', 'members', 'copying', 'deleted', *course_fields})
-    if exp is None or exp.get('deleted') or exp.get('copying'):
+        exp = db.get(path, fields={'owner_uid', 'members', 'copying', 'deleted', 'trashedAt', *course_fields})
+    if model.course_unavailable(exp):
         raise model.ElearningError('This expedition is unavailable.', 404)
 
     user = identity(runtime, required=False)
@@ -440,7 +440,7 @@ def _summary_card(exp: dict, role: str) -> dict:
 
 
 def _assert_lease(exp: dict, who: dict, body: dict) -> None:
-    if not exp or exp.get('deleted'):
+    if not exp or exp.get('deleted') or exp.get('trashedAt'):
         raise model.ElearningError('This expedition is no longer available.', 409)
     lease = exp.get('lease') or {}
     session_hdr = str(request.headers.get('X-Elearning-Session', '') or '')
@@ -457,7 +457,8 @@ def _assert_lease(exp: dict, who: dict, body: dict) -> None:
         raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
 
 
-def accessible_expeditions(runtime):
+def accessible_expeditions(runtime, *, trash=None):
+    """Every course this account may open. Its owner's trashed courses go to the `trash` list instead."""
     user = identity(runtime, required=True)
     db = _store(runtime)
     email = _verified_member_email(user)
@@ -473,7 +474,7 @@ def accessible_expeditions(runtime):
                         fields=LIBRARY_FIELDS) if email else ())
 
     def role_for(exp):
-        if exp.get('copying') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
+        if exp.get('copying') or exp.get('trashedAt') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
             return None
         role = 'owner' if exp.get('owner_uid') == user['uid'] else (exp.get('members') or {}).get(email)
         if role not in ('owner', 'edit', 'translate') or (role == 'owner' and not can_create):
@@ -486,6 +487,8 @@ def accessible_expeditions(runtime):
         backfills = SUMMARY_BACKFILLS if academy else 0
         for exp in chain(owned, shared):
             eid = exp.get('id') or exp.get('_id')
+            if trash is not None and exp.get('trashedAt') and not exp.get('deleted') and exp.get('owner_uid') == user['uid']:
+                trash.append(exp)
             if not eid or eid in seen or not role_for(exp):
                 continue
             summary = current_summary(exp)
@@ -510,7 +513,8 @@ def accessible_expeditions(runtime):
 
 def list_expeditions(runtime):
     academy = current_app.config.get('XPED_ACADEMY')
-    user, db, can_create, courses = accessible_expeditions(runtime)
+    trashed = []
+    user, db, can_create, courses = accessible_expeditions(runtime, trash=trashed)
     items = []
     for _, exp, role in courses:
         card = _summary_card(exp, role)
@@ -519,6 +523,10 @@ def list_expeditions(runtime):
         items.append(card)
     items.sort(key=lambda x: x.get('updatedAt', 0), reverse=True)
     capabilities = {'canCreate': can_create} if academy else {}
+    if academy and can_create and trashed:
+        from lecture_processor.services import academy_trash
+        trashed = academy_trash.erase_expired(db, user['uid'], trashed)
+        capabilities['trash'] = sorted(map(academy_trash.summary, trashed), key=lambda c: c['trashedAt'], reverse=True)
     if academy and can_create:
         folders = db.list(f"academy_users/{user['uid']}/folders", limit=None)
         capabilities['folders'] = sorted((
@@ -741,6 +749,11 @@ def save_expedition(runtime, expedition_id: str):
 
 def delete_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
+    if current_app.config.get('XPED_ACADEMY'):
+        # Erasing is the second step. An interrupted removal keeps its own marker and may resume.
+        course = _store(runtime).get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt'])
+        if course and course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
+            raise model.ElearningError('Move this expedition to the trash first.', 409)
     elearning_storage.delete_expedition(
         _store(runtime), model.identifier(expedition_id), user['uid'],
         authorize=lambda unit: _require_author(runtime, user, unit),
@@ -874,10 +887,10 @@ def studio_statistics(runtime):
     user = _require_studio_admin(runtime)
     db = _store(runtime)
     courses = db.list('elearning_expeditions', 'owner_uid', user['uid'], limit=None,
-                      fields=['id', 'title', 'deleted', 'copying', '_statisticsReset'])
+                      fields=['id', 'title', 'deleted', 'copying', 'trashedAt', '_statisticsReset'])
     rows = []
     for course in courses:
-        if course.get('deleted') or course.get('copying'):
+        if model.course_unavailable(course):
             continue
         eid = course['_id']
         field, value = reporting.response_scope({**course, 'id': eid})
@@ -1401,7 +1414,7 @@ def clear_public_caches():
 
 
 def _check_public_course(exp, token):
-    if not exp or exp.get('deleted') or exp.get('copying'):
+    if model.course_unavailable(exp):
         raise model.ElearningError('This expedition is no longer available.', 404)
     share = exp.get('share') or {}
     if share.get('token') != token:

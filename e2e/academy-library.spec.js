@@ -55,32 +55,60 @@ test('an author navigates the visible courses, opens permitted actions and reach
   await expect(page).toHaveURL(academyOrigin+'/expedities/b');
 });
 
-test('the owner sees the affected result count or an explicit unknown state before confirming deletion', async ({page,academyOrigin}) => {
+test('a course goes to the trash first and comes back from there', async ({page,academyOrigin}) => {
   await prepareAcademyPage(page,academyOrigin);
-  await page.route('**/api/elearning/expeditions',r => r.fulfill({json:{expeditions:items,canCreate:true,folders:[]}}));
-  let countRequests = 0;
-  await page.route('**/outline-results?totalOnly=1', async r => {
-    countRequests++;
-    if (r.request().url().includes('/a/')) await r.fulfill({json:{totalSessions:17,steps:{}}});
-    else await r.fulfill({status:503,json:{error:'Tijdelijk niet beschikbaar'}});
+  const trashed = new Map();
+  await page.route('**/api/elearning/expeditions',r => r.fulfill({json:{canCreate:true,folders:[],
+    expeditions:items.filter(item => !trashed.has(item.id)),
+    trash:[...trashed.values()].map(item => ({id:item.id,title:item.title,stepCount:3,trashedAt:1,daysLeft:30}))}}));
+  let erased = '', counted = 0;
+  await page.route('**/api/academy/courses/*/trash', async route => {
+    const request = route.request(), id = new URL(request.url()).pathname.split('/')[4];
+    if (request.method() === 'POST') trashed.set(id, items.find(item => item.id === id));
+    if (request.method() === 'DELETE') trashed.delete(id);
+    if (request.method() === 'GET') {
+      counted++;
+      return counted === 1 ? route.fulfill({json:{results:17,files:2}}) : route.fulfill({status:503,json:{error:'Tijdelijk niet beschikbaar'}});
+    }
+    return route.fulfill({json:{ok:true}});
   });
+  await page.route('**/api/elearning/expeditions/a', route => { erased = route.request().method(); trashed.delete('a'); return route.fulfill({json:{deleted:true}}); });
   await page.goto(academyOrigin+'/expedities');
-  const select = async id => {
-    await page.locator('[data-expedition-row="'+id+'"]').getByRole('button', {name:/^Meer acties voor /}).click();
+  const row = page.locator('[data-expedition-row="a"]');
+  const remove = async () => {
+    await row.getByRole('button', {name:/^Meer acties voor /}).click();
     await page.getByRole('menuitem',{name:'Verwijderen',exact:true}).click();
+    const dialog = page.getByRole('dialog', {name:'Naar de prullenbak?'});
+    await expect(dialog).toContainText('Je resultaten blijven bewaard');
+    await dialog.getByRole('button', {name:'Naar prullenbak'}).click();
+    await expect(dialog).toBeHidden();
+    await expect(row).toHaveCount(0);
   };
-  const dialog=page.locator('#el-delete-dialog');
-  await expect(page.getByRole('table',{name:'Expedities'})).toBeVisible();
-  expect(countRequests).toBe(0);
-  await select('a');
-  await expect(dialog.getByRole('status')).toHaveText(/17 opgeslagen resultaten/);
-  await expect(dialog.locator('#el-delete-confirm')).toBeEnabled();
-  await dialog.locator('#el-delete-cancel').click();
-  await select('b');
-  await expect(dialog.getByRole('status')).toContainText('aantal opgeslagen resultaten is onbekend');
-  await expect(dialog.getByRole('status')).toContainText('niet meer toegankelijk');
-  await expect(dialog.locator('#el-delete-confirm')).toBeEnabled();
-  expect(countRequests).toBe(2);
+  await expect(page.locator('#ac-trash')).toBeHidden();
+  await remove();
+  await page.getByRole('button', {name:'Ongedaan maken'}).click();
+  await expect(row).toBeVisible();
+  await expect(page.locator('#ac-trash')).toBeHidden();
+
+  await remove();
+  await page.locator('#ac-trash summary').click();
+  await expect(page.locator('#ac-trash')).toContainText('Nog 30 dagen');
+  await page.getByRole('button', {name:/^Definitief verwijderen · /}).click();
+  const erase = page.getByRole('dialog', {name:'Definitief verwijderen?'});
+  const effect = erase.locator('#ac-erase-effect');
+  await expect(effect).toContainText('17 opgeslagen resultaten zijn na verwijdering niet meer toegankelijk');
+  // Nothing is erased before the owner ticks the box.
+  await erase.getByRole('button', {name:'Definitief verwijderen'}).click();
+  expect(erased).toBe('');
+  await erase.getByRole('button', {name:'Annuleren'}).click();
+  await expect(erase).toBeHidden();
+  await page.getByRole('button', {name:/^Definitief verwijderen · /}).click();
+  await expect(effect).toContainText('alle opgeslagen resultaten verdwijnen');
+  await erase.getByRole('checkbox').check();
+  await erase.getByRole('button', {name:'Definitief verwijderen'}).click();
+  await expect(erase).toBeHidden();
+  expect(erased).toBe('DELETE');
+  await expect(page.locator('#ac-trash')).toBeHidden();
 });
 
 test('an author filters a long folder list with an editable keyboard combobox', async ({page, academyOrigin}) => {

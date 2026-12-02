@@ -144,8 +144,8 @@ def move_course(expedition_id):
     def move(unit):
         _author(unit, runtime, user)
         # Read and change only the folder fields, never the course content.
-        course = unit.get(path, fields=['owner_uid', 'deleted', 'copying', 'folder_id'])
-        if not course or course.get('owner_uid') != user['uid'] or course.get('deleted') or course.get('copying'):
+        course = unit.get(path, fields=['owner_uid', 'deleted', 'copying', 'trashedAt', 'folder_id'])
+        if model.course_unavailable(course) or course.get('owner_uid') != user['uid']:
             raise model.ElearningError('This expedition is unavailable.', 404)
         if folder_id:
             folder = unit.get(f"academy_users/{user['uid']}/folders/{folder_id}")

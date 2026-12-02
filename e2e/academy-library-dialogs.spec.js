@@ -47,11 +47,9 @@ test('the status menu works with the keyboard and keeps focus on the course afte
 
 test('a pending deletion keeps its dialog open and shows a gateway failure in Dutch', async ({page, academyOrigin}) => {
   await page.route('**/api/elearning/expeditions', route => route.fulfill({json:{expeditions:[course('a', 'Eerste halte')], canCreate:true, folders:[]}}));
-  await page.route('**/outline-results', route => route.fulfill({json:{totalSessions:0, steps:{}}}));
   let answer;
   const answered = new Promise(resolve => { answer = resolve; });
-  await page.route('**/api/elearning/expeditions/a', async route => {
-    if (route.request().method() !== 'DELETE') return route.fallback();
+  await page.route('**/api/academy/courses/a/trash', async route => {
     await answered;
     return route.fulfill({status:502, contentType:'text/html', body:'<html><body>Bad gateway</body></html>'});
   });

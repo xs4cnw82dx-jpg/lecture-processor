@@ -448,6 +448,7 @@ for (const signedIn of [false, true]) {
         expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
       }
     }
+    expect((await page.request.post(academy + '/api/academy/courses/' + id + '/trash', { headers, data: {} })).status()).toBe(200);
     const removed = await page.request.delete(academy + '/api/elearning/expeditions/' + id, { headers });
     expect(removed.status()).toBe(200);
     expect(requested.some(url => url.hostname.includes('lecture-processor') || /\/(?:firebase-bootstrap|auth-utils|app-shell|shared-ui)\.(?:js|css)$/.test(url.pathname))).toBe(false);

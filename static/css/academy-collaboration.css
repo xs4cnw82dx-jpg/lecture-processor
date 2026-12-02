@@ -868,3 +868,4 @@
   line-height: 1.45;
 }
 .xc-running-note { margin: 10px 0 0; color: var(--theme-ink-soft); font-size: 14px; }
+.xc-trash-link { display: inline-block; margin-block-start: 14px; color: var(--xc-danger); font-size: 14px; }

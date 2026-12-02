@@ -181,7 +181,8 @@
 /* 3. Controls ---------------------------------------------------------------- */
 [data-product="academy"] .btn { letter-spacing: 0; white-space: nowrap; }
 [data-product="academy"] .btn.ghost { box-shadow: none; }
-[data-product="academy"] .btn.danger { box-shadow: none; }
+[data-product="academy"] .btn.danger { box-shadow: none; border-color: var(--theme-danger-line); color: var(--theme-danger-ink); }
+[data-product="academy"] .btn.danger:hover:not(:disabled) { border-color: var(--theme-danger-ink); background: var(--theme-danger-soft); }
 /* The button that really deletes or ends something, inside its own question, is filled. */
 [data-product="academy"] dialog .btn.danger { border-color: var(--ac-danger-solid); background: var(--ac-danger-solid); color: var(--journey-white); }
 [data-product="academy"] dialog .btn.danger:hover:not(:disabled) { border-color: var(--ac-danger-solid-hover); background: var(--ac-danger-solid-hover); color: var(--journey-white); }
