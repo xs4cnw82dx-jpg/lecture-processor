@@ -631,7 +631,6 @@
     "✓ Answer saved": "✓ Antwoord opgeslagen",
     "Stat value": "Cijfer of percentage",
     "Bar percentage (0-100)": "Balkpercentage (0-100)",
-    "Koraal": "Koraal",
     "Headline": "Koptekst",
     "Source link (optional)": "Bronlink (optioneel)",
     "edit stat card": "cijferkaart bewerken",
@@ -655,7 +654,8 @@
     "builder.allowStepComments": "Opmerkingen bij stappen toestaan",
     "builder.translate": "Vertalen",
     "builder.enablePrefix": "Inschakelen: ",
-    "builder.csvExportFailed": "Het CSV-bestand kon niet worden geëxporteerd."
+    "builder.csvExportFailed": "Het CSV-bestand kon niet worden geëxporteerd.",
+    "builder.sourceShownBelow": "Deelnemers zien deze bron in het uitklapblok Bronnen, onderaan de stap."
   },
   "indexes": {
     "indexes.authUnavailable": "Inloggen is tijdelijk niet beschikbaar. Ververs de pagina om het opnieuw te proberen.",
@@ -1799,7 +1799,9 @@
     "workspace.unknown": "Onbekend",
     "workspace.updated": "Bijgewerkt",
     "workspace.verifyEmail": "Bevestig je e-mailadres om deze pagina te openen.",
-    "workspace.yourRole": "Jouw rol"
+    "workspace.yourRole": "Jouw rol",
+    "workspace.presentResume": "Ga verder met presenteren",
+    "workspace.presentRunning": "Je presentatie loopt nog. Deelnemers kunnen nog meedoen met dezelfde code."
   },
   "presenter": {
     "presenter.signInPrompt": "Log in om deze pagina te openen.",
@@ -1869,7 +1871,15 @@
     "presenter.balanceEven": "In balans",
     "presenter.domainBio": "Lichaam",
     "presenter.domainPsycho": "Gedachten & gevoel",
-    "presenter.domainSocial": "Omgeving & werk"
+    "presenter.domainSocial": "Omgeving & werk",
+    "presenter.codeSpoken": "Code: {code}",
+    "presenter.nobodyYet": "Nog niemand verbonden",
+    "presenter.endConfirmTitle": "Sessie afronden?",
+    "presenter.endConfirmBody": "Deelnemers krijgen hun meeneemkaart en kunnen niet meer antwoorden. Je kunt hierna een nieuwe sessie starten.",
+    "presenter.endCancel": "Nog niet",
+    "presenter.shortcuts": "Sneltoetsen",
+    "presenter.keysNav": "Vorige of volgende dia",
+    "presenter.keysSources": "Bronnen openen of sluiten"
   },
   "live": {
     "live.myth": "Fabel",

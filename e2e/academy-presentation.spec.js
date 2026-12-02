@@ -75,8 +75,16 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await expect(presenterPage.locator('.xp-balance-item').first()).toBeVisible({ timeout: 6000 });
 
     // 6. End session and verify ONLY the 2 equal-weight options on participant phone (no Open hele xPEDitie).
+    // Ending asks first, and "Nog niet" leaves everyone in the session.
     await presenterPage.locator('#xp-btn-end').click();
+    const confirmEnd = presenterPage.getByRole('dialog', { name: 'Sessie afronden?' });
+    await confirmEnd.getByRole('button', { name: 'Nog niet' }).click();
+    await expect(confirmEnd).toBeHidden();
+    await expect(presenterPage.locator('#xp-slide-counter')).toHaveText('11 / 15');
+    await presenterPage.locator('#xp-btn-end').click();
+    await confirmEnd.getByRole('button', { name: 'Sessie afronden' }).click();
     await expect(presenterPage.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
+    await expect(presenterPage.locator('#xp-btn-end')).toBeHidden();
     await expect(phonePage.getByRole('button', { name: /Bewaar als afbeelding/ })).toBeVisible({ timeout: 6000 });
     await expect(phonePage.getByRole('button', { name: /Kopieer als tekst/ })).toBeVisible();
     await expect(phonePage.getByRole('link', { name: /Open hele xPEDitie/ })).toHaveCount(0);
@@ -179,4 +187,84 @@ test('phones see translated choices and browser shortcuts leave the live session
   } finally {
     await phoneCtx.close();
   }
+});
+
+async function startSession(page, origin, request, starterId = 'wij-teams-live') {
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/' + starterId, { headers: auth })).json();
+  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(page.locator('.xp-qr-code-big')).toBeVisible();
+  const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '').trim();
+  const goTo = async index => {
+    const moved = await request.patch(origin + '/api/elearning/live-sessions/' + code, { headers: auth, data: { currentSlideIndex: index } });
+    expect(moved.ok()).toBe(true);
+    await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + index + ' /'), { timeout: 8000 });
+  };
+  return { expedition, code, goTo };
+}
+
+test('the start screen centres the code and counts participants once', async ({ academyPage: page, academyOrigin, request }) => {
+  await startSession(page, academyOrigin, request);
+  await expect(page.locator('#xp-participant-pill')).toBeHidden();
+  await expect(page.locator('.xp-lobby-count-text')).toBeVisible();
+  // The letters, without the gap that follows the last one, sit in the middle of the navy box.
+  const centred = locator => locator.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const text = range.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(node).letterSpacing) || 0;
+    return Math.abs((text.left - box.left) - (box.right - (text.right - gap)));
+  });
+  expect(await centred(page.locator('.xp-lobby .xp-qr-code-big'))).toBeLessThanOrEqual(1);
+  await page.locator('#xp-btn-qr').click();
+  const dialog = page.locator('#xp-qr-dialog');
+  expect(await centred(dialog.locator('.xp-qr-code-big'))).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#xp-btn-qr')).toBeFocused();
+});
+
+test('one click opens or closes the one source list of a slide in a single movement', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await goTo(6);
+  const box = page.locator('.xp-stage .xped-sources-box');
+  // The key figure and the reference list name the same study; it is listed once.
+  await expect(box).toHaveCount(1);
+  await expect(box.locator('li')).toHaveCount(1);
+  await expect(page.locator('.xp-stat-source')).toHaveCount(0);
+  const heights = () => box.evaluate(async el => {
+    el.querySelector('summary').click();
+    const samples = [];
+    const start = performance.now();
+    while (performance.now() - start < 500) {
+      await new Promise(requestAnimationFrame);
+      samples.push(el.getBoundingClientRect().height);
+    }
+    return samples;
+  });
+  const opening = await heights();
+  expect(opening.at(-1)).toBeGreaterThan(opening[0]);
+  expect(opening.every((height, i) => i === 0 || height >= opening[i - 1] - 0.5)).toBe(true);
+  const closing = await heights();
+  expect(closing.at(-1)).toBeLessThan(closing[0]);
+  expect(closing.every((height, i) => i === 0 || height <= closing[i - 1] + 0.5)).toBe(true);
+  // The keyboard shortcut does the same.
+  await page.locator('#xp-stage').focus();
+  await page.keyboard.press('b');
+  await expect(box).toHaveAttribute('open', '');
+});
+
+test('the logo leads back to the course, which offers the way back into the running session', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, code, goTo } = await startSession(page, academyOrigin, request);
+  await goTo(11);
+  await expect(page.locator('#xp-btn-spotlight')).toBeDisabled();
+  await page.getByRole('link', { name: 'Terug naar expeditie' }).first().click();
+  await expect(page).toHaveURL(new RegExp('/expedities/' + expedition.id + '$'));
+  const resume = page.getByRole('link', { name: 'Ga verder met presenteren' });
+  await expect(resume).toBeVisible();
+  await resume.click();
+  await expect(page.locator('#xp-join-code-mini')).toHaveText(code.slice(0, 3) + ' ' + code.slice(3));
 });

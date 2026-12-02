@@ -837,68 +837,60 @@ button.el-dropzone { width: 100%; font: inherit; }
   color: var(--xped-ink-muted);
 }
 
-/* xPED Sources Disclosure Box (S-16 — matches xpeditiepijn.nl Bron block) */
+/* Sources: one look and one animation in the player, preview, editor and on the stage.
+   The box animates its own content, so no other disclosure rule may animate it as well. */
 .el-field textarea[data-field-key="citation"] { field-sizing: content; min-height: 5lh; }
-.xped-sources-shell {
-  background: #e6f7f2;
-  padding: 14px;
-  border-radius: var(--xped-radius-md);
-}
-[data-xped-theme="high-contrast"] .xped-sources-shell {
-  background: #ffffff;
-  border: 2px solid var(--xped-navy);
-}
-/* The source panel animates its outer height once in both Studio and player. */
-.xped-sources-box::details-content { transition: none; }
+.xped-sources-shell { interpolate-size: allow-keywords; }
 .xped-sources-box {
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid var(--xped-border);
+  border-radius: var(--xped-radius-md);
   overflow: hidden;
   background: #ffffff;
-  box-shadow: 0 1px 4px rgba(6, 41, 64, 0.08);
 }
-details.xped-sources-box > summary.xped-sources-summary,
-details.xped-sources-box.app-disclosure:not([data-app-menu]) > summary.xped-sources-summary {
-  background: #062940;
-  color: #ffffff;
-  border: 0;
-  border-radius: 0;
-  padding: 14px 18px;
+[data-xped-theme="high-contrast"] .xped-sources-box { border: 2px solid var(--xped-navy); }
+details.xped-sources-box > summary.xped-sources-summary {
   justify-content: flex-start;
   gap: 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--xped-navy);
   font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
 }
-details.xped-sources-box > summary.xped-sources-summary:hover,
-details.xped-sources-box.app-disclosure:not([data-app-menu]) > summary.xped-sources-summary:hover {
-  background: #0a3856;
-  color: #ffffff;
-}
-details.xped-sources-box > summary.xped-sources-summary .app-disclosure-chevron {
-  display: none;
-}
+details.xped-sources-box > summary.xped-sources-summary:hover { background: var(--xped-canvas); }
 details.xped-sources-box > summary.xped-sources-summary:focus-visible {
-  outline: 3px solid var(--xped-yellow);
+  outline: 3px solid var(--xped-blue);
   outline-offset: -3px;
 }
+details.xped-sources-box > summary.xped-sources-summary::after { content: none; }
 .xped-sources-tri {
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid #ffffff;
+  width: 7px;
+  height: 7px;
+  margin-inline: 2px 1px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
   flex-shrink: 0;
-  transform: rotate(-90deg);
-  transition: transform 0.22s var(--xped-ease);
+  transform: rotate(-45deg);
+  transition: transform 0.2s var(--xped-ease);
 }
-.xped-sources-box[open] .xped-sources-tri {
-  transform: rotate(0deg);
+.xped-sources-box[open] .xped-sources-tri { transform: rotate(45deg); }
+@supports (interpolate-size: allow-keywords) {
+  .xped-sources-box::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition: block-size 0.2s var(--xped-ease), content-visibility 0.2s allow-discrete;
+  }
+  .xped-sources-box[open]::details-content { block-size: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xped-sources-box::details-content, .xped-sources-tri { transition: none; }
 }
 .xped-sources-body {
-  padding: 18px 20px;
-  background: #ffffff;
-  color: #172b3a;
+  padding: 4px 16px 16px;
+  color: var(--xped-ink);
   overflow-wrap: anywhere;
   font-size: 0.93rem;
   line-height: 1.62;

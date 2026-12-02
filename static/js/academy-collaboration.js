@@ -1160,11 +1160,23 @@
     $('team-list').replaceChildren(filters, card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
+  // Set by the presenter page in this browser; the session itself stops after 12 idle hours.
+  function showRunningPresentation() {
+    const link = $('present');
+    if (!link) return;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem('xped-presenting:' + courseId)) || 0; } catch { /* no reminder in a private window */ }
+    if (Date.now() - seen > 12 * 3600 * 1000) return;
+    link.textContent = uiText('workspace.presentResume');
+    link.classList.add('primary');
+    link.closest('.xc-hero-actions').after(node('p', uiText('workspace.presentRunning'), 'xc-running-note'));
+  }
   function bindControls() {
     const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);
+    showRunningPresentation();
     const frame = $('dialog');
     $('cancel').addEventListener('click', clearDialog); $('close').addEventListener('click', clearDialog);
     frame.addEventListener('click', event => {

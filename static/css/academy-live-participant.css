@@ -47,13 +47,16 @@
   object-fit: contain;
 }
 .xl-code-badge {
-  padding: 5px 12px;
+  --code-gap: .12em;
+  /* The letter gap after the last character is part of the right padding. */
+  padding: 11px calc(12px - var(--code-gap)) 11px 12px;
   border-radius: var(--ac-radius-control);
   background: var(--xl-navy);
   color: var(--xl-white);
-  font: 700 13.5px/1.2 var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font: 700 15px/1 var(--ac-font-display, var(--xped-font-display, sans-serif));
   font-variant-numeric: tabular-nums;
-  letter-spacing: .12em;
+  letter-spacing: var(--code-gap);
+  text-box: trim-both cap alphabetic;
 }
 .xl-code-badge[hidden],
 .xl-sent-note[hidden] { display: none !important; }

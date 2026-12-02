@@ -391,6 +391,8 @@ body.el-player-body[data-active-domain="social"] {
 html[data-reading-size="sm"] { font-size: 90%; }
 html[data-reading-size="lg"] { font-size: 120%; }
 .el-player-main, .el-route-dialog-body { overflow-wrap: anywhere; }
+/* A step slides in from the side; without this the phone makes the whole page wider. */
+.el-player-main { overflow-x: clip; }
 .el-route-dialog-header {
   display: flex;
   align-items: center;

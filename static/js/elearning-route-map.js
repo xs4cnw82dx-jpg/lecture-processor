@@ -341,7 +341,6 @@
       var isDone = completedModuleIds.indexOf(mod.id) >= 0;
       var isActive = !isDone && mod.id === activeModuleId;
       var dom = mod.domain || 'general';
-      var domLabel = (Model.DOMAIN_LABELS[dom] && Model.DOMAIN_LABELS[dom][lang]) || '';
 
       var li = document.createElement('li');
       li.className = 'xped-journey-stop domain-' + dom + (isDone ? ' is-done' : '') + (isActive ? ' is-active' : '');
@@ -380,15 +379,11 @@
 
       var topMeta = document.createElement('div');
       topMeta.className = 'xped-journey-card-meta';
-      if (domLabel) {
-        var domTag = document.createElement('span');
-        domTag.className = 'xped-journey-domain';
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + dom;
-        domTag.appendChild(dot);
-        domTag.appendChild(document.createTextNode(domLabel));
-        topMeta.appendChild(domTag);
-      }
+      // The colour theme is an author's choice; learners see only its colour.
+      var dot = document.createElement('span');
+      dot.className = 'xped-domain-dot domain-' + dom;
+      dot.setAttribute('aria-hidden', 'true');
+      topMeta.appendChild(dot);
       var mins = document.createElement('span');
       mins.className = 'xped-journey-time';
       mins.textContent = '~' + (mod.estimatedMinutes || 5) + ' ' + Model.ui(lang, 'minutes');
