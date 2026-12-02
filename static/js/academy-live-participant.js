@@ -105,7 +105,12 @@
       img.decoding = 'async';
       img.width = 150;
       img.height = 150;
-      img.src = hero.staticPath;
+      // A room full of phones loads the light WebP; the original is only a fallback.
+      img.onerror = function () {
+        img.onerror = null;
+        img.src = hero.staticPath;
+      };
+      img.src = hero.staticPath.replace(/\.png$/, '.webp');
       img.alt = '';
       card.append(img);
     }

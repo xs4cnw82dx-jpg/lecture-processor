@@ -292,7 +292,8 @@
       var fig = el('div', 'xp-lobby-art');
       var img = el('img');
       img.alt = '';
-      setMediaSource(img, hero.kind === 'asset' ? assetUrl(hero.assetId) : hero.staticPath);
+      if (hero.kind === 'asset') setMediaSource(img, assetUrl(hero.assetId));
+      else if (!Model.applyXpedImage(img, hero.staticPath, { width: 340 })) img.src = hero.staticPath;
       fig.append(img);
       left.append(fig);
     }

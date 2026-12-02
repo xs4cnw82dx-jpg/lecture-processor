@@ -72,3 +72,26 @@ test('library, home and course covers use small WebP versions of the course art'
   expect(png, png.map(file => file.path).join(', ')).toEqual([]);
   expect(loaded.some(file => /xped-wandelaar-met-kaart-\d+\.webp$/.test(file.path))).toBe(true);
 });
+
+test('the presentation lobby and a joining phone load the course art as WebP', async ({ academyPage: page, academyOrigin, request, browser }) => {
+  const id = await createCourse(request, academyOrigin);
+  const presenter = illustrationBytes(page);
+  await page.goto(academyOrigin + '/expedities/' + id + '/presenteren');
+  const art = page.locator('.xp-lobby-art img');
+  await expect.poll(() => art.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s/g, '');
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const phone = await context.newPage();
+    const joined = illustrationBytes(phone);
+    await phone.goto(academyOrigin + '/doe-mee/' + code);
+    await expect.poll(() => phone.locator('.xl-welcome-art').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+    for (const loaded of [presenter, joined]) {
+      await expect.poll(() => loaded.length).toBeGreaterThan(0);
+      expect(loaded.every(file => file.path.endsWith('.webp'))).toBe(true);
+      expect(loaded.reduce((sum, file) => sum + file.bytes, 0)).toBeLessThan(80_000);
+    }
+  } finally {
+    await context.close();
+  }
+});
