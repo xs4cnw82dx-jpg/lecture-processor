@@ -39,6 +39,9 @@
   --theme-danger-ink: #a3241b;
   --theme-danger-soft: #fcecea;
   --theme-danger-line: #efc2bc;
+  --ac-checkbox-on: #0070b8;
+  --ac-danger-solid: #b83a2f;
+  --ac-danger-solid-hover: #9c2d24;
 
   /* xPED brand anchors */
   --ac-navy: #062940;
@@ -130,6 +133,9 @@
     --theme-danger-ink: #ff8c83;
     --theme-danger-soft: #321918;
     --theme-danger-line: #692c2a;
+    --ac-checkbox-on: #0070b8;
+    --ac-danger-solid: #c8473b;
+    --ac-danger-solid-hover: #b83a2f;
     --ac-shadow-raised: 0 1px 0 rgb(255 255 255 / 3%) inset;
     --ac-shadow-popover: 0 0 0 1px rgb(0 0 0 / 30%), 0 16px 40px -8px rgb(0 0 0 / 60%);
     --ac-shadow-dialog: 0 0 0 1px rgb(0 0 0 / 30%), 0 28px 72px -16px rgb(0 0 0 / 70%);
@@ -176,6 +182,34 @@
 [data-product="academy"] .btn { letter-spacing: 0; white-space: nowrap; }
 [data-product="academy"] .btn.ghost { box-shadow: none; }
 [data-product="academy"] .btn.danger { box-shadow: none; }
+/* The button that really deletes or ends something, inside its own question, is filled. */
+[data-product="academy"] dialog .btn.danger { border-color: var(--ac-danger-solid); background: var(--ac-danger-solid); color: var(--journey-white); }
+[data-product="academy"] dialog .btn.danger:hover:not(:disabled) { border-color: var(--ac-danger-solid-hover); background: var(--ac-danger-solid-hover); color: var(--journey-white); }
+
+/* Plain checkboxes. Switches bring their own, more specific rules. */
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--theme-muted);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface);
+  cursor: pointer;
+  transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease;
+}
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:checked)::before {
+  content: '';
+  width: 12px;
+  height: 10px;
+  background: var(--journey-white);
+  clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%);
+}
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:hover) { border-color: var(--theme-accent-ink); }
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
 
 /* Inputs share one recipe. */
 [data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio]), select, textarea), .academy-auth input) {

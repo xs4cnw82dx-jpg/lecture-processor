@@ -1710,9 +1710,11 @@
     properties.className = 'el-block-properties';
     properties.title = uiText('Block properties');
     properties.setAttribute('aria-label', uiText('Block properties'));
+    properties.setAttribute('aria-pressed', String(state.inspectorTab === 'block'));
     properties.appendChild(Icons.icon('sliders', 14));
     properties.addEventListener('click', function () {
       state.inspectorTab = 'block';
+      properties.setAttribute('aria-pressed', 'true');
       renderInspector();
       selectPane('inspector');
       var heading = inspectorBodyEl.querySelector('.el-insp-section-title');
@@ -2704,7 +2706,7 @@
       inspectorBodyEl.appendChild(fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), [
         ['empty', uiText('Empty (awaiting partner content)')],
         ['draft', uiText('Draft (in progress)')],
-        [uiText('review'), uiText('Needs partner review')],
+        ['review', uiText('Needs partner review')],
         ['ready', uiText('Ready for testing')],
       ], function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); }));
 
@@ -2992,6 +2994,14 @@
       }, multi, key));
     }
 
+    // Learners and the audience find these in the one source list at the end of the step.
+    function sourceHint() {
+      var hint = document.createElement('p');
+      hint.className = 'xped-caption el-source-hint';
+      hint.textContent = uiText('builder.sourceShownBelow');
+      inspectorBodyEl.appendChild(hint);
+    }
+
     function setFigureMedia(ref, asset) {
       mutate(function () {
         var previous = Model.XPED_ASSETS.find(function (a) { return a.path === d.media?.staticPath; });
@@ -3231,18 +3241,19 @@
         var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
         mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { label: uiText('edit stat card') });
       }, false));
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'mint', [
-        ['mint', uiText('Biologisch (Mint)')],
-        ['navy', uiText('Navy')],
-        ['yellow', uiText('Sociaal (Yellow)')],
-        ['coral', uiText('Koraal')],
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
+        ['bio', uiText('Biologisch (Mint)')],
+        ['psycho', uiText('Psychologisch (Blue)')],
+        ['social', uiText('Sociaal (Yellow)')],
+        ['coral', uiText('Accent (Coral)')],
       ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
       locField(uiText('Headline'), 'headline', false);
       locField(uiText('Explanation'), 'caption', true);
-      locField(uiText('Source label'), 'source', false);
+      locField(uiText('Source label'), 'sourceLabel', false);
       inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
         mutate(function () { d.sourceUrl = v.trim(); }, { label: uiText('edit stat card') });
       }, false));
+      sourceHint();
     } else if (blk.type === 'story') {
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
       if (d.media && d.media.kind !== 'none') {
@@ -3401,6 +3412,7 @@
       inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
         mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
       }));
+      sourceHint();
     } else if (blk.type === 'scale') {
       // UX-051: One-click Scale Anchor Presets
       var presetOpts = [['', uiText('Apply anchor preset…')]].concat(
@@ -3726,6 +3738,7 @@
         inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
           mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
         }));
+        sourceHint();
       } else {
         inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
           ['compact', uiText('Compact (180px)')],
@@ -4761,8 +4774,12 @@
           });
         },
         assetUrl: assetUrl, setMediaSource: setMediaSource,
+        combineSources: true,
       }));
     });
+    stack.appendChild(Blocks.renderStepSources(step.blocks, {
+      lang: pLang, defaultLang: defLang, interactive: true, stepHasAnswered: stepHasAnswered,
+    }));
     card.appendChild(stack);
 
     var nav = document.createElement('div');

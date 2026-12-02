@@ -631,7 +631,6 @@
     "✓ Answer saved": "✓ Antwort gespeichert",
     "Stat value": "Zahl oder Prozentwert",
     "Bar percentage (0-100)": "Balkenprozent (0-100)",
-    "Koraal": "Koralle",
     "Headline": "Überschrift",
     "Source link (optional)": "Quellenlink (optional)",
     "edit stat card": "Kennzahlkarte bearbeiten",
@@ -655,7 +654,8 @@
     "builder.allowStepComments": "Kommentare zu Schritten erlauben",
     "builder.translate": "Übersetzen",
     "builder.enablePrefix": "Aktivieren: ",
-    "builder.csvExportFailed": "Die CSV-Datei konnte nicht exportiert werden."
+    "builder.csvExportFailed": "Die CSV-Datei konnte nicht exportiert werden.",
+    "builder.sourceShownBelow": "Teilnehmende finden diese Quelle im aufklappbaren Feld Quellen am Ende des Schritts."
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
@@ -1799,7 +1799,9 @@
     "workspace.unknown": "Unbekannt",
     "workspace.updated": "Aktualisiert",
     "workspace.verifyEmail": "Bestätigen Sie Ihre E-Mail-Adresse, um diese Seite zu öffnen.",
-    "workspace.yourRole": "Ihre Rolle"
+    "workspace.yourRole": "Ihre Rolle",
+    "workspace.presentResume": "Weiter präsentieren",
+    "workspace.presentRunning": "Deine Präsentation läuft noch. Teilnehmende können mit demselben Code weiter mitmachen."
   },
   "presenter": {
     "presenter.signInPrompt": "Melden Sie sich an, um diese Seite zu öffnen.",
@@ -1869,7 +1871,15 @@
     "presenter.balanceEven": "Im Gleichgewicht",
     "presenter.domainBio": "Körper",
     "presenter.domainPsycho": "Gedanken & Gefühl",
-    "presenter.domainSocial": "Umfeld & Arbeit"
+    "presenter.domainSocial": "Umfeld & Arbeit",
+    "presenter.codeSpoken": "Code: {code}",
+    "presenter.nobodyYet": "Noch niemand verbunden",
+    "presenter.endConfirmTitle": "Sitzung beenden?",
+    "presenter.endConfirmBody": "Die Teilnehmenden erhalten ihre Karte zum Mitnehmen und können nicht mehr antworten. Danach kannst du eine neue Sitzung starten.",
+    "presenter.endCancel": "Noch nicht",
+    "presenter.shortcuts": "Tastenkürzel",
+    "presenter.keysNav": "Vorherige oder nächste Folie",
+    "presenter.keysSources": "Quellen öffnen oder schließen"
   },
   "live": {
     "live.myth": "Mythos",

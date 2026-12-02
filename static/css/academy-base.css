@@ -263,7 +263,6 @@ button:disabled { cursor: default; }
   .el-theme-toggle-group, .el-text-scale-group, .xped-sources-box, .xped-sources-body) { background: var(--xped-surface); }
 [data-learner-appearance="dark"] .el-rating-btn.is-selected { background: var(--xped-yellow); }
 [data-learner-appearance="dark"] .xped-sources-body { color: var(--xped-ink); }
-[data-learner-appearance="dark"] .xped-sources-shell { background: var(--xped-mint-soft); }
 [data-learner-appearance="dark"] .xped-source-link { color: var(--xped-blue); }
 [data-learner-appearance="dark"] .xped-option-btn.is-correct { color: var(--xped-ink); }
 

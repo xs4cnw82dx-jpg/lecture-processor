@@ -581,8 +581,12 @@
         },
         fetchAggregate: isSharing() && exp.shareOptions.showPeerResults ? fetchAggregate : null,
         assetUrl: assetUrl,
+        combineSources: true,
       }));
     });
+    stack.appendChild(Blocks.renderStepSources(step.blocks, {
+      lang: lang, defaultLang: defLang, interactive: true, stepHasAnswered: stepHasAnswered,
+    }));
     card.appendChild(stack);
     if ((step.blocks || []).some(function (block) { return interactiveTypes[block.type]; })) {
       card.appendChild(responseDisclosure(step.blocks, false));

@@ -143,6 +143,7 @@
       goalsLimitReached: 'Maximum van {max} stappen bereikt — deselecteer eerst een stap om deze toe te voegen.',
       movedItem: '{label} verplaatst naar positie {pos} van {total}',
       sourcesBar: 'Bron',
+      sourcesBarMany: 'Bronnen ({n})',
       openSource: 'Open bron ({host})',
       up: 'Omhoog',
       down: 'Omlaag',
@@ -271,6 +272,7 @@
       goalsLimitReached: 'Limit of {max} steps reached — deselect one first to add this.',
       movedItem: 'Moved {label} to position {pos} of {total}',
       sourcesBar: 'Source',
+      sourcesBarMany: 'Sources ({n})',
       openSource: 'Open source ({host})',
       up: 'Up',
       down: 'Down',
@@ -399,6 +401,7 @@
       goalsLimitReached: 'Limit von {max} Schritten erreicht — wähle zuerst einen ab, um diesen hinzuzufügen.',
       movedItem: '{label} auf Position {pos} von {total} verschoben',
       sourcesBar: 'Quelle',
+      sourcesBarMany: 'Quellen ({n})',
       openSource: 'Quelle öffnen ({host})',
       up: 'Hoch',
       down: 'Runter',
@@ -916,6 +919,55 @@
     } catch (_e) {
       return { url: '', label: '', host: '' };
     }
+  }
+
+  // Every source a step names: reference lists, key figures, percentages and myth/fact answers.
+  // The same link or the same text is listed once, with its most complete wording.
+  function collectStepSources(blocks, lang, defaultLang) {
+    var items = [];
+    var byKey = Object.create(null);
+    function add(citation, url) {
+      var text = getLocalized(citation, lang, defaultLang).trim();
+      var link = normalizeCitationLink(url).url;
+      if (!text && !link) return;
+      var linkKey = link && 'url:' + link.toLowerCase().replace(/\/+$/, '');
+      var textKey = text && 'text:' + text.toLowerCase();
+      var known = (linkKey && byKey[linkKey]) || (textKey && byKey[textKey]);
+      if (!known) {
+        known = { text: '', url: '', citation: null };
+        items.push(known);
+      }
+      if (text.length > known.text.length) {
+        known.text = text;
+        known.citation = citation;
+      }
+      known.url = known.url || link;
+      if (linkKey) byKey[linkKey] = known;
+      if (textKey) byKey[textKey] = known;
+    }
+    (blocks || []).forEach(function (block) {
+      var data = block.data || {};
+      if (block.type === 'sources') (data.items || []).forEach(function (item) { add(item.citation, item.url); });
+      else if (block.type === 'stat_highlight' || block.type === 'myth_fact') add(data.sourceLabel, data.sourceUrl);
+      else if (block.type === 'custom_visual' && data.preset === 'percentage') add(data.citation, data.sourceUrl);
+    });
+    return items;
+  }
+
+  // "Bron" or "Bronnen (3)", unless the author gave the list a heading of its own.
+  function sourcesTitle(blocks, count, lang, defaultLang) {
+    var own = (blocks || []).map(function (block) {
+      return block.type === 'sources' ? getLocalized((block.data || {}).title, lang, defaultLang).trim() : '';
+    }).find(Boolean) || '';
+    if (own && !/^(bron(nen)?|sources?|quellen?)$/i.test(own)) return own;
+    return count > 1 ? ui(lang, 'sourcesBarMany', { n: count }) : ui(lang, 'sourcesBar');
+  }
+
+  // Authors often type the number themselves ("0 = nog niet"), so it is added only when it is missing.
+  function scaleEndLabel(value, label) {
+    var text = String(label || '').trim();
+    if (!text) return String(value);
+    return new RegExp('^' + value + '(?!\\d)').test(text) ? text : value + ' · ' + text;
   }
 
   function hasMeaningfulAnswer(val) {
@@ -1842,6 +1894,9 @@
     FIELD_LABELS: FIELD_LABELS,
     getBlockMeta: getBlockMeta,
     normalizeCitationLink: normalizeCitationLink,
+    collectStepSources: collectStepSources,
+    scaleEndLabel: scaleEndLabel,
+    sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
     balanceScore: balanceScore,
     normalizeMiniPlanAnswer: normalizeMiniPlanAnswer,

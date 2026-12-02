@@ -273,7 +273,6 @@
 }
 .xc-check:hover { background: var(--xc-soft); }
 .xc-main :is(input,textarea,select) { font: inherit; }
-.xc-check input { accent-color: var(--xc-teal); width: 17px; height: 17px; margin: 0; flex: none; cursor: pointer; }
 .xc-translation-card {
   margin-top: 12px;
   background: var(--xc-surface);
@@ -868,3 +867,4 @@
   color: var(--xc-muted);
   line-height: 1.45;
 }
+.xc-running-note { margin: 10px 0 0; color: var(--theme-ink-soft); font-size: 14px; }

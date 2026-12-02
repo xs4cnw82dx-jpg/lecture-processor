@@ -470,6 +470,70 @@
     return result.trimEnd();
   }
 
+  // One look and one animation (in CSS) for every source list, in each view.
+  function renderSourcesBox(items, opts) {
+    var Model = root.XpedElearningModel;
+    var field = opts.field || function (node) { return node; };
+    var shell = el('div', 'xped-sources-shell');
+    var box = el('details', 'xped-details xped-sources-box');
+    box._appDisclosure = true;
+    var summary = el('summary', 'xped-sources-summary');
+    var tri = el('span', 'xped-sources-tri');
+    tri.setAttribute('aria-hidden', 'true');
+    summary.append(tri, field(el('span', 'xped-sources-label', opts.title), opts.titleField));
+    box.appendChild(summary);
+    var body = el('div', 'xped-details-body xped-sources-body');
+    var list = el('ul', 'xped-sources-list');
+    items.forEach(function (item) {
+      var li = el('li');
+      var citation = field(el('span', '', item.text), item.citation);
+      if (opts.editCitation) opts.editCitation(citation, item);
+      li.appendChild(citation);
+      var linkMeta = Model.normalizeCitationLink(item.url);
+      if (linkMeta.url) {
+        var link = el('a', 'xped-source-link', linkMeta.host === 'doi.org'
+          ? linkMeta.label
+          : Model.ui(opts.lang, 'openSource', { host: linkMeta.host }));
+        link.href = linkMeta.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        li.append(document.createTextNode(' '), link);
+      }
+      list.appendChild(li);
+    });
+    body.appendChild(list);
+    box.appendChild(body);
+    shell.appendChild(box);
+    return shell;
+  }
+
+  // Every source named on a step, once, in a closed box at the end of that step.
+  // Sources behind "reveal after answering" get their own box so they stay locked until then.
+  function renderStepSources(blocks, ctx) {
+    var Model = root.XpedElearningModel;
+    var lang = ctx.lang || 'nl';
+    var defLang = ctx.defaultLang || 'nl';
+    var out = document.createDocumentFragment();
+    [false, true].forEach(function (locked) {
+      var group = (blocks || []).filter(function (block) {
+        return !!(ctx.interactive && block.settings && block.settings.revealAfterAnswer) === locked;
+      });
+      var items = Model.collectStepSources(group, lang, defLang);
+      if (!items.length) return;
+      var wrap = el('div', 'xped-block xped-block-sources');
+      if (locked) {
+        wrap.classList.add(ctx.stepHasAnswered ? 'xped-reveal-unlocked' : 'xped-reveal-locked');
+        wrap.setAttribute('data-reveal-after', '1');
+      }
+      wrap.appendChild(renderSourcesBox(items, {
+        lang: lang,
+        title: Model.sourcesTitle(group, items.length, lang, defLang),
+      }));
+      out.appendChild(wrap);
+    });
+    return out;
+  }
+
   function renderBlock(block, ctx) {
     var Model = root.XpedElearningModel;
     var Icons = root.XpedElearningIcons;
@@ -1021,72 +1085,25 @@
     }
 
     if (block.type === 'sources') {
+      // The player, preview and stage show every source of a step in one box, see renderStepSources.
+      if (ctx.combineSources) return document.createDocumentFragment();
       var validSources = (data.items || []).filter(function (item) {
         return editable || Model.getLocalized(item.citation, lang, defLang).trim() || String(item.url || '').trim();
       });
       if (!editable && !validSources.length) {
         return document.createDocumentFragment();
       }
-      var shell = el('div', 'xped-sources-shell');
-      var sdet = el('details', 'xped-details xped-sources-box');
-      sdet._appDisclosure = true;
-      var ssum = document.createElement('summary');
-      ssum.className = 'xped-sources-summary';
-      var tri = el('span', 'xped-sources-tri');
-      tri.setAttribute('aria-hidden', 'true');
-      ssum.appendChild(tri);
-      ssum.appendChild(field(el('span', 'xped-sources-label', Model.getLocalized(data.title, lang, defLang) || Model.ui(lang, 'sourcesBar')), data.title));
-      sdet.appendChild(ssum);
-      var sbody = el('div', 'xped-details-body xped-sources-body');
-      var ul = el('ul', 'xped-sources-list');
-      validSources.forEach(function (item) {
-        var li = el('li');
-        var citTxt = Model.getLocalized(item.citation, lang, defLang);
-        var citation = field(el('span', '', citTxt), item.citation);
-        makeEditable(citation, uiText('Add a scientific reference…'), editable, function (v) { onEdit(block, 'citation:' + item.id, v); }, notifyFocus);
-        li.appendChild(citation);
-        var linkMeta = Model.normalizeCitationLink(item.url);
-        if (linkMeta.url) {
-          li.appendChild(document.createTextNode(' '));
-          var a = document.createElement('a');
-          a.href = linkMeta.url;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.className = 'xped-source-link';
-          a.textContent = linkMeta.host === 'doi.org'
-            ? linkMeta.label
-            : Model.ui(lang, 'openSource', { host: linkMeta.host });
-          li.appendChild(a);
-        }
-        ul.appendChild(li);
-      });
-      sbody.appendChild(ul);
-      sdet.appendChild(sbody);
-      var sourceAnimation;
-      var expanding;
-      ssum.addEventListener('click', function (event) {
-        event.preventDefault();
-        expanding = sourceAnimation ? !expanding : !sdet.open;
-        var from = sdet.getBoundingClientRect().height;
-        if (sourceAnimation) sourceAnimation.cancel();
-        if (!sdet.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          sourceAnimation = null;
-          sdet.open = expanding;
-          return;
-        }
-        sdet.open = true;
-        var to = expanding ? sdet.getBoundingClientRect().height : ssum.getBoundingClientRect().height;
-        var animation = sdet.animate([{height: from + 'px'}, {height: to + 'px'}],
-          {duration: 200, easing: 'ease-out'});
-        sourceAnimation = animation;
-        animation.onfinish = function () {
-          if (sourceAnimation !== animation) return;
-          sdet.open = expanding;
-          sourceAnimation = null;
-        };
-      });
-      shell.appendChild(sdet);
-      wrap.appendChild(shell);
+      wrap.appendChild(renderSourcesBox(validSources.map(function (item) {
+        return { id: item.id, citation: item.citation, text: Model.getLocalized(item.citation, lang, defLang), url: item.url };
+      }), {
+        lang: lang,
+        title: Model.getLocalized(data.title, lang, defLang) || Model.ui(lang, 'sourcesBar'),
+        titleField: data.title,
+        field: field,
+        editCitation: !editable ? null : function (node, item) {
+          makeEditable(node, uiText('Add a scientific reference…'), true, function (v) { onEdit(block, 'citation:' + item.id, v); }, notifyFocus);
+        },
+      }));
       return wrap;
     }
 
@@ -1340,7 +1357,7 @@
         }
         p.appendChild(document.createTextNode(expText));
         var srcMeta = Model.normalizeCitationLink(data.sourceUrl);
-        if (srcMeta.url) {
+        if (srcMeta.url && !ctx.combineSources) {
           var a = document.createElement('a');
           a.href = srcMeta.url;
           a.target = '_blank';
@@ -1443,8 +1460,8 @@
       sw.appendChild(slider);
       var lbls = el('div', 'xped-scale-labels');
       lbls.id = lblsId;
-      lbls.appendChild(field(el('span', '', minV + ' · ' + Model.getLocalized(data.minLabel, lang, defLang)), data.minLabel));
-      lbls.appendChild(field(el('span', '', maxV + ' · ' + Model.getLocalized(data.maxLabel, lang, defLang)), data.maxLabel));
+      lbls.appendChild(field(el('span', '', Model.scaleEndLabel(minV, Model.getLocalized(data.minLabel, lang, defLang))), data.minLabel));
+      lbls.appendChild(field(el('span', '', Model.scaleEndLabel(maxV, Model.getLocalized(data.maxLabel, lang, defLang))), data.maxLabel));
       sw.appendChild(lbls);
       wrap.appendChild(sw);
       var sfb = Model.getLocalized(data.feedback, lang, defLang);
@@ -2503,7 +2520,7 @@
         makeEditable(cvCapEl, uiText('Optional visual caption…'), editable, function (v) { onEdit(block, 'caption', v); });
         wrap.appendChild(cvCapEl);
       }
-      if (preset === 'percentage') {
+      if (preset === 'percentage' && !ctx.combineSources) {
         var citationText = Model.getLocalized(data.citation, lang, defLang);
         var source = Model.normalizeCitationLink(data.sourceUrl);
         if (citationText || source.url) {
@@ -2536,7 +2553,7 @@
       statBox.append(statVal, statBar, statHead, statCap);
       var srcText = Model.getLocalized(data.sourceLabel, lang, defLang);
       var srcLink = Model.normalizeCitationLink(data.sourceUrl);
-      if (srcText || srcLink.url || editable) {
+      if ((srcText || srcLink.url || editable) && !ctx.combineSources) {
         var srcNode = el(srcLink.url && !editable ? 'a' : 'small', 'xped-stat-source', srcText || srcLink.label);
         if (srcLink.url && !editable) {
           srcNode.href = srcLink.url;
@@ -2641,6 +2658,7 @@
 
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
+    renderStepSources: renderStepSources,
     renderBalanceSvg: renderBalanceSvg,
     renderSafeInlineSvg: renderSafeInlineSvg,
     pinMarker: pinMarker,

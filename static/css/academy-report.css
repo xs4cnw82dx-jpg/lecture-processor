@@ -184,7 +184,7 @@
 #el-resp-trend figure { margin: .75rem 0; }
 .academy-builder-metric { display: block; font-weight: 400; color: var(--theme-muted-strong); font-variant-numeric: tabular-nums; font-size: .75rem; }
 
-.academy-outline-toggle { display: flex; align-items: center; gap: .6rem; margin: .6rem .75rem; color: var(--theme-ink-soft); font-size: .8rem; }
+.academy-outline-toggle { display: flex; align-items: center; gap: .6rem; min-height: 32px; margin: .35rem .75rem; color: var(--theme-ink); font-size: 13px; cursor: pointer; }
 #academy-outline-status:not(:empty) { display: block; margin-inline: .75rem; }
 .academy-filter-menu label { display: flex; gap: .5rem; align-items: center; font-size: 13px; color: var(--theme-ink); }
 .academy-filter-menu input[type=date] { min-width: 0; max-width: 100%; }
