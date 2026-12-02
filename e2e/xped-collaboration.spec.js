@@ -61,7 +61,10 @@ for (const width of [390, 1440]) {
     await page.goto(url);
     await expect(page.getByRole('heading',{name:course.title})).toBeVisible();
     await expect(page.locator('#xc-stations li')).toHaveCount(3);
-    await expect(page.locator('#xc-cover img')).toHaveAttribute('src', course.startPage.heroMedia.staticPath);
+    // The chosen illustration is drawn from a smaller WebP version of the same picture.
+    const illustration = course.startPage.heroMedia.staticPath.replace(/\.png$/, '');
+    await expect(page.locator('#xc-cover img')).toHaveAttribute('src', new RegExp('^' + illustration + '(-\\d+)?\\.webp$'));
+    await expect.poll(() => page.locator('#xc-cover img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
     await expect(page.locator('#xc-cover img')).toBeVisible();
     await snapshots('hub');
     await page.getByRole('link',{name:'Delen en toegang',exact:true}).click();
