@@ -22,7 +22,11 @@ Deploy the repository's main branch to a Python web service using the version in
 
 The in-process rate limiter shares state across threads in one worker. Live presentations keep connected phones and on-screen answers in that worker too, so keep one worker on one instance. A restart during a live session drops the connected-phone count and any answers that were not saved to the course results; the session itself continues.
 
-Live answers are added to the course results only when the course collects responses. The join screen tells participants which applies before they join. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
+Live answers are added to the course results only when the course collects responses. The join screen tells participants which applies before they join. Answers given under different collection settings are kept in separate result rows.
+
+A live session holds up to 500 phones, at most 150 of them from one network address, and closes on its own when the presenter has not changed anything for 12 hours.
+
+CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`) as their own Playwright project in four shards, next to the four LectureProcessor shards. Run them locally with `npx playwright test --project=academy`. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
 
 ## Configuration
 

@@ -24,8 +24,12 @@ _CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 _CODE_RE = re.compile(r'^[A-Z2-9]{6}$')
 LIVE_COLLECTION = 'elearning_live_sessions'
 _PARTICIPANT_TTL_SECONDS = 45.0
-MAX_PARTICIPANTS = 300
+MAX_PARTICIPANTS = 500
+# One network address cannot take the whole room, while a venue network still fits a large audience.
+MAX_PARTICIPANTS_PER_ADDRESS = 150
 MAX_CACHED_SESSIONS = 200
+# A session nobody has steered for this long is over, even if the presenter never ended it.
+LIVE_IDLE_LIMIT_SECONDS = 12 * 3600.0
 _COURSE_REFRESH_SECONDS = 20.0
 _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
@@ -33,6 +37,9 @@ _SWEEP_INTERVAL_SECONDS = 30.0
 PHONE_ANSWERS_PER_MINUTE = 90
 _POLL_TYPES = ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale')
 _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
+# What a presenter poll or update needs to authorize and to notice a changed course.
+_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
+_RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'share', '_statisticsReset', 'defaultLanguage']
 
 _LIVE_LOCK = threading.RLock()
 _LIVE_CACHE: dict[str, dict] = {}
@@ -56,16 +63,45 @@ def participant_key(code: str, sid: str) -> str:
     return f'live-{code.lower()}-{digest}'
 
 
-def _flatten_slides(exp: dict, *, include_notes: bool = False) -> list[dict]:
+def _status(session: dict) -> str:
+    status = session.get('status') or 'lobby'
+    if status in ('lobby', 'active') and _now() - float(session.get('updatedAt') or 0) > LIVE_IDLE_LIMIT_SECONDS:
+        return 'ended'
+    return status
+
+
+def _stamp(exp: dict) -> tuple:
+    options = model.response_collection_options(exp.get('share') or {})
+    return exp.get('revision'), exp.get('updated_at'), options['collectResponses'], options['collectionVersion']
+
+
+def _strip_languages(value, drop: set) -> None:
+    if isinstance(value, list):
+        for item in value:
+            _strip_languages(item, drop)
+    elif isinstance(value, dict):
+        for key in drop:
+            value.pop(key, None)
+        for field in value.values():
+            _strip_languages(field, drop)
+
+
+def _audience_course(exp: dict) -> dict:
+    """The course as a learner would see it: reviewed languages only, without review flags."""
+    try:
+        return studio._public_course(exp)
+    except model.ElearningError:
+        # A course still in progress is presented in its own language only.
+        public = model.sanitize_public_expedition(exp)
+        keep = public.get('defaultLanguage') or 'nl'
+        _strip_languages(public, (set(model.SUPPORTED_LANGUAGES) - {keep}) | {'_review'})
+        public['enabledLanguages'] = [keep]
+        return public
+
+
+def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list[dict]:
     """Flatten visible modules/steps into slide objects (index 1..N; 0 is the QR lobby)."""
     slides = []
-    public_exp = model.sanitize_public_expedition(exp)
-    notes_by_step = {}
-    if include_notes:
-        for mod in exp.get('modules') or []:
-            for step in mod.get('steps') or []:
-                notes_by_step[step['id']] = step.get('presenterNotes', '') or step.get('authorNotes', '')
-
     for mod_idx, mod in enumerate(public_exp.get('modules') or []):
         for step_idx, step in enumerate(mod.get('steps') or []):
             interactive_blocks = [b for b in (step.get('blocks') or []) if b.get('type') in _INTERACTIVE_TYPES]
@@ -83,10 +119,15 @@ def _flatten_slides(exp: dict, *, include_notes: bool = False) -> list[dict]:
                 'hasInteractive': bool(interactive_blocks),
                 'interactiveBlockIds': [b['id'] for b in interactive_blocks],
             }
-            if include_notes:
+            if notes_by_step is not None:
                 item['presenterNotes'] = notes_by_step.get(step['id'], '')
             slides.append(item)
     return slides
+
+
+def _presenter_notes(exp: dict) -> dict:
+    return {step['id']: step.get('presenterNotes', '') or step.get('authorNotes', '')
+            for mod in exp.get('modules') or [] for step in mod.get('steps') or []}
 
 
 def _new_entry(session: dict, *, hydrated: bool) -> dict:
@@ -95,9 +136,13 @@ def _new_entry(session: dict, *, hydrated: bool) -> dict:
         'participants': {},
         'nextNum': 1,
         'answers': {},
+        # Answers change what the presenter shows, never what a phone shows.
+        'answerVersion': 0,
         'hydrated': hydrated,
         'course': None,
         'touched': _now(),
+        'course_lock': threading.Lock(),
+        'update_lock': threading.Lock(),
     }
 
 
@@ -108,7 +153,7 @@ def _sweep(now_ts: float) -> None:
     _LAST_SWEEP[0] = now_ts
     for code, entry in list(_LIVE_CACHE.items()):
         idle = now_ts - entry['touched']
-        if idle > _IDLE_EVICT_SECONDS or (entry['session'].get('status') == 'ended' and idle > _ENDED_EVICT_SECONDS):
+        if idle > _IDLE_EVICT_SECONDS or (_status(entry['session']) == 'ended' and idle > _ENDED_EVICT_SECONDS):
             _LIVE_CACHE.pop(code, None)
     if len(_LIVE_CACHE) > MAX_CACHED_SESSIONS:
         oldest = sorted(_LIVE_CACHE, key=lambda code: _LIVE_CACHE[code]['touched'])
@@ -142,37 +187,71 @@ def _forget(code: str) -> None:
         _LIVE_CACHE.pop(code, None)
 
 
-def _course(db, entry: dict, exp: dict | None = None) -> dict:
-    """Return the session's course and public slides, reading Firestore at most every 20 seconds."""
-    now_ts = _now()
-    if exp is None:
-        with _LIVE_LOCK:
-            cached = entry.get('course')
-            if cached and now_ts - cached['checked'] < _COURSE_REFRESH_SECONDS:
-                return cached
-        exp = db.get(studio._exp_path(entry['session']['expedition_id']))
+def _fresh(cached: dict | None, now_ts: float, stamp: tuple | None) -> bool:
+    return bool(cached and now_ts - cached['checked'] < _COURSE_REFRESH_SECONDS
+                and (stamp is None or stamp == cached['stamp']))
+
+
+def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
     if not exp or exp.get('deleted') or exp.get('copying'):
         _forget(entry['session']['code'])
         raise model.ElearningError('This expedition is no longer available.', 404)
-    slides = _flatten_slides(exp, include_notes=False)
-    stamp = (exp.get('revision'), exp.get('updated_at'), (exp.get('share') or {}).get('collectionVersion'))
+    audience = _audience_course(exp)
+    stamp = _stamp(exp)
     with _LIVE_LOCK:
         previous = entry.get('course')
-        version = 1 if not previous else previous['version'] + (previous['stamp'] != stamp)
-        cached = {'exp': exp, 'slides': slides, 'stamp': stamp, 'version': version, 'checked': now_ts}
-        entry['course'] = cached
+    cached = {
+        'exp': exp,
+        'audience': audience,
+        'slides': _flatten_slides(audience),
+        'presenter_slides': _flatten_slides(audience, _presenter_notes(exp)),
+        'stores': model.response_collection_options(exp.get('share') or {})['collectResponses'],
+        'collectionVersion': model.response_collection_options(exp.get('share') or {})['collectionVersion'],
+        'stamp': stamp,
+        'version': 1 if not previous else previous['version'] + (previous['stamp'] != stamp),
+        'checked': now_ts,
+    }
     if not entry.get('hydrated'):
         _hydrate_answers(db, exp, entry)
+    with _LIVE_LOCK:
+        entry['course'] = cached
     return cached
+
+
+def _course(db, entry: dict, exp: dict | None = None, *, stamp: tuple | None = None) -> dict:
+    """The session's course, re-read at most every 20 seconds, or at once when `stamp` shows a change.
+
+    Only one thread refreshes a session's course at a time; the others keep using the cached copy.
+    """
+    now_ts = _now()
+    with _LIVE_LOCK:
+        cached = entry.get('course')
+    if exp is None and _fresh(cached, now_ts, stamp):
+        return cached
+    lock = entry['course_lock']
+    if not lock.acquire(blocking=cached is None):
+        return cached
+    try:
+        with _LIVE_LOCK:
+            cached = entry.get('course')
+        if exp is None and _fresh(cached, now_ts, stamp):
+            return cached
+        if exp is None:
+            exp = db.get(studio._exp_path(entry['session']['expedition_id']))
+        return _build_course(db, entry, exp, now_ts)
+    finally:
+        lock.release()
 
 
 def _hydrate_answers(db, exp: dict, entry: dict) -> None:
     """After a restart, restore the answers this session already saved to the course results."""
     code = entry['session']['code']
     scope_field, scope_val = reporting.response_scope(exp)
+    rows = db.list('elearning_responses', 'liveSessionCode', code, limit=None,
+                   fields=['session_id', 'liveParticipant', 'answers', 'updated_at', scope_field])
     answers: dict[str, dict[str, object]] = {}
-    for row in db.list('elearning_responses', 'liveSessionCode', code, limit=None):
-        key = str(row.get('session_id') or '')
+    for row in sorted(rows, key=lambda r: float(r.get('updated_at') or 0)):
+        key = str(row.get('liveParticipant') or row.get('session_id') or '')
         if not key or row.get(scope_field) != scope_val:
             continue
         for bid, val in (row.get('answers') or {}).items():
@@ -185,40 +264,42 @@ def _hydrate_answers(db, exp: dict, entry: dict) -> None:
         entry['hydrated'] = True
 
 
-def _active_participants(entry: dict) -> list[dict]:
+def _prune(entry: dict) -> None:
+    """Forget phones that stopped polling. The caller holds _LIVE_LOCK."""
     cutoff = _now() - _PARTICIPANT_TTL_SECONDS
+    for key in [key for key, meta in entry['participants'].items() if meta['last_seen'] < cutoff]:
+        entry['participants'].pop(key, None)
+
+
+def _active_participants(entry: dict) -> list[dict]:
     with _LIVE_LOCK:
-        stale = [key for key, meta in entry['participants'].items() if meta['last_seen'] < cutoff]
-        for key in stale:
-            entry['participants'].pop(key, None)
+        _prune(entry)
         return sorted(
             [{'id': key, 'num': meta['num']} for key, meta in entry['participants'].items()],
             key=lambda p: p['num'],
         )
 
 
-def _touch_participant(entry: dict, key: str) -> dict | None:
-    """Count a phone as connected. Returns None once the session is full or not running."""
-    if not key or entry['session'].get('status') not in ('lobby', 'active'):
+def _touch_participant(entry: dict, key: str, address: str = '') -> dict | None:
+    """Count a phone as connected. Returns None once the session or the phone's network is full."""
+    if not key or _status(entry['session']) not in ('lobby', 'active'):
         return None
     now_ts = _now()
     with _LIVE_LOCK:
         meta = entry['participants'].get(key)
         if meta is None:
+            _prune(entry)
             if len(entry['participants']) >= MAX_PARTICIPANTS:
-                _active_participants(entry)
-                if len(entry['participants']) >= MAX_PARTICIPANTS:
-                    return None
-            meta = {'num': entry['nextNum'], 'last_seen': now_ts}
+                return None
+            if address and sum(1 for other in entry['participants'].values()
+                               if other.get('address') == address) >= MAX_PARTICIPANTS_PER_ADDRESS:
+                return None
+            meta = {'num': entry['nextNum'], 'last_seen': now_ts, 'address': address}
             entry['nextNum'] += 1
             entry['participants'][key] = meta
         else:
             meta['last_seen'] = now_ts
         return meta
-
-
-def _stores_answers(exp: dict) -> bool:
-    return model.response_collection_options(exp.get('share') or {})['collectResponses']
 
 
 def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) -> tuple[int, dict, object]:
@@ -232,7 +313,8 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
     spotlight_answer = None
 
     with _LIVE_LOCK:
-        answers_snapshot = {bid: dict(by_key) for bid, by_key in entry['answers'].items()}
+        answers_snapshot = {blk.get('id'): dict(entry['answers'].get(blk.get('id'), {}))
+                            for blk in slide.get('blocks') or []}
 
     for blk in slide.get('blocks') or []:
         btype = blk.get('type')
@@ -286,39 +368,44 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
     return len(answered), aggregates, spotlight_answer
 
 
-def _presenter_course(exp: dict) -> dict:
+def _presenter_course(exp: dict, course: dict) -> dict:
+    audience = course['audience']
     return {
         'id': exp['id'],
         'title': exp.get('title', ''),
-        'defaultLanguage': exp.get('defaultLanguage', 'nl'),
-        'enabledLanguages': exp.get('enabledLanguages', ['nl']),
-        'startPage': exp.get('startPage') or {},
+        'defaultLanguage': audience.get('defaultLanguage', exp.get('defaultLanguage', 'nl')),
+        'enabledLanguages': audience.get('enabledLanguages', ['nl']),
+        'startPage': audience.get('startPage') or {},
         'theme': exp.get('theme') or {'preset': 'xped-warm-sand'},
         'deliveryMode': exp.get('deliveryMode', 'elearning'),
-        'storesAnswers': _stores_answers(exp),
+        'storesAnswers': course['stores'],
     }
+
+
+def _resumable_session(db, expedition_id: str, uid: str) -> str:
+    """The code of this presenter's running session for the course, if there is one."""
+    sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
+                       fields=['code', 'ownerUid', 'status', 'updatedAt'])
+    running = [s for s in sessions if s.get('ownerUid') == uid and _status(s) in ('lobby', 'active')]
+    running.sort(key=lambda s: float(s.get('updatedAt') or 0), reverse=True)
+    return running[0]['code'] if running else ''
 
 
 def create_or_resume_live_session(runtime, expedition_id: str):
     """POST /api/elearning/expeditions/<id>/live-sessions (owner/edit only)."""
     db, exp, _role, who, _ = studio.access(runtime, expedition_id, required='edit')
     body = studio.payload() if request.data else {}
-    force_new = bool(body.get('forceNew'))
     requested_cohort = str(body.get('cohort') or '').strip()
 
-    # Reuse this presenter's running session for the course unless a new one is requested.
-    if not force_new:
-        existing_sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=20)
-        active = [
-            s for s in existing_sessions
-            if s.get('status') in ('lobby', 'active') and s.get('ownerUid') == who['id']
-        ]
-        active.sort(key=lambda s: float(s.get('updatedAt') or 0), reverse=True)
-        if active:
-            session_doc, entry = _load_session(db, active[0]['code'])
-            _course(db, entry, exp)
-            return jsonify(session=session_doc, slides=_flatten_slides(exp, include_notes=True),
-                           expedition=_presenter_course(exp))
+    resume_code = '' if body.get('forceNew') else _resumable_session(db, expedition_id, who['id'])
+    if resume_code:
+        session_doc, entry = _load_session(db, resume_code)
+        if _status(session_doc) in ('lobby', 'active'):
+            course = _course(db, entry, exp)
+            with _LIVE_LOCK:
+                session_doc = entry['session']
+            return jsonify(session=session_doc, slides=course['presenter_slides'],
+                           expedition=_presenter_course(exp, course))
 
     code = ''
     for _ in range(12):
@@ -356,23 +443,22 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     entry = _new_entry(session_doc, hydrated=True)
     with _LIVE_LOCK:
         _LIVE_CACHE[code] = entry
-    _course(db, entry, exp)
-    return jsonify(session=session_doc, slides=_flatten_slides(exp, include_notes=True),
-                   expedition=_presenter_course(exp)), 201
+    course = _course(db, entry, exp)
+    return jsonify(session=session_doc, slides=course['presenter_slides'],
+                   expedition=_presenter_course(exp, course)), 201
 
 
-def update_live_session(runtime, raw_code: str):
-    """PATCH /api/elearning/live-sessions/<code> (owner/edit only)."""
-    code = _normalize_code(raw_code)
-    db = studio._store(runtime)
-    session_doc, entry = _load_session(db, code)
-    _, exp, _, _, _ = studio.access(runtime, session_doc['expedition_id'], required='edit')
-    _course(db, entry, exp)
-    slides = _flatten_slides(exp, include_notes=True)
-    max_slide = len(slides)
-    body = studio.payload()
+def _presenter_access(runtime, db, entry: dict) -> tuple[dict, dict]:
+    """Authorize the presenter with a small read and return (course, current session)."""
+    _, stub, _, _, _ = studio.access(runtime, entry['session']['expedition_id'], required='edit',
+                                     course_fields=_STAMP_FIELDS)
+    course = _course(db, entry, stamp=_stamp(stub))
+    with _LIVE_LOCK:
+        return course, entry['session']
 
-    updated = dict(session_doc)
+
+def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dict:
+    updated = dict(current)
     if 'status' in body:
         st = str(body['status'] or '').strip()
         if st not in ('lobby', 'active', 'ended'):
@@ -383,7 +469,7 @@ def update_live_session(runtime, raw_code: str):
     if 'currentSlideIndex' in body:
         try:
             idx = int(body['currentSlideIndex'])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise model.ElearningError('Choose a valid slide number.', 400) from None
         idx = max(0, min(max_slide, idx))
         if idx != updated.get('currentSlideIndex'):
@@ -400,12 +486,9 @@ def update_live_session(runtime, raw_code: str):
         updated['revealCorrect'] = bool(body.get('revealCorrect', False))
         updated['spotlightSessionId'] = ''
     else:
-        if 'resultsVisible' in body:
-            updated['resultsVisible'] = bool(body['resultsVisible'])
-        if 'votingLocked' in body:
-            updated['votingLocked'] = bool(body['votingLocked'])
-        if 'revealCorrect' in body:
-            updated['revealCorrect'] = bool(body['revealCorrect'])
+        for flag in ('resultsVisible', 'votingLocked', 'revealCorrect'):
+            if flag in body:
+                updated[flag] = bool(body[flag])
 
     if body.get('pickRandomSpotlight'):
         active_list = _active_participants(entry)
@@ -434,36 +517,49 @@ def update_live_session(runtime, raw_code: str):
                 hidden.append(rid)
             updated['hiddenReflections'] = hidden[:200]
 
-    with _LIVE_LOCK:
-        # Answers bump the version in this process too; never step back from it.
-        updated['stateVersion'] = int(entry['session'].get('stateVersion') or 1) + 1
+    updated['stateVersion'] = int(current.get('stateVersion') or 1) + 1
     updated['updatedAt'] = _now()
-    db.put(f'{LIVE_COLLECTION}/{code}', updated)
-    with _LIVE_LOCK:
-        updated['stateVersion'] = max(updated['stateVersion'], int(entry['session'].get('stateVersion') or 1) + 1)
-        entry['session'] = updated
-    return _build_presenter_response(exp, updated, entry, slides)
+    return updated
 
 
-def _build_presenter_response(exp: dict, session_doc: dict, entry: dict, slides: list[dict]):
+def update_live_session(runtime, raw_code: str):
+    """PATCH /api/elearning/live-sessions/<code> (owner/edit only)."""
+    code = _normalize_code(raw_code)
+    db = studio._store(runtime)
+    _, entry = _load_session(db, code)
+    course, _ = _presenter_access(runtime, db, entry)
+    body = studio.payload()
+    # Presenter changes apply one at a time to the latest session, so none is lost.
+    with entry['update_lock']:
+        with _LIVE_LOCK:
+            current = dict(entry['session'])
+        updated = _apply_update(body, current, entry, len(course['slides']))
+        db.put(f'{LIVE_COLLECTION}/{code}', updated)
+        with _LIVE_LOCK:
+            entry['session'] = updated
+    return _build_presenter_response(course, updated, entry)
+
+
+def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
     participants = _active_participants(entry)
-    slide_idx = int(session_doc.get('currentSlideIndex') or 0)
-    current_slide = slides[slide_idx - 1] if 1 <= slide_idx <= len(slides) else None
-    answered_count, aggregates, spotlight_answer = _compute_slide_aggregates(current_slide, entry, session_doc)
-
-    spotlight_key = str(session_doc.get('spotlightSessionId') or '')
-    spotlight_num = next((p['num'] for p in participants if p['id'] == spotlight_key), None)
-    stores = _stores_answers(exp)
-
-    etag = f'"{session_doc["stateVersion"]}-{len(participants)}-{answered_count}-{int(stores)}"'
+    stores = course['stores']
+    with _LIVE_LOCK:
+        answer_version = entry['answerVersion']
+    etag = (f'"{session_doc["stateVersion"]}-{answer_version}-{len(participants)}'
+            f'-{course["version"]}-{int(stores)}-{_status(session_doc)}"')
     if request.method == 'GET' and request.headers.get('If-None-Match') == etag:
         resp = make_response('', 304)
         resp.headers['ETag'] = etag
         resp.headers['Cache-Control'] = 'no-store'
         return resp
 
+    current_slide = _current_slide(session_doc, course['presenter_slides'])
+    answered_count, aggregates, spotlight_answer = _compute_slide_aggregates(current_slide, entry, session_doc)
+    spotlight_key = str(session_doc.get('spotlightSessionId') or '')
+    spotlight_num = next((p['num'] for p in participants if p['id'] == spotlight_key), None)
+
     resp = make_response(jsonify(
-        session=session_doc,
+        session={**session_doc, 'status': _status(session_doc)},
         participantCount=len(participants),
         participants=participants,
         spotlightParticipantNum=spotlight_num,
@@ -481,12 +577,9 @@ def get_presenter_state(runtime, raw_code: str):
     """GET /api/elearning/live-sessions/<code>/presenter-state (owner/edit only)."""
     code = _normalize_code(raw_code)
     db = studio._store(runtime)
-    session_doc, entry = _load_session(db, code)
-    _, exp, _, _, _ = studio.access(runtime, session_doc['expedition_id'], required='edit')
-    _course(db, entry, exp)
-    with _LIVE_LOCK:
-        session_doc = entry['session']
-    return _build_presenter_response(exp, session_doc, entry, _flatten_slides(exp, include_notes=True))
+    _, entry = _load_session(db, code)
+    course, session_doc = _presenter_access(runtime, db, entry)
+    return _build_presenter_response(course, session_doc, entry)
 
 
 def _current_slide(session_doc: dict, slides: list[dict]) -> dict | None:
@@ -498,22 +591,22 @@ def public_get_live_state(runtime, raw_code: str):
     """GET /api/elearning/public/live/<code>: what a participant's phone shows. Polled with ETags."""
     code = _normalize_code(raw_code)
     db = studio._store(runtime)
-    session_doc, entry = _load_session(db, code)
+    _, entry = _load_session(db, code)
     sid = str(request.args.get('sid') or '').strip()
     key = participant_key(code, sid) if model.valid_session_id(sid) else ''
-    participant_meta = _touch_participant(entry, key)
+    participant_meta = _touch_participant(entry, key, request.remote_addr or '')
     course = _course(db, entry)
     with _LIVE_LOCK:
         session_doc = entry['session']
-    exp = course['exp']
-    stores = _stores_answers(exp)
+    status = _status(session_doc)
+    stores = course['stores']
 
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')
     is_spotlight_host = bool(spotlight_key and key and spotlight_key == key)
     spotlight_active = bool(spotlight_key)
 
     etag = (f'"{session_doc["stateVersion"]}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}"')
+            f'-{int(spotlight_active)}-{int(stores)}-{status}"')
     if request.headers.get('If-None-Match') == etag:
         resp = make_response('', 304)
         resp.headers['ETag'] = etag
@@ -529,12 +622,13 @@ def public_get_live_state(runtime, raw_code: str):
                 if key in entry['answers'].get(bid, {}):
                     my_answers[bid] = entry['answers'][bid][key]
 
+    audience = course['audience']
     resp = make_response(jsonify(
         code=code,
-        status=session_doc.get('status', 'lobby'),
-        title=exp.get('title', ''),
-        defaultLanguage=exp.get('defaultLanguage', 'nl'),
-        startPage=exp.get('startPage') or {},
+        status=status,
+        title=course['exp'].get('title', ''),
+        defaultLanguage=audience.get('defaultLanguage', 'nl'),
+        startPage=audience.get('startPage') or {},
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
         currentSlide=current_slide,
@@ -546,7 +640,7 @@ def public_get_live_state(runtime, raw_code: str):
         participantNum=participant_meta['num'] if participant_meta else None,
         myAnswers=my_answers,
         storesAnswers=stores,
-        collectionVersion=model.response_collection_options(exp.get('share') or {})['collectionVersion'] if stores else '',
+        collectionVersion=course['collectionVersion'] if stores else '',
     ))
     resp.headers['ETag'] = etag
     resp.headers['Cache-Control'] = 'no-store'
@@ -555,18 +649,22 @@ def public_get_live_state(runtime, raw_code: str):
 
 def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id: str,
                      block_id: str, value, consent_version: str) -> bool:
-    """Add one answer to the course results if the course still collects under the version the phone saw."""
+    """Add one answer to the course results if the course still collects under the version the phone saw.
+
+    Each consent version gets its own row, so answers given under earlier settings keep their own consent.
+    """
     ts = studio.now()
+    session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
 
     def save(tx):
-        course = tx.get(studio._exp_path(exp_id))
+        course = tx.get(studio._exp_path(exp_id), fields=_RESULT_COURSE_FIELDS)
         if not course or course.get('deleted') or course.get('copying'):
             raise model.ElearningError('This expedition is no longer available.', 404)
         options = model.response_collection_options(course.get('share') or {})
         if not options['collectResponses'] or options['collectionVersion'] != consent_version:
             return False
-        field, scope = reporting.response_scope(course)
-        doc_id = f'{scope}__{key}'
+        field, scope = reporting.response_scope({**course, 'id': exp_id})
+        doc_id = f'{scope}__{session_id}'
         path = 'elearning_responses/' + doc_id
         old = tx.get(path) or {}
         answers = dict(old.get('answers') or {})
@@ -574,8 +672,9 @@ def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id:
         visited = list(old.get('visitedStepIds') or [])
         if step_id not in visited:
             visited.append(step_id)
-        tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': key,
-                      'cohort': cohort, 'language': course.get('defaultLanguage', 'nl'),
+        tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': session_id,
+                      'liveParticipant': key, 'cohort': cohort,
+                      'language': course.get('defaultLanguage', 'nl'),
                       'answers': answers, 'peerAnswers': {}, 'consentVersion': consent_version,
                       'consented_at': old.get('consented_at', ts), 'visitedStepIds': visited,
                       'completed': False, 'pilotFeedback': None, 'stepComments': [],
@@ -589,8 +688,10 @@ def public_submit_live_answer(runtime, raw_code: str):
     """POST /api/elearning/public/live/<code>/answer: one participant's answer to the current slide."""
     code = _normalize_code(raw_code)
     db = studio._store(runtime)
-    session_doc, entry = _load_session(db, code)
-    if session_doc.get('status') != 'active':
+    _, entry = _load_session(db, code)
+    with _LIVE_LOCK:
+        session_doc = entry['session']
+    if _status(session_doc) != 'active':
         raise model.ElearningError('Voting is not open right now.', 409)
     if session_doc.get('votingLocked'):
         raise model.ElearningError('Voting is locked for this slide.', 409)
@@ -610,7 +711,7 @@ def public_submit_live_answer(runtime, raw_code: str):
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')
     if spotlight_key and key != spotlight_key:
         raise model.ElearningError('Another participant is currently presenting on the screen.', 409)
-    if _touch_participant(entry, key) is None:
+    if _touch_participant(entry, key, request.remote_addr or '') is None:
         raise model.ElearningError('This live session is full.', 409)
 
     course = _course(db, entry)
@@ -629,16 +730,12 @@ def public_submit_live_answer(runtime, raw_code: str):
 
     stored = False
     consent_version = str(body.get('collectionVersion') or '')
-    if body.get('consent') is True and consent_version and _stores_answers(course['exp']):
+    if body.get('consent') is True and consent_version and course['stores']:
         stored = _save_to_results(db, course['exp']['id'], code, key, session_doc['cohort'],
                                   current_slide['stepId'], block_id, clean_value, consent_version)
 
     with _LIVE_LOCK:
         entry['answers'].setdefault(block_id, {})[key] = clean_value
-        entry['session'] = {
-            **entry['session'],
-            'stateVersion': int(entry['session'].get('stateVersion') or 1) + 1,
-            'updatedAt': _now(),
-        }
+        entry['answerVersion'] += 1
 
     return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored)

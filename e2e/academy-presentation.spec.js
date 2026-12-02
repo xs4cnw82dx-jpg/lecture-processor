@@ -124,3 +124,59 @@ test('builder exposes presenter notes, Beamer 16:9 preview, and default trajecto
   await beamerBtn.click();
   await expect(page.locator('#el-preview-container')).toHaveClass(/is-beamer/);
 });
+
+test('phones see translated choices and browser shortcuts leave the live session alone', async ({
+  academyPage: presenterPage,
+  academyOrigin,
+  browser,
+  request,
+}) => {
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const starterResp = await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: auth });
+  const { expedition: starter } = await starterResp.json();
+  const created = await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter });
+  const { expedition } = await created.json();
+
+  await presenterPage.setViewportSize({ width: 1440, height: 900 });
+  await presenterPage.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  const bigCode = presenterPage.locator('.xp-qr-code-big');
+  await expect(bigCode).toBeVisible();
+  const code = (await bigCode.textContent()).replace(/\s+/g, '').trim();
+  const resumed = await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', {
+    headers: auth,
+    data: {},
+  });
+  const { slides } = await resumed.json();
+  const mythIndex = slides.findIndex(slide => slide.blocks.some(block => block.type === 'myth_fact')) + 1;
+  expect(mythIndex).toBeGreaterThan(0);
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, {
+    headers: auth,
+    data: { currentSlideIndex: mythIndex },
+  });
+  const lock = presenterPage.locator('#xp-btn-lock');
+  await expect(presenterPage.locator('#xp-slide-counter')).toHaveText(mythIndex + ' / ' + slides.length, { timeout: 6000 });
+  await expect(lock).toBeVisible();
+
+  // Shortcut letters only act without Ctrl, Cmd or Alt.
+  await presenterPage.keyboard.press('Control+l');
+  await presenterPage.keyboard.press('Alt+l');
+  await presenterPage.waitForTimeout(400);
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await presenterPage.keyboard.press('l');
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await presenterPage.keyboard.press('l');
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+
+  const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const phonePage = await phoneCtx.newPage();
+  try {
+    await phonePage.goto(academyOrigin + '/doe-mee/' + code);
+    await phonePage.getByRole('button', { name: 'Doe mee' }).click();
+    await expect(phonePage.getByRole('button', { name: 'Fabel', exact: true })).toBeVisible({ timeout: 6000 });
+    await expect(phonePage.getByRole('button', { name: 'Feit', exact: true })).toBeVisible();
+    // The phone page does not download the course editor's block renderer.
+    expect(await phonePage.evaluate(() => typeof window.XpedElearningBlocks)).toBe('undefined');
+  } finally {
+    await phoneCtx.close();
+  }
+});
