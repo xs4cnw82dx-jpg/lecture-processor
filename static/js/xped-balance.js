@@ -329,7 +329,8 @@
       shape('circle', { cx: center, cy: y, r: 15 * k, fill: '#062940', stroke: '#ffffff', 'stroke-width': 4 * k }), shape('circle', { cx: center, cy: y, r: 5 * k, fill: '#ffffff' }));
     // Without the names beside it, the drawing still says which side is which.
     if (options.named) {
-      svg.append(label(36, 48, titles.load, 32, { fill: '#ffb3ab', 'font-weight': 700 }), label(box.width - 36, 48, titles.resource, 32, { fill: '#76f6cf', 'font-weight': 700, 'text-anchor': 'end' }));
+      // In the lower corners, where the beam never comes.
+      svg.append(label(36, box.height - 18, titles.load, 32, { fill: '#ffb3ab', 'font-weight': 700 }), label(box.width - 36, box.height - 18, titles.resource, 32, { fill: '#76f6cf', 'font-weight': 700, 'text-anchor': 'end' }));
     }
     if (box.lists) svg.append(list(sides.load, titles.load, '#ffb3ab', box.lists[0], paint, text), list(sides.resource, titles.resource, '#76f6cf', box.lists[1], paint, text));
     return svg;

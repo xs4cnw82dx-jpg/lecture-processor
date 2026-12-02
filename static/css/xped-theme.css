@@ -1435,8 +1435,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 }
 
 /* Mini-Plan Chips */
-.xped-plan-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-@container (max-width: 480px) { .xped-plan-chips { display: grid; } }
+.xped-plan-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px; margin-top: 14px; }
 .xped-plan-chip {
   min-height: 44px;
   padding: 11px 16px;
