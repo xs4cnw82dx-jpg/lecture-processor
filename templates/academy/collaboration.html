@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% set academy_style = 'collaboration' %}
 {% block title %}{{ ('Team' if academy_view == 'team' else xped_t('workspace.course')) }} · xPED Academy{% endblock %}
 {% block body_attrs %} class="academy-body" data-academy-workspace="{{ academy_view }}" data-course-id="{{ expedition_id|default('') }}"{% endblock %}
@@ -17,5 +18,5 @@
 {% if academy_view == 'course' %}<script src="{{ url_for('static', filename=elearning_model_js) }}" defer></script>{% endif %}
 <script src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/elearning-qr.min.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/academy-collaboration.js') }}" defer></script>
+<script src="{{ academy_script('js/academy-collaboration.js') }}" defer></script>
 {% endblock %}

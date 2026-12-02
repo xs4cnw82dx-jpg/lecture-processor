@@ -584,6 +584,117 @@
     },
   ];
 
+  // Natural [width, height] of the first-party illustrations, with the narrower WebP
+  // renditions each one ships. Stored courses keep their PNG paths; every PNG here
+  // also has a same-size `<name>.webp`, and `<name>-<width>.webp` for each width.
+  var XPED_ART = {
+    'academy-choices': [529, 514, []],
+    'academy-detour': [544, 690, []],
+    'academy-finish': [798, 690, []],
+    'academy-library': [811, 690, []],
+    'academy-mark': [354, 192, []],
+    'academy-rest': [218, 228, []],
+    'academy-steps': [163, 214, []],
+    'academy-together': [840, 331, []],
+    'academy-welcome': [435, 588, []],
+    'bed-en-slaap': [197, 214, [96]],
+    'brein-symbool': [241, 241, [96]],
+    'gesprek-aan-tafel-met-flipover': [1254, 1254, [96, 192, 600]],
+    'gesprek': [287, 249, [96, 192]],
+    'gloeilamp': [241, 241, [96]],
+    'groep-mensen': [301, 301, [96, 192]],
+    'icon-brein': [301, 301, [96, 192]],
+    'icon-lamp': [301, 301, [96, 192]],
+    'icon-sociaal': [301, 301, [96, 192]],
+    'icon-voetstappen': [301, 301, [96]],
+    'samen-oefenen-en-balans': [481, 480, [96, 192]],
+    'samen-op-pad-met-route': [1229, 485, [96, 192, 600]],
+    'samen-steun-en-verbinding': [600, 506, [96, 192]],
+    'sterke-arm': [271, 271, [96, 192]],
+    'thuis-lezen-en-rusten': [868, 842, [96, 192, 600]],
+    'twee-mensen-met-drinkbekers': [903, 619, [96, 192, 600]],
+    'verandering-met-pijlen': [259, 292, [96]],
+    'voetstappen-mint': [271, 271, [96, 192]],
+    'xped-arts': [1505, 1031, [96, 192, 600]],
+    'xped-beeldmerk-kleur': [307, 154, [96]],
+    'xped-brein-mascotte-met-gloeilamp': [1254, 1254, [96, 192, 600]],
+    'xped-esther': [961, 959, [96, 192, 600]],
+    'xped-inge': [964, 935, [96, 192, 600]],
+    'xped-jan': [1210, 1009, [96, 192, 600]],
+    'xped-wandelaar-met-kaart': [1024, 1536, [96, 192, 600]],
+    'xped-wandelen': [621, 839, [96, 192]],
+  };
+  var XPED_ART_DIR = '/static/images/xped/';
+
+  // Recognises a stored illustration path, its WebP twin or one of its renditions.
+  function xpedArt(path) {
+    var match = /^\/static\/images\/xped\/([a-z0-9-]+)\.(png|webp)$/.exec(String(path || ''));
+    if (!match) return null;
+    var name = match[1];
+    if (!Object.prototype.hasOwnProperty.call(XPED_ART, name)) {
+      var sized = /^(.+)-(\d+)$/.exec(name);
+      var base = sized && match[2] === 'webp' && Object.prototype.hasOwnProperty.call(XPED_ART, sized[1]) ? XPED_ART[sized[1]] : null;
+      if (!base || base[2].indexOf(Number(sized[2])) < 0) return null;
+      name = sized[1];
+    }
+    var entry = XPED_ART[name];
+    return { name: name, width: entry[0], height: entry[1], widths: entry[2] };
+  }
+
+  // The same-size WebP for a stored PNG illustration path; other paths are returned unchanged.
+  function optimizedXpedPath(path) {
+    var art = /\.png$/.test(path) ? xpedArt(path) : null;
+    return art ? XPED_ART_DIR + art.name + '.webp' : path;
+  }
+
+  // Responsive attributes for drawing an illustration inside a CSS box of at most
+  // `box.width` × `box.height` pixels (object-fit: contain). Returns null for other media.
+  function xpedImageSources(path, box) {
+    var art = xpedArt(path);
+    if (!art) return null;
+    var full = XPED_ART_DIR + art.name + '.webp';
+    var drawn = art.width;
+    if (box) drawn = Math.min(box.width || Infinity, box.height ? box.height * art.width / art.height : Infinity, art.width);
+    var candidates = art.widths.map(function (width) { return { url: XPED_ART_DIR + art.name + '-' + width + '.webp', width: width }; });
+    candidates.push({ url: full, width: art.width });
+    // Without srcset support the fallback still suits a sharp (2x) screen.
+    var fallback = candidates.find(function (candidate) { return candidate.width >= drawn * 2; }) || candidates[candidates.length - 1];
+    return {
+      src: box ? fallback.url : full,
+      srcset: box && candidates.length > 1 ? candidates.map(function (candidate) { return candidate.url + ' ' + candidate.width + 'w'; }).join(', ') : '',
+      sizes: box && candidates.length > 1 ? Math.max(1, Math.ceil(drawn)) + 'px' : '',
+      width: art.width,
+      height: art.height,
+    };
+  }
+
+  // Sets size-aware sources and intrinsic dimensions on an <img> for an illustration path.
+  // Returns false (leaving the image untouched) for uploads and unknown media.
+  function applyXpedImage(img, path, box) {
+    var sources = xpedImageSources(path, box);
+    if (!img || !sources) return false;
+    img.width = sources.width;
+    img.height = sources.height;
+    img.decoding = 'async';
+    if (sources.srcset) {
+      img.sizes = sources.sizes;
+      img.srcset = sources.srcset;
+    } else {
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
+    }
+    img.src = sources.src;
+    return true;
+  }
+
+  XPED_ASSETS.forEach(function (asset) {
+    var art = xpedArt(asset.path);
+    if (art) {
+      asset.width = art.width;
+      asset.height = art.height;
+    }
+  });
+
   var BLOCK_CATEGORIES = [
     { key: 'explain', label: uiText('Explain & illustrate') },
     { key: 'ask', label: uiText('Ask a question') },
@@ -1071,7 +1182,7 @@
   function resolveMediaUrl(mediaRef, overrides, lang, assetUrlBuilder) {
     var chosen = (overrides && overrides[lang] && overrides[lang].kind !== 'none') ? overrides[lang] : mediaRef;
     if (!chosen || chosen.kind === 'none') return '';
-    if (chosen.kind === 'xped') return chosen.staticPath || '';
+    if (chosen.kind === 'xped') return optimizedXpedPath(chosen.staticPath || '');
     if (chosen.kind === 'asset' && chosen.assetId && typeof assetUrlBuilder === 'function') {
       return assetUrlBuilder(chosen.assetId);
     }
@@ -1746,6 +1857,9 @@
     parseVideoUrl: parseVideoUrl,
     buildEmbedSrc: buildEmbedSrc,
     resolveMediaUrl: resolveMediaUrl,
+    optimizedXpedPath: optimizedXpedPath,
+    xpedImageSources: xpedImageSources,
+    applyXpedImage: applyXpedImage,
     createBlock: createBlock,
     effectiveStepDomain: effectiveStepDomain,
     createStep: createStep,

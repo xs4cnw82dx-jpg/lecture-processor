@@ -2225,7 +2225,8 @@
     var size = '';
     var dimensions = '';
     function update() { detail.textContent = [dimensions, size].filter(Boolean).join(' · '); }
-    var url = ref.kind === 'asset' ? assetUrl(ref.assetId) : ref.staticPath;
+    // Illustrations are shown, measured and sized as the WebP learners download.
+    var url = ref.kind === 'asset' ? assetUrl(ref.assetId) : Model.optimizedXpedPath(ref.staticPath || '');
     if (!audioOnly && url) {
       var image = document.createElement('img');
       image.alt = '';
@@ -2327,56 +2328,63 @@
       var library = document.createElement('details');
       library.className = 'el-asset-library';
       library.open = !!state.openInspectorDetails[detKey];
-      library.addEventListener('toggle', function () {
-        state.openInspectorDetails[detKey] = library.open;
-      });
       var summary = document.createElement('summary');
       var current = selectedAsset;
       if (current) {
         var thumbnail = document.createElement('img');
-        thumbnail.src = current.path;
         thumbnail.alt = '';
+        if (!Model.applyXpedImage(thumbnail, current.path, { width: 28, height: 32 })) thumbnail.src = current.path;
         summary.appendChild(thumbnail);
       }
       summary.append(uiText('Official xPED Illustrations'));
       library.appendChild(summary);
       box.appendChild(library);
 
-      var grid = document.createElement('div');
-      grid.className = 'el-asset-grid';
-      var noneBtn = document.createElement('button');
-      noneBtn.type = 'button';
-      noneBtn.className = 'el-asset-thumb' + (!currentRef || currentRef.kind === 'none' ? ' is-selected' : '');
-      noneBtn.textContent = uiText('None');
-      noneBtn.setAttribute('aria-pressed', String(!currentRef || currentRef.kind === 'none'));
-      noneBtn.addEventListener('click', function () { chooseMedia({ kind: 'none', assetId: '', staticPath: '' }); });
-      grid.appendChild(noneBtn);
+      // The illustrations are fetched only once an author opens the collection.
+      var buildAssetGrid = function () {
+        var grid = document.createElement('div');
+        grid.className = 'el-asset-grid';
+        var noneBtn = document.createElement('button');
+        noneBtn.type = 'button';
+        noneBtn.className = 'el-asset-thumb' + (!currentRef || currentRef.kind === 'none' ? ' is-selected' : '');
+        noneBtn.textContent = uiText('None');
+        noneBtn.setAttribute('aria-pressed', String(!currentRef || currentRef.kind === 'none'));
+        noneBtn.addEventListener('click', function () { chooseMedia({ kind: 'none', assetId: '', staticPath: '' }); });
+        grid.appendChild(noneBtn);
 
-      Model.XPED_ASSETS.forEach(function (asset) {
-        if (!academy && asset.academyOnly) return;
-        var label = asset.labels?.[academyUi?.language || document.documentElement.lang] || asset.label;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'el-asset-thumb' + (currentRef && currentRef.staticPath === asset.path ? ' is-selected' : '');
-        var img = document.createElement('img');
-        img.src = asset.path;
-        img.alt = '';
-        img.loading = 'lazy';
-        btn.setAttribute('aria-pressed', String(currentRef?.staticPath === asset.path));
-        var sp = document.createElement('span');
-        sp.textContent = label;
-        var desc = document.createElement('small');
-        desc.id = Model.uid('scene');
-        desc.textContent = Model.getLocalized(asset.alt, state.editLang, state.exp.defaultLanguage);
-        btn.setAttribute('aria-label', label);
-        btn.setAttribute('aria-describedby', desc.id);
-        btn.append(img, sp, desc);
-        btn.addEventListener('click', function () {
-          chooseMedia({ kind: 'xped', assetId: '', staticPath: asset.path }, asset);
+        Model.XPED_ASSETS.forEach(function (asset) {
+          if (!academy && asset.academyOnly) return;
+          var label = asset.labels?.[academyUi?.language || document.documentElement.lang] || asset.label;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'el-asset-thumb' + (currentRef && currentRef.staticPath === asset.path ? ' is-selected' : '');
+          var img = document.createElement('img');
+          img.alt = '';
+          img.loading = 'lazy';
+          // Thumbnails are at most ~140 × 86 CSS pixels.
+          if (!Model.applyXpedImage(img, asset.path, { width: 140, height: 86 })) img.src = asset.path;
+          btn.setAttribute('aria-pressed', String(currentRef?.staticPath === asset.path));
+          var sp = document.createElement('span');
+          sp.textContent = label;
+          var desc = document.createElement('small');
+          desc.id = Model.uid('scene');
+          desc.textContent = Model.getLocalized(asset.alt, state.editLang, state.exp.defaultLanguage);
+          btn.setAttribute('aria-label', label);
+          btn.setAttribute('aria-describedby', desc.id);
+          btn.append(img, sp, desc);
+          btn.addEventListener('click', function () {
+            chooseMedia({ kind: 'xped', assetId: '', staticPath: asset.path }, asset);
+          });
+          grid.appendChild(btn);
         });
-        grid.appendChild(btn);
+        library.appendChild(grid);
+        buildAssetGrid = null;
+      };
+      if (library.open) buildAssetGrid();
+      library.addEventListener('toggle', function () {
+        state.openInspectorDetails[detKey] = library.open;
+        if (library.open && buildAssetGrid) buildAssetGrid();
       });
-      library.appendChild(grid);
     }
     return box;
   }

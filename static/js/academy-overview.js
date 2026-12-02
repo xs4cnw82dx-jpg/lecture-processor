@@ -192,7 +192,12 @@
     const originals=['library','detour','choices','finish','steps','rest'];
     const seed = Array.from(course.id).reduce((n,c) => ((n * 31) + c.codePointAt(0)) >>> 0, 0);
     const path = course.coverMedia?.staticPath;
-    img.src = typeof path === 'string' && path.startsWith('/static/images/xped/') ? path : '/static/images/xped/academy-' + originals[seed % originals.length] + '.webp';
+    const fallback = '/static/images/xped/academy-' + originals[seed % originals.length] + '.webp';
+    const illustration = typeof path === 'string' && path.startsWith('/static/images/xped/') ? path : '';
+    // The cover is a 34 × 32 box, so a small WebP replaces the full-size illustration.
+    if (!(illustration && window.XpedElearningModel?.applyXpedImage?.(img, illustration, { width: 34, height: 32 }))) {
+      img.src = illustration || fallback;
+    }
     box.append(img); return box;
   }
   function translationCell(course) {

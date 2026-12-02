@@ -3,16 +3,14 @@
 <html lang="{{ academy_locale }}" data-academy-player>
 <head>
   <meta charset="UTF-8">
-  {% include 'academy/_favicons.html' %}
-  {% include '_academy_locale_head.html' %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
   {% set learner_title = academy_initial_course.get('startPage', {}).get('title', {}).get(academy_locale) or academy_initial_course.title or xped_copy('Expeditie', 'Expedition') %}
   <title>{{ learner_title }} · xPED Academy</title>
-
-  <script src="{{ url_for('static', filename='js/academy-controls.js') }}" defer></script>
-
   <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet('player') }}">
+  {% include 'academy/_fonts.html' %}
+  {% include 'academy/_favicons.html' %}
+  {% include '_academy_locale_head.html' %}
+  <script src="{{ academy_script('js/academy-controls.js') }}" defer></script>
 </head>
 <body class="el-player-body xped-surface-scope" data-site-title="xPED Academy" data-share-token="{{ share_token }}" data-xped-theme="xped-warm-sand" data-text-scale="md">
   {% include 'academy/player_controls.html' %}
@@ -23,10 +21,10 @@
   {% if academy_initial_course %}<script type="application/json" id="academy-initial-course">{{ academy_initial_course|tojson }}</script>{% endif %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
-  <script src="{{ url_for('static', filename='js/academy-summary-card.js') }}"></script>
+  <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_route_map_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
-  <script src="{{ url_for('static', filename='js/elearning-step-timer.js') }}"></script>
+  <script src="{{ academy_script('js/elearning-step-timer.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_player_js) }}"></script>
 </body>
 </html>

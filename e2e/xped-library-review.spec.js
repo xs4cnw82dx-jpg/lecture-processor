@@ -76,7 +76,9 @@ test('same-name covers, readiness and fresh timestamps survive filtering and dup
   await expect(rows).toHaveCount(2);
   const second = rows.nth(1);
   await expect(second.locator('.el-exp-thumb img')).toHaveAttribute('src', /^blob:/);
-  await expect(rows.first().locator('.el-exp-thumb img')).toHaveAttribute('src', cover);
+  const illustration = rows.first().locator('.el-exp-thumb img');
+  await expect(illustration).toHaveAttribute('src', new RegExp('^' + cover.replace(/\.png$/, '') + '(-\\d+)?\\.webp$'));
+  await expect.poll(() => illustration.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   const time = second.locator('time');
   await time.focus();
   await expect(time).toBeFocused();

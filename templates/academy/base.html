@@ -3,11 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1{% endblock %}">
-  <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet(academy_style|default('studio')) }}">
-  {% include '_academy_head.html' %}
-  <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
-  <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>
   <title>{% block title %}xPED Academy{% endblock %}</title>
+  {# Shared parts stay cached between Studio pages; scripts add rules to the last sheet. #}
+  {% for sheet in academy_stylesheets(academy_style|default('studio')) %}
+  <link rel="stylesheet"{% if loop.last %} data-elearning-styles{% endif %} href="{{ sheet }}">
+  {% endfor %}
+  {% include 'academy/_fonts.html' %}
+  <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
+  {# Pages with their own scripts load the client in academy/runtime.html, after the content. #}
+  {% if not academy_runtime_in_body|default(false) %}<script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}" defer></script>{% endif %}
+  {% include '_academy_head.html' %}
   {% include '_academy_foundation.html' %}
   {% block head %}{% endblock %}
 </head>

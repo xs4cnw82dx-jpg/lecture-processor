@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% from 'academy/_shell_icons.html' import icon %}
 {% set results = index_kind == 'results' %}
 {% set title = xped_t('indexes.results') if results else xped_t('indexes.translations') %}
@@ -27,5 +28,5 @@
   </main>
   {% include '_academy_footer.html' %}
   {% include 'academy/runtime.html' %}
-  <script src="{{ url_for('static', filename='js/academy-indexes.js') }}"></script>
+  <script src="{{ academy_script('js/academy-indexes.js') }}"></script>
 {% endblock %}

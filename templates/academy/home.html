@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% set academy_style = 'home' %}
 {% from 'academy/_shell_icons.html' import icon %}
 {% block title %}{{ xped_t('overview.title') }} · xPED Academy{% endblock %}
@@ -19,7 +20,7 @@
       <p id="ao-welcome-body">{{ xped_t('overview.startHelp') }}</p>
       <a class="ao-primary" id="ao-signin" href="/inloggen?next=/" hidden>{{ xped_t('overview.signIn') }} {{ icon('arrow',16) }}</a>
       {% if legal_contact_email %}<a class="ao-text-link" id="ao-contact" href="mailto:{{ legal_contact_email }}" hidden>{{ xped_t('overview.contactAdmin') }} {{ icon('arrow',16) }}</a>{% endif %}
-    </div><div class="ao-welcome-art"><img alt="" src="{{ url_for('static',filename='images/xped/academy-together.webp') }}"></div>
+    </div><div class="ao-welcome-art"><img alt="" src="{{ url_for('static',filename='images/xped/academy-together.webp') }}" width="840" height="331" decoding="async"></div>
   </section>
   <section class="ao-start" id="ao-start" hidden>
     <h2>{{ xped_t('overview.choosePreset') }}</h2>
@@ -62,5 +63,5 @@
 {% include '_academy_footer.html' %}
 {% include 'academy/runtime.html' %}
 <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
-<script src="{{ url_for('static', filename='js/academy-overview.js') }}"></script>
+<script src="{{ academy_script('js/academy-overview.js') }}"></script>
 {% endblock %}

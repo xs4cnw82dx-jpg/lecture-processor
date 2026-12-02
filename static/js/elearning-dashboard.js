@@ -315,7 +315,10 @@
       var cm = exp.coverMedia;
       if (cm && cm.kind === 'xped' && cm.staticPath) {
         var tImg = document.createElement('img');
-        tImg.src = cm.staticPath;
+        // The row thumbnail is a 40 px box; a small WebP replaces the full-size illustration.
+        if (!(Model && Model.applyXpedImage && Model.applyXpedImage(tImg, cm.staticPath, { width: 40, height: 40 }))) {
+          tImg.src = cm.staticPath;
+        }
         tImg.alt = '';
         tImg.loading = 'lazy';
         tImg.className = 'is-xped-art';

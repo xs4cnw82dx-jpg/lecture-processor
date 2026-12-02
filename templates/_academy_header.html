@@ -21,7 +21,7 @@
     </span>
   {% else %}
     <img class="ac-brand-wordmark" src="{{ url_for('static', filename='images/xped/logo_de.svg' if academy_locale|default('nl') == 'de' else 'images/xped/logo_nl.svg') }}" alt="{{ xped_t('shell.brandName') }}">
-    <img class="ac-brand-short" src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.png') }}" alt="">
+    <img class="ac-brand-short" src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="">
   {% endif %}
   <span class="ac-brand-product">{{ product_name }}</span>
 </a>
@@ -46,7 +46,7 @@
   <div class="ac-bar-inner">
     {% if public %}{{ brand(on_header=true) }}{% else %}
       <button type="button" class="ac-icon ac-nav-toggle" id="ac-nav-toggle" aria-label="{{ xped_t('shell.openNav') }}" aria-controls="ac-rail" aria-expanded="false">{{ icon('menu') }}</button>
-      <a class="ac-mobile-brand" href="/" aria-label="{{ xped_t('shell.homeLink') }}"><img src="{{ url_for('static',filename='images/xped/xped-beeldmerk-kleur.png') }}" alt="xPED"></a>
+      <a class="ac-mobile-brand" href="/" aria-label="{{ xped_t('shell.homeLink') }}"><img src="{{ url_for('static',filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="xPED"></a>
       <nav class="ac-crumbs" aria-label="{{ xped_t('shell.breadcrumbs') }}"><a href="/">{{ product_name }}</a>{{ icon('chevron',13) }}
         {% if courses %}<a href="/expedities">{{ labels['/expedities'] }}</a>{{ icon('chevron',13) }}
           {% if path.endswith(('/resultaten','/responses','/bewerken','/edit')) %}

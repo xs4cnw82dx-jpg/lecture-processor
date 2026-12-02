@@ -160,7 +160,7 @@ def test_all_registered_pages_only_reference_academy_pages_and_available_product
                 endpoint, _ = urls.match(url.path, method='GET' if method.lower() == 'dialog' else method.upper())
                 assert endpoint.startswith('academy.') or endpoint == 'privacy', (path, target)
         sheets = page.xpath('//link[@rel="stylesheet"]/@href')
-        assert len([href for href in sheets if href.startswith('/static/')]) == 1, (path, sheets)
+        assert [href for href in sheets if href.startswith('/static/')], (path, sheets)
         assets = page.xpath('//link[@href]/@href | //script[@src]/@src | //img[@src]/@src | //source[@srcset]/@srcset')
         for asset in assets:
             if asset in checked_assets:

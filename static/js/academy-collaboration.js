@@ -274,6 +274,8 @@
     if (!figure || !image) return;
     image.onload = null;
     image.removeAttribute('src');
+    image.removeAttribute('srcset');
+    image.removeAttribute('sizes');
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     figure.classList.add('is-empty');
     figure.hidden = !$('cover-edit');
@@ -283,7 +285,13 @@
     let source;
     if (cover.kind === 'xped') {
       if (!/^\/static\/images\/xped\/[a-zA-Z0-9_.-]+$/.test(cover.staticPath || '')) return;
-      source = cover.staticPath;
+      // The cover box is at most 126 px tall; a size-matched WebP replaces the full illustration.
+      const sources = window.XpedElearningModel?.xpedImageSources?.(cover.staticPath, { height: 126 });
+      source = sources ? sources.src : cover.staticPath;
+      if (sources?.srcset) {
+        image.sizes = sources.sizes;
+        image.srcset = sources.srcset;
+      }
     } else if (cover.kind === 'asset' && cover.assetId) {
       const response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets/' + encodeURIComponent(cover.assetId));
       if (!response.ok || !current()) return;

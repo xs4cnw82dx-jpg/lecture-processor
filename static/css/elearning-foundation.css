@@ -668,7 +668,7 @@
   width: 148px;
   height: 120px;
   margin-bottom: 16px;
-  background: url("../images/xped/xped-wandelaar-met-kaart.png") center / contain no-repeat;
+  background: url("../images/xped/xped-wandelaar-met-kaart-192.webp") center / contain no-repeat;
 }
 [data-product="academy"] .el-exp-list .el-dash-empty h2 { font-size: 16px; font-weight: 600; }
 [data-product="academy"] .el-dash-empty p { margin: 6px auto 0; max-width: 46ch; font-size: 14px; }

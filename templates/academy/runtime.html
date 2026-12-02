@@ -1,2 +1,5 @@
-{# The Academy client is already loaded by academy/base.html; only authenticated pages load the Firebase SDK. #}
+{# Studio pages that set academy_runtime_in_body load the Academy client here: after the
+   content, before the page's own scripts. Other pages get it from academy/base.html.
+   Only authenticated pages load the Firebase SDK. #}
+{% if academy_runtime_in_body|default(false) %}<script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>{% endif %}
 {% include '_firebase_sdk.html' %}

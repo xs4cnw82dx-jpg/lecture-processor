@@ -10,10 +10,10 @@
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
 <body class="xl-live-body xped-surface-scope" data-live-code="{{ live_code }}" data-xped-theme="xped-warm-sand"
-      data-summary-card-src="{{ url_for('static', filename='js/academy-summary-card.js') }}">
+      data-summary-card-src="{{ academy_script('js/academy-summary-card.js') }}">
   <header class="xl-live-header">
     <div class="xl-live-brand">
-      <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.png') }}" alt="" class="xl-live-logo">
+      <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">
       <strong>xPEDitie Pijn</strong>
     </div>
     <span id="xl-code-badge" class="xl-code-badge" hidden translate="no"></span>
@@ -25,6 +25,6 @@
     <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>
   </footer>
 
-  <script defer src="{{ url_for('static', filename='js/academy-live-participant.js') }}"></script>
+  <script defer src="{{ academy_script('js/academy-live-participant.js') }}"></script>
 </body>
 </html>

@@ -292,7 +292,8 @@
       var fig = el('div', 'xp-lobby-art');
       var img = el('img');
       img.alt = '';
-      setMediaSource(img, hero.kind === 'asset' ? assetUrl(hero.assetId) : hero.staticPath);
+      if (hero.kind === 'asset') setMediaSource(img, assetUrl(hero.assetId));
+      else if (!Model.applyXpedImage(img, hero.staticPath, { width: 340 })) img.src = hero.staticPath;
       fig.append(img);
       left.append(fig);
     }
@@ -684,7 +685,7 @@
     if (!hasCustomSvg) {
       var cornerMark = document.createElement('img');
       cornerMark.className = 'xp-slide-corner-logo';
-      cornerMark.src = '/static/images/xped/xped-beeldmerk-kleur.png';
+      cornerMark.src = '/static/images/xped/xped-beeldmerk-kleur-96.webp';
       cornerMark.alt = '';
       cornerMark.setAttribute('aria-hidden', 'true');
       frame.append(cornerMark);

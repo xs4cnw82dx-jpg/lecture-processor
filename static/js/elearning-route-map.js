@@ -255,9 +255,12 @@
       var art = document.createElement('div');
       art.className = 'xped-hero-art';
       var img = document.createElement('img');
-      if (options.setMediaSource) options.setMediaSource(img, mediaUrl);
-      else img.src = mediaUrl;
       img.alt = '';
+      // The hero art is contained in a box of at most ~480 × 275 CSS pixels.
+      if (!(Model.applyXpedImage && Model.applyXpedImage(img, mediaUrl, { width: 480, height: 275 }))) {
+        if (options.setMediaSource) options.setMediaSource(img, mediaUrl);
+        else img.src = mediaUrl;
+      }
       art.appendChild(img);
       grid.appendChild(art);
     }
