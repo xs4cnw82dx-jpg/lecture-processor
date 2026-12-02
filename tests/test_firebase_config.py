@@ -67,3 +67,15 @@ def test_telemetry_ttl_field_overrides_are_declared():
         if override.get('ttl') is True
     }
     assert expected <= actual
+
+
+def test_unindexed_elearning_fields_are_never_the_ones_queries_filter_on():
+    config = json.loads((PROJECT_ROOT / 'firestore.indexes.json').read_text(encoding='utf-8'))
+    exempt = {(item['collectionGroup'], item['fieldPath']) for item in config['fieldOverrides']
+              if item['collectionGroup'].startswith('elearning_') and item['indexes'] == []}
+    queried = {
+        'elearning_expeditions': {'owner_uid', 'member_emails', 'folder_id', 'lease.user_id'},
+        'elearning_responses': {'expedition_id', 'statisticsScope', 'started_at', 'completed', 'liveSessionCode'},
+    }
+    assert ('elearning_expeditions', 'modules') in exempt and ('elearning_responses', 'answers') in exempt
+    assert not {(group, field) for group, fields in queried.items() for field in fields} & exempt

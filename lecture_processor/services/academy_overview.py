@@ -1,8 +1,10 @@
 """Period comparisons for expeditions the signed-in Academy member may open."""
-from collections import Counter
+from collections import Counter, OrderedDict
 from datetime import date, timedelta
 from heapq import nlargest
 from statistics import median
+from threading import Lock
+import time
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.services import elearning_service as studio
@@ -11,6 +13,35 @@ from lecture_processor.services import elearning_service as studio
 ZONE = reporting.ZONE
 FIELDS = ['started_at', 'updated_at', 'completed', 'cohort', 'visitedStepIds', 'stepSeconds',
           'activeTimeDisclosure', 'pilotFeedback', 'stepComments']
+
+
+# Switching the group or returning to the dashboard asks for the same sessions again.
+# Access to each course is still decided on every request, before these rows are used.
+SESSION_ROWS_SECONDS = 45
+_SESSION_ROWS_LIMIT = 8000
+_session_rows = OrderedDict()
+_session_lock = Lock()
+
+
+def clear_session_rows():
+    with _session_lock:
+        _session_rows.clear()
+
+
+def _period_sessions(db, exp, eid, previous, stop):
+    key = (eid, reporting.response_generation(exp) or '', previous, stop)
+    with _session_lock:
+        entry = _session_rows.get(key)
+        if entry and entry[0] > time.monotonic():
+            return entry[1]
+    rows = list(db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp)))
+    with _session_lock:
+        _session_rows.pop(key, None)
+        _session_rows[key] = (time.monotonic() + SESSION_ROWS_SECONDS, rows)
+        # Bound the memory by sessions, not by courses: one busy course can outweigh many quiet ones.
+        while _session_rows and sum(len(kept) for _, kept in _session_rows.values()) > _SESSION_ROWS_LIMIT:
+            _session_rows.popitem(last=False)
+    return rows
 
 
 def _midnight(day):
@@ -132,7 +163,7 @@ def dashboard(runtime, args):
             continue
         for configured_group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups')):
             options.add(configured_group['slug'])
-        sessions = db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp))
+        sessions = _period_sessions(db, exp, eid, previous, stop)
         group = PeriodStatistics()
         ids = [step['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)
                for step in station.get('steps') or []]

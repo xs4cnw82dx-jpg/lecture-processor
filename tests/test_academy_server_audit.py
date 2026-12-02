@@ -580,6 +580,84 @@ def test_library_cards_come_from_stored_summaries_that_quick_edits_keep_current(
     assert station['estimate'] == 12
 
 
+# Remaining audit items ---------------------------------------------------------
+
+def test_one_network_cannot_start_an_endless_stream_of_learner_sessions(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    token = publish(client)['share']['token']
+    monkeypatch.setattr(service, 'NEW_SESSIONS_PER_ADDRESS', 3)
+    started = [submit(client, token, sessionId=f'new_learner_{n}').status_code for n in range(5)]
+    assert started == [200, 200, 200, 429, 429]
+    assert sum('__new_learner_' in key for key in store.data) == 3
+    # Learners who already started keep saving, and another network is not affected.
+    assert submit(client, token, sessionId='new_learner_0', visitedStepIds=['s1']).status_code == 200
+    options = client.get('/api/elearning/public/' + token).json['expedition']['shareOptions']
+    body = {'sessionId': 'other_network_1', 'consent': True, 'collectionVersion': options['collectionVersion']}
+    elsewhere = client.post(f'/api/elearning/public/{token}/responses', json=body, environ_base={'REMOTE_ADDR': '203.0.113.8'})
+    assert elsewhere.status_code == 200
+
+
+def test_an_unchanged_save_gets_a_short_answer_and_a_normalized_one_the_full_course(academy):
+    client, store = academy.client, academy.store
+    course = make_course(client)
+    url = f"{LIBRARY}/{course['id']}"
+    lease = client.post(url + '/lease', headers=ADMIN, json={}).json['lease_token']
+
+    def save(expedition, **extra):
+        return client.put(url, headers=ADMIN, json={**expedition, 'lease_token': lease,
+                                                    'base_revision': expedition['revision'], **extra})
+    current = client.get(url, headers=ADMIN).json['expedition']
+    current['modules'][0]['title']['nl'] = 'Station Nieuw'
+    short = save(current, compactReply=True)
+    assert short.status_code == 200 and short.json['unchanged'] is True and 'expedition' not in short.json
+    stored = client.get(url, headers=ADMIN).json['expedition']
+    assert stored['revision'] == short.json['revision'] and stored['updated_at'] == short.json['updatedAt']
+    assert stored['modules'] == current['modules']
+    # The server corrected this save, so the editor needs the stored course.
+    stored['modules'][0]['estimatedMinutes'] = 5000
+    corrected = save(stored, compactReply=True)
+    assert corrected.json['expedition']['modules'][0]['estimatedMinutes'] == 120
+    # An editor opened before this release never asks for the short answer.
+    assert 'expedition' in save(corrected.json['expedition']).json
+
+
+def test_only_one_excel_download_is_built_at_a_time(academy):
+    client = academy.client
+    course = publish(client)
+    url = f"{LIBRARY}/{course['id']}/responses/export"
+    assert service._excel_export.acquire(blocking=False)
+    try:
+        busy = client.get(url + '.xlsx', headers=ADMIN)
+        assert busy.status_code == 429 and 'moment' in busy.json['error']
+        assert client.get(url + '.csv', headers=ADMIN).status_code == 200
+    finally:
+        service._excel_export.release()
+    for _ in range(2):
+        assert client.get(url + '.xlsx', headers=ADMIN).status_code == 200
+
+
+def test_switching_groups_on_the_dashboard_reuses_the_sessions_but_not_the_access(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = publish(client)
+    token = course['share']['token']
+    for name, cohort in (('learner_one_a', 'noord'), ('learner_two_b', 'zuid')):
+        assert submit(client, token, sessionId=name, cohort=cohort).status_code == 200
+    reads = []
+    sessions = store.dashboard_sessions
+    monkeypatch.setattr(store, 'dashboard_sessions', lambda *a, **kw: reads.append(a[0]) or sessions(*a, **kw))
+    total = lambda query='': client.get('/api/academy/overview' + query, headers=ADMIN).json['current']['sessions']
+    assert (total(), total('?cohort=noord'), total('?cohort=zuid')) == (2, 1, 1)
+    assert reads == [course['id']]
+    outsider = client.get('/api/academy/overview', headers=who('outsider'))
+    assert outsider.status_code == 200 and outsider.json['current']['sessions'] == 0 and outsider.json['courses'] == []
+    # After the short lifetime the dashboard reads again.
+    from lecture_processor.services import academy_overview
+    monkeypatch.setattr(academy_overview, 'SESSION_ROWS_SECONDS', 0)
+    academy_overview.clear_session_rows()
+    total(), total()
+    assert len(reads) == 3
+
+
 # Bugs 6 and 7 ------------------------------------------------------------------
 
 @pytest.fixture()

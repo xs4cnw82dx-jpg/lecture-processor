@@ -2,7 +2,8 @@
   'use strict';
 
   const doc = document;
-  let popoverId = 0;
+  const ownScript = doc.currentScript;
+  let popoverId = 0, qrLoading;
   const $ = id => doc.getElementById('xc-' + id);
   const { language: lang, t: uiText, number, date: formatDate } = window.Xped.i18n;
   const date = value => Number.isFinite(value) && value >= 86400 ? formatDate(value * 1000, { dateStyle: 'medium' }) : '—';
@@ -208,7 +209,24 @@
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  // The QR scripts are downloaded the first time someone asks for a code.
+  function loadQR() {
+    const load = src => new Promise((resolve, reject) => {
+      const script = doc.createElement('script');
+      script.onload = resolve;
+      script.onerror = reject;
+      script.src = src;
+      doc.head.append(script);
+    });
+    qrLoading ||= load(ownScript.dataset.qrSrc).then(() => load(ownScript.dataset.qrHelperSrc))
+      .catch(error => { qrLoading = undefined; throw error; });
+    return qrLoading;
+  }
   function showQR(url, trigger) {
+    if (!window.XpedElearningQR) {
+      loadQR().then(() => showQR(url, trigger), () => notice(uiText('workspace.imageFailed')));
+      return;
+    }
     const svg = window.XpedElearningQR.createSvgElement(url);
     svg.setAttribute('aria-label', uiText('workspace.linkQRCode'));
     const image = node('div', null, 'xc-qr'); image.append(svg);
