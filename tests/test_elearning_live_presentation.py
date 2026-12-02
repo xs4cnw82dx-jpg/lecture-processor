@@ -676,3 +676,45 @@ def test_beamer_options_reach_the_presenter_and_unknown_ones_are_dropped(live_en
     slide = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['slides'][0]
     assert (slide['slideLayout'], slide['slideRatio'], slide['titleAlign']) == ('hero-split', 'media', 'center')
     assert model.slide_options(model.normalize_step({**step, 'slideRatio': 'huge', 'titleAlign': ['center']})) == {}
+
+
+def test_a_stored_live_answer_names_nobody_and_tells_only_the_hour(live_env):
+    """What "Deelname is anoniem" promises: a new field on this row has to be a decision."""
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    started = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={})
+    code = started.json['session']['code']
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1}).status_code == 200
+    version = client.get(f'/api/elearning/public/live/{code}?sid=lrn_phone_0001').json['collectionVersion']
+    sent = client.post(f'/api/elearning/public/live/{code}/answer', json={
+        'sessionId': 'lrn_phone_0001', 'blockId': 'blk_mf', 'value': 'fact', 'consent': True, 'collectionVersion': version,
+        'name': 'Jan Jansen', 'email': 'jan@example.test', 'reviewer': 'Jan Jansen',
+    }, headers={'User-Agent': 'iPhone van Jan'}, environ_overrides={'REMOTE_ADDR': '203.0.113.9'})
+    assert sent.json['stored'] is True
+    row, = [value for key, value in db.data.items() if key.startswith('elearning_responses/')]
+    assert set(row) - {'share_token', 'statisticsScope'} == {
+        'id', 'expedition_id', 'session_id', 'liveParticipant', 'cohort', 'language', 'answers', 'peerAnswers',
+        'consentVersion', 'consented_at', 'visitedStepIds', 'completed', 'pilotFeedback', 'stepComments',
+        'liveSessionCode', 'started_at', 'updated_at',
+    }
+    stored = json.dumps(row)
+    for personal in ('Jan', 'example.test', '203.0.113.9', 'lrn_phone_0001', 'iPhone'):
+        assert personal not in stored
+    assert {row[key] % 3600 for key in ('consented_at', 'started_at', 'updated_at')} == {0}
+
+
+def test_a_comment_carries_the_group_and_never_a_typed_name(live_env):
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    course = db.get('elearning_expeditions/pres-course')
+    course['share'].update(enabled=True, allowStepComments=True)
+    db.put('elearning_expeditions/pres-course', course)
+    token = course['share']['token']
+    version = model.response_collection_options(course['share'])['collectionVersion']
+    sent = client.post(f'/api/elearning/public/{token}/responses', json={
+        'sessionId': 'learner_one', 'cohort': 'beijum', 'consent': True, 'collectionVersion': version,
+        'stepComments': [{'stepId': 'stp_1', 'comment': 'Duidelijk!', 'reviewer': 'Jan Jansen'}],
+    })
+    assert sent.status_code == 200, sent.json
+    row, = [value for key, value in db.data.items() if key.startswith('elearning_responses/')]
+    assert [note['reviewer'] for note in row['stepComments']] == ['beijum']
