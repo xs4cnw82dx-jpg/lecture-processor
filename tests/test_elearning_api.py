@@ -412,8 +412,11 @@ def test_public_media_and_results_only_use_visible_course_content(setup, monkeyp
     assert 'Content-Disposition' not in viewer.headers
     editor = client.head(f'/api/elearning/expeditions/{eid}/assets/visible_media', headers=auth_headers())
     assert editor.headers['Content-Disposition'] == "inline; filename*=UTF-8''mijn%20foto%20%C3%A9.webp"
-    assert editor.cache_control.no_store
+    # The editor may keep the bytes but asks the server for access on every use.
+    assert editor.headers['Cache-Control'] == 'private, no-cache'
+    assert editor.headers['ETag'] == '"visible_media"'
     assert client.head(public + '/assets/draft_media').status_code == 404
+    assert client.head(public + '/assets/draft_media').cache_control.no_store
     assert client.head(f'/api/elearning/expeditions/{eid}/assets/visible_media',
                        headers=auth_headers('stranger')).status_code == 403
     meta = db.get('elearning_assets/visible_media')
@@ -595,7 +598,12 @@ def test_peer_word_cloud_only_includes_answers_disclosed_when_first_entered(setu
     course['modules'][0]['steps'][0]['blocks'] = [cloud]
     settings = course['share'] if disabled_setting == 'course' else cloud['settings']
     settings['showPeerResults'] = False
-    db.put(path, course)
+
+    def store_edit():
+        # Studio saves always store a new revision; learner copies follow the revision.
+        course['revision'] += 1
+        db.put(path, course)
+    store_edit()
 
     def answer(session, words, disclosed, expected_status=200):
         result = _post_pilot_response(client, url + '/responses', json={
@@ -608,7 +616,7 @@ def test_peer_word_cloud_only_includes_answers_disclosed_when_first_entered(setu
     db.put('elearning_responses/' + course['id'] + '__legacy_learner', {
         'expedition_id': course['id'], 'answers': {'cloud': ['legacy']}})
     settings['showPeerResults'] = True
-    db.put(path, course)
+    store_edit()
     # Replaying a full progress snapshot cannot promote a previously private answer.
     answer('stored_private', ['private at entry'], True)
     answer('legacy_learner', ['legacy', 'added later'], True, expected_status=409)
@@ -646,6 +654,7 @@ def test_peer_results_cannot_reinterpret_an_existing_answer_as_public_words(setu
     })
     assert posted.status_code == 200
     block['type'] = 'wordcloud'
+    course['revision'] += 1  # As every Studio save does.
     db.put(path, course)
     assert client.get(url + '/aggregates/' + bid).json['aggregate'] == {'type': 'wordcloud', 'count': 0, 'words': []}
 

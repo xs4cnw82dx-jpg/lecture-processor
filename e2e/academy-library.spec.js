@@ -59,7 +59,7 @@ test('the owner sees the affected result count or an explicit unknown state befo
   await prepareAcademyPage(page,academyOrigin);
   await page.route('**/api/elearning/expeditions',r => r.fulfill({json:{expeditions:items,canCreate:true,folders:[]}}));
   let countRequests = 0;
-  await page.route('**/outline-results', async r => {
+  await page.route('**/outline-results?totalOnly=1', async r => {
     countRequests++;
     if (r.request().url().includes('/a/')) await r.fulfill({json:{totalSessions:17,steps:{}}});
     else await r.fulfill({status:503,json:{error:'Tijdelijk niet beschikbaar'}});
