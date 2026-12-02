@@ -362,6 +362,24 @@ test('showing results is instant, leaves the title where it was and keeps open s
   for (const id of ['#xp-btn-results', '#xp-btn-reveal', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.xped-sources-box')).toHaveAttribute('open', '');
   expect(await page.evaluate(() => window.drawn)).toEqual([]);
+  // At every width the bar stays as high as it was without the question buttons.
+  for (const width of [1024, 1280, 1541, 1600, 1901, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const heights = await page.evaluate(() => {
+      const dock = document.querySelector('.xp-dock');
+      // The most buttons a question ever shows together.
+      const live = ['results', 'reveal', 'lock'].map(name => document.getElementById('xp-btn-' + name));
+      const shown = live.map(button => button.hidden);
+      live.forEach(button => { button.hidden = false; });
+      const full = dock.offsetHeight;
+      const wide = [...dock.querySelectorAll('.xp-dock-btn')].some(button => button.getBoundingClientRect().right > innerWidth);
+      live.forEach(button => { button.hidden = true; });
+      const empty = dock.offsetHeight;
+      live.forEach((button, index) => { button.hidden = shown[index]; });
+      return { grows: full !== empty, wide };
+    });
+    expect(heights, 'at ' + width).toEqual({ grows: false, wide: false });
+  }
   // Moving on quickly draws each slide once, in order, with one slide-in.
   await page.locator('#xp-btn-next').click();
   await expect(page.locator('.xp-slide-title')).toHaveText('Waarom situatie alles verandert: Rico Verhoeven');
