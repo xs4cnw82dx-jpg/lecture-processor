@@ -35,11 +35,15 @@
   var nextBtn = doc.getElementById('xpn-next');
   var resultsBtn = doc.getElementById('xpn-results');
   var spotlightBtn = doc.getElementById('xpn-spotlight');
+  var groupBtn = doc.getElementById('xpn-group');
+  var anotherBtn = doc.getElementById('xpn-another');
   var qrBtn = doc.getElementById('xpn-qr');
   prevBtn.addEventListener('click', function () { send('prev'); });
   nextBtn.addEventListener('click', function () { send('next'); });
   resultsBtn.addEventListener('click', function () { send('toggleResults'); });
-  spotlightBtn.addEventListener('click', function () { send('toggleSpotlight'); });
+  spotlightBtn.addEventListener('click', function () { if (spotlightBtn.getAttribute('aria-pressed') !== 'true') send('pickParticipant'); });
+  anotherBtn.addEventListener('click', function () { send('pickParticipant'); });
+  groupBtn.addEventListener('click', function () { send('showGroup'); });
   qrBtn.addEventListener('click', function () { send('showQR'); });
 
   // The remote shows what the stage shows, and offers only what the current slide allows.
@@ -52,9 +56,12 @@
     resultsBtn.disabled = ended || !msg.canToggleResults;
     resultsBtn.setAttribute('aria-pressed', String(!!msg.resultsVisible));
     resultsBtn.textContent = msg.resultsVisible ? uiText('presenter.hideResults') : uiText('presenter.showResults');
-    spotlightBtn.disabled = ended || !msg.canSpotlight;
+    // These belong to the balance and only appear on its slide.
+    groupBtn.hidden = spotlightBtn.hidden = ended || !msg.hasBalance;
+    anotherBtn.hidden = groupBtn.hidden || !msg.spotlightActive;
+    spotlightBtn.disabled = !msg.canSpotlight;
+    groupBtn.setAttribute('aria-pressed', String(!!msg.resultsVisible && !msg.spotlightActive));
     spotlightBtn.setAttribute('aria-pressed', String(!!msg.spotlightActive));
-    spotlightBtn.textContent = msg.spotlightActive ? uiText('presenter.endSpotlight') : uiText('presenter.pickOne');
     qrBtn.disabled = ended;
   }
 

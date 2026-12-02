@@ -123,18 +123,18 @@ test('the chart, custom completion copy and same-tab editing position survive no
 });
 
 
-test('the balance export preserves the visual totals and the readable numbers on paper', async ({page}, info) => {
+test('the balance on paper shows the same scale and every name', async ({page}, info) => {
   const balance = Model.createBlock('balance_scale');
   await learner(page, [balance]);
-  const slider = page.getByRole('slider').first();
-  await slider.focus();
-  await slider.press('End');
+  await page.getByRole('button',{name:/^Slecht slapen/}).click();
   await page.getByRole('button',{name:Model.ui('nl','finish')}).click();
   const card = page.locator('.xped-completion-card');
   await expect(card.getByRole('heading',{name:Model.ui('nl','myBalance')})).toBeVisible();
-  await expect(card.getByRole('progressbar')).toHaveCount(2);
+  const scale = card.locator('.xped-balance-figure');
+  await expect(scale).toHaveAttribute('data-side','load');
   await page.emulateMedia({media:'print'});
-  await expect(card.getByRole('progressbar').first()).toBeVisible();
+  await expect(scale).toBeVisible();
+  await expect(card.getByRole('listitem').filter({hasText:'Slecht slapen (een beetje)'})).toBeVisible();
   await page.pdf({format:'A4', printBackground:true, path:info.outputPath('visual-balance.pdf')});
 });
 
@@ -171,9 +171,7 @@ test('a learner can finish with a partially unreadable balance saved on the devi
   await learner(page, [balance]);
   await page.getByRole('button',{name:Model.ui('nl','finish')}).click();
   const result = page.locator('.xped-completion-card');
-  const bars = result.getByRole('progressbar');
-  await expect(bars).toHaveCount(2);
-  const totals = await bars.evaluateAll(nodes => nodes.map(node => node.value));
-  expect(totals.reduce((sum, value) => sum + value, 0)).toBe(5);
+  // A value above the highest counts as the highest, an unreadable one as not chosen.
+  await expect(result.locator('.el-summary-balance-col li')).toHaveText([first.label.nl + ' (gemiddeld)', third.label.nl + ' (veel)']);
   await expect(result).not.toContainText('NaN');
 });

@@ -4033,7 +4033,7 @@
     } else if (blk.type === 'balance_scale') {
       locField(uiText('Left Label (Load)'), 'loadLabel', false);
       locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learners to adjust weights and add own factors'), d.allowLearnerPersonalize !== false, function (v) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
         mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
       }));
       var bpsFactorChoices = [
@@ -4044,24 +4044,18 @@
         ['general', uiText('General (Neutral Navy)')],
       ];
       (d.factors || []).forEach(function (f, idx) {
-        var fCard = document.createElement('div');
-        fCard.className = 'el-insp-card';
-        var fHead = document.createElement('div');
-        fHead.className = 'el-insp-card-head';
-        fHead.appendChild(document.createTextNode(uiText('Factor ') + (idx + 1)));
-        if ((d.factors || []).length > 2) {
-          var rmF = document.createElement('button');
-          rmF.type = 'button';
-          rmF.className = 'el-btn el-btn-danger el-btn-sm';
-          rmF.textContent = uiText('Remove');
-          rmF.addEventListener('click', function () {
-            mutate(function () { d.factors.splice(idx, 1); }, { label: uiText('remove balance factor') });
-          });
-          fHead.appendChild(rmF);
-        }
-        fCard.appendChild(fHead);
+        var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
+        var tools = listRow(idx, d.factors.length, function (delta) {
+          mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
+        }, d.factors.length > 2 ? function () {
+          mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
+        } : null, factorName);
+        var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
         fCard.appendChild(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
           mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
+        }));
+        fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
+          mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
         }));
         fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
           ['load', uiText('Load (Draaglast)')],
@@ -4099,16 +4093,26 @@
         }));
         inspectorBodyEl.appendChild(fCard);
       });
-      var addFac = document.createElement('button');
-      addFac.type = 'button';
-      addFac.className = 'el-btn el-btn-sm';
-      addFac.textContent = uiText('+ Add Factor');
-      addFac.addEventListener('click', function () {
+      var full = d.factors.length >= Model.MAX_FACTORS;
+      addButton(uiText('+ Add Factor'), full, function () {
         mutate(function () {
           d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
         }, { label: 'add balance factor' });
       });
-      inspectorBodyEl.appendChild(addFac);
+      var missing = Model.balanceFactors().filter(function (factor) {
+        return !d.factors.some(function (other) { return other.id === factor.id; });
+      }).slice(0, Model.MAX_FACTORS - d.factors.length);
+      if (missing.length && d.factors.some(function (factor) { return /^std_/.test(factor.id); })) {
+        addButton(uiText('builder.restoreFactors', { count: missing.length }), false, function () {
+          mutate(function () { d.factors = d.factors.concat(missing); }, { label: uiText('builder.restoreFactors', { count: missing.length }) });
+        });
+      }
+      if (full) {
+        var limit = document.createElement('p');
+        limit.className = 'xped-caption';
+        limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
+        inspectorBodyEl.appendChild(limit);
+      }
       locField(uiText('Tip: High Load'), 'overloadTip', true);
       locField(uiText('Tip: Balanced'), 'balancedTip', true);
     } else if (blk.type === 'bps_triad') {
@@ -6549,7 +6553,11 @@
     if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), customGoals: [] };
     if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
     if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['rust', 7], ['bewegen', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
-    if (block.type === 'balance_scale') return { count: 24, avgLoad: 9, avgResource: 6 };
+    if (block.type === 'balance_scale') {
+      var chosen = {};
+      (block.data.factors || []).forEach(function (factor, index) { if (!factor.hidden && index % 3 !== 2) chosen[factor.id] = { people: 18 - index % 12 }; });
+      return { count: 24, avgLoad: 9, avgResource: 6, factors: chosen };
+    }
     if (block.type === 'scale') {
       var min = data.min ?? 0, max = data.max ?? 10, middle = Math.round((min + max) / 2);
       return { count: 24, average: middle, buckets: Object.fromEntries([[middle, 10], [middle + 1, 7], [middle - 1, 5], [min, 2]].filter(function (pair) { return pair[0] >= min && pair[0] <= max; })) };

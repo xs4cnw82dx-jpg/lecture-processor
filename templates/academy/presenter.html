@@ -53,10 +53,14 @@
         <button type="button" class="xp-dock-btn" id="xp-btn-next" data-tone="primary" data-icon-end="arrowRight" aria-label="{{ xped_t('presenter.nextSlide') }}"><span class="xp-dock-label">{{ xped_t('presenter.next') }}</span></button>
       </div>
       <div class="xp-dock-group xp-dock-live">
-        <button type="button" class="xp-dock-btn" id="xp-btn-results" data-icon="chart" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.showResults') }}</span></button>
-        <button type="button" class="xp-dock-btn" id="xp-btn-reveal" data-icon="checkCircle" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.revealAnswer') }}</span></button>
-        <button type="button" class="xp-dock-btn" id="xp-btn-spotlight" data-icon="user" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.pickOne') }}</span></button>
-        <button type="button" class="xp-dock-btn" id="xp-btn-lock" data-icon="lock" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.lockVoting') }}</span></button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-results" data-icon="chart" data-key="R" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.showResults') }}</span></button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-reveal" data-icon="checkCircle" data-key="A" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.revealAnswer') }}</span></button>
+        <div class="xp-dock-switch" id="xp-balance-switch" role="group" aria-label="{{ xped_t('presenter.balanceShows') }}" hidden>
+          <button type="button" class="xp-dock-btn" id="xp-btn-group" data-icon="users" data-key="G" aria-pressed="false"><span class="xp-dock-label">{{ xped_t('presenter.balanceGroup') }}</span></button>
+          <button type="button" class="xp-dock-btn" id="xp-btn-spotlight" data-icon="user" data-key="S" aria-pressed="false"><span class="xp-dock-label">{{ xped_t('presenter.spotlightActive') }}</span></button>
+          <button type="button" class="xp-dock-btn" id="xp-btn-another" data-icon="refresh" data-key="W" hidden><span class="xp-dock-label">{{ xped_t('presenter.another') }}</span></button>
+        </div>
+        <button type="button" class="xp-dock-btn" id="xp-btn-lock" data-icon="lock" data-key="L" aria-pressed="false" hidden><span class="xp-dock-label">{{ xped_t('presenter.lockVoting') }}</span></button>
       </div>
       <div class="xp-dock-group xp-dock-tools">
         <button type="button" class="xp-dock-btn is-compact" id="xp-btn-qr" data-icon="qr" aria-haspopup="dialog" title="{{ xped_t('presenter.showQR') }}"><span class="xp-dock-label">{{ xped_t('presenter.showQR') }}</span></button>
@@ -100,7 +104,7 @@
       <dl class="xp-keys">
         {% for keys, label in [
           ('← →', xped_t('presenter.keysNav')), ('R', xped_t('presenter.showResults')), ('A', xped_t('presenter.revealAnswer')),
-          ('S', xped_t('presenter.pickOne')), ('L', xped_t('presenter.lockVoting')), ('B', xped_t('presenter.keysSources')),
+          ('G', xped_t('presenter.balanceGroup')), ('S', xped_t('presenter.spotlightActive')), ('W', xped_t('presenter.another')), ('L', xped_t('presenter.lockVoting')), ('B', xped_t('presenter.keysSources')),
           ('Q', xped_t('presenter.showQR')), ('N', xped_t('presenter.notesTitle')), ('F', xped_t('presenter.fullscreen'))] %}
         <dt><kbd>{{ keys }}</kbd></dt><dd>{{ label }}</dd>
         {% endfor %}
@@ -115,6 +119,7 @@
   <script src="{{ url_for('static', filename=elearning_qr_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
+  <script src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
   <script defer src="{{ academy_script('js/academy-slide-view.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-presenter.js') }}"></script>

@@ -463,25 +463,13 @@
               if (txt) plans.push(txt);
             });
           } else if (b.type === 'balance_scale' && ans && typeof ans === 'object') {
-            if (!(b.data.factors || []).some(function (f) { return Model.balanceScore(ans[f.id]) !== null; })) return;
-            var loadT = 0;
-            var resT = 0;
-            var loadNames = [];
-            var resNames = [];
-            (b.data.factors || []).forEach(function (f) {
-              var v = Model.balanceScore(ans[f.id]) ?? 0;
-              var lbl = Model.getLocalized(f.label, lang, defLang);
-              if (f.category === 'resource') {
-                resT += v;
-                if (v >= 2 && lbl) resNames.push(lbl + ' (' + v + '/3)');
-              } else {
-                loadT += v;
-                if (v >= 2 && lbl) loadNames.push(lbl + ' (' + v + '/3)');
-              }
-            });
-            var resources = b.data.factors.filter(function (f) { return f.category === 'resource'; }).length;
-            balances.push({ loadT: loadT, resT: resT, loadNames: loadNames, resNames: resNames,
-              loadMax: 3 * (b.data.factors.length - resources), resMax: 3 * resources });
+            var sides = root.XpedBalance.sidesOf(b.data, ans, function (value) { return Model.getLocalized(value, lang, defLang); });
+            if (!sides.load.length && !sides.resource.length) return;
+            var balanceWords = root.XpedBalance.words(lang);
+            balances.push({ sides: sides, titles: {
+              load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
+              resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
+            } });
           } else if (b.type === 'myth_fact' && ans) {
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
             if (expTxt) insights.push(expTxt);
@@ -497,24 +485,28 @@
       bh.textContent = Model.ui(lang, 'myBalance');
       bSec.appendChild(bh);
       balances.forEach(function (bal) {
+        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'card', lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource }));
+        var bSentence = document.createElement('p');
+        bSentence.className = 'el-summary-balance-sentence';
+        bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang);
+        bSec.appendChild(bSentence);
         var bGrid = document.createElement('div');
         bGrid.className = 'el-summary-balance-grid';
-        function balanceColumn(key, total, maximum, names) {
-          if (!maximum) return;
+        ['load', 'resource'].forEach(function (side) {
+          if (!bal.sides[side].length) return;
           var column = document.createElement('div');
           column.className = 'el-summary-balance-col';
           var heading = document.createElement('strong');
-          heading.textContent = Model.ui(lang, key) + ' · ' + total + '/' + maximum;
-          var bar = document.createElement('progress');
-          bar.className = 'xped-summary-bar is-' + key;
-          bar.max = maximum;
-          bar.value = total;
-          bar.setAttribute('aria-label', Model.ui(lang, key));
-          column.append(heading, bar, document.createTextNode(names.join(', ')));
+          heading.textContent = bal.titles[side];
+          var names = document.createElement('ul');
+          root.XpedBalance.byColour(bal.sides[side]).forEach(function (item) {
+            var line = document.createElement('li');
+            line.textContent = item.label + ' (' + root.XpedBalance.words(lang).levels[item.level] + ')';
+            names.appendChild(line);
+          });
+          column.append(heading, names);
           bGrid.appendChild(column);
-        }
-        balanceColumn('load', bal.loadT, bal.loadMax, bal.loadNames);
-        balanceColumn('resource', bal.resT, bal.resMax, bal.resNames);
+        });
         bSec.appendChild(bGrid);
       });
       card.appendChild(bSec);
@@ -626,13 +618,10 @@
             imgSections.push({
               heading: Model.ui(lang, 'myBalance'),
               tone: 'blue',
-              items: balances.map(function (b) {
-                // The same totals as the on-screen columns; a side without factors is left out.
-                return [['load', b.loadT, b.loadMax], ['resource', b.resT, b.resMax]].filter(function (side) {
-                  return side[2] > 0;
-                }).map(function (side) {
-                  return Model.ui(lang, side[0]) + ': ' + side[1] + '/' + side[2];
-                }).join(' · ');
+              items: balances.flatMap(function (b) {
+                return ['load', 'resource'].filter(function (side) { return b.sides[side].length; }).map(function (side) {
+                  return b.titles[side] + ': ' + b.sides[side].map(function (item) { return item.label; }).join(', ');
+                });
               }),
             });
           }

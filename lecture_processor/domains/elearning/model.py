@@ -497,6 +497,16 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
     return result
 
 
+def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
+    entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
+    factors = _normalize_option_list(entries, default_lang, MAX_FACTORS)
+    for factor, entry in zip(factors, entries):
+        # People no longer see a hidden factor; earlier answers about it still count.
+        if entry.get('hidden'):
+            factor['hidden'] = True
+    return factors
+
+
 def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
     """Choices or cards that each show one picture: an image or a drawing, never both."""
     entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
@@ -784,7 +794,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'intro': normalize_localized(data.get('intro'), 1000, default_lang),
             'loadLabel': normalize_localized(data.get('loadLabel'), 150, default_lang),
             'resourceLabel': normalize_localized(data.get('resourceLabel'), 150, default_lang),
-            'factors': _normalize_option_list(data.get('factors'), default_lang, MAX_FACTORS),
+            'factors': _normalize_factors(data.get('factors'), default_lang),
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),

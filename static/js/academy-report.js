@@ -955,6 +955,23 @@
               balRow.appendChild(lc);
               balRow.appendChild(rc);
               card.appendChild(balRow);
+              ['load', 'resource'].forEach(function (side) {
+                var chosen = (blk.data.factors || []).filter(function (factor) {
+                  return (factor.category === 'resource') === (side === 'resource') && agg.factors && agg.factors[factor.id];
+                }).sort(function (a, b) { return agg.factors[b.id].people - agg.factors[a.id].people; });
+                if (!chosen.length) return;
+                var sideName = document.createElement('h3');
+                sideName.setAttribute('translate', 'no');
+                sideName.textContent = Model.getLocalized(blk.data[side + 'Label'], reportLang, courseLang) || Model.ui(reportLang, side);
+                var factorRows = document.createElement('div');
+                factorRows.className = 'el-chart-rows';
+                chosen.forEach(function (factor) {
+                  var people = agg.factors[factor.id].people;
+                  factorRows.appendChild(chartRow(Model.getLocalized(factor.label, reportLang, courseLang), people, Math.round(people / Math.max(1, agg.count) * 100)));
+                });
+                card.append(sideName, factorRows);
+              });
+              if (agg.ownFactors) card.appendChild(chartNote(uiText('report.ownFactors', { count: agg.ownFactors })));
             }
             if (agg.counts) {
               var isMulti = (blk.type === 'mcq' || blk.type === 'image_choice') && !!(blk.settings && blk.settings.allowMultiple);

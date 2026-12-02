@@ -1,4 +1,6 @@
 """Picture questions, background questions, picture cards and tables: what is stored and what answers count."""
+import pytest
+
 from lecture_processor.domains.elearning import model
 from lecture_processor.services import elearning_service as service
 from tests.test_elearning_live_presentation import _answer, _auth, _seed_presentation_course, _start
@@ -112,3 +114,26 @@ def test_the_beamer_compares_a_check_up_with_the_answers_at_the_start(live_env):
     total = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_check']
     assert total['counts'] == {'opt_none': 1} and total['count'] == 1
     assert total['baseline']['counts'] == {'opt_damage': 2, 'opt_none': 1} and total['baseline']['count'] == 2
+
+
+def _balance(count, **first):
+    factors = [{'id': f'fac_{index:02}', 'label': _text(f'Factor {index}'), 'domain': 'bio',
+                'category': 'load' if index % 2 else 'resource', 'weight': 1} for index in range(count)]
+    factors[0].update(first)
+    return {'id': 'blk_balance', 'type': 'balance_scale', 'data': {'factors': factors}}
+
+
+def test_thirty_factors_are_kept_and_one_more_is_refused_with_a_reason():
+    assert len(_block(_course(_balance(30)))['data']['factors']) == 30
+    with pytest.raises(model.ElearningError, match='30'):
+        _course(_balance(31))
+
+
+def test_a_hidden_factor_takes_no_new_answers_but_earlier_ones_still_count():
+    block = _block(_course(_balance(3, hidden=True)))
+    assert service._learner_answer(block, {'fac_00': 3, 'fac_01': 2}) == {'fac_01': 2}
+    total = service._aggregate_block(block, [{'fac_00': 3, 'fac_01': 2}, {'fac_01': 1, 'fac_02': 0,
+                                             '_custom': [{'label': 'Zelf', 'category': 'load', 'value': 1, 'weight': 1}]}])
+    assert total['factors'] == {'fac_00': {'people': 1}, 'fac_01': {'people': 2}}
+    assert total['ownFactors'] == 1 and total['avgResource'] == 1.5 and total['avgLoad'] == 2.0
+    assert 'Zelf' not in str(total)

@@ -102,3 +102,41 @@ test('people who go through the course alone answer with pictures and buttons on
   await expect(page.getByRole('cell', { name: '80%' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('every ball on the scale rests on the dish or on two other balls, and every name is shown', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin, [Model.createBlock('balance_scale')]);
+  const block = course.modules[0].steps[0].blocks[0];
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/presenteren');
+  const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s/g, '');
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: 1 } });
+  const offered = block.data.factors.filter(factor => !factor.hidden);
+  const answers = [offered.slice(0, 1), offered].map(chosen => Object.fromEntries(chosen.map((factor, index) => [factor.id, 1 + (index * 2) % 3])));
+  for (const [index, value] of answers.entries()) {
+    await request.post(academyOrigin + '/api/elearning/public/live/' + code + '/answer', { data: { sessionId: 'lrn_balance_' + index, blockId: block.id, value } });
+  }
+  await page.locator('#xp-btn-group').click();
+  const scale = page.locator('.xp-balance-drawing svg');
+  await expect(scale.locator('.xped-balance-ball')).toHaveCount(offered.length, { timeout: 8000 });
+  for (const factor of offered) await expect(page.getByRole('img', { name: new RegExp(factor.label.nl) })).toBeVisible();
+  const floating = await scale.evaluate(svg => ['load', 'resource'].flatMap(side => {
+    const balls = [...svg.querySelectorAll('.is-' + side + ' .xped-balance-ball')].map(node => {
+      const [x, y, scale] = node.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      return { x, y, r: scale * 10 };
+    });
+    const floor = Math.max(...balls.map(ball => ball.y + ball.r));
+    return balls.filter(ball => {
+      const touching = balls.filter(other => other !== ball && other.y > ball.y && Math.abs(Math.hypot(other.x - ball.x, other.y - ball.y) - other.r - ball.r) < 1);
+      const held = touching.some(other => other.x < ball.x) && touching.some(other => other.x > ball.x);
+      return Math.abs(ball.y + ball.r - floor) > 1 && !held;
+    });
+  }));
+  expect(floating).toEqual([]);
+  // One tap on the switch shows one participant, another tap somebody else.
+  await page.locator('#xp-btn-spotlight').click();
+  const who = page.locator('.xp-balance-who');
+  await expect(who).toHaveText(/^Deelnemer [12]$/, { timeout: 8000 });
+  const first = await who.textContent();
+  await page.locator('#xp-btn-another').click();
+  await expect(who).not.toHaveText(first, { timeout: 8000 });
+});

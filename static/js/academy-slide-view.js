@@ -376,100 +376,48 @@
       };
     }
 
-    function levelLabel(score) {
-      if (score >= 3) return uiText('presenter.levelHigh');
-      return score === 2 ? uiText('presenter.levelMed') : uiText('presenter.levelLow');
-    }
-
+    /* One scale for a chosen participant or for the whole group, with the same drawing. */
     function balancePoll(block) {
+      var Balance = window.XpedBalance;
+      var lang = options.lang();
+      var words = Balance.words(lang);
+      var titles = { load: loc(block.data.loadLabel) || words.load, resource: loc(block.data.resourceLabel) || words.resource };
       var box = el('div', 'xp-balance-stage');
+      var banner = el('p', 'xp-balance-who');
+      var drawing = el('div', 'xp-balance-drawing');
+      var foot = el('div', 'xp-balance-foot');
+      var legend = el('div', 'xp-balance-legend');
+      Balance.DOMAINS.forEach(function (domain) {
+        var item = el('span', 'xp-balance-legend-item');
+        item.append(el('span', 'xb-dot'), doc.createTextNode(words[domain]));
+        item.firstChild.dataset.domain = domain;
+        legend.append(item);
+      });
+      foot.append(banner, legend);
+      box.append(drawing, foot);
       var previous = null;
-      var loadLabel = loc(block.data.loadLabel) || uiText('presenter.load');
-      var resourceLabel = loc(block.data.resourceLabel) || uiText('presenter.resources');
-
-      function chosenFactors(value) {
-        var weights = value._weights || {};
-        var chosen = [];
-        (block.data.factors || []).forEach(function (factor) {
-          var score = Number(value[factor.id]) || 0;
-          if (score) chosen.push({ key: 'f:' + factor.id, label: loc(factor.label), domain: factor.domain || 'general', score: score,
-            points: score * Number(weights[factor.id] || factor.weight || 1), load: factor.category === 'load' });
-        });
-        (value._custom || []).forEach(function (factor, index) {
-          var score = Number(factor.value) || 0;
-          if (score) chosen.push({ key: 'c:' + (factor.id || index) + ':' + (factor.label || ''), label: factor.label || '',
-            domain: factor.domain || 'general', score: score, points: score * (Number(factor.weight) || 1), load: factor.category !== 'resource' });
-        });
-        return chosen;
-      }
-
-      function column(title, items, kind) {
-        var col = el('div', 'xp-balance-col is-' + kind);
-        col.append(el('h3', 'xp-balance-col-title', title));
-        var list = el('ul', 'xp-balance-list');
-        items.forEach(function (item) {
-          var li = el('li', 'xp-balance-item' + (item.changed ? ' is-just-changed' : ''));
-          li.dataset.domain = item.domain;
-          li.append(el('span', 'xp-balance-item-name', item.label), el('span', 'xp-balance-item-level', levelLabel(item.score)));
-          list.append(li);
-        });
-        col.append(list);
-        return col;
-      }
-
       return {
         node: box,
         update: function (view, agg) {
           var shown = view.session.resultsVisible;
           var spotlight = !!view.session.spotlightSessionId;
           var answer = view.spotlightAnswer;
-          var items = shown && spotlight && answer && answer.blockId === block.id && answer.value ? chosenFactors(answer.value) : [];
-          var scores = {};
-          items.forEach(function (item) {
-            scores[item.key] = item.score;
-            item.changed = !!(previous && previous.scores[item.key] !== item.score);
-          });
-          var loads = items.filter(function (item) { return item.load; });
-          var resources = items.filter(function (item) { return !item.load; });
-          var sum = function (list) { return list.reduce(function (total, item) { return total + item.points; }, 0); };
-          var loadScore = spotlight ? sum(loads) : (shown && agg && Number(agg.avgLoad)) || 0;
-          var resourceScore = spotlight ? sum(resources) : (shown && agg && Number(agg.avgResource)) || 0;
-          var diff = Math.max(-18, Math.min(18, (resourceScore - loadScore) * 1.6));
-          var parts = [];
-          if (spotlight) {
-            var banner = el('div', 'xp-spotlight-banner');
-            banner.append(el('span', 'xp-live-dot'), el('strong', '', view.spotlightNum
-              ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
-            parts.push(banner);
-          }
-          var panel = el('div', 'xp-balance-visual-panel');
-          var readout = el('div', 'xp-balance-status-row');
-          readout.append(
-            el('span', 'xp-balance-readout is-load', loadLabel + ' ' + Math.round(loadScore)),
-            el('strong', 'xp-balance-state', loadScore > resourceScore ? uiText('presenter.balanceMoreLoad')
-              : resourceScore > loadScore ? uiText('presenter.balanceMoreResources') : uiText('presenter.balanceEven')),
-            el('span', 'xp-balance-readout is-resource', resourceLabel + ' ' + Math.round(resourceScore)));
-          var drawing = el('div', 'xp-balance-svg-wrap');
-          var token = function (item) { return { domain: item.domain, score: item.points, changed: item.changed }; };
-          drawing.append(Blocks.renderBalanceSvg(loadScore, resourceScore, loads.map(token), resources.map(token),
-            { prevDiff: previous ? previous.diff : diff, showPanLabels: true, loadLabel: loadLabel, resLabel: resourceLabel }));
-          var legend = el('div', 'xp-balance-legend');
-          [['bio', uiText('presenter.domainBio')], ['psycho', uiText('presenter.domainPsycho')], ['social', uiText('presenter.domainSocial')]].forEach(function (pair) {
-            var item = el('span', 'xp-balance-legend-item');
-            var dot = el('span', 'xp-balance-legend-dot');
-            dot.dataset.domain = pair[0];
-            item.append(dot, doc.createTextNode(pair[1]));
-            legend.append(item);
-          });
-          panel.append(readout, drawing, legend);
-          parts.push(panel);
-          if (items.length) {
-            var cols = el('div', 'xp-balance-cols');
-            cols.append(column(loadLabel, loads, 'load'), column(resourceLabel, resources, 'resource'));
-            parts.push(cols);
-          }
-          previous = { diff: diff, scores: scores };
-          box.replaceChildren.apply(box, parts);
+          var sides = !shown ? Balance.sidesOf(block.data, null, loc)
+            : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
+            : Balance.groupSides(block.data, agg, loc);
+          var levels = {};
+          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = item.people || item.level; });
+          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints]);
+          if (previous && previous.state === state) return;
+          var picture = Balance.figure(sides, { variant: 'stage', lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+            from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+          drawing.replaceChildren(picture);
+          banner.replaceChildren();
+          if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
+            ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
+          else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
+          banner.hidden = !shown;
+          previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
         },
       };
     }

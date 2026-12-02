@@ -487,7 +487,7 @@ def _presenter_access(runtime, db, entry: dict) -> tuple[dict, dict]:
         return course, entry['session']
 
 
-def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dict:
+def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     updated = dict(current)
     if 'status' in body:
         st = str(body['status'] or '').strip()
@@ -501,7 +501,7 @@ def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dic
             idx = int(body['currentSlideIndex'])
         except (TypeError, ValueError, OverflowError):
             raise model.ElearningError('Choose a valid slide number.', 400) from None
-        idx = max(0, min(max_slide, idx))
+        idx = max(0, min(len(slides), idx))
         if idx != updated.get('currentSlideIndex'):
             slide_changed = True
         updated['currentSlideIndex'] = idx
@@ -524,7 +524,13 @@ def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dic
         active_list = _active_participants(entry)
         if not active_list:
             raise model.ElearningError('No participants are connected right now.', 409)
-        chosen = secrets.choice(active_list)
+        # Somebody else than now, and preferably somebody whose answer there is to look at.
+        slide = slides[updated['currentSlideIndex'] - 1] if updated.get('currentSlideIndex') else {}
+        with _LIVE_LOCK:
+            answered = {key for block in slide.get('blocks') or [] if block.get('type') == 'balance_scale'
+                        for key in entry['answers'].get(block['id'], {})}
+        others = [p for p in active_list if p['id'] != updated.get('spotlightSessionId')] or active_list
+        chosen = secrets.choice([p for p in others if p['id'] in answered] or others)
         updated['spotlightSessionId'] = chosen['id']
         updated['resultsVisible'] = True
         updated['votingLocked'] = False
@@ -582,7 +588,7 @@ def update_live_session(runtime, raw_code: str):
     with entry['update_lock']:
         with _LIVE_LOCK:
             current = dict(entry['session'])
-        updated = _apply_update(body, current, entry, len(course['slides']))
+        updated = _apply_update(body, current, entry, course['slides'])
         _store_update(db, code, updated)
         with _LIVE_LOCK:
             entry['session'] = updated

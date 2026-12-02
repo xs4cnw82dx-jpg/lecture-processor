@@ -65,14 +65,16 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     expect(jump.ok()).toBe(true);
     await expect(presenterPage.locator('#xp-btn-spotlight')).toBeVisible({ timeout: 6000 });
     await presenterPage.locator('#xp-btn-spotlight').click();
-    await expect(presenterPage.locator('.xp-spotlight-banner')).toBeVisible({ timeout: 6000 });
+    await expect(presenterPage.locator('.xp-balance-who')).toContainText('Deelnemer', { timeout: 6000 });
     await expect(phonePage.locator('.xl-spotlight-host-banner')).toBeVisible({ timeout: 6000 });
 
-    // Participant updates a balance factor via domain-colored level buttons; sculpted SVG scale & factor list update live.
-    const highBtn = phonePage.locator('.xl-factor-row').first().getByRole('radio', { name: 'Heel veel' });
-    await highBtn.click();
-    await expect(presenterPage.locator('.xp-balance-svg-wrap .xped-balance-svg')).toBeVisible({ timeout: 6000 });
-    await expect(presenterPage.locator('.xp-balance-item').first()).toBeVisible({ timeout: 6000 });
+    // One tap on the phone puts a ball on the scale, tips it and writes the name next to it.
+    const factor = phonePage.locator('.xb-panel.is-active .xb-chip').first();
+    await factor.click();
+    const scale = presenterPage.locator('.xp-balance-drawing svg');
+    await expect(scale.locator('.is-load .xped-balance-ball')).toHaveCount(1, { timeout: 6000 });
+    await expect(scale).toHaveAttribute('data-side', 'load');
+    await expect(scale).toContainText(await factor.locator('.xb-chip-name').textContent());
 
     // 6. End session and verify ONLY the 2 equal-weight options on participant phone (no Open hele xPEDitie).
     // Ending asks first, and "Nog niet" leaves everyone in the session.

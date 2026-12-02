@@ -81,10 +81,6 @@
       social: 'Sociaal',
       generalDomain: 'Algemeen',
       coralDomain: 'Accent',
-      weightLabel: 'Gewicht',
-      addFactorBtn: 'Eigen factor toevoegen',
-      factorPlaceholder: 'Bijv. werkdruk, slaap, wandelen, steun…',
-      removeFactor: 'Verwijder factor',
       customGoalPlaceholder: 'Of voeg je eigen kleine stap toe…',
       addGoal: 'Toevoegen',
       sourcesDefault: 'Wetenschappelijke bronnen & meer lezen',
@@ -108,7 +104,7 @@
       replayFresh: 'Opnieuw beginnen',
       myReflections: 'Mijn reflecties',
       myMiniPlan: 'Mijn kleine stappen',
-      myBalance: 'Mijn Draagkracht & Draaglast',
+      myBalance: 'Mijn balans',
       myInsights: 'Belangrijkste inzichten',
       readingComfort: 'Leescomfort',
       textSize: 'Tekstgrootte',
@@ -213,10 +209,6 @@
       social: 'Social',
       generalDomain: 'General',
       coralDomain: 'Accent',
-      weightLabel: 'Weight',
-      addFactorBtn: 'Add your own factor',
-      factorPlaceholder: 'e.g. workload, sleep, walking, support…',
-      removeFactor: 'Remove factor',
       customGoalPlaceholder: 'Or add your own small step…',
       addGoal: 'Add',
       sourcesDefault: 'Scientific sources & further reading',
@@ -240,7 +232,7 @@
       replayFresh: 'Start over',
       myReflections: 'My reflections',
       myMiniPlan: 'My small steps',
-      myBalance: 'My Load & Resources Balance',
+      myBalance: 'My balance',
       myInsights: 'Key takeaways',
       readingComfort: 'Reading comfort',
       textSize: 'Text size',
@@ -345,10 +337,6 @@
       social: 'Sozial',
       generalDomain: 'Allgemein',
       coralDomain: 'Akzent',
-      weightLabel: 'Gewicht',
-      addFactorBtn: 'Eigenen Faktor hinzufügen',
-      factorPlaceholder: 'Z.B. Arbeitsdruck, Schlaf, Spaziergang, Rückhalt…',
-      removeFactor: 'Faktor entfernen',
       customGoalPlaceholder: 'Oder eigenen kleinen Schritt hinzufügen…',
       addGoal: 'Hinzufügen',
       sourcesDefault: 'Wissenschaftliche Quellen & weiterlesen',
@@ -372,7 +360,7 @@
       replayFresh: 'Neu starten',
       myReflections: 'Meine Reflexionen',
       myMiniPlan: 'Meine kleinen Schritte',
-      myBalance: 'Meine Belastungs-Balance',
+      myBalance: 'Meine Balance',
       myInsights: 'Wichtigste Erkenntnisse',
       readingComfort: 'Lesekomfort',
       textSize: 'Textgröße',
@@ -1030,10 +1018,39 @@
     return false;
   }
 
-  function balanceScore(raw) {
-    if (typeof raw !== 'number' && !(typeof raw === 'string' && raw.trim())) return null;
-    var score = Number(raw);
-    return Number.isFinite(score) ? Math.max(0, Math.min(3, Math.round(score))) : null;
+  var MAX_FACTORS = 30;
+  var BALANCE_FACTORS = [
+    ['sleep', 'load', 'bio', 'Slecht slapen', 'Sleeping badly', 'Schlecht schlafen'],
+    ['tired', 'load', 'bio', 'Moe zijn', 'Being tired', 'Müde sein'],
+    ['move', 'load', 'psycho', 'Bang om te bewegen', 'Afraid to move', 'Angst vor Bewegung'],
+    ['fear', 'load', 'psycho', 'Angst of ongerust zijn', 'Fear or unease', 'Angst oder Unruhe'],
+    ['worry', 'load', 'psycho', 'Zorgen of piekeren', 'Worries or brooding', 'Sorgen oder Grübeln'],
+    ['mind', 'load', 'psycho', 'Veel aan je hoofd', 'A lot on your mind', 'Viel im Kopf'],
+    ['workload', 'load', 'social', 'Werkdruk', 'Work pressure', 'Arbeitsdruck'],
+    ['workplace', 'load', 'social', 'Niet op je plek op je werk', 'Not at home in your job', 'Am Arbeitsplatz fehl am Platz'],
+    ['money', 'load', 'social', 'Geldzaken', 'Money matters', 'Geldsorgen'],
+    ['alone', 'load', 'social', 'Je alleen voelen', 'Feeling alone', 'Sich allein fühlen'],
+    ['belief', 'load', 'social', 'Niet geloofd worden', 'Not being believed', 'Nicht ernst genommen werden'],
+    ['gain', 'load', 'psycho', 'Pijn levert soms ook iets op, zoals rust', 'Pain sometimes brings something too, such as rest', 'Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe', true],
+    ['walk', 'resource', 'bio', 'Rustig wandelen', 'Walking gently', 'Ruhig spazieren gehen'],
+    ['sport', 'resource', 'bio', 'Sporten', 'Exercise', 'Sport treiben'],
+    ['rest', 'resource', 'bio', 'Korte rustpauzes overdag', 'Short breaks during the day', 'Kurze Pausen am Tag'],
+    ['rhythm', 'resource', 'bio', 'Goed slapen', 'Sleeping well', 'Gut schlafen'],
+    ['relax', 'resource', 'psycho', 'Ontspanning', 'Relaxing', 'Entspannung'],
+    ['energy', 'resource', 'psycho', 'Iets wat je energie geeft', 'Something that gives you energy', 'Etwas, das dir Energie gibt'],
+    ['self', 'resource', 'psycho', 'Tijd voor jezelf', 'Time for yourself', 'Zeit für dich'],
+    ['hobby', 'resource', 'psycho', 'Tijd voor hobby’s', 'Time for hobbies', 'Zeit für Hobbys'],
+    ['together', 'resource', 'social', 'Tijd met anderen', 'Time with others', 'Zeit mit anderen'],
+    ['support', 'resource', 'social', 'Steun van anderen', 'Support from others', 'Unterstützung von anderen'],
+    ['understood', 'resource', 'social', 'Begrip van anderen', 'Understanding from others', 'Verständnis von anderen'],
+  ];
+  /* The standard choices for the balance. Their ids stay the same, so missing ones can be put back. */
+  function balanceFactors() {
+    return BALANCE_FACTORS.map(function (row) {
+      var factor = { id: 'std_' + row[0], label: loc(row[3], row[4], row[5]), category: row[1], domain: row[2], weight: 1 };
+      if (row[6]) factor.hidden = true;
+      return factor;
+    });
   }
 
   function normalizeMiniPlanAnswer(raw, suggestions) {
@@ -1400,19 +1417,14 @@
       };
     } else if (type === 'balance_scale') {
       data = {
-        title: loc('Draagkracht & Draaglast', 'Resources & Load', ''),
-        intro: loc('Schuif de balkjes, kies het gewicht en voeg desgewenst eigen biologische, psychologische of sociale factoren toe.', 'Adjust the sliders, set weights, and add your own biological, psychological, or social factors.', ''),
-        loadLabel: loc('Draaglast', 'Load', 'Belastung'),
-        resourceLabel: loc('Draagkracht', 'Resources', 'Ressourcen'),
+        title: loc('Belasting en belastbaarheid', 'Load and resources', 'Belastung und Belastbarkeit'),
+        intro: loc('Wat belast jou, en wat geeft je kracht? Kies alleen wat je wilt delen.', 'What is a load for you, and what gives you strength? Only choose what you want to share.', 'Was belastet dich, und was gibt dir Kraft? Wähle nur, was du teilen möchtest.'),
+        loadLabel: loc('Belasting', 'Load', 'Belastung'),
+        resourceLabel: loc('Belastbaarheid', 'Resources', 'Belastbarkeit'),
         allowLearnerPersonalize: true,
-        factors: [
-          { id: uid('opt'), label: loc('Slecht slapen / vermoeidheid', 'Poor sleep / fatigue', ''), category: 'load', domain: 'bio', weight: 2 },
-          { id: uid('opt'), label: loc('Piekeren / spanning', 'Worry / stress', ''), category: 'load', domain: 'psycho', weight: 1 },
-          { id: uid('opt'), label: loc('Rustig bewegen op eigen tempo', 'Gentle paced movement', ''), category: 'resource', domain: 'bio', weight: 1 },
-          { id: uid('opt'), label: loc('Steun uit omgeving & ontspanning', 'Support & relaxation', ''), category: 'resource', domain: 'social', weight: 2 },
-        ],
-        overloadTip: loc('Je draaglast weegt nu zwaarder. Een kleine stap richting herstel of doseren helpt het zenuwstelsel kalmeren.', 'Load currently outweighs resources. One small pacing or recovery step helps calm the nervous system.', ''),
-        balancedTip: loc('Mooie balans! Jouw draagkracht geeft ruimte om stap voor stap verder te bouwen.', 'Great balance! Your resources give room to build step by step.', ''),
+        factors: balanceFactors(),
+        overloadTip: loc('Eén kleine stap aan de kant van je belastbaarheid kan al verschil maken. Wat past bij jou?', 'One small step on the side of your resources can already help. What suits you?', 'Ein kleiner Schritt auf der Seite deiner Belastbarkeit kann schon helfen. Was passt zu dir?'),
+        balancedTip: loc('Dit geeft je kracht. Wat wil je graag vasthouden?', 'This gives you strength. What would you like to keep?', 'Das gibt dir Kraft. Was möchtest du beibehalten?'),
       };
     } else if (type === 'bps_triad') {
       data = {
@@ -2002,7 +2014,8 @@
     syncCheckups: syncCheckups,
     sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
-    balanceScore: balanceScore,
+    MAX_FACTORS: MAX_FACTORS,
+    balanceFactors: balanceFactors,
     normalizeMiniPlanAnswer: normalizeMiniPlanAnswer,
     deriveStepContentState: deriveStepContentState,
     uid: uid,

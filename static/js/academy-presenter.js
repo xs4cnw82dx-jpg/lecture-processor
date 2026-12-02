@@ -23,6 +23,9 @@
   var btnResults = doc.getElementById('xp-btn-results');
   var btnReveal = doc.getElementById('xp-btn-reveal');
   var btnSpotlight = doc.getElementById('xp-btn-spotlight');
+  var btnGroup = doc.getElementById('xp-btn-group');
+  var btnAnother = doc.getElementById('xp-btn-another');
+  var balanceSwitch = doc.getElementById('xp-balance-switch');
   var btnLock = doc.getElementById('xp-btn-lock');
   var btnQr = doc.getElementById('xp-btn-qr');
   var btnNotes = doc.getElementById('xp-btn-notes');
@@ -114,6 +117,7 @@
 
   function setLabel(button, text) {
     button.querySelector('.xp-dock-label').textContent = text;
+    if (button.dataset.key) button.title = text + ' (' + button.dataset.key + ')';
   }
 
   function joinUrl() {
@@ -173,7 +177,8 @@
       resultsVisible: !!state.session.resultsVisible,
       spotlightActive: !!state.session.spotlightSessionId,
       canToggleResults: !btnResults.hidden,
-      canSpotlight: !btnSpotlight.hidden && !btnSpotlight.disabled,
+      hasBalance: !balanceSwitch.hidden,
+      canSpotlight: !balanceSwitch.hidden && !btnSpotlight.disabled,
       ended: state.session.status === 'ended',
     });
   }
@@ -187,7 +192,8 @@
         if (msg.action === 'next') navigateSlide(1);
         // The remote follows the same rules as the buttons on this screen.
         if (msg.action === 'toggleResults' && !btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
-        if (msg.action === 'toggleSpotlight' && !btnSpotlight.hidden && !btnSpotlight.disabled) toggleSpotlight();
+        if (msg.action === 'pickParticipant' && !balanceSwitch.hidden && !btnSpotlight.disabled) pickParticipant();
+        if (msg.action === 'showGroup' && !balanceSwitch.hidden) showGroup();
         if (msg.action === 'showQR') openQrModal();
       }
     });
@@ -365,9 +371,13 @@
     if (state.session.spotlightSessionId) {
       patchSession({ spotlightSessionId: '' });
     } else {
-      patchSession({ pickRandomSpotlight: true });
+      pickParticipant();
     }
   }
+
+  // Choosing what the scale shows also shows it: no second button is needed.
+  function pickParticipant() { patchSession({ pickRandomSpotlight: true }); }
+  function showGroup() { patchSession({ spotlightSessionId: '', resultsVisible: true }); }
 
   function renderLobby() {
     var wrap = el('section', 'xp-lobby');
@@ -467,7 +477,7 @@
 
     var hasInteractive = !!(slide && slide.hasInteractive && !isEnded);
     var hasGraded = !!(slide && (slide.blocks || []).some(function (b) {
-      return b.type === 'myth_fact' || (b.type === 'mcq' && b.data && b.data.graded !== false);
+      return b.type === 'myth_fact' || (b.type === 'mcq' && b.data && b.data.graded !== false) || (b.type === 'image_choice' && b.data && b.data.graded);
     }) && !isEnded);
     var hasBalance = !!(slide && (slide.blocks || []).some(function (b) {
       return b.type === 'balance_scale';
@@ -482,14 +492,16 @@
     btnReveal.hidden = !hasGraded || !state.session.resultsVisible;
     btnReveal.setAttribute('aria-pressed', String(!!state.session.revealCorrect));
 
-    btnSpotlight.hidden = !hasBalance;
-    btnSpotlight.setAttribute('aria-pressed', String(!!state.session.spotlightSessionId));
+    var one = !!state.session.spotlightSessionId;
+    balanceSwitch.hidden = !hasBalance;
+    btnGroup.setAttribute('aria-pressed', String(!one && !!state.session.resultsVisible));
+    btnSpotlight.setAttribute('aria-pressed', String(one));
+    btnAnother.hidden = !one;
+    btnAnother.disabled = state.participantCount < 2;
     // Nobody can be picked before the first phone has joined.
     btnSpotlight.disabled = !state.session.spotlightSessionId && !state.participantCount;
-    btnSpotlight.title = btnSpotlight.disabled ? uiText('presenter.nobodyYet') : '';
-    setLabel(btnSpotlight, state.session.spotlightSessionId
-      ? uiText('presenter.endSpotlight')
-      : uiText('presenter.pickOne'));
+    if (btnSpotlight.disabled) btnSpotlight.title = uiText('presenter.nobodyYet');
+    else setLabel(btnSpotlight, uiText('presenter.spotlightActive'));
 
     btnLock.hidden = !hasInteractive;
     btnLock.setAttribute('aria-pressed', String(!!state.session.votingLocked));
@@ -553,7 +565,9 @@
   btnReveal.addEventListener('click', function () {
     patchSession({ revealCorrect: !state.session.revealCorrect });
   });
-  btnSpotlight.addEventListener('click', toggleSpotlight);
+  btnSpotlight.addEventListener('click', function () { if (!state.session.spotlightSessionId) pickParticipant(); });
+  btnGroup.addEventListener('click', showGroup);
+  btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
     patchSession({ votingLocked: !state.session.votingLocked });
   });
@@ -563,6 +577,7 @@
     button.addEventListener('click', function () { Icons.closeDialogAnimated(button.closest('dialog')); });
   });
   doc.querySelectorAll('.xp-dock-btn').forEach(function (button) {
+    if (button.dataset.key) setLabel(button, button.querySelector('.xp-dock-label').textContent);
     if (button.dataset.icon) button.prepend(Icons.icon(button.dataset.icon, 18));
     if (button.dataset.iconEnd) button.append(Icons.icon(button.dataset.iconEnd, 18));
   });
@@ -603,7 +618,11 @@
     } else if (event.key === 'a' || event.key === 'A') {
       if (!btnReveal.hidden) patchSession({ revealCorrect: !state.session.revealCorrect });
     } else if (event.key === 's' || event.key === 'S') {
-      if (!btnSpotlight.hidden && !btnSpotlight.disabled) toggleSpotlight();
+      if (!balanceSwitch.hidden && !btnSpotlight.disabled) toggleSpotlight();
+    } else if (event.key === 'g' || event.key === 'G') {
+      if (!balanceSwitch.hidden) showGroup();
+    } else if (event.key === 'w' || event.key === 'W') {
+      if (!balanceSwitch.hidden && !btnAnother.hidden && !btnAnother.disabled) pickParticipant();
     } else if (event.key === 'l' || event.key === 'L') {
       if (!btnLock.hidden) patchSession({ votingLocked: !state.session.votingLocked });
     } else if (event.key === 'b' || event.key === 'B') {

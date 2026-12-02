@@ -1550,7 +1550,8 @@ def _learner_answer(block, value):
         return value
     if kind == 'balance_scale' and isinstance(value, dict):
         factors = data.get('factors', [])
-        factor_ids = {item['id'] for item in factors if isinstance(item, dict) and item.get('id')}
+        factors = [item for item in factors if not item.get('hidden')]
+        factor_ids = {item['id'] for item in factors}
         cleaned = {item['id']: value[item['id']] for item in factors
                    if type(value.get(item['id'])) is int and 0 <= value[item['id']] <= 3}
         raw_weights = value.get('_weights')
@@ -1805,9 +1806,12 @@ def _aggregate_block(block: dict, values: list) -> dict:
         res_ids = {f['id'] for f in factors if f.get('category') != 'load'}
         default_weights = {f['id']: max(1, min(5, int(f.get('weight') or 1))) for f in factors if f.get('id')}
         load_sums, res_sums = [], []
+        chosen, own_factors = Counter(), 0
         for val in values:
             if not isinstance(val, dict):
                 continue
+            chosen.update(fid for fid in default_weights if isinstance(val.get(fid), (int, float)) and val[fid] > 0)
+            own_factors += len(val['_custom']) if isinstance(val.get('_custom'), list) else 0
             override_weights = val.get('_weights') if isinstance(val.get('_weights'), dict) else {}
             def _wt(fid):
                 raw_w = override_weights.get(fid, default_weights.get(fid, 1))
@@ -1830,6 +1834,9 @@ def _aggregate_block(block: dict, values: list) -> dict:
             'count': len(load_sums),
             'avgLoad': round(sum(load_sums) / len(load_sums), 1) if load_sums else None,
             'avgResource': round(sum(res_sums) / len(res_sums), 1) if res_sums else None,
+            # How many people chose each factor. What people typed themselves is only counted.
+            'factors': {fid: {'people': people} for fid, people in chosen.items()},
+            'ownFactors': own_factors,
         }
     return {'type': btype, 'count': count}
 
