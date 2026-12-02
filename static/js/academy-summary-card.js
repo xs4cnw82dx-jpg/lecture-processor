@@ -13,7 +13,7 @@
 
   var WORDS = {
     nl: {
-      points: 'Om te onthouden', balance: 'Mijn balans', plan: 'Mijn stap', help: 'Waar vind ik hulp?', answers: 'Mijn antwoorden', sources: 'Bronnen',
+      points: 'Om te onthouden', balance: 'Mijn balans', plan: 'Mijn stap', plans: 'Mijn stappen', help: 'Waar vind ik hulp?', answers: 'Mijn antwoorden', sources: 'Bronnen',
       save: 'Bewaar in je foto’s', download: 'Download de afbeeldingen', pdf: 'Bewaar als PDF', making: 'Je kaarten worden gemaakt…', pick: 'Kies minstens één kaart.',
       failed: 'De afbeeldingen konden niet worden gemaakt. Bewaar de PDF of kopieer de tekst.', saved: 'Klaar. Kijk in je foto’s.', downloaded: 'Gedownload.',
       cardOf: 'Kaart {n} van {total}', keep: 'Bewaar kaart {n}', swipe: 'Veeg om alle kaarten te zien.',
@@ -23,7 +23,7 @@
       pdfHow: 'Tik in het printscherm op de deelknop en kies “Bewaar in Bestanden”.',
     },
     en: {
-      points: 'To remember', balance: 'My balance', plan: 'My step', help: 'Where can I find help?', answers: 'My answers', sources: 'Sources',
+      points: 'To remember', balance: 'My balance', plan: 'My step', plans: 'My steps', help: 'Where can I find help?', answers: 'My answers', sources: 'Sources',
       save: 'Save to your photos', download: 'Download the pictures', pdf: 'Save as PDF', making: 'Your cards are being made…', pick: 'Choose at least one card.',
       failed: 'The pictures could not be made. Save the PDF or copy the text.', saved: 'Done. Look in your photos.', downloaded: 'Downloaded.',
       cardOf: 'Card {n} of {total}', keep: 'Keep card {n}', swipe: 'Swipe to see all cards.',
@@ -33,7 +33,7 @@
       pdfHow: 'In the print screen, tap the share button and choose “Save to Files”.',
     },
     de: {
-      points: 'Zum Merken', balance: 'Meine Balance', plan: 'Mein Schritt', help: 'Wo finde ich Hilfe?', answers: 'Meine Antworten', sources: 'Quellen',
+      points: 'Zum Merken', balance: 'Meine Balance', plan: 'Mein Schritt', plans: 'Meine Schritte', help: 'Wo finde ich Hilfe?', answers: 'Meine Antworten', sources: 'Quellen',
       save: 'In deinen Fotos sichern', download: 'Bilder herunterladen', pdf: 'Als PDF sichern', making: 'Deine Karten werden erstellt…', pick: 'Wähle mindestens eine Karte.',
       failed: 'Die Bilder konnten nicht erstellt werden. Sichere die PDF oder kopiere den Text.', saved: 'Fertig. Schau in deine Fotos.', downloaded: 'Heruntergeladen.',
       cardOf: 'Karte {n} von {total}', keep: 'Karte {n} behalten', swipe: 'Wische, um alle Karten zu sehen.',
@@ -45,6 +45,8 @@
   };
   function words(lang) { return WORDS[String(lang || 'nl').slice(0, 2)] || WORDS.nl; }
   function fill(text, values) { return text.replace(/\{(\w+)\}/g, function (_, key) { return values[key]; }); }
+  // The author's own title for a card, or the standard one.
+  function titleOf(content, key) { return (content.titles && content.titles[key]) || words(content.lang)[key]; }
   function today(lang) {
     return new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'en' ? 'en-GB' : 'nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
   }
@@ -122,8 +124,8 @@
     };
   }
 
-  async function makeCards(content) {
-    var text = words(content.lang);
+  async function makeCards(given) {
+    var content = complete(given);
     if (document.fonts && document.fonts.load) {
       await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
     }
@@ -132,8 +134,9 @@
       '/static/images/xped/gesprek.png', '/static/images/xped/xped-esther.png'].map(image));
     var pages = [];
     var ctx;
+    var title = function (key) { return titleOf(content, key); };
 
-    function page(heading) {
+    function page(heading, kind) {
       var canvas = document.createElement('canvas');
       canvas.width = WIDTH;
       canvas.height = HEIGHT;
@@ -163,17 +166,17 @@
       ctx.fillText(heading, LEFT, 278);
       ctx.fillStyle = '#007acc';
       ctx.fillRect(LEFT, 302, 96, 8);
-      var made = { heading: heading, canvas: canvas, ctx: ctx, y: TOP, text: [] };
+      var made = { heading: heading, kind: kind, canvas: canvas, ctx: ctx, y: TOP, text: [] };
       pages.push(made);
       return made;
     }
 
-    function flow(heading, make) {
-      var current = page(heading);
+    function flow(kind, heading, make) {
+      var current = page(heading, kind);
       var pieces = make(ctx);
       for (var index = 0; index < pieces.length; index++) {
         if (current.y + pieces[index].height > BOTTOM + 20 && current.y > TOP) {
-          current = page(heading);
+          current = page(heading, kind);
           // Pieces draw on the card that is open now.
           pieces = make(ctx);
         }
@@ -212,22 +215,22 @@
     }
 
     if (content.points.length) {
-      decorate(flow(text.points, function (pen) {
+      decorate(flow('points', title('points'), function (pen) {
         return content.points.map(function (point, index) { return row(pen, { text: point, mark: badge('#1fe4a9', String(index + 1)) }); });
       }), drawings[0]);
     }
     if (content.balance) await balancePages();
     if (content.plan) {
-      decorate(flow(content.plan.heading || text.plan, function (pen) { return content.plan.items.map(function (item) { return row(pen, { text: item, mark: box }); }); }), drawings[1]);
+      decorate(flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'), function (pen) { return content.plan.items.map(function (item) { return row(pen, { text: item, mark: box }); }); }), drawings[1]);
     }
     if (content.help.length || content.note) {
-      decorate(flow(text.help, function (pen) {
+      decorate(flow('help', title('help'), function (pen) {
         return content.help.map(function (item) { return row(pen, { title: item.name, text: item.detail, strong: item.contact }); })
           .concat(content.note ? [row(pen, { text: content.note })] : []);
       }), drawings[2]);
     }
     if (content.answers.length) {
-      decorate(flow(text.answers, function (pen) {
+      decorate(flow('answers', title('answers'), function (pen) {
         return content.answers.map(function (entry) { return row(pen, { title: entry.heading, text: entry.items.join(' · ') }); });
       }), drawings[3]);
     }
@@ -243,7 +246,7 @@
       var column = (ROOM - 40) / 2;
       var start = true;
       while (start || rest.load.length || rest.resource.length) {
-        var current = page(text.balance);
+        var current = page(title('balance'), 'balance');
         var y = TOP;
         if (start && drawing) {
           var high = 326;
@@ -292,9 +295,12 @@
     return Promise.all(pages.map(async function (made, index) {
       var blob = await new Promise(function (resolve) { made.canvas.toBlob(resolve, 'image/jpeg', 0.92); });
       if (!blob) throw new Error('empty');
-      return { heading: made.heading, text: made.text.filter(Boolean).join(' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
+      return { heading: made.heading, kind: made.kind, text: made.text.filter(Boolean).join(' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
     }));
   }
+
+  /* Missing parts are simply left out. */
+  function complete(given) { return Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [], titles: {} }, given); }
 
   function el(tag, className, value) {
     var node = document.createElement(tag);
@@ -324,7 +330,7 @@
       items.forEach(function (item) { list.append(el('li', '', item)); });
       return list;
     }
-    if (content.points.length) section(text.points, [bullets(content.points, true)]);
+    if (content.points.length) section(titleOf(content, 'points'), [bullets(content.points, true)]);
     if (content.balance) {
       var columns = el('div', 'xs-print-columns');
       ['load', 'resource'].forEach(function (side) {
@@ -334,18 +340,18 @@
         })));
         columns.append(column);
       });
-      section(text.balance, [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang }), columns]);
+      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang }), columns]);
     }
-    if (content.plan) section(content.plan.heading || text.plan, [bullets(content.plan.items)]);
+    if (content.plan) section(content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [bullets(content.plan.items)]);
     if (content.answers.length) {
-      section(text.answers, content.answers.map(function (entry) {
+      section(titleOf(content, 'answers'), content.answers.map(function (entry) {
         var part = el('div', 'xs-print-answer');
         part.append(el('h3', '', entry.heading), bullets(entry.items));
         return part;
       }));
     }
     if (content.help.length || content.note) {
-      section(text.help, content.help.map(function (item) {
+      section(titleOf(content, 'help'), content.help.map(function (item) {
         var part = el('div', 'xs-print-answer');
         part.append(el('h3', '', item.name));
         if (item.detail) part.append(el('p', '', item.detail));
@@ -366,6 +372,7 @@
       help: (given.help || []).map(function (entry) { return { name: text(entry.label), detail: text(entry.detail), contact: String(entry.contact || '').trim() }; })
         .filter(function (entry) { return entry.name || entry.detail || entry.contact; }),
       note: text(given.note),
+      titles: Object.keys(given.titles || {}).reduce(function (all, key) { all[key] = text(given.titles[key]); return all; }, {}),
     };
   }
 
@@ -383,7 +390,7 @@
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
      an iPhone only opens its share screen directly after a tap. */
   function cardsPanel(given) {
-    var content = Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [] }, given);
+    var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
     var apple = /iP(hone|ad|od)/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
@@ -462,5 +469,5 @@
     return box;
   }
 
-  root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway };
+  root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway, words: words };
 })(window);

@@ -40,7 +40,10 @@ _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 # What a presenter poll or update needs to authorize and to notice a changed course.
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
-                     'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt')
+                     'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart', 'timer')
+MAX_TARGET_MINUTES = 720
+# A slide shows at most this many parts; a higher number means its last part.
+_MAX_SLIDE_PART = 99
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
 
 _LIVE_LOCK = threading.RLock()
@@ -126,6 +129,13 @@ def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list
                 item['presenterNotes'] = notes_by_step.get(step['id'], '')
             slides.append(item)
     return slides
+
+
+def participant_view(runtime, expedition_id: str):
+    """GET /api/elearning/expeditions/<id>/participant-view: the saved draft as participants would get it."""
+    _, exp, _, _, _ = studio.access(runtime, expedition_id)
+    course = _audience_course(exp)
+    return jsonify(expedition=course, slides=_flatten_slides(course))
 
 
 def _presenter_notes(exp: dict) -> dict:
@@ -388,6 +398,9 @@ def _presenter_course(exp: dict, course: dict) -> dict:
         'theme': exp.get('theme') or {'preset': 'xped-warm-sand'},
         'deliveryMode': exp.get('deliveryMode', 'elearning'),
         'storesAnswers': course['stores'],
+        'groups': [{'slug': group['slug'], 'name': group['name']}
+                   for group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+                   if not group.get('archived') and not group.get('mergedInto')],
     }
 
 
@@ -421,6 +434,12 @@ def _resumable_session(db, expedition_id: str, uid: str) -> str:
     return running[0]['code'] if running else ''
 
 
+def _live_group(exp: dict, wanted: str) -> str:
+    """The course group a meeting is for; a meeting without one keeps its own name in the results."""
+    groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+    return wanted if wanted in {group['slug'] for group in groups if not group.get('archived') and not group.get('mergedInto')} else 'default'
+
+
 def create_or_resume_live_session(runtime, expedition_id: str):
     """POST /api/elearning/expeditions/<id>/live-sessions (owner/edit only)."""
     db, exp, _role, who, _ = studio.access(runtime, expedition_id, required='edit')
@@ -446,11 +465,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     if not code:
         raise model.ElearningError('Could not generate a live session code. Please try again.', 503)
 
-    day_stamp = datetime.now(timezone.utc).strftime('%Y%m%d')
-    if requested_cohort and model._COHORT_SLUG_RE.fullmatch(requested_cohort):
-        cohort = requested_cohort
-    else:
-        cohort = f'live-{day_stamp}-{code.lower()}'
+    cohort = _live_group(exp, requested_cohort)
 
     now_ts = _now()
     session_doc = {
@@ -487,6 +502,35 @@ def _presenter_access(runtime, db, entry: dict) -> tuple[dict, dict]:
         return course, entry['session']
 
 
+def _whole_number(value, low: int, high: int, message: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise model.ElearningError(message, 400)
+    return value
+
+
+def _apply_timer(body: dict, current: dict, updated: dict) -> dict:
+    """The presenter's clock. It starts with the first slide, and every screen reads the same one."""
+    timer = {'running': False, 'startedAt': 0.0, 'elapsed': 0.0, 'target': 0, **(current.get('timer') or {})}
+    now_ts = _now()
+    action = body.get('timer')
+    if action not in (None, 'start', 'pause', 'restart'):
+        raise model.ElearningError('Choose start, pause or restart for the timer.', 400)
+    if 'timerTarget' in body:
+        timer['target'] = _whole_number(body['timerTarget'], 0, MAX_TARGET_MINUTES, 'Choose a valid setting.')
+    if action is None and not timer['running'] and not timer['elapsed'] \
+            and updated.get('currentSlideIndex') and not current.get('currentSlideIndex'):
+        action = 'start'
+    if updated.get('status') == 'ended':
+        action = 'pause'
+    if action == 'restart':
+        timer.update(elapsed=0.0, startedAt=now_ts if timer['running'] else 0.0)
+    elif action == 'start' and not timer['running']:
+        timer.update(running=True, startedAt=now_ts)
+    elif action == 'pause' and timer['running']:
+        timer.update(running=False, elapsed=timer['elapsed'] + max(0.0, now_ts - timer['startedAt']), startedAt=0.0)
+    return timer
+
+
 def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     updated = dict(current)
     if 'status' in body:
@@ -515,10 +559,19 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         updated['votingLocked'] = bool(body.get('votingLocked', False))
         updated['revealCorrect'] = bool(body.get('revealCorrect', False))
         updated['spotlightSessionId'] = ''
+        updated['slidePart'] = 0
     else:
         for flag in ('resultsVisible', 'votingLocked', 'revealCorrect'):
             if flag in body:
                 updated[flag] = bool(body[flag])
+
+    if 'slidePart' in body:
+        updated['slidePart'] = _whole_number(body['slidePart'], 0, _MAX_SLIDE_PART, 'Choose a valid slide number.')
+
+    if 'cohort' in body:
+        updated['cohort'] = body['cohort']
+
+    updated['timer'] = _apply_timer(body, current, updated)
 
     if body.get('pickRandomSpotlight'):
         active_list = _active_participants(entry)
@@ -569,7 +622,7 @@ def _store_update(db, code: str, updated: dict) -> None:
     def store(tx):
         if tx.get(path, fields=['code']) is None:
             return False
-        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS})
+        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
         return True
 
     if not db.atomic(store):
@@ -584,6 +637,8 @@ def update_live_session(runtime, raw_code: str):
     _, entry = _load_session(db, code)
     course, _ = _presenter_access(runtime, db, entry)
     body = studio.payload()
+    if 'cohort' in body:
+        body = {**body, 'cohort': _live_group(course['exp'], str(body['cohort'] or ''))}
     # Presenter changes apply one at a time to the latest session, so none is lost.
     with entry['update_lock']:
         with _LIVE_LOCK:
@@ -622,10 +677,24 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
         aggregates=aggregates,
         spotlightAnswer=spotlight_answer,
         storesAnswers=stores,
+        serverNow=_now(),
     ))
     resp.headers['ETag'] = etag
     resp.headers['Cache-Control'] = 'no-store'
     return resp
+
+
+def get_running_session(runtime, expedition_id: str):
+    """GET /api/elearning/expeditions/<id>/live-sessions: the presenter's own running session, for a second screen."""
+    db, exp, _role, who, _ = studio.access(runtime, expedition_id, required='edit')
+    code = _resumable_session(db, expedition_id, who['id'])
+    if not code:
+        return jsonify(session=None)
+    _, entry = _load_session(db, code)
+    course = _course(db, entry, exp)
+    with _LIVE_LOCK:
+        session_doc = entry['session']
+    return jsonify(session=session_doc, slides=course['presenter_slides'], expedition=_presenter_course(exp, course))
 
 
 def get_presenter_state(runtime, raw_code: str):
@@ -702,7 +771,7 @@ def public_get_live_state(runtime, raw_code: str):
     return resp
 
 
-def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id: str,
+def _save_to_results(db, exp_id: str, code: str, key: str, session: dict, step_id: str,
                      block_id: str, value, consent_version: str) -> bool:
     """Add one answer to the course results if the course still collects under the version the phone saw.
 
@@ -710,6 +779,9 @@ def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id:
     """
     # Whole hours: a row says when the session was, not when one person tapped an answer.
     ts = studio.now() // 3600 * 3600
+    day = reporting.local_day(session.get('createdAt') or ts)
+    meeting = f'live-{day:%Y%m%d}-{code.lower()}'
+    cohort = session.get('cohort') or 'default'
     session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
 
     def save(tx):
@@ -729,7 +801,7 @@ def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id:
         if step_id not in visited:
             visited.append(step_id)
         tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': session_id,
-                      'liveParticipant': key, 'cohort': cohort,
+                      'liveParticipant': key, 'cohort': cohort, 'meeting': meeting,
                       'language': course.get('defaultLanguage', 'nl'),
                       'answers': answers, 'peerAnswers': {}, 'consentVersion': consent_version,
                       'consented_at': old.get('consented_at', ts), 'visitedStepIds': visited,
@@ -787,7 +859,7 @@ def public_submit_live_answer(runtime, raw_code: str):
     stored = False
     consent_version = str(body.get('collectionVersion') or '')
     if body.get('consent') is True and consent_version and course['stores']:
-        stored = _save_to_results(db, course['exp']['id'], code, key, session_doc['cohort'],
+        stored = _save_to_results(db, course['exp']['id'], code, key, session_doc,
                                   current_slide['stepId'], block_id, clean_value, consent_version)
 
     with _LIVE_LOCK:

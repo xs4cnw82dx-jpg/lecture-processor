@@ -71,6 +71,8 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
       });
     }
     await page.goto(academyOrigin + '/expedities/visual/resultaten');
+    const tab = name => page.getByRole('tab', {name}).click();
+    await tab('Verloop');
     const time = page.locator('#el-resp-time');
     await expect(time.getByRole('heading',{name:'Tijdsbesteding'})).toBeVisible();
     await expect(time.locator('.el-time-figures')).toContainText('15:00 min');
@@ -110,6 +112,7 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     await expect(stations.getByRole('button',{name:'Question',exact:true})).toBeVisible();
     await stations.getByRole('button',{name:'Bereikt',exact:true}).click();
     await expect(stations.locator('th[aria-sort]')).toHaveText('Bereikt');
+    await tab('Overzicht');
     const trend = page.locator('#el-resp-trend');
     for (const theme of ['light','dark']) {
       const ratio = await trend.evaluate((panel, mode) => {
@@ -129,13 +132,16 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     }
     await trend.locator('summary').click();
     await expect(trend.getByRole('table')).toContainText('v4');
+    await page.getByRole('tab', {name:'Vragen'}).click();
     await expect(page.locator('#el-resp-blocks > [data-step]').first()).toContainText('Often misunderstood');
+    await page.getByRole('tab', {name:'Overzicht'}).click();
     data.weekly = [data.weekly[2]];
     await page.locator('#el-resp-period').selectOption('7',{force:true});
     await expect(trend.locator('svg')).toHaveCount(0);
     await expect(trend).toContainText('Gestart 30');
     await expect(page).toHaveURL(/days=7/);
     await expect(page).toHaveTitle('Resultaten · Course draft · xPED Academy');
+    await tab('Verloop');
     await expect(funnel.getByRole('img',{name:/Bereik per station/})).toHaveAccessibleName(/Opening 100.*Plan 55/);
     await funnel.getByRole('button',{name:'Explainer'}).click();
     const editorURL = new URL(await drawer.locator('[data-detail-edit]').getAttribute('href'),academyOrigin);
@@ -154,6 +160,7 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     const returnFilters = new URLSearchParams(editorLink.searchParams.get('filters'));
     expect(returnFilters.getAll('cohort')).toEqual(['group-b']);
     expect(returnFilters.get('from')).toBe('2026-10-01');
+    await tab('Verloop');
     await page.locator('#academy-station-report').scrollIntoViewIfNeeded();
     if (size.width < 600) {
       const scroller = page.getByRole('region', {name:'Vergelijk de stations'});
@@ -255,6 +262,7 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await expect(info).toHaveAttribute('aria-expanded', 'true');
   await expect(median.locator('.academy-metric-definition')).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Verloop' }).click();
   const funnel = page.locator('#el-resp-funnel');
   const explainer = funnel.getByRole('button', { name: 'Explainer', exact: true });
   const summary = funnel.locator('.academy-step-summary').nth(1);
@@ -283,6 +291,7 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await expect(segments.first()).toHaveAttribute('class', 'is-correct');
   await expect(segments.first()).toHaveAttribute('width', '80');
   await expect(segments.nth(1)).toHaveAttribute('class', 'is-other tone-0');
+  await page.getByRole('tab', { name: 'Vragen' }).click();
   await expect(easy.getByRole('button', { name: 'Stap bekijken' })).toBeVisible();
   await expect(page.locator('#el-resp-blocks > [data-step] h2').first()).toHaveText('Often misunderstood');
 });
@@ -294,10 +303,11 @@ test.describe('on a touch screen', () => {
     const data = explainedReport();
     await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: data }));
     await page.goto(academyOrigin + '/expedities/visual/resultaten');
+    await expect(page.locator('#el-resp-kpis .academy-metric-info').first()).toHaveCSS('width', '32px');
+    await page.getByRole('tab', { name: 'Verloop' }).click();
     const summary = page.locator('#el-resp-funnel .academy-step-summary').nth(1);
     await expect(summary).toBeVisible();
     await expect(summary).toHaveText('Bereikt 28 · verder gegaan 22 · mediane actieve tijd 7:45 min');
-    await expect(page.locator('#el-resp-kpis .academy-metric-info').first()).toHaveCSS('width', '32px');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
@@ -312,7 +322,8 @@ test('report filters fit a phone without moving the report below them', async ({
   const top = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
   for (const menu of await page.locator('#el-response-actions details').all()) {
     const before = await top();
-    await menu.locator('summary').click();
+    if (await menu.evaluate(node => node.classList.contains('ac-own-period'))) await page.locator('#el-resp-period').selectOption('custom', {force:true});
+    else await menu.locator('summary').click();
     const panel = menu.locator(':scope > :not(summary)');
     await expect(panel).toBeVisible();
     const bounds = await panel.boundingBox();

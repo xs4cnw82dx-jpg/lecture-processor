@@ -12,7 +12,7 @@ from lecture_processor.services import elearning_service as studio
 # The dashboard and the course report count the same local calendar days.
 ZONE = reporting.ZONE
 FIELDS = ['started_at', 'updated_at', 'completed', 'cohort', 'visitedStepIds', 'stepSeconds',
-          'activeTimeDisclosure', 'pilotFeedback', 'stepComments']
+          'activeTimeDisclosure', 'pilotFeedback', 'stepComments', 'liveSessionCode', 'meeting']
 
 
 # Switching the group or returning to the dashboard asks for the same sessions again.
@@ -69,13 +69,17 @@ class PeriodStatistics:
     def __init__(self):
         self.total = 0
         self.completed = 0
+        self.own_pace = 0
         self.active = set()
         self.times = []
 
     def add(self, eid, row, step_ids):
         self.total += 1
         self.active.add(eid)
-        self.completed += bool(row.get('completed'))
+        # People in a live meeting never finish a course on their own, so they do not lower its completion.
+        if not row.get('meeting'):
+            self.own_pace += 1
+            self.completed += bool(row.get('completed'))
         # Count only steps learners can still see, as the course report does.
         measurements = {sid: seconds for sid, seconds in reporting.measured_seconds(row).items() if sid in step_ids}
         if measurements:
@@ -83,7 +87,7 @@ class PeriodStatistics:
 
     def summary(self):
         return dict(sessions=self.total, completed=self.completed,
-                    completion=round(100 * self.completed / self.total, 1) if self.total else None,
+                    completion=round(100 * self.completed / self.own_pace, 1) if self.own_pace else None,
                     medianSeconds=round(median(self.times)) if self.times else None,
                     measured=len(self.times), active=len(self.active))
 
@@ -162,8 +166,9 @@ def dashboard(runtime, args):
             entry['dueDate'] = (exp.get('_translationDates') or {}).get(target)
             continue
         for configured_group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups')):
-            options.add(configured_group['slug'])
-        sessions = _period_sessions(db, exp, eid, previous, stop)
+            if not configured_group.get('archived') and not configured_group.get('mergedInto'):
+                options.add(configured_group['slug'])
+        sessions = reporting.place_rows(exp, _period_sessions(db, exp, eid, previous, stop))
         group = PeriodStatistics()
         ids = [step['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)
                for step in station.get('steps') or []]

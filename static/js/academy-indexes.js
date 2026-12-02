@@ -18,6 +18,14 @@
   }
   const api = xped.auth.createAuthClient(auth);
   let revision = 0;
+  // Results of courses people follow on their own, or of live presentations. A course for both is in both.
+  const kinds = document.getElementById('ac-index-kinds');
+  kinds?.addEventListener('click', event => {
+    const chosen = event.target.closest('button');
+    if (!chosen) return;
+    kinds.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === chosen)));
+    list.querySelectorAll('li').forEach(row => { row.hidden = Boolean(chosen.dataset.kind) && ![chosen.dataset.kind, 'hybrid'].includes(row.dataset.kind); });
+  });
 
   function courseEntry(expedition, language) {
     const li = document.createElement('li');
@@ -42,7 +50,14 @@
     arrow.setAttribute('aria-hidden','true');
     arrow.className = 'ac-entry-arrow';
     arrow.textContent = '→';
-    link.append(title, detail, arrow);
+    if (isResults) {
+      const kind = ['presentation', 'hybrid'].includes(expedition.deliveryMode) ? expedition.deliveryMode : 'elearning';
+      const badge = document.createElement('span');
+      badge.className = 'ac-kind-badge';
+      badge.dataset.kind = li.dataset.kind = kind;
+      badge.textContent = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[kind];
+      link.append(title, badge, detail, arrow);
+    } else link.append(title, detail, arrow);
     li.append(link);
     return li;
   }
@@ -66,7 +81,7 @@
       const data = await response.json();
       if (revision !== request || auth.currentUser?.uid !== user.uid) return;
       const rows = [];
-      const available = (data.expeditions || []).filter(course => !course.deletionPending && course.id);
+      const available = (data.expeditions || []).filter(course => !course.deletionPending && !course.archived && course.id);
       available.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), locale));
       for (const course of available) {
         if (isResults) {
@@ -78,6 +93,7 @@
         for (const language of languages) rows.push(courseEntry(course, language));
       }
       list.replaceChildren(...rows);
+      if (kinds) kinds.hidden = new Set(rows.map(row => row.dataset.kind)).size < 2;
       list.hidden = rows.length === 0;
       empty.hidden = rows.length > 0;
       status.hidden = true;

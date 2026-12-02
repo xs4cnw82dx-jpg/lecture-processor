@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
 
 test('a course tab opens the editor and Escape returns to that tab after a saved change', async ({ academyPage: page, academyOrigin, request }) => {
@@ -180,4 +180,22 @@ test('an existing breathing block keeps its selected mode while new Academy bloc
   await search.fill('atemkreis');
   await expect(picker.locator('[data-picker-key=breathing-circle]')).toHaveCount(0);
   await expect(picker.locator('#el-picker-insert')).toBeDisabled();
+});
+
+test('going to another page and back in the same tab continues editing at once, a second tab has to ask', async ({academyPage: page, academyOrigin, request}) => {
+  const created = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers:{Authorization:'Bearer academy-preview-token'}, data:Model.createExpeditionPreset('blank','Heen en weer','nl')
+  });
+  const editor = academyOrigin + '/expedities/' + (await created.json()).expedition.id + '/bewerken';
+  await page.goto(editor);
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await page.goto(academyOrigin + '/expedities');
+  await page.goto(editor);
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await expect(page.locator('#el-lease-banner')).toBeHidden();
+  const second = await page.context().newPage();
+  await signIn(second, academyOrigin);
+  await second.goto(editor);
+  await expect(second.locator('#el-lease-banner')).toBeVisible();
+  await second.close();
 });

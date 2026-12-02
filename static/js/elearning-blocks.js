@@ -81,9 +81,41 @@
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
   }
 
+  /* The coloured part of an author's slider, up to the handle. */
+  function fillRange(input) {
+    function show() { imageProperty(input, 'xped-range-fill', integer((input.value - input.min) / (input.max - input.min) * 100, 0, 100, 0), '%'); }
+    input.addEventListener('input', show);
+    show();
+    return show;
+  }
+
   function setImageFocal(image, x, y) {
     imageProperty(image, 'xped-focal-x', integer(x, 0, 100, 50), '%');
     imageProperty(image, 'xped-focal-y', integer(y, 0, 100, 50), '%');
+  }
+
+  /* A crop the author set by hand: the frame keeps its shape, the picture moves and grows inside it.
+     A phone shows the whole picture when the crop would hide more than a fifth of it. */
+  function cropFrame(image, data) {
+    var frame = el('span', 'xped-crop');
+    frame.append(image);
+    frame.update = function (next) {
+      frame.dataset.ratio = String(next.cropRatio || '16:9').replace(':', '-');
+      setImageFocal(image, next.focalX, next.focalY);
+      imageProperty(image, 'xped-crop-zoom', integer(next.cropZoom, 100, 300, 100), '');
+      measure(next);
+    };
+    function measure(next) {
+      if (!image.naturalWidth) return;
+      var parts = String(next.cropRatio || '16:9').split(':');
+      var shape = parts[0] / parts[1];
+      var picture = image.naturalWidth / image.naturalHeight;
+      var zoom = integer(next.cropZoom, 100, 300, 100) / 100;
+      frame.classList.toggle('is-whole-on-phone', Math.min(shape / picture, picture / shape) / (zoom * zoom) < 0.8);
+    }
+    image.addEventListener('load', function () { measure(data); });
+    frame.update(data);
+    return frame;
   }
 
   function setImageFreeform(node, x, y, w) {
@@ -756,9 +788,13 @@
         field(img, data.alt);
         img.alt = Model.getLocalized(data.alt, lang, defLang) || '';
         img.loading = 'lazy';
-        if (data.crop) img.classList.add('is-cropped');
-        if (data.crop) setImageFocal(img, data.focalX, data.focalY);
-        fig.appendChild(img);
+        if (data.decorative) img.alt = '';
+        if (data.crop && data.cropRatio) fig.appendChild(cropFrame(img, data));
+        else {
+          if (data.crop) img.classList.add('is-cropped');
+          if (data.crop) setImageFocal(img, data.focalX, data.focalY);
+          fig.appendChild(img);
+        }
       } else if (editable) {
         fig.appendChild(createDropzone(
           uiText('Drop an image here or click to upload'),
@@ -2448,5 +2484,7 @@
     pinMarker: pinMarker,
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,
+    cropFrame: cropFrame,
+    fillRange: fillRange,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

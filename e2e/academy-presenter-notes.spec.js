@@ -1,0 +1,85 @@
+const { test, expect, signIn } = require('./helpers/academy-service');
+
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+
+async function presentation(request, origin, groups = []) {
+  const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  const api = origin + '/api/elearning/expeditions/' + expedition.id;
+  if (groups.length) await request.post(api + '/sharing', { headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true, groups } });
+  return { expedition, api };
+}
+const seconds = text => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+
+test('the presenter screen shows now and next, steers the beamer and keeps its clock after a reload', async ({ academyPage: beamer, academyOrigin, request }) => {
+  const { expedition } = await presentation(request, academyOrigin);
+  const notes = await beamer.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.setViewportSize({ width: 1512, height: 860 });
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await expect(notes.getByText('Start de presentatie op het grote scherm.')).toBeVisible();
+
+  await beamer.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(notes.getByRole('heading', { name: 'Presentatorscherm' })).toBeVisible({ timeout: 8000 });
+  await expect(notes.locator('#xpn-now .xp-lobby-title')).toBeVisible();
+  await expect(notes.locator('#xpn-timer')).toHaveText('00:00');
+  await expect(notes.getByRole('button', { name: 'Start' })).toBeVisible();
+
+  await notes.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(beamer.locator('#xp-slide-counter')).toHaveText('1 / 15');
+  await expect(notes.locator('#xpn-slide-number')).toHaveText('Dia 1 van 15');
+  const upcoming = await notes.locator('#xpn-next-title').textContent();
+  await expect(notes.locator('#xpn-upcoming .xp-slide')).toHaveCount(1);
+  await beamer.locator('#xp-btn-next').click();
+  await expect(notes.locator('#xpn-slide-title')).toHaveText(upcoming);
+
+  // The clock started with the first slide, also for a screen that opens later.
+  await expect.poll(async () => seconds(await notes.locator('#xpn-timer').textContent())).toBeGreaterThan(2);
+  const before = seconds(await notes.locator('#xpn-timer').textContent());
+  await notes.reload();
+  await expect.poll(async () => seconds(await notes.locator('#xpn-timer').textContent())).toBeGreaterThanOrEqual(before);
+  await notes.getByRole('button', { name: 'Pauze' }).click();
+  await expect(notes.getByRole('button', { name: 'Start' })).toBeVisible();
+  const paused = await notes.locator('#xpn-timer').textContent();
+  await notes.reload();
+  await expect(notes.getByRole('button', { name: 'Start' })).toBeVisible();
+  await expect(notes.locator('#xpn-timer')).toHaveText(paused);
+  await notes.close();
+});
+
+test('a phone is the remote control without a beamer in the same browser', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin);
+  const { session, slides } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
+  const now = async () => (await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session;
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await page.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(page.locator('#xpn-slide-number')).toHaveText('Dia 1 van 15');
+  expect((await now()).currentSlideIndex).toBe(1);
+  await page.getByRole('button', { name: 'Toon resultaten' }).click();
+  await expect(page.getByRole('button', { name: 'Verberg resultaten' })).toHaveAttribute('aria-pressed', 'true');
+  expect((await now()).resultsVisible).toBe(true);
+
+  // Nobody has joined yet, so nobody can be picked for the balance.
+  const balance = slides.findIndex(slide => slide.blocks.some(block => block.type === 'balance_scale')) + 1;
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + session.code, { headers: AUTH, data: { currentSlideIndex: balance } });
+  await expect(page.getByRole('button', { name: 'Eén deelnemer' })).toBeDisabled({ timeout: 6000 });
+  await request.get(academyOrigin + '/api/elearning/public/live/' + session.code + '?sid=lrn_remote_01');
+  await expect(page.getByRole('button', { name: 'Eén deelnemer' })).toBeEnabled({ timeout: 6000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const name of ['Volgende dia', 'Vorige dia', 'Pauze']) {
+    expect((await page.getByRole('button', { name }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test('the group of a meeting is chosen on the start screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin, [{ name: 'Beijum' }, { name: 'Selwerd' }]);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await page.locator('#xp-group-choice .app-select-button').click();
+  await page.getByRole('option', { name: 'Selwerd' }).click();
+  await expect(page.locator('#xp-group-choice .app-select-button')).toHaveText('Selwerd');
+  await expect.poll(async () => (await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session.cohort).toBe('selwerd');
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('#xp-group-choice')).toBeHidden();
+});

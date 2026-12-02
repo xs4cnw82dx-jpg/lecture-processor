@@ -1,5 +1,5 @@
 """Public page URLs for the standalone Academy. The shared APIs keep their contracts."""
-from flask import Blueprint, redirect, render_template, request, url_for
+from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from lecture_processor.blueprints import elearning
 from lecture_processor.runtime.container import get_runtime
@@ -77,8 +77,11 @@ def presenter(expedition_id):
 
 @academy_pages.get('/expedities/<expedition_id>/presentator')
 def presenter_notes(expedition_id):
+    runtime = get_runtime()
     return elearning.studio_dashboard_page(
         'academy/presenter_notes.html', academy_view='presenter_notes', expedition_id=expedition_id,
+        elearning_qr_js=runtime.resolve_js_asset('js/elearning-qr.js'),
+        elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
     )
 
 
@@ -94,6 +97,21 @@ def live_join(code=''):
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
     )
+
+
+@academy_pages.get('/telefoonvoorbeeld/<side>')
+def phone_preview(side):
+    """The participant's own pages, empty. The editor shows them in a frame and fills in the course."""
+    if side not in ('presentatie', 'zelf'):
+        abort(404)
+    g.phone_preview = True
+    g.academy_player_language = request.args.get('lang') if request.args.get('lang') in ('nl', 'de') else 'nl'
+    runtime = get_runtime()
+    scripts = {f'elearning_{name}_js': runtime.resolve_js_asset(f'js/elearning-{name.replace("_", "-")}.js')
+               for name in ('model', 'icons', 'route_map', 'blocks', 'player')}
+    if side == 'presentatie':
+        return render_template('academy/live_join.html', academy_view='live_join', live_code='ABC234', phone_preview=True, **scripts)
+    return render_template('academy/player.html', share_token='voorbeeld', academy_initial_course=None, phone_preview=True, **scripts)
 
 
 @academy_pages.get('/resultaten')

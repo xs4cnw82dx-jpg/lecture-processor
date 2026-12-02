@@ -42,8 +42,9 @@ test('pilot feedback and the estimate editor use Dutch labels and messages', asy
   await page.route('**/api/academy/courses/visual/stations/mod1/estimate', route => route.fulfill({
     status:502, contentType:'text/html', body:'<html><body>Bad gateway</body></html>',
   }));
-  await page.goto(academyOrigin + '/expedities/visual/resultaten');
+  await page.goto(academyOrigin + '/expedities/visual/resultaten?tab=comments');
   await expect(page.locator('#el-resp-feedback')).toContainText('Duidelijkheid: 4/5 · Betrokkenheid: 5/5 — Gut erklärt');
+  await page.getByRole('tab', {name:'Verloop'}).click();
   await page.getByRole('button', {name:/^Richttijd wijzigen · Opening/}).click();
   await page.getByRole('spinbutton', {name:'Richttijd in minuten'}).fill('8');
   await page.getByRole('button', {name:'Opslaan', exact:true}).click();

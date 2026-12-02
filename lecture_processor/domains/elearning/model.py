@@ -56,7 +56,9 @@ MAX_MODULES = 30
 MAX_STEPS_PER_MODULE = 40
 MAX_BLOCKS_PER_STEP = 25
 MAX_OPTIONS = 20
-MAX_COHORT_GROUPS = 4
+MAX_COHORT_GROUPS = 50
+MAX_LINKED_MEETINGS = 500
+MEETING_ID_RE = re.compile(r'live-(\d{8})-([a-z0-9]{6})')
 MAX_FACTORS = 30
 MAX_PICTURES = 4
 MAX_PROFILE_QUESTIONS = 8
@@ -74,6 +76,7 @@ _SAFE_XPED_ASSET_RE = re.compile(r'^/static/images/xped/[a-zA-Z0-9_.-]+\.(?:png|
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 _HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 _DOI_RE = re.compile(r'^(?:doi:\s*)?(10\.\d{4,9}/\S+)$', re.IGNORECASE)
+VALID_CROP_RATIOS = ('16:9', '4:3', '1:1', '3:4', '21:9')
 VALID_IMAGE_ALIGNS = ('left', 'center', 'right')
 VALID_CHECK_MODES = ('immediate', 'submit')
 
@@ -507,6 +510,9 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
     return factors
 
 
+TAKEAWAY_TITLES = ('points', 'balance', 'plan', 'plans', 'help', 'answers')
+
+
 def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
     """What people take home: points to remember and where to find help. Nothing is filled in for the author."""
     points = _normalize_option_list(raw.get('points'), default_lang, 3)
@@ -515,7 +521,9 @@ def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
     for helper, entry in zip(helpers, entries):
         helper['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
         helper['contact'] = safe_text(entry.get('contact', ''), 160).strip()
-    return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang)}
+    titles = raw.get('titles') if isinstance(raw.get('titles'), dict) else {}
+    return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang),
+            'titles': {key: normalize_localized(titles[key], 60, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
 
 
 def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
@@ -664,6 +672,9 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'sideBody': normalize_localized(data.get('sideBody'), 3000, default_lang),
             'sideTextBelow': bool(data.get('sideTextBelow', False)),
             'crop': bool(data.get('crop', False)),
+            **({'cropRatio': data['cropRatio']} if data.get('cropRatio') in VALID_CROP_RATIOS else {}),
+            **({'cropZoom': min(300, max(100, data['cropZoom']))} if type(data.get('cropZoom')) is int else {}),
+            **({'decorative': True} if data.get('decorative') is True else {}),
             'mediaOverrides': _normalize_media_overrides(data.get('mediaOverrides'), 'image'),
         }
     elif btype == 'audio':
@@ -1153,6 +1164,8 @@ def _walk_localized_fields(expedition: dict):
                 yield (f"startPage.takeaway.{entry['id']}.detail", f'Completion · {label} {idx + 1}', entry['detail'])
     if takeaway:
         yield ('startPage.takeaway.note', 'Completion · Note', takeaway['note'])
+        for key, title in takeaway['titles'].items():
+            yield (f'startPage.takeaway.titles.{key}', 'Completion · Card title', title)
     for idx, hl in enumerate(expedition['startPage'].get('highlights', [])):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
 
@@ -1190,6 +1203,15 @@ def _walk_localized_fields(expedition: dict):
                                         f'{b_label} · {f_label} #{item_idx + 1} · {sf_label}',
                                         subval,
                                     )
+
+
+def steps_without_descriptions(expedition: dict) -> list:
+    """The step of every picture that has no description and is not marked as decoration."""
+    lang = normalize_lang(expedition.get('defaultLanguage'))
+    return [step['id'] for module in expedition.get('modules') or [] for step in module.get('steps') or []
+            for block in step.get('blocks') or [] if block.get('type') == 'image'
+            and (block['data'].get('media') or {}).get('kind', 'none') != 'none' and not block['data'].get('decorative')
+            and not str((block['data'].get('alt') or {}).get(lang) or '').strip()]
 
 
 def course_cover(expedition: dict) -> dict:
@@ -1429,7 +1451,7 @@ def _slugify_cohort(name: str, used: set[str]) -> str:
 
 
 def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
-    """Normalize up to 4 named pilot/test groups stored on course.share.groups."""
+    """Normalize the named groups stored on course.share.groups."""
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -1437,7 +1459,7 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
             raise ElearningError('Groups must be a list.', 400)
         return []
     if strict and len(raw) > MAX_COHORT_GROUPS:
-        raise ElearningError('You can create at most 4 groups per expedition.', 400)
+        raise ElearningError('You can create at most 50 groups per expedition.', 400)
     groups: list[dict] = []
     seen_slugs: set[str] = set()
     seen_names: set[str] = set()
@@ -1463,8 +1485,25 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
             slug = _slugify_cohort(name, seen_slugs)
         seen_names.add(lowered)
         seen_slugs.add(slug)
-        groups.append({'slug': slug, 'name': name})
+        group = {'slug': slug, 'name': name}
+        if entry.get('archived'):
+            group['archived'] = True
+        if entry.get('mergedInto'):
+            group['mergedInto'] = str(entry['mergedInto'])
+        groups.append(group)
+    # A merged group only counts as merged while the other group exists.
+    for group in groups:
+        if group.get('mergedInto') == group['slug'] or group.get('mergedInto') not in seen_slugs:
+            group.pop('mergedInto', None)
     return groups
+
+
+def normalize_meetings(raw: object, groups: list[dict]) -> dict:
+    """Which group a live meeting belongs to, as chosen by an author."""
+    slugs = {group['slug'] for group in groups}
+    meetings = raw if isinstance(raw, dict) else {}
+    return {meeting: slug for meeting, slug in list(meetings.items())[:MAX_LINKED_MEETINGS]
+            if isinstance(meeting, str) and MEETING_ID_RE.fullmatch(meeting) and slug in slugs}
 
 
 def response_collection_options(share: dict) -> dict:

@@ -706,7 +706,7 @@ button.el-dropzone {
   font-family: inherit;
   font-size: 0.86rem;
 }
-.el-field input:focus,
+.el-field input:where(:not([type="range"])):focus,
 .el-field select:focus,
 .el-field textarea:focus {
   outline: none;

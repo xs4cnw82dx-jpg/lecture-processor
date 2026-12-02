@@ -16,7 +16,7 @@
   const path = '/expedities/' + encodeURIComponent(courseId);
   let focusPerson = new URLSearchParams(location.search).get('persoon')?.trim().toLowerCase();
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
-  const MAX_GROUPS = 4;
+  const MAX_GROUPS = 50;
   let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
   const content = $('content');
 
@@ -459,6 +459,7 @@
       $('stations').append(item);
     }
     if (!modules.length) $('stations').append(node('li', uiText('workspace.emptyRoute')));
+    detail($('meta'), uiText('kind.label'), { presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[c.deliveryMode] || uiText('kind.elearning'));
     detail($('meta'), uiText('workspace.yourRole'), roles[role]);
     detail($('meta'), uiText('workspace.contentLanguage'), (c.defaultLanguage || 'nl').toUpperCase());
     detail($('meta'), uiText('workspace.updated'), date(c.updated_at));
@@ -638,7 +639,9 @@
     }
     const groupsHost = $('groups'), groupsCount = $('groups-count'), addGroupBtn = $('add-group');
     if (groupsHost) {
-      const groups = Array.isArray(data.groups) ? data.groups : [];
+      const allGroups = Array.isArray(data.groups) ? data.groups : [];
+      // Archived and merged groups stay in the results; the results page brings them back.
+      const groups = allGroups.filter(group => !group.archived && !group.mergedInto);
       if (groupsCount) groupsCount.textContent = uiText('workspace.groupsCount', { count: groups.length, max: MAX_GROUPS });
       if (addGroupBtn) {
         addGroupBtn.disabled = groups.length >= MAX_GROUPS;
@@ -676,7 +679,7 @@
           const removeBtn = action(
             uiText('workspace.remove'),
             () => confirmInline(removeBtn, uiText('workspace.confirmRemoveGroup'), () => saveGroups(
-              groups.filter(item => item.slug !== group.slug),
+              allGroups.filter(item => item.slug !== group.slug),
               uiText('workspace.groupRemoved'),
             )),
             'xc-text-action is-danger',
@@ -763,7 +766,7 @@
         const cleaned = String(data.get('name') || '').trim();
         if (!cleaned) throw new Error(uiText('workspace.groupNameRequired'));
         const next = existing
-          ? current.map(item => item.slug === existing.slug ? { slug: item.slug, name: cleaned } : item)
+          ? current.map(item => item.slug === existing.slug ? { ...item, name: cleaned } : item)
           : [...current, { name: cleaned }];
         await saveGroups(next, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
       },

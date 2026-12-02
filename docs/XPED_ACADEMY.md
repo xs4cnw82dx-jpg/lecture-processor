@@ -30,6 +30,18 @@ A live session holds up to 500 phones, at most 150 of them from one network addr
 
 CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`) as their own Playwright project in four shards, next to the four LectureProcessor shards. Run them locally with `npx playwright test --project=academy`. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
 
+## Live presentations
+
+`/expedities/<id>/presenteren` is the beamer. `/expedities/<id>/presentator` is the presenter's own screen, with notes, the slide that is shown now, the next slide, a clock and the same buttons. In the same browser both screens talk to each other through a `BroadcastChannel`. On another device, such as a phone, the presenter screen reads and changes the session through the server. Both draw slides with `static/js/academy-slide-view.js`, on one canvas of 1280 × 720.
+
+The session document holds what both screens need: the slide, the half of a slide that needs two screens (`slidePart`), the group (`cohort`) and the clock (`timer`). The clock starts with the first slide and keeps running when a screen is reloaded. Participants never receive the clock or the notes.
+
+The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later.
+
+## Phone preview
+
+The editor's phone preview loads the participant's own pages, `/telefoonvoorbeeld/presentatie` and `/telefoonvoorbeeld/zelf`, in a frame with the size of a real phone. These pages are empty until the editor fills them with `GET /api/elearning/expeditions/<id>/participant-view`, the saved draft as participants would receive it. `static/js/academy-phone-frame.js` replaces `fetch` and `localStorage` inside the frame, so nothing is sent or kept. They are the only pages that may be shown in a frame, and only by the Academy itself.
+
 ## Configuration
 
 | Variable | Source |
@@ -58,6 +70,12 @@ Account deletion requires a sign-in within five minutes and explicit confirmatio
 
 The confirmation explains that starting deletion ends author access and blocks editing. Return to the account page and confirm again to resume an interrupted deletion. The browser waits for the server’s retry interval between batches. If the final sign-in removal needs fresh authentication, use **Sign in again** and confirm the deletion again. A Studio administrator must first designate a successor in the Academy service configuration before deleting their own account.
 
+## Kind of course, archive and trash
+
+`deliveryMode` says whether a course is an e-learning, an interactive presentation or both. Authors choose it when they make a course and change it from the library, the start page in the editor or the course page. The library and the results overview filter on it.
+
+Archiving sets `archivedAt`. An archived course leaves the active list and keeps its link, content and results. Deleting is a different action and goes through the trash.
+
 ## Deleting a course
 
 Deleting a course moves it to its owner's trash at the bottom of the library. `trashedAt` on the course document marks it. Its content, media and results stay, running live sessions end, and every other route answers as if the course were gone. `model.course_unavailable` is the one check for that. The owner can restore it for 30 days. An undo within two minutes also reopens the learner link; a later restore leaves the link closed. After 30 days the owner's next visit to the library erases it, one course per request. Erasing by hand is only possible from the trash and uses the same resumable removal as before.
@@ -67,5 +85,7 @@ Deleting a course moves it to its owner's trash at the bottom of the library. `t
 An Academy learner can use a course privately. If they choose to share after seeing the active-time notice, the player counts visible time on the current step. It pauses after one minute of inactivity and counts up to fifteen minutes per continuous visit. Each save sends cumulative seconds for that session and step. Retries keep the maximum. Earlier consent choices keep their original scope.
 
 Course reports provide the number of shared sessions, reach, progression, time quartiles and graded answers. Step drop-off counts the sessions that reached the previous step and missed the next one. A station's progression uses its last step. A correct multi-select answer must match the entire answer key. Report links and exports share the same group, language and UTC start-date filters. The median and P25–P75 range use sessions that supplied measured time for the course, station or step in question. Empty timing values mean no measurement.
+
+Background questions, live meetings and groups shape the report as well. `reporting.place_rows` gives every response its group and meeting, so linking, merging and archiving groups never changes an answer. The owner can erase the answers of one meeting, for example after a rehearsal. The downloads have readable headings and contain dates without times and no session ids. The hidden sheet `Technisch` holds the ids of questions and steps.
 
 Public revision markers start with publication events on this version of the Academy. They identify the latest public revision in each UTC week and contain no editor identity. The trend covers up to 26 weeks of shared session starts. Device type is not collected.

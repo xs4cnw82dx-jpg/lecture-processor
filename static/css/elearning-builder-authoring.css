@@ -96,10 +96,10 @@
   .el-mode-entering { animation: none; }
 }
 
-.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; margin: 12px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
+.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin: 16px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
 .el-portrait-controls legend { padding-inline: 5px; font-weight: 700; }
-.el-portrait-controls output { font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
-.el-portrait-controls input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0 0 5px; accent-color: var(--xped-blue); }
+.el-portrait-controls output { justify-self: end; font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
+.el-portrait-controls input[type="range"] { grid-column: 1 / -1; margin: 0 0 5px; }
 .el-portrait-controls button { grid-column: 1 / -1; justify-self: start; }
 .el-canvas-block-wrap:not(.is-selected) .el-field-style { display: none; }
 .el-field-style { margin: 4px 0 8px; }
@@ -217,3 +217,64 @@
 /* What an author should know about a pasted drawing */
 .el-drawing-notes { display: grid; gap: 4px; margin: -4px 0 12px; padding: 8px 12px 8px 28px; border-inline-start: 3px solid var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); font-size: .88rem; line-height: 1.45; }
 .el-drawing-notes:empty { display: none; }
+
+/* End cards: every card as people get it, with its texts next to it */
+#el-nav-end-cards { margin-top: 10px; }
+.ec-page { display: grid; gap: 20px; }
+.ec-intro { margin: 0; color: var(--theme-muted); line-height: 1.5; }
+.ec-card { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); gap: 22px; align-items: start; padding: 18px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface, 14px); background: var(--theme-surface); }
+.ec-preview img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control, 10px); background: var(--theme-surface-soft); }
+.ec-fields { display: grid; gap: 12px; min-width: 0; }
+.ec-fields > * { margin: 0; }
+.ec-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.ec-help { grid-template-columns: minmax(0, 1fr); padding: 12px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control, 10px); }
+.ec-tools { justify-self: end; }
+@media (max-width: 900px) { .ec-card { grid-template-columns: minmax(0, 1fr); } .ec-preview { max-width: 260px; } }
+
+/* The participant's own page in a frame with the size of a real phone */
+#el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.ac-phone-preview { display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
+.ac-phone-device { padding: 14px 10px 18px; border-radius: 40px; background: #062940; }
+.ac-phone-device iframe { display: block; border: 0; border-radius: 26px; background: #faf8f4; }
+.ac-phone-panel { display: grid; gap: 18px; padding-top: 12px; color: var(--theme-ink); }
+.ac-phone-panel .el-field { margin: 0; }
+.ac-phone-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ac-phone-steps[hidden] { display: none; }
+.ac-phone-panel h3 { margin: 6px 0 -8px; color: var(--theme-ink); font: 600 16px/1.3 var(--ac-font); }
+.ac-phone-notes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.45; }
+.ac-phone-notes li { padding: 10px 12px; border: 1px solid var(--theme-line); border-inline-start: 4px solid var(--theme-warning-ink); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
+.ac-phone-notes .is-good { border-inline-start-color: var(--theme-success-ink); }
+@media (max-width: 1080px) { .ac-phone-preview { grid-template-columns: minmax(0, 1fr); justify-items: center; } .ac-phone-panel { width: 100%; max-width: 420px; } }
+
+/* The phone page has its own light and answers, so these switches do nothing here. */
+#el-mode-preview:has(#el-preview-container.is-phone) :is(.el-pv-peer-toggle, .el-vp-switch:has([data-academy-preview-appearance])) { display: none; }
+.ac-phone-panel .ac-segments { justify-self: start; }
+
+/* Cropping: the picture moves inside its frame, as learners will see it */
+.el-crop-editor { margin-bottom: 8px; border-radius: var(--ac-radius-surface); cursor: grab; touch-action: none; user-select: none; }
+.el-crop-editor.is-moving { cursor: grabbing; }
+.el-crop-editor:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.el-crop-editor .xped-crop { max-height: 300px; margin-inline: auto; background: var(--theme-surface-soft); }
+.el-crop-editor .xped-crop[data-ratio="3-4"] { width: 200px; }
+.el-crop-editor .xped-crop[data-ratio="1-1"] { width: 240px; }
+.el-ratio-sketch { display: block; height: 18px; aspect-ratio: 16 / 9; margin: 2px auto 4px; border: 2px solid currentColor; border-radius: 3px; opacity: .7; }
+.el-ratio-sketch[data-ratio="21-9"] { height: 14px; aspect-ratio: 21 / 9; margin-block: 4px 6px; }
+.el-ratio-sketch[data-ratio="4-3"] { aspect-ratio: 4 / 3; }
+.el-ratio-sketch[data-ratio="1-1"] { aspect-ratio: 1; }
+.el-ratio-sketch[data-ratio="3-4"] { aspect-ratio: 3 / 4; }
+
+/* The chosen file: two equal buttons, and the collection of illustrations as a normal row */
+[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone { border-radius: var(--ac-radius-control); min-height: 36px; padding: 0 14px; border: 1px solid var(--theme-control-border); background: var(--theme-surface); }
+[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone strong { font: 500 14px/1 var(--ac-font); }
+[data-product="academy"] .academy-media-occupied .el-dropzone:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
+[data-product="academy"] .el-inspector .academy-media-occupied .el-btn-danger { min-height: 36px; border-color: var(--theme-control-border); font-size: 14px; }
+[data-product="academy"] .el-inspector .el-asset-library { margin: 4px 0 0; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); }
+[data-product="academy"] .el-inspector .el-asset-library > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font: 500 14px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector .el-asset-library > summary > .app-disclosure-chevron { margin-inline-start: auto; }
+[data-product="academy"] .el-inspector .el-more-options { margin: 20px -14px 0; padding: 0 14px; border-block-start: 1px solid var(--theme-line); }
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; font: 700 16px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
+/* A phone has no room for this button next to the title; the course page has it too. */
+@media (max-width: 480px) { #el-present-btn { display: none; } }
+[data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
+[data-product="academy"] .ec-fields > .el-btn { justify-self: start; min-height: 38px; padding-inline: 14px; font-size: 14px; }

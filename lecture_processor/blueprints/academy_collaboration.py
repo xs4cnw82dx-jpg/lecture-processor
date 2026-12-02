@@ -52,7 +52,8 @@ def workspace(expedition_id):
         stations.append({'id': station['id'], 'title': station.get('title', {}), 'steps': len(steps),
                          'firstStepId': steps[0]['id'] if steps else ''})
     overview = {'title': course.get('title', ''), 'role': role, 'modules': stations,
-                'updated_at': course.get('updated_at'), 'defaultLanguage': course.get('defaultLanguage', 'nl')}
+                'updated_at': course.get('updated_at'), 'defaultLanguage': course.get('defaultLanguage', 'nl'),
+                'deliveryMode': course.get('deliveryMode', 'elearning')}
     if role != 'translate':
         share = course.get('share') or {}
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}
@@ -65,7 +66,8 @@ def workspace(expedition_id):
         # The owner role already proved the author invitation inside access().
         canCreate=bool(user and (role == 'owner' or studio._can_author(runtime, user))),
         studioAdmin=bool(user and studio._is_studio_admin(runtime, user)),
-        html=render_template('academy/course_controls.html', role=role, expedition_id=expedition_id),
+        html=render_template('academy/course_controls.html', role=role, expedition_id=expedition_id,
+                             undescribed=model.steps_without_descriptions(course)),
     )
 
 
@@ -169,6 +171,35 @@ def course_trash(expedition_id):
     else:
         academy_trash.restore(runtime, expedition_id)
     return jsonify(ok=True)
+
+
+@collaboration.post('/courses/<expedition_id>/archive')
+def archive_course(expedition_id):
+    """An archived course leaves the active list. Its link, content and results keep working."""
+    runtime = get_runtime()
+    body = request.get_json(silent=True) or {}
+    if type(body.get('archived')) is not bool:
+        raise model.ElearningError('Choose a valid setting.', 400)
+
+    def save(unit):
+        studio.access(runtime, expedition_id, required='owner', unit=unit, course_fields={'archivedAt'})
+        if body['archived']:
+            unit.update_fields(studio._exp_path(expedition_id), {'archivedAt': studio.now()})
+        else:
+            unit.update_fields(studio._exp_path(expedition_id), {}, remove=('archivedAt',))
+
+    studio._store(runtime).atomic(save)
+    return jsonify(archived=body['archived'])
+
+
+@collaboration.post('/courses/<expedition_id>/kind')
+def set_course_kind(expedition_id):
+    """Whether people follow a course on their own, live with a group, or both."""
+    kind = (request.get_json(silent=True) or {}).get('deliveryMode')
+    if kind not in model.VALID_DELIVERY_MODES:
+        raise model.ElearningError('Choose a valid setting.', 400)
+    _quick_edit(expedition_id, lambda course: None if course.get('deliveryMode', 'elearning') == kind else {'deliveryMode': kind}, extra_fields=('deliveryMode',))
+    return jsonify(deliveryMode=kind)
 
 
 @collaboration.post('/courses/<expedition_id>/title')

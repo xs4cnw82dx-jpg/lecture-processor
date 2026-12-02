@@ -23,6 +23,16 @@ def reset_statistics(expedition_id):
     return elearning_service.reset_statistics(get_runtime(), expedition_id)
 
 
+@academy_reports.post('/<expedition_id>/groups')
+def update_groups(expedition_id):
+    return elearning_service.update_groups(get_runtime(), expedition_id)
+
+
+@academy_reports.post('/<expedition_id>/meetings/erase')
+def erase_meeting(expedition_id):
+    return elearning_service.erase_meeting(get_runtime(), expedition_id)
+
+
 @academy_reports.get('/<expedition_id>/outline-results')
 def outline_results(expedition_id):
     return elearning_service.outline_results(get_runtime(), expedition_id)

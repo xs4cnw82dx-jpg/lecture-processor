@@ -39,6 +39,18 @@
 
       <div class="el-dash-search-row">
         <div id="el-dash-status" class="el-exp-meta" role="status" aria-live="polite"></div>
+        <div class="ac-library-filters" id="ac-library-filters" hidden>
+          <select data-app-select id="ac-library-kind" aria-label="{{ xped_t('kind.label') }}">
+            <option value="">{{ xped_t('kind.all') }}</option>
+            <option value="elearning">{{ xped_t('kind.elearning') }}</option>
+            <option value="presentation">{{ xped_t('kind.presentation') }}</option>
+            <option value="hybrid">{{ xped_t('kind.hybrid') }}</option>
+          </select>
+          <select data-app-select id="ac-library-archived" aria-label="{{ xped_t('library.show') }}">
+            <option value="">{{ xped_t('library.active') }}</option>
+            <option value="1">{{ xped_t('library.archived') }}</option>
+          </select>
+        </div>
         <input type="search" id="el-dash-search" class="xped-input el-dash-search-input" placeholder="{{ tr("Search expeditions…") }}" aria-label="{{ tr("Search expeditions") }}" hidden>
       </div>
       <div id="ac-library-order" class="ac-library-order" hidden>
@@ -83,6 +95,30 @@
         <p class="field-error" id="el-rename-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-rename-cancel">{{ tr("Cancel") }}</button>
         <button type="submit" class="btn primary" id="el-rename-confirm">{{ xped_t('Save') }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="el-dialog" id="ac-kind-dialog" closedby="any" aria-labelledby="ac-kind-title">
+    <div class="el-dialog-header">
+      <h2 id="ac-kind-title">{{ xped_t('kind.change') }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <form class="el-dialog-body" id="ac-kind-form">
+      <p id="ac-kind-name" translate="no"></p>
+      <fieldset class="el-field ac-kind-choice">
+        <legend class="sr-only">{{ xped_t('kind.label') }}</legend>
+        <label><input type="radio" name="deliveryMode" value="elearning">
+          <span><strong>{{ xped_t('kind.elearning') }}</strong><small>{{ xped_t('kind.elearningHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="presentation">
+          <span><strong>{{ xped_t('kind.presentation') }}</strong><small>{{ xped_t('kind.presentationHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="hybrid">
+          <span><strong>{{ xped_t('kind.hybrid') }}</strong><small>{{ xped_t('kind.hybridHelp') }}</small></span></label>
+      </fieldset>
+      <div class="el-dash-actions">
+        <p class="field-error" id="ac-kind-error" role="alert" hidden></p>
+        <button type="button" class="btn" id="ac-kind-cancel">{{ tr("Cancel") }}</button>
+        <button type="submit" class="btn primary">{{ xped_t('Save') }}</button>
       </div>
     </form>
   </dialog>

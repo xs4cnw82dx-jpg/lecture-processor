@@ -133,6 +133,11 @@
   }
   if (templateSelect) {
     templateSelect.addEventListener('change', renderTemplatePreview);
+    // A live template is meant for presenting; the author can still choose differently.
+    templateSelect.addEventListener('change', function () {
+      var kind = document.querySelector('#el-new-kind input[value="' + ({ 'wij-teams-live': 'presentation', 'bedrijven-fysiek': 'hybrid' }[templateSelect.value] || 'elearning') + '"]');
+      if (kind) kind.checked = true;
+    });
     renderTemplatePreview();
   }
 
@@ -224,6 +229,17 @@
 
   function renderExpeditions(items) {
     if (folders && folders.selected()) items = items.filter(folders.matches);
+    if (library) {
+      var everything = items;
+      items = library.filtered(items);
+      if (everything.length && !items.length) {
+        library.table(function () { renderExpeditions(allExpeditions); });
+        grid.replaceChildren();
+        library.showHelp(false);
+        statusEl.textContent = library.emptyText();
+        return;
+      }
+    }
     var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
     if (searchInput) searchInput.hidden = items.length < 2 && !q;
     coverObserver.disconnect();
@@ -345,6 +361,7 @@
       title.setAttribute('translate', 'no');
       h2.appendChild(title);
       top.appendChild(h2);
+      if (library && !exp.deletionPending) top.appendChild(library.kindBadge(exp));
       detail.appendChild(top);
       var meta = document.createElement('p');
       meta.className = 'el-exp-meta';
@@ -478,10 +495,11 @@
           } catch (err) { if (err.code !== 'auth/session-changed') toast(err.message, 'error'); }
         } });
       }
+      if (library && !exp.deletionPending && exp.role !== 'translate') menuItems.push({ divider: true }, ...library.menuActions(exp, api, loadList));
       if (exp.role !== 'translate') {
         if (exp.role === 'owner') {
           if (folders && canCreate && !exp.deletionPending) {
-            menuItems.push({ label: uiText('Move to folder'), onClick: function () { folders.move(exp); } });
+            menuItems.push({ label: uiText('Move to folder'), icon: 'folder', onClick: function () { folders.move(exp); } });
           }
           if (menuItems.length) menuItems.push({ divider: true });
           menuItems.push({ label: uiText('Delete'), icon: 'trash', danger: true, onClick: function () {
@@ -765,6 +783,8 @@
         payload = Model.createExpeditionPreset(preset, titleInput.value, lang, { academy: academy });
         if (academy) payload.enabledLanguages = ['nl', 'de'];
       }
+      var kind = document.querySelector('#el-new-kind input:checked');
+      if (kind) payload.deliveryMode = kind.value;
       var res = await api('/api/elearning/expeditions', { method: 'POST', body: JSON.stringify(payload) });
       createDialog.close();
       window.location.href = Model.coursePaths(res.expedition.id).edit;

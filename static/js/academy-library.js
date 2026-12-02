@@ -31,6 +31,64 @@
   compactDirection.addEventListener('click', () => { direction *= -1; renderLibrary?.(); });
 
 
+  // Which kind of course, and whether archived ones are shown. Remembered for this visit only.
+  const filters = document.getElementById('ac-library-filters');
+  const kindFilter = document.getElementById('ac-library-kind');
+  const archivedFilter = document.getElementById('ac-library-archived');
+  [kindFilter, archivedFilter].forEach(select => select.addEventListener('change', () => renderLibrary?.()));
+  const kindOf = course => ['presentation', 'hybrid'].includes(course.deliveryMode) ? course.deliveryMode : 'elearning';
+  const kindNames = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
+  function filtered(courses) {
+    filters.hidden = !courses.length;
+    return courses.filter(course => Boolean(course.archived) === Boolean(archivedFilter.value)
+      && (!kindFilter.value || kindOf(course) === kindFilter.value || (kindOf(course) === 'hybrid' && !archivedFilter.value && kindFilter.value !== 'hybrid')));
+  }
+  function emptyText() { return archivedFilter.value ? uiText('library.noneArchived') : uiText('library.noneOfKind'); }
+  function kindBadge(course) {
+    const badge = node('span', kindNames[kindOf(course)], 'ac-kind-badge');
+    badge.dataset.kind = kindOf(course);
+    return badge;
+  }
+  const kindDialog = document.getElementById('ac-kind-dialog');
+  const kindError = document.getElementById('ac-kind-error');
+  let saveKind;
+  function askKind(course, send, reload) {
+    document.getElementById('ac-kind-name').textContent = course.title;
+    kindDialog.querySelector('input[value="' + kindOf(course) + '"]').checked = true;
+    kindError.hidden = true;
+    saveKind = async kind => {
+      if (kind !== kindOf(course)) await send(kind);
+      kindDialog.close();
+      window.Xped.ux.toast(uiText('library.kindSaved'), { type: 'success' });
+      await reload();
+    };
+    kindDialog.showModal();
+  }
+  document.getElementById('ac-kind-cancel').addEventListener('click', () => kindDialog.close());
+  document.getElementById('ac-kind-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('[type=submit]');
+    button.disabled = true;
+    try { await saveKind(event.target.elements.deliveryMode.value); }
+    catch (error) { kindError.textContent = error.message; kindError.hidden = false; }
+    finally { button.disabled = false; }
+  });
+
+  /* The extra menu actions of a course: its kind, and archiving for the owner. */
+  function menuActions(course, api, reload) {
+    const post = (path, body) => api('/api/academy/courses/' + encodeURIComponent(course.id) + path, { method: 'POST', body: JSON.stringify(body) });
+    const run = (task, done) => async () => {
+      try { await task(); window.Xped.ux.toast(done, { type: 'success' }); await reload(); }
+      catch (error) { if (error.code !== 'auth/session-changed') window.Xped.ux.toast(error.message, { type: 'error' }); }
+    };
+    const items = [{ label: uiText('kind.change') + '…', icon: 'sliders', onClick: () => askKind(course, kind => post('/kind', { deliveryMode: kind }), reload) }];
+    if (course.role === 'owner') {
+      items.push({ label: course.archived ? uiText('library.unarchive') : uiText('library.archive'), icon: 'archive',
+        onClick: run(() => post('/archive', { archived: !course.archived }), course.archived ? uiText('library.unarchivedToast') : uiText('library.archivedToast')) });
+    }
+    return items;
+  }
+
   function node(name, text, className) {
     const element = document.createElement(name);
     if (text !== undefined) element.textContent = text;
@@ -339,6 +397,6 @@
   });
   eraseDialog.addEventListener('close', () => { erasing = null; });
 
-  window.XpedAcademyLibrary = {sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
+  window.XpedAcademyLibrary = {filtered, emptyText, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
     showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();

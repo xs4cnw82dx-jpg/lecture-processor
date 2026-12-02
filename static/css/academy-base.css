@@ -368,3 +368,85 @@ button:disabled { cursor: default; }
 @media (max-width: 600px) {
   .ac-toast-stack { inset-inline: 16px; justify-items: center; max-width: none; }
 }
+
+/* What a course is for: following on your own, presenting live, or both */
+.ac-kind-badge { flex: none; display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--theme-accent-line); border-radius: var(--ac-radius-round); background: var(--theme-accent-soft); color: var(--theme-accent-ink); font: 600 12.5px/1.5 var(--ac-font); white-space: nowrap; }
+.ac-kind-badge[data-kind="presentation"] { border-color: var(--theme-success-line); background: var(--theme-success-soft); color: var(--theme-success-ink); }
+.ac-kind-badge[data-kind="hybrid"] { border-color: var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
+/* One switch for a few choices that exclude each other */
+.ac-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: var(--ac-radius-surface); background: var(--theme-surface-soft); }
+.ac-segments[hidden] { display: none; }
+.ac-segments button { min-height: 40px; padding: 6px 16px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--theme-muted-strong); font: 600 14.5px/1.2 var(--ac-font); cursor: pointer; }
+.ac-segments button:hover { color: var(--theme-ink); }
+.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-raised); }
+.ac-segments button:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; }
+.ac-index-kinds { margin: 16px 20px; }
+
+/* Sliders, radio buttons and bars never show the browser's own look, on any Academy page.
+   Participants' pages have their own colours, so both name the same few here. */
+[data-product="academy"] { --control-on: var(--ac-checkbox-on); --control-line: var(--theme-muted); --control-track: var(--theme-control-border); --control-face: var(--theme-surface); --control-ring: var(--focus-ring); }
+/* A thin outline needs the lighter blue on a dark page. */
+[data-product="academy"][data-theme="dark"] { --control-on: var(--theme-accent-ink); }
+[data-academy-player]:not([data-product]) body { --ac-radius-round: 999px; --control-on: var(--xped-blue); --control-line: var(--xped-ink-muted); --control-track: var(--xped-border-strong); --control-face: var(--xped-surface); --control-ring: var(--xped-blue); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range) {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--ac-radius-round);
+  background: linear-gradient(90deg, var(--control-on) var(--xped-range-fill, 0%), var(--control-track) var(--xped-range-fill, 0%));
+}
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-track { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-track); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-progress { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-on); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 2px solid var(--control-on);
+  border-radius: var(--ac-radius-round);
+  background: var(--control-face);
+  box-shadow: 0 1px 3px rgb(13 34 50 / 18%);
+  transition: box-shadow var(--ac-motion-fast, 120ms) ease;
+}
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--control-on); border-radius: var(--ac-radius-round); background: var(--control-face); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px color-mix(in srgb, var(--control-on) 16%, transparent); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):focus-visible { outline: none; }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--control-face), 0 0 0 5px var(--control-ring); }
+
+:is([data-product="academy"], [data-academy-player]) input[type="radio"]:not(.sr-only) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px solid var(--control-line);
+  border-radius: var(--ac-radius-round);
+  background: var(--control-face);
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color var(--ac-motion-fast, 120ms) ease;
+}
+:is([data-product="academy"], [data-academy-player]) input[type="radio"]:not(.sr-only)::before { content: ''; width: 10px; height: 10px; border-radius: var(--ac-radius-round); background: var(--control-on); transform: scale(0); transition: transform var(--ac-motion-fast, 120ms) ease; }
+:is([data-product="academy"], [data-academy-player]) input[type="radio"]:not(.sr-only):is(:checked, :hover) { border-color: var(--control-on); }
+:is([data-product="academy"], [data-academy-player]) input[type="radio"]:not(.sr-only):checked::before { transform: none; }
+:where([data-product="academy"], [data-academy-player]) progress { appearance: none; -webkit-appearance: none; height: 6px; border: 0; border-radius: var(--ac-radius-round); overflow: hidden; background: var(--control-track); color: var(--control-on); }
+:where([data-product="academy"], [data-academy-player]) progress::-webkit-progress-bar { background: transparent; }
+:where([data-product="academy"], [data-academy-player]) progress::-webkit-progress-value { border-radius: var(--ac-radius-round); background: currentColor; }
+:where([data-product="academy"], [data-academy-player]) progress::-moz-progress-bar { border-radius: var(--ac-radius-round); background: currentColor; }
+[data-product="academy"] .el-swatch-btn { background: none; }

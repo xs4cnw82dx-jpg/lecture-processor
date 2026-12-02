@@ -357,11 +357,21 @@ def api_public_aggregates(share_token: str, block_id: str):
     return service.public_get_aggregates(get_runtime(), share_token, block_id)
 
 
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/participant-view', methods=['GET'])
+def api_participant_view(expedition_id: str):
+    return elearning_live.participant_view(get_runtime(), expedition_id)
+
+
 # --- Live Interactive Presentation API ---
 
 @elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-sessions', methods=['POST'])
 def api_live_session_create(expedition_id: str):
     return elearning_live.create_or_resume_live_session(get_runtime(), expedition_id)
+
+
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-sessions', methods=['GET'])
+def api_live_session_running(expedition_id: str):
+    return elearning_live.get_running_session(get_runtime(), expedition_id)
 
 
 @elearning_bp.route('/api/elearning/live-sessions/<code>', methods=['PATCH'])

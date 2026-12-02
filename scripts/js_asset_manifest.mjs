@@ -52,7 +52,10 @@ export const minifiedTargets = [
   { entry: 'static/js/academy-library.js', out: 'static/js/academy-library.min.js' },
   { entry: 'static/js/academy-indexes.js', out: 'static/js/academy-indexes.min.js' },
   { entry: 'static/js/academy-overview.js', out: 'static/js/academy-overview.min.js' },
+  { entry: 'static/js/academy-end-cards.js', out: 'static/js/academy-end-cards.min.js' },
   { entry: 'static/js/academy-slide-view.js', out: 'static/js/academy-slide-view.min.js' },
+  { entry: 'static/js/academy-phone-view.js', out: 'static/js/academy-phone-view.min.js' },
+  { entry: 'static/js/academy-phone-frame.js', out: 'static/js/academy-phone-frame.min.js' },
   { entry: 'static/js/academy-presenter.js', out: 'static/js/academy-presenter.min.js' },
   { entry: 'static/js/academy-presenter-notes.js', out: 'static/js/academy-presenter-notes.min.js' },
   { entry: 'static/js/academy-live-participant.js', out: 'static/js/academy-live-participant.min.js' },
@@ -60,6 +63,7 @@ export const minifiedTargets = [
   { entry: 'static/js/academy-shell.js', out: 'static/js/academy-shell.min.js' },
   { entry: 'static/js/academy-signin.js', out: 'static/js/academy-signin.min.js' },
   { entry: 'static/js/elearning-step-timer.js', out: 'static/js/elearning-step-timer.min.js' },
+  { entry: 'static/js/academy-report-groups.js', out: 'static/js/academy-report-groups.min.js' },
   { entry: 'static/js/academy-report-details.js', out: 'static/js/academy-report-details.min.js' },
 ];
 

@@ -498,3 +498,26 @@ def test_member_removal_finds_the_courses_inside_its_firestore_transaction(studi
     assert members == {'course-a': {'stay@example.test': 'edit'}, 'course-b': {}}
     deleted = {write.delete.rsplit('/', 2)[-2] for write in commit.writes if write.delete}
     assert deleted == {'academy_authors', 'academy_member_profiles'}
+
+
+def test_a_course_has_a_kind_and_can_be_archived_without_closing_anything(studio):
+    client, course = studio
+    path = f'/api/academy/courses/{course["id"]}'
+    client.post('/api/academy/team/invitations', headers=ADMIN, json={'role': 'edit', 'email': 'editor@example.test', 'courses': [course['id']]})
+
+    def listed():
+        return next(row for row in client.get('/api/elearning/expeditions', headers=ADMIN).json['expeditions'] if row['id'] == course['id'])
+
+    assert listed()['deliveryMode'] == 'elearning' and not listed().get('archived')
+    assert client.post(path + '/kind', headers=EDITOR, json={'deliveryMode': 'presentation'}).json == {'deliveryMode': 'presentation'}
+    assert listed()['deliveryMode'] == 'presentation'
+    assert client.post(path + '/kind', headers=ADMIN, json={'deliveryMode': 'webinar'}).status_code == 400
+    assert client.post(path + '/kind', headers=TRANSLATOR, json={'deliveryMode': 'hybrid'}).status_code == 403
+
+    link = client.post(f'/api/elearning/expeditions/{course["id"]}/sharing', headers=ADMIN, json={'action': 'update_public', 'enabled': True}).json['share']['token']
+    assert client.post(path + '/archive', headers=EDITOR, json={'archived': True}).status_code == 403
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': 'ja'}).status_code == 400
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': True}).json == {'archived': True}
+    assert listed()['archived'] and client.get('/api/elearning/public/' + link).status_code == 200
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': False}).json == {'archived': False}
+    assert not listed().get('archived')

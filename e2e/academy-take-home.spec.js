@@ -64,17 +64,31 @@ test.describe('on a phone', () => {
   });
 });
 
-test('an author fills in what people take home', async ({ academyPage: page, academyOrigin, request }) => {
+test('an author edits the end cards next to a preview of every card', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: Model.createExpeditionPreset('blank', 'Meenemen', 'nl') })).json();
   const saved = async () => (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition.startPage.takeaway;
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
-  await page.getByRole('button', { name: 'Startpagina' }).click();
-  const box = page.locator('.el-completion-settings').filter({ hasText: 'Wat neem je mee naar huis' });
-  await box.locator('summary').click();
-  await box.getByRole('button', { name: 'Kernpunt toevoegen' }).click();
-  await box.getByLabel('Korte zin om te onthouden').fill('Pijn is altijd echt.');
-  await box.getByRole('button', { name: 'Hulp toevoegen' }).click();
-  await box.getByLabel('Naam').fill('WIJ-team');
+  await page.getByRole('button', { name: 'Eindkaarten', exact: true }).click();
+  const cards = page.locator('.ec-card');
+  await expect(cards).toHaveCount(5);
+  await expect.poll(() => cards.locator('img').evaluateAll(images => images.map(image => image.naturalWidth)), { timeout: 10_000 }).toEqual([1080, 1080, 1080, 1080, 1080]);
+  const before = await cards.first().locator('img').getAttribute('src');
+  await cards.first().getByRole('button', { name: 'Kernpunt toevoegen' }).click();
+  await page.getByLabel('Kernpunt 1').fill('Pijn is altijd echt.');
+  await expect(cards.first().locator('img')).not.toHaveAttribute('src', before);
+  await page.getByLabel('Titel bij meer stappen').fill('Dit ga ik doen');
+  await page.locator('.ec-card').nth(3).getByRole('button', { name: 'Hulp toevoegen' }).click();
+  await page.locator('.ec-help').getByLabel('Naam').fill('WIJ-team');
   await expect.poll(async () => (await saved())?.help[0]?.label.nl, { timeout: 15_000 }).toBe('WIJ-team');
-  expect((await saved()).points[0].label.nl).toBe('Pijn is altijd echt.');
+  expect(await saved()).toMatchObject({ points: [{ label: { nl: 'Pijn is altijd echt.' } }], titles: { plans: { nl: 'Dit ga ik doen' } } });
+});
+
+test('the step card says step or steps and uses the title of the author', async ({ academyPage: page, academyOrigin }) => {
+  await page.goto(academyOrigin + '/doe-mee');
+  await page.addScriptTag({ url: '/static/js/academy-summary-card.js' });
+  const headings = await page.evaluate(async () => {
+    const heading = async (items, titles) => (await window.XpedSummaryCard.makeCards({ title: 'Titel', lang: 'nl', plan: { items }, titles }))[0].heading;
+    return [await heading(['Wandelen']), await heading(['Wandelen', 'Slapen']), await heading(['Wandelen', 'Slapen'], { plans: 'Dit ga ik doen' })];
+  });
+  expect(headings).toEqual(['Mijn stap', 'Mijn stappen', 'Dit ga ik doen']);
 });

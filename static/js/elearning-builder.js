@@ -703,47 +703,6 @@
     }, multi);
   }
 
-  // What people take home: points to remember and where to find help. The author fills in every line.
-  function buildTakeawayInspector(sp, lang) {
-    var box = document.createElement('details');
-    box.className = 'el-completion-settings';
-    box.open = !!sp.takeaway;
-    var legend = document.createElement('summary');
-    legend.textContent = uiText('builder.takeaway');
-    var help = document.createElement('p');
-    help.className = 'xped-caption';
-    help.textContent = uiText('builder.takeawayHelp');
-    box.append(legend, help);
-    inspectorBodyEl.appendChild(box);
-    var data = sp.takeaway || { points: [], help: [], note: Model.loc('', '', '') };
-    var change = function (edit, label) { mutate(function () { sp.takeaway = data; edit(); }, label ? { label: label } : { recordUndo: false }); };
-    function text(label, entry, key, multi) {
-      return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) { change(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }); }, multi);
-    }
-    function add(label, disabled, onClick) {
-      var btn = addButton(label, disabled, function () { change(onClick, label); });
-      box.appendChild(btn);
-    }
-    function row(list, entry, index, name) {
-      var card = inspectorCard(name, listRow(index, list.length, function (delta) {
-        change(function () { moveEntry(list, entry, delta); }, uiText('builder.moveOption'));
-      }, function () { change(function () { list.splice(list.indexOf(entry), 1); }, uiText('builder.removeOption')); }, name));
-      box.appendChild(card);
-      return card;
-    }
-    data.points.forEach(function (point, index) {
-      row(data.points, point, index, uiText('builder.takeawayPoint', { n: index + 1 })).appendChild(text(uiText('builder.takeawayPointText'), point, 'label', true));
-    });
-    add(uiText('builder.addPoint'), data.points.length >= 3, function () { data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); });
-    data.help.forEach(function (entry, index) {
-      var card = row(data.help, entry, index, uiText('builder.takeawayHelpLine', { n: index + 1 }));
-      card.append(text(uiText('builder.helpName'), entry, 'label'), text(uiText('builder.helpDetail'), entry, 'detail', true),
-        fieldText(uiText('builder.helpContact'), entry.contact || '', function (v) { change(function () { entry.contact = v; }); }));
-    });
-    add(uiText('builder.addHelp'), data.help.length >= 4, function () { data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' }); });
-    box.appendChild(text(uiText('builder.takeawayNote'), data, 'note', true));
-  }
-
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
   function drawingNotes() {
     var list = document.createElement('ul');
@@ -768,6 +727,134 @@
       line.textContent = note;
       list.appendChild(line);
     });
+  }
+
+  // Buttons in a row, of which one is on.
+  function choiceRow(label, current, entries, onPick) {
+    var field = document.createElement('div');
+    field.className = 'el-field';
+    var caption = document.createElement('span');
+    caption.className = 'el-choice-label';
+    caption.id = Model.uid('choice');
+    caption.textContent = label;
+    var row = document.createElement('div');
+    row.className = 'el-choice-row';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-labelledby', caption.id);
+    entries.forEach(function (entry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'el-choice';
+      button.setAttribute('aria-pressed', String(current === entry[0]));
+      if (entry[2]) button.appendChild(entry[2]);
+      button.append(entry[1]);
+      button.addEventListener('click', function () { onPick(entry[0]); });
+      row.appendChild(button);
+    });
+    field.append(caption, row);
+    return field;
+  }
+
+  // A picture is shown whole unless the author crops it, by moving it inside the frame.
+  function buildCropSettings(d, lang) {
+    var label = { label: uiText('change image crop') };
+    inspectorBodyEl.appendChild(choiceRow(uiText('builder.imageShows'), d.crop ? 'crop' : 'whole', [
+      ['whole', uiText('builder.imageWhole')], ['crop', uiText('builder.imageCrop')],
+    ], function (value) {
+      mutate(function () {
+        d.crop = value === 'crop';
+        if (d.crop && !d.cropRatio) d.cropRatio = '16:9';
+      }, label);
+    }));
+    var source = d.crop && Model.resolveMediaUrl(d.media, d.mediaOverrides, lang, assetUrl);
+    if (!source) return;
+    inspectorBodyEl.appendChild(choiceRow(uiText('builder.cropShape'), d.cropRatio || '16:9', ['21:9', '16:9', '4:3', '1:1', '3:4'].map(function (ratio) {
+      var sketch = document.createElement('span');
+      sketch.className = 'el-ratio-sketch';
+      sketch.dataset.ratio = ratio.replace(':', '-');
+      return [ratio, ratio, sketch];
+    }), function (ratio) { mutate(function () { d.cropRatio = ratio; }, label); }));
+
+    var editor = document.createElement('div');
+    editor.className = 'el-crop-editor';
+    editor.tabIndex = 0;
+    editor.setAttribute('role', 'group');
+    editor.setAttribute('aria-label', uiText('builder.cropHelp'));
+    var image = document.createElement('img');
+    image.alt = '';
+    image.draggable = false;
+    setMediaSource(image, source);
+    var frame = Blocks.cropFrame(image, Object.assign({ cropRatio: '16:9' }, d));
+    editor.appendChild(frame);
+    var help = document.createElement('p');
+    help.className = 'xped-caption';
+    help.textContent = uiText('builder.cropHelp');
+    var zoomField = document.createElement('div');
+    zoomField.className = 'el-field';
+    var zoomLabel = document.createElement('label');
+    var zoom = document.createElement('input');
+    zoomLabel.htmlFor = zoom.id = Model.uid('zoom');
+    zoom.type = 'range';
+    zoom.min = '100';
+    zoom.max = '300';
+    zoom.step = '5';
+    zoomField.append(zoomLabel, zoom);
+    var fillZoom = Blocks.fillRange(zoom);
+    function show() {
+      zoom.value = String(d.cropZoom || 100);
+      fillZoom();
+      zoomLabel.textContent = uiText('builder.cropZoom', { percent: zoom.value });
+      frame.update(Object.assign({ cropRatio: '16:9' }, d));
+    }
+    function change(values, undo) {
+      mutate(function () {
+        if (!d.cropRatio) d.cropRatio = '16:9';
+        Object.assign(d, values);
+      }, undo ? { label: label.label, rerender: false } : { recordUndo: false, rerender: false });
+      show();
+      refreshCanvasImage();
+    }
+    function refreshCanvasImage() {
+      var block = currentBlock();
+      var shown = block && canvasCardEl.querySelector('[data-block-id="' + CSS.escape(block.id) + '"] .xped-crop');
+      if (shown) shown.update(d);
+      else renderCanvas();
+    }
+    function clamp(value) { return Math.round(Math.min(100, Math.max(0, value))); }
+    // How many percent one pixel is depends on how much of the picture lies outside the frame.
+    function moveBy(x, y) {
+      var scale = Math.max(frame.clientWidth / image.naturalWidth, frame.clientHeight / image.naturalHeight) * (d.cropZoom || 100) / 100;
+      var spareX = image.naturalWidth * scale - frame.clientWidth;
+      var spareY = image.naturalHeight * scale - frame.clientHeight;
+      return { focalX: spareX > 1 ? clamp(start.x - x / spareX * 100) : start.x, focalY: spareY > 1 ? clamp(start.y - y / spareY * 100) : start.y };
+    }
+    var start;
+    function begin(event) { start = { x: Number(d.focalX ?? 50), y: Number(d.focalY ?? 50), left: event.clientX, top: event.clientY }; }
+    editor.addEventListener('pointerdown', function (event) {
+      if (event.button || !image.naturalWidth) return;
+      event.preventDefault();
+      editor.focus();
+      begin(event);
+      pushUndo(label.label);
+      editor.setPointerCapture(event.pointerId);
+      editor.classList.add('is-moving');
+    });
+    editor.addEventListener('pointermove', function (event) {
+      if (editor.classList.contains('is-moving')) change(moveBy(event.clientX - start.left, event.clientY - start.top));
+    });
+    ['pointerup', 'pointercancel'].forEach(function (name) {
+      editor.addEventListener(name, function () { editor.classList.remove('is-moving'); });
+    });
+    editor.addEventListener('keydown', function (event) {
+      var move = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[event.key];
+      if (!move) return;
+      event.preventDefault();
+      change({ focalX: clamp(Number(d.focalX ?? 50) + move[0]), focalY: clamp(Number(d.focalY ?? 50) + move[1]) }, !event.repeat);
+    });
+    editor.addEventListener('dblclick', function () { change({ focalX: 50, focalY: 50, cropZoom: 100 }, true); });
+    zoom.addEventListener('input', function () { change({ cropZoom: Number(zoom.value) }); });
+    inspectorBodyEl.append(editor, help, zoomField);
+    show();
   }
 
   function buildPictureInspector(blk, d, lang, locField) {
@@ -1454,6 +1541,7 @@
     renderedOutline = outlineSignature();
     var startBtn = document.getElementById('el-nav-start-page');
     startBtn.classList.toggle('is-active', state.selectedTarget.type === 'startPage');
+    if (endCardsBtn) endCardsBtn.classList.toggle('is-active', state.selectedTarget.type === 'endCards');
     outlineModulesEl.textContent = '';
 
     (state.exp.modules || []).forEach(function (mod, mIdx) {
@@ -1978,43 +2066,90 @@
     }
   }
 
+  function stepStatusField(step) {
+    return fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), [
+      ['empty', uiText('Empty (awaiting partner content)')],
+      ['draft', uiText('Draft (in progress)')],
+      ['review', uiText('Needs partner review')],
+      ['ready', uiText('Ready for testing')],
+    ], function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); });
+  }
+
+  /* ---- Everything about one step in one dialog, opened above the canvas ---- */
+  var stepDialog = document.getElementById('ac-step-dialog');
+  var stepDialogBody = document.getElementById('ac-step-dialog-body');
+  function renderStepTools() {
+    if (!stepDialog) return;
+    var pair = currentModuleAndStep();
+    var tools = document.getElementById('ac-step-tools');
+    tools.hidden = !pair.step || state.selectedTarget.type !== 'step' || !canEditStructure();
+    var share = state.exp.share || {};
+    document.getElementById('ac-step-settings').classList.toggle('has-comments', !!(share.collectResponses && share.allowStepComments));
+    if (stepDialog.open) renderStepDialog();
+  }
+  function renderStepDialog() {
+    var pair = currentModuleAndStep();
+    if (!pair.step) { stepDialog.close(); return; }
+    // Drawing the dialog again keeps the place of the keyboard.
+    var focusable = 'button, input, textarea, select, summary';
+    var at = Array.from(stepDialogBody.querySelectorAll(focusable)).indexOf(document.activeElement);
+    stepDialogBody.replaceChildren();
+    document.getElementById('ac-step-dialog-name').textContent = Model.getLocalized(pair.step.title, state.editLang, state.exp.defaultLanguage) || uiText('Step');
+    function section(title) {
+      var box = document.createElement('section');
+      var heading = document.createElement('h3');
+      heading.textContent = title;
+      box.appendChild(heading);
+      stepDialogBody.appendChild(box);
+      return box;
+    }
+    if (beamerSlides) section(uiText('builder.beamerSettings')).appendChild(buildBeamerSettings(pair.step));
+    var notes = section(document.querySelector('#el-presenter-notes-drawer summary').textContent.trim());
+    var text = fieldText(uiText('presenter.notesHelp'), pair.step.presenterNotes || '', function (value) {
+      mutate(function () { pair.step.presenterNotes = value; }, { recordUndo: false, rerender: false });
+      presenterNotesEl.value = value;
+    }, true);
+    // The heading above already names the field; the sentence is help.
+    text.querySelector('label').className = 'xped-caption';
+    text.querySelector('textarea').setAttribute('aria-label', notes.firstChild.textContent);
+    notes.appendChild(text);
+    var people = section(uiText('Participants & feedback'));
+    var share = state.exp.share || {};
+    people.appendChild(fieldCheck(uiText('builder.allowStepComments'), !!(share.collectResponses && share.allowStepComments), function (checked) {
+      updateBuilderShareFlags(checked ? { allowStepComments: true, collectResponses: true } : { allowStepComments: false }, uiText('Sharing settings saved.'));
+    }, state.role !== 'owner'));
+    var all = document.createElement('p');
+    all.className = 'xped-caption';
+    all.textContent = state.role === 'owner' ? uiText('builder.commentsForAll') : uiText('builder.commentsOwner');
+    people.appendChild(all);
+    section(uiText('Step Readiness & Flow')).appendChild(stepStatusField(pair.step));
+    if (at >= 0) Array.from(stepDialogBody.querySelectorAll(focusable))[at]?.focus();
+  }
+  if (stepDialog) {
+    document.getElementById('ac-step-settings').prepend(Icons.icon('sliders', 16));
+    document.getElementById('ac-step-preview').prepend(Icons.icon('eye', 16));
+    document.getElementById('ac-step-settings').addEventListener('click', function () { renderStepDialog(); stepDialog.showModal(); });
+    document.getElementById('ac-step-preview').addEventListener('click', function () { jumpToPreviewView('step'); });
+    document.getElementById('ac-step-done').addEventListener('click', function () { stepDialog.close(); });
+  }
+
   function buildBeamerSettings(step) {
     var group = document.createElement('div');
     group.className = 'el-beamer-settings';
     function choices(label, key, fallback, entries) {
-      var field = document.createElement('div');
-      field.className = 'el-field';
-      var caption = document.createElement('span');
-      caption.className = 'el-choice-label';
-      caption.id = Model.uid('choice');
-      caption.textContent = label;
-      var row = document.createElement('div');
-      row.className = 'el-choice-row';
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-labelledby', caption.id);
-      entries.forEach(function (entry) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'el-choice';
-        button.setAttribute('aria-pressed', String((step[key] || fallback) === entry[0]));
-        if (key === 'slideLayout') {
-          var sketch = document.createElement('span');
-          sketch.className = 'el-slide-sketch is-' + entry[0];
-          sketch.setAttribute('aria-hidden', 'true');
-          sketch.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
-          button.appendChild(sketch);
-        }
-        button.append(entry[1]);
-        button.addEventListener('click', function () {
-          mutate(function () {
-            if (entry[0] === fallback) delete step[key];
-            else step[key] = entry[0];
-          }, { label: uiText('builder.beamerSettings') });
-        });
-        row.appendChild(button);
-      });
-      field.append(caption, row);
-      group.appendChild(field);
+      group.appendChild(choiceRow(label, step[key] || fallback, entries.map(function (entry) {
+        if (key !== 'slideLayout') return entry;
+        var sketch = document.createElement('span');
+        sketch.className = 'el-slide-sketch is-' + entry[0];
+        sketch.setAttribute('aria-hidden', 'true');
+        sketch.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+        return [entry[0], entry[1], sketch];
+      }), function (value) {
+        mutate(function () {
+          if (value === fallback) delete step[key];
+          else step[key] = value;
+        }, { label: uiText('builder.beamerSettings') });
+      }));
     }
     choices(uiText('builder.slideLayout'), 'slideLayout', 'standard', [
       ['standard', uiText('builder.layoutStacked')], ['hero-split', uiText('builder.layoutSplit')], ['poll-focus', uiText('builder.layoutQuestion')],
@@ -2330,6 +2465,7 @@
 
   function renderCanvas() {
     rememberEditingPosition();
+    renderStepTools();
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
     canvasCardEl.lang = lang;
@@ -2377,6 +2513,16 @@
             renderAll();
           }
         },
+      });
+      return;
+    }
+
+    if (state.selectedTarget.type === 'endCards') {
+      canvasCrumbEl.textContent = uiText('endCards.title') + ' · ' + lang.toUpperCase();
+      stageFooterEl.hidden = true;
+      window.XpedEndCards.render(canvasCardEl, {
+        exp: state.exp, lang: lang, uiText: uiText, textField: fieldText, listRow: listRow, editable: canEditStructure(),
+        change: function (edit, label) { mutate(edit, label ? { label: label } : { recordUndo: false, rerender: false }); },
       });
       return;
     }
@@ -2572,20 +2718,6 @@
     }
 
     card.appendChild(stack);
-    if (state.exp.share && state.exp.share.collectResponses && state.exp.share.allowStepComments) {
-      var commentCue = document.createElement('div');
-      commentCue.className = 'el-canvas-feature-cue';
-      commentCue.appendChild(Icons.icon('messageCircle', 15));
-      var cueText = document.createElement('span');
-      cueText.textContent = uiText('Learners can leave a comment on this step.');
-      var cuePreview = document.createElement('button');
-      cuePreview.type = 'button';
-      cuePreview.className = 'el-btn el-btn-sm';
-      cuePreview.textContent = uiText('Open preview');
-      cuePreview.addEventListener('click', function () { jumpToPreviewView('step'); });
-      commentCue.append(cueText, cuePreview);
-      card.appendChild(commentCue);
-    }
     canvasCardEl.appendChild(card);
     updateReadabilityCue();
 
@@ -3027,6 +3159,17 @@
       return;
     }
 
+    if (state.selectedTarget.type === 'endCards') {
+      var about = document.createElement('div');
+      about.className = 'el-insp-section-title';
+      about.textContent = uiText('endCards.title');
+      var explain = document.createElement('p');
+      explain.className = 'xped-caption';
+      explain.textContent = uiText('endCards.inspector');
+      inspectorBodyEl.append(about, explain);
+      return;
+    }
+
     if (state.selectedTarget.type === 'startPage') {
       var sp = state.exp.startPage;
       var spHead = document.createElement('div');
@@ -3039,6 +3182,11 @@
       hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
       inspectorBodyEl.appendChild(hint);
 
+      if (academyUi) {
+        inspectorBodyEl.appendChild(fieldSelect(uiText('kind.label'), state.exp.deliveryMode || 'elearning', [
+          ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
+        ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
+      }
       inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
         mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
       }, false));
@@ -3072,7 +3220,7 @@
         }));
       });
       inspectorBodyEl.appendChild(completion);
-      if (academyUi) buildTakeawayInspector(sp, lang);
+      if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
       inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
       return;
     }
@@ -3188,12 +3336,7 @@
         }
       ));
 
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), [
-        ['empty', uiText('Empty (awaiting partner content)')],
-        ['draft', uiText('Draft (in progress)')],
-        ['review', uiText('Needs partner review')],
-        ['ready', uiText('Ready for testing')],
-      ], function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); }));
+      inspectorBodyEl.appendChild(stepStatusField(step));
 
       if (beamerSlides) {
         var beamerTitle = document.createElement('div');
@@ -3428,7 +3571,7 @@
 
     var bh = document.createElement('div');
     bh.className = 'el-insp-section-title';
-    bh.textContent = metaInfo.label + uiText(' Properties');
+    bh.textContent = academyUi ? metaInfo.label : metaInfo.label + uiText(' Properties');
     inspectorBodyEl.appendChild(bh);
 
     // S-01: Tailored per-block help (never misleading generic copy on fields only editable in Inspector)
@@ -3445,13 +3588,23 @@
     editTip.textContent = helpByType[blk.type] || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
     inspectorBodyEl.appendChild(editTip);
 
+    // Options that few blocks need wait in a closed section at the end.
+    var moreOptions = document.createElement('details');
+    moreOptions.className = 'el-completion-settings el-more-options';
+    moreOptions.open = !!state.openInspectorDetails.more;
+    moreOptions.addEventListener('toggle', function () { state.openInspectorDetails.more = moreOptions.open; });
+    var moreSummary = document.createElement('summary');
+    moreSummary.textContent = uiText('builder.moreOptions');
+    moreOptions.appendChild(moreSummary);
+    var moreHost = academyUi ? moreOptions : inspectorBodyEl;
+
     // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
     if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
       var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
       var eligible = (pair.step.blocks || []).filter(function (b) { return b.id !== blk.id && !!interactiveSet[b.type] && !(b.settings && b.settings.revealAfterAnswer); });
       var stepHasInteractive = eligible.length > 0;
       var revOn = !!(blk.settings && blk.settings.revealAfterAnswer);
-      inspectorBodyEl.appendChild(fieldCheck(
+      moreHost.appendChild(fieldCheck(
         uiText('Reveal only after learner answers a question on this step'),
         revOn,
         function (v) {
@@ -3468,15 +3621,16 @@
         questionHint.textContent = uiText('Unlocks after an answer to ') + eligible.map(function (b) {
           return Model.getLocalized(b.data.question || b.data.statement || b.data.prompt || b.data.title, lang, defLang) || Model.getBlockMeta(b.type).label;
         }).join(', ') + '.';
-        inspectorBodyEl.appendChild(questionHint);
+        moreHost.appendChild(questionHint);
       }
+      if (!stepHasInteractive && revOn) moreOptions.open = true;
       if (!stepHasInteractive) {
         var revWarn = document.createElement('div');
         revWarn.className = 'el-insp-warn';
         revWarn.textContent = revOn
           ? uiText('Warning: this step has no question block, so learners would never be able to unlock this block! Turn off reveal-after-answer or add a question block.')
           : uiText('Add a question block (e.g. Myth vs. Fact or Poll) on this step to enable progressive reveal.');
-        inspectorBodyEl.appendChild(revWarn);
+        moreHost.appendChild(revWarn);
       }
     }
 
@@ -3655,6 +3809,7 @@
           rng.min = String(spec[2]);
           rng.max = String(spec[3]);
           rng.value = String(curVal);
+          Blocks.fillRange(rng);
           rng.addEventListener('input', function () {
             var next = Number(rng.value);
             cap.textContent = spec[1] + ': ' + next + '%';
@@ -3678,11 +3833,14 @@
           ['right', uiText('Right aligned')],
         ], function (v) { mutate(function () { d.align = v; }, { label: uiText('change image alignment') }); }));
       }
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
-        mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
-      }));
+      if (academyUi) buildCropSettings(d, lang);
+      else {
+        inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
+          mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
+        }));
+      }
       var focalCard = document.createElement('div');
-      focalCard.hidden = !d.crop;
+      focalCard.hidden = !d.crop || !!academyUi;
       focalCard.className = 'el-insp-card';
       var fcHead = document.createElement('div');
       fcHead.className = 'el-insp-card-head';
@@ -3713,7 +3871,12 @@
       inspectorBodyEl.appendChild(focalCard);
 
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
-      locField(uiText('Alt Text (Accessibility)'), 'alt', false);
+      if (!d.decorative) locField(uiText('Alt Text (Accessibility)'), 'alt', false);
+      if (academyUi) {
+        inspectorBodyEl.appendChild(fieldCheck(uiText('builder.decorative'), !!d.decorative, function (checked) {
+          mutate(function () { if (checked) d.decorative = true; else delete d.decorative; }, { label: uiText('builder.decorative') });
+        }));
+      }
     } else if (blk.type === 'audio') {
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update audio') }); }, true));
       locField(uiText('Collapsible Transcript'), 'transcript', true);
@@ -3767,6 +3930,7 @@
           range.min = min;
           range.max = max;
           range.value = d[key] ?? fallback;
+          Blocks.fillRange(range);
           value.value = range.value + '%';
           range.addEventListener('input', function () {
             value.value = range.value + '%';
@@ -4365,8 +4529,8 @@
       var mvHead = document.createElement('div');
       mvHead.className = 'el-insp-section-title';
       mvHead.textContent = uiText('Organize Block');
-      inspectorBodyEl.appendChild(mvHead);
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Move block to another step…'), '', [['', uiText('Choose destination step…')]].concat(allDestinations), function (destKey) {
+      moreHost.appendChild(mvHead);
+      moreHost.appendChild(fieldSelect(uiText('Move block to another step…'), '', [['', uiText('Choose destination step…')]].concat(allDestinations), function (destKey) {
         if (!destKey) { mvControls.hidden = true; return; }
         var parts = destKey.split('::');
         var targetMod = (state.exp.modules || []).find(function (m) { return m.id === parts[0]; });
@@ -4403,8 +4567,9 @@
       moveButton.className = 'el-btn el-btn-sm';
       moveButton.textContent = uiText('Move block here');
       mvControls.append(posLabel, mvPosition, moveButton);
-      inspectorBodyEl.appendChild(mvControls);
+      moreHost.appendChild(mvControls);
     }
+    if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
   }
 
   /* ---- Split-Screen German Translation Studio with Live Slide Preview & Autosave ---- */
@@ -5073,6 +5238,21 @@
     return Promise.resolve(null);
   }
 
+  // The phone preview is the participant's own page, with the draft that was just saved.
+  var phoneView = academyUi && window.XpedPhoneView && expeditionId && window.XpedPhoneView.create({
+    container: previewContainerEl,
+    uiText: uiText,
+    assetUrl: assetUrl,
+    setMediaSource: setMediaSource,
+    language: function () { return state.previewLang || state.editLang; },
+    load: async function () {
+      clearTimeout(state.saveTimer);
+      await queueStructureSave();
+      return api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/participant-view');
+    },
+    onStep: function (slide) { state.previewPos = Object.assign({}, state.previewPos, { view: 'step', modIdx: slide.moduleIndex, stepIdx: slide.stepIndex }); },
+  });
+
   function renderPreviewMode() {
     if (!state.exp) return;
     var pLang = state.previewLang || state.editLang;
@@ -5080,10 +5260,18 @@
     previewContainerEl.lang = pLang;
     previewContainerEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
     var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
-    previewContainerEl.classList.toggle('is-mobile', simulatePhone);
+    previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
+    previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
     previewContainerEl.setAttribute('aria-label', simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
     previewContainerEl.textContent = '';
     var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
+    if (phoneView) phoneView.hide();
+    if (simulatePhone && phoneView) {
+      var shown = visibleMods[state.previewPos.modIdx] && visibleMods[state.previewPos.modIdx].steps[state.previewPos.stepIdx];
+      phoneView.show({ view: ['start', 'summary'].includes(state.previewPos.view) ? state.previewPos.view : 'step', stepId: shown && shown.id })
+        .catch(function (error) { previewContainerEl.textContent = error.message; });
+      return;
+    }
 
     if (state.previewPos.view === 'start' || !visibleMods.length) {
       RouteMap.renderStartPage(previewContainerEl, {
@@ -5113,7 +5301,8 @@
     }
 
     var share = state.exp.share || {};
-    if (state.previewPos.view === 'step' && share.collectResponses && !state.previewPos.consent) {
+    // The audience of a beamer is never asked for consent there.
+    if (state.previewPos.view === 'step' && state.previewViewport !== 'beamer' && share.collectResponses && !state.previewPos.consent) {
       RouteMap.renderConsent(previewContainerEl, pLang, visibleMods, share, function (choice) {
         state.previewPos.consent = choice;
         renderPreviewMode();
@@ -6230,7 +6419,7 @@
     if (button) selectPane(button.dataset.pane);
   });
   workspace.querySelector('.el-outline-rail').addEventListener('click', function (event) {
-    if (event.target.closest('.el-step-row, .el-module-title-btn, #el-nav-start-page, .el-quiet-add-step')) selectPane('canvas');
+    if (event.target.closest('.el-step-row, .el-module-title-btn, #el-nav-start-page, #el-nav-end-cards, .el-quiet-add-step')) selectPane('canvas');
   });
   var utilitiesButton = document.getElementById('el-utilities-toggle');
   utilitiesButton.appendChild(Icons.icon('sliders', 17));
@@ -6291,6 +6480,13 @@
       if (pair.step) mutate(function () { pair.step.presenterNotes = presenterNotesEl.value; }, { recordUndo: false, rerender: false });
     });
   }
+  var endCardsBtn = document.getElementById('el-nav-end-cards');
+  function openEndCards() {
+    state.selectedTarget = { type: 'endCards' };
+    state.selectedBlockId = '';
+    renderAll();
+  }
+  if (endCardsBtn) endCardsBtn.addEventListener('click', openEndCards);
   document.getElementById('el-nav-start-page').addEventListener('click', function () {
     state.selectedTarget = { type: 'startPage' };
     state.selectedBlockId = '';
@@ -6577,7 +6773,7 @@
     var narrow = window.matchMedia('(max-width: 720px)').matches;
     [[canvasFrameEl, state.viewport, 'Editing canvas'], [previewContainerEl, state.previewViewport, 'Learner preview']].forEach(function (entry) {
       var phone = !narrow && entry[1] === 'mobile';
-      entry[0].classList.toggle('is-mobile', phone);
+      entry[0].classList.toggle('is-mobile', phone && !(phoneView && entry[0] === previewContainerEl));
       entry[0].setAttribute('aria-label', entry[2] + (phone ? uiText(' at phone width') : uiText(' at available width')));
     });
   });
@@ -6863,6 +7059,24 @@
     try { history.replaceState(Object.assign({}, history.state, { xpedEditor: entry }), ''); } catch (_err) { /* optional on restricted browsers */ }
   }
 
+  // Leaving the editor and coming back in the same tab continues the same editing turn. The turn is
+  // only kept while this tab shows another page, so a copied tab never takes part in it.
+  var turnKey = 'xped-editing-turn:' + expeditionId;
+  function resumeEditingTurn() {
+    try {
+      var turn = JSON.parse(sessionStorage.getItem(turnKey));
+      sessionStorage.removeItem(turnKey);
+      if (turn && activeUser && turn.account === activeUser.uid) state.sessionId = turn.session;
+    } catch (_err) { /* session storage is optional */ }
+  }
+  window.addEventListener('pagehide', function () {
+    if (!state.leaseToken || !activeUser || leavingAccount) return;
+    try { sessionStorage.setItem(turnKey, JSON.stringify({ account: activeUser.uid, session: state.sessionId })); } catch (_err) { /* optional */ }
+  });
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) try { sessionStorage.removeItem(turnKey); } catch (_err) { /* optional */ }
+  });
+
   function restoreEditingPosition() {
     var entry = history.state?.xpedEditor;
     var navigation = performance.getEntriesByType('navigation')[0];
@@ -6932,6 +7146,7 @@
         }
       }
       wireOutlineResults();
+      resumeEditingTurn();
       restoreEditingPosition();
       if (deepStepId) {
         var matchedMod = (state.exp.modules || []).find(function (m) {

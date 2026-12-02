@@ -28,11 +28,18 @@
       </div>
       {% block outline_metrics %}{% endblock %}
       <div id="el-outline-modules"></div>
+      {% block outline_end %}{% endblock %}
     </aside>
 
     <section class="el-stage" id="el-stage" aria-label="{{ tr("Live canvas") }}">
       <div class="el-stage-bar">
         <span class="el-stage-crumb" id="el-canvas-crumb">{{ tr("Start Page") }}</span>
+        {% if academy_mode %}
+        <div class="ac-step-tools" id="ac-step-tools" hidden>
+          <button type="button" class="el-btn el-btn-sm" id="ac-step-settings" aria-haspopup="dialog">{{ xped_t('builder.stepSettings') }}</button>
+          <button type="button" class="el-btn el-btn-sm" id="ac-step-preview">{{ xped_t('builder.stepPreview') }}</button>
+        </div>
+        {% endif %}
         <div class="el-vp-switch" role="group" aria-label="{{ tr("Canvas width") }}">
           <button type="button" class="el-vp-btn is-active" id="el-vp-desktop" aria-pressed="true">{{ tr("Available width") }}</button>
           <button type="button" class="el-vp-btn" id="el-vp-mobile" aria-pressed="false">{{ tr("Phone") }}</button>

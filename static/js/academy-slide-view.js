@@ -94,6 +94,67 @@
     return { title: question, question: '' };
   }
 
+  /* What the presenter can do on this slide. The beamer and the second screen offer the same. */
+  function controls(slide, session, participantCount) {
+    var blocks = slide && session.status !== 'ended' ? slide.blocks || [] : [];
+    var balance = blocks.some(function (block) { return block.type === 'balance_scale'; });
+    var graded = blocks.some(function (block) {
+      return block.type === 'myth_fact' || (block.type === 'mcq' && block.data && block.data.graded !== false) || (block.type === 'image_choice' && block.data && block.data.graded);
+    });
+    return {
+      results: !!(blocks.length && slide.hasInteractive),
+      reveal: graded && !!session.resultsVisible,
+      balance: balance,
+      // Nobody can be picked before the first phone has joined.
+      pick: balance && (!!session.spotlightSessionId || participantCount > 0),
+      another: balance && !!session.spotlightSessionId,
+      lock: !!(blocks.length && slide.hasInteractive),
+    };
+  }
+
+  /* The change one step forward or back makes. A slide that needs two screens shows its second half first. */
+  function step(session, total, node, delta) {
+    if (session.status !== 'ended' && node && node.partCount) {
+      var part = node.currentPart() + delta;
+      if (part >= 0 && part < node.partCount()) return { slidePart: part };
+    }
+    var now = Number(session.currentSlideIndex) || 0;
+    var target = Math.max(0, Math.min(total, now + delta));
+    // Going back arrives at the end of the slide before.
+    return target === now ? null : { currentSlideIndex: target, slidePart: delta < 0 ? 99 : 0 };
+  }
+
+  /* Course files need the author's sign-in, so a picture is fetched once and shown from memory. */
+  function mediaSource(getClient) {
+    var cache = {};
+    return function (node, url) {
+      if (!url) return;
+      if (!url.startsWith('/api/')) {
+        node.src = url;
+        return;
+      }
+      var client = getClient();
+      if (!client) return;
+      // One download per picture, even when the stage re-renders while it is loading.
+      cache[url] = cache[url] || client.authFetch(url).then(function (resp) {
+        if (!resp.ok) throw new Error('unavailable');
+        return resp.blob();
+      }).then(function (blob) {
+        return URL.createObjectURL(blob);
+      }).catch(function () {
+        delete cache[url];
+        return '';
+      });
+      cache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
+    };
+  }
+
+  function formatCode(code) {
+    var text = String(code || '');
+    return text.length === 6 ? text.slice(0, 3) + ' ' + text.slice(3) : text;
+  }
+  function joinUrl(code) { return location.origin + '/doe-mee/' + encodeURIComponent(code); }
+
   function create(options) {
     var uiText = options.uiText;
     var Model = root.XpedElearningModel;
@@ -480,6 +541,49 @@
       return node;
     }
 
+    /* How to join: the promise, the QR code, the address and the code. */
+    function joinParts(code) {
+      var notice = el('p', 'xp-anonymous');
+      notice.append(root.XpedElearningIcons.icon('lock', 20), doc.createTextNode(uiText('presenter.anonymousNotice')));
+      var box = el('div', 'xp-qr-box');
+      box.append(root.XpedElearningQR.createSvgElement(joinUrl(code)));
+      // The gap after the last character is balanced in CSS, so the code sits in the middle of its box.
+      var big = el('div', 'xped-code xp-qr-code-big', formatCode(code));
+      big.setAttribute('role', 'img');
+      big.setAttribute('aria-label', uiText('presenter.codeSpoken', { code: String(code).split('').join(' ') }));
+      return [notice, box, el('p', 'xp-qr-url', location.host + '/doe-mee'), big];
+    }
+
+    /* The start screen: what it is about on the left, how to join on the right. */
+    function renderLobby(expedition, session, participantCount) {
+      var start = expedition.startPage || {};
+      var wrap = el('section', 'xp-lobby');
+      var left = el('div', 'xp-lobby-copy');
+      left.append(el('h1', 'xp-lobby-title', loc(start.title) || expedition.title));
+      if (loc(start.subtitle)) left.append(el('p', 'xp-lobby-sub', loc(start.subtitle)));
+      var hero = start.heroMedia;
+      if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
+        var art = el('div', 'xp-lobby-art');
+        var img = el('img');
+        img.alt = '';
+        if (hero.kind === 'asset') options.setMediaSource(img, options.assetUrl(hero.assetId));
+        else if (!Model.applyXpedImage(img, hero.staticPath, { width: 340 })) img.src = hero.staticPath;
+        art.append(img);
+        left.append(art);
+      }
+      var right = el('div', 'xp-lobby-qr-card');
+      right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
+      right.append.apply(right, joinParts(session.code));
+      var live = el('div', 'xp-lobby-live-count');
+      var count = el('span', 'xp-lobby-count-text');
+      live.append(el('span', 'xp-live-dot'), count);
+      right.append(live);
+      wrap.append(left, right);
+      wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
+      wrap.updateCount(participantCount);
+      return wrap;
+    }
+
     /* Returns the slide with: parts (how many screens it needs), showPart(i), update(view). */
     function renderSlide(slide, view) {
       var frame = el('article', 'xp-slide');
@@ -617,8 +721,11 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, loc: loc };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc };
   }
 
-  root.XpedSlideView = { create: create, mount: mount, headings: headings, WIDTH: WIDTH, HEIGHT: HEIGHT };
+  root.XpedSlideView = {
+    create: create, mount: mount, headings: headings, controls: controls, step: step,
+    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, WIDTH: WIDTH, HEIGHT: HEIGHT,
+  };
 })(window);

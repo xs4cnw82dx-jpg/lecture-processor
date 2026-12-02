@@ -169,3 +169,16 @@ def test_a_drawing_is_stored_whole_and_its_letters_can_be_read(path):
 
     upright = path.stem.endswith('-telefoon')
     assert all(size * (358 if upright else 1168) >= (19 if upright else 20) for size in letters(root))
+
+
+def test_a_crop_keeps_its_shape_and_zoom_and_refuses_anything_else():
+    def saved(**data):
+        course = model.validate_authored_expedition({'title': 'Beeld', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'], 'modules': [{
+            'id': 'mod_a', 'title': {'nl': 'Station'}, 'steps': [{'id': 's1', 'title': {'nl': 'Stap'}, 'blocks': [{'id': 'b1', 'type': 'image', 'data': data}]}]}]})
+        return course['modules'][0]['steps'][0]['blocks'][0]['data']
+
+    assert {key: saved(crop=True, cropRatio='3:4', cropZoom=150, decorative=True)[key] for key in ('crop', 'cropRatio', 'cropZoom', 'decorative')} == {
+        'crop': True, 'cropRatio': '3:4', 'cropZoom': 150, 'decorative': True}
+    assert saved(crop=True, cropZoom=900)['cropZoom'] == 300
+    # Pictures from before this choice stay exactly as they were.
+    assert not {'cropRatio', 'cropZoom', 'decorative'} & set(saved(crop=True, cropRatio='7:2', cropZoom='150', decorative='ja'))

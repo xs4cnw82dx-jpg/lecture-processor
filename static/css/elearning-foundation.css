@@ -213,7 +213,7 @@
 :where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
 
 /* Inputs share one recipe. */
-[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio]), select, textarea), .academy-auth input) {
+[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea), .academy-auth input) {
   box-sizing: border-box;
   min-height: 36px;
   padding: 7px 11px;
@@ -228,8 +228,8 @@
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
 }
 [data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input)::placeholder { color: var(--theme-muted); opacity: .8; }
-[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
-[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input):focus:not(:focus-visible) {
+[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
+[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):focus:not(:focus-visible) {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: var(--ac-ring);
@@ -864,6 +864,28 @@
   text-align: center;
   box-shadow: none;
 }
+/* One order of weight in the settings: section, field name, value, help. */
+[data-product="academy"] .el-insp-section-title {
+  margin: 24px -14px 16px;
+  padding: 18px 14px 0;
+  border-block-start: 1px solid var(--theme-line);
+  color: var(--theme-ink);
+  font: 700 16px/1.3 var(--ac-font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-product="academy"] #el-inspector-body > .el-insp-section-title:first-child,
+[data-product="academy"] #el-inspector-body > .el-insp-mobile-preview + .el-insp-section-title { margin-top: 0; padding-top: 2px; border: 0; }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field label, .el-choice-label, .el-insp-color-label) { color: var(--theme-ink); font: 600 14px/1.35 var(--ac-font); }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field :is(input:not([type=checkbox], [type=range]), textarea), .el-dd-trigger.is-full, .app-select-button, .el-color-pill-trigger) { min-height: 40px; font: 400 15px/1.4 var(--ac-font); }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.xped-caption, .el-inspector-hint) { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
+[data-product="academy"] .el-field-check input { margin-inline: 0; }
+[data-product="academy"] #ac-step-dialog .el-field label.xped-caption { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) .el-field-check { margin-bottom: 14px; font: 400 14px/1.4 var(--ac-font); }
+[data-product="academy"] .el-inspector .el-insp-color-row { gap: 6px; margin-bottom: 16px; }
+[data-product="academy"] .el-inspector .el-insp-card { gap: 12px; padding: 14px; border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
+[data-product="academy"] .el-inspector .el-insp-card-head { font: 600 15px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector .el-btn { font-size: 14px; }
 [data-product="academy"] .el-insp-tab[aria-selected="true"] {
   color: var(--theme-ink);
   font-weight: 600;
@@ -872,7 +894,7 @@
 
 
 [data-product="academy"] :is(.el-outline-rail, .el-inspector) { background: var(--theme-surface); border-color: var(--theme-line); }
-[data-product="academy"] :is(.el-rail-head, .el-insp-section-title, .el-picker-cat h3) {
+[data-product="academy"] :is(.el-rail-head, .el-picker-cat h3) {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
@@ -907,7 +929,15 @@
 [data-product="academy"] .el-quiet-add-step { color: var(--theme-muted); font-size: 13px; font-weight: 500; }
 [data-product="academy"] .el-quiet-add-step:hover { color: var(--theme-ink); }
 [data-product="academy"] .el-module-count { border-color: var(--theme-line); background: var(--theme-surface-soft); font-size: var(--ac-type-caption); font-weight: 500; }
-[data-product="academy"] .el-stage-crumb { font-size: 13px; font-weight: 500; color: var(--theme-muted-strong); }
+[data-product="academy"] .el-stage-crumb { min-width: 0; margin-inline-end: auto; font-size: 13px; font-weight: 500; color: var(--theme-muted-strong); }
+.ac-step-tools { display: flex; gap: 8px; flex: none; }
+.ac-step-tools[hidden] { display: none; }
+[data-product="academy"] .ac-step-tools .el-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; font-size: 14px; }
+#ac-step-settings.has-comments::after { content: ''; width: 8px; height: 8px; border-radius: var(--ac-radius-round); background: var(--ac-pine); }
+#ac-step-dialog-name { margin: 0 0 4px; color: var(--theme-muted-strong); font-size: 15px; }
+#ac-step-dialog-body > section { padding: 18px 0 6px; border-block-start: 1px solid var(--theme-line); }
+#ac-step-dialog-body > section:first-child { border: 0; padding-top: 8px; }
+#ac-step-dialog-body h3 { margin: 0 0 14px; font: 700 16px/1.3 var(--ac-font); }
 [data-product="academy"] .el-field-check { font-size: 14px; font-weight: 400; }
 
 /* Start-page highlights: edit tools float over the item instead of narrowing
@@ -1472,20 +1502,4 @@
 }
 [data-product="academy"] .el-feedback-preview-row {
   margin-top: 8px;
-}
-[data-product="academy"] .el-canvas-feature-cue {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 10px 14px;
-  border: 1px dashed var(--ac-coast);
-  border-radius: var(--ac-radius-surface);
-  background: var(--ac-selected);
-  color: var(--ac-selected-ink);
-  font-size: 13px;
-}
-[data-product="academy"] .el-canvas-feature-cue .el-btn {
-  margin-inline-start: auto;
-  flex: none;
 }
