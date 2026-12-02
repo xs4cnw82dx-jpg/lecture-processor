@@ -415,6 +415,8 @@
       var dots = el('span', 'xb-dots');
       dots.append(el('i'), el('i'), el('i'));
       button.append(mark, label, dots);
+      // A phone shows two names in a row. One very long word gets the whole row, so no word is ever cut.
+      button.classList.toggle('is-long', String(name || '').split(/[\s/-]+/).some(function (word) { return word.length > 12; }));
       function draw() {
         var score = get();
         button.dataset.level = String(score);

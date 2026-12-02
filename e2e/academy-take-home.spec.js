@@ -114,6 +114,16 @@ for (const width of [360, 390]) {
         const visible = node => node.getClientRects().length;
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth) found.push('the page scrolls sideways');
+        // No name on the balance is cut in the middle of a word: every word fits its own line.
+        document.querySelectorAll('.xb-chip-name').forEach(node => {
+          if (!visible(node)) return;
+          const range = document.createRange(), text = node.firstChild;
+          for (const match of text.data.matchAll(/[^\s/-]+/g)) {
+            range.setStart(text, match.index);
+            range.setEnd(text, match.index + match[0].length);
+            if (range.getClientRects().length > 1) found.push(match[0] + ' is cut');
+          }
+        });
         // A tab or a footer button that wraps is higher than one line.
         document.querySelectorAll('.xb-tab, .el-player-nav .xped-btn').forEach(node => { if (visible(node) && node.offsetHeight > 56) found.push(node.textContent.trim() + ' wraps'); });
         const footer = [...document.querySelectorAll('.el-player-nav .xped-btn')].filter(visible).map(node => Math.round(node.getBoundingClientRect().top));
