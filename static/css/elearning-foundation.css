@@ -213,7 +213,7 @@
 :where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
 
 /* Inputs share one recipe. */
-[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio]), select, textarea), .academy-auth input) {
+[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea), .academy-auth input) {
   box-sizing: border-box;
   min-height: 36px;
   padding: 7px 11px;
@@ -228,8 +228,8 @@
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
 }
 [data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input)::placeholder { color: var(--theme-muted); opacity: .8; }
-[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
-[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input):focus:not(:focus-visible) {
+[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=range]), select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
+[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=range]), select, textarea), .academy-auth input):focus:not(:focus-visible) {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: var(--ac-ring);
@@ -879,6 +879,8 @@
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field label, .el-choice-label, .el-insp-color-label) { color: var(--theme-ink); font: 600 14px/1.35 var(--ac-font); }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field :is(input:not([type=checkbox], [type=range]), textarea), .el-dd-trigger.is-full, .app-select-button, .el-color-pill-trigger) { min-height: 40px; font: 400 15px/1.4 var(--ac-font); }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.xped-caption, .el-inspector-hint) { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
+[data-product="academy"] .el-field-check input { margin-inline: 0; }
+[data-product="academy"] #ac-step-dialog .el-field label.xped-caption { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) .el-field-check { margin-bottom: 14px; font: 400 14px/1.4 var(--ac-font); }
 [data-product="academy"] .el-inspector .el-insp-color-row { gap: 6px; margin-bottom: 16px; }
 [data-product="academy"] .el-inspector .el-insp-card { gap: 12px; padding: 14px; border-radius: var(--ac-radius-surface); background: var(--theme-surface); }

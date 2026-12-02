@@ -96,10 +96,10 @@
   .el-mode-entering { animation: none; }
 }
 
-.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; margin: 12px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
+.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin: 16px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
 .el-portrait-controls legend { padding-inline: 5px; font-weight: 700; }
-.el-portrait-controls output { font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
-.el-portrait-controls input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0 0 5px; accent-color: var(--xped-blue); }
+.el-portrait-controls output { justify-self: end; font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
+.el-portrait-controls input[type="range"] { grid-column: 1 / -1; margin: 0 0 5px; }
 .el-portrait-controls button { grid-column: 1 / -1; justify-self: start; }
 .el-canvas-block-wrap:not(.is-selected) .el-field-style { display: none; }
 .el-field-style { margin: 4px 0 8px; }
@@ -264,16 +264,17 @@
 .el-ratio-sketch[data-ratio="3-4"] { aspect-ratio: 3 / 4; }
 
 /* The chosen file: two equal buttons, and the collection of illustrations as a normal row */
-[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone { min-height: 36px; padding: 0 14px; border: 1px solid var(--theme-control-border); background: var(--theme-surface); }
+[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone { border-radius: var(--ac-radius-control); min-height: 36px; padding: 0 14px; border: 1px solid var(--theme-control-border); background: var(--theme-surface); }
 [data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone strong { font: 500 14px/1 var(--ac-font); }
 [data-product="academy"] .academy-media-occupied .el-dropzone:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
 [data-product="academy"] .el-inspector .academy-media-occupied .el-btn-danger { min-height: 36px; border-color: var(--theme-control-border); font-size: 14px; }
 [data-product="academy"] .el-inspector .el-asset-library { margin: 4px 0 0; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); }
 [data-product="academy"] .el-inspector .el-asset-library > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font: 500 14px/1.3 var(--ac-font); }
-[data-product="academy"] .el-inspector .el-asset-library > summary::after { margin-inline-start: auto; }
+[data-product="academy"] .el-inspector .el-asset-library > summary > .app-disclosure-chevron { margin-inline-start: auto; }
 [data-product="academy"] .el-inspector .el-more-options { margin: 20px -14px 0; padding: 0 14px; border-block-start: 1px solid var(--theme-line); }
 [data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; font: 700 16px/1.3 var(--ac-font); }
 [data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
-[data-product="academy"] .el-inspector input[type="range"] { width: 100%; accent-color: var(--ac-checkbox-on); }
 /* A phone has no room for this button next to the title; the course page has it too. */
 @media (max-width: 480px) { #el-present-btn { display: none; } }
+[data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
+[data-product="academy"] .ec-fields > .el-btn { justify-self: start; min-height: 38px; padding-inline: 14px; font-size: 14px; }

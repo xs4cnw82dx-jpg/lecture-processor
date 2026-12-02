@@ -113,13 +113,14 @@
   background: url('../images/xped/academy-choices.webp') center/contain no-repeat; pointer-events: none;
 }
 [data-academy-player] .el-consent-card fieldset { margin-top: 28px; }
+[data-academy-player] .el-consent-card legend { padding: 0; }
 [data-academy-player] .el-consent-card fieldset > label {
   border-radius: 10px; border: 1px solid var(--xped-line, var(--journey-outline)); margin-block: 8px;
   display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; cursor: pointer;
 }
 [data-academy-player] .el-consent-card label:has(:checked) { border-color: var(--journey-leaf); background: var(--journey-meadow); color: var(--journey-ink); }
 [data-academy-player] .el-consent-card label:focus-within { outline: var(--ac-focus-width) solid var(--journey-water); outline-offset: var(--ac-focus-offset); }
-[data-academy-player] .el-consent-card input { accent-color: var(--journey-leaf); }
+[data-academy-player] .el-consent-card { --control-on: var(--journey-leaf); }
 .el-consent-error { color: var(--journey-danger); }
 .el-consent-error:empty { display: none; }
 [data-academy-player] .xped-completion-card { position: relative; min-height: 230px; }

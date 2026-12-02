@@ -23,8 +23,10 @@
         <h1>{{ xped_t('presenter.secondScreen') }}</h1>
       </div>
       <div class="xpn-clock" id="xpn-clock">
-        <span id="xpn-timer" class="xpn-timer" role="timer">00:00</span>
-        <span id="xpn-left" class="xpn-left"></span>
+        <p class="xpn-time">
+          <span>{{ xped_t('presenter.duration') }} <span id="xpn-timer" role="timer">00:00</span></span>
+          <span id="xpn-left"></span>
+        </p>
         <button type="button" class="xp-dock-btn" id="xpn-timer-toggle"></button>
         <button type="button" class="xp-dock-btn" id="xpn-timer-restart" data-icon="refresh">{{ xped_t('presenter.timerRestart') }}</button>
         <div class="xp-dock-field">
@@ -37,7 +39,13 @@
           </select>
         </div>
       </div>
-      <p id="xpn-counts" class="xpn-counts"></p>
+      <div class="xpn-end">
+        <p id="xpn-counts" class="xpn-counts"></p>
+        <div class="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
+          <button type="button" class="xp-dock-btn" id="xpn-smaller" aria-label="{{ xped_t('presenter.textSmaller') }}">A−</button>
+          <button type="button" class="xp-dock-btn" id="xpn-larger" aria-label="{{ xped_t('presenter.textLarger') }}">A+</button>
+        </div>
+      </div>
     </header>
 
     <main class="xpn-main">
@@ -46,10 +54,6 @@
           <div>
             <h2 id="xpn-slide-title" translate="no"></h2>
             <p id="xpn-slide-number"></p>
-          </div>
-          <div class="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
-            <button type="button" class="btn small" id="xpn-smaller" aria-label="{{ xped_t('presenter.textSmaller') }}">A−</button>
-            <button type="button" class="btn small" id="xpn-larger" aria-label="{{ xped_t('presenter.textLarger') }}">A+</button>
           </div>
         </header>
         <div id="xpn-notes" class="xpn-text" tabindex="0" translate="no"></div>
@@ -60,8 +64,7 @@
           <div class="xpn-mini" id="xpn-now" data-canvas-width inert></div>
         </section>
         <section class="xpn-next">
-          <h2>{{ xped_t('presenter.upNext') }}</h2>
-          <p id="xpn-next-title" translate="no"></p>
+          <h2>{{ xped_t('presenter.upNext') }} <span id="xpn-next-title" translate="no"></span></h2>
           <div class="xpn-mini" id="xpn-upcoming" data-canvas-width inert></div>
         </section>
       </aside>

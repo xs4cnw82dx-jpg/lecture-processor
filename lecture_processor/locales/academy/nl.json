@@ -125,7 +125,7 @@
     " (Default: ": " (standaard: ",
     " (active {time})": " (laatst actief {time})",
     " (default)": " (standaard)",
-    " Available width": " Beschikbare breedte",
+    " Available width": " Breed",
     " Phone": " Telefoon",
     " Properties": " Eigenschappen",
     " Share": " Delen",
@@ -1648,7 +1648,7 @@
     "Appearance": "Weergave",
     "Ask → Teach → Reflect": "Vraag → Uitleg → Reflectie",
     "Author accounts and courses": "Auteursaccounts en cursussen",
-    "Available width": "Beschikbare breedte",
+    "Available width": "Breed",
     "Back to Expeditions": "Terug naar expedities",
     "Back to Responses": "Terug naar antwoorden",
     "Back to sign in": "Terug naar inloggen",
@@ -2040,7 +2040,7 @@
     "presenter.joinTitle": "Doe mee via je telefoon",
     "presenter.lastSlide": "Laatste dia",
     "presenter.lobbyLabel": "Startscherm",
-    "presenter.lobbyNotes": "Laat de QR-code en sessiecode op het scherm staan totdat iedereen is verbonden. Druk op pijltje rechts om te starten.",
+    "presenter.lobbyNotes": "Laat de QR-code en de sessiecode staan totdat iedereen is verbonden. Druk op Volgende om te starten.",
     "presenter.lockVoting": "Sluit antwoorden",
     "presenter.newSession": "Nieuwe live sessie starten",
     "presenter.next": "Volgende",
@@ -2098,7 +2098,8 @@
     "presenter.upNext": "Hierna",
     "presenter.restOfSlide": "Vervolg van deze dia",
     "presenter.slideNumber": "Dia {n} van {total}",
-    "presenter.answersCount": "{count, plural, one {1 antwoord} other {# antwoorden}}"
+    "presenter.answersCount": "{count, plural, one {1 antwoord} other {# antwoorden}}",
+    "presenter.duration": "Duur"
   },
   "live": {
     "live.myth": "Fabel",

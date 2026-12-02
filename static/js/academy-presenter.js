@@ -422,6 +422,8 @@
 
   // Choosing the group is part of getting ready: the answers of this meeting go to that group.
   function renderGroupChoice(inLobby) {
+    // Before the first slide there are no question buttons, so the bar is one row.
+    doc.getElementById('xp-dock').classList.toggle('is-start', inLobby);
     var groups = (state.expedition && state.expedition.groups) || [];
     groupChoice.hidden = !inLobby || !groups.length;
     if (groupChoice.hidden) return;

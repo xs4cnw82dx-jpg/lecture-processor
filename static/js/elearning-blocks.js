@@ -81,6 +81,14 @@
     return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
   }
 
+  /* The coloured part of an author's slider, up to the handle. */
+  function fillRange(input) {
+    function show() { imageProperty(input, 'xped-range-fill', integer((input.value - input.min) / (input.max - input.min) * 100, 0, 100, 0), '%'); }
+    input.addEventListener('input', show);
+    show();
+    return show;
+  }
+
   function setImageFocal(image, x, y) {
     imageProperty(image, 'xped-focal-x', integer(x, 0, 100, 50), '%');
     imageProperty(image, 'xped-focal-y', integer(y, 0, 100, 50), '%');
@@ -2477,5 +2485,6 @@
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,
     cropFrame: cropFrame,
+    fillRange: fillRange,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

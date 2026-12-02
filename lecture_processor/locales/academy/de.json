@@ -125,7 +125,7 @@
     " (Default: ": " (Standard: ",
     " (active {time})": " (zuletzt aktiv: {time})",
     " (default)": " (Standard)",
-    " Available width": " Verfügbare Breite",
+    " Available width": " Breit",
     " Phone": " Telefon",
     " Properties": " Eigenschaften",
     " Share": " Teilen",
@@ -1648,7 +1648,7 @@
     "Appearance": "Darstellung",
     "Ask → Teach → Reflect": "Ask → Teach → Reflect",
     "Author accounts and courses": "Autorenkonten und Kurse",
-    "Available width": "Verfügbare Breite",
+    "Available width": "Breit",
     "Back to Expeditions": "Zurück zu den Expeditionen",
     "Back to Responses": "Zurück zu den Antworten",
     "Back to sign in": "Zurück zur Anmeldung",
@@ -2040,7 +2040,7 @@
     "presenter.joinTitle": "Mit dem Smartphone mitmachen",
     "presenter.lastSlide": "Letzte Folie",
     "presenter.lobbyLabel": "Startbildschirm",
-    "presenter.lobbyNotes": "Lass QR-Code und Sitzungscode sichtbar, bis alle verbunden sind. Drücke Pfeil rechts zum Starten.",
+    "presenter.lobbyNotes": "Lassen Sie QR-Code und Sitzungscode stehen, bis alle verbunden sind. Drücken Sie auf Weiter, um zu starten.",
     "presenter.lockVoting": "Antworten sperren",
     "presenter.newSession": "Neue Live-Sitzung starten",
     "presenter.next": "Weiter",
@@ -2098,7 +2098,8 @@
     "presenter.upNext": "Als Nächstes",
     "presenter.restOfSlide": "Fortsetzung dieser Folie",
     "presenter.slideNumber": "Folie {n} von {total}",
-    "presenter.answersCount": "{count, plural, one {1 Antwort} other {# Antworten}}"
+    "presenter.answersCount": "{count, plural, one {1 Antwort} other {# Antworten}}",
+    "presenter.duration": "Dauer"
   },
   "live": {
     "live.myth": "Mythos",

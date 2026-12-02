@@ -799,8 +799,10 @@
     zoom.max = '300';
     zoom.step = '5';
     zoomField.append(zoomLabel, zoom);
+    var fillZoom = Blocks.fillRange(zoom);
     function show() {
       zoom.value = String(d.cropZoom || 100);
+      fillZoom();
       zoomLabel.textContent = uiText('builder.cropZoom', { percent: zoom.value });
       frame.update(Object.assign({ cropRatio: '16:9' }, d));
     }
@@ -2107,6 +2109,9 @@
       mutate(function () { pair.step.presenterNotes = value; }, { recordUndo: false, rerender: false });
       presenterNotesEl.value = value;
     }, true);
+    // The heading above already names the field; the sentence is help.
+    text.querySelector('label').className = 'xped-caption';
+    text.querySelector('textarea').setAttribute('aria-label', notes.firstChild.textContent);
     notes.appendChild(text);
     var people = section(uiText('Participants & feedback'));
     var share = state.exp.share || {};
@@ -3804,6 +3809,7 @@
           rng.min = String(spec[2]);
           rng.max = String(spec[3]);
           rng.value = String(curVal);
+          Blocks.fillRange(rng);
           rng.addEventListener('input', function () {
             var next = Number(rng.value);
             cap.textContent = spec[1] + ': ' + next + '%';
@@ -3924,6 +3930,7 @@
           range.min = min;
           range.max = max;
           range.value = d[key] ?? fallback;
+          Blocks.fillRange(range);
           value.value = range.value + '%';
           range.addEventListener('input', function () {
             value.value = range.value + '%';

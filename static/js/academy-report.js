@@ -945,7 +945,7 @@
             var agg = statsMap[blk.id];
             if (!agg) return;
             var name = activityName(blk.type);
-            var position = uiText('Station ') + (mIdx + 1) + ' · ' + (reportLang === 'de' ? uiText('Schritt') : reportLang === 'nl' ? uiText('Stap') : uiText('Step')) + ' ' + (sIdx + 1);
+            var position = uiText('Station ').trim() + '\u00a0' + (mIdx + 1) + ' · ' + (reportLang === 'de' ? uiText('Schritt') : reportLang === 'nl' ? uiText('Stap') : uiText('Step')) + '\u00a0' + (sIdx + 1);
             var card = document.createElement('article');
             card.className = 'el-exp-card';
             card.dataset.order = String(cardOrder++);
