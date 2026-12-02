@@ -91,6 +91,18 @@ def test_privacy_page_discloses_the_fontshare_request(academy_client):
     assert 'Fontshare' in text and 'IP-adres' in text and 'De deelnemerspagina’s laden deze lettertypen niet' in text
 
 
+@pytest.mark.parametrize(('language', 'heading', 'daily', 'weekly'), (
+    ('nl', 'Back-ups', '7 dagen', '28 dagen'),
+    ('de', 'Backups', '7 Tage', '28 Tage'),
+))
+def test_privacy_page_says_how_long_backups_are_kept(academy_client, language, heading, daily, weekly):
+    academy_client.set_cookie('xped-language', language)
+    page = html.fromstring(academy_client.get('/privacy').data)
+    section = next(item for item in page.iter('h2') if item.text_content().strip() == heading)
+    text = section.getnext().text_content()
+    assert daily in text and weekly in text and 'Firebase Authentication' in text
+
+
 @pytest.mark.parametrize('path', ('/physio/elearning', '/physio/elearning/x/edit', '/physio/elearning/x/responses'))
 def test_lecture_processor_studio_keeps_its_own_look(client, path):
     response = client.get(path)
