@@ -213,3 +213,7 @@
 .el-list-tool.is-danger:hover:not(:disabled) { background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
 .el-list-tool:disabled { opacity: .35; cursor: default; }
 @media (pointer: coarse) { .el-list-tool { width: 44px; height: 44px; } }
+
+/* What an author should know about a pasted drawing */
+.el-drawing-notes { display: grid; gap: 4px; margin: -4px 0 12px; padding: 8px 12px 8px 28px; border-inline-start: 3px solid var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); font-size: .88rem; line-height: 1.45; }
+.el-drawing-notes:empty { display: none; }

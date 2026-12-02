@@ -2350,6 +2350,31 @@
   var SAFE_SVG_FONT_RE = /^[A-Za-z0-9 ,'"-]+$/;
   var SAFE_SVG_PAINT_RE = /^(?:url\(#[a-zA-Z_][\w.-]*\)|rgba?\([\d .,/%]+\))$/;
 
+  /* What an author should know about a pasted drawing: what will be left out and how small its letters get. */
+  function inspectDrawing(markup, shownWidth) {
+    var parsed = new DOMParser().parseFromString(String(markup || '').trim(), 'image/svg+xml');
+    var svg = parsed.documentElement;
+    if (!svg || svg.localName !== 'svg' || parsed.getElementsByTagName('parsererror').length || markup.indexOf('<!') !== -1) return { valid: false };
+    var removed = new Set();
+    var smallest = Infinity;
+    parsed.querySelectorAll('*').forEach(function (node) {
+      if (!SAFE_SVG_TAGS[node.localName]) removed.add(node.localName);
+      if (node.hasAttribute('style')) removed.add('style');
+      if (node.hasAttribute('class')) removed.add('class');
+      if (node.localName !== 'text' || !node.textContent.trim()) return;
+      var size = 16, scale = 1, found = false;
+      for (var up = node; up && up.getAttribute; up = up.parentNode) {
+        if (!found && up.getAttribute('font-size')) { size = parseFloat(up.getAttribute('font-size')) || 16; found = true; }
+        var zoom = /scale\(\s*([\d.]+)/.exec(up.getAttribute('transform') || '');
+        if (zoom) scale *= parseFloat(zoom[1]) || 1;
+      }
+      smallest = Math.min(smallest, size * scale);
+    });
+    var box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    var width = box.length === 4 && box[2] > 0 ? box[2] : parseFloat(svg.getAttribute('width')) || shownWidth;
+    return { valid: true, removed: Array.from(removed), letters: Number.isFinite(smallest) ? Math.round(smallest / width * shownWidth) : null };
+  }
+
   function renderSafeInlineSvg(markup, altText) {
     if (!markup || typeof markup !== 'string' || markup.indexOf('<!') !== -1 || typeof DOMParser === 'undefined') {
       return null;
@@ -2365,6 +2390,8 @@
       return null;
     }
     var svgNs = 'http://www.w3.org/2000/svg';
+    // Without movement a drawing shows its first picture, which is complete by itself.
+    var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Each copy gets names of its own: two drawings on a page may both define "a" for a gradient.
     var prefix = 'd' + (++renderInstance) + '-';
     function rebuild(node, depth) {
@@ -2376,6 +2403,7 @@
       var tag = node.localName;
       if (!SAFE_SVG_TAGS[tag]) return null;
       var isAnim = tag === 'animate' || tag === 'animateTransform';
+      if (isAnim && still) return null;
       if (isAnim && !SAFE_ANIM_TARGETS[node.getAttribute('attributeName') || '']) return null;
       var allowed = isAnim ? SAFE_ANIM_ATTRS : SAFE_SVG_ATTRS;
       var clean = document.createElementNS(svgNs, tag);
@@ -2416,6 +2444,7 @@
     renderBlock: renderBlock,
     renderStepSources: renderStepSources,
     renderSafeInlineSvg: renderSafeInlineSvg,
+    inspectDrawing: inspectDrawing,
     pinMarker: pinMarker,
     colorSwatch: colorSwatch,
     createDropzone: createDropzone,

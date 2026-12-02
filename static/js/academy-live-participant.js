@@ -209,6 +209,14 @@
     else if (blk.type === 'mcq' || blk.type === 'image_choice') items = labels([].concat(value), blk.data.options);
     else if (blk.type === 'scale') items = [String(value)];
     else if (blk.type === 'wordcloud') items = value;
+    else if (blk.type === 'myth_fact') items = [uiText(value === 'fact' ? 'live.fact' : 'live.myth')];
+    else if (blk.type === 'balance_scale') {
+      var sides = window.XpedBalance.sidesOf(blk.data, value, loc);
+      if (!sides.load.length && !sides.resource.length) return null;
+      var titles = window.XpedBalance.words(i18n.language);
+      return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
+        balance: { sides: sides, titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
+    }
     else return null;
     items = items.filter(Boolean);
     return items.length ? { slide: slide, kind: blk.type, heading: heading, items: items } : null;
@@ -285,7 +293,7 @@
       card.append(art);
     }
     card.append(
-      el('h1', 'xl-title', state.data.title || uiText('live.pageTitle')),
+      el('h1', 'xl-title', courseTitle()),
       el('p', 'xl-anonymous', uiText('live.anonymous')),
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
       button('xl-cta-btn', uiText('live.joinNow'), function () {
@@ -755,6 +763,11 @@
     });
   }
 
+  // One title everywhere: what the start page says, or the name of the expedition.
+  function courseTitle() {
+    return loc(state.data.startPage && state.data.startPage.title) || state.data.title || 'xPEDitie Pijn';
+  }
+
   function renderEndedView() {
     var card = el('section', 'xl-card xl-ended-card');
     card.append(
@@ -763,39 +776,25 @@
     );
 
     var kept = Object.values(state.kept).sort(function (a, b) { return a.slide - b.slide; });
-    var sections = kept.length
-      ? kept.map(function (entry) { return { heading: entry.heading, tone: 'mint', items: entry.items }; })
-      : [{ heading: state.data.title || 'xPEDitie Pijn', tone: 'mint', items: [uiText('live.defaultTakeaway')] }];
+    var last = function (kind) { return kept.filter(function (entry) { return entry.kind === kind; }).pop() || null; };
+    var plan = last('mini_plan');
+    var balance = last('balance_scale');
+    var content = {
+      title: courseTitle(), lang: i18n.language, balance: balance && balance.balance,
+      plan: plan && { items: plan.items },
+      answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }),
+    };
+    var picked = state.data.startPage && state.data.startPage.heroMedia;
+    if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
 
     var actions = el('div', 'xl-ended-actions');
-    var saveImgBtn = el('button', 'xl-ended-option', '');
-    saveImgBtn.type = 'button';
-    saveImgBtn.append(
-      el('strong', 'xl-ended-option-title', uiText('live.saveAsImage')),
-      el('span', 'xl-ended-option-sub', uiText('live.saveAsImageSub')),
-    );
-    var saveStatus = el('p', 'xl-sent-note');
-    saveStatus.setAttribute('role', 'status');
-    saveStatus.hidden = true;
-    saveImgBtn.addEventListener('click', async function () {
-      saveImgBtn.disabled = true;
-      saveStatus.hidden = true;
-      try {
-        var card = await loadSummaryCard();
-        await card.saveAsImage({
-          title: state.data.title || 'xPEDitie Pijn',
-          subtitle: uiText('live.cardSubtitle'),
-          sections: sections,
-          lang: i18n.language,
-        });
-      } catch (_) {
-        saveStatus.textContent = uiText('live.saveImageFailed');
-        saveStatus.hidden = false;
-      } finally {
-        saveImgBtn.disabled = false;
-      }
-    });
-    actions.append(saveImgBtn);
+    var panelBox = el('div', 'xl-ended-cards');
+    loadSummaryCard().then(function (maker) {
+      Object.assign(content, maker.takeaway(state.data.startPage, loc));
+      if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
+      panelBox.replaceChildren(maker.panel(content));
+    }, function () { panelBox.replaceChildren(el('p', 'xl-sent-note', uiText('live.saveImageFailed'))); });
+    actions.append(panelBox);
 
     var copyBtn = el('button', 'xl-ended-option', '');
     copyBtn.type = 'button';
@@ -803,9 +802,9 @@
     var copySub = el('span', 'xl-ended-option-sub', uiText('live.copySummarySub'));
     copyBtn.append(copyTitle, copySub);
     copyBtn.addEventListener('click', async function () {
-      var plain = (state.data.title || 'xPEDitie Pijn') + '\n\n' + sections.map(function (s) {
-        return s.heading + ':\n' + s.items.map(function (it) { return '- ' + it; }).join('\n');
-      }).join('\n\n');
+      var plain = [courseTitle(), (content.points || []).map(function (point) { return '- ' + point; }).join('\n')].concat(kept.map(function (entry) {
+        return entry.heading + ':\n' + entry.items.map(function (item) { return '- ' + item; }).join('\n');
+      })).filter(Boolean).join('\n\n');
       try {
         await navigator.clipboard.writeText(plain);
         copyTitle.textContent = uiText('live.copied');
@@ -814,7 +813,7 @@
     });
     actions.append(copyBtn);
 
-    card.append(actions, saveStatus, button('xl-text-btn', uiText('live.clearPhone'), function () {
+    card.append(actions, button('xl-text-btn', uiText('live.clearPhone'), function () {
       write(keepKey(), null);
       state.kept = {};
       state.drafts = {};

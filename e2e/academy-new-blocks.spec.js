@@ -140,3 +140,21 @@ test('every ball on the scale rests on the dish or on two other balls, and every
   await page.locator('#xp-btn-another').click();
   await expect(who).not.toHaveText(first, { timeout: 8000 });
 });
+
+test('a pasted drawing tells what is left out and when its letters are too small', async ({ academyPage: page, academyOrigin, request }) => {
+  const drawing = Model.createBlock('custom_visual');
+  drawing.data.preset = 'custom-svg';
+  drawing.data.svgMarkup = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><text x="10" y="40" font-size="24">Goed leesbaar</text></svg>';
+  const course = await createCourse(request, academyOrigin, [drawing]);
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=stp_0');
+  await page.locator('.el-canvas-block-wrap').first().click({ position: { x: 6, y: 6 } });
+  await page.locator('[data-insp=block]').click();
+  const notes = page.locator('.el-drawing-notes');
+  await expect(notes.first()).toBeEmpty();
+  const field = page.getByLabel(/SVG Markup/);
+  await field.fill('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><image href="x.png"/><text x="10" y="40" font-size="10">Te klein</text></svg>');
+  await expect(notes.first()).toContainText('image');
+  await expect(notes.first()).toContainText('10 px op de beamer');
+  await field.fill('geen tekening');
+  await expect(notes.first()).toContainText('geen geldige SVG');
+});

@@ -87,7 +87,7 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await confirmEnd.getByRole('button', { name: 'Sessie afronden' }).click();
     await expect(presenterPage.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
     await expect(presenterPage.locator('#xp-btn-end')).toBeHidden();
-    await expect(phonePage.getByRole('button', { name: /Bewaar als afbeelding/ })).toBeVisible({ timeout: 6000 });
+    await expect(phonePage.getByRole('button', { name: 'Download de afbeeldingen' })).toBeVisible({ timeout: 6000 });
     await expect(phonePage.getByRole('button', { name: /Kopieer als tekst/ })).toBeVisible();
     await expect(phonePage.getByRole('link', { name: /Open hele xPEDitie/ })).toHaveCount(0);
   } finally {

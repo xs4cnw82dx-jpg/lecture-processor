@@ -242,6 +242,7 @@
      scale on a slide and below it on a card; a phone shows them as the buttons people tap. */
   function layout(variant, sides) {
     if (variant === 'phone') return { width: 720, height: 300, center: 360, beam: 46, arm: 190, half: 128, drop: 172, foot: 284, ball: 24, base: 0.82, lists: null };
+    if (variant === 'scale') return { width: 1000, height: 460, center: 500, beam: 62, arm: 232, half: 180, drop: 258, foot: 436, ball: 38, base: 1.1, lists: null };
     if (variant !== 'card' && variant !== 'pdf') {
       return { width: 1168, height: 422, center: 584, beam: 50, arm: 138, half: 120, drop: 212, foot: 405, ball: 27, base: 1,
         lists: [{ x: 28, y: 14, width: 284, height: 397, font: 22 }, { x: 858, y: 14, width: 284, height: 397, font: 22 }] };
@@ -279,7 +280,7 @@
       defs.append(shape('radialGradient', { id: id + domain, cx: '36%', cy: '30%', r: '75%' }, [
         shape('stop', { offset: 0, 'stop-color': BALL[domain][0] }), shape('stop', { offset: 0.62, 'stop-color': BALL[domain][0] }), shape('stop', { offset: 1, 'stop-color': BALL[domain][1] })]));
     });
-    svg.append(defs, shape('rect', { width: box.width, height: box.height, rx: 18, fill: 'url(#' + id + 'ground)' }),
+    svg.append(defs, shape('rect', { width: box.width, height: box.height, rx: options.variant === 'scale' ? 0 : 18, fill: options.variant === 'scale' ? '#082f4a' : 'url(#' + id + 'ground)' }),
       // Foot and column
       shape('ellipse', { cx: center, cy: foot + 3, rx: round(150 * k), ry: round(9 * k), fill: '#000000', opacity: 0.22 }),
       shape('path', { d: 'M' + (center - 7 * k) + ' ' + y + ' H' + (center + 7 * k) + ' L' + (center + 10 * k) + ' ' + (foot - 30 * k) + ' H' + (center - 10 * k) + ' Z', fill: 'url(#' + id + 'post)' }),
@@ -527,6 +528,6 @@
     return box;
   }
 
-  root.XpedBalance = { picker: picker, MAX_OWN: MAX_OWN, DOMAINS: DOMAINS, words: words, level: level, sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, figure: figure };
+  root.XpedBalance = { picker: picker, MAX_OWN: MAX_OWN, DOMAINS: DOMAINS, words: words, level: level, sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, colour: function (domain) { return (BALL[domain] || BALL.general)[0]; }, figure: figure };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);

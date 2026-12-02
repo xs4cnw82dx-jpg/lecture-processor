@@ -1053,6 +1053,12 @@
     });
   }
 
+  /* One title for the lobby, the phone, the player and everything people take home. */
+  function expeditionTitle(exp, lang) {
+    var start = exp.startPage || {};
+    return getLocalized(start.title, lang, exp.defaultLanguage) || getLocalized(exp.localizedTitle, lang, exp.defaultLanguage) || exp.title || 'xPEDitie Pijn';
+  }
+
   function normalizeMiniPlanAnswer(raw, suggestions) {
     var list = Array.isArray(suggestions) ? suggestions : [];
     var validIds = new Set(list.map(function (item) { return item.id; }));
@@ -1662,6 +1668,14 @@
       ['summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'].forEach(function (key) {
         pushField('startPage.' + key, 'Completion · ' + FIELD_LABELS[key], exp.startPage[key], '');
       });
+      var takeaway = exp.startPage.takeaway || {};
+      [['points', 'Point to remember'], ['help', 'Help']].forEach(function (group) {
+        (takeaway[group[0]] || []).forEach(function (entry, idx) {
+          pushField('startPage.takeaway.' + entry.id + '.label', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.label, '');
+          if (entry.detail) pushField('startPage.takeaway.' + entry.id + '.detail', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.detail, '');
+        });
+      });
+      if (takeaway.note) pushField('startPage.takeaway.note', 'Completion · Note', takeaway.note, '');
       (exp.startPage.highlights || []).forEach(function (hl, idx) {
         pushField('startPage.highlights.' + hl.id, 'Start Page · Highlight ' + (idx + 1), hl.text, '');
       });
@@ -2014,6 +2028,7 @@
     syncCheckups: syncCheckups,
     sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
+    expeditionTitle: expeditionTitle,
     MAX_FACTORS: MAX_FACTORS,
     balanceFactors: balanceFactors,
     normalizeMiniPlanAnswer: normalizeMiniPlanAnswer,

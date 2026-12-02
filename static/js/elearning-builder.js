@@ -703,6 +703,73 @@
     }, multi);
   }
 
+  // What people take home: points to remember and where to find help. The author fills in every line.
+  function buildTakeawayInspector(sp, lang) {
+    var box = document.createElement('details');
+    box.className = 'el-completion-settings';
+    box.open = !!sp.takeaway;
+    var legend = document.createElement('summary');
+    legend.textContent = uiText('builder.takeaway');
+    var help = document.createElement('p');
+    help.className = 'xped-caption';
+    help.textContent = uiText('builder.takeawayHelp');
+    box.append(legend, help);
+    inspectorBodyEl.appendChild(box);
+    var data = sp.takeaway || { points: [], help: [], note: Model.loc('', '', '') };
+    var change = function (edit, label) { mutate(function () { sp.takeaway = data; edit(); }, label ? { label: label } : { recordUndo: false }); };
+    function text(label, entry, key, multi) {
+      return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) { change(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }); }, multi);
+    }
+    function add(label, disabled, onClick) {
+      var btn = addButton(label, disabled, function () { change(onClick, label); });
+      box.appendChild(btn);
+    }
+    function row(list, entry, index, name) {
+      var card = inspectorCard(name, listRow(index, list.length, function (delta) {
+        change(function () { moveEntry(list, entry, delta); }, uiText('builder.moveOption'));
+      }, function () { change(function () { list.splice(list.indexOf(entry), 1); }, uiText('builder.removeOption')); }, name));
+      box.appendChild(card);
+      return card;
+    }
+    data.points.forEach(function (point, index) {
+      row(data.points, point, index, uiText('builder.takeawayPoint', { n: index + 1 })).appendChild(text(uiText('builder.takeawayPointText'), point, 'label', true));
+    });
+    add(uiText('builder.addPoint'), data.points.length >= 3, function () { data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); });
+    data.help.forEach(function (entry, index) {
+      var card = row(data.help, entry, index, uiText('builder.takeawayHelpLine', { n: index + 1 }));
+      card.append(text(uiText('builder.helpName'), entry, 'label'), text(uiText('builder.helpDetail'), entry, 'detail', true),
+        fieldText(uiText('builder.helpContact'), entry.contact || '', function (v) { change(function () { entry.contact = v; }); }));
+    });
+    add(uiText('builder.addHelp'), data.help.length >= 4, function () { data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' }); });
+    box.appendChild(text(uiText('builder.takeawayNote'), data, 'note', true));
+  }
+
+  // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
+  function drawingNotes() {
+    var list = document.createElement('ul');
+    list.className = 'el-drawing-notes';
+    list.setAttribute('role', 'status');
+    inspectorBodyEl.appendChild(list);
+    return list;
+  }
+  function showNotes(list, markup, shownWidth, needed) {
+    list.textContent = '';
+    if (!markup) return;
+    var found = Blocks.inspectDrawing(markup, shownWidth);
+    var notes = [];
+    if (!found.valid) notes.push(uiText('builder.svgInvalid'));
+    if (markup.length > 45000) notes.push(uiText('builder.svgTooLong', { count: markup.length }));
+    if (found.valid && found.removed.length) notes.push(uiText('builder.svgRemoved', { parts: found.removed.join(', ') }));
+    if (found.valid && found.letters !== null && found.letters < needed) {
+      notes.push(shownWidth > 1000 ? uiText('builder.svgSmallBeamer', { size: found.letters, needed: needed }) : uiText('builder.svgSmallPhone', { size: found.letters, needed: needed }));
+    }
+    notes.forEach(function (note) {
+      var line = document.createElement('li');
+      line.textContent = note;
+      list.appendChild(line);
+    });
+  }
+
   function buildPictureInspector(blk, d, lang, locField) {
     var question = blk.type === 'image_choice';
     if (question) {
@@ -3005,6 +3072,7 @@
         }));
       });
       inspectorBodyEl.appendChild(completion);
+      if (academyUi) buildTakeawayInspector(sp, lang);
       inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
       return;
     }
@@ -4267,11 +4335,17 @@
           inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
             mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
+            if (academyUi) showNotes(wideNotes, v, 1168, 20);
           }, true));
           if (academyUi) {
+            var wideNotes = drawingNotes();
+            showNotes(wideNotes, d.svgMarkup, 1168, 20);
             inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
               mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+              showNotes(uprightNotes, v, 358, 16);
             }, true));
+            var uprightNotes = drawingNotes();
+            showNotes(uprightNotes, d.svgMarkupMobile, 358, 16);
           }
           inspectorBodyEl.appendChild(phone);
         }

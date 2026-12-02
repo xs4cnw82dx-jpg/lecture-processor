@@ -1,4 +1,8 @@
 """Picture questions, background questions, picture cards and tables: what is stored and what answers count."""
+from pathlib import Path
+import re
+from xml.etree import ElementTree
+
 import pytest
 
 from lecture_processor.domains.elearning import model
@@ -137,3 +141,31 @@ def test_a_hidden_factor_takes_no_new_answers_but_earlier_ones_still_count():
     assert total['factors'] == {'fac_00': {'people': 1}, 'fac_01': {'people': 2}}
     assert total['ownFactors'] == 1 and total['avgResource'] == 1.5 and total['avgLoad'] == 2.0
     assert 'Zelf' not in str(total)
+
+
+DRAWINGS = sorted((Path(model.__file__).resolve().parents[3] / 'templates/xped_starters/drawings').glob('*.svg'))
+
+
+def _shapes(markup):
+    """Every element with its attributes and text, in order."""
+    return [(node.tag.rpartition('}')[2], dict(node.attrib), (node.text or '').strip()) for node in ElementTree.fromstring(markup).iter()]
+
+
+@pytest.mark.parametrize('path', DRAWINGS, ids=lambda path: path.stem)
+def test_a_drawing_is_stored_whole_and_its_letters_can_be_read(path):
+    markup = path.read_text()
+    assert _shapes(model.sanitize_svg_markup(markup)) == _shapes(markup)
+    root = ElementTree.fromstring(markup)
+    width = float(root.get('viewBox').split()[2])
+
+    def letters(node, scale=1.0, size=16.0):
+        size = float(node.get('font-size') or size)
+        for factor in re.findall(r'scale\(([\d.]+)', node.get('transform') or ''):
+            scale *= float(factor)
+        if node.tag.endswith('text') and len((node.text or '').strip()) > 1:
+            yield size * scale / width
+        for child in node:
+            yield from letters(child, scale, size)
+
+    upright = path.stem.endswith('-telefoon')
+    assert all(size * (358 if upright else 1168) >= (19 if upright else 20) for size in letters(root))

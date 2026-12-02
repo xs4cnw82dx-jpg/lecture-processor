@@ -1,230 +1,466 @@
+/* What people take home: short picture cards of one fixed size for the photo album, and a complete page for paper or PDF.
+   Shared by the self-paced player and the live phone. */
 (function (root) {
   'use strict';
 
-  function wrapLines(ctx, text, maxWidth) {
-    var words = String(text || '').split(/\s+/).filter(Boolean);
-    if (!words.length) return [];
-    var lines = [];
-    var current = words[0];
-    for (var i = 1; i < words.length; i++) {
-      var next = current + ' ' + words[i];
-      if (ctx.measureText(next).width <= maxWidth) {
-        current = next;
-      } else {
-        lines.push(current);
-        current = words[i];
+  var WIDTH = 1080;
+  var HEIGHT = 1350;
+  var LEFT = 64;
+  var ROOM = WIDTH - LEFT * 2;
+  var TOP = 342;
+  var BOTTOM = 1236;
+  var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
+
+  var WORDS = {
+    nl: {
+      points: 'Om te onthouden', balance: 'Mijn balans', plan: 'Mijn stap', help: 'Waar vind ik hulp?', answers: 'Mijn antwoorden', sources: 'Bronnen',
+      save: 'Bewaar in je foto’s', download: 'Download de afbeeldingen', pdf: 'Bewaar als PDF', making: 'Je kaarten worden gemaakt…', pick: 'Kies minstens één kaart.',
+      failed: 'De afbeeldingen konden niet worden gemaakt. Bewaar de PDF of kopieer de tekst.', saved: 'Klaar. Kijk in je foto’s.', downloaded: 'Gedownload.',
+      cardOf: 'Kaart {n} van {total}', keep: 'Bewaar kaart {n}', swipe: 'Veeg om alle kaarten te zien.',
+      how: 'Zo werkt het op je iPhone', steps: ['Tik op “Bewaar in je foto’s”.', 'Kies “Bewaar afbeelding” (of “Bewaar {n} afbeeldingen”).', 'Je vindt hem terug in de app Foto’s.'],
+      hold: 'Werkt het niet? Houd een kaart ingedrukt en kies “Voeg toe aan Foto’s”.',
+      inApp: 'Je kijkt nu in een andere app. Houd een kaart ingedrukt om hem te bewaren, of open deze pagina in Safari.',
+      pdfHow: 'Tik in het printscherm op de deelknop en kies “Bewaar in Bestanden”.',
+    },
+    en: {
+      points: 'To remember', balance: 'My balance', plan: 'My step', help: 'Where can I find help?', answers: 'My answers', sources: 'Sources',
+      save: 'Save to your photos', download: 'Download the pictures', pdf: 'Save as PDF', making: 'Your cards are being made…', pick: 'Choose at least one card.',
+      failed: 'The pictures could not be made. Save the PDF or copy the text.', saved: 'Done. Look in your photos.', downloaded: 'Downloaded.',
+      cardOf: 'Card {n} of {total}', keep: 'Keep card {n}', swipe: 'Swipe to see all cards.',
+      how: 'How it works on your iPhone', steps: ['Tap “Save to your photos”.', 'Choose “Save Image” (or “Save {n} Images”).', 'You will find it in the Photos app.'],
+      hold: 'Not working? Press and hold a card and choose “Add to Photos”.',
+      inApp: 'You are looking inside another app. Press and hold a card to keep it, or open this page in Safari.',
+      pdfHow: 'In the print screen, tap the share button and choose “Save to Files”.',
+    },
+    de: {
+      points: 'Zum Merken', balance: 'Meine Balance', plan: 'Mein Schritt', help: 'Wo finde ich Hilfe?', answers: 'Meine Antworten', sources: 'Quellen',
+      save: 'In deinen Fotos sichern', download: 'Bilder herunterladen', pdf: 'Als PDF sichern', making: 'Deine Karten werden erstellt…', pick: 'Wähle mindestens eine Karte.',
+      failed: 'Die Bilder konnten nicht erstellt werden. Sichere die PDF oder kopiere den Text.', saved: 'Fertig. Schau in deine Fotos.', downloaded: 'Heruntergeladen.',
+      cardOf: 'Karte {n} von {total}', keep: 'Karte {n} behalten', swipe: 'Wische, um alle Karten zu sehen.',
+      how: 'So geht es auf deinem iPhone', steps: ['Tippe auf „In deinen Fotos sichern“.', 'Wähle „Bild sichern“ (oder „{n} Bilder sichern“).', 'Du findest es in der App Fotos.'],
+      hold: 'Klappt es nicht? Halte eine Karte gedrückt und wähle „Zu Fotos hinzufügen“.',
+      inApp: 'Du bist gerade in einer anderen App. Halte eine Karte gedrückt, um sie zu sichern, oder öffne diese Seite in Safari.',
+      pdfHow: 'Tippe im Druckfenster auf die Teilen-Taste und wähle „In Dateien sichern“.',
+    },
+  };
+  function words(lang) { return WORDS[String(lang || 'nl').slice(0, 2)] || WORDS.nl; }
+  function fill(text, values) { return text.replace(/\{(\w+)\}/g, function (_, key) { return values[key]; }); }
+  function today(lang) {
+    return new Date().toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'en' ? 'en-GB' : 'nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  function bold(size) { return '700 ' + size + 'px Nohemi, "General Sans", system-ui, sans-serif'; }
+  function plain(size) { return '400 ' + size + 'px "General Sans", system-ui, sans-serif'; }
+
+  // Every word is kept: a line that is too long continues below, also inside a very long word.
+  function wrap(ctx, text, width) {
+    var lines = [], line = '';
+    String(text || '').split(/\s+/).filter(Boolean).forEach(function (word) {
+      var next = line ? line + ' ' + word : word;
+      if (ctx.measureText(next).width <= width) { line = next; return; }
+      if (line) lines.push(line);
+      line = word;
+      while (ctx.measureText(line).width > width) {
+        var fits = line.length - 1;
+        while (fits > 1 && ctx.measureText(line.slice(0, fits) + '-').width > width) fits -= 1;
+        lines.push(line.slice(0, fits) + '-');
+        line = line.slice(fits);
       }
-    }
-    lines.push(current);
+    });
+    if (line) lines.push(line);
     return lines;
   }
 
-  // Keeps at most `maxLines` lines and ends a shortened last line with an ellipsis.
-  function clampLines(ctx, lines, maxLines, maxWidth) {
-    if (lines.length <= maxLines) return lines;
-    var kept = lines.slice(0, maxLines);
-    var last = kept[maxLines - 1];
-    while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1).trimEnd();
-    kept[maxLines - 1] = last + '…';
-    return kept;
-  }
-
-  var DEFAULTS = {
-    nl: { title: 'Mijn xPEDitie', filename: 'xped-samenvatting.png', shareTitle: 'xPED samenvatting' },
-    de: { title: 'Meine xPEDitie', filename: 'xped-zusammenfassung.png', shareTitle: 'xPED Zusammenfassung' },
-  };
-
-  function defaultsFor(options) {
-    var lang = String((options && options.lang) || document.documentElement.lang || 'nl').slice(0, 2);
-    return DEFAULTS[lang] || DEFAULTS.nl;
-  }
-
-  function roundRect(ctx, x, y, w, h, r) {
+  function panel(ctx, x, y, w, h, color) {
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
+    ctx.moveTo(x + 24, y);
+    ctx.arcTo(x + w, y, x + w, y + h, 24);
+    ctx.arcTo(x + w, y + h, x, y + h, 24);
+    ctx.arcTo(x, y + h, x, y, 24);
+    ctx.arcTo(x, y, x + w, y, 24);
     ctx.closePath();
+    ctx.fillStyle = color || '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = LINE;
+    ctx.stroke();
   }
 
-  function loadLogo(src) {
+  function image(src) {
     return new Promise(function (resolve) {
-      var img = new Image();
-      img.onload = function () { resolve(img); };
-      img.onerror = function () { resolve(null); };
-      img.src = src;
+      var picture = new Image();
+      picture.onload = function () { resolve(picture); };
+      picture.onerror = function () { resolve(null); };
+      picture.src = src;
     });
   }
 
-  async function renderSummaryCanvas(options) {
-    var title = String(options.title || defaultsFor(options).title).trim();
-    var subtitle = String(options.subtitle || '').trim();
-    var sections = Array.isArray(options.sections) ? options.sections : [];
-    var footer = String(options.footer || 'xped.academy').trim();
-
-    var width = 1080;
-    var pad = 64;
-    var innerW = width - pad * 2;
-    var measureCanvas = document.createElement('canvas');
-    measureCanvas.width = width;
-    measureCanvas.height = 100;
-    var mctx = measureCanvas.getContext('2d');
-
-    // Compute dynamic height so cards never clip
-    var y = 260;
-    var layoutCards = [];
-    sections.forEach(function (sec) {
-      var items = (sec.items || []).filter(Boolean);
-      if (!items.length) return;
-      var cardTop = y;
-      var cursor = cardTop + 34;
-      cursor += 38; // section heading
-      var renderedItems = [];
-      mctx.font = '500 28px "General Sans", system-ui, -apple-system, sans-serif';
-      items.slice(0, 8).forEach(function (item) {
-        var lines = wrapLines(mctx, item, innerW - 96);
-        renderedItems.push({ lines: lines, startY: cursor });
-        cursor += lines.length * 38 + 18;
-      });
-      var cardHeight = Math.max(120, cursor - cardTop + 20);
-      layoutCards.push({
-        heading: sec.heading || '',
-        tone: sec.tone || 'mint',
-        y: cardTop,
-        h: cardHeight,
-        items: renderedItems,
-      });
-      y = cardTop + cardHeight + 28;
+  /* Pieces of text with a height; they move to a next card when the card is full. */
+  function row(ctx, options) {
+    var indent = options.mark ? 92 : 36;
+    var parts = [];
+    [[options.title, bold(40), 50, NAVY], [options.text, plain(38), 50, INK], [options.strong, bold(38), 50, '#005b99']].forEach(function (part) {
+      if (!part[0]) return;
+      ctx.font = part[1];
+      wrap(ctx, part[0], ROOM - indent - 36).forEach(function (line) { parts.push({ line: line, font: part[1], height: part[2], color: part[3] }); });
     });
-
-    var height = Math.max(1200, y + 120);
-    var canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    var ctx = canvas.getContext('2d');
-
-    // Warm Sand background
-    ctx.fillStyle = '#FAF8F4';
-    ctx.fillRect(0, 0, width, height);
-
-    // Top Deep Navy header band
-    ctx.fillStyle = '#062940';
-    ctx.fillRect(0, 0, width, 212);
-
-    // Emerald Mint accent strip
-    ctx.fillStyle = '#12B37E';
-    ctx.fillRect(0, 212, width, 10);
-
-    // xPED logo mark
-    var logo = await loadLogo('/static/images/xped/xped-beeldmerk-kleur.png');
-    if (logo) {
-      ctx.drawImage(logo, pad, 42, 68, 68);
-    }
-
-    ctx.fillStyle = '#B7EEDB';
-    ctx.font = '600 24px "General Sans", system-ui, -apple-system, sans-serif';
-    ctx.fillText('xPEDitie Pijn', pad + (logo ? 86 : 0), 70);
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 40px "Nohemi", "General Sans", system-ui, -apple-system, sans-serif';
-    var titleWidth = innerW - (logo ? 96 : 0);
-    var titleLines = clampLines(ctx, wrapLines(ctx, title, titleWidth), 2, titleWidth);
-    titleLines.forEach(function (line, index) {
-      ctx.fillText(line, pad + (logo ? 86 : 0), (titleLines.length > 1 ? 116 : 124) + index * 44);
-    });
-
-    if (subtitle) {
-      ctx.fillStyle = '#D6E8F0';
-      ctx.font = '400 24px "General Sans", system-ui, -apple-system, sans-serif';
-      var subLines = clampLines(ctx, wrapLines(ctx, subtitle, innerW), 1, innerW);
-      ctx.fillText(subLines[0] || '', pad, titleLines.length > 1 ? 196 : 178);
-    }
-
-    var toneColors = {
-      mint: '#116C59',
-      blue: '#0C4D7A',
-      amber: '#B47409',
-      coral: '#C64038',
+    var height = parts.reduce(function (sum, part) { return sum + part.height; }, 0) + 56;
+    return {
+      text: [options.title, options.text, options.strong].filter(Boolean).map(function (part) { return /[.!?]$/.test(part) ? part : part + '.'; }).join(' '),
+      height: Math.max(height, options.mark ? 112 : 0) + 20,
+      draw: function (y) {
+        var full = this.height - 20;
+        panel(ctx, LEFT, y, ROOM, full);
+        if (options.mark) options.mark(LEFT + 46, y + full / 2);
+        var at = y + (full - (height - 56)) / 2;
+        parts.forEach(function (part) {
+          ctx.font = part.font;
+          ctx.fillStyle = part.color;
+          ctx.fillText(part.line, LEFT + indent, at + part.height * 0.76);
+          at += part.height;
+        });
+      },
     };
-
-    layoutCards.forEach(function (card) {
-      // Card container
-      ctx.fillStyle = '#FFFFFF';
-      roundRect(ctx, pad, card.y, innerW, card.h, 24);
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#E5E1D8';
-      ctx.stroke();
-
-      // Small colored pill dot beside heading
-      var accent = toneColors[card.tone] || toneColors.mint;
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.arc(pad + 34, card.y + 44, 8, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#062940';
-      ctx.font = '700 28px "General Sans", system-ui, -apple-system, sans-serif';
-      ctx.fillText(card.heading, pad + 56, card.y + 54);
-
-      ctx.fillStyle = '#1E3342';
-      ctx.font = '500 28px "General Sans", system-ui, -apple-system, sans-serif';
-      card.items.forEach(function (item) {
-        item.lines.forEach(function (line, lineIdx) {
-          var prefix = lineIdx === 0 ? '•  ' : '    ';
-          ctx.fillText(prefix + line, pad + 32, item.startY + 26 + lineIdx * 38);
-        });
-      });
-    });
-
-    // Footer
-    ctx.fillStyle = '#536878';
-    ctx.font = '500 22px "General Sans", system-ui, -apple-system, sans-serif';
-    var dateStr = new Date().toLocaleDateString(options.lang === 'de' ? 'de-DE' : 'nl-NL', {
-      day: 'numeric', month: 'long', year: 'numeric',
-    });
-    ctx.fillText(footer + '  |  ' + dateStr, pad, height - 44);
-
-    return canvas;
   }
 
-  async function saveAsImage(options) {
-    var canvas = await renderSummaryCanvas(options || {});
-    var blob = await new Promise(function (resolve) {
-      canvas.toBlob(resolve, 'image/png');
-    });
-    if (!blob) throw new Error('Could not generate image.');
-    var filename = (options && options.filename) || defaultsFor(options).filename;
-    var file = typeof File === 'function' ? new File([blob], filename, { type: 'image/png' }) : null;
+  async function makeCards(content) {
+    var text = words(content.lang);
+    if (document.fonts && document.fonts.load) {
+      await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
+    }
+    var logo = await image('/static/images/xped/logo_nl_light.svg');
+    var drawings = await Promise.all([content.picture || '/static/images/xped/xped-jan.png', '/static/images/xped/xped-wandelen.png',
+      '/static/images/xped/gesprek.png', '/static/images/xped/xped-esther.png'].map(image));
+    var pages = [];
+    var ctx;
 
-    // On iOS/Android, Web Share API lets the user save straight into Photos/Gallery in one tap.
-    if (file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-      try {
-        await navigator.share({
-          files: [file],
-          title: (options && options.title) || defaultsFor(options).shareTitle,
+    function page(heading) {
+      var canvas = document.createElement('canvas');
+      canvas.width = WIDTH;
+      canvas.height = HEIGHT;
+      ctx = canvas.getContext('2d');
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      ctx.fillStyle = NAVY;
+      ctx.fillRect(0, 0, WIDTH, 168);
+      ctx.fillStyle = '#1fe4a9';
+      ctx.fillRect(0, 168, WIDTH, 10);
+      var logoWidth = logo ? 68 * logo.naturalWidth / logo.naturalHeight : 0;
+      if (logo) ctx.drawImage(logo, LEFT, 50, logoWidth, 68);
+      var size = 40, room = ROOM - logoWidth - 48, lines;
+      do {
+        ctx.font = bold(size);
+        lines = wrap(ctx, content.title, room);
+        size -= 2;
+      } while (lines.length > 3 && size > 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'right';
+      lines.forEach(function (line, index) { ctx.fillText(line, WIDTH - LEFT, 84 + size * 0.38 + (index - (lines.length - 1) / 2) * (size + 6)); });
+      ctx.textAlign = 'left';
+      ctx.fillStyle = NAVY;
+      ctx.font = bold(58);
+      for (var large = 56; ctx.measureText(heading).width > ROOM && large > 30; large -= 2) ctx.font = bold(large);
+      ctx.fillText(heading, LEFT, 278);
+      ctx.fillStyle = '#007acc';
+      ctx.fillRect(LEFT, 302, 96, 8);
+      var made = { heading: heading, canvas: canvas, ctx: ctx, y: TOP, text: [] };
+      pages.push(made);
+      return made;
+    }
+
+    function flow(heading, make) {
+      var current = page(heading);
+      var pieces = make(ctx);
+      for (var index = 0; index < pieces.length; index++) {
+        if (current.y + pieces[index].height > BOTTOM + 20 && current.y > TOP) {
+          current = page(heading);
+          // Pieces draw on the card that is open now.
+          pieces = make(ctx);
+        }
+        pieces[index].draw(current.y);
+        current.y += pieces[index].height;
+        current.text.push(pieces[index].text);
+      }
+      return current;
+    }
+
+    // One picture fills the room that is left, never cut off.
+    function decorate(made, art) {
+      var space = BOTTOM - made.y - 10;
+      if (!art || space < 220) return;
+      var scale = Math.min(ROOM / art.naturalWidth, Math.min(space, 470) / art.naturalHeight);
+      made.ctx.drawImage(art, (WIDTH - art.naturalWidth * scale) / 2, BOTTOM - art.naturalHeight * scale, art.naturalWidth * scale, art.naturalHeight * scale);
+    }
+
+    function badge(color, number) {
+      return function (x, y) {
+        ctx.beginPath();
+        ctx.arc(x, y, 26, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.fillStyle = NAVY;
+        ctx.font = bold(30);
+        ctx.textAlign = 'center';
+        ctx.fillText(number, x, y + 11);
+        ctx.textAlign = 'left';
+      };
+    }
+    function box(x, y) {
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = NAVY;
+      ctx.strokeRect(x - 21, y - 21, 42, 42);
+    }
+
+    if (content.points.length) {
+      decorate(flow(text.points, function (pen) {
+        return content.points.map(function (point, index) { return row(pen, { text: point, mark: badge('#1fe4a9', String(index + 1)) }); });
+      }), drawings[0]);
+    }
+    if (content.balance) await balancePages();
+    if (content.plan) {
+      decorate(flow(content.plan.heading || text.plan, function (pen) { return content.plan.items.map(function (item) { return row(pen, { text: item, mark: box }); }); }), drawings[1]);
+    }
+    if (content.help.length || content.note) {
+      decorate(flow(text.help, function (pen) {
+        return content.help.map(function (item) { return row(pen, { title: item.name, text: item.detail, strong: item.contact }); })
+          .concat(content.note ? [row(pen, { text: content.note })] : []);
+      }), drawings[2]);
+    }
+    if (content.answers.length) {
+      decorate(flow(text.answers, function (pen) {
+        return content.answers.map(function (entry) { return row(pen, { title: entry.heading, text: entry.items.join(' · ') }); });
+      }), drawings[3]);
+    }
+
+    // The scale with all names below it; names that do not fit any more get a card of their own.
+    async function balancePages() {
+      var Balance = root.XpedBalance;
+      var sides = content.balance.sides;
+      var titles = content.balance.titles;
+      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang });
+      var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
+      var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
+      var column = (ROOM - 40) / 2;
+      var start = true;
+      while (start || rest.load.length || rest.resource.length) {
+        var current = page(text.balance);
+        var y = TOP;
+        if (start && drawing) {
+          var high = 326;
+          var across = high * drawing.naturalWidth / drawing.naturalHeight;
+          panel(ctx, LEFT, y, ROOM, high, '#082f4a');
+          ctx.drawImage(drawing, (WIDTH - across) / 2, y, across, high);
+          y += high + 12;
+        }
+        start = false;
+        ['load', 'resource'].forEach(function (side, index) {
+          var x = LEFT + index * (column + 40);
+          var at = y + 40;
+          ctx.font = bold(38);
+          ctx.fillStyle = index ? '#0f7a5c' : '#b0453c';
+          ctx.fillText(titles[side], x, at);
+          current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
+          at += 16;
+          while (rest[side].length) {
+            ctx.font = plain(34);
+            var lines = wrap(ctx, rest[side][0].label, column - 44);
+            if (at + lines.length * 42 > BOTTOM + 22) break;
+            ctx.beginPath();
+            ctx.arc(x + 16, at + 30, 6 + rest[side][0].level * 3, 0, Math.PI * 2);
+            ctx.fillStyle = Balance.colour(rest[side][0].domain);
+            ctx.fill();
+            ctx.fillStyle = INK;
+            lines.forEach(function (line) { at += 42; ctx.fillText(line, x + 44, at); });
+            rest[side].shift();
+          }
         });
-        return 'shared';
-      } catch (err) {
-        if (err && err.name === 'AbortError') return 'cancelled';
       }
     }
 
-    var url = URL.createObjectURL(blob);
-    var anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-    return 'downloaded';
+    pages.forEach(function (made, index) {
+      var pen = made.ctx;
+      pen.font = plain(34);
+      pen.fillStyle = '#536878';
+      pen.fillText('xped.academy · ' + today(content.lang), LEFT, HEIGHT - 48);
+      pages.forEach(function (_, dot) {
+        pen.beginPath();
+        pen.arc(WIDTH - LEFT - (pages.length - 1 - dot) * 30, HEIGHT - 60, dot === index ? 10 : 7, 0, Math.PI * 2);
+        pen.fillStyle = dot === index ? '#007acc' : '#c9d3da';
+        pen.fill();
+      });
+    });
+    return Promise.all(pages.map(async function (made, index) {
+      var blob = await new Promise(function (resolve) { made.canvas.toBlob(resolve, 'image/jpeg', 0.92); });
+      if (!blob) throw new Error('empty');
+      return { heading: made.heading, text: made.text.filter(Boolean).join(' '), blob: blob, file: new File([blob], 'xped-' + (index + 1) + '.jpg', { type: 'image/jpeg' }), width: WIDTH, height: HEIGHT };
+    }));
   }
 
-  root.XpedSummaryCard = {
-    renderSummaryCanvas: renderSummaryCanvas,
-    saveAsImage: saveAsImage,
-  };
+  function el(tag, className, value) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined) node.textContent = value;
+    return node;
+  }
+
+  /* A complete page with text that can be selected, only visible on paper and in a PDF. */
+  function printPage(content) {
+    var text = words(content.lang);
+    var page = el('article', 'xs-print');
+    var head = el('header');
+    var logo = el('img');
+    logo.src = '/static/images/xped/logo_nl.svg';
+    logo.alt = 'xPED';
+    head.append(logo, el('p', '', today(content.lang)));
+    page.append(head, el('h1', '', content.title));
+    function section(heading, nodes) {
+      var part = el('section');
+      part.append(el('h2', '', heading));
+      nodes.forEach(function (node) { part.append(node); });
+      page.append(part);
+    }
+    function bullets(items, ordered) {
+      var list = el(ordered ? 'ol' : 'ul');
+      items.forEach(function (item) { list.append(el('li', '', item)); });
+      return list;
+    }
+    if (content.points.length) section(text.points, [bullets(content.points, true)]);
+    if (content.balance) {
+      var columns = el('div', 'xs-print-columns');
+      ['load', 'resource'].forEach(function (side) {
+        var column = el('div');
+        column.append(el('h3', '', content.balance.titles[side]), bullets(root.XpedBalance.byColour(content.balance.sides[side]).map(function (item) {
+          return item.label + ' (' + root.XpedBalance.words(content.lang).levels[item.level] + ')';
+        })));
+        columns.append(column);
+      });
+      section(text.balance, [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang }), columns]);
+    }
+    if (content.plan) section(content.plan.heading || text.plan, [bullets(content.plan.items)]);
+    if (content.answers.length) {
+      section(text.answers, content.answers.map(function (entry) {
+        var part = el('div', 'xs-print-answer');
+        part.append(el('h3', '', entry.heading), bullets(entry.items));
+        return part;
+      }));
+    }
+    if (content.help.length || content.note) {
+      section(text.help, content.help.map(function (item) {
+        var part = el('div', 'xs-print-answer');
+        part.append(el('h3', '', item.name));
+        if (item.detail) part.append(el('p', '', item.detail));
+        if (item.contact) part.append(el('p', 'xs-print-contact', item.contact));
+        return part;
+      }).concat(content.note ? [el('p', '', content.note)] : []));
+    }
+    if (content.sources && content.sources.length) section(text.sources, [bullets(content.sources)]);
+    return page;
+  }
+
+  /* The author's points to remember and places to find help. An empty line is never shown. */
+  function takeaway(startPage, loc) {
+    var given = (startPage && startPage.takeaway) || {};
+    var text = function (value) { return String(loc(value) || '').trim(); };
+    return {
+      points: (given.points || []).map(function (point) { return text(point.label); }).filter(Boolean),
+      help: (given.help || []).map(function (entry) { return { name: text(entry.label), detail: text(entry.detail), contact: String(entry.contact || '').trim() }; })
+        .filter(function (entry) { return entry.name || entry.detail || entry.contact; }),
+      note: text(given.note),
+    };
+  }
+
+  function download(file) {
+    var url = URL.createObjectURL(file);
+    var link = el('a');
+    link.href = url;
+    link.download = file.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
+     an iPhone only opens its share screen directly after a tap. */
+  function cardsPanel(given) {
+    var content = Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [] }, given);
+    var text = words(content.lang);
+    var agent = navigator.userAgent || '';
+    var apple = /iP(hone|ad|od)/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+    var inApp = /FBAN|FBAV|Instagram|LinkedInApp|Snapchat|TikTok/i.test(agent);
+    var touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
+    var box = el('section', 'xs-panel');
+    var strip = el('div', 'xs-strip');
+    strip.tabIndex = 0;
+    var swipe = el('p', 'xs-swipe', text.swipe);
+    var save = el('button', 'xs-save', touch ? text.save : text.download);
+    save.type = 'button';
+    var pdf = el('button', 'xs-pdf', text.pdf);
+    pdf.type = 'button';
+    var status = el('p', 'xs-status', text.making);
+    status.setAttribute('role', 'status');
+    var buttons = el('div', 'xs-buttons');
+    buttons.append(save, pdf);
+    box.append(strip, swipe, buttons, status);
+    var cards = [];
+    swipe.hidden = true;
+
+    if (inApp) box.append(el('p', 'xs-how', text.inApp));
+    else if (apple) {
+      var how = el('details', 'xs-how');
+      how.append(el('summary', '', text.how));
+      var steps = el('ol');
+      how.append(steps, el('p', '', text.hold));
+      box.append(how);
+    }
+
+    makeCards(content).then(function (made) {
+      cards = made;
+      status.textContent = '';
+      swipe.hidden = made.length < 2;
+      if (steps) text.steps.forEach(function (step) { steps.append(el('li', '', fill(step, { n: made.length }))); });
+      made.forEach(function (card, index) {
+        var figure = el('figure', 'xs-card');
+        var picture = el('img');
+        picture.width = card.width;
+        picture.height = card.height;
+        picture.src = URL.createObjectURL(card.blob);
+        picture.alt = fill(text.cardOf, { n: index + 1, total: made.length }) + '. ' + card.heading + ': ' + card.text;
+        figure.append(picture);
+        if (made.length > 1) {
+          var label = el('label', 'xs-keep');
+          var tick = el('input');
+          tick.type = 'checkbox';
+          tick.checked = true;
+          tick.setAttribute('aria-label', fill(text.keep, { n: index + 1 }));
+          label.append(tick, el('span', '', card.heading));
+          figure.append(label);
+          card.tick = tick;
+        }
+        strip.append(figure);
+      });
+    }).catch(function () { status.textContent = text.failed; });
+
+    // The button always works again at once: an iPhone does not always say when its share screen closed.
+    save.addEventListener('click', function () {
+      if (!cards.length) return;
+      var files = cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
+      status.textContent = files.length ? '' : text.pick;
+      if (!files.length) return;
+      var keep = function () { files.forEach(download); status.textContent = text.downloaded; };
+      if (!touch || !navigator.share || (navigator.canShare && !navigator.canShare({ files: files }))) { keep(); return; }
+      navigator.share({ files: files }).then(function () { status.textContent = text.saved; }, function (error) {
+        if (!error || error.name !== 'AbortError') keep();
+      });
+    });
+    pdf.addEventListener('click', function () {
+      document.querySelectorAll('.xs-print').forEach(function (old) { old.remove(); });
+      document.body.append(printPage(content));
+      if (apple) status.textContent = text.pdfHow;
+      root.print();
+    });
+    return box;
+  }
+
+  root.XpedSummaryCard = { makeCards: makeCards, panel: cardsPanel, printPage: printPage, takeaway: takeaway };
 })(window);
