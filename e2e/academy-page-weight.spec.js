@@ -59,3 +59,16 @@ test('a learner sees the course art from a size-matched WebP with reserved space
   expect(await art.evaluate(image => new URL(image.currentSrc).pathname)).toMatch(/xped-wandelaar-met-kaart-\d+\.webp$/);
   expect(loaded.reduce((sum, file) => sum + file.bytes, 0)).toBeLessThan(80_000);
 });
+
+test('library, home and course covers use small WebP versions of the course art', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await createCourse(request, academyOrigin);
+  const loaded = illustrationBytes(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ['/expedities', '/', '/expedities/' + id]) {
+    await page.goto(academyOrigin + path);
+    await page.waitForLoadState('networkidle');
+  }
+  const png = loaded.filter(file => file.path.endsWith('.png'));
+  expect(png, png.map(file => file.path).join(', ')).toEqual([]);
+  expect(loaded.some(file => /xped-wandelaar-met-kaart-\d+\.webp$/.test(file.path))).toBe(true);
+});

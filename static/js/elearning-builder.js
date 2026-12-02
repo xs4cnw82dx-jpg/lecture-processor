@@ -2219,7 +2219,8 @@
     var size = '';
     var dimensions = '';
     function update() { detail.textContent = [dimensions, size].filter(Boolean).join(' · '); }
-    var url = ref.kind === 'asset' ? assetUrl(ref.assetId) : ref.staticPath;
+    // Illustrations are shown, measured and sized as the WebP learners download.
+    var url = ref.kind === 'asset' ? assetUrl(ref.assetId) : Model.optimizedXpedPath(ref.staticPath || '');
     if (!audioOnly && url) {
       var image = document.createElement('img');
       image.alt = '';
