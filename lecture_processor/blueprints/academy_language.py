@@ -95,6 +95,9 @@ def _catalog_script(language_code, section):
         selected.update(groups.get('model', {}))
     if section in ('builder', 'player', 'presenter', 'live'):
         selected.update(groups.get('activity', {}))
+    if section in ('builder', 'presenter'):
+        # The editor's beamer preview draws the same slides as the presenter.
+        selected.update(groups.get('slide', {}))
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'

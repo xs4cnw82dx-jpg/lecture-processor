@@ -22,6 +22,8 @@ VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
 VALID_DELIVERY_MODES = ('elearning', 'presentation', 'hybrid')
 VALID_STEP_LAYOUTS = ('focused', 'scroll')
 VALID_SLIDE_LAYOUTS = ('standard', 'hero-split', 'poll-focus', 'big-stat', 'quote-stage')
+# How a slide shares its width between text and picture, and where its title stands.
+SLIDE_OPTIONS = {'slideRatio': ('text', 'media'), 'titleAlign': ('center',)}
 VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed', 'freeform')
 VALID_CALLOUT_TONES = ('bio', 'psycho', 'social', 'tip')
 VALID_BLOCK_TYPES = (
@@ -768,6 +770,11 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
     return {'id': bid, 'type': btype, 'data': norm_data, 'settings': norm_settings}
 
 
+def slide_options(step: dict) -> dict:
+    """The step's beamer options that differ from the defaults."""
+    return {key: step[key] for key, choices in SLIDE_OPTIONS.items() if step.get(key) in choices}
+
+
 def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each step must be an object.', 400)
@@ -818,6 +825,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     raw_slide_layout = str(raw.get('slideLayout') or '').strip()
     if raw_slide_layout in VALID_SLIDE_LAYOUTS and raw_slide_layout != 'standard':
         step_doc['slideLayout'] = raw_slide_layout
+    step_doc.update(slide_options(raw))
     raw_domain = str(raw.get('domain') or '').strip()
     if raw_domain in VALID_DOMAINS:
         step_doc['domain'] = raw_domain
@@ -1362,6 +1370,7 @@ def sanitize_public_expedition(expedition: dict) -> dict:
                 clean_step['domain'] = step['domain']
             if step.get('slideLayout') in VALID_SLIDE_LAYOUTS:
                 clean_step['slideLayout'] = step['slideLayout']
+            clean_step.update(slide_options(step))
             clean_steps.append(clean_step)
         clean_modules.append({
             'id': mod['id'],

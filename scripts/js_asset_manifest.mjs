@@ -51,6 +51,7 @@ export const minifiedTargets = [
   { entry: 'static/js/academy-library.js', out: 'static/js/academy-library.min.js' },
   { entry: 'static/js/academy-indexes.js', out: 'static/js/academy-indexes.min.js' },
   { entry: 'static/js/academy-overview.js', out: 'static/js/academy-overview.min.js' },
+  { entry: 'static/js/academy-slide-view.js', out: 'static/js/academy-slide-view.min.js' },
   { entry: 'static/js/academy-presenter.js', out: 'static/js/academy-presenter.min.js' },
   { entry: 'static/js/academy-presenter-notes.js', out: 'static/js/academy-presenter-notes.min.js' },
   { entry: 'static/js/academy-live-participant.js', out: 'static/js/academy-live-participant.min.js' },

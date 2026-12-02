@@ -664,3 +664,15 @@ def test_presenter_changes_never_restore_a_removed_session_or_presenter(live_env
     db.delete(path)
     assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'votingLocked': False}).status_code == 404
     assert db.get(path) is None
+
+
+def test_beamer_options_reach_the_presenter_and_unknown_ones_are_dropped(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    stored = db.get('elearning_expeditions/pres-course')
+    step = stored['modules'][0]['steps'][0]
+    step.update(model.normalize_step({**step, 'slideLayout': 'hero-split', 'slideRatio': 'media', 'titleAlign': 'center'}))
+    db.put('elearning_expeditions/pres-course', stored)
+    slide = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['slides'][0]
+    assert (slide['slideLayout'], slide['slideRatio'], slide['titleAlign']) == ('hero-split', 'media', 'center')
+    assert model.slide_options(model.normalize_step({**step, 'slideRatio': 'huge', 'titleAlign': ['center']})) == {}
