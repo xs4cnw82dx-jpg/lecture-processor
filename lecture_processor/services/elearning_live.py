@@ -117,6 +117,7 @@ def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list
                 'title': step.get('title') or {},
                 'domain': step.get('domain') or mod.get('domain') or 'general',
                 'slideLayout': step.get('slideLayout') or 'standard',
+                **model.slide_options(step),
                 'blocks': step.get('blocks') or [],
                 'hasInteractive': bool(interactive_blocks),
                 'interactiveBlockIds': [b['id'] for b in interactive_blocks],

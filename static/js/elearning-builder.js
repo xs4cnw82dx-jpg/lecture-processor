@@ -1552,6 +1552,155 @@
     var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
     left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
     readabilityBarEl.appendChild(left);
+    scheduleBeamerCheck(pair);
+  }
+
+  /* ---- Beamer: the same slides as the presenter, measured while the author works ---- */
+  var SlideView = window.XpedSlideView;
+  var beamerLang = '';
+  var beamerSlides = SlideView && SlideView.create({
+    uiText: uiText,
+    lang: function () { return beamerLang || state.editLang; },
+    courseLang: function () { return state.exp.defaultLanguage || 'nl'; },
+    assetUrl: assetUrl,
+    setMediaSource: setMediaSource,
+  });
+  var beamerCheckTimer;
+  var beamerCheckHost;
+
+  function beamerSlide(mod, step) {
+    return Object.assign({}, step, {
+      domain: Model.effectiveStepDomain(mod, step),
+      // A visual that is still a brief does not exist for an audience.
+      blocks: (step.blocks || []).filter(function (block) {
+        return block.type !== 'custom_visual' || (block.data.preset || 'placeholder') !== 'placeholder';
+      }),
+    });
+  }
+  function beamerView(resultsVisible) {
+    return { session: { resultsVisible: !!resultsVisible }, aggregates: {}, spotlightAnswer: null };
+  }
+
+  function scheduleBeamerCheck(pair) {
+    if (!beamerSlides) return;
+    clearTimeout(beamerCheckTimer);
+    var note = document.createElement('span');
+    note.className = 'el-beamer-fit';
+    note.setAttribute('role', 'status');
+    readabilityBarEl.appendChild(note);
+    beamerCheckTimer = setTimeout(function () {
+      if (!note.isConnected || state.mode !== 'edit') return;
+      var parts = measureBeamer(pair);
+      note.textContent = parts.length > 1 ? uiText('builder.beamerParts', { count: parts.length }) : uiText('builder.beamerFits');
+      note.classList.toggle('is-split', parts.length > 1);
+      if (parts.length < 2 || !canEditStructure()) return;
+      var split = document.createElement('button');
+      split.type = 'button';
+      split.className = 'el-btn el-btn-sm';
+      split.textContent = uiText('builder.splitSlide');
+      split.addEventListener('click', function () { splitStep(pair, parts); });
+      note.after(split);
+    }, 500);
+  }
+
+  // The block ids shown on each screen this step needs.
+  function measureBeamer(pair) {
+    if (!beamerCheckHost) {
+      beamerCheckHost = document.createElement('div');
+      beamerCheckHost.className = 'el-beamer-measure';
+      beamerCheckHost.setAttribute('data-canvas-width', '');
+      beamerCheckHost.setAttribute('aria-hidden', 'true');
+      beamerCheckHost.inert = true;
+      document.body.appendChild(beamerCheckHost);
+    }
+    beamerLang = '';
+    var mounted = SlideView.mount(beamerCheckHost);
+    var node = beamerSlides.renderSlide(beamerSlide(pair.mod, pair.step), beamerView(false));
+    mounted.show(node);
+    var parts = node.partIds();
+    mounted.destroy();
+    beamerCheckHost.replaceChildren();
+    return parts;
+  }
+
+  // Makes every screen a step of its own. Questions keep their id, so their answers stay.
+  function splitStep(pair, parts) {
+    mutate(function () {
+      var steps = pair.mod.steps;
+      var at = steps.indexOf(pair.step);
+      var blocks = pair.step.blocks;
+      var moved = parts.slice(1).map(function (ids, index) {
+        var extra = Model.createStep();
+        ['domain', 'slideLayout', 'slideRatio', 'titleAlign', 'status'].forEach(function (key) {
+          if (pair.step[key]) extra[key] = pair.step[key];
+        });
+        extra.title = numbered(pair.step.title, index + 2, parts.length);
+        extra.blocks = blocks.filter(function (block) { return ids.includes(block.id); });
+        return extra;
+      });
+      var gone = new Set(moved.flatMap(function (step) { return step.blocks; }));
+      pair.step.title = numbered(pair.step.title, 1, parts.length);
+      pair.step.blocks = blocks.filter(function (block) { return !gone.has(block); });
+      steps.splice.apply(steps, [at + 1, 0].concat(moved));
+    }, { label: uiText('builder.splitSlide') });
+    showToast(uiText('builder.slideSplit', { count: parts.length }));
+    function numbered(title, n, total) {
+      return Object.fromEntries(Object.entries(title || {}).map(function (entry) {
+        return [entry[0], typeof entry[1] === 'string' && entry[1] ? entry[1] + ' (' + n + '/' + total + ')' : entry[1]];
+      }));
+    }
+  }
+
+  function buildBeamerSettings(step) {
+    var group = document.createElement('div');
+    group.className = 'el-beamer-settings';
+    function choices(label, key, fallback, entries) {
+      var field = document.createElement('div');
+      field.className = 'el-field';
+      var caption = document.createElement('span');
+      caption.className = 'el-choice-label';
+      caption.id = Model.uid('choice');
+      caption.textContent = label;
+      var row = document.createElement('div');
+      row.className = 'el-choice-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-labelledby', caption.id);
+      entries.forEach(function (entry) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'el-choice';
+        button.setAttribute('aria-pressed', String((step[key] || fallback) === entry[0]));
+        if (key === 'slideLayout') {
+          var sketch = document.createElement('span');
+          sketch.className = 'el-slide-sketch is-' + entry[0];
+          sketch.setAttribute('aria-hidden', 'true');
+          sketch.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+          button.appendChild(sketch);
+        }
+        button.append(entry[1]);
+        button.addEventListener('click', function () {
+          mutate(function () {
+            if (entry[0] === fallback) delete step[key];
+            else step[key] = entry[0];
+          }, { label: uiText('builder.beamerSettings') });
+        });
+        row.appendChild(button);
+      });
+      field.append(caption, row);
+      group.appendChild(field);
+    }
+    choices(uiText('builder.slideLayout'), 'slideLayout', 'standard', [
+      ['standard', uiText('builder.layoutStacked')], ['hero-split', uiText('builder.layoutSplit')], ['poll-focus', uiText('builder.layoutQuestion')],
+    ]);
+    if (step.slideLayout === 'hero-split') {
+      choices(uiText('builder.slideRatio'), 'slideRatio', 'even', [
+        ['text', uiText('builder.ratioText')], ['even', uiText('builder.ratioEven')], ['media', uiText('builder.ratioMedia')],
+      ]);
+    }
+    choices(uiText('builder.titleAlign'), 'titleAlign', 'left', [
+      ['left', uiText('builder.alignLeft')], ['center', uiText('builder.alignCenter')],
+    ]);
+    return group;
   }
 
   /* ---- Center Live Stage (Direct-On-Canvas Editing!) ---- */
@@ -2709,6 +2858,13 @@
         ['review', uiText('Needs partner review')],
         ['ready', uiText('Ready for testing')],
       ], function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); }));
+
+      if (beamerSlides) {
+        var beamerTitle = document.createElement('div');
+        beamerTitle.className = 'el-insp-section-title';
+        beamerTitle.textContent = uiText('builder.beamerSettings');
+        inspectorBodyEl.append(beamerTitle, buildBeamerSettings(step));
+      }
 
       // UX-073, UX-074, UX-075: Complete Visual Branching Rule Builder
       var qBlocks = (step.blocks || []).filter(function (b) { return b.type === 'mcq' || b.type === 'myth_fact' || b.type === 'scale'; });
@@ -4717,6 +4873,7 @@
     var step = (mod.steps || [])[state.previewPos.stepIdx] || (mod.steps || [])[0];
     if (!step) { state.previewPos.view = 'start'; renderPreviewMode(); return; }
 
+    var showBeamer = state.previewViewport === 'beamer' && beamerSlides;
     var pvDomain = Model.effectiveStepDomain(mod, step);
     // UX-072: Directional animation anim-next vs anim-prev
     var card = document.createElement('div');
@@ -4837,6 +4994,10 @@
       }
       renderPreviewMode();
     });
+    if (showBeamer) {
+      renderBeamerPreview(mod, step, pLang, prevBtn, nextBtn);
+      return;
+    }
     nav.appendChild(prevBtn);
     nav.appendChild(nextBtn);
     card.appendChild(nav);
@@ -6083,6 +6244,64 @@
       });
     });
     setPreviewAppearance(previewAppearance);
+  }
+
+  // Invented answers of 24 people, so an author can see the results layout.
+  function sampleResults(block) {
+    var data = block.data || {};
+    function spread(items) {
+      var pattern = [11, 6, 4, 2, 1];
+      return Object.fromEntries((items || []).map(function (item, index) { return [item.id, pattern[index % pattern.length]]; }));
+    }
+    if (block.type === 'mcq') return { count: 24, counts: spread(data.options) };
+    if (block.type === 'myth_fact') return { count: 24, counts: { myth: 15, fact: 9 } };
+    if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), customGoals: [] };
+    if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
+    if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['rust', 7], ['bewegen', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
+    if (block.type === 'balance_scale') return { count: 24, avgLoad: 9, avgResource: 6 };
+    if (block.type === 'scale') {
+      var min = data.min ?? 0, max = data.max ?? 10, middle = Math.round((min + max) / 2);
+      return { count: 24, average: middle, buckets: Object.fromEntries([[middle, 10], [middle + 1, 7], [middle - 1, 5], [min, 2]].filter(function (pair) { return pair[0] >= min && pair[0] <= max; })) };
+    }
+    return { count: 0 };
+  }
+
+  // The slide exactly as the beamer shows it. A slide that needs two screens shows them one after the other.
+  function renderBeamerPreview(mod, step, language, prevBtn, nextBtn) {
+    beamerLang = language;
+    var host = document.createElement('div');
+    host.className = 'el-beamer-host';
+    host.setAttribute('data-canvas-width', '');
+    var bar = document.createElement('div');
+    bar.className = 'el-beamer-bar';
+    var results = document.createElement('button');
+    results.type = 'button';
+    results.className = 'el-btn';
+    results.setAttribute('aria-pressed', 'false');
+    results.textContent = uiText('builder.beamerResults');
+    previewContainerEl.replaceChildren(host, bar);
+    if (state.beamerMount) state.beamerMount.destroy();
+    state.beamerMount = SlideView.mount(host);
+    var aggregates = Object.fromEntries((step.blocks || []).map(function (block) { return [block.id, sampleResults(block)]; }));
+    var node = beamerSlides.renderSlide(beamerSlide(mod, step), beamerView(false));
+    state.beamerMount.show(node);
+    results.addEventListener('click', function () {
+      var on = results.getAttribute('aria-pressed') !== 'true';
+      results.setAttribute('aria-pressed', String(on));
+      node.updatePolls(Object.assign(beamerView(on), { aggregates: on ? aggregates : {} }));
+    });
+    function throughParts(button, delta) {
+      button.addEventListener('click', function (event) {
+        var target = node.currentPart() + delta;
+        if (target < 0 || target >= node.partCount()) return;
+        event.stopImmediatePropagation();
+        node.showPart(target);
+      }, true);
+    }
+    throughParts(prevBtn, -1);
+    throughParts(nextBtn, 1);
+    bar.append(prevBtn, results, nextBtn);
+    results.hidden = !node.querySelector('.xp-live-chart-card');
   }
 
   var pvDesk = document.getElementById('el-pv-desktop');

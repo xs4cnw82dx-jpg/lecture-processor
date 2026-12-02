@@ -125,12 +125,36 @@ test('builder exposes presenter notes, Beamer 16:9 preview, and default trajecto
   await notesDrawer.locator('summary').click();
   await expect(page.locator('#el-presenter-notes')).not.toHaveValue('');
 
+  // The editor measures the step on the beamer and offers the layout choices.
+  await expect(page.locator('.el-beamer-fit')).not.toBeEmpty();
+  await page.getByRole('tab', { name: 'Station', exact: true }).click();
+  const settings = page.locator('.el-beamer-settings');
+  await settings.getByRole('button', { name: 'In het midden' }).click();
+  await expect(settings.getByRole('button', { name: 'In het midden' })).toHaveAttribute('aria-pressed', 'true');
+
   // Switch to Preview mode and select Beamer (16:9) viewport.
   await page.getByRole('tab', { name: 'Voorbeeld' }).click();
   const beamerBtn = page.locator('#el-pv-beamer');
   await expect(beamerBtn).toBeVisible();
   await beamerBtn.click();
   await expect(page.locator('#el-preview-container')).toHaveClass(/is-beamer/);
+  await expect(page.locator('#el-preview-container .xp-slide')).toHaveAttribute('data-align', 'center');
+});
+
+test('an author splits a step that is too full for one beamer screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: auth })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  const steps = page.locator('.el-step-row');
+  await steps.nth(5).click();
+  await expect(page.locator('.el-beamer-fit')).toContainText('in 2 delen');
+  await page.getByRole('button', { name: 'Stap splitsen' }).click();
+  await expect(steps).toHaveCount(16);
+  await expect(page.locator('.el-beamer-fit')).toHaveText('Past op de beamer');
+  await page.locator('#el-undo-btn').click();
+  await expect(steps).toHaveCount(15);
 });
 
 test('phones see translated choices and browser shortcuts leave the live session alone', async ({
@@ -267,4 +291,134 @@ test('the logo leads back to the course, which offers the way back into the runn
   await expect(resume).toBeVisible();
   await resume.click();
   await expect(page.locator('#xp-join-code-mini')).toHaveText(code.slice(0, 3) + ' ' + code.slice(3));
+});
+
+const SCREENS = [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1512, 827], [1920, 1080], [2560, 1440]];
+
+test('every slide fits every beamer, with and without results, and never scrolls', async ({ academyPage: page, academyOrigin, request }) => {
+  test.setTimeout(150_000);
+  const { goTo, code } = await startSession(page, academyOrigin, request);
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const total = 15;
+  const fit = () => page.evaluate(() => {
+    const stage = document.getElementById('xp-stage');
+    const canvas = document.querySelector('.xp-canvas').getBoundingClientRect();
+    const host = stage.getBoundingClientRect();
+    const slide = document.querySelector('.xp-slide');
+    const tooTall = [...document.querySelectorAll('.xp-slide-column, .xp-slide-content, .xp-lobby')]
+      .filter(node => node.scrollHeight > node.clientHeight + 2).map(node => node.className);
+    return {
+      scrolls: stage.scrollHeight > stage.clientHeight,
+      outside: canvas.left < host.left - 1 || canvas.right > host.right + 1 || canvas.top < host.top - 1 || canvas.bottom > host.bottom + 1,
+      ratio: Math.round(canvas.width / canvas.height * 100) / 100,
+      tooTall,
+      parts: slide ? slide.partCount() : 1,
+    };
+  });
+  for (let index = 1; index <= total; index++) {
+    await goTo(index);
+    for (const results of [false, true]) {
+      await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: auth, data: { resultsVisible: results } });
+      if (results && await page.locator('#xp-btn-results').isVisible()) await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'true', { timeout: 6000 });
+      for (const [width, height] of SCREENS) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(fit, { message: 'slide ' + index + ' at ' + width + '×' + height + (results ? ' with results' : '') })
+          .toMatchObject({ scrolls: false, outside: false, ratio: 1.78, tooTall: [] });
+      }
+      if (!await page.locator('#xp-btn-results').isVisible()) break;
+    }
+  }
+});
+
+test('showing results is instant, leaves the title where it was and keeps open sources open', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await goTo(3);
+  await page.route('**/live-sessions/**', async route => {
+    await new Promise(resolve => setTimeout(resolve, 700));
+    await route.continue().catch(() => {});
+  });
+  await page.locator('.xped-sources-summary').click();
+  await expect(page.locator('.xped-sources-box')).toHaveAttribute('open', '');
+  await page.evaluate(() => {
+    window.drawn = [];
+    new MutationObserver(list => list.forEach(change => change.addedNodes.forEach(node => {
+      if (node.classList?.contains('xp-slide')) window.drawn.push(node.className);
+    }))).observe(document.getElementById('xp-stage'), { childList: true, subtree: true });
+  });
+  const titleTop = () => page.locator('.xp-slide-title').evaluate(node => node.getBoundingClientRect().top);
+  const before = await titleTop();
+  const started = Date.now();
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-live-chart-card')).toHaveClass(/has-results/);
+  expect(Date.now() - started).toBeLessThan(600);
+  expect(await titleTop()).toBe(before);
+  await page.locator('#xp-btn-reveal').click();
+  await expect(page.locator('.xp-live-explanation')).toBeVisible();
+  expect(await titleTop()).toBe(before);
+  await page.locator('#xp-btn-lock').click();
+  await expect(page.locator('.xp-poll-status')).toHaveText('De antwoorden zijn gesloten');
+  await page.waitForTimeout(2500);
+  // Every click survived the slow connection, and the slide itself was never drawn again.
+  for (const id of ['#xp-btn-results', '#xp-btn-reveal', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.xped-sources-box')).toHaveAttribute('open', '');
+  expect(await page.evaluate(() => window.drawn)).toEqual([]);
+  // Moving on quickly draws each slide once, in order, with one slide-in.
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('.xp-slide-title')).toHaveText('Waarom situatie alles verandert: Rico Verhoeven');
+  expect(await page.evaluate(() => window.drawn.length)).toBe(1);
+});
+
+test('a refused change goes back and can be tried again', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await goTo(3);
+  let refuse = true;
+  await page.route('**/api/elearning/live-sessions/*', route => {
+    if (route.request().method() === 'PATCH' && refuse) return route.fulfill({ status: 502, contentType: 'text/html', body: '<html></html>' });
+    return route.continue();
+  });
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'false');
+  refuse = false;
+  await page.getByRole('button', { name: 'Opnieuw', exact: true }).click();
+  await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a slide that needs two screens shows its second half before the next slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await goTo(6);
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 1 van 2');
+  await expect(page.locator('.xp-stat-card')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+  await expect(page.locator('#xp-slide-counter')).toHaveText('6 / 15');
+  await expect(page.locator('.xp-stat-card')).toBeHidden();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-slide-counter')).toHaveText('7 / 15');
+  // Going back arrives at the second half.
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
+});
+
+test('headings on a slide are larger than its text and stand there once', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await goTo(2);
+  const size = locator => locator.evaluate(node => { const style = getComputedStyle(node); return [parseFloat(style.fontSize), Number(style.fontWeight)]; });
+  const [heading, weight] = await size(page.getByRole('heading', { name: 'Eerst even dit' }));
+  const [text] = await size(page.locator('.xped-richtext-body p').first());
+  const [title] = await size(page.locator('.xp-slide-title'));
+  expect(title).toBeGreaterThan(heading);
+  expect(heading).toBeGreaterThan(text);
+  expect(weight).toBeGreaterThanOrEqual(600);
+  // The caption is centred under the picture it belongs to.
+  const middle = locator => locator.evaluate(node => { const box = node.getBoundingClientRect(); return box.left + box.width / 2; });
+  expect(Math.abs(await middle(page.locator('.xp-slide figure img')) - await middle(page.locator('.xp-slide figcaption')))).toBeLessThanOrEqual(2);
+  await goTo(3);
+  await expect(page.locator('.xp-slide-title')).toHaveText('Fabel of feit');
+  await expect(page.locator('.xp-live-question')).toHaveText('Meer pijn betekent altijd meer schade in je lichaam.');
+  // The answer count stands at the same edge on a card without a question of its own.
+  const right = () => page.locator('.xp-vote-pill').evaluate(node => Math.round(node.getBoundingClientRect().right));
+  const withQuestion = await right();
+  await goTo(1);
+  await expect(page.locator('.xp-live-question')).toHaveCount(0);
+  expect(Math.abs(await right() - withQuestion)).toBeLessThanOrEqual(1);
 });

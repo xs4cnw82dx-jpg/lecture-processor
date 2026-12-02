@@ -188,7 +188,7 @@
 [data-product="academy"] dialog .btn.danger:hover:not(:disabled) { border-color: var(--ac-danger-solid-hover); background: var(--ac-danger-solid-hover); color: var(--journey-white); }
 
 /* Plain checkboxes. Switches bring their own, more specific rules. */
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)) {
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)) {
   appearance: none;
   display: inline-grid;
   place-content: center;
@@ -202,15 +202,15 @@
   cursor: pointer;
   transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease;
 }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:checked)::before {
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked)::before {
   content: '';
   width: 12px;
   height: 10px;
   background: var(--journey-white);
   clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%);
 }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:hover) { border-color: var(--theme-accent-ink); }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:hover) { border-color: var(--theme-accent-ink); }
+:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
 
 /* Inputs share one recipe. */
 [data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio]), select, textarea), .academy-auth input) {
