@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
 import json
 from pathlib import Path
 import re
 
-from flask import Blueprint, Response, abort, g, jsonify, request
+from flask import Blueprint, Response, abort, g, jsonify, request, url_for
 from google.api_core.exceptions import GoogleAPICallError
 
 from lecture_processor.services import elearning_service
@@ -81,20 +82,13 @@ def translate(key, **values):
     return format_message(_all_messages(language())[key], values)
 
 
-@academy_language_bp.app_context_processor
-def locale_context():
-    locale = language()
-    return dict(academy_locale=locale, xped_t=translate,
-                xped_copy=lambda nl, de: de if locale == 'de' else nl)
+SECTIONS = ('account', 'signin', 'library', 'builder', 'report', 'player',
+            'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live')
 
 
-@academy_language_bp.get('/academy/messages/<language_code>/<section>.js')
-def messages(language_code, section):
-    if language_code not in LANGUAGES or section not in (
-        'account', 'signin', 'library', 'builder', 'report', 'player',
-        'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live',
-    ):
-        abort(404)
+@lru_cache(maxsize=len(LANGUAGES) * len(SECTIONS))
+def _catalog_script(language_code, section):
+    """Return the section's script and a hash of its content, built once per process."""
     groups = catalog(language_code)
     selected = dict(groups.get('shared', {}))
     if section in ('overview', 'library', 'builder', 'report', 'player', 'presenter', 'live'):
@@ -104,7 +98,34 @@ def messages(language_code, section):
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'
+    return body, hashlib.sha256(body.encode('utf-8')).hexdigest()[:16]
+
+
+def messages_url(section, language_code=None):
+    """URL of a catalog script that names its content, so browsers may keep it."""
+    language_code = language_code or language()
+    _, version = _catalog_script(language_code, section)
+    return url_for('academy_language.messages', language_code=language_code, section=section, v=version)
+
+
+@academy_language_bp.app_context_processor
+def locale_context():
+    locale = language()
+    return dict(academy_locale=locale, xped_t=translate,
+                xped_copy=lambda nl, de: de if locale == 'de' else nl,
+                xped_messages_url=messages_url)
+
+
+@academy_language_bp.get('/academy/messages/<language_code>/<section>.js')
+def messages(language_code, section):
+    if language_code not in LANGUAGES or section not in SECTIONS:
+        abort(404)
+    body, version = _catalog_script(language_code, section)
     result = Response(body, mimetype='text/javascript')
+    if request.args.get('v') == version:
+        # A versioned URL changes whenever the catalog does.
+        result.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return result
     result.cache_control.public = True
     result.cache_control.max_age = 0
     result.add_etag()

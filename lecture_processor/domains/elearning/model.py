@@ -238,14 +238,27 @@ def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'n
     return result
 
 
+def _authored_int(value, default):
+    """Convert an authored whole number; junk keeps the default, an infinite value is refused."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+    except OverflowError:
+        raise ElearningError('Use finite numbers in course settings.', 400) from None
+
+
 def parse_timestamp_seconds(raw: object) -> int | None:
     if raw is None or raw == '':
         return None
     if isinstance(raw, (int, float)):
+        if isinstance(raw, float) and not math.isfinite(raw):
+            return None
         val = int(raw)
         return val if 0 <= val <= 86400 else None
     text = str(raw).strip().lower()
-    if not text:
+    # Longer text cannot name a time within one day and could exceed int() limits.
+    if not text or len(text) > 16:
         return None
     if text.isdigit():
         val = int(text)
@@ -449,11 +462,7 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
             if dom in VALID_DOMAINS:
                 item['domain'] = dom
         if 'weight' in entry:
-            try:
-                w = int(entry.get('weight', 1))
-                item['weight'] = max(1, min(5, w))
-            except (TypeError, ValueError):
-                item['weight'] = 1
+            item['weight'] = max(1, min(5, _authored_int(entry.get('weight', 1), 1)))
         if 'x' in entry and 'y' in entry:
             try:
                 item['x'] = round(min(100.0, max(0.0, float(entry['x']))), 2)
@@ -652,10 +661,9 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'sourceLabel': normalize_localized(data.get('sourceLabel'), 200, default_lang),
         }
     elif btype == 'scale':
-        try:
-            min_v = int(data.get('min', 0))
-            max_v = int(data.get('max', 10))
-        except (TypeError, ValueError):
+        min_v = _authored_int(data.get('min', 0), None)
+        max_v = _authored_int(data.get('max', 10), None)
+        if min_v is None or max_v is None:
             min_v, max_v = 0, 10
         min_v = max(0, min(min_v, 99))
         max_v = max(min_v + 1, min(max_v, 100))
@@ -674,10 +682,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'helperNote': normalize_localized(data.get('helperNote'), 600, default_lang),
         }
     elif btype == 'wordcloud':
-        try:
-            max_words = max(1, min(5, int(data.get('maxWords', 3))))
-        except (TypeError, ValueError):
-            max_words = 3
+        max_words = max(1, min(5, _authored_int(data.get('maxWords', 3), 3)))
         norm_data = {
             'question': normalize_localized(data.get('question'), 600, default_lang),
             'placeholder': normalize_localized(data.get('placeholder'), 200, default_lang),
@@ -721,10 +726,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'socialBody': normalize_localized(data.get('socialBody'), 2000, default_lang),
         }
     elif btype == 'mini_plan':
-        try:
-            max_select = max(1, min(5, int(data.get('maxSelect', 3))))
-        except (TypeError, ValueError):
-            max_select = 3
+        max_select = max(1, min(5, _authored_int(data.get('maxSelect', 3), 3)))
         norm_data = {
             'title': normalize_localized(data.get('title'), 400, default_lang),
             'intro': normalize_localized(data.get('intro'), 1000, default_lang),
@@ -829,10 +831,7 @@ def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
     status = str(raw.get('status') or 'empty').strip()
     if status not in VALID_STATUSES:
         status = 'empty'
-    try:
-        minutes = max(1, min(120, int(raw.get('estimatedMinutes', 5))))
-    except (TypeError, ValueError):
-        minutes = 5
+    minutes = max(1, min(120, _authored_int(raw.get('estimatedMinutes', 5), 5)))
     raw_steps = raw.get('steps') if isinstance(raw.get('steps'), list) else []
     _apply_size_limit(raw_steps, MAX_STEPS_PER_MODULE, f'A module can hold at most {MAX_STEPS_PER_MODULE} steps.',
                       truncate_on_read=False)
@@ -1185,7 +1184,10 @@ def apply_translation_patch(
                 for blk in step.get('blocks', []):
                     block_index[blk['id']] = blk
         for target_id, raw_media in media_updates.items():
+            if raw_media and not isinstance(raw_media, (str, dict)):
+                raise ElearningError('Choose a valid media item.', 400)
             if target_id == 'startPage.heroMedia':
+                updated.setdefault('startPage', {})
                 overrides = dict(updated['startPage'].get('heroMediaOverrides') or {})
                 if not raw_media:
                     overrides.pop(tgt, None)
@@ -1245,14 +1247,18 @@ def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, str
     reader = csv.DictReader(io.StringIO(csv_text.lstrip('\ufeff')))
     target_col = f'target_{tgt}'
     updates: dict[str, str] = {}
-    for row in reader:
-        key = str(row.get('field_key') or '').strip()
-        if not key:
-            continue
-        if target_col in row and row[target_col] is not None:
-            updates[key] = str(row[target_col])
-        elif tgt in row and row[tgt] is not None:
-            updates[key] = str(row[tgt])
+    try:
+        for row in reader:
+            key = str(row.get('field_key') or '').strip()
+            if not key:
+                continue
+            if target_col in row and row[target_col] is not None:
+                updates[key] = str(row[target_col])
+            elif tgt in row and row[tgt] is not None:
+                updates[key] = str(row[tgt])
+    except csv.Error:
+        # For example a cell beyond the csv module's field limit or a stray NUL byte.
+        raise ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400) from None
     return updates
 
 

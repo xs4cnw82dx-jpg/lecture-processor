@@ -28,6 +28,10 @@ class MemoryStore:
     def delete(self, path):
         self.data.pop(path, None)
 
+    def delete_many(self, paths):
+        for path in paths:
+            self.data.pop(path, None)
+
     def list(self, collection, field=None, value=None, operator='==', limit=200, fields=None):
         prefix = collection + '/'
         rows = [

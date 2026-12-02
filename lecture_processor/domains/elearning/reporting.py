@@ -1,11 +1,12 @@
 """Academy reporting over consented response rows and the current course outline."""
 from collections import Counter
 import csv
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 import io
 import json
 import math
 import re
+from zoneinfo import ZoneInfo
 
 from werkzeug.utils import secure_filename
 from lecture_processor.domains.elearning import model
@@ -14,6 +15,25 @@ from lecture_processor.domains.shared import sanitize_csv_row
 
 MAX_STEP_SECONDS = 4 * 60 * 60
 MAX_REVISION_WEEKS = 52
+# Reports, downloads and the dashboard all count Dutch calendar days.
+ZONE = ZoneInfo('Europe/Amsterdam')
+
+
+def local_midnight(day):
+    return datetime.combine(day, time.min, ZONE).timestamp()
+
+
+def local_day(ts):
+    return datetime.fromtimestamp(ts, ZONE).date()
+
+
+def local_iso(ts):
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not ts:
+        return ''
+    try:
+        return datetime.fromtimestamp(ts, ZONE).isoformat(timespec='seconds')
+    except (ValueError, OverflowError, OSError):
+        return ''
 
 
 def response_generation(course):
@@ -27,18 +47,19 @@ def response_scope(course):
 
 
 def period_bounds(args, now):
+    """Return [start, end) for whole local days: 'from' through 'to' inclusive, or the last N days with today."""
     def midnight(key):
         try:
             day = date.fromisoformat(args.get(key, ''))
             if key == 'to':
                 day += timedelta(days=1)
-            return datetime.combine(day, time.min, tzinfo=timezone.utc).timestamp()
+            return local_midnight(day)
         except (ValueError, OverflowError, OSError):
             return None
 
     start, end = midnight('from'), midnight('to')
     if start is None and end is None and args.get('days') in ('7', '30', '90'):
-        start = now - int(args['days']) * 86400
+        start = local_midnight(local_day(now) - timedelta(days=int(args['days']) - 1))
     return start, end
 
 
@@ -89,12 +110,12 @@ def quartiles(values):
 
 
 def _monday(ts):
-    day = datetime.fromtimestamp(ts, tz=timezone.utc).date()
+    day = local_day(ts)
     return day - timedelta(days=day.weekday())
 
 
 def record_public_revision(course, ts):
-    """Keep a bounded, non-personal marker for the last public revision of each UTC week."""
+    """Keep a bounded, non-personal marker for the last public revision of each local week."""
     if not (course.get('share') or {}).get('enabled'):
         return
     week = _monday(ts).isoformat()
@@ -256,19 +277,28 @@ def _local_label(value, default_lang='nl'):
     return ''
 
 
+def _step_comments(row):
+    return [note for note in row.get('stepComments') or [] if isinstance(note, dict) and note.get('comment')]
+
+
 def _export_rows(course, rows):
     modules = [(module['id'], [s['id'] for s in module.get('steps', [])]) for module in course.get('modules', [])]
     step_ids = [sid for _, ids in modules for sid in ids]
     block_ids = [b['id'] for m in course.get('modules', []) for s in m.get('steps', []) for b in s.get('blocks', [])
                  if b['type'] in ('mcq','myth_fact','scale','reflection','wordcloud','ranking','balance_scale','mini_plan','hotspot')]
-    yield (['session_id','cohort','language','completed','clarity','engagement','pilot_comment','active_seconds']
+    yield (['session_id','cohort','language','started_at','updated_at','completed','clarity','engagement','pilot_comment',
+            'step_comments','active_seconds']
            + ['station_seconds_' + mid for mid, _ in modules] + ['seconds_' + sid for sid in step_ids] + block_ids)
     for row in rows:
         pf, answers = row.get('pilotFeedback') or {}, row.get('answers') or {}
         seconds = measured_seconds(row)
         active = sum(seconds.get(sid, 0) for sid in step_ids)
+        notes = '\n'.join(f"{note.get('stepTitle') or note.get('stepId') or ''}: {note['comment']}"
+                          for note in _step_comments(row))
         data = [row.get('session_id',''),row.get('cohort','default'),row.get('language','nl'),
-                'yes' if row.get('completed') else 'no',pf.get('clarity',''),pf.get('engagement',''),pf.get('comment',''),active or '']
+                local_iso(row.get('started_at')),local_iso(row.get('updated_at')),
+                'yes' if row.get('completed') else 'no',pf.get('clarity',''),pf.get('engagement',''),pf.get('comment',''),
+                notes,active or '']
         data.extend(sum(seconds.get(sid, 0) for sid in ids) or '' for _, ids in modules)
         data.extend(seconds.get(sid,'') for sid in step_ids)
         for bid in block_ids:
@@ -318,11 +348,12 @@ def _build_excel_workbook(course, rows, now):
     for col_idx in range(1, min(raw_ws.max_column, 30) + 1):
         raw_ws.column_dimensions[get_column_letter(col_idx)].width = 16
 
+
     # Sheet 2: Visual Dashboard & Prebuilt Charts
     dash = book.create_sheet('Grafieken & Overzicht')
     dash.views.sheetView[0].showGridLines = True
     def_lang = course.get('defaultLanguage', 'nl')
-    day_str = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+    day_str = local_day(now).isoformat()
     dash.merge_cells('A1:D1')
     banner = set_text(dash, 1, 1, f"{course.get('title') or 'Expeditie'} — Overzicht & Grafieken ({day_str})")
     banner.fill = navy_fill
@@ -578,6 +609,29 @@ def _build_excel_workbook(course, rows, now):
     q_ws.column_dimensions['B'].width = 16
     q_ws.column_dimensions['C'].width = 14
 
+    # One row per reviewer note, next to the session it belongs to.
+    notes_ws = book.create_sheet('Opmerkingen per stap')
+    titles = {step['id']: (module, step) for module in course.get('modules', []) for step in module.get('steps', [])}
+    notes_header = ('session_id', 'cohort', 'language', 'station', 'step', 'comment', 'created_at')
+    for c_idx, heading in enumerate(notes_header, start=1):
+        cell = set_text(notes_ws, 1, c_idx, heading)
+        cell.fill = navy_fill
+        cell.font = white_bold
+    r_idx = 2
+    for row in rows:
+        for note in _step_comments(row):
+            module, step = titles.get(note.get('stepId'), ({}, {}))
+            lang = row.get('language') or course.get('defaultLanguage', 'nl')
+            values = (row.get('session_id', ''), row.get('cohort', 'default'), row.get('language', 'nl'),
+                      note.get('moduleTitle') or _local_label(module.get('title'), lang),
+                      note.get('stepTitle') or _local_label(step.get('title'), lang) or note.get('stepId', ''),
+                      note['comment'], local_iso(note.get('createdAt')))
+            for c_idx, value in enumerate(values, start=1):
+                set_text(notes_ws, r_idx, c_idx, value)
+            r_idx += 1
+    for c_idx, width in enumerate((22, 14, 10, 28, 28, 60, 22), start=1):
+        notes_ws.column_dimensions[get_column_letter(c_idx)].width = width
+
     payload = io.BytesIO()
     book.save(payload)
     payload.seek(0)
@@ -587,7 +641,7 @@ def _build_excel_workbook(course, rows, now):
 def export_file(course, rows, extension, now):
     title = secure_filename(course.get('title') or '') or 'expeditie'
     basename = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-') or 'expeditie'
-    day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+    day = local_day(now).isoformat()
     if extension == 'xlsx':
         payload = _build_excel_workbook(course, rows, now)
         media = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

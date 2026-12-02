@@ -83,3 +83,13 @@ retention_state = pytest.fixture(runtime_job_retention.make_retention_state)
 slides = pytest.fixture(batch_slide_conversion.make_slides)
 study_pictures = pytest.fixture(study_pictures_support.make_study_pictures)
 study_plan_runtime = pytest.fixture(study_plan_api.make_study_plan_runtime)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_learner_caches():
+    """Course ids, share tokens and revisions repeat across synthetic stores; start each test cold."""
+    from lecture_processor.services import elearning_service
+
+    elearning_service.clear_public_caches()
+    yield
+    elearning_service.clear_public_caches()

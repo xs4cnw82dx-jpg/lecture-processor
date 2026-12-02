@@ -53,13 +53,13 @@ def erase_asset(db, meta, *, upload_finished=False):
             return
         if current.get('reserved'):
             root = 'elearning_expeditions/' + current['expedition_id']
-            course = tx.get(root)
+            # Only the byte counter changes; never read or rewrite the course content.
+            course = tx.get(root, fields=['asset_bytes'])
             usage = tx.get('book_usage/storage') or {'bytes': 0}
             usage['bytes'] = max(0, usage['bytes'] - current['size'])
             tx.put('book_usage/storage', usage)
-            if course:
-                course['asset_bytes'] = max(0, course.get('asset_bytes', 0) - current['size'])
-                tx.put(root, course)
+            if course is not None:
+                tx.update_fields(root, {'asset_bytes': max(0, course.get('asset_bytes', 0) - current['size'])})
         tx.delete(key)
     db.atomic(release)
 
@@ -74,16 +74,15 @@ def store_asset(db, meta, data, *, authorize=None):
     def reserve(tx):
         if authorize:
             authorize(tx)
-        course = tx.get(root)
-        if not course or course.get('deleted'):
+        course = tx.get(root, fields=['deleted', 'asset_bytes'])
+        if course is None or course.get('deleted'):
             raise ElearningError('This expedition is unavailable.', 404)
         usage = tx.get('book_usage/storage') or {'bytes': 0}
         course_bytes = course.get('asset_bytes', 0) + len(data)
         if course_bytes > book_storage.BOOK_BYTES or usage['bytes'] + len(data) > book_storage.GLOBAL_BYTES:
             raise ElearningError('Media storage is full. Choose Free unused media in the editor tools before uploading again.', 413)
-        course['asset_bytes'] = course_bytes
         usage['bytes'] += len(data)
-        tx.put(root, course)
+        tx.update_fields(root, {'asset_bytes': course_bytes})
         tx.put('book_usage/storage', usage)
         tx.put(key, meta)
 
@@ -91,8 +90,8 @@ def store_asset(db, meta, data, *, authorize=None):
         if authorize:
             authorize(tx)
         current = tx.get(key)
-        course = tx.get(root)
-        if not current or current.get('removing') or not course or course.get('deleted'):
+        course = tx.get(root, fields=['deleted'])
+        if not current or current.get('removing') or course is None or course.get('deleted'):
             raise ElearningError('This upload was removed.', 409)
         current['ready'] = True
         if current.get('pending_session'):
@@ -133,10 +132,22 @@ def delete_expedition(db, eid, uid, *, authorize=None):
     # retains ownership through interruptions, so the same request can resume.
     for collection in ('elearning_share_index', 'elearning_grant_tokens', 'elearning_grants',
                        'elearning_assets', 'elearning_responses', 'elearning_live_sessions'):
-        while rows := db.list(collection, 'expedition_id', eid, limit=100):
-            for row in rows:
-                if collection == 'elearning_assets':
+        assets = collection == 'elearning_assets'
+        # Only identifiers are needed to delete a row; media rows carry their storage path.
+        while rows := db.list(collection, 'expedition_id', eid, limit=100,
+                              fields=None if assets else ['expedition_id']):
+            if assets:
+                for row in rows:
                     erase_asset(db, row)
-                else:
-                    db.delete(collection + '/' + row['_id'])
+            else:
+                _delete_rows(db, [collection + '/' + row['_id'] for row in rows])
     db.delete(root)
+
+
+def _delete_rows(db, paths):
+    delete_many = getattr(db, 'delete_many', None)
+    if delete_many is not None:
+        delete_many(paths)
+        return
+    for path in paths:
+        db.delete(path)

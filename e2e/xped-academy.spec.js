@@ -640,7 +640,7 @@ test('Dutch exercise scores and German editing notices follow their own language
 
 test('dynamic interface labels use the scoped catalog and authored titles remain literal', async ({ page }) => {
   const literalTitle = 'Demo {do not translate}';
-  await page.route('**/academy/messages/nl/library.js', async route => {
+  await page.route('**/academy/messages/nl/library.js*', async route => {
     const result = await route.fetch();
     const source = await result.text();
     const data = JSON.parse(source.slice('window.XpedMessages='.length, -1));

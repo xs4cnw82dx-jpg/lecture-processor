@@ -67,7 +67,7 @@ test('German week starts on Monday and choosing a date submits the real filter',
 
 test('pseudo-locale marks dynamic messages and preserves course titles in real lists', async ({academyPage: page, academyOrigin, request}, testInfo) => {
   const course = await seedCourse(request, academyOrigin);
-  await page.route('**/academy/messages/nl/*.js', async route => {
+  await page.route('**/academy/messages/nl/*.js*', async route => {
     const response = await route.fetch();
     const body = await response.text();
     const catalog = JSON.parse(body.slice('window.XpedMessages='.length, -1));

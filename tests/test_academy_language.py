@@ -34,10 +34,17 @@ def test_signin_renders_in_the_interface_language_before_js(studio, cookie, loca
     assert page.findtext('.//h1') == heading
     assert page.get_element_by_id('academy-google').text_content().strip() == button
     path = f'/academy/messages/{locale}/signin.js'
-    assert page.xpath('//script[@src=$path]', path=path)
+    versioned, = page.xpath('//script[starts-with(@src, $prefix)]/@src', prefix=path + '?v=')
     script = client.get(path)
     content = json.loads(script.text.removeprefix('window.XpedMessages=').removesuffix(';'))
     assert content['Create account'] in ('Account aanmaken', 'Konto erstellen')
+    # The page names the catalog's content, so that URL may stay cached; the bare URL revalidates.
+    cached = client.get(versioned)
+    assert cached.data == script.data
+    assert cached.headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+    assert script.headers['Cache-Control'] == 'public, max-age=0' and script.headers['ETag']
+    stale = client.get(path + '?v=outdated')
+    assert stale.data == script.data and 'immutable' not in stale.headers['Cache-Control']
     assert 'Clean Blank Canvas (1 empty station)' not in content
 
 
@@ -72,7 +79,9 @@ def test_learners_get_only_complete_reviewed_languages_and_may_request_an_offere
     assert html.fromstring(client.get(endpoint, headers=headers).data).get('lang') == 'de'
     assert html.fromstring(client.get(endpoint + '?lang=nl', headers=headers).data).get('lang') == 'nl'
     # Older Studio versions also marked the canonical text when a translation changed.
+    # Every Studio save stores a new revision, which the learner copy follows.
     course['startPage']['title']['_review'] = {'nl': True, 'de': True}
+    course['revision'] = course.get('revision', 1) + 1
     store.put('elearning_expeditions/course', course)
     response = client.get(endpoint + '?lang=de', headers=headers)
     assert response.status_code == 200
@@ -85,6 +94,7 @@ def test_learners_get_only_complete_reviewed_languages_and_may_request_an_offere
         'nl': 'Voorbeeld', 'de': 'Beispiel', 'en': 'Historical text', '_review': {'nl': True, 'de': True},
     }
     course['startPage']['title']['nl'] = ''
+    course['revision'] += 1
     store.put('elearning_expeditions/course', course)
     assert client.get(endpoint).status_code == 410
 

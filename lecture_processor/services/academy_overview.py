@@ -1,20 +1,20 @@
 """Period comparisons for expeditions the signed-in Academy member may open."""
 from collections import Counter
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 from heapq import nlargest
 from statistics import median
-from zoneinfo import ZoneInfo
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.services import elearning_service as studio
 
-ZONE = ZoneInfo('Europe/Amsterdam')
+# The dashboard and the course report count the same local calendar days.
+ZONE = reporting.ZONE
 FIELDS = ['started_at', 'updated_at', 'completed', 'cohort', 'visitedStepIds', 'stepSeconds',
           'activeTimeDisclosure', 'pilotFeedback', 'stepComments']
 
 
 def _midnight(day):
-    return datetime.combine(day, time.min, ZONE).timestamp()
+    return reporting.local_midnight(day)
 
 
 def _period(args, today):
@@ -41,11 +41,12 @@ class PeriodStatistics:
         self.active = set()
         self.times = []
 
-    def add(self, eid, row):
+    def add(self, eid, row, step_ids):
         self.total += 1
         self.active.add(eid)
         self.completed += bool(row.get('completed'))
-        measurements = reporting.measured_seconds(row)
+        # Count only steps learners can still see, as the course report does.
+        measurements = {sid: seconds for sid, seconds in reporting.measured_seconds(row).items() if sid in step_ids}
         if measurements:
             self.times.append(sum(measurements.values()))
 
@@ -108,7 +109,7 @@ def navigation(runtime):
 
 def dashboard(runtime, args):
     user, db, can_create, courses = studio.accessible_expeditions(runtime)
-    start, end = _period(args, datetime.fromtimestamp(studio.now(), ZONE).date())
+    start, end = _period(args, reporting.local_day(studio.now()))
     days = (end - start).days + 1
     begin, stop, previous = _midnight(start), _midnight(end + timedelta(days=1)), _midnight(start - timedelta(days=days))
     cohort = args.get('cohort', '')
@@ -137,6 +138,7 @@ def dashboard(runtime, args):
                for step in station.get('steps') or []]
         station_for_step = {step['id']: station['id'] for station in exp.get('modules') or []
                             if station.get('visibleToLearners', True) for step in station.get('steps') or []}
+        visible = set(ids)
         station_visits = Counter()
         incoming, lost = Counter(), Counter()
         for row in sessions:
@@ -145,10 +147,10 @@ def dashboard(runtime, args):
             if cohort and cohort != name:
                 continue
             if row['started_at'] < begin:
-                prior.add(eid, row)
+                prior.add(eid, row, visible)
                 continue
-            group.add(eid, row)
-            current.add(eid, row)
+            group.add(eid, row, visible)
+            current.add(eid, row, visible)
             visited = set(row.get('visitedStepIds') or [])
             station_visits.update({station_for_step[sid] for sid in visited if sid in station_for_step})
             # Compare the same sessions at both ends of each transition.

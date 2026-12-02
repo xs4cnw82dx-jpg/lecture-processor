@@ -19,6 +19,7 @@ from lecture_processor.services import elearning_storage
 
 academy_account_bp = Blueprint('academy_account', __name__)
 _PAGE = 12
+LIVE_SESSIONS = 'elearning_live_sessions'
 
 
 @academy_account_bp.before_request
@@ -71,6 +72,10 @@ def export():
                       fields=['title', 'members'], limit=None) if email else [])
     folders = db.list(f'academy_users/{uid}/folders', fields=['name'], limit=None)
     uploads = db.list('elearning_assets', 'uploaded_by', uid, fields=['expedition_id', 'filename', 'size'], limit=None)
+    # A team profile is keyed by the verified email; live sessions name their presenter.
+    member_profile = db.get(studio.academy_member_profile_key(email)) if email else None
+    live = db.list(LIVE_SESSIONS, 'ownerUid', uid, limit=None,
+                   fields=['code', 'expedition_id', 'cohort', 'status', 'createdAt', 'updatedAt'])
     response = jsonify(
         account={key: user[key] for key in ('uid', 'email', 'email_verified', 'name', 'picture', 'phone_number') if key in user},
         createdAtMillis=profile.user_metadata.creation_timestamp,
@@ -83,6 +88,11 @@ def export():
         collaborations=[{'id': row['_id'], 'title': row.get('title', ''), 'role': row.get('members', {}).get(email)} for row in shared],
         folders=[{'id': row['_id'], 'name': row.get('name', '')} for row in folders],
         uploads=[{'id': row['_id'], 'courseId': row.get('expedition_id'), 'filename': row.get('filename'), 'bytes': row.get('size')} for row in uploads],
+        teamProfile={key: member_profile[key] for key in ('name', 'avatarTone', 'avatarInitials') if key in member_profile}
+        if member_profile else None,
+        liveSessions=[{'code': row.get('code') or row['_id'], 'courseId': row.get('expedition_id'), 'group': row.get('cohort'),
+                       'status': row.get('status'), 'createdAt': row.get('createdAt'), 'updatedAt': row.get('updatedAt')}
+                      for row in live],
     )
     response.headers['Content-Disposition'] = 'attachment; filename="xped-academy-account.json"'
     return response
@@ -210,6 +220,22 @@ def _remove_upload_identity(db, asset_id, uid):
     db.atomic(scrub)
 
 
+def _reassign_live_session(db, code, uid, destination):
+    key = LIVE_SESSIONS + '/' + code
+
+    def reassign(tx):
+        session = tx.get(key, fields=['ownerUid', 'expedition_id'])
+        if not session or session.get('ownerUid') != uid:
+            return
+        course_id = str(session.get('expedition_id') or '')
+        course = tx.get('elearning_expeditions/' + course_id, fields=['owner_uid']) if course_id else None
+        # A transferred course's sessions follow it to the recipient; any other
+        # session goes to its course owner, so no record keeps the removed identity.
+        owner = (course or {}).get('owner_uid') or (destination or {}).get('uid') or ''
+        tx.update_fields(key, {'ownerUid': owner if owner != uid else ''})
+    db.atomic(reassign)
+
+
 def _transfer_page(db, uid, email, destination):
     # Each successful operation removes its own query match. A retry or another
     # tab can resume without a cursor, collection-wide batch, or duplicate copy.
@@ -233,11 +259,22 @@ def _transfer_page(db, uid, email, destination):
     remaining -= len(assets)
     if not remaining:
         return False
-    collection = f'academy_users/{uid}/folders'
-    folders = db.list(collection, limit=remaining, fields=['name'])
-    for folder in folders:
-        db.delete(collection + '/' + folder['_id'])
-    return len(folders) < remaining
+    # Courses moved above, so each session's course now names its new owner.
+    sessions = db.list(LIVE_SESSIONS, 'ownerUid', uid, limit=remaining, fields=['ownerUid'])
+    for session in sessions:
+        _reassign_live_session(db, session['_id'], uid, destination)
+    remaining -= len(sessions)
+    if not remaining:
+        return False
+    # Folders and per-author settings such as the default-folder marker.
+    for collection in (f'academy_users/{uid}/folders', f'academy_users/{uid}/meta'):
+        rows = db.list(collection, limit=remaining, fields=['name'] if collection.endswith('folders') else None)
+        for row in rows:
+            db.delete(collection + '/' + row['_id'])
+        remaining -= len(rows)
+        if not remaining:
+            return False
+    return True
 
 
 def _ready(db, uid, email):

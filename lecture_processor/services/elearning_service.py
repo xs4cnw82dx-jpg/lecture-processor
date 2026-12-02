@@ -17,7 +17,6 @@ from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import InvalidArgument, ResourceExhausted
-from google.cloud.firestore_v1.field_path import FieldPath
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
@@ -48,6 +47,28 @@ ALLOWED_AUDIO_MIMES = {
 _SHARE_TOKEN_RE = re.compile(r'^[a-zA-Z0-9_-]{8,96}$')
 _SESSION_ID_RE = re.compile(r'^[a-zA-Z0-9_-]{8,80}$')
 _COHORT_RE = re.compile(r'^[a-zA-Z0-9_.-]{0,48}$')
+# Earlier Studio versions stored this Dutch sentence as every course's pause text.
+# It is a default, not an author's message, so learners see their own language instead.
+LEGACY_PAUSED_MESSAGE = 'Deze testmodule is tijdelijk gepauzeerd.'
+
+# A learner request resolves its share link and course on every call. The share
+# index entry is immutable for a token and the course read re-checks share.token,
+# so caching the mapping cannot keep a rotated, paused or deleted link working.
+_share_ids = OrderedDict()
+_SHARE_ID_ENTRIES = 2048
+# Public course copies are derived only from the course stamp below. Every content
+# write bumps the revision and updated_at, and sharing writes change the share map.
+_public_views = OrderedDict()
+_PUBLIC_VIEW_ENTRIES = 48
+PUBLIC_VIEW_SECONDS = 30
+_public_lock = Lock()
+PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', '_statisticsReset',
+                       'defaultLanguage')
+SUMMARY_VERSION = 1
+# The library, navigation and dashboard read these fields instead of whole courses.
+LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'title', 'defaultLanguage',
+                  'enabledLanguages', 'deliveryMode', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
+                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
 
 
 def now() -> float:
@@ -99,7 +120,14 @@ def _request_identity(runtime):
         user, error, status = access_service.require_authenticated_user(runtime, request)
         if error is not None:
             raise model.ElearningError('Please sign in again to continue.', status)
-    if user:
+    if user and current_app.config.get('XPED_ACADEMY'):
+        # The Academy has its own Firebase project and never writes users/{uid}
+        # (account deletion only deletes it), so only the deletion marker can block.
+        try:
+            lifecycle.require_account_access(user['uid'], runtime=runtime)
+        except lifecycle.AccountUnavailableError:
+            raise model.ElearningError('This account is being removed.', 409) from None
+    elif user:
         allowed, message = lifecycle.ensure_account_allows_writes(user['uid'], runtime=runtime)
         if not allowed:
             raise model.ElearningError(message, 409)
@@ -124,20 +152,35 @@ def academy_member_profile_key(email):
     return 'academy_member_profiles/' + _digest(email)
 
 
-def _allow_invitation(runtime, unit, email):
+def _no_writes():
+    return None
+
+
+def check_invitation(runtime, unit, email):
+    """Read whether an invitation may proceed and return a function that stages its writes.
+
+    Firestore transactions must finish every read before their first write, so a
+    caller that reads more documents calls the returned function after those reads.
+    """
     if not current_app.config.get('XPED_ACADEMY'):
-        return
+        return _no_writes
     lock = unit.get(academy_removal_key(email))
     if not lock:
-        return
+        return _no_writes
     # If Firebase removed the account but the response was lost before the
     # database acknowledgment, a later explicit invitation can recover safely.
-    marker = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + lock['uid']) or {}
+    marker_path = lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + lock['uid']
+    marker = unit.get(marker_path) or {}
     if marker.get('status') == 'auth_delete_pending' and runtime.academy_identity_removed(lock['uid']):
-        unit.delete(academy_removal_key(email))
-        unit.put(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + lock['uid'], {'status': 'deleted'})
-        return
+        def acknowledge():
+            unit.delete(academy_removal_key(email))
+            unit.put(marker_path, {'status': 'deleted'})
+        return acknowledge
     raise model.ElearningError('This account is being removed.', 409)
+
+
+def _allow_invitation(runtime, unit, email):
+    check_invitation(runtime, unit, email)()
 
 
 def _can_author(runtime, user, unit=None):
@@ -167,6 +210,21 @@ def _check_translation_language(lang):
         raise model.ElearningError('English course text is archived. Choose Dutch or German to edit a translation.', 403)
 
 
+def _check_translation_target(course, role, lang):
+    """An Academy translator changes the other language, never the course's source text."""
+    if (current_app.config.get('XPED_ACADEMY') and role == 'translate'
+            and lang == model.normalize_lang(course.get('defaultLanguage', 'nl'))):
+        raise model.ElearningError('Translators can only change the translation, not the source language.', 403)
+
+
+def _grant_role(grant):
+    # Academy invite links only translate. Treat an older edit link the same way,
+    # so an anonymous link holder can never read or export learner responses.
+    if current_app.config.get('XPED_ACADEMY'):
+        return 'translate'
+    return str(grant.get('role') or 'translate')
+
+
 def access(runtime, expedition_id: str, required: str = 'translate', unit=None, *, course_fields=None):
     db = unit if unit is not None else _store(runtime)
     path = _exp_path(expedition_id)
@@ -175,7 +233,7 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
     else:
         # Always read every field used to authorize the caller, even on a projection.
         exp = db.get(path, fields={'owner_uid', 'members', 'copying', 'deleted', *course_fields})
-    if not exp or exp.get('deleted') or exp.get('copying'):
+    if exp is None or exp.get('deleted') or exp.get('copying'):
         raise model.ElearningError('This expedition is unavailable.', 404)
 
     user = identity(runtime, required=False)
@@ -215,7 +273,7 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
             and not grant.get('revoked')
             and (not grant.get('expires_at') or grant['expires_at'] > now())
         ):
-            grant_role = str(grant.get('role') or 'translate')
+            grant_role = _grant_role(grant)
             if _role_rank(grant_role) > _role_rank(role):
                 role = grant_role
                 grant_lang = str(grant.get('target_language') or '')
@@ -262,10 +320,74 @@ def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
     return view
 
 
+def _outline(modules) -> list:
+    return [{
+        'id': module.get('id'),
+        'title': module.get('title') or {},
+        'visibleToLearners': module.get('visibleToLearners', True),
+        'estimatedMinutes': module.get('estimatedMinutes'),
+        'steps': [{'id': step.get('id'), 'title': step.get('title') or {}} for step in module.get('steps') or []],
+    } for module in modules or []]
+
+
+def _coverage(exp) -> dict:
+    return model.compute_language_coverage(exp, canonical_source=bool(current_app.config.get('XPED_ACADEMY')))
+
+
+def course_summary(exp: dict) -> dict:
+    """Card values derived from the whole course, stored so lists can skip its content."""
+    return {
+        'v': SUMMARY_VERSION,
+        'revision': exp.get('revision', 1),
+        'coverMedia': model.course_cover(exp),
+        'languageCoverage': _coverage(exp),
+        'outline': _outline(exp.get('modules')),
+    }
+
+
+def with_summary(exp: dict) -> dict:
+    exp['_summary'] = course_summary(exp)
+    return exp
+
+
+def current_summary(exp: dict):
+    summary = exp.get('_summary')
+    if isinstance(summary, dict) and summary.get('v') == SUMMARY_VERSION and summary.get('revision') == exp.get('revision', 1):
+        return summary
+    return None
+
+
+def quick_edit_summary(course: dict, changes: dict):
+    """Derive the stored summary after a field-level edit, or None if these fields cannot."""
+    previous = current_summary(course)
+    if previous is None:
+        return None
+    updated = {**course, **changes}
+    summary = deepcopy(previous)
+    summary['revision'] = updated.get('revision', 1)
+    summary['coverMedia'] = model.course_cover(updated)
+    if 'modules' in changes:
+        summary['outline'] = _outline(changes['modules'])
+    if 'startPage' in changes:
+        # Coverage sums independent fields. Replace the start page's contribution only.
+        def start_page(source):
+            return _coverage({'defaultLanguage': course.get('defaultLanguage', 'nl'),
+                              'enabledLanguages': course.get('enabledLanguages'),
+                              'startPage': source.get('startPage') or {}, 'modules': []})
+        before, after = start_page(course), start_page(updated)
+        if set(before) != set(summary['languageCoverage']):
+            return None
+        for lang, stats in summary['languageCoverage'].items():
+            for key in stats:
+                stats[key] += after[lang][key] - before[lang][key]
+    return summary
+
+
 def _summary_card(exp: dict, role: str) -> dict:
     modules = exp.get('modules') or []
     step_count = sum(len(m.get('steps') or []) for m in modules)
     share = exp.get('share') or {}
+    summary = current_summary(exp)
     return {
         'id': exp['id'],
         'title': exp.get('title', 'Untitled Expedition'),
@@ -282,8 +404,8 @@ def _summary_card(exp: dict, role: str) -> dict:
         **({'hasPublished': bool(share.get('enabled') or exp.get('publicRevisionWeeks'))}
            if current_app.config.get('XPED_ACADEMY') else {}),
         'shareToken': share.get('token', '') if role in ('owner', 'edit') else '',
-        'coverMedia': model.course_cover(exp),
-        'languageCoverage': model.compute_language_coverage(exp, canonical_source=current_app.config.get('XPED_ACADEMY')),
+        'coverMedia': deepcopy(summary['coverMedia']) if summary else model.course_cover(exp),
+        'languageCoverage': deepcopy(summary['languageCoverage']) if summary else _coverage(exp),
         'updatedAt': exp.get('updated_at', 0),
         'createdAt': exp.get('created_at', 0),
     }
@@ -315,18 +437,37 @@ def accessible_expeditions(runtime):
     can_create = _can_author(runtime, user, db)
     # The Academy folder selector includes the owner's whole library, including transfers.
     limit = None if academy else 200
-    owned = db.stream('elearning_expeditions', 'owner_uid', user['uid'], limit=limit) if can_create else ()
-    shared = db.stream('elearning_expeditions', 'member_emails', email, 'array_contains', limit=limit) if email else ()
+    # Read only the card fields. A course whose stored summary matches its revision
+    # stands in with its outline; any other course is read in full once.
+    owned = (db.stream('elearning_expeditions', 'owner_uid', user['uid'], limit=limit, fields=LIBRARY_FIELDS)
+             if can_create else ())
+    shared = (db.stream('elearning_expeditions', 'member_emails', email, 'array_contains', limit=limit,
+                        fields=LIBRARY_FIELDS) if email else ())
+
+    def role_for(exp):
+        if exp.get('copying') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
+            return None
+        role = 'owner' if exp.get('owner_uid') == user['uid'] else (exp.get('members') or {}).get(email)
+        if role not in ('owner', 'edit', 'translate') or (role == 'owner' and not can_create):
+            return None
+        return role
+
     def permitted():
         seen = set()
         for exp in chain(owned, shared):
-            if exp.get('copying') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
-                continue
             eid = exp.get('id') or exp.get('_id')
-            if not eid or eid in seen:
+            if not eid or eid in seen or not role_for(exp):
                 continue
-            role = 'owner' if exp.get('owner_uid') == user['uid'] else (exp.get('members') or {}).get(email)
-            if role not in ('owner', 'edit', 'translate') or (role == 'owner' and not can_create):
+            summary = current_summary(exp)
+            if summary is not None:
+                exp = {**exp, 'modules': summary['outline']}
+            else:
+                full = db.get(_exp_path(eid))
+                if not full:
+                    continue
+                exp = dict(full, _id=eid)
+            role = role_for(exp)
+            if not role:
                 continue
             seen.add(eid)
             yield eid, exp, role
@@ -359,12 +500,17 @@ def _insert_expedition(runtime, user, db, doc, *, source_id=None):
     if not doc.get('copying') and model.media_ids(doc):
         raise model.ElearningError('Create the expedition before attaching uploaded media.', 400)
 
+    with_summary(doc)
+
     def insert(tx):
+        academy = current_app.config.get('XPED_ACADEMY')
         _require_author(runtime, user, tx)
-        if source_id and current_app.config.get('XPED_ACADEMY'):
-            access(runtime, source_id, 'edit', unit=tx)
+        if source_id and academy:
+            # The caller already read the source content. Recheck only its permission.
+            access(runtime, source_id, 'edit', unit=tx, course_fields=())
         owner = doc['owner_uid']
-        profile = tx.get('users/' + owner) or {}
+        # The Academy never writes users/{uid}; its deletion marker is authoritative.
+        profile = {} if academy else tx.get('users/' + owner) or {}
         deleting = tx.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + owner) or {}
         if profile.get('account_status') in ('deleting', 'deleted') or (deleting and deleting.get('status') != 'cancelled'):
             raise model.ElearningError('This account is being removed.', 409)
@@ -435,7 +581,7 @@ def create_expedition(runtime):
             'collectResponses': False,
             'showPeerResults': False,
             'collectPilotFeedback': False,
-            'pausedMessage': 'Deze testmodule is tijdelijk gepauzeerd.',
+            'pausedMessage': _default_paused_message(),
         },
         'revision': 1,
         'created_at': ts,
@@ -448,13 +594,19 @@ def create_expedition(runtime):
     return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
 
 
+def _default_paused_message():
+    # Academy learners see their own language's pause notice unless an author writes one.
+    return '' if current_app.config.get('XPED_ACADEMY') else LEGACY_PAUSED_MESSAGE
+
+
 def get_expedition(runtime, expedition_id: str):
     _, exp, role, _, grant_lang = access(runtime, expedition_id, required='translate')
     return jsonify(expedition=_public_studio_view(exp, role, grant_lang), storageAvailable=book_storage.configured())
 
 
 def revision(runtime, expedition_id: str):
-    _, exp, _, _, _ = access(runtime, expedition_id, required='translate')
+    _, exp, _, _, _ = access(runtime, expedition_id, required='translate',
+                             course_fields=('revision', 'updated_at', 'lease'))
     lease = exp.get('lease') or {}
     editor = {
         'name': lease.get('name', ''),
@@ -465,23 +617,25 @@ def revision(runtime, expedition_id: str):
 
 
 def lease(runtime, expedition_id: str):
-    db, _, _, who, _ = access(runtime, expedition_id, required='edit')
-    body = payload()
-    action = str(body.get('action') or 'acquire').strip()
-    session_hdr = str(request.headers.get('X-Elearning-Session', '') or '').strip()
-    if not session_hdr or len(session_hdr) > 120:
-        raise model.ElearningError('Missing editing session header.', 400)
     token = secrets.token_urlsafe(24)
+    path = _exp_path(expedition_id)
 
     def txn(unit):
-        _, current, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit)
+        # One projected read authorizes the caller and reads the lease; the write
+        # replaces only the lease field instead of the whole course.
+        _, current, _, who, _ = access(runtime, expedition_id, 'edit', unit=unit,
+                                       course_fields=('lease', 'revision'))
+        body = payload()
+        action = str(body.get('action') or 'acquire').strip()
+        session_hdr = str(request.headers.get('X-Elearning-Session', '') or '').strip()
+        if not session_hdr or len(session_hdr) > 120:
+            raise model.ElearningError('Missing editing session header.', 400)
         cur_lease = current.get('lease') or {}
         active = cur_lease.get('expires_at', 0) > now()
         is_mine = active and cur_lease.get('user_id') == who['id'] and cur_lease.get('session') == session_hdr
         if action == 'release':
             if is_mine:
-                current['lease'] = {}
-                unit.put(_exp_path(expedition_id), current)
+                unit.update_fields(path, {'lease': {}})
             return {'released': True, 'revision': current.get('revision', 1)}
         if active and not is_mine and not body.get('takeover'):
             return {
@@ -496,15 +650,14 @@ def lease(runtime, expedition_id: str):
             }
         ts_now = now()
         expires_at = ts_now + LEASE_SECONDS
-        current['lease'] = {
+        unit.update_fields(path, {'lease': {
             'user_id': who['id'],
             'name': who['name'],
             'session': session_hdr,
             'token_hash': _digest(token),
             'updated_at': ts_now,
             'expires_at': expires_at,
-        }
-        unit.put(_exp_path(expedition_id), current)
+        }})
         return {
             'granted': True,
             'lease_token': token,
@@ -512,18 +665,25 @@ def lease(runtime, expedition_id: str):
             'revision': current.get('revision', 1),
         }
 
-    result = db.atomic(txn)
+    result = _store(runtime).atomic(txn)
     return jsonify(result)
 
 
+def _once(cache, compute):
+    """Compute a request-derived value once, even if Firestore retries the transaction."""
+    if 'value' not in cache:
+        cache['value'] = compute()
+    return cache['value']
+
+
 def save_expedition(runtime, expedition_id: str):
-    db, _, role, who, _ = access(runtime, expedition_id, required='edit')
-    body = payload()
-    normalized = model.validate_authored_expedition(body)
-    edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
+    validated = {}
 
     def txn(unit):
-        _, current, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit)
+        _, current, role, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
+        body = payload()
+        normalized = _once(validated, lambda: model.validate_authored_expedition(body))
+        edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
         next_exp.update(normalized)
@@ -535,10 +695,10 @@ def save_expedition(runtime, expedition_id: str):
         next_exp['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(next_exp, next_exp['updated_at'])
-        unit.put(_exp_path(expedition_id), next_exp)
-        return next_exp
+        unit.put(_exp_path(expedition_id), with_summary(next_exp))
+        return next_exp, role
 
-    saved = db.atomic(txn)
+    saved, role = _store(runtime).atomic(txn)
     return jsonify(expedition=_public_studio_view(saved, role))
 
 
@@ -579,7 +739,7 @@ def duplicate_expedition(runtime, expedition_id: str):
             'collectResponses': False,
             'showPeerResults': False,
             'collectPilotFeedback': False,
-            'pausedMessage': 'Deze testmodule is tijdelijk gepauzeerd.',
+            'pausedMessage': _default_paused_message(),
         },
         'revision': 1,
         'created_at': ts,
@@ -594,7 +754,7 @@ def duplicate_expedition(runtime, expedition_id: str):
     if asset_ids:
         try:
             def authorize_copy(unit):
-                access(runtime, expedition_id, 'edit', unit=unit)
+                access(runtime, expedition_id, 'edit', unit=unit, course_fields=())
                 _require_author(runtime, user, unit)
 
             cloned = {}
@@ -611,7 +771,7 @@ def duplicate_expedition(runtime, expedition_id: str):
                 cloned[source_id] = aid
             def publish_copy(unit):
                 _require_author(runtime, user, unit)
-                access(runtime, expedition_id, 'edit', unit=unit)
+                access(runtime, expedition_id, 'edit', unit=unit, course_fields=())
                 copy = unit.get(_exp_path(new_eid))
                 if not copy or copy.get('deleted'):
                     raise model.ElearningError('This copy is no longer available.', 409)
@@ -619,7 +779,7 @@ def duplicate_expedition(runtime, expedition_id: str):
                     if isinstance(ref, dict) and ref.get('kind') == 'asset':
                         ref['assetId'] = cloned[ref['assetId']]
                 copy.pop('copying', None)
-                unit.put(_exp_path(new_eid), copy)
+                unit.put(_exp_path(new_eid), with_summary(copy))
                 return copy
             doc = db.atomic(publish_copy)
         except Exception:
@@ -748,9 +908,9 @@ def _take_member_undo(course, email):
 def sharing(runtime, expedition_id: str, *, admin=False):
     if admin:
         _require_studio_admin(runtime)
-    required = 'owner' if admin or request.method == 'POST' else 'edit'
-    db, exp, role, _, _ = access(runtime, expedition_id, required=required)
     if request.method != 'POST':
+        db, exp, role, _, _ = access(runtime, expedition_id, required='owner' if admin else 'edit',
+                                     course_fields=('share',))
         grants = [
             {
                 'id': g['id'],
@@ -771,11 +931,10 @@ def sharing(runtime, expedition_id: str, *, admin=False):
         share['groups'] = model.normalize_cohort_groups(share.get('groups'))
         return jsonify(share=share, members=members if role == 'owner' else [], grants=grants if role == 'owner' else [])
 
-    body = payload()
-    action = str(body.get('action') or 'update_public').strip()
-
     def change(unit):
         _, exp, _, _, _ = access(runtime, expedition_id, 'owner', unit=unit)
+        body = payload()
+        action = str(body.get('action') or 'update_public').strip()
         if action == 'update_public':
             share = dict(exp.get('share') or {})
             previous = model.response_collection_options(share)
@@ -866,6 +1025,9 @@ def sharing(runtime, expedition_id: str, *, admin=False):
 
         if action == 'create_grant':
             grant_role = str(body.get('role') or 'translate').strip()
+            if current_app.config.get('XPED_ACADEMY') and grant_role != 'translate':
+                # An anonymous link must never open the learner responses an editor can export.
+                raise model.ElearningError('Invite links can only grant translation access.', 400)
             if grant_role not in ('translate', 'edit'):
                 raise model.ElearningError('Grant role must be translate or edit.', 400)
             target_lang = model.normalize_lang(body.get('targetLanguage') or 'de')
@@ -923,7 +1085,7 @@ def sharing(runtime, expedition_id: str, *, admin=False):
 
         raise model.ElearningError('Unsupported sharing action.', 400)
 
-    return db.atomic(change)
+    return _store(runtime).atomic(change)
 
 
 def exchange_grant(runtime):
@@ -958,27 +1120,26 @@ def exchange_grant(runtime):
     return jsonify(
         accessToken=signed,
         expeditionId=grant['expedition_id'],
-        role=grant.get('role', 'translate'),
+        role=_grant_role(grant),
         targetLanguage=grant.get('target_language', 'de'),
     )
 
 
 def save_translations(runtime, expedition_id: str):
-    db, _, role, _, grant_lang = access(runtime, expedition_id, required='translate')
-    body = payload()
-    target_lang = model.normalize_lang(body.get('targetLanguage') or grant_lang or 'de', '')
-    if not target_lang:
-        raise model.ElearningError('Choose a valid target language (nl, en, or de).', 400)
-    _check_translation_language(target_lang)
-    if grant_lang and target_lang != grant_lang:
-        raise model.ElearningError(f'This translator link is scoped to {grant_lang.upper()}.', 403)
-    if body.get('modules') is not None or body.get('startPage') is not None:
-        raise model.ElearningError('Translation saves only accept textUpdates and mediaUpdates.', 403)
-    text_updates = body.get('textUpdates') if isinstance(body.get('textUpdates'), dict) else {}
-    media_updates = body.get('mediaUpdates') if isinstance(body.get('mediaUpdates'), dict) else {}
-
     def txn(unit):
-        _, current, _, _, _ = access(runtime, expedition_id, 'translate', unit=unit)
+        _, current, role, _, grant_lang = access(runtime, expedition_id, 'translate', unit=unit)
+        body = payload()
+        target_lang = model.normalize_lang(body.get('targetLanguage') or grant_lang or 'de', '')
+        if not target_lang:
+            raise model.ElearningError('Choose a valid target language (nl, en, or de).', 400)
+        _check_translation_language(target_lang)
+        if grant_lang and target_lang != grant_lang:
+            raise model.ElearningError(f'This translator link is scoped to {grant_lang.upper()}.', 403)
+        if body.get('modules') is not None or body.get('startPage') is not None:
+            raise model.ElearningError('Translation saves only accept textUpdates and mediaUpdates.', 403)
+        _check_translation_target(current, role, target_lang)
+        text_updates = body.get('textUpdates') if isinstance(body.get('textUpdates'), dict) else {}
+        media_updates = body.get('mediaUpdates') if isinstance(body.get('mediaUpdates'), dict) else {}
         patched = model.apply_translation_patch(
             current, target_lang, text_updates, media_updates, canonical_source=current_app.config.get('XPED_ACADEMY'),
         )
@@ -987,10 +1148,10 @@ def save_translations(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
-        unit.put(_exp_path(expedition_id), patched)
-        return patched
+        unit.put(_exp_path(expedition_id), with_summary(patched))
+        return patched, role, grant_lang
 
-    saved = db.atomic(txn)
+    saved, role, grant_lang = _store(runtime).atomic(txn)
     return jsonify(expedition=_public_studio_view(saved, role, grant_lang))
 
 
@@ -1010,24 +1171,27 @@ def export_translations_csv(runtime, expedition_id: str):
     )
 
 
-def import_translations_csv(runtime, expedition_id: str):
-    db, _, role, _, grant_lang = access(runtime, expedition_id, required='translate')
-    target_lang = model.normalize_lang(request.args.get('target') or (request.form.get('targetLanguage') if request.form else '') or grant_lang or 'de', '')
-    _check_translation_language(target_lang)
-    if grant_lang and target_lang != grant_lang:
-        raise model.ElearningError(f'This translator link is scoped to {grant_lang.upper()}.', 403)
+def _uploaded_csv_text():
     if 'file' in request.files:
         raw_bytes = request.files['file'].read(2 * 1024 * 1024)
-        csv_text = raw_bytes.decode('utf-8-sig', errors='replace')
-    else:
-        body = payload()
-        csv_text = str(body.get('csv') or '')
-    updates = model.csv_to_translation_updates(csv_text, target_lang)
-    if not updates:
-        raise model.ElearningError('No translation rows found for the target language.', 400)
+        return raw_bytes.decode('utf-8-sig', errors='replace')
+    return str(payload().get('csv') or '')
+
+
+def import_translations_csv(runtime, expedition_id: str):
+    uploaded = {}
 
     def txn(unit):
-        _, current, _, _, _ = access(runtime, expedition_id, 'translate', unit=unit)
+        _, current, role, _, grant_lang = access(runtime, expedition_id, 'translate', unit=unit)
+        target_lang = model.normalize_lang(request.args.get('target') or (request.form.get('targetLanguage') if request.form else '') or grant_lang or 'de', '')
+        _check_translation_language(target_lang)
+        if grant_lang and target_lang != grant_lang:
+            raise model.ElearningError(f'This translator link is scoped to {grant_lang.upper()}.', 403)
+        _check_translation_target(current, role, target_lang)
+        # The upload stream can be read only once; keep its rows for a retried transaction.
+        updates = _once(uploaded, lambda: model.csv_to_translation_updates(_uploaded_csv_text(), target_lang))
+        if not updates:
+            raise model.ElearningError('No translation rows found for the target language.', 400)
         original = {r['key']: r['target'] for r in model.extract_translation_rows(current, target_lang=target_lang)}
         # An unedited exported cell must keep its original author text on import.
         filtered = {k: original[k] if v == sanitize_csv_cell(original[k]) else v
@@ -1041,15 +1205,15 @@ def import_translations_csv(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
-        unit.put(_exp_path(expedition_id), patched)
-        return patched, len(filtered)
+        unit.put(_exp_path(expedition_id), with_summary(patched))
+        return patched, len(filtered), role, grant_lang
 
-    saved, applied_count = db.atomic(txn)
+    saved, applied_count, role, grant_lang = _store(runtime).atomic(txn)
     return jsonify(expedition=_public_studio_view(saved, role, grant_lang), appliedCount=applied_count)
 
 
 def upload_asset(runtime, expedition_id: str):
-    db, _, _, who, _ = access(runtime, expedition_id, required='translate')
+    db, _, _, who, _ = access(runtime, expedition_id, required='translate', course_fields=())
     uploaded = request.files.get('file')
     if not uploaded:
         raise model.ElearningError('Choose an image or audio file to upload.', 400)
@@ -1073,7 +1237,7 @@ def upload_asset(runtime, expedition_id: str):
     # that reserve and publish media, including when access changes mid-upload.
     def authorize_upload(unit):
         if current_app.config.get('XPED_ACADEMY'):
-            access(runtime, expedition_id, required='translate', unit=unit)
+            access(runtime, expedition_id, required='translate', unit=unit, course_fields=())
     elearning_storage.store_asset(db, meta, data, authorize=authorize_upload)
     return jsonify(asset={
         'id': aid,
@@ -1083,30 +1247,42 @@ def upload_asset(runtime, expedition_id: str):
     }), 201
 
 
+ASSET_CACHE_CONTROL = 'private, max-age=31536000, immutable'
+
+
+def _cacheable_asset(response, aid):
+    # Each upload receives a new asset id and storage never overwrites a path,
+    # so the bytes behind an id never change and the id is a strong validator.
+    response.set_etag(aid)
+    response.headers['Cache-Control'] = ASSET_CACHE_CONTROL
+    return response
+
+
 def _serve_asset(db: ElearningStore, expedition_id: str, asset_id: str, *, author_metadata=False):
     aid = model.identifier(asset_id, 'asset id')
     meta = db.get('elearning_assets/' + aid)
     if not meta or meta.get('expedition_id') != expedition_id or not meta.get('ready', True):
         raise model.ElearningError('Asset not found.', 404)
+    if request.if_none_match.contains_weak(aid):
+        # The browser already holds these bytes: skip the transfer budget and storage read.
+        return _cacheable_asset(current_app.response_class(status=304), aid)
     if request.method == 'HEAD':
         response = current_app.response_class(mimetype=meta.get('content_type', 'application/octet-stream'))
-        response.headers['Cache-Control'] = 'private, no-store'
         if author_metadata and meta.get('filename'):
             response.headers['Content-Disposition'] = "inline; filename*=UTF-8''" + quote(meta['filename'], safe='')
         if 'size' in meta:
             response.content_length = meta['size']
-        return response
+        return _cacheable_asset(response, aid)
     try:
         raw = elearning_storage.read_asset(db, meta)
     except BookError as err:
         raise model.ElearningError(str(err), err.status) from err
     response = send_file(io.BytesIO(raw), mimetype=meta.get('content_type', 'application/octet-stream'))
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
+    return _cacheable_asset(response, aid)
 
 
 def get_asset(runtime, expedition_id: str, asset_id: str):
-    db, _, _, _, _ = access(runtime, expedition_id, required='translate')
+    db, _, _, _, _ = access(runtime, expedition_id, required='translate', course_fields=())
     return _serve_asset(db, expedition_id, asset_id, author_metadata=True)
 
 
@@ -1155,26 +1331,100 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
     return jsonify(deleted=True)
 
 
-def _resolve_public_expedition(runtime, share_token: str, unit=None):
+def _remember_share(token, expedition_id):
+    with _public_lock:
+        _share_ids[token] = expedition_id
+        _share_ids.move_to_end(token)
+        while len(_share_ids) > _SHARE_ID_ENTRIES:
+            _share_ids.popitem(last=False)
+
+
+def _forget_share(token):
+    with _public_lock:
+        _share_ids.pop(token, None)
+
+
+def clear_public_caches():
+    """Drop every cached share link, public course and peer total in this process."""
+    with _public_lock:
+        _share_ids.clear()
+        _public_views.clear()
+    with _peer_lock:
+        _peer_cache.clear()
+
+
+def _check_public_course(exp, token):
+    if not exp or exp.get('deleted') or exp.get('copying'):
+        raise model.ElearningError('This expedition is no longer available.', 404)
+    share = exp.get('share') or {}
+    if share.get('token') != token:
+        raise model.ElearningError('This expedition link has expired.', 410, code='link_expired')
+    if not share.get('enabled'):
+        message = str(share.get('pausedMessage') or '').strip()
+        if current_app.config.get('XPED_ACADEMY') and message == LEGACY_PAUSED_MESSAGE:
+            message = ''
+        raise model.ElearningError(
+            message or 'This learning module is temporarily paused.',
+            410, code='author_message' if message else 'link_paused',
+        )
+
+
+def _resolve_public_expedition(runtime, share_token: str, unit=None, *, fields=None):
+    """Return the store and the course behind a share link, re-checking its sharing state.
+
+    With fields, the course is a projection (use PUBLIC_STAMP_FIELDS with _public_view).
+    """
     safe_token = str(share_token or '').strip()
     if not _SHARE_TOKEN_RE.fullmatch(safe_token):
         raise model.ElearningError('Invalid share link.', 404)
     db = unit if unit is not None else _store(runtime)
-    idx = db.get('elearning_share_index/' + safe_token)
-    if not idx or not idx.get('expedition_id'):
-        raise model.ElearningError('This expedition link was not found.', 404)
-    exp = db.get(_exp_path(idx['expedition_id']))
-    if not exp or exp.get('deleted') or exp.get('copying'):
-        raise model.ElearningError('This expedition is no longer available.', 404)
-    share = exp.get('share') or {}
-    if share.get('token') != safe_token:
-        raise model.ElearningError('This expedition link has expired.', 410, code='link_expired')
-    if not share.get('enabled'):
-        raise model.ElearningError(
-            str(share.get('pausedMessage') or 'This learning module is temporarily paused.'),
-            410, code='author_message' if share.get('pausedMessage') else 'link_paused',
-        )
+    with _public_lock:
+        eid = _share_ids.get(safe_token)
+    exp = None
+    if eid:
+        exp = db.get(_exp_path(eid), fields=fields)
+        if not exp or (exp.get('share') or {}).get('token') != safe_token:
+            # A rotated or removed link resolves through its index again.
+            _forget_share(safe_token)
+            eid = exp = None
+    if not eid:
+        idx = db.get('elearning_share_index/' + safe_token)
+        if not idx or not idx.get('expedition_id'):
+            raise model.ElearningError('This expedition link was not found.', 404)
+        eid = idx['expedition_id']
+        exp = db.get(_exp_path(eid), fields=fields)
+    _check_public_course(exp, safe_token)
+    exp.setdefault('id', eid)
+    _remember_share(safe_token, eid)
     return db, exp
+
+
+def _public_stamp(exp):
+    share = json.dumps(exp.get('share') or {}, sort_keys=True, separators=(',', ':'), default=str)
+    return exp['id'], exp.get('revision'), exp.get('updated_at'), share, reporting.response_generation(exp) or ''
+
+
+def _public_view(db, exp, kind):
+    """Return the learner copy ('public') or sanitized course ('sanitized') for a resolved course.
+
+    Callers share the returned object and must not modify it. A miss reads the
+    whole course once; inside a transaction that read happens before any write.
+    """
+    key = (kind, _public_stamp(exp))
+    with _public_lock:
+        entry = _public_views.get(key)
+        if entry and entry[0] > time.monotonic():
+            _public_views.move_to_end(key)
+            return entry[1]
+    full = db.get(_exp_path(exp['id']))
+    _check_public_course(full, (exp.get('share') or {}).get('token'))
+    full.setdefault('id', exp['id'])
+    value = _public_course(full) if kind == 'public' else model.sanitize_public_expedition(full)
+    with _public_lock:
+        _public_views[(kind, _public_stamp(full))] = (time.monotonic() + PUBLIC_VIEW_SECONDS, value)
+        while len(_public_views) > _PUBLIC_VIEW_ENTRIES:
+            _public_views.popitem(last=False)
+    return value
 
 
 def _public_course(exp):
@@ -1211,8 +1461,8 @@ def _public_course(exp):
 
 
 def public_payload(runtime, share_token: str) -> dict:
-    _, exp = _resolve_public_expedition(runtime, share_token)
-    return _public_course(exp)
+    db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    return _public_view(db, exp, 'public')
 
 
 def public_get_expedition(runtime, share_token: str):
@@ -1220,8 +1470,8 @@ def public_get_expedition(runtime, share_token: str):
 
 
 def public_get_asset(runtime, share_token: str, asset_id: str):
-    db, exp = _resolve_public_expedition(runtime, share_token)
-    public = _public_course(exp)
+    db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    public = _public_view(db, exp, 'public')
     if asset_id not in model.media_ids(public):
         raise model.ElearningError('Asset not found.', 404)
     return _serve_asset(db, exp['id'], asset_id)
@@ -1302,6 +1552,13 @@ def _rating(value):
         return None
 
 
+def _comment_time(reported, started_at, ts):
+    """A learner's clock may label a comment, but only within this session's lifetime."""
+    if type(reported) is not int:
+        return int(ts)
+    return int(min(max(reported, started_at), ts))
+
+
 def public_submit_response(runtime, share_token: str):
     body = payload()
     session_id = str(body.get('sessionId') or '').strip()
@@ -1313,13 +1570,14 @@ def public_submit_response(runtime, share_token: str):
     ts = now()
 
     def save(tx):
-        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx)
+        # Read only the sharing state; reuse the sanitized course while its stamp matches.
+        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx, fields=PUBLIC_STAMP_FIELDS)
         options = model.response_collection_options(exp.get('share') or {})
         if not options['collectResponses'] or body.get('consent') is not True:
             raise model.ElearningError('Sharing requires the learner’s permission on an active pilot.', 403)
         if body.get('collectionVersion') != options['collectionVersion']:
             raise model.ElearningError('The response collection settings have changed.', 409)
-        course = model.sanitize_public_expedition(exp)
+        course = _public_view(tx, exp, 'sanitized')
         lang = model.normalize_lang(body.get('language'), course['defaultLanguage'])
         steps = {step['id']: (module, step) for module in course['modules'] for step in module['steps']}
         blocks = {blk['id']: blk for _, step in steps.values() for blk in step['blocks']}
@@ -1374,6 +1632,7 @@ def public_submit_response(runtime, share_token: str):
             feedback = {'clarity': _rating(pilot.get('clarity')), 'engagement': _rating(pilot.get('engagement')),
                         'comment': model.safe_text(pilot.get('comment'), 2000)}
         comments = list(old.get('stepComments') or [])
+        started_at = old.get('started_at', ts)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
             comments = []
             for item in body['stepComments'][:60]:
@@ -1387,13 +1646,13 @@ def public_submit_response(runtime, share_token: str):
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
                                  'reviewer': model.safe_text(item.get('reviewer'), 80),
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
-                                 'createdAt': item['createdAt'] if type(item.get('createdAt')) is int else int(ts)})
+                                 'createdAt': _comment_time(item.get('createdAt'), started_at, ts)})
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
-                      'pilotFeedback': feedback, 'stepComments': comments, 'started_at': old.get('started_at', ts), 'updated_at': ts})
+                      'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
 
     _store(runtime).atomic(save)
     return jsonify(saved=True, updatedAt=ts)
@@ -1475,39 +1734,42 @@ def _aggregate_block(block: dict, values: list) -> dict:
     return {'type': btype, 'count': count}
 
 
+def _peer_blocks(course):
+    return [block for module in course['modules'] for step in module['steps'] for block in step['blocks']
+            if (block.get('settings') or {}).get('showPeerResults')]
+
+
 def public_get_aggregates(runtime, share_token: str, block_id: str):
-    db, exp = _resolve_public_expedition(runtime, share_token)
+    db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
     if not model.response_collection_options(exp.get('share') or {})['showPeerResults']:
         raise model.ElearningError('Peer results are disabled for this expedition.', 403)
     bid = model.identifier(block_id, 'block id')
-    target_block = None
-    for mod in model.sanitize_public_expedition(exp)['modules']:
-        for step in mod['steps']:
-            for blk in step['blocks']:
-                if blk['id'] == bid:
-                    target_block = blk
-                    break
-    if not target_block or not (target_block.get('settings') or {}).get('showPeerResults'):
+    course = _public_view(db, exp, 'sanitized')
+    blocks = _peer_blocks(course)
+    if bid not in {block['id'] for block in blocks}:
         raise model.ElearningError('Peer results are not enabled for this question.', 403)
-    kind = target_block['type']
     scope = reporting.response_scope(exp)
-    key = (share_token, exp.get('revision'), scope, bid, kind)
+    # One projected scan answers every peer question of this course revision.
+    key = (exp['id'], exp.get('revision'), scope)
     with _peer_read_locks[hash(key) % len(_peer_read_locks)]:
         with _peer_lock:
             entry = _peer_cache.get(key)
             if entry and entry[0] > time.monotonic():
                 _peer_cache.move_to_end(key)
-                return jsonify(aggregate=entry[1])
-        rows = db.list('elearning_responses', *scope, limit=None,
-                       fields=[FieldPath('peerAnswers', bid, kind).to_api_repr()])
-        values = [r['peerAnswers'][bid][kind] for r in rows if kind in r.get('peerAnswers', {}).get(bid, {})]
-        aggregate = _aggregate_block(target_block, values)
+                return jsonify(aggregate=entry[1][bid])
+        rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers'])
+        aggregates = {}
+        for block in blocks:
+            kind = block['type']
+            values = [row['peerAnswers'][block['id']][kind] for row in rows
+                      if kind in ((row.get('peerAnswers') or {}).get(block['id']) or {})]
+            aggregates[block['id']] = _aggregate_block(block, values)
         with _peer_lock:
-            _peer_cache[key] = (time.monotonic() + PEER_RESULT_SECONDS, aggregate)
+            _peer_cache[key] = (time.monotonic() + PEER_RESULT_SECONDS, aggregates)
             _peer_cache.move_to_end(key)
             if len(_peer_cache) > 128:
                 _peer_cache.popitem(last=False)
-    return jsonify(aggregate=aggregate)
+    return jsonify(aggregate=aggregates[bid])
 
 
 def reset_statistics(runtime, expedition_id: str):
@@ -1575,11 +1837,29 @@ def reset_statistics(runtime, expedition_id: str):
     return jsonify(reset=True, pending=pending), 202 if pending else 200
 
 
+REPORT_FIELDS = ['session_id', 'cohort', 'language', 'answers', 'visitedStepIds', 'completed', 'pilotFeedback',
+                 'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at']
+
+
+def _report_rows(db, exp, args, stamp):
+    """Academy sessions for a report, with its period applied by the database query."""
+    start, end = reporting.period_bounds(args, stamp)
+    if start is None and end is None:
+        return db.list('elearning_responses', *reporting.response_scope(exp), limit=None, fields=REPORT_FIELDS)
+    return list(db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
+                                      REPORT_FIELDS, generation=reporting.response_generation(exp)))
+
+
 def get_responses(runtime, expedition_id: str):
     db, exp, role, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
-    all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
+    academy = current_app.config.get('XPED_ACADEMY')
+    stamp = now()
+    if academy:
+        all_rows = _report_rows(db, exp, request.args, stamp)
+    else:
+        all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     configured_groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
     configured_slugs = [g['slug'] for g in configured_groups]
     observed_cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
@@ -1594,9 +1874,8 @@ def get_responses(runtime, expedition_id: str):
         and (not lang_filter or r.get('language') == lang_filter)
     ]
 
-    academy = current_app.config.get('XPED_ACADEMY')
     if academy:
-        rows = reporting.filter_responses(all_rows, request.args, now())
+        rows = reporting.filter_responses(all_rows, request.args, stamp)
 
     completed_count = sum(1 for r in rows if r.get('completed'))
     durations = [
@@ -1660,7 +1939,6 @@ def get_responses(runtime, expedition_id: str):
 
     summary_metrics, extra = {}, {}
     if academy:
-        stamp = now()
         summary_metrics, stations = reporting.course_metrics(exp, rows, funnel, block_stats)
         cohort_comparison = reporting.cohort_summary(exp, all_rows, request.args, stamp)
         extra = {
@@ -1672,9 +1950,11 @@ def get_responses(runtime, expedition_id: str):
         }
         if role == 'owner':
             reset = exp.get('_statisticsReset') or {}
+            field, value = reporting.response_scope(exp)
             extra['statisticsReset'] = {
-                'version': reset['previous'] if reset.get('pending') else reporting.response_scope(exp)[1],
-                'pending': bool(reset.get('pending')), 'totalSessions': len(all_rows),
+                'version': reset['previous'] if reset.get('pending') else value,
+                'pending': bool(reset.get('pending')),
+                'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
     return jsonify(
         expedition={'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])},
@@ -1700,12 +1980,12 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
-    all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     if current_app.config.get('XPED_ACADEMY'):
         stamp = now()
-        scoped = reporting.filter_responses(all_rows, request.args, stamp)
+        scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
         buf, media, filename = reporting.export_file(exp, scoped, extension, stamp)
         return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
+    all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     rows = [
         r for r in all_rows
         if (not cohort_filter or r.get('cohort') == cohort_filter)
@@ -1756,6 +2036,12 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
 
 
 def outline_results(runtime, expedition_id):
+    if request.args.get('totalOnly') == '1':
+        # The deletion dialog needs only the number of sessions: count them in the index.
+        store, course, _, _, _ = access(runtime, expedition_id, required='edit',
+                                        course_fields=('id', '_statisticsReset'))
+        field, value = reporting.response_scope({**course, 'id': expedition_id})
+        return jsonify(totalSessions=store.count('elearning_responses', [(field, '==', value)]))
     store, course, _, _, _ = access(runtime, expedition_id, required='edit')
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,

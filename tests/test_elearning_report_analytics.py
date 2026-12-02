@@ -161,17 +161,20 @@ def test_publication_records_only_real_revision_and_date_in_its_week(setup):
     assert marker['revision'] == course['revision']
 
 
-def test_absolute_utc_dates_and_multiple_groups_scope_the_summary_and_export(setup):
+def test_absolute_local_dates_and_multiple_groups_scope_the_summary_and_export(setup):
     import csv
     import io
-    from datetime import datetime, timezone
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
     client, store = setup
     cid, url = _course(client)
+    # Dates are Dutch calendar days, like the dashboard: 23:59 in Amsterdam is
+    # already the next day in UTC and must still count for its own local day.
     for sid, day, cohort in [('include-one', 3, 'a'), ('include-two', 4, 'b'), ('ignore-old', 2, 'a'), ('ignore-group', 4, 'c')]:
         assert _post_pilot_response(client, url, json={'sessionId': sid, 'cohort': cohort}).status_code == 200
         row = store.data['elearning_responses/' + cid + '__' + sid]
-        row['started_at'] = datetime(2025, 10, day, 23, 59, tzinfo=timezone.utc).timestamp()
+        row['started_at'] = datetime(2025, 10, day, 23, 59, tzinfo=ZoneInfo('Europe/Amsterdam')).timestamp()
     scope = '?from=2025-10-03&to=2025-10-04&cohort=a&cohort=b'
     assert _report(client, cid, scope)['summary']['totalSessions'] == 2
     result = client.get(f'/api/elearning/expeditions/{cid}/responses/export.csv' + scope, headers=auth_headers('owner'))
@@ -290,7 +293,7 @@ def test_cohort_groups_max_four_comparison_and_excel_visualizers(setup):
     xlsx = client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner'))
     assert xlsx.status_code == 200
     book = load_workbook(io.BytesIO(xlsx.data))
-    assert book.sheetnames == ['Resultaten', 'Grafieken & Overzicht', 'Vraagresultaten']
+    assert book.sheetnames == ['Resultaten', 'Grafieken & Overzicht', 'Vraagresultaten', 'Opmerkingen per stap']
     assert book.active.title == 'Resultaten'
     assert len(book['Grafieken & Overzicht']._charts) >= 3
     assert len(book['Vraagresultaten']._charts) >= 1
