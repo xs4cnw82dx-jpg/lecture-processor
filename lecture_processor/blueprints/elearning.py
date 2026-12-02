@@ -30,18 +30,19 @@ PUBLIC_WRITES_PER_ADDRESS = 600
 
 def _public_write_limit(runtime, address):
     """A classroom shares one school address, so each learner session has its own bucket."""
+    # The address ceiling comes first, so a flood is refused before its bodies are parsed.
+    allowed, retry = limiter.check_rate_limit(
+        key='elearning:public-ip:' + address, limit=PUBLIC_WRITES_PER_ADDRESS, window_seconds=60, runtime=runtime,
+    )
+    if not allowed:
+        return allowed, retry
     body = request.get_json(silent=True)
     session = body.get('sessionId') if isinstance(body, dict) else None
     if isinstance(session, str) and service._SESSION_ID_RE.fullmatch(session):
-        allowed, retry = limiter.check_rate_limit(
-            key='elearning:public-ip:' + address, limit=PUBLIC_WRITES_PER_ADDRESS, window_seconds=60, runtime=runtime,
+        return limiter.check_rate_limit(
+            key='elearning:learner:' + (request.view_args or {}).get('share_token', '') + ':' + session,
+            limit=PUBLIC_WRITES_PER_LEARNER, window_seconds=60, runtime=runtime, local_only=True,
         )
-        if allowed:
-            allowed, retry = limiter.check_rate_limit(
-                key='elearning:learner:' + (request.view_args or {}).get('share_token', '') + ':' + session,
-                limit=PUBLIC_WRITES_PER_LEARNER, window_seconds=60, runtime=runtime, local_only=True,
-            )
-        return allowed, retry
     # A request without a learner session keeps the original per-address limit.
     return limiter.check_rate_limit(key='elearning:public:' + address, limit=60, window_seconds=60, runtime=runtime)
 
@@ -81,7 +82,7 @@ def _guard_rate_limits():
 @elearning_bp.after_request
 def _apply_video_frame_csp(response):
     if not (request.endpoint in _CACHEABLE_ASSET_ENDPOINTS and request.method in ('GET', 'HEAD')
-            and response.status_code in (200, 304)):
+            and response.status_code in (200, 206, 304)):
         response.headers['Cache-Control'] = 'private, no-store'
     response.headers['Referrer-Policy'] = 'strict-origin'
     if not request.path.startswith('/api/') and not current_app.config.get('XPED_ACADEMY'):

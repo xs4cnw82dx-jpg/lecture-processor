@@ -22,6 +22,10 @@ class AccountUnavailableError(RuntimeError):
     """Account access cannot safely continue (including failed state reads)."""
 
 
+class AccountStateUnreadableError(AccountUnavailableError):
+    """The account state could not be read; this says nothing about a deletion."""
+
+
 def account_write_block_message(runtime=None):
     _ = _resolve_runtime(runtime)
     return 'Account deletion is in progress. New work and credit changes are blocked until deletion finishes.'
@@ -112,7 +116,7 @@ def require_account_access(uid, runtime=None, *, allow_deleting=False, transacti
         if not isinstance(state, dict):
             raise AccountUnavailableError('Account state is unavailable.')
     except Exception as error:
-        raise AccountUnavailableError('Account state is unavailable.') from error
+        raise AccountStateUnreadableError('Account state is unavailable.') from error
     require_deletion_state_access(state, allow_deleting=allow_deleting)
 
 

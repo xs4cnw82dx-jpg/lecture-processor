@@ -467,7 +467,7 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
             try:
                 item['x'] = round(min(100.0, max(0.0, float(entry['x']))), 2)
                 item['y'] = round(min(100.0, max(0.0, float(entry['y']))), 2)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 item['x'], item['y'] = 50.0, 50.0
         if 'detail' in entry:
             item['detail'] = normalize_localized(entry.get('detail'), 1500, default_lang)
@@ -545,13 +545,13 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         try:
             focal_x = round(min(100.0, max(0.0, float(data.get('focalX', 50)))), 1)
             focal_y = round(min(100.0, max(0.0, float(data.get('focalY', 50)))), 1)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             focal_x, focal_y = 50.0, 50.0
         try:
             pos_x = round(min(96.0, max(4.0, float(data.get('posX', 50)))), 1)
             pos_y = round(min(94.0, max(6.0, float(data.get('posY', 50)))), 1)
             width_pct = round(min(95.0, max(15.0, float(data.get('widthPct', 38)))), 1)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pos_x, pos_y, width_pct = 50.0, 50.0, 38.0
         norm_data = {
             'media': safe_media_ref(data.get('media')),
@@ -625,7 +625,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             tone = 'bio'
         try:
             pct = round(min(100.0, max(0.0, float(data.get('percent', 37)))), 1)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pct = 37.0
         norm_data = {
             'value': safe_text(data.get('value', '37%'), 24).strip() or '37%',

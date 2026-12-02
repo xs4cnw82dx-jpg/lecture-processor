@@ -264,7 +264,7 @@
     message.textContent = uiText('library.loadingImpact');
     let count;
     try {
-      const result = await api('/api/elearning/expeditions/' + encodeURIComponent(course.id) + '/outline-results',
+      const result = await api('/api/elearning/expeditions/' + encodeURIComponent(course.id) + '/outline-results?totalOnly=1',
         {signal:AbortSignal.timeout(5000)});
       if (Number.isSafeInteger(result.totalSessions) && result.totalSessions >= 0) count = result.totalSessions;
     } catch (_) { /* The owner can still confirm with the explicit unknown-count warning. */ }

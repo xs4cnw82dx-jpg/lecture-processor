@@ -1376,6 +1376,7 @@
     "Choose or enter a valid answer.": "Wähle oder gib eine gültige Antwort ein.",
     "Could not generate a live session code. Please try again.": "Es konnte kein Sitzungscode erstellt werden. Bitte versuche es erneut.",
     "Enter a valid 6-character session code.": "Gib einen gültigen 6-stelligen Sitzungscode ein.",
+    "Account status could not be verified. Please try again shortly.": "Der Kontostatus konnte nicht überprüft werden. Versuchen Sie es gleich noch einmal.",
     "This live session is full.": "Diese Live-Sitzung ist voll.",
     "This participant is no longer connected.": "Diese Person ist nicht mehr verbunden.",
     "No participants are connected right now.": "Derzeit sind noch keine Teilnehmenden verbunden.",

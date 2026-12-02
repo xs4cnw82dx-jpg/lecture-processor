@@ -16,7 +16,7 @@ from urllib.parse import quote
 from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
-from google.api_core.exceptions import InvalidArgument, ResourceExhausted
+from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
@@ -65,6 +65,7 @@ _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', '_statisticsReset',
                        'defaultLanguage')
 SUMMARY_VERSION = 1
+SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'title', 'defaultLanguage',
                   'enabledLanguages', 'deliveryMode', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
@@ -125,6 +126,8 @@ def _request_identity(runtime):
         # (account deletion only deletes it), so only the deletion marker can block.
         try:
             lifecycle.require_account_access(user['uid'], runtime=runtime)
+        except lifecycle.AccountStateUnreadableError:
+            raise model.ElearningError('Account status could not be verified. Please try again shortly.', 503) from None
         except lifecycle.AccountUnavailableError:
             raise model.ElearningError('This account is being removed.', 409) from None
     elif user:
@@ -350,6 +353,23 @@ def with_summary(exp: dict) -> dict:
     return exp
 
 
+def _remember_summary(db, expedition_id, exp):
+    """Store the card values of a course saved before they existed. A listing never fails on this."""
+    path, summary = _exp_path(expedition_id), course_summary(exp)
+
+    def store(tx):
+        current = tx.get(path, fields=['revision', 'updated_at', 'deleted', 'copying'])
+        if (current is None or current.get('deleted') or current.get('copying')
+                or (current.get('revision'), current.get('updated_at')) != (exp.get('revision'), exp.get('updated_at'))):
+            return
+        tx.update_fields(path, {'_summary': summary})
+
+    try:
+        db.atomic(store)
+    except (GoogleAPICallError, ValueError, model.ElearningError):
+        pass
+
+
 def current_summary(exp: dict):
     summary = exp.get('_summary')
     if isinstance(summary, dict) and summary.get('v') == SUMMARY_VERSION and summary.get('revision') == exp.get('revision', 1):
@@ -454,6 +474,8 @@ def accessible_expeditions(runtime):
 
     def permitted():
         seen = set()
+        # Each request completes a few older courses, so every library catches up without a migration.
+        backfills = SUMMARY_BACKFILLS if academy else 0
         for exp in chain(owned, shared):
             eid = exp.get('id') or exp.get('_id')
             if not eid or eid in seen or not role_for(exp):
@@ -466,6 +488,9 @@ def accessible_expeditions(runtime):
                 if not full:
                     continue
                 exp = dict(full, _id=eid)
+                if backfills and role_for(exp):
+                    backfills -= 1
+                    _remember_summary(db, eid, exp)
             role = role_for(exp)
             if not role:
                 continue
@@ -914,7 +939,7 @@ def sharing(runtime, expedition_id: str, *, admin=False):
         grants = [
             {
                 'id': g['id'],
-                'role': g.get('role', 'translate'),
+                'role': _grant_role(g),
                 'targetLanguage': g.get('target_language', 'de'),
                 'label': g.get('label', ''),
                 'revoked': bool(g.get('revoked')),
@@ -1030,8 +1055,14 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 raise model.ElearningError('Invite links can only grant translation access.', 400)
             if grant_role not in ('translate', 'edit'):
                 raise model.ElearningError('Grant role must be translate or edit.', 400)
-            target_lang = model.normalize_lang(body.get('targetLanguage') or 'de')
+            academy = current_app.config.get('XPED_ACADEMY')
+            source_lang = model.normalize_lang(exp.get('defaultLanguage', 'nl'))
+            target_lang = model.normalize_lang(
+                body.get('targetLanguage') or ('nl' if academy and source_lang == 'de' else 'de'))
             _check_translation_language(target_lang)
+            if academy and target_lang == source_lang:
+                # Such a link could never save anything.
+                raise model.ElearningError('Translators can only change the translation, not the source language.', 400)
             label = model.safe_text(body.get('label') or f'{target_lang.upper()} Editor', 80).strip()
             gid = model.new_id('grt')
             raw_token = secrets.token_urlsafe(24)
@@ -1247,14 +1278,20 @@ def upload_asset(runtime, expedition_id: str):
     }), 201
 
 
-ASSET_CACHE_CONTROL = 'private, max-age=31536000, immutable'
+PUBLIC_ASSET_CACHE_CONTROL = 'private, max-age=31536000, immutable'
+# Draft media asks the server on every use: the browser cache must not open it after
+# sign-out, for another account on the same computer or for a removed collaborator.
+AUTHOR_ASSET_CACHE_CONTROL = 'private, no-cache'
 
 
-def _cacheable_asset(response, aid):
+def _cacheable_asset(response, meta, aid, author_metadata):
     # Each upload receives a new asset id and storage never overwrites a path,
     # so the bytes behind an id never change and the id is a strong validator.
     response.set_etag(aid)
-    response.headers['Cache-Control'] = ASSET_CACHE_CONTROL
+    response.headers['Cache-Control'] = AUTHOR_ASSET_CACHE_CONTROL if author_metadata else PUBLIC_ASSET_CACHE_CONTROL
+    if author_metadata and meta.get('filename'):
+        # The editor reads the file name with a HEAD request that the cached response may answer.
+        response.headers['Content-Disposition'] = "inline; filename*=UTF-8''" + quote(meta['filename'], safe='')
     return response
 
 
@@ -1265,20 +1302,18 @@ def _serve_asset(db: ElearningStore, expedition_id: str, asset_id: str, *, autho
         raise model.ElearningError('Asset not found.', 404)
     if request.if_none_match.contains_weak(aid):
         # The browser already holds these bytes: skip the transfer budget and storage read.
-        return _cacheable_asset(current_app.response_class(status=304), aid)
+        return _cacheable_asset(current_app.response_class(status=304), meta, aid, author_metadata)
     if request.method == 'HEAD':
         response = current_app.response_class(mimetype=meta.get('content_type', 'application/octet-stream'))
-        if author_metadata and meta.get('filename'):
-            response.headers['Content-Disposition'] = "inline; filename*=UTF-8''" + quote(meta['filename'], safe='')
         if 'size' in meta:
             response.content_length = meta['size']
-        return _cacheable_asset(response, aid)
+        return _cacheable_asset(response, meta, aid, author_metadata)
     try:
         raw = elearning_storage.read_asset(db, meta)
     except BookError as err:
         raise model.ElearningError(str(err), err.status) from err
     response = send_file(io.BytesIO(raw), mimetype=meta.get('content_type', 'application/octet-stream'))
-    return _cacheable_asset(response, aid)
+    return _cacheable_asset(response, meta, aid, author_metadata)
 
 
 def get_asset(runtime, expedition_id: str, asset_id: str):
@@ -1421,7 +1456,9 @@ def _public_view(db, exp, kind):
     full.setdefault('id', exp['id'])
     value = _public_course(full) if kind == 'public' else model.sanitize_public_expedition(full)
     with _public_lock:
-        _public_views[(kind, _public_stamp(full))] = (time.monotonic() + PUBLIC_VIEW_SECONDS, value)
+        stored = (kind, _public_stamp(full))
+        _public_views[stored] = (time.monotonic() + PUBLIC_VIEW_SECONDS, value)
+        _public_views.move_to_end(stored)
         while len(_public_views) > _PUBLIC_VIEW_ENTRIES:
             _public_views.popitem(last=False)
     return value
@@ -1634,6 +1671,9 @@ def public_submit_response(runtime, share_token: str):
         comments = list(old.get('stepComments') or [])
         started_at = old.get('started_at', ts)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
+            # A comment that was already saved keeps its time when the learner sends it again.
+            saved_times = {(note.get('stepId'), note.get('comment')): note.get('createdAt')
+                           for note in comments if isinstance(note, dict)}
             comments = []
             for item in body['stepComments'][:60]:
                 if not isinstance(item, dict):
@@ -1646,7 +1686,8 @@ def public_submit_response(runtime, share_token: str):
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
                                  'reviewer': model.safe_text(item.get('reviewer'), 80),
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
-                                 'createdAt': _comment_time(item.get('createdAt'), started_at, ts)})
+                                 'createdAt': _comment_time(saved_times.get((sid, comment), item.get('createdAt')),
+                                                            started_at, ts)})
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
@@ -1754,7 +1795,8 @@ def public_get_aggregates(runtime, share_token: str, block_id: str):
     with _peer_read_locks[hash(key) % len(_peer_read_locks)]:
         with _peer_lock:
             entry = _peer_cache.get(key)
-            if entry and entry[0] > time.monotonic():
+            # A save in between may have stored totals for a course without this question yet.
+            if entry and entry[0] > time.monotonic() and bid in entry[1]:
                 _peer_cache.move_to_end(key)
                 return jsonify(aggregate=entry[1][bid])
         rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers'])

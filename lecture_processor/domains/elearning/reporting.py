@@ -348,7 +348,6 @@ def _build_excel_workbook(course, rows, now):
     for col_idx in range(1, min(raw_ws.max_column, 30) + 1):
         raw_ws.column_dimensions[get_column_letter(col_idx)].width = 16
 
-
     # Sheet 2: Visual Dashboard & Prebuilt Charts
     dash = book.create_sheet('Grafieken & Overzicht')
     dash.views.sheetView[0].showGridLines = True

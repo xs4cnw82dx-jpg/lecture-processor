@@ -412,8 +412,8 @@ def test_public_media_and_results_only_use_visible_course_content(setup, monkeyp
     assert 'Content-Disposition' not in viewer.headers
     editor = client.head(f'/api/elearning/expeditions/{eid}/assets/visible_media', headers=auth_headers())
     assert editor.headers['Content-Disposition'] == "inline; filename*=UTF-8''mijn%20foto%20%C3%A9.webp"
-    # An asset id names immutable bytes: the browser may keep them, but only privately.
-    assert editor.headers['Cache-Control'] == 'private, max-age=31536000, immutable'
+    # The editor may keep the bytes but asks the server for access on every use.
+    assert editor.headers['Cache-Control'] == 'private, no-cache'
     assert editor.headers['ETag'] == '"visible_media"'
     assert client.head(public + '/assets/draft_media').status_code == 404
     assert client.head(public + '/assets/draft_media').cache_control.no_store

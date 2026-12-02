@@ -165,6 +165,13 @@ def test_reviewer_comment_times_stay_within_the_learner_session(academy):
     row = next(value for key, value in store.data.items() if key.endswith('__reviewer_session'))
     stamps = [note['createdAt'] for note in row['stepComments']]
     assert all(int(row['started_at']) <= stamp <= int(time.time()) and stamp >= before - 1 for stamp in stamps)
+    # Sending the same comment again, as every later sync does, keeps its first time.
+    key = next(key for key in store.data if key.endswith('__reviewer_session'))
+    store.data[key]['started_at'] -= 600
+    store.data[key]['stepComments'][0]['createdAt'] -= 300
+    kept = store.data[key]['stepComments'][0]['createdAt']
+    assert submit(client, token, sessionId='reviewer_session', stepComments=comments).status_code == 200
+    assert store.data[key]['stepComments'][0]['createdAt'] == kept
 
 
 # Bug 5 ----------------------------------------------------------------------
@@ -189,6 +196,13 @@ def test_infinite_authored_numbers_are_request_errors(academy, module_patch, blo
     response = _raw_create(academy.client, module_patch, block)
     assert response.status_code == 400
     assert response.json['error'] == 'Use finite numbers in course settings.'
+
+
+def test_numbers_too_large_for_a_position_fall_back_instead_of_failing(academy):
+    huge = int('9' * 400)
+    created = _raw_create(academy.client, block={'id': 'img1', 'type': 'image', 'data': {
+        'focalX': huge, 'posX': huge, 'media': {'kind': 'xped', 'staticPath': '/static/images/xped/gesprek.png'}}})
+    assert created.status_code == 201, created.json
 
 
 def test_an_infinite_video_start_is_ignored_like_other_invalid_times(academy):
@@ -299,6 +313,10 @@ def test_academy_invite_links_only_translate_even_when_stored_as_editor(academy)
     assert client.get(f"{LIBRARY}/{course['id']}", headers=link).json['expedition']['role'] == 'translate'
     for path in ('/responses', '/responses/export.csv', '/outline-results'):
         assert client.get(f"{LIBRARY}/{course['id']}{path}", headers=link).status_code == 403
+    # A link for the course's own language could never save anything, so none is made.
+    source_link = client.post(sharing, headers=ADMIN, json={'action': 'create_grant', 'role': 'translate', 'targetLanguage': 'nl'})
+    assert source_link.status_code == 400
+    assert client.get(sharing, headers=ADMIN).json['grants'][0]['role'] == 'translate'
 
 
 # P1 -------------------------------------------------------------------------
@@ -307,21 +325,32 @@ def test_media_is_cached_by_its_immutable_id_and_revalidated_without_storage(aca
     client, store, storage = academy.client, academy.store, academy.storage
     course = make_course(client, enabled=True)
     store.put('elearning_assets/ast_cover', {'id': 'ast_cover', 'expedition_id': course['id'], 'path': 'media/cover.webp',
+                                             'filename': 'foto van buiten.webp',
                                              'size': 3, 'content_type': 'image/webp', 'ready': True})
     storage.data['media/cover.webp'] = b'img'
     store_edit(store, course['id'], lambda c: c['startPage'].update(heroMedia={'kind': 'asset', 'assetId': 'ast_cover'}))
-    for url, headers in ((f"/api/elearning/public/{course['share']['token']}/assets/ast_cover", {}),
-                         (f"{LIBRARY}/{course['id']}/assets/ast_cover", ADMIN)):
+    # Learners may keep published media; author media is checked again on every use, so it
+    # does not outlive a sign-out or a removed collaborator on the same computer.
+    for url, headers, cache in (
+        (f"/api/elearning/public/{course['share']['token']}/assets/ast_cover", {}, 'private, max-age=31536000, immutable'),
+        (f"{LIBRARY}/{course['id']}/assets/ast_cover", ADMIN, 'private, no-cache'),
+    ):
         first = client.get(url, headers=headers)
         assert first.status_code == 200 and first.data == b'img'
-        assert first.headers['Cache-Control'] == 'private, max-age=31536000, immutable'
+        assert first.headers['Cache-Control'] == cache
         assert first.headers['ETag'] == '"ast_cover"'
         reads = len(storage.calls)
         budget = dict(store.data)
         again = client.get(url, headers={**headers, 'If-None-Match': first.headers['ETag']})
         assert again.status_code == 304 and again.data == b''
-        assert again.headers['Cache-Control'] == 'private, max-age=31536000, immutable'
+        assert again.headers['Cache-Control'] == cache
+        # The editor reads the file name from whichever response its cache answers with.
+        named = "inline; filename*=UTF-8''foto%20van%20buiten.webp" if headers else None
+        for answer in (first, again, client.head(url, headers=headers)):
+            assert answer.headers.get('Content-Disposition') == named
         assert len(storage.calls) == reads and store.data == budget
+        part = client.get(url, headers={**headers, 'Range': 'bytes=0-1'})
+        assert part.status_code == 206 and part.data == b'im' and part.headers['Cache-Control'] == cache
     missing = client.get(f"/api/elearning/public/{course['share']['token']}/assets/ast_other")
     assert missing.status_code == 404 and missing.headers['Cache-Control'] == 'private, no-store'
 
@@ -464,6 +493,11 @@ def test_academy_requests_check_only_the_deletion_marker(academy, monkeypatch):
     monkeypatch.setattr(marker, 'exists', True)
     monkeypatch.setattr(marker, 'to_dict', lambda: {'status': 'transferring'})
     assert academy.client.get(LIBRARY, headers=ADMIN).status_code == 409
+    # A database hiccup is not a deletion: the author is asked to try again.
+    document = academy.runtime.db.collection.return_value.document.return_value
+    monkeypatch.setattr(document.get, 'side_effect', RuntimeError('unavailable'))
+    hiccup = academy.client.get(LIBRARY, headers=ADMIN)
+    assert hiccup.status_code == 503 and 'try again' in hiccup.json['error']
 
 
 # P11 --------------------------------------------------------------------------
@@ -527,8 +561,12 @@ def test_library_cards_come_from_stored_summaries_that_quick_edits_keep_current(
     fast = client.get(LIBRARY, headers=ADMIN).json
     overview = client.get('/api/academy/overview', headers=ADMIN).json
     navigation = client.get('/api/academy/navigation', headers=ADMIN).json
-    assert set(full_reads) == {legacy['id']}
+    # That full read happens once: the listing stores the missing card values without touching the course.
+    assert full_reads == [legacy['id']]
+    healed = store.data['elearning_expeditions/' + legacy['id']]
+    assert healed['_summary']['revision'] == healed['revision'] and healed['updated_at'] == legacy['updated_at']
 
+    monkeypatch.setattr(service, 'SUMMARY_BACKFILLS', 0)
     # Without any stored summary, every card is computed from the whole course and matches.
     for key in [key for key in store.data if key.startswith('elearning_expeditions/')]:
         store.data[key].pop('_summary', None)

@@ -649,3 +649,18 @@ def test_a_slide_number_that_is_not_finite_is_rejected(live_env):
     bad = client.patch(f'/api/elearning/live-sessions/{code}', headers={**_auth(), 'Content-Type': 'application/json'},
                        data='{"currentSlideIndex": Infinity}')
     assert bad.status_code == 400
+
+
+def test_presenter_changes_never_restore_a_removed_session_or_presenter(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    path = f'elearning_live_sessions/{code}'
+    # The presenter's account was removed meanwhile and the session handed to the course owner.
+    db.update_fields(path, {'ownerUid': 'recipient'})
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'votingLocked': True}).status_code == 200
+    assert db.get(path)['ownerUid'] == 'recipient' and db.get(path)['votingLocked'] is True
+    # A session deleted elsewhere stays deleted.
+    db.delete(path)
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'votingLocked': False}).status_code == 404
+    assert db.get(path) is None

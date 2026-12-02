@@ -1376,6 +1376,7 @@
     "Choose or enter a valid answer.": "Kies of vul een geldig antwoord in.",
     "Could not generate a live session code. Please try again.": "Kon geen sessiecode aanmaken. Probeer het opnieuw.",
     "Enter a valid 6-character session code.": "Vul een geldige code van 6 tekens in.",
+    "Account status could not be verified. Please try again shortly.": "De accountstatus kon niet worden gecontroleerd. Probeer het zo opnieuw.",
     "This live session is full.": "Deze live sessie is vol.",
     "This participant is no longer connected.": "Deze deelnemer is niet meer verbonden.",
     "No participants are connected right now.": "Er zijn op dit moment nog geen deelnemers verbonden.",
