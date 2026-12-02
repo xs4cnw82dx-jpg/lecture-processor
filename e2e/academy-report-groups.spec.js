@@ -35,7 +35,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('tab', { name: 'Vergelijken' }).click();
     const lines = page.locator('.ac-compare-card').first().locator('dt:has-text("Fabel") + dd, dt:has-text("Fabel") + dd + dd');
     await expect(lines).toHaveText(['Beijum: 100%3', 'Selwerd: 0%0']);
-    await expect(page.locator('.ac-compare-picks')).toContainText('n = 3');
+    await expect(page.locator('.ac-compare-picks')).toContainText('3 deelnemers');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.reload();
     await expect(page.getByRole('tab', { name: 'Vergelijken' })).toHaveAttribute('aria-selected', 'true');

@@ -190,24 +190,31 @@
     editorQuery.set('modus', 'voorbeeld');
     document.getElementById('academy-report-preview').href = editPath + '?' + editorQuery;
   }
+  function periodName(days) {
+    if (days === '1') return uiText('report.today');
+    if (days === 'quarter') return uiText('report.thisQuarter');
+    return days ? uiText('Last {n} days', { n: days }) : uiText('All time');
+  }
   // Options are rebuilt rather than relabelled, so the enhanced select picks up the new text.
   function labelPeriods() {
     var value = periodSelect.value;
     periodSelect.setAttribute('aria-label', uiText('Period'));
-    periodSelect.replaceChildren.apply(periodSelect, ['', '7', '30', '90'].map(function (days) {
-      return new Option(days ? uiText('Last {n} days', { n: days }) : uiText('All time'), days);
+    periodSelect.replaceChildren.apply(periodSelect, ['', '1', '7', '30', '90', 'quarter'].map(function (days) {
+      return new Option(periodName(days), days);
     }).concat([new Option(uiText('report.customPeriod'), 'custom')]));
     periodSelect.value = fromDate.value || toDate.value ? 'custom' : value === 'custom' ? '' : value;
   }
   (function restoreFilters() {
     var params = new URLSearchParams(window.location.search);
     labelPeriods();
-    if (/^(7|30|90)$/.test(params.get('days') || '')) periodSelect.value = params.get('days');
+    if (/^(1|7|30|90|quarter)$/.test(params.get('days') || '')) periodSelect.value = params.get('days');
     var lang = params.get('language') || '';
     if (Array.from(langSelect.options).some(function (option) { return option.value === lang; })) langSelect.value = lang;
     if (['live', 'self'].includes(params.get('kind'))) kindSelect.value = params.get('kind');
-    meetingFilter = /^live-\d{8}-[a-z0-9]{6}$/.test(params.get('meeting') || '') ? params.get('meeting') : '';
-    activeGroups = new Set(params.getAll('cohort').filter(function (name) { return /^[a-zA-Z0-9_.-]{1,48}$/.test(name); }));
+    // Earlier links named a meeting as if it were a group.
+    var isMeeting = function (name) { return /^live-\d{8}-[a-z0-9]{6}$/.test(name); };
+    meetingFilter = params.getAll('meeting').concat(params.getAll('cohort')).find(isMeeting) || '';
+    activeGroups = new Set(params.getAll('cohort').filter(function (name) { return /^[a-zA-Z0-9_.-]{1,48}$/.test(name) && !isMeeting(name); }));
     fromDate.value = params.get('from') || '';
     toDate.value = params.get('to') || '';
     if (fromDate.value || toDate.value) periodSelect.value = 'custom';
@@ -269,7 +276,7 @@
       chip.dataset.filter = key + '=' + value;
       var labels = {cohort:groupName(value),from:uiText('report.fromPrefix') + filterDate(value),
         to:uiText('report.untilPrefix') + filterDate(value),language:value.toUpperCase(),
-        kind:value === 'live' ? uiText('report.kindLive') : uiText('report.kindSelf'),meeting:groupName(value),days:uiText('Last {n} days',{n:value})};
+        kind:value === 'live' ? uiText('report.kindLive') : uiText('report.kindSelf'),meeting:groupName(value),days:periodName(value)};
       chip.textContent = labels[key] + ' ×';
       chip.setAttribute('aria-label',uiText('report.removeFilter') + labels[key]);
       chip.onclick = function () {
@@ -923,7 +930,7 @@
         stationGroup.appendChild(reachRow);
       });
       if (funnelEl.childElementCount) {
-        let caption = 'n = ' + (s.totalSessions || 0);
+        let caption = uiText('report.countPeople', { count: s.totalSessions || 0 });
         if (drops.length > 1) caption += ' · ' + uiText('report.stepDropMeaning');
         if (largestDrop) {
           const steps = data.funnel.filter((row, i) => drops[i] === largestDrop)
@@ -958,7 +965,7 @@
             // The statement is clamped to two lines; the full text stays readable on hover and to assistive technology.
             if (authoredTitle) h.title = authoredTitle;
             card.appendChild(h);
-            var sub = chartNote('n = ' + agg.count + (authoredTitle ? ' · ' + name + ' · ' + position : ''));
+            var sub = chartNote(uiText('report.countPeople', { count: agg.count }) + (authoredTitle ? ' · ' + name + ' · ' + position : ''));
             sub.setAttribute('translate', 'no');
             if (agg.average !== undefined && agg.average !== null) {
               var avg = document.createElement('strong');

@@ -18,14 +18,15 @@ test('the settings of a step are one click away, and the beamer layout is saved'
   await dialog.getByRole('button', { name: 'In het midden' }).click();
   await expect(dialog.getByRole('button', { name: 'In het midden' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByRole('button', { name: 'In het midden' })).toBeFocused();
-  await dialog.getByRole('textbox').fill('Eerst even stil zijn.');
+  await dialog.getByRole('textbox', { name: 'Spreeknotities' }).fill('Eerst even stil zijn.');
+  await dialog.getByRole('textbox', { name: 'Tekst op de telefoon' }).fill('Luister even mee.');
   await dialog.getByRole('checkbox', { name: 'Opmerkingen bij stappen toestaan' }).check();
   await dialog.getByRole('button', { name: 'Klaar' }).click();
   await expect(page.locator('#el-presenter-notes')).toHaveValue('Eerst even stil zijn.');
   await expect.poll(async () => {
     const step = (await saved()).modules[0].steps[1];
-    return [step.titleAlign, step.presenterNotes];
-  }).toEqual(['center', 'Eerst even stil zijn.']);
+    return [step.titleAlign, step.presenterNotes, step.phoneText?.nl];
+  }).toEqual(['center', 'Eerst even stil zijn.', 'Luister even mee.']);
 });
 
 test('the phone preview is the page of a participant at the width of a real phone', async ({ academyPage: page, academyOrigin, request }) => {
@@ -113,4 +114,29 @@ test('the sharing page reminds of pictures without a description, and a decorati
   await page.goto(sharing);
   await expect(page.locator('#xc-learner-link')).not.toBeEmpty();
   await expect(page.locator('#xc-undescribed')).toHaveCount(0);
+});
+
+test('a question with answers is deleted only after a warning', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
+    title: 'Met antwoorden', defaultLanguage: 'nl', enabledLanguages: ['nl'],
+    modules: [{ id: 'mod_a', title: { nl: 'Station' }, steps: [{ id: 's1', title: { nl: 'Stap' }, blocks: [
+      { id: 'blk_q', type: 'myth_fact', data: { statement: { nl: 'Rust helpt altijd' }, correctAnswer: 'myth' } }] }] }] } })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', { headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true } })).json();
+  const open = academyOrigin + '/api/elearning/public/' + share.token;
+  const { collectionVersion } = (await (await request.get(open)).json()).expedition.shareOptions;
+  expect((await request.post(open + '/responses', { data: { sessionId: 'lrn_answered_1', consent: true, collectionVersion, answers: { blk_q: 'myth' } } })).ok()).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('.el-step-row').first().click();
+  const block = page.locator('[data-wrap-block-id="blk_q"]');
+  await block.click({ position: { x: 4, y: 4 } });
+  await page.getByRole('button', { name: 'Blok verwijderen' }).click();
+  const warning = page.getByRole('dialog', { name: 'Vraag met antwoorden verwijderen?' });
+  await expect(warning).toContainText('1 deelnemer heeft deze vraag beantwoord');
+  await warning.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(block).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await block.getByRole('button', { name: 'Blok verwijderen' }).click();
+  await warning.getByRole('button', { name: 'Blok verwijderen' }).click();
+  await expect(block).toHaveCount(0);
 });

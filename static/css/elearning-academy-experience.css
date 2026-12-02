@@ -219,6 +219,7 @@
 .academy-media-file > span { min-width: 0; display: grid; gap: 2px; }
 .academy-media-file strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
 .academy-media-file small { color: var(--theme-muted-strong); font-size: 12px; }
+.academy-media-file .academy-media-small { color: var(--theme-warning-ink); font-size: 13px; line-height: 1.4; }
 [data-product="academy"] .academy-media-occupied { display: grid; grid-template-columns: auto 1fr; justify-content: start; }
 .academy-media-occupied > :is(.academy-media-file, details, .el-upload-status) { grid-column: 1 / -1; }
 .academy-media-occupied .el-btn-danger { border-color: transparent; color: var(--theme-danger-ink); background: transparent; }

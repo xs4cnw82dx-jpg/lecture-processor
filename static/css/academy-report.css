@@ -332,7 +332,7 @@
 }
 .ac-reset-dialog-header h2 {
   margin: 0;
-  font: 700 20px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font: 600 18px/1.3 var(--ac-font);
   color: var(--theme-ink);
 }
 .ac-reset-dialog-body {
@@ -477,7 +477,7 @@
 .xc-report-shell { --chart-fill: var(--ac-series-1); --chart-good: var(--ac-series-2); --ac-series-1: #0b6fb8; --ac-series-2: #12a37c; --ac-series-3: #c98a00; --ac-series-4: #7a5bc2; --ac-track: #eceff1; }
 :root[data-product="academy"][data-theme="dark"] .xc-report-shell { --ac-series-1: #3b8fd0; --ac-series-2: #1fa884; --ac-series-3: #c48a1e; --ac-series-4: #9a7bd8; --ac-track: #22323d; }
 .ac-report-top { display: grid; gap: 14px; margin: 26px 0 14px; }
-.ac-report-top > h2 { grid-area: 1 / 1; align-self: center; margin: 0; font: 700 24px/1.2 var(--ac-font-display); letter-spacing: var(--ac-display-tracking); }
+.ac-report-top > h2 { grid-area: 1 / 1; align-self: center; margin: 0; font: 600 20px/1.3 var(--ac-font); }
 #el-response-actions { display: contents; }
 #el-response-actions[hidden] { display: none; }
 .ac-report-actions { grid-area: 1 / 1; justify-self: end; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -507,7 +507,7 @@
 .ac-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 0; }
 .ac-tiles .el-split-figure { gap: 4px; padding: 18px 20px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
 #el-resp-kpis .ac-tiles .el-split-figure > dt { order: 1; color: var(--theme-muted-strong); font: 600 14px/1.35 var(--ac-font); }
-#el-resp-kpis .ac-tiles .el-split-figure > .academy-metric-value { order: 2; font: 700 32px/1.15 var(--ac-font-display); letter-spacing: var(--ac-display-tracking); }
+#el-resp-kpis .ac-tiles .el-split-figure > .academy-metric-value { order: 2; font: 600 30px/1.2 var(--ac-font); font-variant-numeric: tabular-nums; }
 .ac-tile-of { order: 3; color: var(--theme-muted-strong); font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; }
 .ac-tile-of .el-split-bar { height: 6px; margin: 8px 0 6px; color: var(--ac-series-2); }
 
@@ -516,7 +516,7 @@
 #el-response-report > * { margin: 0; }
 #el-response-report[hidden] { display: none; }
 #el-response-report > .el-exp-card { padding: 22px 24px; }
-#el-response-report .el-exp-card > h2, #el-response-report .ac-groups-head h2 { margin: 0 0 14px; font: 700 19px/1.3 var(--ac-font-display); letter-spacing: var(--ac-heading-tracking); }
+#el-response-report .el-exp-card > h2, #el-response-report .ac-groups-head h2 { margin: 0 0 14px; font: 600 18px/1.3 var(--ac-font); }
 .ac-groups-table { font: 400 15px/1.4 var(--ac-font); }
 .ac-groups-table thead th { padding: 0 12px 8px; background: none; color: var(--theme-muted-strong); font: 600 13px/1.3 var(--ac-font); }
 .ac-groups-table tbody :is(th, td) { padding: 12px; }
@@ -528,7 +528,7 @@
 #el-resp-blocks.hide-empty > .is-empty { display: none; }
 #el-response-report .ac-question { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 20px 36px; align-items: start; padding: 22px 24px; }
 .ac-q-side { display: grid; gap: 10px; justify-items: start; position: sticky; top: 76px; }
-#el-response-report .ac-q-side h2 { display: block; margin: 0; overflow: visible; font: 700 18px/1.35 var(--ac-font-display); letter-spacing: var(--ac-heading-tracking); }
+#el-response-report .ac-q-side h2 { display: block; margin: 0; overflow: visible; font: 600 17px/1.4 var(--ac-font); }
 .ac-q-side .el-chart-note { margin: 0; }
 .ac-q-main { min-width: 0; }
 .ac-q-main h3 { margin: 0 0 12px; font: 600 15px/1.35 var(--ac-font); }
@@ -564,7 +564,7 @@
 [data-series] > .ac-series-dot { border-color: var(--series); background: var(--series); }
 .ac-compare-results { display: grid; gap: 14px; }
 .ac-compare-card { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 14px 36px; align-items: start; padding: 22px 24px; }
-#el-response-report .ac-compare-card > h3 { margin: 0; font: 700 18px/1.35 var(--ac-font-display); letter-spacing: var(--ac-heading-tracking); }
+#el-response-report .ac-compare-card > h3 { margin: 0; font: 600 17px/1.4 var(--ac-font); }
 .ac-compare-chart { display: grid; gap: 6px; margin: 0; }
 .ac-compare-chart dt { margin-top: 12px; color: var(--theme-ink); font: 500 15px/1.35 var(--ac-font); }
 .ac-compare-chart dt:first-child { margin-top: 0; }

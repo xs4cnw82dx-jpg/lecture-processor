@@ -531,7 +531,7 @@ def list_expeditions(runtime):
     if academy and can_create:
         folders = db.list(f"academy_users/{user['uid']}/folders", limit=None)
         capabilities['folders'] = sorted((
-            {'id': folder['_id'], 'name': folder['name'], 'deleting': bool(folder.get('deleting'))}
+            {'id': folder['_id'], 'name': folder['name'], 'deleting': bool(folder.get('deleting')), 'pinned': bool(folder.get('pinned'))}
             for folder in folders
         ), key=lambda folder: (folder['name'].casefold(), folder['id']))
     return jsonify(expeditions=items, storageAvailable=book_storage.configured(),
@@ -2105,6 +2105,14 @@ def update_groups(runtime, expedition_id: str):
         body = payload()
         share = dict(exp.get('share') or {})
         groups = model.normalize_cohort_groups(share.get('groups'))
+        if 'add' in body:
+            # One new group, for example from the start screen of a presentation.
+            known = {group['slug'] for group in groups}
+            groups = model.normalize_cohort_groups([*groups, {'name': body['add']}], strict=True)
+            added = next(group for group in groups if group['slug'] not in known)
+            exp['share'] = {**share, 'groups': groups}
+            unit.put(_exp_path(expedition_id), exp)
+            return jsonify(groups=groups, added=added)
         if 'groups' in body:
             updated = model.normalize_cohort_groups(body['groups'], strict=True)
             for slug in {group['slug'] for group in groups} - {group['slug'] for group in updated}:
@@ -2155,7 +2163,7 @@ def _chosen_filters(exp, args):
     parts += [f"taal {args['language'].upper()}"] if args.get('language') else []
     parts += [f"vanaf {args['from']}"] if args.get('from') else []
     parts += [f"tot en met {args['to']}"] if args.get('to') else []
-    parts += [f"laatste {args['days']} dagen"] if args.get('days') else []
+    parts += [{'1': 'vandaag', 'quarter': 'dit kwartaal'}.get(args['days'], f"laatste {args['days']} dagen")] if args.get('days') else []
     return ', '.join(model.safe_text(part, 120) for part in parts)
 
 
@@ -2234,6 +2242,11 @@ def outline_results(runtime, expedition_id):
         field, value = reporting.response_scope({**course, 'id': expedition_id})
         return jsonify(totalSessions=store.count('elearning_responses', [(field, '==', value)]))
     store, course, _, _, _ = access(runtime, expedition_id, required='edit')
+    block_id = request.args.get('block')
+    if block_id:
+        # Asked before a question is deleted.
+        rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=('answers',))
+        return jsonify(answers=sum((row.get('answers') or {}).get(block_id) is not None for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
                       fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds'))

@@ -9,6 +9,7 @@ from lecture_processor.services import elearning_service as studio
 
 academy_folders_bp = Blueprint('academy_folders', __name__, url_prefix='/api/academy')
 REVIEW_FOLDER = 'account-review'
+MAX_PINNED = 3
 DEFAULT_TRACK_FOLDERS = (
     ('track-wij-teams', 'WIJ-teams Groningen (Live lezingen)'),
     ('track-bedrijven-fysiek', 'Bedrijven · Fysiek zwaar werk (E-learning)'),
@@ -86,10 +87,35 @@ def ensure_default_folders():
     db.atomic(seed)
     folders = db.list(f'academy_users/{uid}/folders', limit=None)
     items = sorted(
-        [{'id': f['_id'], 'name': f['name'], 'deleting': bool(f.get('deleting'))} for f in folders],
+        [{'id': f['_id'], 'name': f['name'], 'deleting': bool(f.get('deleting')), 'pinned': bool(f.get('pinned'))} for f in folders],
         key=lambda f: (f['name'].casefold(), f['id']),
     )
     return jsonify(created=created, folders=items)
+
+
+@academy_folders_bp.put('/folders/pinned')
+def pin_folders():
+    """The folders that stand as buttons in the bar of the library, at most three."""
+    runtime = get_runtime()
+    user = studio.identity(runtime, required=True)
+    chosen = studio.payload().get('folders')
+    if not isinstance(chosen, list) or len(chosen) > MAX_PINNED or not all(isinstance(item, str) for item in chosen):
+        raise model.ElearningError('Choose a valid setting.', 400)
+    db = studio._store(runtime)
+    base = f"academy_users/{user['uid']}/folders/"
+    names = [row['_id'] for row in db.list(base[:-1], limit=None, fields=['name'])]
+    if set(chosen) - set(names):
+        raise model.ElearningError('This folder is unavailable.', 404)
+
+    def save(unit):
+        _author(unit, runtime, user)
+        found = {name: unit.get(base + name) for name in names}
+        for name, folder in found.items():
+            if folder and bool(folder.get('pinned')) != (name in chosen):
+                unit.put(base + name, {**folder, 'pinned': name in chosen})
+
+    db.atomic(save)
+    return jsonify(pinned=chosen)
 
 
 @academy_folders_bp.route('/folders/<folder_id>', methods=['PATCH', 'DELETE'])

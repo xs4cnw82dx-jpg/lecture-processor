@@ -14,6 +14,76 @@
     var folders = [];
     var editing = null;
 
+    /* Pinned folders stand as buttons in the bar; pressing one again shows all expeditions. */
+    var pins = byId('pins');
+    var pinDialog = byId('pin-dialog');
+    var MAX_PINS = 3;
+    function pinIcon(index) {
+      var icon = window.XpedElearningIcons.icon('pin', 15);
+      icon.dataset.pin = String(index % MAX_PINS);
+      return icon;
+    }
+    function drawPins() {
+      pins.replaceChildren.apply(pins, folders.filter(function (folder) { return folder.pinned && !folder.deleting; }).slice(0, MAX_PINS).map(function (folder, index) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ac-pin';
+        button.title = folder.name;
+        var name = document.createElement('span');
+        name.translate = false;
+        name.textContent = folder.name;
+        button.append(pinIcon(index), name);
+        button.setAttribute('aria-pressed', String(filter.value === folder.id));
+        button.addEventListener('click', function () {
+          filter.value = filter.value === folder.id ? '*' : folder.id;
+          window.Xped.ux.refreshEnhancedSelect(filter);
+          filter.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        return button;
+      }));
+      byId('pin').hidden = !folders.some(function (folder) { return !folder.deleting; });
+    }
+    function openPins() {
+      var list = byId('pin-list');
+      list.replaceChildren.apply(list, folders.filter(function (folder) { return !folder.deleting; }).map(function (folder) {
+        var label = document.createElement('label');
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = folder.id;
+        box.checked = !!folder.pinned;
+        var name = document.createElement('span');
+        name.textContent = folderOption(folder).textContent;
+        name.translate = folder.id === 'account-review';
+        label.append(box, name);
+        return label;
+      }));
+      limitPins();
+      byId('pin-error').hidden = true;
+      pinDialog.showModal();
+    }
+    function limitPins() {
+      var boxes = Array.from(byId('pin-list').querySelectorAll('input'));
+      var full = boxes.filter(function (box) { return box.checked; }).length >= MAX_PINS;
+      boxes.forEach(function (box) { box.disabled = full && !box.checked; });
+    }
+    byId('pin').addEventListener('click', openPins);
+    byId('pin-list').addEventListener('change', limitPins);
+    byId('pin-cancel').addEventListener('click', function () { pinDialog.close(); });
+    byId('pin-form').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var button = event.target.querySelector('[type=submit]');
+      button.disabled = true;
+      try {
+        await api('/api/academy/folders/pinned', { method: 'PUT', body: JSON.stringify({
+          folders: Array.from(byId('pin-list').querySelectorAll('input:checked'), function (box) { return box.value; }) }) });
+        pinDialog.close();
+        await reload();
+      } catch (err) {
+        byId('pin-error').textContent = err.message;
+        byId('pin-error').hidden = false;
+      } finally { button.disabled = false; }
+    });
+
     function current(id) { return folders.find(function (folder) { return folder.id === id; }); }
 
     function option(text, value, literal) {
@@ -32,6 +102,7 @@
       var custom = selected && selected.id !== 'account-review';
       byId('rename').hidden = !custom || selected.deleting;
       byId('delete').hidden = !custom;
+      drawPins();
     }
 
     function update(rows, show, selection) {
@@ -47,6 +118,7 @@
     function close() {
       editing = null;
       if (dialog.open) dialog.close();
+      if (pinDialog.open) pinDialog.close();
       name.value = '';
       destination.replaceChildren();
       error.hidden = true;

@@ -703,7 +703,8 @@
     var blocks = slide.blocks || [];
     var card = el('section', 'xl-card xl-info-card');
     card.append(el('p', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title), el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')));
-    var text = blocks.map(function (blk) {
+    // The author's own text for the phone comes before the first sentences of the slide.
+    var text = loc(slide.phoneText) || blocks.map(function (blk) {
       if (blk.type === 'richtext' || blk.type === 'callout') return firstSentences(loc(blk.data.body), 260);
       if (blk.type === 'stat_highlight') return [blk.data.value, loc(blk.data.headline)].filter(Boolean).join(' · ');
       return '';
@@ -780,7 +781,7 @@
     var plan = last('mini_plan');
     var balance = last('balance_scale');
     var content = {
-      title: courseTitle(), lang: i18n.language, balance: balance && balance.balance,
+      title: state.data.title || courseTitle(), lang: i18n.language, balance: balance && balance.balance,
       plan: plan && { items: plan.items },
       answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }),
     };

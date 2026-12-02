@@ -510,7 +510,7 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
     return factors
 
 
-TAKEAWAY_TITLES = ('points', 'balance', 'plan', 'plans', 'help', 'answers')
+TAKEAWAY_TITLES = ('course', 'points', 'balance', 'plan', 'plans', 'help', 'answers')
 
 
 def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
@@ -523,7 +523,7 @@ def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
         helper['contact'] = safe_text(entry.get('contact', ''), 160).strip()
     titles = raw.get('titles') if isinstance(raw.get('titles'), dict) else {}
     return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang),
-            'titles': {key: normalize_localized(titles[key], 60, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
+            'titles': {key: normalize_localized(titles[key], 80, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
 
 
 def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
@@ -955,6 +955,10 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     raw_notes = safe_text(raw.get('presenterNotes', ''), 4000)
     if raw_notes:
         step_doc['presenterNotes'] = raw_notes
+    # What a phone says during this slide; without it the phone shows the first sentences of the step.
+    phone_text = normalize_localized(raw.get('phoneText'), 600, default_lang)
+    if any(str(phone_text.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES):
+        step_doc['phoneText'] = phone_text
     raw_slide_layout = str(raw.get('slideLayout') or '').strip()
     if raw_slide_layout in VALID_SLIDE_LAYOUTS and raw_slide_layout != 'standard':
         step_doc['slideLayout'] = raw_slide_layout
@@ -1179,6 +1183,8 @@ def _walk_localized_fields(expedition: dict):
             s_prefix = f"{m_prefix}.stp.{step['id']}"
             s_label = f'{m_label} · Step {s_idx + 1}'
             yield (f'{s_prefix}.title', f'{s_label} · Title', step['title'])
+            if step.get('phoneText'):
+                yield (f'{s_prefix}.phoneText', f'{s_label} · Phone', step['phoneText'])
             for b_idx, blk in enumerate(step.get('blocks', [])):
                 b_prefix = f"{s_prefix}.blk.{blk['id']}"
                 b_name = BLOCK_LOCATION_LABELS.get(blk['type'], blk['type'])
@@ -1546,6 +1552,8 @@ def sanitize_public_expedition(expedition: dict) -> dict:
             if step.get('slideLayout') in VALID_SLIDE_LAYOUTS:
                 clean_step['slideLayout'] = step['slideLayout']
             clean_step.update(slide_options(step))
+            if step.get('phoneText'):
+                clean_step['phoneText'] = deepcopy(step['phoneText'])
             clean_steps.append(clean_step)
         clean_modules.append({
             'id': mod['id'],

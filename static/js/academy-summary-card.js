@@ -300,7 +300,12 @@
   }
 
   /* Missing parts are simply left out. */
-  function complete(given) { return Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [], titles: {} }, given); }
+  function complete(given) {
+    var content = Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [], titles: {} }, given);
+    // The name of the expedition, unless the author wrote another one above the cards.
+    content.title = (content.titles && content.titles.course) || content.title;
+    return content;
+  }
 
   function el(tag, className, value) {
     var node = document.createElement(tag);

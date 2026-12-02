@@ -28,6 +28,7 @@
   height: 100dvh;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   position: relative;
 }
@@ -174,9 +175,9 @@
 }
 .xp-dock-btn.is-icon { width: 44px; padding: 0; }
 /* Two choices of one switch stay together, so it is clear that one of them is on. */
-.xp-dock-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--xp-dock-line); border-radius: var(--ac-radius-control); }
+.xp-dock-switch { box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 2px; border: 1px solid var(--xp-dock-line); border-radius: var(--ac-radius-control); }
 .xp-dock-switch[hidden] { display: none; }
-.xp-dock-switch .xp-dock-btn { min-height: 40px; border-color: transparent; }
+.xp-dock-switch .xp-dock-btn { min-height: 38px; border-color: transparent; }
 .xp-dock-btn .el-icon { flex: none; }
 .xp-dock-btn:hover:not(:disabled) { background: var(--xp-navy-soft); border-color: var(--xp-white); }
 .xp-dock-btn:active:not(:disabled) { background: var(--xp-dock-line); }
@@ -192,31 +193,40 @@
 }
 .xp-dock-btn[data-tone="end"] { background: var(--xp-end-bg); border-color: var(--xp-end-bg); color: var(--xp-end-ink); }
 .xp-dock-btn[data-tone="end"]:hover:not(:disabled) { background: var(--xp-end-hover); border-color: var(--xp-end-hover); color: var(--xp-end-ink); }
-/* The bar never changes height when the question buttons appear: that would resize the slide. */
+/* One row on every slide: where you are on the left, this slide in the middle, the tools on the right.
+   A bar that is full gives up labels step by step (data-fit, set by academy-presenter.js). */
 .xp-dock-group { flex-wrap: nowrap; min-width: 0; }
-.xp-dock-live { flex: 1 1 auto; justify-content: center; min-height: 44px; }
-@media (max-width: 1900px) {
-  .xp-dock-btn.is-compact { width: 44px; padding: 0; }
-  .xp-dock-btn.is-compact .xp-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-@media (max-width: 1540px) {
-  /* Two rows, and the upper one keeps its place while it is empty. */
-  .xp-dock { flex-wrap: wrap; gap: 8px 12px; padding-block: 8px; }
-  .xp-dock-live { order: -1; flex: 1 1 100%; }
-}
-/* The start screen: one row, with the choice of the group in the middle of the bar. */
-.xp-dock.is-start { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); padding-block: 12px; }
-.xp-dock.is-start .xp-dock-live { display: none; }
-.xp-dock.is-start .xp-dock-tools { grid-column: 3; justify-self: end; }
-@media (max-width: 1040px) {
-  .xp-dock.is-start { display: flex; }
-  .xp-dock.is-start .xp-dock-field { order: -1; flex: 1 1 100%; justify-content: center; }
+#xp-dock .xp-dock-group { min-width: max-content; }
+.xp-dock-live { justify-content: center; min-height: 44px; }
+#xp-dock { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+#xp-dock .xp-dock-tools { grid-column: 3; justify-self: end; }
+#xp-dock.is-start .xp-dock-live, #xp-dock:not(.is-start) .xp-dock-field { display: none; }
+#xp-dock:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) .is-compact,
+#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) :is(#xp-btn-exit, #xp-btn-prev),
+#xp-dock:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock,
+#xp-dock:is([data-fit="5"], [data-fit="6"]) #xp-btn-end,
+#xp-dock[data-fit="6"] .xp-dock-switch .xp-dock-btn { width: 44px; padding: 0; }
+#xp-dock:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) .is-compact .xp-dock-label,
+#xp-dock:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) :is(#xp-btn-exit, #xp-btn-prev) .xp-dock-label,
+#xp-dock:is([data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock .xp-dock-label,
+#xp-dock:is([data-fit="5"], [data-fit="6"]) #xp-btn-end .xp-dock-label,
+#xp-dock[data-fit="6"] .xp-dock-switch .xp-dock-btn .xp-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) { gap: 8px; padding-inline: 16px; }
+#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) .xp-dock-group { gap: 6px; }
+#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) .xp-dock-live .xp-dock-btn { gap: 6px; padding-inline: 10px; font-size: 14px; }
+#xp-dock:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) #xp-btn-lock { padding: 0; }
+#xp-dock[data-fit="6"] .xp-dock-live .xp-dock-switch .xp-dock-btn { padding: 0; }
+@media (max-width: 900px) {
+  /* A tablet or phone has no room for one row. */
+  #xp-dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; padding-block: 8px; }
+  #xp-dock :is(.xp-dock-live, .xp-dock-field) { order: -1; flex: 1 1 100%; justify-content: center; }
+  #xp-dock .xp-dock-group { min-width: 0; }
+  #xp-dock .xp-dock-live { min-height: 0; flex-wrap: wrap; }
+  #xp-dock .xp-dock-nav { flex: 1 1 auto; }
+  #xp-dock .xp-dock-nav .xp-dock-btn { flex: 1 1 auto; }
 }
 @media (max-width: 700px) {
-  .xp-dock { justify-content: center; }
-  .xp-dock-nav { flex: 1 1 100%; }
-  .xp-dock-live { flex-wrap: wrap; }
-  .xp-dock-nav .xp-dock-btn { flex: 1; }
+  #xp-dock .xp-dock-nav { flex: 1 1 100%; }
   #xp-btn-fullscreen, #xp-btn-keys { display: none; }
 }
 
@@ -361,6 +371,8 @@
 .xp-dialog .el-icon-btn:hover { background: var(--xp-soft); }
 .xp-dialog .el-dialog-body { font-size: 16px; }
 .xp-dialog .el-dialog-body > p { margin: 0; }
+.xp-dialog .el-field { display: grid; gap: 8px; margin: 0; }
+[data-product="academy"] .xp-dialog .el-field label { font: 600 15px/1.35 var(--ac-font); }
 .xp-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .xp-dialog-actions .btn { min-height: 44px; }
 .xp-keys { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin: 0; }

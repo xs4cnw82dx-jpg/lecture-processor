@@ -83,3 +83,42 @@ test('the group of a meeting is chosen on the start screen', async ({ academyPag
   await page.locator('#xp-btn-next').click();
   await expect(page.locator('#xp-group-choice')).toBeHidden();
 });
+
+test('a presenter adds a group on the start screen, and the results open on that meeting', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin, [{ name: 'Beijum' }]);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await page.locator('#xp-group-select-button').click();
+  await page.getByRole('option', { name: 'Nieuwe groep…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nieuwe groep' });
+  await dialog.getByLabel('Naam van de groep').fill('Oosterpark');
+  await dialog.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(page.locator('#xp-group-select-button')).toHaveText('Oosterpark');
+  const read = async () => (await request.get(api + '/live-sessions', { headers: AUTH })).json();
+  await expect.poll(async () => (await read()).session.cohort).toBe('oosterpark');
+  const running = await read();
+  expect([running.session.cohort, running.expedition.groups.map(group => group.name)]).toEqual(['oosterpark', ['Beijum', 'Oosterpark']]);
+
+  // One answer, the end of the session, and then the button to the results.
+  const index = running.slides.findIndex(slide => slide.blocks.some(block => block.type === 'myth_fact'));
+  const live = academyOrigin + '/api/elearning/public/live/' + running.session.code;
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + running.session.code, { headers: AUTH, data: { currentSlideIndex: index + 1 } });
+  const { collectionVersion } = await (await request.get(live + '?sid=lrn_results_01')).json();
+  const sent = await request.post(live + '/answer', { data: { sessionId: 'lrn_results_01', blockId: running.slides[index].blocks.find(block => block.type === 'myth_fact').id, value: 'myth', consent: true, collectionVersion } });
+  expect((await sent.json()).stored).toBe(true);
+  await page.locator('#xp-btn-end').click();
+  await page.locator('#xp-end-confirm').click();
+  await page.getByRole('link', { name: 'Bekijk alle resultaten' }).click();
+  await expect(page.locator('#el-resp-kpis')).toContainText('100%');
+  await expect(page.locator('#ac-report-meetings tbody tr')).toHaveCount(1);
+  // The same meeting under the name that older links used, and from the button in the table.
+  for (const query of ['?cohort=' + running.session.meeting, '?meeting=' + running.session.meeting]) {
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten' + query);
+    await expect(page.locator('#el-resp-kpis')).toContainText('100%');
+    await expect(page.getByText('Invalid time value')).toHaveCount(0);
+  }
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  await page.locator('#ac-report-meetings').getByRole('button', { name: /Bekijk/ }).click();
+  await expect(page.getByRole('tab', { name: 'Vragen' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#el-response-report')).toContainText('Meer pijn betekent altijd');
+});

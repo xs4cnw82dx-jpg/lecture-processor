@@ -184,18 +184,21 @@
       return;
     }
     if (editLangDD.trigger.getAttribute('aria-expanded') === 'true') return;
+    // The name of the expedition and the save state need the room on a tablet.
     var contentLabel = uiText('builder.contentLanguage');
+    var roomy = window.matchMedia('(min-width: 1100px)').matches;
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
       var percent = stats.total ? academyUi.number(stats.translated / stats.total, {style:'percent'}) : '—';
       var name = item.value.toUpperCase() + ' · ' + percent;
-      return {value: item.value, label: item.label + ' · ' + percent, shortLabel: contentLabel + ': ' + name};
+      return {value: item.value, label: item.label + ' · ' + percent, shortLabel: roomy ? contentLabel + ': ' + name : name, fullLabel: contentLabel + ': ' + name};
     });
     editLangDD.setItems(items, state.editLang);
-    editLangDD.trigger.setAttribute('aria-label', items.find(item => item.value === state.editLang).shortLabel);
+    editLangDD.trigger.setAttribute('aria-label', items.find(item => item.value === state.editLang).fullLabel);
   }
   if (academyUi) {
+    window.matchMedia('(min-width: 1100px)').addEventListener('change', refreshEditLanguages);
     editLangDD.trigger.addEventListener('click', refreshEditLanguages, true);
     editLangDD.trigger.addEventListener('keydown', function (event) {
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) refreshEditLanguages();
@@ -1210,6 +1213,16 @@
     state.previewPos = { view: 'start', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
   }
 
+  // A question people already answered is not deleted by one click.
+  async function answersMayGo(block) {
+    var asks = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'].includes(block.type);
+    if (!academyUi || !expeditionId || !asks || !(state.exp.share && state.exp.share.collectResponses)) return true;
+    var found;
+    try { found = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?block=' + encodeURIComponent(block.id)); }
+    catch (_) { return true; /* Offline: undo still brings the block back. */ }
+    return !found.answers || showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: found.answers }), uiText('Delete block'));
+  }
+
   function showConfirmDialog(title, message, okLabel) {
     return new Promise(function (resolve) {
       var dlg = document.getElementById('el-confirm-dialog');
@@ -2113,6 +2126,14 @@
     text.querySelector('label').className = 'xped-caption';
     text.querySelector('textarea').setAttribute('aria-label', notes.firstChild.textContent);
     notes.appendChild(text);
+    var phone = section(uiText('builder.phoneText'));
+    var phoneField = fieldText(uiText('builder.phoneTextHelp'), (pair.step.phoneText || {})[state.editLang] || '', function (value) {
+      mutate(function () { pair.step.phoneText = Model.setLocalized(pair.step.phoneText || Model.loc('', '', ''), state.editLang, value); }, { recordUndo: false, rerender: false });
+    }, true);
+    phoneField.querySelector('label').className = 'xped-caption';
+    phoneField.querySelector('textarea').setAttribute('aria-label', uiText('builder.phoneText'));
+    phoneField.querySelector('textarea').maxLength = 600;
+    phone.appendChild(phoneField);
     var people = section(uiText('Participants & feedback'));
     var share = state.exp.share || {};
     people.appendChild(fieldCheck(uiText('builder.allowStepComments'), !!(share.collectResponses && share.allowStepComments), function (checked) {
@@ -2389,8 +2410,10 @@
       {
         ic: 'trash',
         title: uiText('Delete block'),
-        fn: function () {
-          var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === state.selectedBlockId; });
+        fn: async function () {
+          var chosen = currentBlock();
+          if (!chosen || !await answersMayGo(chosen)) return;
+          var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === chosen.id; });
           if (liveIdx < 0) return;
           var removed = clone(pair.step.blocks[liveIdx]);
           var targetModId = pair.mod.id;
@@ -2857,6 +2880,13 @@
       image.addEventListener('load', function () {
         dimensions = image.naturalWidth + ' × ' + image.naturalHeight + ' px';
         update();
+        // Half a beamer wide needs this much to stay sharp.
+        if (academyUi && ref.kind === 'asset' && image.naturalWidth < 900) {
+          var small = document.createElement('small');
+          small.className = 'academy-media-small';
+          small.textContent = uiText('builder.imageSmall');
+          info.appendChild(small);
+        }
       });
       setMediaSource(image, url);
       preview.appendChild(image);
@@ -6469,6 +6499,8 @@
     if (titleInput.value.includes('\n')) titleInput.value = titleInput.value.replace(/\n+/g, ' ');
     fitTitle();
     mutate(function () { state.exp.title = titleInput.value; }, { recordUndo: false, rerender: false });
+    // The end cards carry the name of the expedition.
+    if (state.selectedTarget.type === 'endCards') renderCanvas();
   });
   authorNotesEl.addEventListener('input', function () {
     var pair = currentModuleAndStep();
@@ -6481,6 +6513,17 @@
     });
   }
   var endCardsBtn = document.getElementById('el-nav-end-cards');
+  var smallScreen = document.getElementById('ac-small-screen');
+  if (smallScreen) {
+    var seen = false;
+    try { seen = sessionStorage.getItem('xped-small-screen') === '1'; } catch (_) { /* private window */ }
+    smallScreen.hidden = seen || !window.matchMedia('(max-width: 640px)').matches || initialMode !== 'edit';
+    document.getElementById('ac-small-preview').addEventListener('click', function () { smallScreen.hidden = true; setMode('preview'); });
+    document.getElementById('ac-small-go').addEventListener('click', function () {
+      smallScreen.hidden = true;
+      try { sessionStorage.setItem('xped-small-screen', '1'); } catch (_) { /* private window */ }
+    });
+  }
   function openEndCards() {
     state.selectedTarget = { type: 'endCards' };
     state.selectedBlockId = '';

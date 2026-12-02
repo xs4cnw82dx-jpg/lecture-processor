@@ -62,3 +62,53 @@ test('an erased meeting is gone from the results', async ({ academyPage: page, a
   await expect(dialog).toBeHidden();
   await expect(page.locator('#ac-report-meetings tbody tr')).toHaveCount(0);
 });
+
+test('the course page changes the kind and archives; the account menu leads to the archive and the trash', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { title: 'Naar het archief' } })).json();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id);
+  await page.locator('#xc-kind-button').click();
+  await page.getByRole('option', { name: 'Interactieve presentatie' }).click();
+  await expect(page.getByText('Soort opgeslagen.')).toBeVisible();
+  await page.getByRole('button', { name: 'Archiveer' }).click();
+  await expect(page.getByRole('button', { name: 'Zet terug in de lijst' })).toBeVisible();
+  await page.locator('#ac-settings-toggle').click();
+  await page.getByRole('link', { name: 'Archief' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Naar het archief' });
+  await expect(row.locator('.ac-kind-badge')).toHaveText('Interactieve presentatie');
+
+  await page.goto(academyOrigin + '/expedities/' + expedition.id);
+  await page.getByRole('link', { name: 'Expeditie verwijderen…' }).click();
+  await expect(page).toHaveURL(/#instellingen$/);
+  await request.post(academyOrigin + '/api/academy/courses/' + expedition.id + '/trash', { headers: AUTH, data: {} });
+  await page.locator('#ac-settings-toggle').click();
+  await page.getByRole('link', { name: 'Prullenbak' }).click();
+  await expect(page.locator('#ac-trash-list')).toContainText('Naar het archief');
+  await page.getByRole('button', { name: 'Terugzetten · Naar het archief' }).click();
+  await expect(page.locator('#ac-trash-list')).not.toContainText('Naar het archief');
+});
+
+test('up to three folders are pinned in the bar and open with one click', async ({ academyPage: page, academyOrigin, request }) => {
+  const made = {};
+  for (const name of ['Pin Beijum', 'Pin Selwerd', 'Pin Lewenborg', 'Pin Paddepoel']) made[name] = (await (await request.post(academyOrigin + '/api/academy/folders', { headers: AUTH, data: { name } })).json()).id;
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { title: 'In de map' } })).json();
+  await request.put(academyOrigin + '/api/academy/expeditions/' + expedition.id + '/folder', { headers: AUTH, data: { folderId: made['Pin Selwerd'] } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities');
+  await page.getByRole('button', { name: 'Vastpinnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Mappen vastpinnen' });
+  for (const name of ['Pin Beijum', 'Pin Selwerd', 'Pin Lewenborg']) await dialog.getByRole('checkbox', { name }).check();
+  await expect(dialog.getByRole('checkbox', { name: 'Pin Paddepoel' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Opslaan' }).click();
+  const pins = page.getByRole('group', { name: 'Vastgepinde mappen' });
+  await expect(pins.getByRole('button')).toHaveText(['Pin Beijum', 'Pin Lewenborg', 'Pin Selwerd']);
+  await pins.getByRole('button', { name: 'Pin Selwerd' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'In de map' })).toBeVisible();
+  await expect(page.locator('#el-dash-grid tbody tr')).toHaveCount(1);
+  expect((await page.locator('#academy-folder-bar').boundingBox()).height).toBeLessThan(70);
+  // Pressing the pinned folder again shows everything, and the pins survive a reload.
+  await pins.getByRole('button', { name: 'Pin Selwerd' }).click();
+  await expect(pins.getByRole('button', { name: 'Pin Selwerd' })).toHaveAttribute('aria-pressed', 'false');
+  await page.reload();
+  await expect(pins.getByRole('button')).toHaveCount(3);
+});
