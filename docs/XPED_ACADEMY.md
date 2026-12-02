@@ -44,6 +44,10 @@ CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`
 
 Enable Google and email/password in Firebase Auth and authorize the Academy hostnames. Use a fresh Firestore database with the server-only rules in `firestore.rules`. The runtime service account needs Firestore data access and read-only Firebase Authentication access. Generate new secrets for each deployment environment and keep the production values in Render.
 
+Course and response documents hold large nested content that no query filters on. `firestore.indexes.json` exempts those fields from automatic indexing, which makes saves cheaper and keeps large courses clear of Firestore's limit on index entries per document. The app works without the exemptions. They take effect once someone with access to the Academy Firebase project deploys the Firestore indexes there. Review the changes the Firebase CLI announces before confirming.
+
+A learner session counts against a limit per network when it starts (300 per ten minutes), not while it continues.
+
 For local UI verification, run `.venv/bin/python scripts/run_ui_preview.py --academy --port 5114`. This starts the Studio with a synthetic identity and temporary data.
 
 ## Studio accounts

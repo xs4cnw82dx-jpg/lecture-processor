@@ -22,6 +22,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
 from lecture_processor.domains.elearning import model, reporting
+from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.services import access_service, book_storage, elearning_storage
@@ -32,6 +33,13 @@ _peer_cache = OrderedDict()
 _peer_lock = Lock()
 _peer_read_locks = [Lock() for _ in range(8)]
 PEER_RESULT_SECONDS = 20
+# A peer total reads every session of the course, so larger groups refresh it less often.
+PEER_RESULT_MAX_SECONDS = 120
+# One network may start this many learner sessions per ten minutes: several full
+# classrooms, but not an endless stream of made-up sessions.
+NEW_SESSIONS_PER_ADDRESS = 300
+NEW_SESSION_WINDOW_SECONDS = 600
+_excel_export = Lock()
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
@@ -721,9 +729,13 @@ def save_expedition(runtime, expedition_id: str):
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(next_exp, next_exp['updated_at'])
         unit.put(_exp_path(expedition_id), with_summary(next_exp))
-        return next_exp, role
+        # The editor may ask for a short answer when the stored course is exactly what it sent.
+        unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
+        return next_exp, role, unchanged
 
-    saved, role = _store(runtime).atomic(txn)
+    saved, role, unchanged = _store(runtime).atomic(txn)
+    if unchanged:
+        return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'])
     return jsonify(expedition=_public_studio_view(saved, role))
 
 
@@ -1605,6 +1617,14 @@ def public_submit_response(runtime, share_token: str):
     if not _COHORT_RE.fullmatch(cohort):
         cohort = 'default'
     ts = now()
+    new_session = {}
+
+    def may_start():
+        allowed, _ = limiter.check_rate_limit(
+            key='elearning:new-sessions:' + (request.remote_addr or 'unknown'), limit=NEW_SESSIONS_PER_ADDRESS,
+            window_seconds=NEW_SESSION_WINDOW_SECONDS, runtime=runtime, local_only=True,
+        )
+        return allowed
 
     def save(tx):
         # Read only the sharing state; reuse the sanitized course while its stamp matches.
@@ -1670,6 +1690,8 @@ def public_submit_response(runtime, share_token: str):
                         'comment': model.safe_text(pilot.get('comment'), 2000)}
         comments = list(old.get('stepComments') or [])
         started_at = old.get('started_at', ts)
+        if not old and not _once(new_session, may_start):
+            raise model.ElearningError('Please wait a moment before trying again.', 429)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
             # A comment that was already saved keeps its time when the learner sends it again.
             saved_times = {(note.get('stepId'), note.get('comment')): note.get('createdAt')
@@ -1807,7 +1829,8 @@ def public_get_aggregates(runtime, share_token: str, block_id: str):
                       if kind in ((row.get('peerAnswers') or {}).get(block['id']) or {})]
             aggregates[block['id']] = _aggregate_block(block, values)
         with _peer_lock:
-            _peer_cache[key] = (time.monotonic() + PEER_RESULT_SECONDS, aggregates)
+            lifetime = min(PEER_RESULT_MAX_SECONDS, PEER_RESULT_SECONDS * (1 + len(rows) / 500))
+            _peer_cache[key] = (time.monotonic() + lifetime, aggregates)
             _peer_cache.move_to_end(key)
             if len(_peer_cache) > 128:
                 _peer_cache.popitem(last=False)
@@ -2025,7 +2048,15 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     if current_app.config.get('XPED_ACADEMY'):
         stamp = now()
         scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-        buf, media, filename = reporting.export_file(exp, scoped, extension, stamp)
+        # Building a workbook is the heaviest request; a second one waits its turn in the
+        # browser instead of taking another of the few request threads.
+        if extension == 'xlsx' and not _excel_export.acquire(blocking=False):
+            raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
+        try:
+            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp)
+        finally:
+            if extension == 'xlsx':
+                _excel_export.release()
         return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
     all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     rows = [

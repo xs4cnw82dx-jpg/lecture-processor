@@ -9,6 +9,7 @@
   <link rel="stylesheet"{% if loop.last %} data-elearning-styles{% endif %} href="{{ sheet }}">
   {% endfor %}
   {% include 'academy/_fonts.html' %}
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
   {# Pages with their own scripts load the client in academy/runtime.html, after the content. #}
   {% if not academy_runtime_in_body|default(false) %}<script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}" defer></script>{% endif %}

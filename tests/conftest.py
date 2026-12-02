@@ -88,8 +88,10 @@ study_plan_runtime = pytest.fixture(study_plan_api.make_study_plan_runtime)
 @pytest.fixture(autouse=True)
 def _isolated_learner_caches():
     """Course ids, share tokens and revisions repeat across synthetic stores; start each test cold."""
-    from lecture_processor.services import elearning_service
+    from lecture_processor.services import academy_overview, elearning_service
 
     elearning_service.clear_public_caches()
+    academy_overview.clear_session_rows()
     yield
     elearning_service.clear_public_caches()
+    academy_overview.clear_session_rows()

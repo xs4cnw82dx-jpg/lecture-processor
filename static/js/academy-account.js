@@ -117,11 +117,15 @@
     if (button) button.hidden = !user;
     if (verify) verify.hidden = !user || user.emailVerified !== false;
     if (!user || !user.emailVerified) return;
+    // One check per browser session is enough while the page already uses the saved language.
+    const checkedKey = 'xped-language-checked:' + user.uid;
+    try { if (sessionStorage.getItem(checkedKey) === locale.language) return; } catch (_) { /* Check again. */ }
     try {
       const token = await user.getIdToken();
       const response = await fetch('/api/academy/preferences', { headers: { Authorization: 'Bearer ' + token } });
       if (!response.ok) return;
       const saved = (await response.json()).language;
+      try { sessionStorage.setItem(checkedKey, saved || locale.language); } catch (_) { /* Optional. */ }
       if (saved && saved !== locale.language && auth.currentUser === user &&
           requestVersion === preferenceVersion && !interacted) locale.setLanguage(saved);
     } catch (_) { /* The language cookie still works while offline. */ }

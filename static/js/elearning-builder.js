@@ -533,17 +533,23 @@
     }
     var version = saveVersion;
     try {
+      var sentCourse = JSON.stringify(state.exp);
       var body = Object.assign({}, state.exp, {
         lease_token: state.leaseToken,
         base_revision: state.exp.revision || 1,
         editedLanguage: state.editLang,
+        compactReply: true,
       });
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId), {
         method: 'PUT', body: JSON.stringify(body),
       });
-      acceptedCourse = clone(res.expedition);
-      state.exp.revision = res.expedition.revision;
-      syncReviewFlags(res.expedition);
+      // When the server stored exactly what was sent it answers with the new revision only.
+      var saved = res.unchanged
+        ? Object.assign({}, acceptedCourse, JSON.parse(sentCourse), { revision: res.revision, updated_at: res.updatedAt })
+        : res.expedition;
+      acceptedCourse = clone(saved);
+      state.exp.revision = saved.revision;
+      syncReviewFlags(saved);
       savedVersion = version;
       if (version === saveVersion) {
         setSaveStatus(uiText('Saved'), true, false);

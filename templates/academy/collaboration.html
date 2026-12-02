@@ -16,7 +16,7 @@
 {% include '_academy_footer.html' %}
 {% include 'academy/runtime.html' %}
 {% if academy_view == 'course' %}<script src="{{ url_for('static', filename=elearning_model_js) }}" defer></script>{% endif %}
-<script src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/elearning-qr.min.js') }}" defer></script>
-<script src="{{ academy_script('js/academy-collaboration.js') }}" defer></script>
+<script src="{{ academy_script('js/academy-collaboration.js') }}" defer
+        data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}"
+        data-qr-helper-src="{{ url_for('static', filename='js/elearning-qr.min.js') }}"></script>
 {% endblock %}
