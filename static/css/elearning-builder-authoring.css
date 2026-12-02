@@ -275,3 +275,5 @@
 [data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; font: 700 16px/1.3 var(--ac-font); }
 [data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
 [data-product="academy"] .el-inspector input[type="range"] { width: 100%; accent-color: var(--ac-checkbox-on); }
+/* A phone has no room for this button next to the title; the course page has it too. */
+@media (max-width: 480px) { #el-present-btn { display: none; } }
