@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% set academy_style = 'library' %}
 {% from '_academy_copy.html' import tr with context %}
 {% from 'academy/_loading.html' import loading %}
@@ -13,7 +14,6 @@
           <h1 class="page-title">{{ tr("Expeditions") }}</h1>
           <p class="page-lead">{{ tr("Build, translate and share your pain education modules.") }}</p>
           </div>
-          <img src="{{ url_for('static', filename='images/xped/xped-jan.png') }}" width="175" height="112" alt="">
         </div>
         <div class="el-dash-actions" id="el-author-actions" hidden>
           <button type="button" class="btn" id="el-import-json-btn">{{ tr("Import JSON") }}</button>
@@ -88,7 +88,7 @@
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
 
-  <script src="{{ url_for('static', filename='js/academy-folders.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/academy-library.js') }}"></script>
+  <script src="{{ academy_script('js/academy-folders.js') }}"></script>
+  <script src="{{ academy_script('js/academy-library.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_dashboard_js) }}"></script>
 {% endblock %}

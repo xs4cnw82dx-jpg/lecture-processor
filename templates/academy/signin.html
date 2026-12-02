@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% from '_academy_copy.html' import tr with context %}
 {% block title %}{{ tr("Sign in") }} · xPED Academy{% endblock %}
 {% block body_attrs %} class="academy-body"{% endblock %}
@@ -42,5 +43,5 @@
   </main>
   {% include '_academy_footer.html' %}
   {% include 'academy/runtime.html' %}
-  <script src="{{ url_for('static', filename='js/academy-signin.js') }}"></script>
+  <script src="{{ academy_script('js/academy-signin.js') }}"></script>
 {% endblock %}

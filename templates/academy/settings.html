@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% from 'academy/_shell_icons.html' import icon %}
 {% block title %}{{ xped_t('settings.title') }} · xPED Academy{% endblock %}
 {% block body_attrs %} class="academy-body"{% endblock %}
@@ -37,5 +38,5 @@
   </main>
   {% include '_academy_footer.html' %}
   {% include 'academy/runtime.html' %}
-  <script src="{{ url_for('static', filename='js/academy-account-data.js') }}"></script>
+  <script src="{{ academy_script('js/academy-account-data.js') }}"></script>
 {% endblock %}

@@ -23,19 +23,49 @@ def _stylesheets(page):
 
 
 @pytest.mark.parametrize('path', STUDIO_PAGES)
-def test_academy_author_pages_load_one_versioned_foundation(academy_client, path):
+def test_academy_author_pages_load_versioned_cacheable_styles(academy_client, path):
     response = academy_client.get(path)
     assert response.status_code == 200
     page = html.fromstring(response.data)
     assert page.get('data-product') == 'academy'
     sheets = _stylesheets(page)
     assert FONTSHARE_STYLESHEET in sheets
-    local, = [sheet for sheet in sheets if sheet.startswith('/static/')]
-    css = academy_client.get(local)
-    assert css.status_code == 200 and css.mimetype == 'text/css'
-    assert css.cache_control.immutable and css.get_etag()[0]
-    assert academy_client.get(local, headers={'If-None-Match': css.headers['ETag']}).status_code == 304
-    assert not academy_client.get(local.split('?')[0]).cache_control.immutable
+    local = [sheet for sheet in sheets if sheet.startswith('/static/')]
+    assert local
+    # Scripts add their runtime rules to the last stylesheet of the cascade.
+    assert page.xpath('//head/link[@data-elearning-styles]/@href') == local[-1:]
+    for sheet in local:
+        css = academy_client.get(sheet)
+        assert css.status_code == 200 and css.mimetype == 'text/css'
+        assert css.cache_control.immutable and css.get_etag()[0]
+        assert academy_client.get(sheet, headers={'If-None-Match': css.headers['ETag']}).status_code == 304
+        assert not academy_client.get(sheet.split('?')[0]).cache_control.immutable
+
+
+@pytest.mark.parametrize('path, surface', (('/', 'home'), ('/expedities', 'library'),
+                                           ('/expedities/course/bewerken', 'builder'),
+                                           ('/expedities/course/resultaten', 'report'), ('/privacy', 'studio')))
+def test_studio_pages_share_parts_that_keep_the_complete_cascade(academy_client, path, surface):
+    page = html.fromstring(academy_client.get(path).data)
+    local = [sheet for sheet in _stylesheets(page) if sheet.startswith('/static/')]
+    complete = academy_client.get('/static/css/academy-' + surface + '.bundle.css').data
+    assert b'\n'.join(academy_client.get(sheet).data for sheet in local) == complete
+    shared = [sheet.split('?')[0] for sheet in local if 'core' in sheet or 'foundation' in sheet]
+    assert shared == ['/static/css/academy-core.bundle.css', '/static/css/academy-foundation.bundle.css']
+
+
+def test_style_bundles_reference_fonts_and_artwork_by_content_version(academy_client):
+    css = academy_client.get('/static/css/academy-library.bundle.css').text
+    references = re.findall(r'url\(["\']?(/static/[^"\')]+)', css)
+    assert any('/fonts/books/xped-GeneralSans-Regular.woff2' in url for url in references)
+    assert any('/images/xped/' in url for url in references)
+    for url in references:
+        asset = academy_client.get(url)
+        assert asset.status_code == 200, url
+        assert asset.cache_control.immutable, url
+    page = html.fromstring(academy_client.get('/expedities').data)
+    preloaded = page.xpath('//head/link[@rel="preload"][@as="font"]/@href')
+    assert len(preloaded) == 2 and set(preloaded) <= set(references)
 
 
 def test_academy_policy_allows_only_the_fontshare_hosts_the_studio_uses(academy_client):

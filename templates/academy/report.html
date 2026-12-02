@@ -1,4 +1,5 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
 {% set academy_style = 'report' %}
 {% from '_academy_copy.html' import tr with context %}
 {% from 'academy/_loading.html' import loading %}
@@ -130,7 +131,7 @@
       <a class="btn" data-detail-edit>{{ tr('report.openEditor') }}</a>
     </footer>
   </dialog>
-  <script src="{{ url_for('static', filename='js/academy-report-details.js') }}"></script>
+  <script src="{{ academy_script('js/academy-report-details.js') }}"></script>
 
   <script defer src="{{ url_for('static', filename=elearning_responses_js) }}"></script>
 {% endblock %}

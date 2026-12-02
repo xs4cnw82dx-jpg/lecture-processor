@@ -1,7 +1,8 @@
 {# Author-only controls and licensed Fontshare weights. #}
-<script src="{{ url_for('static', filename='js/academy-controls.js') }}" defer></script>
+<script src="{{ academy_script('js/academy-controls.js') }}" defer></script>
+<link rel="preconnect" href="https://api.fontshare.com">
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@500,600&amp;display=swap">
 
-<script defer src="{{ url_for('static', filename='js/academy-shell.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/academy-finder.js') }}"></script>
+<script defer src="{{ academy_script('js/academy-shell.js') }}"></script>
+<script defer src="{{ academy_script('js/academy-finder.js') }}"></script>
