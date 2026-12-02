@@ -1,4 +1,17 @@
 {% from '_academy_copy.html' import tr with context %}
+<dialog class="el-dialog" id="academy-folder-pin-dialog" closedby="any" aria-labelledby="academy-folder-pin-title">
+  <div class="el-dialog-header"><h2 id="academy-folder-pin-title">{{ xped_t('library.pinTitle') }}</h2>
+    <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form></div>
+  <form class="el-dialog-body" id="academy-folder-pin-form">
+    <p>{{ xped_t('library.pinHelp') }}</p>
+    <div class="ac-pin-list" id="academy-folder-pin-list"></div>
+    <p id="academy-folder-pin-error" class="field-error" role="alert" hidden></p>
+    <div class="el-dash-actions">
+      <button type="button" class="btn" id="academy-folder-pin-cancel">{{ tr("Cancel") }}</button>
+      <button type="submit" class="btn primary">{{ tr("Save") }}</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="el-dialog" id="academy-folder-dialog" closedby="any" aria-labelledby="academy-folder-title">
   <div class="el-dialog-header"><h2 id="academy-folder-title"></h2></div>
   <form class="el-dialog-body" id="academy-folder-form">

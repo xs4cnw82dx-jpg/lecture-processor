@@ -47,7 +47,7 @@ def response_scope(course):
 
 
 def period_bounds(args, now):
-    """Return [start, end) for whole local days: 'from' through 'to' inclusive, or the last N days with today."""
+    """Return [start, end) for whole local days: 'from' through 'to' inclusive, the last N days with today, or this quarter."""
     def midnight(key):
         try:
             day = date.fromisoformat(args.get(key, ''))
@@ -58,8 +58,11 @@ def period_bounds(args, now):
             return None
 
     start, end = midnight('from'), midnight('to')
-    if start is None and end is None and args.get('days') in ('7', '30', '90'):
+    if start is None and end is None and args.get('days') in ('1', '7', '30', '90'):
         start = local_midnight(local_day(now) - timedelta(days=int(args['days']) - 1))
+    elif start is None and end is None and args.get('days') == 'quarter':
+        today = local_day(now)
+        start = local_midnight(today.replace(month=(today.month - 1) // 3 * 3 + 1, day=1))
     return start, end
 
 

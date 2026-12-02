@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 
-from lecture_processor.domains.elearning import model
+from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.services import elearning_live, elearning_service as studio
 from scripts.academy_preview import academy_preview
 from tests.test_elearning_api import MemoryStore
@@ -780,3 +781,42 @@ def test_the_phone_preview_gets_the_draft_as_participants_would(live_env):
     assert client.get(path, headers=_auth('outsider')).status_code == 403
     view = client.get(path, headers=_auth('translator')).json
     assert view['slides'][0]['stepId'] and 'presenterNotes' not in json.dumps(view)
+
+
+def test_a_text_for_the_phone_reaches_the_phone_and_the_translator(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    course = db.get('elearning_expeditions/pres-course')
+    course['modules'][0]['steps'][0]['phoneText'] = {'nl': 'Luister even mee.', 'en': '', 'de': ''}
+    course = model.validate_authored_expedition(course)
+    db.put('elearning_expeditions/pres-course', {**db.get('elearning_expeditions/pres-course'), 'modules': course['modules']})
+    assert any(row['key'].endswith('.phoneText') and row['nl'] == 'Luister even mee.' for row in model.extract_translation_rows(course, 'nl', 'de'))
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1})
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_participant_a1').json['currentSlide']['phoneText']['nl'] == 'Luister even mee.'
+    course['modules'][0]['steps'][0]['phoneText'] = {'nl': '  '}
+    assert 'phoneText' not in model.validate_authored_expedition(course)['modules'][0]['steps'][0]
+
+
+def test_a_group_is_added_without_touching_the_others(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    course = db.get('elearning_expeditions/pres-course')
+    course['share'] = {**course.get('share', {}), 'groups': [{'slug': 'beijum', 'name': 'Beijum'}, {'slug': 'oud', 'name': 'Oud', 'archived': True}]}
+    db.put('elearning_expeditions/pres-course', course)
+    path = '/api/elearning/expeditions/pres-course/groups'
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    added = client.post(path, headers=_auth(), json={'add': 'Oosterpark'})
+    assert added.status_code == 200 and added.json['added']['name'] == 'Oosterpark'
+    assert [(group['slug'], bool(group.get('archived'))) for group in added.json['groups']] == [('beijum', False), ('oud', True), ('oosterpark', False)]
+    # The presentation that is already open can use the new group at once.
+    chosen = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'cohort': 'oosterpark'})
+    assert chosen.json['session']['cohort'] == 'oosterpark'
+    assert client.post(path, headers=_auth(), json={'add': 'beijum'}).status_code == 400
+    assert client.post(path, headers=_auth('translator'), json={'add': 'Selwerd'}).status_code == 403
+
+
+@pytest.mark.parametrize(('days', 'first'), [('1', '2026-12-02'), ('7', '2026-11-26'), ('quarter', '2026-10-01')])
+def test_a_report_period_starts_at_a_local_midnight(days, first):
+    now = reporting.local_midnight(date(2026, 12, 2)) + 40_000
+    assert reporting.period_bounds({'days': days}, now) == (reporting.local_midnight(date.fromisoformat(first)), None)

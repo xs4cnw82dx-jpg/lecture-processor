@@ -53,7 +53,7 @@ def workspace(expedition_id):
                          'firstStepId': steps[0]['id'] if steps else ''})
     overview = {'title': course.get('title', ''), 'role': role, 'modules': stations,
                 'updated_at': course.get('updated_at'), 'defaultLanguage': course.get('defaultLanguage', 'nl'),
-                'deliveryMode': course.get('deliveryMode', 'elearning')}
+                'deliveryMode': course.get('deliveryMode', 'elearning'), 'archived': bool(course.get('archivedAt'))}
     if role != 'translate':
         share = course.get('share') or {}
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}

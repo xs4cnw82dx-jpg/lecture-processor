@@ -459,7 +459,39 @@
       $('stations').append(item);
     }
     if (!modules.length) $('stations').append(node('li', uiText('workspace.emptyRoute')));
-    detail($('meta'), uiText('kind.label'), { presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[c.deliveryMode] || uiText('kind.elearning'));
+    const archive = $('archive');
+    if (archive) {
+      const label = () => { archive.textContent = c.archived ? uiText('library.unarchive') : uiText('library.archive'); };
+      label();
+      archive.addEventListener('click', async () => {
+        archive.disabled = true;
+        try {
+          c.archived = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/archive', { archived: !c.archived })).archived;
+          label();
+          notice(c.archived ? uiText('workspace.archived') : uiText('workspace.unarchived'));
+        } catch (error) { notice(error.message, null, 'error'); }
+        archive.disabled = false;
+      });
+    }
+    const kinds = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
+    const kind = kinds[c.deliveryMode] ? c.deliveryMode : 'elearning';
+    const kindSelect = $('kind');
+    if (!kindSelect) detail($('meta'), uiText('kind.label'), kinds[kind]);
+    else {
+      kindSelect.value = kind;
+      window.Xped.ux.enhanceNativeSelect(kindSelect);
+      kindSelect.addEventListener('change', async () => {
+        const before = c.deliveryMode;
+        try {
+          c.deliveryMode = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/kind', { deliveryMode: kindSelect.value })).deliveryMode;
+          notice(uiText('library.kindSaved'));
+        } catch (error) {
+          kindSelect.value = before || 'elearning';
+          window.Xped.ux.refreshEnhancedSelect(kindSelect);
+          notice(error.message, null, 'error');
+        }
+      });
+    }
     detail($('meta'), uiText('workspace.yourRole'), roles[role]);
     detail($('meta'), uiText('workspace.contentLanguage'), (c.defaultLanguage || 'nl').toUpperCase());
     detail($('meta'), uiText('workspace.updated'), date(c.updated_at));

@@ -46,7 +46,8 @@
     return ['draft', uiText('status.draft')];
   }
   function number(value, options) { return new Intl.NumberFormat(locale, options).format(value); }
-  function date(value, options) { return new Intl.DateTimeFormat(locale, { hourCycle: 'h23', ...options }).format(value); }
+  // One date that cannot be read must not take the rest of the page with it.
+  function date(value, options) { return Number.isNaN(new Date(value).getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hourCycle: 'h23', ...options }).format(value); }
   function percent(value) {
     return Number.isFinite(value) ? number(value / 100, { style: 'percent', maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 }) : '—';
   }

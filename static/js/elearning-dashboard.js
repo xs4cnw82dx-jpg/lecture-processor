@@ -232,7 +232,7 @@
     if (library) {
       var everything = items;
       items = library.filtered(items);
-      if (everything.length && !items.length) {
+      if ((everything.length || library.otherView()) && !items.length) {
         library.table(function () { renderExpeditions(allExpeditions); });
         grid.replaceChildren();
         library.showHelp(false);

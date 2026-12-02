@@ -25,7 +25,12 @@
 </nav>
 <section id="xc-overzicht" class="xc-panel" hidden>
   <div class="xc-overview"><section class="xc-route-card"><h2>{{ xped_t('workspace.route') }}</h2><ol id="xc-stations"></ol></section>
-  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2><dl id="xc-meta"></dl>{% if role == 'owner' %}<a class="xc-trash-link" href="#instellingen">{{ xped_t('workspace.trashLink') }}</a>{% endif %}</section></div>
+  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2>{% if role in ['owner', 'edit'] %}<div class="xc-kind"><label for="xc-kind">{{ xped_t('kind.label') }}</label>
+    <select data-app-select id="xc-kind">
+      <option value="elearning">{{ xped_t('kind.elearning') }}</option>
+      <option value="presentation">{{ xped_t('kind.presentation') }}</option>
+      <option value="hybrid">{{ xped_t('kind.hybrid') }}</option>
+    </select></div>{% endif %}<dl id="xc-meta"></dl>{% if role == 'owner' %}<div class="xc-metadata-actions"><button type="button" class="btn small" id="xc-archive"></button><a class="btn small danger xc-trash-link" href="#instellingen">{{ xped_t('workspace.trashLink') }}</a></div>{% endif %}</section></div>
 </section>
 {% if role != 'translate' %}<section id="xc-delen" class="xc-panel" hidden>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.learnerLink') }}</h2><span id="xc-sharing-status" role="status"></span></div>

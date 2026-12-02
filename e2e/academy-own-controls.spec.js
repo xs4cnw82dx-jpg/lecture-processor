@@ -42,6 +42,8 @@ test('no screen of an author or a participant shows a control with the look of t
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
   await expect(page.getByRole('tab', { name: 'Vragen' })).toBeVisible();
   await check('report');
+  // Only the title of a page is set in Nohemi; figures and headings are not.
+  expect(await page.evaluate(() => [...document.querySelectorAll('main h2, main h3, main dd, main th, main td')].filter(node => node.getClientRects().length && getComputedStyle(node).fontFamily.startsWith('Nohemi')).map(node => node.textContent.trim().slice(0, 40)))).toEqual([]);
 
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
   for (let index = 0; index < types.length; index++) {

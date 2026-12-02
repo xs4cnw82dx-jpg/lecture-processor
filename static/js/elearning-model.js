@@ -1059,6 +1059,11 @@
     return getLocalized(start.title, lang, exp.defaultLanguage) || getLocalized(exp.localizedTitle, lang, exp.defaultLanguage) || exp.title || 'xPEDitie Pijn';
   }
 
+  /* The name the author gave the expedition, as it stands in the library. */
+  function courseName(exp, lang) {
+    return (lang !== exp.defaultLanguage && exp.localizedTitle && exp.localizedTitle[lang]) || exp.title || expeditionTitle(exp, lang);
+  }
+
   function normalizeMiniPlanAnswer(raw, suggestions) {
     var list = Array.isArray(suggestions) ? suggestions : [];
     var validIds = new Set(list.map(function (item) { return item.id; }));
@@ -1691,6 +1696,7 @@
         var sKey = mKey + '.stp.' + step.id;
         var sLab = mLab + ' · Step ' + (sIdx + 1);
         pushField(sKey + '.title', sLab + ' · Title', step.title, '');
+        if (step.phoneText) pushField(sKey + '.phoneText', sLab + ' · Phone', step.phoneText, '');
         (step.blocks || []).forEach(function (blk, bIdx) {
           var bKey = sKey + '.blk.' + blk.id;
           var bMeta = getBlockMeta(blk.type);
@@ -2030,6 +2036,7 @@
     sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
     expeditionTitle: expeditionTitle,
+    courseName: courseName,
     MAX_FACTORS: MAX_FACTORS,
     balanceFactors: balanceFactors,
     normalizeMiniPlanAnswer: normalizeMiniPlanAnswer,

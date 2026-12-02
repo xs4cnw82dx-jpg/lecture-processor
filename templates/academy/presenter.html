@@ -49,7 +49,7 @@
 
     <footer class="xp-dock" id="xp-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
       <div class="xp-dock-group xp-dock-nav">
-        <button type="button" class="xp-dock-btn" id="xp-btn-prev" data-icon="arrowLeft" aria-label="{{ xped_t('presenter.previousSlide') }}"><span class="xp-dock-label">{{ xped_t('presenter.prev') }}</span></button>
+        <button type="button" class="xp-dock-btn" id="xp-btn-prev" data-icon="arrowLeft" aria-label="{{ xped_t('presenter.previousSlide') }}" title="{{ xped_t('presenter.previousSlide') }}"><span class="xp-dock-label">{{ xped_t('presenter.prev') }}</span></button>
         <button type="button" class="xp-dock-btn" id="xp-btn-next" data-tone="primary" data-icon-end="arrowRight" aria-label="{{ xped_t('presenter.nextSlide') }}"><span class="xp-dock-label">{{ xped_t('presenter.next') }}</span></button>
       </div>
       <div class="xp-dock-field" id="xp-group-choice" hidden>
@@ -71,8 +71,8 @@
         <button type="button" class="xp-dock-btn is-compact" id="xp-btn-notes" data-icon="note" aria-pressed="false" title="{{ xped_t('presenter.notesTitle') }}"><span class="xp-dock-label">{{ xped_t('presenter.notesShort') }}</span></button>
         <button type="button" class="xp-dock-btn is-compact" id="xp-btn-fullscreen" data-icon="maximize" title="{{ xped_t('presenter.fullscreen') }}"><span class="xp-dock-label">{{ xped_t('presenter.fullscreen') }}</span></button>
         <button type="button" class="xp-dock-btn is-icon" id="xp-btn-keys" data-icon="keyboard" aria-haspopup="dialog" aria-label="{{ xped_t('presenter.shortcuts') }}" title="{{ xped_t('presenter.shortcuts') }}"></button>
-        <a class="xp-dock-btn" id="xp-btn-exit" data-icon="arrowLeft" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" title="{{ xped_t('presenter.backToCourse') }}"><span class="xp-dock-label">{{ xped_t('presenter.exit') }}</span></a>
-        <button type="button" class="xp-dock-btn" id="xp-btn-end" data-tone="end" data-icon="flag" aria-haspopup="dialog"><span class="xp-dock-label">{{ xped_t('presenter.endSession') }}</span></button>
+        <a class="xp-dock-btn" id="xp-btn-exit" data-icon="exit" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" title="{{ xped_t('presenter.backToCourse') }}"><span class="xp-dock-label">{{ xped_t('presenter.exit') }}</span></a>
+        <button type="button" class="xp-dock-btn" id="xp-btn-end" data-tone="end" data-icon="flag" aria-haspopup="dialog" title="{{ xped_t('presenter.endSession') }}"><span class="xp-dock-label">{{ xped_t('presenter.endSession') }}</span></button>
       </div>
     </footer>
   </div>
@@ -83,6 +83,24 @@
       <button type="button" class="el-icon-btn" data-close-dialog aria-label="{{ xped_t('workspace.close') }}"></button>
     </header>
     <div id="xp-qr-dialog-body" class="el-dialog-body xp-qr-dialog-body"></div>
+  </dialog>
+
+  <dialog id="xp-group-dialog" class="el-dialog xp-dialog" closedby="any" aria-labelledby="xp-group-dialog-title">
+    <header class="el-dialog-header">
+      <h2 id="xp-group-dialog-title">{{ xped_t('presenter.newGroupTitle') }}</h2>
+      <button type="button" class="el-icon-btn" data-close-dialog aria-label="{{ xped_t('workspace.close') }}"></button>
+    </header>
+    <form id="xp-group-form" class="el-dialog-body">
+      <div class="el-field">
+        <label for="xp-group-name">{{ xped_t('presenter.groupName') }}</label>
+        <input type="text" id="xp-group-name" class="xped-input" maxlength="80" required autofocus>
+      </div>
+      <p id="xp-group-error" class="field-error" role="alert" hidden></p>
+      <div class="xp-dialog-actions">
+        <button type="button" class="btn" data-close-dialog>{{ xped_t('presenter.cancel') }}</button>
+        <button type="submit" class="btn primary">{{ xped_t('presenter.addGroup') }}</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="xp-end-dialog" class="el-dialog xp-dialog" closedby="any" aria-labelledby="xp-end-dialog-title" aria-describedby="xp-end-dialog-text">

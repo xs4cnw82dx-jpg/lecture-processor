@@ -151,6 +151,39 @@
 }
 .academy-folder-bar label { color: var(--theme-ink); font-size: 13px; font-weight: 600; }
 .academy-folder-bar select { width: min(100%, 16rem); min-width: 0; }
+/* Up to three pinned folders, each with a pin of its own colour */
+.ac-folder-pins { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.ac-folder-pins:empty { display: none; }
+.ac-pin { display: inline-flex; align-items: center; gap: 7px; max-width: 190px; min-height: 40px; padding: 0 12px 0 9px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: 500 14px/1.2 var(--ac-font); cursor: pointer; }
+.ac-pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-pin svg { flex: none; stroke: var(--pin-line); fill: var(--pin-fill); }
+.ac-pin:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
+.ac-pin[aria-pressed="true"] { border-color: var(--ac-pine); background: var(--ac-selected); color: var(--ac-selected-ink); }
+[data-pin="0"] { --pin-line: #0070b8; --pin-fill: #7cc8f8; }
+[data-pin="1"] { --pin-line: #9a6a00; --pin-fill: #ffd617; }
+[data-pin="2"] { --pin-line: #0f765e; --pin-fill: #1fe4a9; }
+/* Once folders are pinned, the button needs only its pin. */
+.ac-folder-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; min-height: 40px; padding-block: 0; }
+.ac-folder-actions .ac-icon-btn, .ac-folder-pins:not(:empty) ~ .ac-folder-actions .ac-pin-btn { width: 40px; padding: 0; }
+.ac-folder-actions .btn[hidden] { display: none; }
+.ac-folder-actions svg { flex: none; width: 17px; height: 17px; }
+.ac-folder-pins:not(:empty) ~ .ac-folder-actions .ac-pin-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.academy-folder-bar .app-select { max-width: 230px; }
+[data-product="academy"] .academy-folder-bar .app-select .app-select-button { min-height: 40px; }
+@media (max-width: 600px) {
+  .academy-folder-bar .app-select { flex: 1; max-width: none; }
+  [data-product="academy"] .academy-folder-bar .app-select .app-select-button, .ac-pin, .ac-folder-actions .btn { min-height: 44px; }
+  /* The pins stay one row that scrolls sideways. */
+  .ac-folder-pins { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .ac-pin { flex: none; max-width: 170px; }
+  .ac-folder-actions { width: 100%; margin: 0; }
+  #academy-folder-create { flex: 1; }
+  .ac-folder-actions .ac-icon-btn, .ac-folder-pins:not(:empty) ~ .ac-folder-actions .ac-pin-btn { width: 44px; }
+}
+.ac-pin-list { display: grid; gap: 2px; margin-block: 14px 4px; max-height: 45vh; overflow-y: auto; }
+.ac-pin-list label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; border-radius: var(--ac-radius-control); cursor: pointer; overflow-wrap: anywhere; }
+.ac-pin-list label:hover { background: var(--theme-surface-soft); }
+.ac-pin-list label:has(:disabled) { opacity: .5; cursor: not-allowed; }
 .ac-folder-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
 .academy-preferences-panel a { color: var(--theme-accent-ink); }
 .academy-account-page h1 { margin-top: .6em; }

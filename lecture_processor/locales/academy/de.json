@@ -716,28 +716,27 @@
     "builder.svgSmallPhone": "Die kleinsten Buchstaben sind auf dem Telefon {size} px groß. Ab {needed} px sind sie gut lesbar.",
     "endCards.title": "Abschlusskarten",
     "endCards.open": "Abschlusskarten bearbeiten",
-    "endCards.intro": "Diese Karten bekommen Teilnehmende am Ende, als Bild und in der PDF. Links sehen Sie, wie eine Karte aussieht, mit Beispielantworten.",
-    "endCards.inspector": "Ändern Sie die Texte neben jeder Karte. Ein leeres Titelfeld nutzt den Standardtitel. Prüfen Sie jede Telefonnummer und Adresse.",
+    "endCards.intro": "Diese Karten bekommen Teilnehmende am Ende, als Bild und in der PDF. Klicken Sie auf einen Titel oder auf die Karte, um den Text zu ändern. Die Antworten sind Beispiele.",
+    "endCards.inspector": "Bleibt ein Titel leer, kommt der Standardtitel zurück. Leere Zeilen erscheinen nicht auf der Karte. Prüfen Sie jede Telefonnummer und Adresse.",
     "endCards.cardTitle": "Titel der Karte",
     "endCards.titleOne": "Titel bei einem Schritt",
     "endCards.titleMany": "Titel bei mehreren Schritten",
     "endCards.pointsCard": "Kernpunkte",
-    "endCards.pointsWhen": "Bekommen alle.",
+    "endCards.pointsWhen": "Karte mit den Kernpunkten. Bekommen alle.",
     "endCards.point": "Kernpunkt {n}",
-    "endCards.addPoint": "Kernpunkt hinzufügen",
     "endCards.balanceCard": "Waage",
-    "endCards.balanceWhen": "Bekommen alle, die die Waage ausgefüllt haben. Die Namen kommen aus dem Block mit der Waage.",
+    "endCards.balanceWhen": "Karte mit der Waage, für alle, die sie ausgefüllt haben. Die Namen kommen aus dem Block mit der Waage.",
     "endCards.planCard": "Schritte",
-    "endCards.planWhen": "Bekommen alle, die einen Schritt gewählt haben. Die Schritte kommen aus dem Miniplan.",
+    "endCards.planWhen": "Karte mit gewählten Schritten, für alle, die einen gewählt haben. Der erste Titel gilt bei einem Schritt, der zweite bei mehreren.",
     "endCards.helpCard": "Hilfe",
-    "endCards.helpWhen": "Erscheint, wenn Sie unten etwas eintragen.",
+    "endCards.helpWhen": "Karte mit Hilfe. Erscheint, wenn Sie unten etwas eintragen.",
     "endCards.helpName": "Name",
     "endCards.helpDetail": "Wobei wird hier geholfen?",
     "endCards.helpContact": "Telefon oder Website",
     "endCards.addHelp": "Hilfe hinzufügen",
     "endCards.note": "Zusätzlicher Text (optional)",
     "endCards.answersCard": "Antworten",
-    "endCards.answersWhen": "Bekommen alle, die eine andere Frage beantwortet haben.",
+    "endCards.answersWhen": "Karte mit weiteren Antworten, für alle, die eine andere Frage beantwortet haben.",
     "endCards.exampleQuestion": "Eine Frage aus dieser Expedition",
     "endCards.exampleAnswer": "Beispielantwort",
     "endCards.pointPlaceholder": "Hier kommt Ihr erster Kernpunkt.",
@@ -767,7 +766,15 @@
     "builder.imageCrop": "Ausschnitt",
     "builder.cropShape": "Form des Ausschnitts",
     "builder.cropHelp": "Ziehen Sie das Bild oder nutzen Sie die Pfeiltasten. Ein Doppelklick setzt alles zurück.",
-    "builder.cropZoom": "Vergrößern: {percent} %"
+    "builder.cropZoom": "Vergrößern: {percent} %",
+    "endCards.courseName": "Name über jeder Karte",
+    "builder.phoneText": "Text auf dem Telefon",
+    "builder.phoneTextHelp": "Das lesen Teilnehmende während der Präsentation. Bleibt es leer, stehen dort die ersten Sätze des Schritts.",
+    "builder.deleteAnsweredTitle": "Frage mit Antworten löschen?",
+    "builder.deleteAnswered": "{count, plural, one {1 Person hat diese Frage beantwortet. Nach dem Löschen sehen Sie die Antwort nicht mehr in den Ergebnissen.} other {# Personen haben diese Frage beantwortet. Nach dem Löschen sehen Sie die Antworten nicht mehr in den Ergebnissen.}}",
+    "builder.imageSmall": "Zu klein für den Beamer. Wählen Sie ein Bild mit mindestens 900 px Breite.",
+    "builder.smallScreen": "Bearbeiten geht am einfachsten am Laptop.",
+    "builder.smallGo": "Trotzdem weiter"
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
@@ -885,7 +892,7 @@
     "library.templateBedrijvenO4": "Von Spitzen und Tiefs zu klugem Dosieren",
     "library.templateBedrijvenO5": "Dein Arbeits- und Erholungsplan",
     "library.invalidJson": "Diese Datei enthält kein gültiges JSON.",
-    "trash.title": "{count, plural, one {Papierkorb (1)} other {Papierkorb (#)}}",
+    "trash.title": "{count, plural, =0 {Papierkorb} one {Papierkorb (1)} other {Papierkorb (#)}}",
     "trash.help": "Expeditionen bleiben hier 30 Tage. Danach werden sie samen mit ihren Ergebnissen endgültig gelöscht. In der Zwischenzeit kann sie niemand öffnen.",
     "trash.moveTitle": "In den Papierkorb?",
     "trash.moveEffect": "Der Teilnahmelink funktioniert dann nicht mehr und eine laufende Präsentation endet. Deine Ergebnisse bleiben erhalten. Du kannst die Expedition 30 Tage lang wiederherstellen.",
@@ -907,13 +914,16 @@
     "library.show": "Anzeigen",
     "library.active": "Aktive Expeditionen",
     "library.archived": "Archivierte Expeditionen",
-    "library.archive": "Archivieren",
-    "library.unarchive": "Zurück in die Liste",
     "library.archivedToast": "Archiviert. Teilnahmelink und Ergebnisse funktionieren weiter.",
     "library.unarchivedToast": "Zurück in der Liste.",
     "library.noneArchived": "Es gibt keine archivierten Expeditionen.",
     "library.noneOfKind": "Es gibt keine Expeditionen dieser Art.",
-    "library.kindSaved": "Art gespeichert."
+    "library.trash": "Papierkorb",
+    "library.trashEmpty": "Der Papierkorb ist leer. Eine gelöschte Expedition bleibt hier 30 Tage.",
+    "library.pin": "Anheften",
+    "library.pinTitle": "Ordner anheften",
+    "library.pinHelp": "Wählen Sie höchstens 3 Ordner. Sie stehen dann als Schaltfläche in der Leiste.",
+    "library.pinnedFolders": "Angeheftete Ordner"
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Teilnehmende wählen eine Handlung aus, die in ihrer druckbaren Zusammenfassung erscheint.",
@@ -1351,7 +1361,9 @@
     "report.eraseMeetingTitle": "Antworten dieses Treffens löschen?",
     "report.eraseMeetingConfirm": "Endgültig löschen",
     "report.meetingErased": "Die Antworten des Treffens sind gelöscht.",
-    "report.eraseMeetingText": "Alle Antworten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen."
+    "report.eraseMeetingText": "Alle Antworten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "report.today": "Heute",
+    "report.thisQuarter": "Dieses Quartal"
   },
   "shared": {
     " of ": " von ",
@@ -1603,7 +1615,12 @@
     "kind.all": "Alle Arten",
     "Choose a valid setting.": "Wählen Sie eine gültige Einstellung.",
     "kind.change": "Art ändern",
-    "Choose start, pause or restart for the timer.": "Wählen Sie Start, Pause oder Zurück auf 0 für den Timer."
+    "Choose start, pause or restart for the timer.": "Wählen Sie Start, Pause oder Zurück auf 0 für den Timer.",
+    "library.kindSaved": "Art gespeichert.",
+    "library.archive": "Archivieren",
+    "library.unarchive": "Zurück in die Liste",
+    "shell.archive": "Archiv",
+    "shell.trash": "Papierkorb"
   },
   "signin": {
     "Allow the Google sign-in window or sign in with email.": "Erlauben Sie das Google-Anmeldefenster oder melden Sie sich per E-Mail an.",
@@ -2026,7 +2043,9 @@
     "workspace.trashTitle": "In den Papierkorb?",
     "workspace.trashMove": "In den Papierkorb",
     "workspace.missingAlt": "{count, plural, one {1 Bild hat noch keine Beschreibung für den Screenreader.} other {# Bilder haben noch keine Beschreibung für den Screenreader.}}",
-    "workspace.showFirst": "Das erste zeigen"
+    "workspace.showFirst": "Das erste zeigen",
+    "workspace.archived": "Die Expedition ist im Archiv. Sie finden es im Kontomenü.",
+    "workspace.unarchived": "Die Expedition steht wieder in der Liste."
   },
   "presenter": {
     "presenter.signInPrompt": "Melden Sie sich an, um diese Seite zu öffnen.",
@@ -2099,7 +2118,12 @@
     "presenter.restOfSlide": "Fortsetzung dieser Folie",
     "presenter.slideNumber": "Folie {n} von {total}",
     "presenter.answersCount": "{count, plural, one {1 Antwort} other {# Antworten}}",
-    "presenter.duration": "Dauer"
+    "presenter.duration": "Dauer",
+    "presenter.newGroup": "Neue Gruppe…",
+    "presenter.newGroupTitle": "Neue Gruppe",
+    "presenter.groupName": "Name der Gruppe",
+    "presenter.addGroup": "Hinzufügen",
+    "presenter.cancel": "Abbrechen"
   },
   "live": {
     "live.myth": "Mythos",

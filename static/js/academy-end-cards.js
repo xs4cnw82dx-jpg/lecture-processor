@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
 
-  var TITLES = ['points', 'balance', 'plan', 'plans', 'help', 'answers'];
+  var TITLES = ['course', 'points', 'balance', 'plan', 'plans', 'help', 'answers'];
+  var POINTS = 3;
 
   function el(tag, className, value) {
     var node = document.createElement(tag);
@@ -39,14 +40,30 @@
       if (placeholder) input.placeholder = placeholder;
       return box;
     }
-    function titleField(key, label) {
-      var box = field(label, data.titles, key, false, words[key]);
-      box.querySelector('input').addEventListener('focus', function () {
+    /* The title of a card is written where it stands. Leaving it as it is, or empty, keeps the standard title. */
+    function titleField(key, label, standard) {
+      var box = el('label', 'ec-title');
+      var input = el('input');
+      input.type = 'text';
+      input.maxLength = key === 'course' ? 80 : 60;
+      input.disabled = !options.editable;
+      input.setAttribute('aria-label', label);
+      var given = function () { return standard || words[key]; };
+      input.value = loc(data.titles[key]) || given();
+      input.placeholder = given();
+      input.addEventListener('input', function () {
+        var text = input.value.trim() === given() ? '' : input.value;
+        change(function () { data.titles[key] = Model.setLocalized(data.titles[key], lang, text); });
+      });
+      input.addEventListener('focus', function () {
         // The step card shows its title for one step or for several.
         if (key !== 'plan' && key !== 'plans') return;
         one = key === 'plan';
         refresh();
       });
+      input.addEventListener('blur', function () { if (!input.value.trim()) input.value = given(); });
+      box.append(input);
+      if (options.editable) box.append(root.XpedElearningIcons.icon('pencil', 16));
       return box;
     }
     function listTools(list, entry, index) {
@@ -64,8 +81,9 @@
       return button;
     }
 
-    function section(kind, name, when, fields) {
+    function section(kind, name, when, titles, fields) {
       var box = el('section', 'ec-card');
+      box.setAttribute('aria-label', name);
       var figure = el('div', 'ec-preview');
       var picture = el('img');
       picture.alt = name;
@@ -74,28 +92,40 @@
       figure.append(picture);
       pictures[kind] = picture;
       var copy = el('div', 'ec-fields');
-      copy.append(el('h3', '', name), el('p', 'xped-caption', when));
+      titles.forEach(function (node) { copy.append(node); });
+      copy.append(el('p', 'xped-caption', when));
       fields.forEach(function (node) { copy.append(node); });
+      // Clicking a text on the card goes to the place where it is written.
+      if (options.editable) {
+        picture.addEventListener('click', function (event) {
+          var place = picture.getBoundingClientRect();
+          var at = (event.clientY - place.top) / place.height;
+          var target = at < 0.13 ? page.querySelector('.ec-course input') : at < 0.27 ? copy.querySelector('.ec-title input') : copy.querySelector('textarea, .el-field input');
+          (target || copy.querySelector('.ec-title input')).focus();
+        });
+        figure.classList.add('is-editable');
+      }
       box.append(figure, copy);
       return box;
     }
 
+    var name = Model.courseName(options.exp, lang);
     var page = el('div', 'ec-page');
-    page.append(el('h2', 'xped-step-title', uiText('endCards.title')), el('p', 'ec-intro', uiText('endCards.intro')));
+    var intro = el('div', 'ec-intro');
+    intro.append(el('h2', 'xped-step-title', uiText('endCards.title')), el('p', 'xped-caption', uiText('endCards.intro')));
+    var course = el('div', 'ec-course');
+    course.append(el('span', 'el-choice-label', uiText('endCards.courseName')), titleField('course', uiText('endCards.courseName'), name));
+    page.append(intro, course);
 
-    var points = data.points.map(function (point, index) {
-      var row = el('div', 'ec-row');
-      row.append(field(uiText('endCards.point', { n: index + 1 }), point, 'label', true));
-      if (options.editable) row.append(listTools(data.points, point, index));
-      return row;
-    });
-    page.append(section('points', uiText('endCards.pointsCard'), uiText('endCards.pointsWhen'), [titleField('points', uiText('endCards.cardTitle'))].concat(points, [
-      addButton(uiText('endCards.addPoint'), data.points.length >= 3, function () { data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }),
-    ])));
-    page.append(section('balance', uiText('endCards.balanceCard'), uiText('endCards.balanceWhen'), [titleField('balance', uiText('endCards.cardTitle'))]));
+    // All fields are there at once; an empty line never reaches a card.
+    while (options.editable && data.points.length < POINTS) data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') });
+    if (options.editable && !data.help.length) data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' });
+    page.append(section('points', uiText('endCards.pointsCard'), uiText('endCards.pointsWhen'), [titleField('points', uiText('endCards.cardTitle'))],
+      data.points.map(function (point, index) { return field(uiText('endCards.point', { n: index + 1 }), point, 'label', true); })));
+    page.append(section('balance', uiText('endCards.balanceCard'), uiText('endCards.balanceWhen'), [titleField('balance', uiText('endCards.cardTitle'))], []));
     page.append(section('plan', uiText('endCards.planCard'), uiText('endCards.planWhen'), [
       titleField('plan', uiText('endCards.titleOne')), titleField('plans', uiText('endCards.titleMany')),
-    ]));
+    ], []));
     var help = data.help.map(function (entry, index) {
       var row = el('div', 'ec-row ec-help');
       row.append(field(uiText('endCards.helpName'), entry, 'label'), field(uiText('endCards.helpDetail'), entry, 'detail', true),
@@ -103,11 +133,11 @@
       if (options.editable) row.append(listTools(data.help, entry, index));
       return row;
     });
-    page.append(section('help', uiText('endCards.helpCard'), uiText('endCards.helpWhen'), [titleField('help', uiText('endCards.cardTitle'))].concat(help, [
+    page.append(section('help', uiText('endCards.helpCard'), uiText('endCards.helpWhen'), [titleField('help', uiText('endCards.cardTitle'))], help.concat([
       addButton(uiText('endCards.addHelp'), data.help.length >= 4, function () { data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' }); }),
       field(uiText('endCards.note'), data, 'note', true),
     ])));
-    page.append(section('answers', uiText('endCards.answersCard'), uiText('endCards.answersWhen'), [titleField('answers', uiText('endCards.cardTitle'))]));
+    page.append(section('answers', uiText('endCards.answersCard'), uiText('endCards.answersWhen'), [titleField('answers', uiText('endCards.cardTitle'))], []));
     host.replaceChildren(page);
 
     // Example answers from this course, so the preview shows what a participant could get.
@@ -121,7 +151,7 @@
       var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
       var balanceWords = root.XpedBalance.words(lang);
       return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
-        title: Model.expeditionTitle(options.exp, lang), lang: lang,
+        title: Model.courseName(options.exp, lang), lang: lang,
         balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
         plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
         answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || uiText('endCards.exampleQuestion'), items: [uiText('endCards.exampleAnswer')] }],

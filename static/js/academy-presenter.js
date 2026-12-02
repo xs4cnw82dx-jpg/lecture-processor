@@ -330,7 +330,7 @@
     wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
     var actions = el('div', 'xp-ended-actions');
     var resultsLink = el('a', 'btn primary', uiText('presenter.openResults'));
-    resultsLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?cohort=' + encodeURIComponent(state.session.cohort);
+    resultsLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(state.session.meeting);
     var restartBtn = el('button', 'btn', uiText('presenter.newSession'));
     restartBtn.type = 'button';
     restartBtn.addEventListener('click', function () { initSession(true); });
@@ -416,26 +416,53 @@
       : uiText('presenter.lobbyNotes');
 
     renderGroupChoice(idx === 0 && !isEnded);
+    fitDock();
     rememberPresenting(!isEnded);
     renderStage(slide, idx, isEnded);
   }
 
+  /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
+     their icon and tooltip stay: tools, going back, closing answers, (everything closer together),
+     ending the session, choosing for the balance. */
+  var dock = doc.getElementById('xp-dock');
+  var LAST_FIT = 6;
+  var fit = 0;
+  // A label that made way stays away on this screen, so the buttons do not jump from slide to slide.
+  function fitDock() {
+    for (var level = Math.max(fit, window.innerWidth > 1900 ? 0 : 1); level <= LAST_FIT; level++) {
+      dock.dataset.fit = String(level);
+      // The right margin belongs to the bar as well, so the last button may not stand in it.
+      var edge = dock.getBoundingClientRect().right - parseFloat(getComputedStyle(dock).paddingRight);
+      if (dock.lastElementChild.getBoundingClientRect().right <= edge + 1 && dock.scrollWidth <= dock.clientWidth) break;
+    }
+    fit = Math.min(level, LAST_FIT);
+  }
+  function fitAgain() { fit = 0; fitDock(); }
+  var dockWidth = 0;
+  new ResizeObserver(function () {
+    if (dock.clientWidth === dockWidth) return;
+    dockWidth = dock.clientWidth;
+    fitAgain();
+  }).observe(dock);
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitAgain);
+
   // Choosing the group is part of getting ready: the answers of this meeting go to that group.
   function renderGroupChoice(inLobby) {
     // Before the first slide there are no question buttons, so the bar is one row.
-    doc.getElementById('xp-dock').classList.toggle('is-start', inLobby);
+    dock.classList.toggle('is-start', inLobby);
     var groups = (state.expedition && state.expedition.groups) || [];
-    groupChoice.hidden = !inLobby || !groups.length;
+    groupChoice.hidden = !inLobby;
     if (groupChoice.hidden) return;
     var wanted = groups.map(function (group) { return group.slug; }).join('|');
     if (groupSelect.dataset.groups !== wanted) {
       groupSelect.dataset.groups = wanted;
       groupSelect.replaceChildren(new Option(uiText('presenter.noGroup'), 'default'));
       groups.forEach(function (group) { groupSelect.append(new Option(group.name, group.slug)); });
+      groupSelect.append(new Option(uiText('presenter.newGroup'), '+'));
     }
     var known = groups.some(function (group) { return group.slug === state.session.cohort; });
     var value = known ? state.session.cohort : 'default';
-    if (groupSelect.value === value) return;
+    if (groupSelect.value === value || groupSelect.value === '+') return;
     groupSelect.value = value;
     window.Xped.ux.refreshEnhancedSelect(groupSelect);
   }
@@ -487,7 +514,38 @@
   });
   btnSpotlight.addEventListener('click', function () { if (!state.session.spotlightSessionId) pickParticipant(); });
   btnGroup.addEventListener('click', showGroup);
-  groupSelect.addEventListener('change', function () { patchSession({ cohort: groupSelect.value }); });
+  groupSelect.addEventListener('change', function () {
+    if (groupSelect.value === '+') newGroupDialog.showModal();
+    else patchSession({ cohort: groupSelect.value });
+  });
+  var newGroupDialog = doc.getElementById('xp-group-dialog');
+  var newGroupForm = doc.getElementById('xp-group-form');
+  newGroupDialog.addEventListener('close', function () {
+    newGroupForm.reset();
+    doc.getElementById('xp-group-error').hidden = true;
+    if (groupSelect.value !== '+') return;
+    groupSelect.value = 'default';
+    renderGroupChoice(!(Number(state.session.currentSlideIndex) || 0));
+    window.Xped.ux.refreshEnhancedSelect(groupSelect);
+  });
+  newGroupForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var button = newGroupForm.querySelector('[type=submit]');
+    button.disabled = true;
+    try {
+      var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/groups', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ add: doc.getElementById('xp-group-name').value.trim() }) });
+      var result = await resp.json().catch(function () { return {}; });
+      if (!resp.ok) throw new Error(result.error ? uiText(result.error) : uiText('presenter.updateFailed'));
+      state.expedition.groups = result.groups.filter(function (group) { return !group.archived && !group.mergedInto; });
+      groupSelect.value = 'default';
+      newGroupDialog.close();
+      patchSession({ cohort: result.added.slug });
+    } catch (err) {
+      doc.getElementById('xp-group-error').textContent = err.message;
+      doc.getElementById('xp-group-error').hidden = false;
+    } finally { button.disabled = false; }
+  });
   btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
     patchSession({ votingLocked: !state.session.votingLocked });

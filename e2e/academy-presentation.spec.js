@@ -228,7 +228,8 @@ async function startSession(page, origin, request, starterId = 'wij-teams-live')
     expect(moved.ok()).toBe(true);
     await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + index + ' /'), { timeout: 8000 });
   };
-  return { expedition, code, goTo };
+  const { slides } = await (await request.get(origin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: auth })).json();
+  return { expedition, code, goTo, slides };
 }
 
 test('the start screen centres the code and counts participants once', async ({ academyPage: page, academyOrigin, request }) => {
@@ -236,6 +237,8 @@ test('the start screen centres the code and counts participants once', async ({ 
   await expect(page.locator('#xp-participant-pill')).toBeHidden();
   await expect(page.locator('.xp-lobby-count-text')).toBeVisible();
   await expect(page.locator('.xp-lobby-qr-card')).toContainText('Deelname is anoniem');
+  // The picture takes the height that the texts leave: more than a third of the slide.
+  expect(await page.locator('.xp-lobby-art img').evaluate(img => img.getBoundingClientRect().height / img.closest('.xp-canvas').getBoundingClientRect().height)).toBeGreaterThan(0.36);
   // The letters, without the gap that follows the last one, sit in the middle of the navy box.
   const centred = locator => locator.evaluate(node => {
     const range = document.createRange();
@@ -333,6 +336,40 @@ test('every slide fits every beamer, with and without results, and never scrolls
   }
 });
 
+// What is wrong with the bar: more than one row, a button off the screen or two buttons over each other.
+const dockProblems = page => page.evaluate(() => {
+  const dock = document.getElementById('xp-dock');
+  const boxes = [...dock.querySelectorAll('.xp-dock-btn')].map(button => ({ id: button.id, box: button.getBoundingClientRect() })).filter(entry => entry.box.width);
+  const problems = dock.offsetHeight > 72 ? ['height ' + dock.offsetHeight] : [];
+  boxes.forEach((entry, index) => {
+    if (entry.box.left < 0 || entry.box.right > innerWidth) problems.push(entry.id + ' is off the screen');
+    if (boxes.slice(index + 1).some(other => other.box.left < entry.box.right - 1 && other.box.right > entry.box.left + 1)) problems.push(entry.id + ' lies over another button');
+  });
+  return problems;
+});
+
+test('the bar of the balance, the fullest one, is one row on every laptop and beamer', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, slides, code } = await startSession(page, academyOrigin, request);
+  for (const phone of ['a', 'b']) await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_dock_phone_' + phone);
+  await goTo(slides.findIndex(slide => slide.blocks.some(block => block.type === 'balance_scale')) + 1);
+  await expect(page.locator('#xp-btn-spotlight')).toBeEnabled({ timeout: 6000 });
+  await page.locator('#xp-btn-spotlight').click();
+  await expect(page.locator('#xp-btn-another')).toBeVisible();
+  for (const width of [1920, 1512, 1366, 1280, 1024]) {
+    await page.setViewportSize({ width, height: Math.round(width * 0.57) });
+    await expect.poll(() => dockProblems(page), { message: 'at ' + width }).toEqual([]);
+    // A button without its label still has its name.
+    for (const id of ['#xp-btn-prev', '#xp-btn-exit', '#xp-btn-end', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAccessibleName(/./);
+  }
+  // Both titles of the scale stand in a corner of the drawing.
+  const corners = await page.locator('.xped-balance-figure').evaluate(svg => {
+    const frame = svg.getBoundingClientRect();
+    const place = text => [...svg.querySelectorAll('text')].find(node => node.textContent === text).getBoundingClientRect();
+    return [place('Belasting').left - frame.left, frame.right - place('Belastbaarheid').right].map(Math.round);
+  });
+  expect(Math.abs(corners[0] - corners[1])).toBeLessThan(3);
+});
+
 test('showing results is instant, leaves the title where it was and keeps open sources open', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo } = await startSession(page, academyOrigin, request);
   await goTo(3);
@@ -365,23 +402,10 @@ test('showing results is instant, leaves the title where it was and keeps open s
   for (const id of ['#xp-btn-results', '#xp-btn-reveal', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.xped-sources-box')).toHaveAttribute('open', '');
   expect(await page.evaluate(() => window.drawn)).toEqual([]);
-  // At every width the bar stays as high as it was without the question buttons.
-  for (const width of [1024, 1280, 1541, 1600, 1901, 1920]) {
+  // At every width the bar is one row, with every button on the screen and none over another.
+  for (const width of [1024, 1280, 1512, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    const heights = await page.evaluate(() => {
-      const dock = document.querySelector('.xp-dock');
-      // The most buttons a question ever shows together.
-      const live = ['results', 'reveal', 'lock'].map(name => document.getElementById('xp-btn-' + name));
-      const shown = live.map(button => button.hidden);
-      live.forEach(button => { button.hidden = false; });
-      const full = dock.offsetHeight;
-      const wide = [...dock.querySelectorAll('.xp-dock-btn')].some(button => button.getBoundingClientRect().right > innerWidth);
-      live.forEach(button => { button.hidden = true; });
-      const empty = dock.offsetHeight;
-      live.forEach((button, index) => { button.hidden = shown[index]; });
-      return { grows: full !== empty, wide };
-    });
-    expect(heights, 'at ' + width).toEqual({ grows: false, wide: false });
+    await expect.poll(() => dockProblems(page), { message: 'at ' + width }).toEqual([]);
   }
   // Moving on quickly draws each slide once, in order, with one slide-in.
   await page.locator('#xp-btn-next').click();

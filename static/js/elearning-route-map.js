@@ -618,7 +618,7 @@
       if (root.XpedSummaryCard) {
         var loc = function (value) { return Model.getLocalized(value, lang, defLang); };
         card.appendChild(root.XpedSummaryCard.panel(Object.assign(root.XpedSummaryCard.takeaway(start, loc), {
-          title: Model.expeditionTitle(exp, lang), lang: lang,
+          title: Model.courseName(exp, lang), lang: lang,
           balance: balances[0] || null,
           plan: plans.length ? { heading: summaryText('summaryPlanHeading', 'myMiniPlan'), items: plans } : null,
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))

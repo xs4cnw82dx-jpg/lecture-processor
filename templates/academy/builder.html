@@ -68,6 +68,12 @@
     <a id="el-return-responses-link" href="{{ url_for('academy.library') }}" class="el-btn el-btn-sm">{{ tr("Back to Responses") }}</a>
   </div>
 
+  <div id="ac-small-screen" class="el-return-bar" hidden>
+    <span>{{ xped_t('builder.smallScreen') }}</span>
+    <button type="button" class="el-btn el-btn-sm" id="ac-small-preview">{{ xped_t('builder.stepPreview') }}</button>
+    <button type="button" class="el-btn el-btn-sm" id="ac-small-go">{{ xped_t('builder.smallGo') }}</button>
+  </div>
+
   {% include 'academy/builder_workspace.html' %}
   {% include 'elearning/builder_translation.html' %}
   {% include 'academy/builder_preview.html' %}

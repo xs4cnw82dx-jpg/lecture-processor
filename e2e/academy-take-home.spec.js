@@ -7,8 +7,8 @@ const text = nl => ({ nl, de: '', en: '' });
 const TITLE = 'Begrijp je pijn stap voor stap met een bijzonder lange titel die toch moet passen';
 
 async function finishedCourse(page, request, origin) {
-  const draft = Model.createExpeditionPreset('blank', 'Meenemen', 'nl');
-  draft.startPage.title = text(TITLE);
+  const draft = Model.createExpeditionPreset('blank', TITLE, 'nl');
+  draft.startPage.title = text('Een andere kop op de startpagina');
   draft.startPage.takeaway = {
     points: ['Pijn is altijd echt, ook zonder schade.', 'Je alarm kan te gevoelig staan. Dat is niet jouw schuld.', 'Met kleine stappen leert je brein bij.'].map((label, i) => ({ id: 'point_' + i, label: text(label) })),
     help: [{ id: 'help_1', label: text('Huisarts of fysiotherapeut'), detail: text('Praat met je huisarts als je pijn langer blijft.'), contact: 'voorbeeld.nl' }],
@@ -33,7 +33,7 @@ test('every card has one fixed size and nothing the learner chose is left out', 
   const chosen = course.modules[0].steps[0].blocks[0].data.factors.filter(factor => !factor.hidden);
   expect(chosen.filter(factor => !pictures[1].alt.includes(factor.label.nl))).toEqual([]);
   expect(pictures[2].alt).toContain('voorbeeld.nl');
-  // The page for paper or PDF has the same content as real text, under the title of the start page.
+  // The page for paper or PDF has the same content as real text, under the name of the expedition.
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
   await page.emulateMedia({ media: 'print' });
@@ -73,14 +73,19 @@ test('an author edits the end cards next to a preview of every card', async ({ a
   await expect(cards).toHaveCount(5);
   await expect.poll(() => cards.locator('img').evaluateAll(images => images.map(image => image.naturalWidth)), { timeout: 10_000 }).toEqual([1080, 1080, 1080, 1080, 1080]);
   const before = await cards.first().locator('img').getAttribute('src');
-  await cards.first().getByRole('button', { name: 'Kernpunt toevoegen' }).click();
   await page.getByLabel('Kernpunt 1').fill('Pijn is altijd echt.');
   await expect(cards.first().locator('img')).not.toHaveAttribute('src', before);
+  // The title of a card is changed where it stands, and the card follows the name of the expedition.
+  await cards.first().getByRole('textbox', { name: 'Titel van de kaart' }).fill('Mijn kernpunten');
+  await expect(page.getByRole('textbox', { name: 'Naam boven elke kaart' })).toHaveValue('Meenemen');
+  await page.locator('#el-exp-title').fill('Pijn begrijpen');
+  await expect(page.getByRole('textbox', { name: 'Naam boven elke kaart' })).toHaveValue('Pijn begrijpen');
   await page.getByLabel('Titel bij meer stappen').fill('Dit ga ik doen');
-  await page.locator('.ec-card').nth(3).getByRole('button', { name: 'Hulp toevoegen' }).click();
   await page.locator('.ec-help').getByLabel('Naam').fill('WIJ-team');
   await expect.poll(async () => (await saved())?.help[0]?.label.nl, { timeout: 15_000 }).toBe('WIJ-team');
-  expect(await saved()).toMatchObject({ points: [{ label: { nl: 'Pijn is altijd echt.' } }], titles: { plans: { nl: 'Dit ga ik doen' } } });
+  // The three lines for key points are always there; only the filled one reaches the card.
+  expect((await saved()).points.map(point => point.label.nl).filter(Boolean)).toEqual(['Pijn is altijd echt.']);
+  expect(await saved()).toMatchObject({ titles: { points: { nl: 'Mijn kernpunten' }, plans: { nl: 'Dit ga ik doen' } } });
 });
 
 test('the step card says step or steps and uses the title of the author', async ({ academyPage: page, academyOrigin }) => {

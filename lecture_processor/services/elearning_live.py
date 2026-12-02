@@ -75,6 +75,15 @@ def _status(session: dict) -> str:
     return status
 
 
+def _meeting_id(session: dict) -> str:
+    """The name under which the answers of this session stand in the course results."""
+    return f"live-{reporting.local_day(session.get('createdAt') or _now()):%Y%m%d}-{session['code'].lower()}"
+
+
+def _shown_session(session: dict) -> dict:
+    return {**session, 'status': _status(session), 'meeting': _meeting_id(session)}
+
+
 def _stamp(exp: dict) -> tuple:
     options = model.response_collection_options(exp.get('share') or {})
     return exp.get('revision'), exp.get('updated_at'), options['collectResponses'], options['collectionVersion']
@@ -121,6 +130,7 @@ def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list
                 'domain': step.get('domain') or mod.get('domain') or 'general',
                 'slideLayout': step.get('slideLayout') or 'standard',
                 **model.slide_options(step),
+                'phoneText': step.get('phoneText') or {},
                 'blocks': step.get('blocks') or [],
                 'hasInteractive': bool(interactive_blocks),
                 'interactiveBlockIds': [b['id'] for b in interactive_blocks],
@@ -453,7 +463,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             course = _course(db, entry, exp)
             with _LIVE_LOCK:
                 session_doc = entry['session']
-            return jsonify(session=session_doc, slides=course['presenter_slides'],
+            return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                            expedition=_presenter_course(exp, course))
 
     code = ''
@@ -489,7 +499,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     with _LIVE_LOCK:
         _LIVE_CACHE[code] = entry
     course = _course(db, entry, exp)
-    return jsonify(session=session_doc, slides=course['presenter_slides'],
+    return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                    expedition=_presenter_course(exp, course)), 201
 
 
@@ -638,7 +648,9 @@ def update_live_session(runtime, raw_code: str):
     course, _ = _presenter_access(runtime, db, entry)
     body = studio.payload()
     if 'cohort' in body:
-        body = {**body, 'cohort': _live_group(course['exp'], str(body['cohort'] or ''))}
+        # Read the groups again: a group made on the start screen a moment ago is not in the cached course.
+        exp = db.get(studio._exp_path(course['exp']['id']), fields=['id', 'share']) or course['exp']
+        body = {**body, 'cohort': _live_group(exp, str(body['cohort'] or ''))}
     # Presenter changes apply one at a time to the latest session, so none is lost.
     with entry['update_lock']:
         with _LIVE_LOCK:
@@ -669,7 +681,7 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
     spotlight_num = next((p['num'] for p in participants if p['id'] == spotlight_key), None)
 
     resp = make_response(jsonify(
-        session={**session_doc, 'status': _status(session_doc)},
+        session=_shown_session(session_doc),
         participantCount=len(participants),
         participants=participants,
         spotlightParticipantNum=spotlight_num,
@@ -694,7 +706,7 @@ def get_running_session(runtime, expedition_id: str):
     course = _course(db, entry, exp)
     with _LIVE_LOCK:
         session_doc = entry['session']
-    return jsonify(session=session_doc, slides=course['presenter_slides'], expedition=_presenter_course(exp, course))
+    return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'], expedition=_presenter_course(exp, course))
 
 
 def get_presenter_state(runtime, raw_code: str):
@@ -779,8 +791,7 @@ def _save_to_results(db, exp_id: str, code: str, key: str, session: dict, step_i
     """
     # Whole hours: a row says when the session was, not when one person tapped an answer.
     ts = studio.now() // 3600 * 3600
-    day = reporting.local_day(session.get('createdAt') or ts)
-    meeting = f'live-{day:%Y%m%d}-{code.lower()}'
+    meeting = _meeting_id(session)
     cohort = session.get('cohort') or 'default'
     session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
 

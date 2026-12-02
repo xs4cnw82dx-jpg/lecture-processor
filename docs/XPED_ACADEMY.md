@@ -36,7 +36,11 @@ CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`
 
 The session document holds what both screens need: the slide, the half of a slide that needs two screens (`slidePart`), the group (`cohort`) and the clock (`timer`). The clock starts with the first slide and keeps running when a screen is reloaded. Participants never receive the clock or the notes.
 
-The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later.
+The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
+
+The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step; a button without its label keeps its name for a screen reader and a tooltip. Only below 900 pixels may the bar wrap.
+
+A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step.
 
 ## Phone preview
 
@@ -74,11 +78,15 @@ The confirmation explains that starting deletion ends author access and blocks e
 
 `deliveryMode` says whether a course is an e-learning, an interactive presentation or both. Authors choose it when they make a course and change it from the library, the start page in the editor or the course page. The library and the results overview filter on it.
 
+The account menu links to the archive (`/expedities?toon=archief`) and the trash (`/expedities?toon=prullenbak`). Both are choices in the library's filter.
+
+An author can pin up to three folders. `PUT /api/academy/folders/pinned` stores the pins in the author's own folder list. Each pin has its own colour and opens the folder with one click.
+
 Archiving sets `archivedAt`. An archived course leaves the active list and keeps its link, content and results. Deleting is a different action and goes through the trash.
 
 ## Deleting a course
 
-Deleting a course moves it to its owner's trash at the bottom of the library. `trashedAt` on the course document marks it. Its content, media and results stay, running live sessions end, and every other route answers as if the course were gone. `model.course_unavailable` is the one check for that. The owner can restore it for 30 days. An undo within two minutes also reopens the learner link; a later restore leaves the link closed. After 30 days the owner's next visit to the library erases it, one course per request. Erasing by hand is only possible from the trash and uses the same resumable removal as before.
+Deleting a course moves it to its owner's trash, at the bottom of the library and under the account menu. `trashedAt` on the course document marks it. Its content, media and results stay, running live sessions end, and every other route answers as if the course were gone. `model.course_unavailable` is the one check for that. The owner can restore it for 30 days. An undo within two minutes also reopens the learner link; a later restore leaves the link closed. After 30 days the owner's next visit to the library erases it, one course per request. Erasing by hand is only possible from the trash and uses the same resumable removal as before.
 
 ## Learner time and course reports
 

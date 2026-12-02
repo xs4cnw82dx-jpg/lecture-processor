@@ -35,15 +35,29 @@
   const filters = document.getElementById('ac-library-filters');
   const kindFilter = document.getElementById('ac-library-kind');
   const archivedFilter = document.getElementById('ac-library-archived');
+  // The account menu links to the archive and the trash, so the choice stands in the address.
+  const views = { archief: '1', prullenbak: 'trash' };
+  archivedFilter.value = views[new URLSearchParams(location.search).get('toon')] || '';
+  function showView() {
+    const url = new URL(location.href);
+    const name = Object.keys(views).find(key => views[key] === archivedFilter.value);
+    if (name) url.searchParams.set('toon', name);
+    else url.searchParams.delete('toon');
+    history.replaceState(history.state, '', url);
+    drawTrash();
+  }
+  archivedFilter.addEventListener('change', showView);
   [kindFilter, archivedFilter].forEach(select => select.addEventListener('change', () => renderLibrary?.()));
   const kindOf = course => ['presentation', 'hybrid'].includes(course.deliveryMode) ? course.deliveryMode : 'elearning';
   const kindNames = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
   function filtered(courses) {
-    filters.hidden = !courses.length;
+    filters.hidden = !courses.length && !archivedFilter.value;
+    if (archivedFilter.value === 'trash') return [];
     return courses.filter(course => Boolean(course.archived) === Boolean(archivedFilter.value)
       && (!kindFilter.value || kindOf(course) === kindFilter.value || (kindOf(course) === 'hybrid' && !archivedFilter.value && kindFilter.value !== 'hybrid')));
   }
-  function emptyText() { return archivedFilter.value ? uiText('library.noneArchived') : uiText('library.noneOfKind'); }
+  function emptyText() { return archivedFilter.value === 'trash' ? '' : archivedFilter.value ? uiText('library.noneArchived') : uiText('library.noneOfKind'); }
+  const otherView = () => Boolean(archivedFilter.value);
   function kindBadge(course) {
     const badge = node('span', kindNames[kindOf(course)], 'ac-kind-badge');
     badge.dataset.kind = kindOf(course);
@@ -353,11 +367,24 @@
     eraseConfirm.disabled = false;
   }
 
+  let trashed = [];
+  // Below the list when there is something in it, and a view of its own from the account menu.
+  function drawTrash() {
+    const alone = archivedFilter.value === 'trash';
+    trash.classList.toggle('is-alone', alone);
+    trash.hidden = !alone && !trashed.length;
+    if (alone) trash.open = true;
+    else if (!trashed.length) trash.open = false;
+    document.getElementById('ac-trash-empty').hidden = trashed.length > 0;
+    trash.querySelector('.ac-trash-help').hidden = !trashed.length;
+    // Folders and kinds say nothing about what is in the trash.
+    document.body.classList.toggle('is-trash-view', alone);
+  }
   function showTrash(courses, api, reload) {
     trashApi = api;
     reloadLibrary = reload;
-    trash.hidden = !courses.length;
-    if (!courses.length) trash.open = false;
+    trashed = courses;
+    drawTrash();
     document.getElementById('ac-trash-title').textContent = uiText('trash.title', { count: courses.length });
     document.getElementById('ac-trash-list').replaceChildren(...courses.map(course => {
       const item = node('li');
@@ -397,6 +424,6 @@
   });
   eraseDialog.addEventListener('close', () => { erasing = null; });
 
-  window.XpedAcademyLibrary = {filtered, emptyText, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
+  window.XpedAcademyLibrary = {filtered, emptyText, otherView, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
     showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();

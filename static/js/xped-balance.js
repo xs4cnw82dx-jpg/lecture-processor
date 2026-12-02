@@ -209,16 +209,26 @@
     return group;
   }
 
-  /* All names of one side. Rows get closer together when there are many, and a long name takes two lines. */
+  /* All names of one side. Rows get closer together when there are many, and a long name takes two lines.
+     On a slide the right side is the mirror of the left: its title stands in the corner too. */
   function list(items, title, color, box, paint, text) {
-    var group = shape('g', {}, [label(box.x, box.y + box.font * 0.9, title, Math.min(box.font * 1.14, box.width / (title.length * 0.54)), { fill: color, 'font-weight': 700 })]);
+    var right = box.side === 'right';
+    var from = right ? box.x + box.width : box.x;
+    var to = right ? -1 : 1;
+    var anchor = function (end) { return end === right ? {} : { 'text-anchor': 'end' }; };
+    var group = shape('g', {}, [label(from, box.y + box.font * 0.9, title, Math.min(box.font * 1.14, box.width / (title.length * 0.54)), Object.assign({ fill: color, 'font-weight': 700 }, anchor(false)))]);
     var indent = box.font * 1.4;
     // In a group the number of people stands in a column of its own.
     var width = box.width - indent - (items.some(function (item) { return item.people; }) ? box.font * 2.2 : 0);
     var room = Math.floor(width / (box.font * 0.49));
     var entries = byColour(items).map(function (item) {
       var name = item.label;
-      var cut = name.length > room * 1.12 ? name.lastIndexOf(' ', room) : -1;
+      // A long name becomes two lines of about the same length, the first one the longer, so both keep their size.
+      var cut = -1;
+      if (name.length > room * 1.12) {
+        cut = name.indexOf(' ', Math.ceil((name.length - 1) / 2));
+        if (cut < 0) cut = name.lastIndexOf(' ');
+      }
       return { item: item, lines: cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name] };
     });
     var top = box.y + box.font * 1.75;
@@ -227,12 +237,13 @@
     var size = Math.min(box.font, row * 0.7);
     entries.forEach(function (entry) {
       var height = row * (entry.lines.length > 1 ? 1.7 : 1);
-      group.append(shape('circle', { cx: round(box.x + size * 0.5), cy: round(top + height / 2), r: round(size * (0.17 + entry.item.level * 0.09)), fill: paint(entry.item.domain) }));
+      group.append(shape('circle', { cx: round(from + to * size * 0.5), cy: round(top + height / 2), r: round(size * (0.17 + entry.item.level * 0.09)), fill: paint(entry.item.domain) }));
+      // Both lines of a name have one size.
+      var fitted = Math.min(size, width / (Math.max.apply(null, entry.lines.map(function (line) { return line.length; })) * 0.49));
       entry.lines.forEach(function (line, index) {
-        var fitted = Math.min(size, width / (line.length * 0.49));
-        group.append(label(box.x + indent, top + height / 2 + fitted * 0.35 + (index - (entry.lines.length - 1) / 2) * size * 1.1, line, fitted));
+        group.append(label(from + to * indent, top + height / 2 + fitted * 0.35 + (index - (entry.lines.length - 1) / 2) * size * 1.1, line, fitted, anchor(false)));
       });
-      if (entry.item.people) group.append(label(box.x + box.width, top + height / 2 + size * 0.35, text.people.replace('{n}', entry.item.people), size, { 'text-anchor': 'end', 'font-weight': 700, 'fill-opacity': 0.85 }));
+      if (entry.item.people) group.append(label(from + to * box.width, top + height / 2 + size * 0.35, text.people.replace('{n}', entry.item.people), size, Object.assign({ 'font-weight': 700, 'fill-opacity': 0.85 }, anchor(true))));
       top += height;
     });
     return group;
@@ -245,7 +256,7 @@
     if (variant === 'scale') return { width: 1000, height: 460, center: 500, beam: 62, arm: 232, half: 180, drop: 258, foot: 436, ball: 38, base: 1.1, lists: null };
     if (variant !== 'card' && variant !== 'pdf') {
       return { width: 1168, height: 422, center: 584, beam: 50, arm: 138, half: 120, drop: 212, foot: 405, ball: 27, base: 1,
-        lists: [{ x: 28, y: 14, width: 284, height: 397, font: 22 }, { x: 858, y: 14, width: 284, height: 397, font: 22 }] };
+        lists: [{ x: 28, y: 14, width: 284, height: 397, font: 22 }, { x: 856, y: 14, width: 284, height: 397, font: 22, side: 'right' }] };
     }
     var rows = Math.max(1, sides.load.length, sides.resource.length);
     var names = 56 + Math.min(rows, 14) * 46;

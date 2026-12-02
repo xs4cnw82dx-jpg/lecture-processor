@@ -62,10 +62,12 @@
   showTab(new URLSearchParams(window.location.search).get('tab'));
 
   /* ---- Names ---- */
-  function meetingName(meeting) {
-    var day = /^live-(\d{4})(\d{2})(\d{2})-/.exec(meeting.id || meeting);
+  // Takes a meeting of the report, or only its id from an address. (Text has a built-in `at` of its own.)
+  function meetingName(given) {
+    var meeting = typeof given === 'string' ? ((data && data.meetings) || []).find(function (entry) { return entry.id === given; }) || { id: given } : given;
+    var day = /^live-(\d{4})(\d{2})(\d{2})-/.exec(meeting.id);
     var at = meeting.at ? new Date(meeting.at * 1000) : day && new Date(day[1] + '-' + day[2] + '-' + day[3] + 'T12:00:00');
-    if (!at) return String(meeting.id || meeting);
+    if (!at) return String(meeting.id);
     var format = { day: 'numeric', month: 'long', year: 'numeric' };
     if (meeting.at) Object.assign(format, { hour: '2-digit', minute: '2-digit' });
     return uiText('report.meetingOn', { date: i18n.date(at, format) });
@@ -456,7 +458,7 @@
         if (mine !== compare.ask) return;
         picks.querySelectorAll('label[data-series]').forEach(function (pick) {
           var column = columns.find(function (item) { return String(item.series) === pick.dataset.series; });
-          if (column) pick.append(el('small', '', 'n = ' + column.total));
+          if (column) pick.append(el('small', '', uiText('report.countPeople', { count: column.total })));
         });
         drawComparison(result, columns);
       },

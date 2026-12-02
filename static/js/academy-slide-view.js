@@ -567,7 +567,7 @@
         var img = el('img');
         img.alt = '';
         if (hero.kind === 'asset') options.setMediaSource(img, options.assetUrl(hero.assetId));
-        else if (!Model.applyXpedImage(img, hero.staticPath, { width: 340 })) img.src = hero.staticPath;
+        else if (!Model.applyXpedImage(img, hero.staticPath, { width: 560 })) img.src = hero.staticPath;
         art.append(img);
         left.append(art);
       }

@@ -3,6 +3,7 @@
 {% set academy_style = 'library' %}
 {% from '_academy_copy.html' import tr with context %}
 {% from 'academy/_loading.html' import loading %}
+{% from 'academy/_shell_icons.html' import icon %}
 {% block body_attrs %} class="el-library-body academy-body"{% endblock %}
 {% block title %}{{ 'Expeditionen' if academy_locale == 'de' else 'Expedities' }} · xPED Academy{% endblock %}
 {% block body %}
@@ -30,10 +31,12 @@
           <label for="academy-folder-filter">{{ tr("Folder") }}</label>
         </span>
         <select id="academy-folder-filter" class="xped-input"><option value="*">{{ tr("All expeditions") }}</option></select>
+        <div class="ac-folder-pins" id="academy-folder-pins" role="group" aria-label="{{ xped_t('library.pinnedFolders') }}"></div>
         <div class="ac-folder-actions">
+          <button type="button" class="btn small ac-pin-btn" id="academy-folder-pin" aria-haspopup="dialog" title="{{ xped_t('library.pinTitle') }}">{{ icon('pin', 15) }}<span>{{ xped_t('library.pin') }}</span></button>
           <button type="button" class="btn small" id="academy-folder-create">{{ tr("New folder") }}</button>
-          <button type="button" class="btn small" id="academy-folder-rename" hidden>{{ tr("Rename folder") }}</button>
-          <button type="button" class="btn small" id="academy-folder-delete" hidden>{{ tr("Delete folder") }}</button>
+          <button type="button" class="btn small ac-icon-btn" id="academy-folder-rename" aria-label="{{ tr("Rename folder") }}" title="{{ tr("Rename folder") }}" hidden>{{ icon('pencil', 16) }}</button>
+          <button type="button" class="btn small danger ac-icon-btn" id="academy-folder-delete" aria-label="{{ tr("Delete folder") }}" title="{{ tr("Delete folder") }}" hidden>{{ icon('trash', 16) }}</button>
         </div>
       </div>
 
@@ -49,6 +52,7 @@
           <select data-app-select id="ac-library-archived" aria-label="{{ xped_t('library.show') }}">
             <option value="">{{ xped_t('library.active') }}</option>
             <option value="1">{{ xped_t('library.archived') }}</option>
+            <option value="trash">{{ xped_t('library.trash') }}</option>
           </select>
         </div>
         <input type="search" id="el-dash-search" class="xped-input el-dash-search-input" placeholder="{{ tr("Search expeditions…") }}" aria-label="{{ tr("Search expeditions") }}" hidden>
@@ -65,6 +69,7 @@
       <details class="ac-trash" id="ac-trash" hidden>
         <summary><span id="ac-trash-title"></span></summary>
         <p class="ac-trash-help">{{ xped_t('trash.help') }}</p>
+        <p id="ac-trash-empty" hidden>{{ xped_t('library.trashEmpty') }}</p>
         <ul id="ac-trash-list"></ul>
       </details>
     </main>
