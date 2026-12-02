@@ -1,4 +1,5 @@
-/* Slides on a fixed canvas of 1280 × 720, scaled as a whole (static/js/academy-slide-view.js).
+/* Slides on a canvas of 1280 × 720, scaled as a whole (static/js/academy-slide-view.js). On a beamer
+   that is wider than 16:9 the canvas is wider too (--canvas-width), up to 1480.
    Sizes below are canvas pixels, so nothing here depends on the size of the screen. */
 :is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas) {
   --xp-sand: #faf8f4;
@@ -27,7 +28,7 @@
 
 .xp-canvas-box {
   position: relative;
-  width: calc(1280px * var(--canvas-scale, 1));
+  width: calc(var(--canvas-width, 1280) * 1px * var(--canvas-scale, 1));
   height: calc(720px * var(--canvas-scale, 1));
   overflow: hidden;
 }
@@ -35,7 +36,7 @@
   position: absolute;
   inset: 0 auto auto 0;
   box-sizing: border-box;
-  width: 1280px;
+  width: calc(var(--canvas-width, 1280) * 1px);
   height: 720px;
   transform: scale(var(--canvas-scale, 1));
   transform-origin: 0 0;
@@ -45,6 +46,7 @@
   font: 400 24px/1.45 var(--xped-font-body, 'General Sans', system-ui, sans-serif);
   text-align: start;
 }
+.xp-canvas.is-measuring { width: 1280px; }
 .xp-canvas :is(h1, h2, h3, p) { margin: 0; }
 .xp-canvas :is(h1, .xp-live-question, .xp-stat-headline, .xp-qr-heading) {
   font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
@@ -282,6 +284,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-bar-row.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); }
 .xp-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 24px; line-height: 1.35; }
 .xp-bar-label { color: var(--xp-navy); font-weight: 600; }
+/* An empty number has a baseline as well, so a row keeps its height when the results appear. */
+.xp-bar-val:empty::before { content: "\200b"; }
 .xp-bar-val { flex: none; min-height: 1.35em; color: var(--xp-mint); font-weight: 700; font-variant-numeric: tabular-nums; }
 .xp-bar-progress { height: 20px; }
 .xp-live-chart-card:not(.has-results) .xp-bar-progress { visibility: hidden; }
@@ -361,6 +365,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-live-chart-card[data-poll="image_choice"] { flex: 1 1 0; min-height: 0; padding: 20px 24px; gap: 10px; }
 .xp-picture-poll { display: flex; flex-direction: column; gap: 10px; }
 .xp-picture-poll > .xp-stage-block { flex: 1 1 0; }
+/* Without a question in the card, this line shares a row with the number of answers. */
+.xp-live-chart-head:not(:has(> .xp-live-question)) + .xp-picture-poll > .xp-picture-hint:first-child { margin-top: -42px; min-height: 32px; }
 .xp-picture-hint { color: var(--xp-muted); font-size: 18px; line-height: 1.3; text-align: center; }
 .xp-picture-result { display: grid; gap: 4px; }
 .xp-picture-value { min-height: 26px; color: var(--xp-mint); font-size: 20px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
@@ -370,6 +376,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 
 /* Background questions */
 .xp-profile-intro { flex: 1; order: -1; color: var(--xp-ink); font-size: 20px; line-height: 1.4; }
+/* Under its own question the introduction takes a line of its own. */
+.xp-live-chart-head:has(> .xp-live-question + .xp-profile-intro) { flex-wrap: wrap; gap: 4px 24px; }
+.xp-live-question + .xp-profile-intro { flex: 1 0 100%; order: 1; }
 .xp-profile-poll { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; align-content: start; }
 .xp-profile-poll.has-picture { position: relative; padding-right: 176px; }
 .xp-profile-picture { position: absolute; top: 0; right: 0; width: 150px; height: 150px; object-fit: contain; }

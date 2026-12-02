@@ -581,11 +581,11 @@ button.xped-journey-card:hover { border-color: var(--xped-blue); background: var
 }
 .xped-block { position: relative; }
 .xped-surface-scope .xped-question-text {
-  font-family: var(--xped-font-body);
-  font-size: clamp(1.08rem, 1.8vw, 1.22rem);
-  font-weight: 400;
+  font-family: var(--xped-font-display);
+  font-size: clamp(1.12rem, 1.8vw, 1.22rem);
+  font-weight: 700;
   color: var(--xped-navy);
-  line-height: 1.38;
+  line-height: 1.3;
   margin: 0 0 8px;
 }
 .xped-richtext-body {
@@ -812,6 +812,14 @@ button.el-dropzone { width: 100%; font: inherit; }
   white-space: pre-wrap;
 }
 .xped-story-meta { font-size: 0.86rem; color: var(--xped-ink-muted); }
+@container (max-width: 480px) {
+  /* The portrait and the name share a line, so the story is as wide as the card. */
+  .xped-story-card { gap: 14px; padding: 18px; }
+  .xped-story-card > div { display: contents; }
+  .xped-story-meta { grid-area: 1 / 2; align-self: center; font-size: 0; }
+  .xped-story-meta > * { display: block; font-size: 0.86rem; }
+  .xped-story-quote { grid-column: 1 / -1; margin: 0; }
+}
 .xped-story-meta strong { color: var(--xped-navy); }
 
 /* Smooth Animated Accordion (<details>) — Modern Web Guidance (S-15) */
@@ -1280,6 +1288,11 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   cursor: pointer;
 }
 .xped-rank-item .el-icon-btn:disabled { opacity: .5; cursor: default; }
+@container (max-width: 480px) {
+  .xped-rank-item { padding: 10px 12px; }
+  .xped-rank-item .el-btn-row:first-child { gap: 12px; }
+  .xped-rank-item .el-btn-row:last-child { flex-direction: column; }
+}
 .xped-rank-pos {
   width: 28px;
   height: 28px;
@@ -1423,16 +1436,19 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 
 /* Mini-Plan Chips */
 .xped-plan-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+@container (max-width: 480px) { .xped-plan-chips { display: grid; } }
 .xped-plan-chip {
   min-height: 44px;
-  padding: 9px 18px;
-  border-radius: var(--xped-radius-pill);
+  padding: 11px 16px;
+  border-radius: var(--xped-radius-md);
   border: 1.5px solid var(--xped-border-strong);
   background: var(--xped-surface);
   color: var(--xped-navy);
   font-family: inherit;
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: start;
   cursor: pointer;
   transition: all 0.15s var(--xped-ease);
 }
@@ -1518,18 +1534,14 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 
 @container (max-width: 620px) {
   .xped-course-details:has(> :nth-child(2)) { grid-template-columns: 1fr; }
-  .xped-hero-grid {
-    grid-template-columns: minmax(0, 1fr) clamp(64px, 25cqi, 120px);
-    gap: 0 12px;
-    align-items: end;
-  }
+  /* On a phone the title has the full width, and the picture below it is large enough to see. */
+  .xped-hero-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .xped-hero-copy { display: contents; }
-  .xped-hero-kicker, .xped-hero-title { grid-column: 1; align-self: end; }
-  .xped-hero-art { grid-column: 2; grid-row: 1 / 3; }
-  .xped-hero-art img { height: 86px; }
+  .xped-hero-art { order: 1; justify-items: start; margin-top: 16px; }
+  .xped-hero-art img { width: auto; max-width: 100%; height: 150px; }
   .xped-hero-art::before { display: none; }
-  .xped-hero-subtitle, .xped-hero-cta-row { grid-column: 1 / -1; }
-  .xped-hero-grid:not(:has(.xped-hero-kicker)) .xped-hero-art { grid-row: 1; }
+  .xped-hero-subtitle { order: 2; }
+  .xped-hero-cta-row { order: 3; }
   .xped-route-intro { display: grid; }
   .xped-image-block.layout-split-left,
   .xped-image-block.layout-split-right,
@@ -1630,8 +1642,9 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .xped-plan-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
 }
+.xped-plan-chip > svg { flex: none; }
 
 /* Custom SVG / Animation Slot (Coding Agent Blueprint & Built-In Pain Animations) */
 .xped-visual-stage {
@@ -1811,6 +1824,13 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: 700;
 }
 .xped-scale-mid-btn { font-size: 0.8rem; min-height: 30px; padding: 3px 10px; }
+.xped-scale-wrap .xped-step-kicker-row { padding-bottom: 6px; border: 0; margin-bottom: 8px; }
+@container (max-width: 480px) {
+  /* The value says it is your choice; the two buttons share one line. */
+  .xped-scale-wrap { padding: 16px; }
+  .xped-scale-wrap .xped-step-kicker-row > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .xped-scale-wrap .xped-step-kicker-row .el-btn-row { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
+}
 .xped-limit-meta { margin-top: 8px; font-size: 0.82rem; font-weight: 600; }
 .xped-limit-meta.is-warn { color: #b45309; }
 .xped-bp-copy-fallback {
@@ -2091,6 +2111,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 
 /* The balance: one drawing with a person, and buttons on both sides */
 .xped-balance-figure { display: block; width: 100%; height: auto; }
+.el-summary-section > .xped-balance-figure { border-radius: var(--xped-radius-md); }
 .xb-picker { container-type: inline-size; margin-top: 12px; color: var(--xped-navy); }
 .xb-scale { padding: 12px 14px; border-radius: var(--xped-radius-md); background: linear-gradient(180deg, #062940, #0b3a59); color: #ffffff; }
 .xb-drawing { max-width: 560px; margin: 0 auto; }
@@ -2111,7 +2132,7 @@ button.xb-chip:focus-visible, .xb-tab:focus-visible { outline: 3px solid var(--x
 .xb-dot[data-domain="psycho"] { background: #2b9be8; }
 .xb-dot[data-domain="social"] { background: #ffd617; }
 .xb-dot[data-domain="coral"] { background: #f27874; }
-.xb-chip-name { font-size: 1rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.xb-chip-name { font-size: 1rem; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
 .xb-dots { position: absolute; right: 10px; bottom: 6px; left: 40px; display: flex; gap: 4px; }
 .xb-dots i { flex: 1; height: 4px; border-radius: 999px; background: var(--xped-border); }
 .xb-chip:is([data-level="1"], [data-level="2"], [data-level="3"]) { border-color: var(--xped-navy); }
@@ -2135,12 +2156,12 @@ button.xb-chip:focus-visible, .xb-tab:focus-visible { outline: 3px solid var(--x
 .xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); }
 .xb-add-button { justify-self: start; border-color: var(--xped-navy); background: var(--xped-navy); color: #ffffff; }
 @container (max-width: 560px) {
-  .xb-scale { position: sticky; top: 0; z-index: 2; margin-inline: -4px; padding: 6px 10px 8px; box-shadow: 0 6px 14px rgba(6, 41, 64, 0.1); }
+  .xb-scale { position: sticky; top: 0; z-index: 2; padding: 6px 10px 8px; box-shadow: 0 6px 14px rgba(6, 41, 64, 0.1); }
   .xb-drawing { max-width: 320px; }
   .xb-status { margin-top: 0; font-size: 0.95rem; }
   .xb-hint { margin: 10px 0; }
-  .xb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-canvas); }
-  .xb-tab { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 0; border-radius: var(--xped-radius-sm, 10px); background: transparent; color: var(--xped-navy); font: inherit; font-weight: 700; cursor: pointer; }
+  .xb-tabs { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; margin-top: 8px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-canvas); }
+  .xb-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 4px 6px; white-space: nowrap; border: 0; border-radius: var(--xped-radius-sm, 10px); background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
   .xb-tab[aria-selected="true"] { background: var(--xped-navy); color: #ffffff; }
   .xb-count { min-width: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; background: rgba(6, 41, 64, 0.1); font-size: 0.9rem; line-height: 24px; }
   .xb-tab[aria-selected="true"] .xb-count { background: rgba(255, 255, 255, 0.2); }

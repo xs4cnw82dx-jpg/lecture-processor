@@ -32,13 +32,13 @@ CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`
 
 ## Live presentations
 
-`/expedities/<id>/presenteren` is the beamer. `/expedities/<id>/presentator` is the presenter's own screen, with notes, the slide that is shown now, the next slide, a clock and the same buttons. In the same browser both screens talk to each other through a `BroadcastChannel`. On another device, such as a phone, the presenter screen reads and changes the session through the server. Both draw slides with `static/js/academy-slide-view.js`, on one canvas of 1280 × 720.
+`/expedities/<id>/presenteren` is the beamer. `/expedities/<id>/presentator` is the presenter's own screen, with notes, the slide that is shown now, the next slide, a clock and the same buttons. In the same browser both screens talk to each other through a `BroadcastChannel`. On another device, such as a phone, the presenter screen reads and changes the session through the server. Both draw slides with `static/js/academy-slide-view.js`, on one canvas of 1280 × 720. On a beamer that is wider than 16:9 the canvas is wider too, up to 1480. How a slide is divided into parts is always decided at 1280, so the beamer and the presenter's own screen show the same parts.
 
 The session document holds what both screens need: the slide, the half of a slide that needs two screens (`slidePart`), the group (`cohort`) and the clock (`timer`). The clock starts with the first slide and keeps running when a screen is reloaded. Participants never receive the clock or the notes.
 
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
-The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step; a button without its label keeps its name for a screen reader and a tooltip. Only below 900 pixels may the bar wrap.
+The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.
 
 A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step.
 

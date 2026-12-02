@@ -1,12 +1,14 @@
 /* Slides for the beamer, the presenter's second screen and the editor's beamer preview.
-   Every slide is laid out on one fixed canvas of 1280 × 720 and scaled as a whole, so it
-   looks the same on every screen and never scrolls. */
+   Every slide is laid out on one canvas of 1280 × 720 and scaled as a whole, so it looks the
+   same on every screen and never scrolls. A beamer that is wider gives the slide extra width;
+   how a slide is divided is always decided at 1280, so every screen shows the same parts. */
 (function (root) {
   'use strict';
 
   var doc = document;
   var WIDTH = 1280;
   var HEIGHT = 720;
+  var WIDEST = 1480;
   var POLLS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   var MEDIA = ['image', 'custom_visual', 'video', 'hotspot'];
   // Text shrinks in these steps before a slide is shown in parts. The last steps are for one block that fills a slide.
@@ -23,8 +25,8 @@
   }
 
   var mounts = 0;
-  /* Scales one canvas to the largest size that fits its host. */
-  function mount(host) {
+  /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */
+  function mount(host, how) {
     var box = el('div', 'xp-canvas-box');
     // The page's policy has no inline styles, so the scale lives in a small sheet of its own.
     var sheet = new CSSStyleSheet();
@@ -34,6 +36,7 @@
     var canvas = el('div', 'xp-canvas');
     box.append(canvas);
     host.replaceChildren(box);
+    var now = 0;
     function scale() {
       var style = getComputedStyle(host);
       var width = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -42,14 +45,25 @@
       var factor = width / WIDTH;
       // A host without a height of its own takes the height of the scaled canvas.
       if (!host.hasAttribute('data-canvas-width') && height > 0) factor = Math.min(factor, height / HEIGHT);
-      sheet.replaceSync('.xp-canvas-box[data-canvas="' + id + '"]{--canvas-scale:' + factor.toFixed(4) + '}');
+      var across = how && how.wide ? Math.max(WIDTH, Math.min(WIDEST, Math.floor(width / factor))) : WIDTH;
+      sheet.replaceSync('.xp-canvas-box[data-canvas="' + id + '"]{--canvas-scale:' + factor.toFixed(4) + ';--canvas-width:' + across + '}');
+      if (across === now) return;
+      now = across;
+      if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
     }
     var observer = new ResizeObserver(scale);
     observer.observe(host);
     scale();
     return {
       canvas: canvas,
-      show: function (node) { canvas.replaceChildren(node); if (node.layoutSlide) node.layoutSlide(); },
+      show: function (node) {
+        canvas.replaceChildren(node);
+        if (!node.layoutSlide) return;
+        canvas.classList.add('is-measuring');
+        node.layoutSlide();
+        canvas.classList.remove('is-measuring');
+        node.refit();
+      },
       destroy: function () {
         observer.disconnect();
         doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (other) { return other !== sheet; });
@@ -468,9 +482,11 @@
             : Balance.groupSides(block.data, agg, loc);
           var levels = {};
           sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = item.people || item.level; });
-          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints]);
+          // As wide as the card for the height there is, in the units of the drawing.
+          var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
+          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
           if (previous && previous.state === state) return;
-          var picture = Balance.figure(sides, { variant: 'stage', lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+          var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
             from: previous ? previous.tilt : 0, earlier: previous && previous.places });
           drawing.replaceChildren(picture);
           banner.replaceChildren();
@@ -593,6 +609,7 @@
       frame.dataset.ratio = slide.slideRatio || 'even';
       var blocks = slide.blocks || [];
       var polls = [];
+      var seen = view;
       var firstPoll = blocks.find(function (block) { return POLLS.includes(block.type); });
       var texts = headings(loc(slide.title), firstPoll ? questionOf(firstPoll) : '');
 
@@ -672,9 +689,16 @@
         var current = parts[part];
         place(current.items);
         content.dataset.zoom = current.zoom;
+        refit();
         frame.dataset.parts = String(parts.length);
         partLabel.hidden = parts.length < 2;
         partLabel.textContent = parts.length > 1 ? uiText('presenter.partOf', { n: part + 1, total: parts.length }) : '';
+      }
+      /* The largest text with which this part fits the canvas as wide as it is now. */
+      function refit() {
+        if (!frame.isConnected || !parts.length || frame.parentElement.classList.contains('is-measuring')) return;
+        polls.forEach(function (poll) { poll.update(seen); });
+        content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
       }
       /* Runs once the slide is on a canvas, because it measures. */
       function layoutSlide() {
@@ -705,17 +729,12 @@
       frame.partIds = function () { return parts.map(function (entry) { return entry.items.map(function (item) { return item.id; }); }); };
       frame.currentPart = function () { return part; };
       frame.showPart = showPart;
+      frame.refit = refit;
       frame.updatePolls = function (next) {
-        polls.forEach(function (poll) { poll.update(next); });
+        seen = next;
         // New answers can make a card taller; it still has to fit.
-        if (frame.isConnected && parts.length) {
-          var entry = parts[part];
-          if (polls.some(function (poll) { return poll.node.isConnected; })) {
-            var again = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); });
-            entry.zoom = again || LAST_ZOOMS[LAST_ZOOMS.length - 1];
-            content.dataset.zoom = entry.zoom;
-          }
-        }
+        if (polls.some(function (poll) { return poll.node.isConnected; })) refit();
+        else polls.forEach(function (poll) { poll.update(next); });
       };
       polls.forEach(function (poll) { poll.update(view); });
       return frame;

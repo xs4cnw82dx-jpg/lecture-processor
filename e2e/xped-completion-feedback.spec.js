@@ -105,6 +105,8 @@ test('the chart, custom completion copy and same-tab editing position survive no
   await page.getByRole('button',{name:/Start building this step/}).click();
   await page.getByRole('searchbox',{name:'Search blocks'}).fill('Percentage');
   await page.locator('#el-picker-insert').click();
+  // The new block takes the focus one frame later and draws its settings again.
+  await expect.poll(() => page.evaluate(() => document.getElementById('el-canvas-card').contains(document.activeElement))).toBe(true);
   const value = page.getByRole('spinbutton',{name:'Percentage (0–100)'});
   await value.fill('52');
   await expect(page.locator('#el-canvas-card progress')).toHaveAttribute('value','52');

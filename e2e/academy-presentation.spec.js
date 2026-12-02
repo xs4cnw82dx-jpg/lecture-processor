@@ -301,6 +301,25 @@ test('the logo leads back to the course, which offers the way back into the runn
 
 const SCREENS = [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1512, 827], [1920, 1080], [2560, 1440]];
 
+test('the next button and the answers stay where they are, also when the results appear', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, slides } = await startSession(page, academyOrigin, request);
+  await page.setViewportSize({ width: 1512, height: 827 });
+  const place = locator => locator.evaluate(node => { const box = node.getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top), Math.round(box.height)]; });
+  const start = await place(page.locator('#xp-btn-next'));
+  for (const type of ['myth_fact', 'mcq', 'balance_scale', 'scale', 'mini_plan']) {
+    await goTo(slides.findIndex(slide => slide.blocks.some(block => block.type === type)) + 1);
+    expect(await place(page.locator('#xp-btn-next')), type).toEqual(start);
+    const rows = page.locator('.xp-bar-row');
+    const before = await Promise.all((await rows.all()).map(place));
+    await page.locator('#xp-btn-results').click();
+    await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'true');
+    const after = await Promise.all((await rows.all()).map(place));
+    // Half a pixel may round differently.
+    expect(after.flat().every((value, index) => Math.abs(value - before.flat()[index]) < 2), type + JSON.stringify([before, after])).toBe(true);
+    await page.locator('#xp-btn-results').click();
+  }
+});
+
 test('every slide fits every beamer, with and without results, and never scrolls', async ({ academyPage: page, academyOrigin, request }) => {
   test.setTimeout(150_000);
   const { goTo, code } = await startSession(page, academyOrigin, request);
@@ -310,13 +329,16 @@ test('every slide fits every beamer, with and without results, and never scrolls
     const stage = document.getElementById('xp-stage');
     const canvas = document.querySelector('.xp-canvas').getBoundingClientRect();
     const host = stage.getBoundingClientRect();
+    const style = getComputedStyle(stage);
+    const room = { width: stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
     const slide = document.querySelector('.xp-slide');
     const tooTall = [...document.querySelectorAll('.xp-slide-column, .xp-slide-content, .xp-lobby')]
       .filter(node => node.scrollHeight > node.clientHeight + 2).map(node => node.className);
     return {
       scrolls: stage.scrollHeight > stage.clientHeight,
       outside: canvas.left < host.left - 1 || canvas.right > host.right + 1 || canvas.top < host.top - 1 || canvas.bottom > host.bottom + 1,
-      ratio: Math.round(canvas.width / canvas.height * 100) / 100,
+      // 16:9, and on a wider screen as wide as the screen, up to 1480 by 720.
+      shape: Math.abs(canvas.width / canvas.height - Math.min(1480 / 720, Math.max(1280 / 720, room.width / room.height))) < 0.02,
       tooTall,
       parts: slide ? slide.partCount() : 1,
     };
@@ -329,7 +351,7 @@ test('every slide fits every beamer, with and without results, and never scrolls
       for (const [width, height] of SCREENS) {
         await page.setViewportSize({ width, height });
         await expect.poll(fit, { message: 'slide ' + index + ' at ' + width + '×' + height + (results ? ' with results' : '') })
-          .toMatchObject({ scrolls: false, outside: false, ratio: 1.78, tooTall: [] });
+          .toMatchObject({ scrolls: false, outside: false, shape: true, tooTall: [] });
       }
       if (!await page.locator('#xp-btn-results').isVisible()) break;
     }
