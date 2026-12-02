@@ -507,6 +507,17 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
     return factors
 
 
+def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
+    """What people take home: points to remember and where to find help. Nothing is filled in for the author."""
+    points = _normalize_option_list(raw.get('points'), default_lang, 3)
+    entries = [entry for entry in raw.get('help') or [] if isinstance(entry, dict)] if isinstance(raw.get('help'), list) else []
+    helpers = _normalize_option_list(entries, default_lang, 4)
+    for helper, entry in zip(helpers, entries):
+        helper['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
+        helper['contact'] = safe_text(entry.get('contact', ''), 160).strip()
+    return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang)}
+
+
 def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
     """Choices or cards that each show one picture: an image or a drawing, never both."""
     entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
@@ -1028,6 +1039,8 @@ def normalize_expedition_payload(raw: object) -> dict:
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], 1000, default_lang)
+    if isinstance(raw_start.get('takeaway'), dict):
+        start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
     raw_modules = raw.get('modules') if isinstance(raw.get('modules'), list) else []
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
@@ -1132,6 +1145,14 @@ def _walk_localized_fields(expedition: dict):
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in expedition['startPage']:
             yield (f'startPage.{key}', f'Completion · {FIELD_LOCATION_LABELS.get(key, key)}', expedition['startPage'][key])
+    takeaway = expedition['startPage'].get('takeaway') or {}
+    for group, label in (('points', 'Point to remember'), ('help', 'Help')):
+        for idx, entry in enumerate(takeaway.get(group, [])):
+            yield (f"startPage.takeaway.{entry['id']}.label", f'Completion · {label} {idx + 1}', entry['label'])
+            if 'detail' in entry:
+                yield (f"startPage.takeaway.{entry['id']}.detail", f'Completion · {label} {idx + 1}', entry['detail'])
+    if takeaway:
+        yield ('startPage.takeaway.note', 'Completion · Note', takeaway['note'])
     for idx, hl in enumerate(expedition['startPage'].get('highlights', [])):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
 

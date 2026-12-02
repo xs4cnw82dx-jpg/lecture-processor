@@ -431,7 +431,7 @@
     sub.className = 'xped-caption';
     var courseName = document.createElement('p');
     courseName.className = 'xped-print-course';
-    courseName.textContent = Model.getLocalized(exp.localizedTitle, lang, defLang) || exp.title || '';
+    courseName.textContent = Model.expeditionTitle(exp, lang);
     card.append(courseName, h1, sub);
     if (root.XpedAcademyControls) {
       var visibleStations = (exp.modules || []).filter(function (station) { return station.visibleToLearners !== false; });
@@ -442,6 +442,8 @@
     var plans = [];
     var balances = [];
     var insights = [];
+    var choices = [];
+    var sources = [];
     (exp.modules || []).forEach(function (m) {
       if (m.visibleToLearners === false) return;
       (m.steps || []).forEach(function (s) {
@@ -470,6 +472,10 @@
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
               resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
             } });
+          } else if (b.type === 'image_choice' || b.type === 'mcq') {
+            var picked = [].concat(ans || []);
+            var chosen = (b.data.options || []).filter(function (option) { return picked.includes(option.id); }).map(function (option) { return Model.getLocalized(option.label, lang, defLang); });
+            if (chosen.length) choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: chosen });
           } else if (b.type === 'myth_fact' && ans) {
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
             if (expTxt) insights.push(expTxt);
@@ -604,57 +610,23 @@
           manual.select();
         }
       });
-      var saveImg = null;
-      if (root.XpedSummaryCard && typeof root.XpedSummaryCard.saveAsImage === 'function') {
-        saveImg = document.createElement('button');
-        saveImg.type = 'button';
-        saveImg.className = 'xped-btn xped-btn-primary';
-        saveImg.textContent = Model.ui(lang, 'saveSummaryImage');
-        saveImg.addEventListener('click', async function () {
-          saveImg.disabled = true;
-          var imgSections = [];
-          if (plans.length) imgSections.push({ heading: summaryText('summaryPlanHeading', 'myMiniPlan'), tone: 'mint', items: plans });
-          if (balances.length) {
-            imgSections.push({
-              heading: Model.ui(lang, 'myBalance'),
-              tone: 'blue',
-              items: balances.flatMap(function (b) {
-                return ['load', 'resource'].filter(function (side) { return b.sides[side].length; }).map(function (side) {
-                  return b.titles[side] + ': ' + b.sides[side].map(function (item) { return item.label; }).join(', ');
-                });
-              }),
-            });
-          }
-          if (insights.length) imgSections.push({ heading: Model.ui(lang, 'myInsights'), tone: 'amber', items: insights });
-          if (reflections.length) {
-            imgSections.push({
-              heading: Model.ui(lang, 'myReflections'),
-              tone: 'coral',
-              items: reflections.map(function (r) { return r.q + ': ' + r.a; }),
-            });
-          }
-          try {
-            var res = await root.XpedSummaryCard.saveAsImage({
-              title: Model.getLocalized(exp.startPage && exp.startPage.title, lang, defLang) || exp.title || 'xPEDitie Pijn',
-              subtitle: summaryText('summaryTitle', 'summaryTitle'),
-              sections: imgSections,
-              lang: lang,
-            });
-            if (res !== 'cancelled') status.textContent = Model.ui(lang, 'summaryImageSaved');
-          } catch (_err) {
-            status.textContent = Model.ui(lang, 'summaryImageFailed');
-          } finally {
-            saveImg.disabled = false;
-          }
-        });
-      }
       var print = document.createElement('button');
       print.type = 'button';
       print.className = 'xped-btn xped-btn-secondary';
       print.textContent = Model.ui(lang, 'printSummary');
       print.addEventListener('click', function () { window.print(); });
-      if (saveImg) exportRow.append(saveImg, copy, print, status, manual);
-      else exportRow.append(copy, print, status, manual);
+      if (root.XpedSummaryCard) {
+        var loc = function (value) { return Model.getLocalized(value, lang, defLang); };
+        card.appendChild(root.XpedSummaryCard.panel(Object.assign(root.XpedSummaryCard.takeaway(start, loc), {
+          title: Model.expeditionTitle(exp, lang), lang: lang,
+          balance: balances[0] || null,
+          plan: plans.length ? { heading: summaryText('summaryPlanHeading', 'myMiniPlan'), items: plans } : null,
+          answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
+            .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
+          sources: sources,
+        })));
+        exportRow.append(copy, status, manual);
+      } else exportRow.append(copy, print, status, manual);
       card.appendChild(exportRow);
     }
     return card;

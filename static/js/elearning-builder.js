@@ -703,6 +703,47 @@
     }, multi);
   }
 
+  // What people take home: points to remember and where to find help. The author fills in every line.
+  function buildTakeawayInspector(sp, lang) {
+    var box = document.createElement('details');
+    box.className = 'el-completion-settings';
+    box.open = !!sp.takeaway;
+    var legend = document.createElement('summary');
+    legend.textContent = uiText('builder.takeaway');
+    var help = document.createElement('p');
+    help.className = 'xped-caption';
+    help.textContent = uiText('builder.takeawayHelp');
+    box.append(legend, help);
+    inspectorBodyEl.appendChild(box);
+    var data = sp.takeaway || { points: [], help: [], note: Model.loc('', '', '') };
+    var change = function (edit, label) { mutate(function () { sp.takeaway = data; edit(); }, label ? { label: label } : { recordUndo: false }); };
+    function text(label, entry, key, multi) {
+      return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) { change(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }); }, multi);
+    }
+    function add(label, disabled, onClick) {
+      var btn = addButton(label, disabled, function () { change(onClick, label); });
+      box.appendChild(btn);
+    }
+    function row(list, entry, index, name) {
+      var card = inspectorCard(name, listRow(index, list.length, function (delta) {
+        change(function () { moveEntry(list, entry, delta); }, uiText('builder.moveOption'));
+      }, function () { change(function () { list.splice(list.indexOf(entry), 1); }, uiText('builder.removeOption')); }, name));
+      box.appendChild(card);
+      return card;
+    }
+    data.points.forEach(function (point, index) {
+      row(data.points, point, index, uiText('builder.takeawayPoint', { n: index + 1 })).appendChild(text(uiText('builder.takeawayPointText'), point, 'label', true));
+    });
+    add(uiText('builder.addPoint'), data.points.length >= 3, function () { data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); });
+    data.help.forEach(function (entry, index) {
+      var card = row(data.help, entry, index, uiText('builder.takeawayHelpLine', { n: index + 1 }));
+      card.append(text(uiText('builder.helpName'), entry, 'label'), text(uiText('builder.helpDetail'), entry, 'detail', true),
+        fieldText(uiText('builder.helpContact'), entry.contact || '', function (v) { change(function () { entry.contact = v; }); }));
+    });
+    add(uiText('builder.addHelp'), data.help.length >= 4, function () { data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' }); });
+    box.appendChild(text(uiText('builder.takeawayNote'), data, 'note', true));
+  }
+
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
   function drawingNotes() {
     var list = document.createElement('ul');
@@ -3031,6 +3072,7 @@
         }));
       });
       inspectorBodyEl.appendChild(completion);
+      if (academyUi) buildTakeawayInspector(sp, lang);
       inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
       return;
     }

@@ -45,10 +45,7 @@ test('a station without steps is passed over in both directions', async ({ page 
   await expect(title).toHaveText('Slot');
 });
 
-test('the saved summary image lists what someone put on both sides of the balance', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.XpedSummaryCard = { saveAsImage: async options => { window.savedSummary = options; return 'saved'; } };
-  });
+test('the summary lists what someone put on both sides of the balance', async ({ page }) => {
   const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
   course.enabledLanguages = ['nl'];
   course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
@@ -58,7 +55,5 @@ test('the saved summary image lists what someone put on both sides of the balanc
   await page.getByRole('button', { name: 'Geldzaken, niet gekozen' }).click();
   await page.getByRole('button', { name: 'Sporten, niet gekozen' }).click();
   await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
-  await page.getByRole('button', { name: Model.ui('nl', 'saveSummaryImage') }).click();
-  await expect.poll(() => page.evaluate(() => window.savedSummary?.sections)).toContainEqual(
-    expect.objectContaining({ heading: Model.ui('nl', 'myBalance'), items: ['Belasting: Slecht slapen, Geldzaken', 'Belastbaarheid: Sporten'] }));
+  await expect(page.locator('.el-summary-balance-col')).toHaveText(['BelastingSlecht slapen (een beetje)Geldzaken (een beetje)', 'BelastbaarheidSporten (een beetje)']);
 });

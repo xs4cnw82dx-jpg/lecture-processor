@@ -2133,3 +2133,36 @@ button.xb-chip:focus-visible, .xb-tab:focus-visible { outline: 3px solid var(--x
   .xb-dots { left: 33px; }
   .xb-own { grid-column: 1 / -1; }
 }
+
+/* Take-home cards */
+.xs-panel { display: grid; gap: 14px; width: 100%; min-width: 0; margin-top: 20px; }
+.xs-strip { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 12px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.xs-card { flex: none; width: min(82%, 320px); margin: 0; scroll-snap-align: center; }
+.xs-card:only-child { margin-inline: auto; }
+.xs-card img { display: block; width: 100%; height: auto; border: 1px solid var(--xped-border); border-radius: var(--xped-radius-md); background: #faf8f4; -webkit-touch-callout: default; }
+.xs-keep { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; color: var(--xped-navy); cursor: pointer; }
+.xs-keep input { width: 22px; height: 22px; accent-color: var(--xped-navy); }
+.xs-swipe, .xs-status { margin: 0; color: var(--xped-ink-muted); line-height: 1.45; text-align: center; }
+.xs-status:empty { display: none; }
+.xs-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.xs-save, .xs-pdf { flex: 1 1 220px; max-width: 360px; min-height: 52px; padding: 10px 18px; border: 2px solid var(--xped-navy); border-radius: var(--xped-radius-md); background: var(--xped-navy); color: #ffffff; font: inherit; font-weight: 700; cursor: pointer; }
+.xs-pdf { background: var(--xped-surface); color: var(--xped-navy); }
+.xs-how { color: var(--xped-ink); line-height: 1.5; text-align: start; }
+.xs-how summary { display: flex; align-items: center; min-height: 44px; color: var(--xped-blue); font-weight: 700; cursor: pointer; }
+.xs-how ol { margin: 0 0 8px; padding-inline-start: 22px; }
+.xs-print { display: none; }
+@media print {
+  body:has(> .xs-print) > :not(.xs-print) { display: none !important; }
+  .xs-print { display: block; color: #1e3342; font-size: 11pt; line-height: 1.5; }
+  .xs-print header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8pt; border-bottom: 2pt solid #062940; }
+  .xs-print header img { height: 34pt; }
+  .xs-print :is(h1, h2, h3) { color: #062940; font-family: var(--xped-font-display, inherit); line-height: 1.25; break-after: avoid; }
+  .xs-print h1 { margin: 14pt 0 6pt; font-size: 21pt; }
+  .xs-print h2 { margin: 16pt 0 6pt; font-size: 15pt; }
+  .xs-print h3 { margin: 8pt 0 2pt; font-size: 12pt; }
+  .xs-print :is(p, ul, ol) { margin: 0 0 5pt; }
+  .xs-print :is(svg, .xs-print-answer, li) { break-inside: avoid; }
+  .xs-print svg { display: block; width: 100%; max-height: 8.5cm; }
+  .xs-print-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18pt; }
+  .xs-print-contact { font-weight: 700; }
+}
