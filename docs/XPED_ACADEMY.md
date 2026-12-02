@@ -20,6 +20,8 @@ Deploy the repository's main branch to a Python web service using the version in
 | Start command | `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 'lecture_processor.academy:create_app()'` |
 | Health check | `/healthz` |
 
+Gunicorn also reads `gunicorn.conf.py` from the repository root. It turns off the control socket, whose thread could leave a new worker waiting forever at startup.
+
 The in-process rate limiter shares state across threads in one worker. Live presentations keep connected phones and on-screen answers in that worker too, so keep one worker on one instance. A restart during a live session drops the connected-phone count and any answers that were not saved to the course results; the session itself continues.
 
 Live answers are added to the course results only when the course collects responses. The join screen tells participants which applies before they join. Answers given under different collection settings are kept in separate result rows.
