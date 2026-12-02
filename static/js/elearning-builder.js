@@ -326,11 +326,21 @@
     return authClient.authFetch(url, opts);
   }
 
+  // A proxy or gateway can answer with an HTML page. Read the body as JSON only when it is
+  // JSON, so the author sees a translated message instead of a parser error.
+  async function readJson(resp) {
+    try { return await resp.json(); } catch (_) { return null; }
+  }
+
+  function serverError(data, fallback) {
+    return data && typeof data.error === 'string' && data.error ? uiText(data.error) : fallback;
+  }
+
   async function api(url, opts) {
     var resp = await request(url, opts);
-    var data = await resp.json();
-    if (!resp.ok) {
-      var err = new Error(uiText(data.error) || (uiText('Request failed (') + resp.status + ')'));
+    var data = await readJson(resp);
+    if (!resp.ok || !data) {
+      var err = new Error(serverError(data, uiText('Request failed (') + resp.status + ')'));
       err.status = resp.status;
       throw err;
     }
@@ -654,7 +664,9 @@
       } else {
         renderCanvas();
       }
-      renderOutline();
+      // Typing in most inspector fields leaves the outline as it is; rebuilding it on every
+      // keystroke is the slowest part of editing a long course.
+      if (outlineSignature() !== renderedOutline) renderOutline();
     } else if (!opts || opts.rerender !== false) renderAll();
     else updateReadabilityCue();
     scheduleSave();
@@ -702,7 +714,7 @@
   function updateEditorHeading() {
     if (!academyUi || !state.exp) return;
     var course = state.exp.title;
-    var mode = state.mode === 'translate' ? uiText('Translate') : (state.mode === 'preview' ? uiText('Preview') : uiText('shell.edit'));
+    var mode = state.mode === 'translate' ? uiText('builder.translate') : (state.mode === 'preview' ? uiText('Preview') : uiText('shell.edit'));
     document.title = [mode, course, 'xPED Academy'].filter(Boolean).join(' · ');
     if (grantToken) return;
     document.querySelector('.ac-editor-view').textContent = mode;
@@ -1015,10 +1027,10 @@
     card.appendChild(note);
 
     var toggles = [
-      ['collectResponses', uiText('workspace.switch.collectResponses')],
-      ['showPeerResults', uiText('workspace.switch.showPeerResults')],
-      ['collectPilotFeedback', uiText('workspace.switch.collectPilotFeedback')],
-      ['allowStepComments', uiText('workspace.switch.allowStepComments')],
+      ['collectResponses', uiText('builder.collectResponses')],
+      ['showPeerResults', uiText('builder.showPeerResults')],
+      ['collectPilotFeedback', uiText('builder.collectPilotFeedback')],
+      ['allowStepComments', uiText('builder.allowStepComments')],
     ];
     toggles.forEach(function (entry) {
       var key = entry[0];
@@ -1078,7 +1090,29 @@
   }
 
   /* ---- Left Rail with Real Drag-and-Drop ---- */
+  // Everything the outline shows. It changes when a title, colour, note, status, jump,
+  // selection or the structure changes, and stays the same while a block is edited.
+  var renderedOutline = '';
+  function outlineSignature() {
+    var exp = state.exp;
+    var lang = state.editLang;
+    var metrics = !!(outlineSwitch && outlineSwitch.querySelector('input').checked);
+    return JSON.stringify([
+      state.selectedTarget.type, state.selectedTarget.stepId || '', lang, exp.defaultLanguage, canEditStructure(),
+      metrics, metrics && outlineResults ? outlineResults.totalSessions : null,
+      (exp.modules || []).map(function (mod) {
+        return [mod.id, Model.getLocalized(mod.title, lang, exp.defaultLanguage), mod.domain || '', mod.visibleToLearners === false,
+          !!state.collapsedModules[mod.id], (mod.steps || []).map(function (step) {
+            return [step.id, Model.getLocalized(step.title, lang, exp.defaultLanguage), step.domain || '',
+              !!(step.authorNotes && step.authorNotes.trim()), Model.deriveStepContentState(step),
+              (step.branching || []).map(function (rule) { return rule.targetStepId; })];
+          })];
+      }),
+    ]);
+  }
+
   function renderOutline(focusSelector) {
+    renderedOutline = outlineSignature();
     var startBtn = document.getElementById('el-nav-start-page');
     startBtn.classList.toggle('is-active', state.selectedTarget.type === 'startPage');
     outlineModulesEl.textContent = '';
@@ -4858,13 +4892,17 @@
   var baseCatalog = Model.BLOCK_CATALOG.slice();
   var statIndex = baseCatalog.findIndex(function (b) { return b.type === 'stat_highlight'; });
   baseCatalog.splice(statIndex < 0 ? baseCatalog.length : statIndex, 0, percentageChart);
+  // Owners can also switch on the learner feedback features from the picker. They change
+  // sharing settings instead of adding a block, so they get their own category.
+  var participationCategory = { key: 'act', label: uiText('Participants & feedback') };
   var pickerCatalog = baseCatalog.concat([
     {
       type: 'story',
       preset: '__pilot_feedback',
       category: 'act',
       ownerOnly: true,
-      label: uiText('workspace.switch.collectPilotFeedback'),
+      shareFlag: 'collectPilotFeedback',
+      label: uiText('builder.collectPilotFeedback'),
       desc: uiText('Add a 1–5 clarity & engagement feedback card to the completion page and auto-enable response collection.'),
       aliases: ['feedback', 'pilot', 'evaluatie', 'beoordeling', 'duidelijkheid', 'betrokkenheid', 'bewertung'],
     },
@@ -4873,7 +4911,8 @@
       preset: '__step_comments',
       category: 'act',
       ownerOnly: true,
-      label: uiText('workspace.switch.allowStepComments'),
+      shareFlag: 'allowStepComments',
+      label: uiText('builder.allowStepComments'),
       desc: uiText('Let learners leave a comment on every step and auto-enable response collection.'),
       aliases: ['opmerking', 'opmerkingen', 'comment', 'comments', 'notitie', 'kommentar', 'review'],
     },
@@ -4882,6 +4921,21 @@
     pickerCatalog.push({ type: 'custom_visual', preset: 'breathing-circle', category: 'pain_tools',
       label: uiText('Guided breathing'), desc: uiText('A gently expanding circle for a paced breathing exercise.'),
       aliases: [uiText('breathing visual'), 'ademcirkel', 'ademhaling', 'atemübung', 'atemkreis'] });
+  }
+
+  function pickerItemAvailable(item) {
+    if (item.ownerOnly && state.role !== 'owner') return false;
+    if (!item.shareFlag) return true;
+    var share = (state.exp && state.exp.share) || {};
+    return !(share.collectResponses && share[item.shareFlag]);
+  }
+
+  function pickerCategories() {
+    var categories = (Model.BLOCK_CATEGORIES || []).slice();
+    if (pickerCatalog.some(function (b) { return b.category === participationCategory.key && pickerItemAvailable(b); })) {
+      categories.push(participationCategory);
+    }
+    return categories;
   }
 
   function createPickerBlock(item) {
@@ -4903,7 +4957,7 @@
     var blockType = item.type;
     var add = document.getElementById('el-picker-insert');
     add.disabled = false;
-    add.textContent = uiText('Add ') + item.label;
+    add.textContent = (item.shareFlag ? uiText('builder.enablePrefix') : uiText('Add ')) + item.label;
     document.getElementById('el-picker-preview-heading').textContent = item.label;
     document.querySelectorAll('#el-picker-body [data-picker-key]').forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.pickerKey === (item.preset || item.type)));
@@ -5032,7 +5086,7 @@
     var host = document.getElementById('el-picker-cats');
     if (!host) return;
     host.textContent = '';
-    var tabs = [{ key: 'all', label: uiText('All') }].concat(Model.BLOCK_CATEGORIES || []);
+    var tabs = [{ key: 'all', label: uiText('All') }].concat(pickerCategories());
     tabs.forEach(function (cat) {
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -5058,10 +5112,10 @@
     body.textContent = '';
     var anyRendered = false;
     var firstItem = null;
-    (Model.BLOCK_CATEGORIES || []).forEach(function (cat) {
+    pickerCategories().forEach(function (cat) {
       if (pickerCategory !== 'all' && cat.key !== pickerCategory) return;
       var items = pickerCatalog.filter(function (b) {
-        if (b.ownerOnly && state.role !== 'owner') return false;
+        if (!pickerItemAvailable(b)) return false;
         if (b.category !== cat.key) return false;
         if (!q) return true;
         var hay = (b.label + ' ' + b.desc + ' ' + b.type + ' ' + ((b.aliases || []).join(' '))).toLowerCase();
@@ -5492,14 +5546,14 @@
     try {
       for (var input of selected) {
         if (usesMedia(state.exp, input.value) || saveVersion !== savedVersion || state.exp.revision !== unusedRevision) {
-          throw new Error('The expedition changed. Reload before removing media.');
+          throw new Error(uiText('The expedition changed. Reload before removing media.'));
         }
         var response = await request(assetUrl(input.value), {
           method: 'DELETE', body: JSON.stringify({ lease_token: state.leaseToken, base_revision: unusedRevision }),
         });
-        var result = await response.json();
+        var result = await readJson(response) || {};
         if (response.ok || result.removalPending || response.status === 404) forgetRemovedMedia(input.value);
-        if (!response.ok && response.status !== 404) throw new Error(uiText(result.error) || uiText('Could not remove this file.'));
+        if (!response.ok && response.status !== 404) throw new Error(serverError(result, uiText('Could not remove this file.')));
         input.closest('label').remove();
       }
       unusedDialog.close();
@@ -6099,7 +6153,7 @@
     try {
       var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/export.csv?source=' + encodeURIComponent(state.trSource) + '&target=' + encodeURIComponent(state.trTarget);
       var resp = await request(url);
-      if (!resp.ok) throw new Error('Could not export CSV.');
+      if (!resp.ok) throw new Error(uiText('builder.csvExportFailed'));
       var blob = await resp.blob();
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

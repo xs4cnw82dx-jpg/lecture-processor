@@ -116,7 +116,11 @@
     if (!event.target.closest('.ac-status-wrap')) closeStatusMenus();
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeStatusMenus();
+    if (event.key !== 'Escape') return;
+    const open = grid.querySelector('.ac-status-menu:not([hidden])');
+    const returnFocus = open?.contains(document.activeElement);
+    closeStatusMenus();
+    if (returnFocus) open.previousElementSibling?.focus();
   });
 
   function buildStatusControl(course, options) {
@@ -146,27 +150,56 @@
     choices.forEach(choice => {
       const btn = node('button', undefined, 'ac-status-option');
       btn.type = 'button';
+      btn.tabIndex = -1;
       btn.setAttribute('role', 'menuitemradio');
       const current = (choice.key === 'draft' && (kind === 'draft' || kind === 'paused')) || choice.key === kind;
       btn.setAttribute('aria-checked', String(current));
       btn.append(node('span', choice.label), node('small', choice.desc));
       btn.addEventListener('click', async () => {
         closeStatusMenus();
+        trigger.focus();
         trigger.disabled = true;
         try {
           await options.onStatusChange(course, choice);
         } finally {
           trigger.disabled = false;
+          // The list is usually drawn again with the new status. Keep focus on this course's status.
+          const current = trigger.isConnected ? trigger : grid.querySelector('[data-expedition-row="' + CSS.escape(course.id) + '"] .ac-course-state.is-interactive');
+          if (current && (!document.activeElement || document.activeElement === document.body || document.activeElement === trigger)) current.focus();
         }
       });
       menu.append(btn);
     });
+    const items = () => [...menu.querySelectorAll('[role="menuitemradio"]')];
+    function openMenu(focusLast) {
+      closeStatusMenus(menu);
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const list = items();
+      list[focusLast ? list.length - 1 : 0]?.focus();
+    }
     trigger.addEventListener('click', event => {
       event.stopPropagation();
-      const willOpen = menu.hidden;
-      closeStatusMenus(menu);
-      menu.hidden = !willOpen;
-      trigger.setAttribute('aria-expanded', String(willOpen));
+      if (menu.hidden) openMenu(false);
+      else closeStatusMenus();
+    });
+    trigger.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      openMenu(event.key === 'ArrowUp');
+    });
+    menu.addEventListener('keydown', event => {
+      const list = items();
+      const index = list.indexOf(document.activeElement);
+      let next;
+      if (event.key === 'ArrowDown') next = list[(index + 1) % list.length];
+      else if (event.key === 'ArrowUp') next = list[(index - 1 + list.length) % list.length];
+      else if (event.key === 'Home') next = list[0];
+      else if (event.key === 'End') next = list[list.length - 1];
+      else if (event.key === 'Tab') { closeStatusMenus(); return; }
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
     });
     wrap.append(trigger, menu);
     return wrap;
