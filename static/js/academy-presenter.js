@@ -684,7 +684,7 @@
     if (!hasCustomSvg) {
       var cornerMark = document.createElement('img');
       cornerMark.className = 'xp-slide-corner-logo';
-      cornerMark.src = '/static/images/xped/xped-beeldmerk-kleur.png';
+      cornerMark.src = '/static/images/xped/xped-beeldmerk-kleur-96.webp';
       cornerMark.alt = '';
       cornerMark.setAttribute('aria-hidden', 'true');
       frame.append(cornerMark);
