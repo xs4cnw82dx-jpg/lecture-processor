@@ -529,3 +529,123 @@ def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
     if starter_key == 'bedrijven-fysiek':
         assert sources_by_step.get('stp_2_1', 0) >= 2
     assert client.get('/api/academy/starters/nonexistent-key', headers=_auth()).status_code == 404
+
+
+def test_one_network_cannot_take_every_seat(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    monkeypatch.setattr(elearning_live, 'MAX_PARTICIPANTS_PER_ADDRESS', 2)
+    code = _start(client)
+    for n in range(4):
+        client.get(f'/api/elearning/public/live/{code}?sid=sess_same_net_{n:03d}')
+    other = client.get(f'/api/elearning/public/live/{code}?sid=sess_other_net_1',
+                       environ_base={'REMOTE_ADDR': '203.0.113.9'})
+    assert other.json['participantNum'] is not None
+    presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
+    assert presenter['participantCount'] == 3
+
+
+def test_reopening_the_presenter_finds_the_running_session_among_many_old_ones(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+    for n in range(25):
+        old = 'OLD' + letters[n // 24] + letters[n % 24] + 'A'
+        db.put(f'elearning_live_sessions/{old}', {
+            'code': old, 'expedition_id': 'pres-course', 'ownerUid': 'owner',
+            'status': 'ended', 'updatedAt': elearning_live._now(),
+        })
+    running = _start(client)
+    elearning_live._LIVE_CACHE.clear()
+    resumed = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={})
+    assert resumed.status_code == 200
+    assert resumed.json['session']['code'] == running
+
+
+def test_a_session_left_running_overnight_stops_taking_answers(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    later = elearning_live._now() + elearning_live.LIVE_IDLE_LIMIT_SECONDS + 60
+    monkeypatch.setattr(elearning_live, '_now', lambda: later)
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_overnight_1').json
+    assert phone['status'] == 'ended' and phone['participantNum'] is None
+    assert _answer(client, code, 'sess_overnight_1').status_code == 409
+    fresh = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={})
+    assert fresh.status_code == 201 and fresh.json['session']['code'] != code
+
+
+def test_answers_under_new_collection_settings_get_their_own_row(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db, collect=True)
+    code = _start(client)
+    _answer(client, code, 'sess_settings_one', consent=True, collectionVersion='v1')
+    course['share']['collectionVersion'] = 'v2'
+    db.put('elearning_expeditions/pres-course', course)
+    elearning_live._LIVE_CACHE[code]['course']['checked'] = 0
+    assert _answer(client, code, 'sess_settings_one', value='fact', consent=True,
+                   collectionVersion='v1').json['stored'] is False
+    assert _answer(client, code, 'sess_settings_one', value='fact', consent=True,
+                   collectionVersion='v2').json['stored'] is True
+    rows = {row['consentVersion']: row for row in _responses(db)}
+    assert rows['v1']['answers'] == {'blk_mf': 'myth'}
+    assert rows['v2']['answers'] == {'blk_mf': 'fact'}
+    assert rows['v1']['liveParticipant'] == rows['v2']['liveParticipant']
+
+
+def test_other_phones_answers_do_not_change_what_a_phone_downloads(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_watcher_01')
+    presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    _answer(client, code, 'sess_answerer_1')
+    again = client.get(f'/api/elearning/public/live/{code}?sid=sess_watcher_01',
+                       headers={'If-None-Match': phone.headers['ETag']})
+    assert again.status_code == 304
+    seen = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers={
+        **_auth(), 'If-None-Match': presenter.headers['ETag']})
+    assert seen.status_code == 200 and seen.json['aggregates']['blk_mf']['counts'] == {'myth': 1}
+
+
+def test_presenter_polls_only_read_a_small_part_of_the_course(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    full_reads = []
+    real_get = db.get
+    monkeypatch.setattr(db, 'get', lambda path, **kw: (
+        full_reads.append(path) if path.startswith('elearning_expeditions/') and not kw.get('fields') else None
+    ) or real_get(path, **kw))
+    for _ in range(10):
+        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).status_code == 200
+    assert full_reads == []
+    # A course edit is noticed by the presenter's next poll and reaches the phones at once.
+    course = db.get('elearning_expeditions/pres-course')
+    course['modules'][0]['steps'][0]['title'] = {'nl': 'Aangepaste stelling'}
+    course['revision'] = int(course.get('revision') or 1) + 1
+    db.put('elearning_expeditions/pres-course', course)
+    client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_after_edit_1').json
+    assert phone['currentSlide']['title'] == {'nl': 'Aangepaste stelling'}
+
+
+def test_phones_only_see_languages_a_learner_would_see(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    course['enabledLanguages'] = ['nl', 'de']
+    course['modules'][0]['steps'][0]['title']['de'] = 'Entwurf, noch nicht geprüft'
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client)
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_language_01').json
+    assert 'Entwurf' not in json.dumps(phone)
+    assert phone['currentSlide']['title'] == {'nl': 'Stelling'}
+
+
+def test_a_slide_number_that_is_not_finite_is_rejected(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    bad = client.patch(f'/api/elearning/live-sessions/{code}', headers={**_auth(), 'Content-Type': 'application/json'},
+                       data='{"currentSlideIndex": Infinity}')
+    assert bad.status_code == 400

@@ -50,6 +50,14 @@
     spotlightAnswer: null,
     etag: '',
     pollTimer: null,
+    polling: false,
+    pollInFlight: false,
+    pollFailures: 0,
+    // Every request is numbered when sent; a reply older than the last one shown is ignored.
+    requestSeq: 0,
+    appliedSeq: 0,
+    stageKey: '',
+    stageDataKey: '',
     busy: false,
     slideDir: 'next',
     prevBalance: null,
@@ -101,20 +109,20 @@
       node.src = url;
       return;
     }
-    if (blobCache[url]) {
-      node.src = blobCache[url];
-      return;
-    }
     if (!state.client) return;
-    state.client.authFetch(url).then(function (resp) {
-      if (!resp.ok) return null;
-      return resp.blob();
-    }).then(function (blob) {
-      if (!blob) return;
-      var objUrl = URL.createObjectURL(blob);
-      blobCache[url] = objUrl;
-      node.src = objUrl;
-    }).catch(function () { /* ignore */ });
+    if (!blobCache[url]) {
+      // One download per picture, even when the stage re-renders while it is loading.
+      blobCache[url] = state.client.authFetch(url).then(function (resp) {
+        if (!resp.ok) throw new Error('unavailable');
+        return resp.blob();
+      }).then(function (blob) {
+        return URL.createObjectURL(blob);
+      }).catch(function () {
+        delete blobCache[url];
+        return '';
+      });
+    }
+    blobCache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
   }
 
   function broadcastNotes() {
@@ -132,6 +140,9 @@
       answeredCount: state.answeredCount,
       resultsVisible: !!state.session.resultsVisible,
       spotlightActive: !!state.session.spotlightSessionId,
+      canToggleResults: !btnResults.hidden,
+      canSpotlight: !btnSpotlight.hidden,
+      ended: state.session.status === 'ended',
     });
   }
 
@@ -142,8 +153,9 @@
       if (msg.type === 'cmd') {
         if (msg.action === 'prev') navigateSlide(-1);
         if (msg.action === 'next') navigateSlide(1);
-        if (msg.action === 'toggleResults') patchSession({ resultsVisible: !state.session.resultsVisible });
-        if (msg.action === 'toggleSpotlight') toggleSpotlight();
+        // The remote follows the same rules as the buttons on this screen.
+        if (msg.action === 'toggleResults' && !btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
+        if (msg.action === 'toggleSpotlight' && !btnSpotlight.hidden) toggleSpotlight();
         if (msg.action === 'showQR') openQrModal();
       }
     });
@@ -152,15 +164,18 @@
   async function patchSession(patch) {
     if (!state.session || state.busy) return;
     state.busy = true;
+    var seq = ++state.requestSeq;
     try {
       var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
-      var data = await resp.json();
+      var data = {};
+      try { data = await resp.json(); } catch (_) { data = {}; }
       if (!resp.ok) throw new Error(data.error ? uiText(data.error) : uiText('presenter.updateFailed'));
-      applyPresenterState(data);
+      state.etag = resp.headers.get('ETag') || state.etag;
+      applyPresenterState(data, seq);
     } catch (err) {
       if (window.Xped && window.Xped.ux) window.Xped.ux.toast(err.message, { type: 'error' });
     } finally {
@@ -168,7 +183,9 @@
     }
   }
 
-  function applyPresenterState(data) {
+  function applyPresenterState(data, seq) {
+    if (seq < state.appliedSeq) return;
+    state.appliedSeq = seq;
     state.session = data.session;
     state.participantCount = Number(data.participantCount) || 0;
     state.participants = Array.isArray(data.participants) ? data.participants : [];
@@ -182,7 +199,9 @@
   }
 
   async function pollState() {
-    if (!state.session || state.busy) return;
+    if (!state.session || state.busy || state.pollInFlight) return true;
+    var seq = ++state.requestSeq;
+    state.pollInFlight = true;
     try {
       var headers = {};
       if (state.etag) headers['If-None-Match'] = state.etag;
@@ -190,19 +209,55 @@
         '/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state',
         { headers: headers, cache: 'no-store' },
       );
-      if (resp.status === 304) return;
-      if (!resp.ok) return;
+      if (resp.status === 304) return true;
+      if (!resp.ok) return resp.status < 500;
       var nextEtag = resp.headers.get('ETag') || '';
       var data = await resp.json();
+      if (seq < state.appliedSeq) return true;
       state.etag = nextEtag;
-      applyPresenterState(data);
-    } catch (_) { /* transient network blip on hall Wi-Fi */ }
+      applyPresenterState(data, seq);
+      return true;
+    } catch (_) {
+      return false; /* transient network blip on hall Wi-Fi */
+    } finally {
+      state.pollInFlight = false;
+    }
+  }
+
+  function stopPolling() {
+    state.polling = false;
+    clearTimeout(state.pollTimer);
+  }
+
+  function scheduleNextPoll() {
+    clearTimeout(state.pollTimer);
+    if (!state.polling) return;
+    if (state.session && state.session.status === 'ended') {
+      stopPolling();
+      return;
+    }
+    // Background tabs and failing networks poll less often.
+    var delay = doc.hidden ? 10000 : Math.min(15000, 1500 * Math.pow(2, state.pollFailures));
+    state.pollTimer = setTimeout(async function () {
+      var ok = await pollState();
+      state.pollFailures = ok ? 0 : Math.min(state.pollFailures + 1, 4);
+      scheduleNextPoll();
+    }, delay);
   }
 
   function startPolling() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(pollState, 1500);
+    stopPolling();
+    state.polling = true;
+    state.pollFailures = 0;
+    scheduleNextPoll();
   }
+
+  doc.addEventListener('visibilitychange', function () {
+    if (!doc.hidden && state.polling) {
+      clearTimeout(state.pollTimer);
+      pollState().then(scheduleNextPoll);
+    }
+  });
 
   function navigateSlide(delta) {
     if (!state.session) return;
@@ -250,7 +305,7 @@
     right.append(el('p', 'xp-qr-url', location.host + '/doe-mee'));
     right.append(el('div', 'xp-qr-code-big', formatCode(state.session.code)));
     var liveCount = el('div', 'xp-lobby-live-count');
-    liveCount.append(el('span', 'xp-live-dot'), el('span', '', uiText('presenter.participantsJoined', { count: state.participantCount })));
+    liveCount.append(el('span', 'xp-live-dot'), el('span', 'xp-lobby-count-text', uiText('presenter.participantsJoined', { count: state.participantCount })));
     right.append(liveCount);
 
     wrap.append(left, right);
@@ -277,6 +332,7 @@
 
   function renderLivePoll(blk, agg) {
     var card = el('div', 'xp-live-chart-card');
+    card.dataset.blockId = blk.id;
     var head = el('div', 'xp-live-chart-head');
     var qText = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
     if (qText) head.append(el('h2', 'xp-live-question', qText));
@@ -701,9 +757,39 @@
       ? (slide.presenterNotes || uiText('presenter.noNotesForSlide'))
       : uiText('presenter.lobbyNotes');
 
-    if (isEnded) renderEnded();
-    else if (idx === 0 || !slide) renderLobby();
-    else renderSlide(slide);
+    renderStage(slide, idx, isEnded);
+  }
+
+  // The stage is rebuilt (with its slide-in animation) only when what it shows changes;
+  // new answers only redraw the result cards.
+  function renderStage(slide, idx, isEnded) {
+    var s = state.session;
+    var key = [isEnded ? 'ended' : 'open', idx, s.resultsVisible ? 1 : 0, s.revealCorrect ? 1 : 0,
+      s.spotlightSessionId || '', s.votingLocked ? 1 : 0, (s.hiddenReflections || []).length,
+      state.expedition && state.expedition.storesAnswers ? 1 : 0].join('|');
+    var dataKey = JSON.stringify([state.aggregates, state.spotlightAnswer, state.spotlightParticipantNum]);
+    if (key !== state.stageKey) {
+      // Only moving to another slide plays the slide-in animation.
+      if (idx === state.stageIdx) state.slideDir = 'still';
+      state.stageIdx = idx;
+      state.stageKey = key;
+      state.stageDataKey = dataKey;
+      if (isEnded) renderEnded();
+      else if (idx === 0 || !slide) renderLobby();
+      else renderSlide(slide);
+      return;
+    }
+    if (idx === 0 || !slide || isEnded) {
+      var lobbyCount = stageEl.querySelector('.xp-lobby-count-text');
+      if (lobbyCount) lobbyCount.textContent = uiText('presenter.participantsJoined', { count: state.participantCount });
+      return;
+    }
+    if (dataKey === state.stageDataKey) return;
+    state.stageDataKey = dataKey;
+    (slide.blocks || []).forEach(function (blk) {
+      var current = stageEl.querySelector('.xp-live-chart-card[data-block-id="' + CSS.escape(blk.id) + '"]');
+      if (current) current.replaceWith(renderLivePoll(blk, state.aggregates[blk.id]));
+    });
   }
 
   function openQrModal() {
@@ -754,8 +840,11 @@
   });
 
   doc.addEventListener('keydown', function (event) {
-    if (!state.session || qrDialog.open) return;
+    if (!state.session || qrDialog.open || event.defaultPrevented) return;
+    // Browser shortcuts such as Ctrl+R or Cmd+L must never change the session for the room.
+    if (event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== 'string') return;
     if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    if (event.key === ' ' && event.target && event.target.closest && event.target.closest('button, a, summary')) return;
     if (event.key === 'ArrowRight' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
     else if (event.key === 'ArrowLeft') { event.preventDefault(); navigateSlide(-1); }
     else if (event.key === 'r' || event.key === 'R') {
@@ -792,6 +881,8 @@
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
       state.etag = '';
+      state.stageKey = '';
+      state.appliedSeq = ++state.requestSeq;
       loadingEl.hidden = true;
       shellEl.hidden = false;
       renderAll();
@@ -811,13 +902,13 @@
         loadingEl.hidden = false;
         shellEl.hidden = true;
         signinEl.hidden = false;
-        loadingEl.querySelector('p').textContent = uiText('workspace.signInPrompt');
+        loadingEl.querySelector('p').textContent = uiText('presenter.signInPrompt');
         return;
       }
       signinEl.hidden = true;
       initSession(false);
     });
   } catch (_) {
-    loadingEl.querySelector('p').textContent = uiText('workspace.authUnavailable');
+    loadingEl.querySelector('p').textContent = uiText('presenter.authUnavailable');
   }
 })();

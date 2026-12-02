@@ -648,7 +648,14 @@
     "Drag to place freely on slide": "Ziehen, um frei auf der Folie zu platzieren",
     "Drag to resize image": "Ziehen, um Größe anzupassen",
     "Edit text inside diagram": "Texte im Diagramm bearbeiten",
-    "Diagram text": "Text"
+    "Diagram text": "Text",
+    "builder.collectResponses": "Antworten erfassen",
+    "builder.showPeerResults": "Gruppenergebnisse anzeigen",
+    "builder.collectPilotFeedback": "Am Ende um Feedback bitten",
+    "builder.allowStepComments": "Kommentare zu Schritten erlauben",
+    "builder.translate": "Übersetzen",
+    "builder.enablePrefix": "Aktivieren: ",
+    "builder.csvExportFailed": "Die CSV-Datei konnte nicht exportiert werden."
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
@@ -766,7 +773,8 @@
     "library.templateBedrijvenO2": "Warum Schmerz nach Überlastung anhält",
     "library.templateBedrijvenO3": "Die 3 Schmerzarten und dein Türsteher",
     "library.templateBedrijvenO4": "Von Spitzen und Tiefs zu klugem Dosieren",
-    "library.templateBedrijvenO5": "Dein Arbeits- und Erholungsplan"
+    "library.templateBedrijvenO5": "Dein Arbeits- und Erholungsplan",
+    "library.invalidJson": "Diese Datei enthält kein gültiges JSON."
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Teilnehmende wählen eine Handlung aus, die in ihrer druckbaren Zusammenfassung erscheint.",
@@ -1068,6 +1076,7 @@
     "report.downloadExcel": "Excel-Datei (.xlsx)",
     "report.editEstimate": "Richtzeit ändern",
     "report.estimate": "Richtzeit",
+    "report.estimateFailed": "Die Richtzeit konnte nicht gespeichert werden.",
     "report.estimateMinutes": "Richtzeit in Minuten",
     "report.estimateSaved": "Richtzeit gespeichert.",
     "report.export": "Exportieren",
@@ -1109,6 +1118,7 @@
     "report.resetTitle": "Statistiken löschen?",
     "report.resetWorking": "Die Statistiken werden gelöscht …",
     "report.resetZoneNote": "Löscht alle geteilten Sitzungen, Antworten, Zeitmessungen und Rückmeldungen dieser Expedition über alle Gruppen, Sprachen und Zeiträume. Die Expedition und der Teilnahmelink bleiben erhalten.",
+    "report.save": "Speichern",
     "report.session": "Sitzung",
     "report.sessions": "Sitzungen",
     "report.sessionsColumn": "Sitzungen",
@@ -1788,6 +1798,8 @@
     "workspace.yourRole": "Ihre Rolle"
   },
   "presenter": {
+    "presenter.signInPrompt": "Melden Sie sich an, um diese Seite zu öffnen.",
+    "presenter.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite erneut.",
     "presenter.answersReceived": "{count, plural, =0 {0 Antworten} one {1 Antwort} other {# Antworten}}",
     "presenter.backToCourse": "Zurück zur Expedition",
     "presenter.controls": "Präsentationssteuerung",
@@ -1856,6 +1868,9 @@
     "presenter.domainSocial": "Umfeld & Arbeit"
   },
   "live": {
+    "live.myth": "Mythos",
+    "live.fact": "Fakt",
+    "live.saveImageFailed": "Das Bild konnte nicht erstellt werden. Versuchen Sie es erneut oder kopieren Sie den Text.",
     "live.addOwnFactorPlaceholder": "Eigenen Faktor hinzufügen…",
     "live.addWord": "Hinzufügen",
     "live.answerSent": "Antwort gesendet!",

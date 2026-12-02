@@ -192,9 +192,12 @@
       if (langSelect.value) qs.set('language', langSelect.value);
       var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses';
       var resp = await client.authFetch(base + (qs.size ? '?' + qs : ''));
-      var data = await resp.json();
+      // A gateway can answer with an HTML page; only a JSON body is read.
+      var data = await resp.json().catch(function () { return null; });
       if (sequence !== requestId) return;
-      if (!resp.ok) throw new Error(uiText(data.error) || uiText('Could not load responses.'));
+      if (!resp.ok || !data) {
+        throw new Error((data && typeof data.error === 'string' && data.error && uiText(data.error)) || uiText('Could not load responses.'));
+      }
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || document.documentElement.lang || courseLang;
       label.textContent = data.expedition.title || '';

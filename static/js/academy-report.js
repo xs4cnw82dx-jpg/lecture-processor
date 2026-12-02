@@ -194,6 +194,14 @@
     toDate.value = params.get('to') || '';
   })();
 
+  // A gateway can answer with an HTML page; only JSON bodies are read.
+  async function readJson(response) {
+    try { return await response.json(); } catch (_) { return null; }
+  }
+  function serverError(data, fallback) {
+    return data && typeof data.error === 'string' && data.error ? uiText(data.error) : fallback;
+  }
+
   function groupName(value) {
     if (cohortMeta[value] && cohortMeta[value].name) return cohortMeta[value].name;
     return value === 'default' ? uiText('report.ungrouped') : value;
@@ -234,11 +242,15 @@
     manage.textContent = uiText('report.manageGroups');
     groupField.append(manage);
 
+    // Rebuilding the chips keeps keyboard focus on the same filter, when it is still applied.
+    var focusedFilter = chips.contains(document.activeElement) ? document.activeElement.dataset.filter : '';
     chips.replaceChildren();
     for (const [key, value] of filterQuery()) {
       var chip = document.createElement('button');
-      var labels = {cohort:groupName(value),from:uiText('report.fromPrefix') + value,to:uiText('report.untilPrefix') + value,
-        language:value.toUpperCase(),days:uiText('Last {n} days',{n:value})};
+      chip.type = 'button';
+      chip.dataset.filter = key + '=' + value;
+      var labels = {cohort:groupName(value),from:uiText('report.fromPrefix') + filterDate(value),
+        to:uiText('report.untilPrefix') + filterDate(value),language:value.toUpperCase(),days:uiText('Last {n} days',{n:value})};
       chip.textContent = labels[key] + ' ×';
       chip.setAttribute('aria-label',uiText('report.removeFilter') + labels[key]);
       chip.onclick = function () {
@@ -247,11 +259,28 @@
         if (key === 'days') periodSelect.value='';
         if (key === 'from') fromDate.value='';
         if (key === 'to') toDate.value='';
+        // The removed chip is gone at once; focus moves to the next filter, or to the filter menu.
+        var next = this.nextElementSibling || this.previousElementSibling;
+        this.remove();
+        chips.hidden = !chips.childElementCount;
+        (next || filterMenuSummary())?.focus();
         loadResponses();
       };
       chips.appendChild(chip);
     }
     chips.hidden = !chips.childElementCount;
+    if (focusedFilter) {
+      var again = Array.from(chips.children).find(function (chip) { return chip.dataset.filter === focusedFilter; });
+      (again || chips.firstElementChild || filterMenuSummary())?.focus();
+    }
+  }
+  function filterDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    var day = new Date(value + 'T00:00:00Z');
+    return isNaN(day) ? value : i18n.date(day, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+  function filterMenuSummary() {
+    return document.querySelector('#el-response-actions details.academy-filter-menu > summary');
   }
 
   function renderGroupComparison(groups) {
@@ -771,14 +800,14 @@
       syncAddress();
       var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses';
       var resp = await client.authFetch(base + (qs.size ? '?' + qs : ''), {cache: 'no-store'});
-      var data = await resp.json();
+      var data = await readJson(resp);
       if (sequence !== requestId) return;
-      if (!resp.ok) {
+      if (!resp.ok || !data) {
         if ([401, 403, 404].includes(resp.status)) {
           clearReport();
           updateReset(null);
         }
-        throw new Error(data.error || uiText('Could not load responses.'));
+        throw new Error(serverError(data, uiText('Could not load responses.')));
       }
       document.getElementById('academy-report-actions').hidden = false;
       document.getElementById('academy-report-tabs').hidden = false;
@@ -1032,8 +1061,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ estimatedMinutes: minutes }),
           });
-          var body = await res.json();
-          if (!res.ok) throw new Error(uiText(body.error || 'Could not save estimated time.'));
+          var body = await readJson(res);
+          if (!res.ok || !body) throw new Error(serverError(body, uiText('report.estimateFailed')));
           (data.stations || []).forEach(function (st) {
             if (st.moduleId === moduleId) st.estimatedMinutes = body.estimatedMinutes;
           });
@@ -1096,7 +1125,9 @@
           var row = document.createElement('div');
           row.className = 'el-member-row';
           var left = document.createElement('div');
-          left.textContent = '[' + groupName(item.cohort || 'default') + ' · ' + String(item.language || 'nl').toUpperCase() + '] Clarity: ' + (item.clarity || '—') + '/5 · Engagement: ' + (item.engagement || '—') + '/5 — ' + (item.comment || uiText('(no comment)'));
+          left.textContent = '[' + groupName(item.cohort || 'default') + ' · ' + String(item.language || 'nl').toUpperCase() + '] ' +
+            uiText('Clarity') + ': ' + (item.clarity || '—') + '/5 · ' + uiText('Engagement') + ': ' + (item.engagement || '—') + '/5 — ' +
+            (item.comment || uiText('(no comment)'));
           row.appendChild(left);
           feedbackEl.appendChild(row);
         });

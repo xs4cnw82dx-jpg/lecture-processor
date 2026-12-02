@@ -24,7 +24,8 @@
     let letters = '';
     let lastAt = 0;
     doc.addEventListener('keydown', event => {
-      if (event.key.length !== 1 || event.key === ' ' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      // Autofill can dispatch a keydown without a key.
+      if (typeof event.key !== 'string' || event.key.length !== 1 || event.key === ' ' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       const select = event.target.closest?.('.app-select-upgraded');
       if (!select || event.target.closest('input') || select.querySelector('.app-select-search')) return;
       const now = Date.now();
@@ -214,7 +215,8 @@
     let letters = '';
     let lastAt = 0;
     doc.addEventListener('keydown', event => {
-      if (event.key.length !== 1 || event.key === ' ' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      // Autofill can dispatch a keydown without a key.
+      if (typeof event.key !== 'string' || event.key.length !== 1 || event.key === ' ' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       const menu = event.target.closest?.('[role="menu"], .el-dd-menu[role="listbox"]');
       if (!menu) return;
       const lang = doc.documentElement.lang;
@@ -287,9 +289,13 @@
       initSelectTypeahead();
       initMenuTypeahead();
       initTabRows(doc);
+      // Editors redraw large parts of the page while typing. Most added nodes contain neither a
+      // select nor a tab row, so one combined lookup lets them through without further work.
+      const enhanced = optionSelector + ', ' + tabRowSelector;
       new MutationObserver(changes => {
         for (const change of changes) for (const node of change.addedNodes) {
-          if (node.nodeType !== 1) continue;
+          if (node.nodeType !== 1 || !node.isConnected) continue;
+          if (!node.matches(enhanced) && !node.querySelector(enhanced)) continue;
           if (!node.closest('.app-select-upgraded')) enhanceSelects(node);
           initTabRows(node);
         }

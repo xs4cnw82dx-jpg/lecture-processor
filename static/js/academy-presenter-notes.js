@@ -31,11 +31,32 @@
     if (channel) channel.postMessage({ type: 'cmd', action: action });
   }
 
-  doc.getElementById('xpn-prev').addEventListener('click', function () { send('prev'); });
-  doc.getElementById('xpn-next').addEventListener('click', function () { send('next'); });
-  doc.getElementById('xpn-results').addEventListener('click', function () { send('toggleResults'); });
-  doc.getElementById('xpn-spotlight').addEventListener('click', function () { send('toggleSpotlight'); });
-  doc.getElementById('xpn-qr').addEventListener('click', function () { send('showQR'); });
+  var prevBtn = doc.getElementById('xpn-prev');
+  var nextBtn = doc.getElementById('xpn-next');
+  var resultsBtn = doc.getElementById('xpn-results');
+  var spotlightBtn = doc.getElementById('xpn-spotlight');
+  var qrBtn = doc.getElementById('xpn-qr');
+  prevBtn.addEventListener('click', function () { send('prev'); });
+  nextBtn.addEventListener('click', function () { send('next'); });
+  resultsBtn.addEventListener('click', function () { send('toggleResults'); });
+  spotlightBtn.addEventListener('click', function () { send('toggleSpotlight'); });
+  qrBtn.addEventListener('click', function () { send('showQR'); });
+
+  // The remote shows what the stage shows, and offers only what the current slide allows.
+  function showControls(msg) {
+    var ended = !!msg.ended;
+    var index = Number(msg.slideIndex) || 0;
+    var total = Number(msg.totalSlides) || 0;
+    prevBtn.disabled = ended || index <= 0;
+    nextBtn.disabled = ended || index >= total;
+    resultsBtn.disabled = ended || !msg.canToggleResults;
+    resultsBtn.setAttribute('aria-pressed', String(!!msg.resultsVisible));
+    resultsBtn.textContent = msg.resultsVisible ? uiText('presenter.hideResults') : uiText('presenter.showResults');
+    spotlightBtn.disabled = ended || !msg.canSpotlight;
+    spotlightBtn.setAttribute('aria-pressed', String(!!msg.spotlightActive));
+    spotlightBtn.textContent = msg.spotlightActive ? uiText('presenter.endSpotlight') : uiText('presenter.pickOne');
+    qrBtn.disabled = ended;
+  }
 
   if (channel) {
     channel.addEventListener('message', function (event) {
@@ -45,6 +66,7 @@
       notesEl.textContent = msg.notes || uiText('presenter.noNotesForSlide');
       nextEl.textContent = msg.nextTitle || '';
       countsEl.textContent = uiText('presenter.participantsShort', { count: msg.participantCount || 0 });
+      showControls(msg);
     });
     channel.postMessage({ type: 'hello' });
   }
