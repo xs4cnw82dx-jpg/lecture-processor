@@ -228,6 +228,12 @@
   });
   document.getElementById('el-tr-source-host').appendChild(trSourceDD.el);
 
+  // An Academy translator works on the translation, never on the course's own language.
+  function targetLanguages() {
+    if (!academyUi || state.role !== 'translate' || !state.exp) return LANG_OPTIONS;
+    return LANG_OPTIONS.filter(function (item) { return item.value !== state.exp.defaultLanguage; });
+  }
+
   var trTargetDD = Icons.createDropdown({
     select: !!academyUi,
     ariaLabel: uiText('Target language'),
@@ -235,13 +241,13 @@
     value: state.trTarget,
     onChange: async function (val) {
       if (state.grantTargetLang || val === state.trTarget) return;
-      trTargetDD.setItems(LANG_OPTIONS, state.trTarget);
+      trTargetDD.setItems(targetLanguages(), state.trTarget);
       if (hasPendingTranslations() && !(await saveTranslationsNow())) return;
       if (hasPendingTranslations()) return;
       state.trTarget = val;
       if (state.trSource === val) state.trSource = courseLanguages.find(function (lang) { return lang !== val; });
       trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== val; }), state.trSource);
-      trTargetDD.setItems(LANG_OPTIONS, val);
+      trTargetDD.setItems(targetLanguages(), val);
       renderTranslateMode();
     },
   });
@@ -6280,7 +6286,7 @@
           state.trTarget = target;
           state.trSource = courseLanguages.find(code => code !== target);
           state.trFilter = urlParams.get('filter') === 'alle' ? 'all' : 'needs_review';
-          trTargetDD.setItems(LANG_OPTIONS, state.trTarget);
+          trTargetDD.setItems(targetLanguages(), state.trTarget);
           trFilterDD.setItems(FILTER_OPTIONS, state.trFilter);
         }
       }
@@ -6288,6 +6294,13 @@
       if (!academyUi) refreshEditLanguages();
       previewLangDD.setItems(LANG_OPTIONS, state.previewLang);
       if (state.role === 'translate') state.mode = 'translate';
+      if (academyUi && state.role === 'translate' && !state.grantTargetLang) {
+        var targets = targetLanguages();
+        if (!targets.some(function (item) { return item.value === state.trTarget; })) state.trTarget = targets[0].value;
+        if (state.trSource === state.trTarget) state.trSource = state.exp.defaultLanguage;
+        trTargetDD.setItems(targets, state.trTarget);
+        trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
+      }
 
       // UX-118: Support deep linking from Responses reviewer comments with archived-step fallback
       if (openedFromResponses) {

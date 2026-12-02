@@ -62,7 +62,8 @@ def workspace(expedition_id):
     return jsonify(
         course=overview, coverage=model.compute_language_coverage(course, canonical_source=True), cover=model.course_cover(course),
         target=language, dueDate=(course.get('_translationDates') or {}).get(language), translations=translations,
-        canCreate=bool(user and studio._can_author(runtime, user)),
+        # The owner role already proved the author invitation inside access().
+        canCreate=bool(user and (role == 'owner' or studio._can_author(runtime, user))),
         studioAdmin=bool(user and studio._is_studio_admin(runtime, user)),
         html=render_template('academy/course_controls.html', role=role, expedition_id=expedition_id),
     )
@@ -102,7 +103,8 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
     runtime = get_runtime()
 
     def save(unit):
-        fields = {'title', 'localizedTitle', 'defaultLanguage', 'startPage', 'revision', 'lease', 'share', 'publicRevisionWeeks'}
+        fields = {'title', 'localizedTitle', 'defaultLanguage', 'enabledLanguages', 'startPage', 'revision', 'lease',
+                  'share', 'publicRevisionWeeks', '_summary'}
         fields.update(extra_fields)
         _, course, _, _, _ = studio.access(
             runtime, expedition_id, required='edit', unit=unit,
@@ -121,6 +123,10 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
             revised = {**course, **changes}
             reporting.record_public_revision(revised, ts)
             changes['publicRevisionWeeks'] = revised['publicRevisionWeeks']
+        # Keep the library's stored card current; otherwise the new revision retires it.
+        summary = studio.quick_edit_summary(course, changes)
+        if summary is not None:
+            changes['_summary'] = summary
         unit.update_fields(studio._exp_path(expedition_id), changes)
 
     studio._store(runtime).atomic(save)
@@ -323,9 +329,11 @@ def update_team_member():
 
     def apply(unit):
         writes = []
+        recover = studio._no_writes
         if profile_doc is not None or (update_role and (role == 'author' or course_ids)):
             # An account that is being removed must not regain access or a stored profile.
-            studio._allow_invitation(runtime, unit, email)
+            # Its recovery writes wait until every course below has been read.
+            recover = studio.check_invitation(runtime, unit, email)
         if update_role:
             target_set = set(course_ids)
             member_role = 'translate' if role == 'translate' else 'edit'
@@ -354,6 +362,8 @@ def update_team_member():
                         else:
                             remove = ('_memberUndo',)
                     writes.append((studio._exp_path(cid), changes, remove))
+        recover()
+        if update_role:
             if role == 'author':
                 unit.put(studio._author_key(email), {'email': email})
             else:
@@ -442,9 +452,11 @@ def invite():
                 else:
                     remove = ('_memberUndo',)
             selected.append((studio._exp_path(course_id), changes, remove))
-        studio._allow_invitation(runtime, unit, email)
+        recover = studio.check_invitation(runtime, unit, email)
         name = str(data.get('name') or '').strip()[:80]
         saved = (unit.get(_profile_key(email)) or {}) if name else {}
+        # Every read above precedes the first write of this transaction.
+        recover()
         if role == 'author':
             unit.put(studio._author_key(email), {'email': email})
         if name:

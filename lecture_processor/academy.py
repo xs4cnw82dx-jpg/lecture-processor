@@ -37,7 +37,7 @@ from lecture_processor.services import auth_service, elearning_service, rate_lim
 _ROOT = Path(__file__).resolve().parent.parent
 _STATIC_ASSETS = (
     'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'js/academy-*.js',
-    'js/elearning-step-timer.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
+    'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
     *(f'js/elearning-{module}{suffix}.js'
       for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player')
       for suffix in ('', '.min')),

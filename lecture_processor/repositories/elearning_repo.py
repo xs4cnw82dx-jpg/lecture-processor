@@ -1,6 +1,7 @@
 """Transactional Firestore storage for xPEDitie Pijn E-Learning Studio."""
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections import Counter
@@ -50,11 +51,33 @@ def decode(value):
     return value
 
 
+DOCUMENT_LIMIT = 1024 * 1024 - 8192
+# Bytes a Firestore Value can need beyond its compact JSON spelling, per JSON
+# separator: map-entry and array-element framing (tags and varint lengths) plus a
+# varint integer, which may take 10 bytes where JSON spends 1.
+_PROTOBUF_OVERHEAD_PER_ITEM = 24
+
+
+def _upper_size_bound(fields):
+    try:
+        text = json.dumps(fields, ensure_ascii=False, separators=(',', ':'), default=str)
+    except (TypeError, ValueError):
+        return None
+    # Every value follows a ':' (map entry) or a '[' / ',' (array element), so these
+    # characters, also counted inside strings, bound the number of encoded items.
+    items = text.count(',') + text.count(':') + text.count('[') + 1
+    return len(text.encode('utf-8')) + _PROTOBUF_OVERHEAD_PER_ITEM * items
+
+
 def document_fields(value):
     fields = encode(value)
     # Keep room for the Firestore document name and encoding overhead at its 1 MiB limit.
+    # Encoding the protobuf just to measure it is slow; skip it when a safe bound fits.
+    bound = _upper_size_bound(fields)
+    if bound is not None and bound <= DOCUMENT_LIMIT:
+        return fields
     wire = Document(fields=_helpers.encode_dict(fields))
-    if Document.pb(wire).ByteSize() > 1024 * 1024 - 8192:
+    if Document.pb(wire).ByteSize() > DOCUMENT_LIMIT:
         raise ElearningError('This expedition or response is too large to save. Shorten it and try again.', 413)
     return fields
 
@@ -80,6 +103,16 @@ class ElearningStore:
     def delete(self, path: str) -> None:
         record('writes')
         self.ref(path).delete()
+
+    def delete_many(self, paths) -> None:
+        """Delete documents in write batches instead of one request each."""
+        paths = list(paths)
+        for start in range(0, len(paths), 450):
+            batch = self.db.batch()
+            for path in paths[start:start + 450]:
+                batch.delete(self.ref(path))
+            record('writes', len(paths[start:start + 450]))
+            batch.commit()
 
     def stream(self, collection: str, field=None, value=None, operator: str = '==', limit: int | None = 200, fields=None):
         query = self.db.collection(collection)

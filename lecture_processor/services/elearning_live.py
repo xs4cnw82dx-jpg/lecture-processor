@@ -39,6 +39,8 @@ _POLL_TYPES = ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_sca
 _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 # What a presenter poll or update needs to authorize and to notice a changed course.
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
+_PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
+                     'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt')
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'share', '_statisticsReset', 'defaultLanguage']
 
 _LIVE_LOCK = threading.RLock()
@@ -522,6 +524,25 @@ def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dic
     return updated
 
 
+def _store_update(db, code: str, updated: dict) -> None:
+    """Write only what a presenter can change.
+
+    The cached copy never restores a session that was deleted with its course, nor the
+    identity of a presenter whose account was removed meanwhile.
+    """
+    path = f'{LIVE_COLLECTION}/{code}'
+
+    def store(tx):
+        if tx.get(path, fields=['code']) is None:
+            return False
+        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS})
+        return True
+
+    if not db.atomic(store):
+        _forget(code)
+        raise model.ElearningError('This live session was not found.', 404)
+
+
 def update_live_session(runtime, raw_code: str):
     """PATCH /api/elearning/live-sessions/<code> (owner/edit only)."""
     code = _normalize_code(raw_code)
@@ -534,7 +555,7 @@ def update_live_session(runtime, raw_code: str):
         with _LIVE_LOCK:
             current = dict(entry['session'])
         updated = _apply_update(body, current, entry, len(course['slides']))
-        db.put(f'{LIVE_COLLECTION}/{code}', updated)
+        _store_update(db, code, updated)
         with _LIVE_LOCK:
             entry['session'] = updated
     return _build_presenter_response(course, updated, entry)

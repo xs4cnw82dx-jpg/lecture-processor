@@ -33,6 +33,11 @@ MOVE = '/api/academy/expeditions/lesson/folder'
 LESSON = 'elearning_expeditions/lesson'
 
 
+def content(course):
+    """The course without the card values the library stores beside it."""
+    return {key: value for key, value in course.items() if key != '_summary'}
+
+
 def test_author_can_file_unfile_and_remove_a_nonempty_folder(library):
     client, db = library
     original = {'id': 'lesson', 'owner_uid': 'author', 'title': 'My lesson', 'revision': 3,
@@ -52,10 +57,10 @@ def test_author_can_file_unfile_and_remove_a_nonempty_folder(library):
     assert client.patch(url, json={'name': 'Spring'}, headers=headers()).status_code == 200
     assert client.get(COURSES, headers=headers()).json['folders'][0]['name'] == 'Spring'
     assert client.put(MOVE, json={'folderId': ''}, headers=headers()).status_code == 200
-    assert db.get(LESSON) == original
+    assert content(db.get(LESSON)) == original
     assert client.put(MOVE, json={'folderId': folder_id}, headers=headers()).status_code == 200
     assert client.delete(url, headers=headers()).status_code == 200
-    assert db.get(LESSON) == original
+    assert content(db.get(LESSON)) == original
     assert db.get(LESSON + '/responses/result') == {'score': 4}
     assert client.get(COURSES, headers=headers()).json['folders'] == []
 

@@ -27,10 +27,9 @@ def _unavailable(_error):
 
 def _author(unit, runtime, user):
     studio._require_author(runtime, user, unit)
-    uid = user['uid']
-    profile = unit.get('users/' + uid) or {}
-    deletion = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + uid)
-    if profile.get('account_status') in ('deleting', 'deleted') or (deletion and deletion.get('status') != 'cancelled'):
+    # The Academy never writes users/{uid}; its deletion marker records a removal.
+    deletion = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + user['uid'])
+    if deletion and deletion.get('status') != 'cancelled':
         raise model.ElearningError('This account is being removed.', 409)
 
 
@@ -72,14 +71,16 @@ def ensure_default_folders():
     created = []
 
     def seed(unit):
+        created.clear()  # A retried transaction starts over.
         _author(unit, runtime, user)
         if unit.get(marker_path):
             return
-        for fid, fname in DEFAULT_TRACK_FOLDERS:
-            fpath = f'academy_users/{uid}/folders/{fid}'
-            if not unit.get(fpath):
-                unit.put(fpath, {'name': fname})
-                created.append({'id': fid, 'name': fname})
+        # Firestore transactions must finish every read before their first write.
+        folders = [(fid, fname, f'academy_users/{uid}/folders/{fid}') for fid, fname in DEFAULT_TRACK_FOLDERS]
+        missing = [(fid, fname, fpath) for fid, fname, fpath in folders if not unit.get(fpath)]
+        for fid, fname, fpath in missing:
+            unit.put(fpath, {'name': fname})
+            created.append({'id': fid, 'name': fname})
         unit.put(marker_path, {'seeded': True})
 
     db.atomic(seed)
@@ -117,10 +118,9 @@ def edit_folder(folder_id):
         # Closing the folder to incoming moves first makes cleanup resumable, even
         # for libraries larger than one Firestore write batch.
         def unfile(unit):
-            current = unit.get(course_path)
+            current = unit.get(course_path, fields=['owner_uid', 'folder_id'])
             if current and current.get('owner_uid') == user['uid'] and current.get('folder_id') == folder_id:
-                current.pop('folder_id')
-                unit.put(course_path, current)
+                unit.update_fields(course_path, {}, remove=('folder_id',))
 
         for course in db.list('elearning_expeditions', 'folder_id', folder_id, limit=None, fields=['owner_uid']):
             if course.get('owner_uid') == user['uid']:
@@ -143,7 +143,8 @@ def move_course(expedition_id):
 
     def move(unit):
         _author(unit, runtime, user)
-        course = unit.get(path)
+        # Read and change only the folder fields, never the course content.
+        course = unit.get(path, fields=['owner_uid', 'deleted', 'copying', 'folder_id'])
         if not course or course.get('owner_uid') != user['uid'] or course.get('deleted') or course.get('copying'):
             raise model.ElearningError('This expedition is unavailable.', 404)
         if folder_id:
@@ -152,10 +153,10 @@ def move_course(expedition_id):
                 folder_id == REVIEW_FOLDER and not studio._is_studio_admin(runtime, user)
             ):
                 raise model.ElearningError('This folder is unavailable.', 404)
-            course['folder_id'] = folder_id
-        else:
-            course.pop('folder_id', None)
-        unit.put(path, course)
+            if course.get('folder_id') != folder_id:
+                unit.update_fields(path, {'folder_id': folder_id})
+        elif 'folder_id' in course:
+            unit.update_fields(path, {}, remove=('folder_id',))
 
     studio._store(runtime).atomic(move)
     return jsonify(ok=True)
