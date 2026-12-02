@@ -628,7 +628,12 @@
               heading: Model.ui(lang, 'myBalance'),
               tone: 'blue',
               items: balances.map(function (b) {
-                return b.loadLabel + ': ' + b.loadTotal + ' / ' + b.resLabel + ': ' + b.resTotal;
+                // The same totals as the on-screen columns; a side without factors is left out.
+                return [['load', b.loadT, b.loadMax], ['resource', b.resT, b.resMax]].filter(function (side) {
+                  return side[2] > 0;
+                }).map(function (side) {
+                  return Model.ui(lang, side[0]) + ': ' + side[1] + '/' + side[2];
+                }).join(' · ');
               }),
             });
           }

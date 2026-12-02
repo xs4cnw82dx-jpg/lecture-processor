@@ -331,6 +331,15 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  // The nearest station with steps before (-1) or after (1) a station, or -1 when there is none.
+  function playableModule(from, direction) {
+    var mods = (state.exp && state.exp.modules) || [];
+    for (var i = from + direction; i >= 0 && i < mods.length; i += direction) {
+      if ((mods[i].steps || []).length) return i;
+    }
+    return -1;
+  }
+
   function goBack() {
     var mods = (state.exp && state.exp.modules) || [];
     state.navDir = 'prev';
@@ -359,7 +368,7 @@
     var mod = mods[state.modIdx];
     if (!mod) return;
     var step = mod.steps[state.stepIdx];
-    var isLastMod = state.modIdx === mods.length - 1;
+    var isLastMod = playableModule(state.modIdx, 1) < 0;
     var isLastStep = state.stepIdx === mod.steps.length - 1;
     state.navDir = 'next';
     var jumpIdx = evaluateBranching(mod, step);
@@ -475,7 +484,16 @@
     var mods = exp.modules || [];
     var mod = mods[state.modIdx];
     if (!mod || !(mod.steps || []).length) {
-      state.view = 'summary';
+      // A station without steps is passed over in the direction of travel.
+      var back = state.navDir === 'prev';
+      var target = playableModule(state.modIdx, back ? -1 : 1);
+      if (target >= 0) {
+        state.modIdx = target;
+        state.stepIdx = back ? mods[target].steps.length - 1 : 0;
+        renderStep();
+        return;
+      }
+      state.view = back ? 'start' : 'summary';
       render();
       return;
     }
@@ -579,7 +597,7 @@
     backBtn.appendChild(document.createTextNode(Model.ui(lang, 'back')));
     backBtn.addEventListener('click', goBack);
 
-    var isLastMod = state.modIdx === mods.length - 1;
+    var isLastMod = playableModule(state.modIdx, 1) < 0;
     var isLastStep = state.stepIdx === mod.steps.length - 1;
     var nextBtn = document.createElement('button');
     nextBtn.type = 'button';
@@ -725,7 +743,8 @@
     var defLang = exp.defaultLanguage || 'nl';
     var mods = exp.modules || [];
     var mod = mods[state.modIdx];
-    var nextMod = mods[state.modIdx + 1];
+    var nextIdx = playableModule(state.modIdx, 1);
+    var nextMod = mods[nextIdx];
     mainEl.textContent = '';
 
     var card = document.createElement('article');
@@ -750,7 +769,7 @@
       trail.className = 'el-milestone-trail';
       mods.forEach(function (m, idx) {
         var done = state.completedModuleIds.indexOf(m.id) >= 0;
-        var isNext = idx === state.modIdx + 1;
+        var isNext = idx === nextIdx;
         var d = document.createElement('span');
         d.className = 'el-ms-dot' + (done ? ' is-done' : (isNext ? ' is-next' : ''));
         if (done && Icons) {
@@ -772,7 +791,7 @@
       var nextPrev = document.createElement('div');
       nextPrev.className = 'el-milestone-next';
       nextPrev.textContent = Model.ui(lang, 'milestoneNextPreview', {
-        title: Model.getLocalized(nextMod.title, lang, defLang) || ('Station ' + (state.modIdx + 2)),
+        title: Model.getLocalized(nextMod.title, lang, defLang) || ('Station ' + (nextIdx + 1)),
         min: nextMod.estimatedMinutes || 5,
       });
       card.appendChild(nextPrev);
@@ -788,7 +807,7 @@
     btn.addEventListener('click', function () {
       state.navDir = 'next';
       if (mod.steps[state.stepIdx]) state.navHistory.push(mod.steps[state.stepIdx].id);
-      state.modIdx += 1;
+      state.modIdx = nextIdx < 0 ? state.modIdx + 1 : nextIdx;
       state.stepIdx = 0;
       state.view = 'step';
       showCurrentView();
@@ -800,7 +819,7 @@
     pauseBtn.className = 'el-milestone-pause';
     pauseBtn.textContent = Model.ui(lang, 'milestonePause');
     pauseBtn.addEventListener('click', function () {
-      state.lastModIdx = Math.min(state.modIdx + 1, mods.length - 1);
+      state.lastModIdx = nextIdx < 0 ? Math.min(state.modIdx + 1, mods.length - 1) : nextIdx;
       state.lastStepIdx = 0;
       saveLocalProgress();
       state.view = 'start';

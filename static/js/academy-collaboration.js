@@ -46,15 +46,23 @@
   }
   function isCurrent(version) { return version === epoch && identity && auth.currentUser?.uid === identity.uid; }
 
+  // A gateway can answer with an HTML page; only a JSON body is read.
+  async function readJson(response) {
+    try { return await response.json(); } catch (_) { return null; }
+  }
+  function serverError(result) {
+    return result && typeof result.error === 'string' && result.error ? uiText(result.error) : uiText('workspace.retryPrompt');
+  }
+
   async function api(url, body, version = epoch) {
     if (!isCurrent(version)) throw new Error(uiText('workspace.signInAgain'));
     const response = await client.authFetch(url, body === undefined ? {} : {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
-    const result = await response.json();
+    const result = await readJson(response);
     if (!isCurrent(version)) throw new Error(uiText('workspace.accountChanged'));
-    if (!response.ok) {
-      const error = new Error(window.Xped.i18n?.t?.(result.error) || result.error || uiText('workspace.retryPrompt'));
+    if (!response.ok || !result) {
+      const error = new Error(serverError(result));
       error.status = response.status;
       throw error;
     }
@@ -368,11 +376,9 @@
           const fd = new FormData();
           fd.append('file', file);
           const response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', { method: 'POST', body: fd });
-          const data = await response.json();
+          const data = await readJson(response);
           if (!isCurrent(version)) return;
-          if (!response.ok || data.asset?.kind !== 'image') {
-            throw new Error(uiText(data.error || 'Upload failed'));
-          }
+          if (!response.ok || data?.asset?.kind !== 'image') throw new Error(serverError(data));
           selected = { kind: 'asset', assetId: data.asset.id, staticPath: '' };
           // Keep the uploaded reference for a retry if saving the cover fails.
           file = null;
