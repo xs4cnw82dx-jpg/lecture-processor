@@ -1,0 +1,139 @@
+"""Picture questions, background questions, picture cards and tables: what is stored and what answers count."""
+import pytest
+
+from lecture_processor.domains.elearning import model
+from lecture_processor.services import elearning_service as service
+from tests.test_elearning_live_presentation import _answer, _auth, _seed_presentation_course, _start
+from tests.test_elearning_live_presentation import live_env as live_env_fixture
+
+live_env = live_env_fixture
+
+
+def _text(value):
+    return {'nl': value, 'de': '', 'en': ''}
+
+
+def _picture(option_id, label, asset=''):
+    return {'id': option_id, 'label': _text(label), 'detail': _text(label + ', uitgelegd'),
+            'media': {'kind': 'asset', 'assetId': asset} if asset else {'kind': 'none'},
+            'svgMarkup': '<svg viewBox="0 0 10 10"><circle r="5"/></svg>'}
+
+
+def _pictures(block_id='blk_start', *, multiple=True, **data):
+    return {'id': block_id, 'type': 'image_choice', 'settings': {'allowMultiple': multiple},
+            'data': {'question': _text('Waarom voelen mensen pijn?'),
+                     'options': [_picture('opt_damage', 'Schade', 'ast_photo'), _picture('opt_none', 'Geen schade')], **data}}
+
+
+PROFILE = {'id': 'blk_profile', 'type': 'profile_form', 'data': {
+    'title': _text('Over jou'),
+    'questions': [{'id': 'q_work', 'label': _text('Werk je?')}, {'id': 'q_sport', 'label': _text('Sport je?'), 'multiple': True}],
+    'options': [{'id': 'w_yes', 'question': 'q_work', 'label': _text('Ja')},
+                {'id': 'w_no', 'question': 'q_work', 'label': _text('Nee')},
+                {'id': 's_walk', 'question': 'q_sport', 'label': _text('Wandelen')},
+                {'id': 's_swim', 'question': 'q_sport', 'label': _text('Zwemmen')},
+                {'id': 's_old', 'question': 'q_sport', 'label': _text('Schaatsen'), 'retired': True},
+                {'id': 'lost', 'question': 'q_gone', 'label': _text('Zwevend')}]}}
+
+
+def _course(*blocks):
+    return model.validate_authored_expedition({
+        'title': 'Nieuwe blokken', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'],
+        'modules': [{'id': 'mod_1', 'title': _text('Station'), 'domain': 'bio',
+                     'steps': [{'id': f'stp_{index}', 'title': _text('Stap'), 'blocks': [block]} for index, block in enumerate(blocks)]}]})
+
+
+def _block(course, index=0):
+    return course['modules'][0]['steps'][index]['blocks'][0]
+
+
+def test_a_picture_choice_keeps_an_image_or_a_drawing_and_the_image_counts_as_used():
+    course = _course(_pictures())
+    photo, drawing = _block(course)['data']['options']
+    assert photo['media']['assetId'] == 'ast_photo' and photo['svgMarkup'] == ''
+    assert drawing['media']['kind'] == 'none' and '<circle' in drawing['svgMarkup']
+    assert 'ast_photo' in model.media_ids(course)
+
+
+def test_a_check_up_always_offers_the_choices_of_the_first_question():
+    later = _pictures('blk_check', multiple=False, checkupOf='blk_start')
+    later['data']['options'] = [_picture('opt_other', 'Iets anders')]
+    course = _course(_pictures(), later)
+    assert [option['id'] for option in _block(course, 1)['data']['options']] == ['opt_damage', 'opt_none']
+    assert _block(course, 1)['settings']['allowMultiple'] is True
+    # Without the first question it is a question of its own again.
+    alone = _course(later)
+    assert _block(alone)['data']['checkupOf'] == ''
+    assert [option['id'] for option in _block(alone)['data']['options']] == ['opt_other']
+
+
+def test_translators_see_the_choices_of_a_check_up_only_once():
+    course = _course(_pictures(), _pictures('blk_check', checkupOf='blk_start'))
+    rows = [row['source'] for row in model.extract_translation_rows(course, 'nl', 'de')]
+    assert rows.count('Schade') == 1
+
+
+def test_background_answers_are_buttons_only_and_removed_choices_keep_their_name():
+    block = _block(_course(PROFILE))
+    assert [option['id'] for option in block['data']['options']] == ['w_yes', 'w_no', 's_walk', 's_swim', 's_old']
+    assert block['data']['options'][-1]['retired'] is True
+    stored = service._learner_answer(block, {
+        'q_work': ['w_yes', 'w_no'], 'q_sport': ['s_walk', 's_old', 'typed name', 's_swim', 's_walk'], 'q_name': ['Jan']})
+    assert stored == {'q_work': ['w_yes'], 'q_sport': ['s_walk', 's_swim']}
+    total = service._aggregate_block(block, [stored, {'q_sport': ['s_old']}, {}])
+    assert total['count'] == 2
+    assert total['questions'] == {'q_work': {'w_yes': 1}, 'q_sport': {'s_walk': 1, 's_swim': 1, 's_old': 1}}
+
+
+def test_one_choice_is_kept_when_a_question_allows_one():
+    block = _block(_course(_pictures(multiple=False)))
+    assert service._learner_answer(block, ['opt_none', 'opt_damage']) == ['opt_none']
+    assert service._learner_answer(_block(_course(_pictures())), ['opt_none', 'opt_damage']) == ['opt_none', 'opt_damage']
+
+
+def test_every_table_row_has_a_value_for_every_column():
+    table = _block(_course({'id': 'blk_table', 'type': 'data_table', 'data': {
+        'columns': [{'id': 'c1', 'label': _text('20 jaar')}, {'id': 'c2', 'label': _text('50 jaar')}],
+        'rows': [{'id': 'r1', 'label': _text('Schijf'), 'values': ['37%']},
+                 {'id': 'r2', 'label': _text('Uitpuiling'), 'values': ['30%', '60%', '84%']}]}}))
+    assert [row['values'] for row in table['data']['rows']] == [['37%', ''], ['30%', '60%']]
+
+
+def test_the_beamer_compares_a_check_up_with_the_answers_at_the_start(live_env):
+    client, db = live_env[0], live_env[1]
+    course = _seed_presentation_course(db)
+    course['modules'][0]['steps'] = _course(_pictures(), PROFILE, _pictures('blk_check', checkupOf='blk_start'))['modules'][0]['steps']
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client)
+    for phone, chosen in (('lrn_phone_01', ['opt_damage']), ('lrn_phone_02', ['opt_damage', 'opt_none'])):
+        assert _answer(client, code, phone, 'blk_start', chosen).status_code == 200
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 2})
+    assert _answer(client, code, 'lrn_phone_01', 'blk_profile', {'q_work': ['w_no']}).status_code == 200
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 3})
+    assert _answer(client, code, 'lrn_phone_01', 'blk_check', ['opt_none']).status_code == 200
+    total = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_check']
+    assert total['counts'] == {'opt_none': 1} and total['count'] == 1
+    assert total['baseline']['counts'] == {'opt_damage': 2, 'opt_none': 1} and total['baseline']['count'] == 2
+
+
+def _balance(count, **first):
+    factors = [{'id': f'fac_{index:02}', 'label': _text(f'Factor {index}'), 'domain': 'bio',
+                'category': 'load' if index % 2 else 'resource', 'weight': 1} for index in range(count)]
+    factors[0].update(first)
+    return {'id': 'blk_balance', 'type': 'balance_scale', 'data': {'factors': factors}}
+
+
+def test_thirty_factors_are_kept_and_one_more_is_refused_with_a_reason():
+    assert len(_block(_course(_balance(30)))['data']['factors']) == 30
+    with pytest.raises(model.ElearningError, match='30'):
+        _course(_balance(31))
+
+
+def test_a_hidden_factor_takes_no_new_answers_but_earlier_ones_still_count():
+    block = _block(_course(_balance(3, hidden=True)))
+    assert service._learner_answer(block, {'fac_00': 3, 'fac_01': 2}) == {'fac_01': 2}
+    total = service._aggregate_block(block, [{'fac_00': 3, 'fac_01': 2}, {'fac_01': 1, 'fac_02': 0,
+                                             '_custom': [{'label': 'Zelf', 'category': 'load', 'value': 1, 'weight': 1}]}])
+    assert total['factors'] == {'fac_00': {'people': 1}, 'fac_01': {'people': 2}}
+    assert total['ownFactors'] == 1 and total['avgResource'] == 1.5 and total['avgLoad'] == 2.0
+    assert 'Zelf' not in str(total)

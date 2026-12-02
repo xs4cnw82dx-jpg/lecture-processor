@@ -11,6 +11,14 @@ async function liveCourse(request, origin, change) {
       options: ['Wandelen', 'Muziek', 'Koffie met iemand'].map((label, i) => ({ id: 'opt_' + i, label: text(label), isCorrect: false })) } }] },
     { id: 'stp_rank', title: text('Volgorde'), blocks: [{ id: 'blk_rank', type: 'ranking', data: { question: text('Wat is belangrijk?'),
       items: ['Slaap', 'Beweging', 'Steun'].map((label, i) => ({ id: 'itm_' + i, label: text(label) })) } }] },
+    { id: 'stp_pictures', title: text('Waarom voelen mensen pijn?'), blocks: [{ id: 'blk_pictures', type: 'image_choice', settings: { allowMultiple: true }, data: { question: text('Waarom voelen mensen pijn?'),
+      options: ['Er is schade', 'Er is geen schade', 'Allebei kan'].map((label, i) => ({ id: 'pic_' + i, label: text(label), detail: text('Een korte uitleg bij dit plaatje.'),
+        media: { kind: 'xped', staticPath: '/static/images/xped/xped-jan.png' } })) } }] },
+    { id: 'stp_profile', title: text('Over jou'), blocks: [{ id: 'blk_profile', type: 'profile_form', data: { title: text('Vertel iets over jezelf'),
+      questions: [{ id: 'q_work', label: text('Werk je?') }], options: ['Ja', 'Nee'].map(label => ({ id: 'w_' + label, question: 'q_work', label: text(label) })) } }] },
+    { id: 'stp_table', title: text('Wat zegt een scan?'), blocks: [{ id: 'blk_table', type: 'data_table', data: { title: text('Zichtbaar zonder klachten'),
+      columns: ['20 jaar', '50 jaar', '80 jaar'].map((label, i) => ({ id: 'col_' + i, label: text(label) })),
+      rows: [{ id: 'row_1', label: text('Veranderde tussenwervelschijf'), values: ['37%', '80%', '96%'] }] } }] },
     { id: 'stp_open', title: text('In je eigen woorden'), blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: text('Wat neem je mee?') } }] },
   ] });
   if (change) change(starter);
@@ -59,7 +67,7 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
       for (let index = 1; index <= live.slides.length; index++) {
         const { blocks, title } = live.slides[index - 1];
         await live.patch({ currentSlideIndex: index });
-        const question = blocks.find(block => ['mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'].includes(block.type));
+        const question = blocks.find(block => ['mcq', 'image_choice', 'profile_form', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'].includes(block.type));
         if (question) await expect(page.locator('[data-block-id="' + question.id + '"]')).toBeVisible({ timeout: 8000 });
         else await expect(page.locator('.xl-info-card h1')).toHaveText(title.nl, { timeout: 8000 });
         expect(await problems((question?.type === 'balance_scale' ? 'balance ' : '') + index)).toMatchObject(clean);

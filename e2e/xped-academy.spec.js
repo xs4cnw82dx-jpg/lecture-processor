@@ -629,10 +629,11 @@ test('Dutch exercise scores and German editing notices follow their own language
     granted, lease_token: 'synthetic-edit', editor: { name: 'A. Auteur', updated_at: Math.floor(Date.now() / 1000) - 180 },
   } }));
   await page.goto(academy + '/expedities/balans/bewerken?module=' + station.id + '&step=' + step.id);
-  const activity = page.locator('.xped-balance-stage').first();
-  await expect(activity.locator('.xped-balance-status')).toContainText('In balans');
-  await activity.locator('.xped-range.is-resource').press('End');
-  await expect(activity.locator('.xped-balance-status')).toContainText('Sterke draagkracht');
+  await page.locator('[data-mode=preview]').click();
+  const activity = page.locator('#el-preview-container .xb-picker');
+  await expect(activity.locator('.xb-status')).toHaveText('Kies hieronder wat bij jou speelt');
+  await activity.getByRole('button', { name: 'Herstel, niet gekozen' }).click();
+  await expect(activity.locator('.xb-status')).toHaveText('Sterke belastbaarheid');
   granted = false;
   await page.reload();
   await expect(page.getByText('A. Auteur bearbeitet diese Expedition', { exact: false })).toContainText('vor 3 Minuten');

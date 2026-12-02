@@ -171,3 +171,19 @@ test('an editing takeover merges separate translation changes by stable ID and d
   latest.blocks.pop();
   assert.deepEqual(Model.mergeCourseEdits(before, ours, latest).conflicts, ['blocks.a']);
 });
+
+test('a check-up takes over the choices of the earlier picture question, and only of an earlier one', () => {
+  const start = Model.createBlock('image_choice');
+  const check = Model.createBlock('image_choice');
+  check.data.checkupOf = start.id;
+  check.settings.allowMultiple = !start.settings.allowMultiple;
+  const course = order => ({ modules: [{ steps: order.map(block => ({ blocks: [structuredClone(block)] })) }] });
+  const inOrder = course([start, check]);
+  Model.syncCheckups(inOrder);
+  const later = inOrder.modules[0].steps[1].blocks[0];
+  assert.deepEqual(later.data.options, inOrder.modules[0].steps[0].blocks[0].data.options);
+  assert.equal(later.settings.allowMultiple, start.settings.allowMultiple);
+  const reversed = course([check, start]);
+  Model.syncCheckups(reversed);
+  assert.equal(reversed.modules[0].steps[0].blocks[0].data.checkupOf, '');
+});

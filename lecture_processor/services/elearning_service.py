@@ -1550,7 +1550,8 @@ def _learner_answer(block, value):
         return value
     if kind == 'balance_scale' and isinstance(value, dict):
         factors = data.get('factors', [])
-        factor_ids = {item['id'] for item in factors if isinstance(item, dict) and item.get('id')}
+        factors = [item for item in factors if not item.get('hidden')]
+        factor_ids = {item['id'] for item in factors}
         cleaned = {item['id']: value[item['id']] for item in factors
                    if type(value.get(item['id'])) is int and 0 <= value[item['id']] <= 3}
         raw_weights = value.get('_weights')
@@ -1576,13 +1577,28 @@ def _learner_answer(block, value):
             if custom:
                 cleaned['_custom'] = custom
         return cleaned
-    if kind in ('mcq', 'hotspot', 'ranking'):
-        field = {'mcq': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
+    if kind == 'profile_form' and isinstance(value, dict):
+        offered = {}
+        for option in data.get('options', []):
+            if not option.get('retired'):
+                offered.setdefault(option['question'], set()).add(option['id'])
+        cleaned = {}
+        for question in data.get('questions', []):
+            chosen = value.get(question['id'])
+            chosen = list(dict.fromkeys(v for v in (chosen if isinstance(chosen, list) else [chosen])
+                                        if isinstance(v, str) and v in offered.get(question['id'], ())))
+            if chosen:
+                cleaned[question['id']] = chosen if question.get('multiple') else chosen[:1]
+        return cleaned
+    if kind in ('mcq', 'image_choice', 'hotspot', 'ranking'):
+        field = {'mcq': 'options', 'image_choice': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
         ids = {item['id'] for item in data.get(field, [])}
         if isinstance(value, str) and value in ids:
             return value
         if isinstance(value, list) and kind != 'hotspot':
-            return list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            chosen = list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            single = kind != 'ranking' and not (block.get('settings') or {}).get('allowMultiple')
+            return chosen[:1] if single else chosen
     if kind == 'wordcloud' and isinstance(value, list):
         count = data.get('maxWords', 3)
         return [v[:40] for v in value[:count] if isinstance(v, str)]
@@ -1738,7 +1754,15 @@ def public_submit_response(runtime, share_token: str):
 def _aggregate_block(block: dict, values: list) -> dict:
     btype = block['type']
     count = len(values)
-    if btype in ('mcq', 'myth_fact'):
+    if btype == 'profile_form':
+        questions = {question['id']: Counter() for question in (block.get('data') or {}).get('questions', [])}
+        for val in values:
+            for qid, chosen in (val.items() if isinstance(val, dict) else ()):
+                if qid in questions and isinstance(chosen, list):
+                    questions[qid].update(item for item in set(chosen) if isinstance(item, str))
+        return {'type': btype, 'count': sum(bool(val) for val in values),
+                'questions': {qid: dict(counts) for qid, counts in questions.items()}}
+    if btype in ('mcq', 'image_choice', 'myth_fact'):
         counts = Counter()
         for val in values:
             if isinstance(val, list):
@@ -1782,9 +1806,12 @@ def _aggregate_block(block: dict, values: list) -> dict:
         res_ids = {f['id'] for f in factors if f.get('category') != 'load'}
         default_weights = {f['id']: max(1, min(5, int(f.get('weight') or 1))) for f in factors if f.get('id')}
         load_sums, res_sums = [], []
+        chosen, own_factors = Counter(), 0
         for val in values:
             if not isinstance(val, dict):
                 continue
+            chosen.update(fid for fid in default_weights if isinstance(val.get(fid), (int, float)) and val[fid] > 0)
+            own_factors += len(val['_custom']) if isinstance(val.get('_custom'), list) else 0
             override_weights = val.get('_weights') if isinstance(val.get('_weights'), dict) else {}
             def _wt(fid):
                 raw_w = override_weights.get(fid, default_weights.get(fid, 1))
@@ -1807,6 +1834,9 @@ def _aggregate_block(block: dict, values: list) -> dict:
             'count': len(load_sums),
             'avgLoad': round(sum(load_sums) / len(load_sums), 1) if load_sums else None,
             'avgResource': round(sum(res_sums) / len(res_sums), 1) if res_sums else None,
+            # How many people chose each factor. What people typed themselves is only counted.
+            'factors': {fid: {'people': people} for fid, people in chosen.items()},
+            'ownFactors': own_factors,
         }
     return {'type': btype, 'count': count}
 
@@ -1977,7 +2007,7 @@ def get_responses(runtime, expedition_id: str):
                 'reached': reached,
             })
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'):
+                if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
                     values = [r['answers'][bid] for r in rows if bid in (r.get('answers') or {})]
                     agg = _aggregate_block(blk, values)
@@ -2082,7 +2112,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     for mod in exp.get('modules', []):
         for step in mod.get('steps', []):
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'reflection', 'wordcloud', 'ranking', 'balance_scale', 'mini_plan', 'hotspot'):
+                if blk['type'] in reporting.ANSWERED_TYPES:
                     block_ids.append(blk['id'])
 
     buf = io.StringIO()

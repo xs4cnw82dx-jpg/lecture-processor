@@ -45,7 +45,7 @@ test('a station without steps is passed over in both directions', async ({ page 
   await expect(title).toHaveText('Slot');
 });
 
-test('the saved summary image lists the load and resource totals of a balance', async ({ page }) => {
+test('the saved summary image lists what someone put on both sides of the balance', async ({ page }) => {
   await page.addInitScript(() => {
     window.XpedSummaryCard = { saveAsImage: async options => { window.savedSummary = options; return 'saved'; } };
   });
@@ -54,10 +54,11 @@ test('the saved summary image lists the load and resource totals of a balance', 
   course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
   await openCourse(page, course);
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
-  await page.getByRole('slider', { name: 'Slecht slapen / vermoeidheid' }).fill('3');
-  await page.getByRole('slider', { name: 'Rustig bewegen op eigen tempo' }).fill('2');
+  await page.getByRole('button', { name: 'Slecht slapen, niet gekozen' }).click();
+  await page.getByRole('button', { name: 'Geldzaken, niet gekozen' }).click();
+  await page.getByRole('button', { name: 'Sporten, niet gekozen' }).click();
   await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
   await page.getByRole('button', { name: Model.ui('nl', 'saveSummaryImage') }).click();
   await expect.poll(() => page.evaluate(() => window.savedSummary?.sections)).toContainEqual(
-    expect.objectContaining({ heading: Model.ui('nl', 'myBalance'), items: ['Draaglast: 4/6 · Draagkracht: 3/6'] }));
+    expect.objectContaining({ heading: Model.ui('nl', 'myBalance'), items: ['Belasting: Slecht slapen, Geldzaken', 'Belastbaarheid: Sporten'] }));
 });

@@ -35,7 +35,7 @@ _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
 _SWEEP_INTERVAL_SECONDS = 30.0
 PHONE_ANSWERS_PER_MINUTE = 90
-_POLL_TYPES = ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale')
+_POLL_TYPES = ('mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale', 'profile_form')
 _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 # What a presenter poll or update needs to authorize and to notice a changed course.
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
@@ -318,6 +318,10 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
     with _LIVE_LOCK:
         answers_snapshot = {blk.get('id'): dict(entry['answers'].get(blk.get('id'), {}))
                             for blk in slide.get('blocks') or []}
+        # A check-up shows what the same room answered at the start.
+        first_answers = {blk['id']: list(entry['answers'].get(blk['data']['checkupOf'], {}).values())
+                         for blk in slide.get('blocks') or []
+                         if blk.get('type') == 'image_choice' and (blk.get('data') or {}).get('checkupOf')}
 
     for blk in slide.get('blocks') or []:
         btype = blk.get('type')
@@ -330,6 +334,8 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
             agg = studio._aggregate_block(blk, list(by_key.values()))
             if btype == 'balance_scale' and spotlight_key and spotlight_key in by_key:
                 spotlight_answer = {'blockId': bid, 'value': by_key[spotlight_key]}
+            if first_answers.get(bid):
+                agg['baseline'] = studio._aggregate_block(blk, first_answers[bid])
             aggregates[bid] = agg
         elif btype == 'reflection':
             answered.update(by_key.keys())
@@ -481,7 +487,7 @@ def _presenter_access(runtime, db, entry: dict) -> tuple[dict, dict]:
         return course, entry['session']
 
 
-def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dict:
+def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     updated = dict(current)
     if 'status' in body:
         st = str(body['status'] or '').strip()
@@ -495,7 +501,7 @@ def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dic
             idx = int(body['currentSlideIndex'])
         except (TypeError, ValueError, OverflowError):
             raise model.ElearningError('Choose a valid slide number.', 400) from None
-        idx = max(0, min(max_slide, idx))
+        idx = max(0, min(len(slides), idx))
         if idx != updated.get('currentSlideIndex'):
             slide_changed = True
         updated['currentSlideIndex'] = idx
@@ -518,7 +524,13 @@ def _apply_update(body: dict, current: dict, entry: dict, max_slide: int) -> dic
         active_list = _active_participants(entry)
         if not active_list:
             raise model.ElearningError('No participants are connected right now.', 409)
-        chosen = secrets.choice(active_list)
+        # Somebody else than now, and preferably somebody whose answer there is to look at.
+        slide = slides[updated['currentSlideIndex'] - 1] if updated.get('currentSlideIndex') else {}
+        with _LIVE_LOCK:
+            answered = {key for block in slide.get('blocks') or [] if block.get('type') == 'balance_scale'
+                        for key in entry['answers'].get(block['id'], {})}
+        others = [p for p in active_list if p['id'] != updated.get('spotlightSessionId')] or active_list
+        chosen = secrets.choice([p for p in others if p['id'] in answered] or others)
         updated['spotlightSessionId'] = chosen['id']
         updated['resultsVisible'] = True
         updated['votingLocked'] = False
@@ -576,7 +588,7 @@ def update_live_session(runtime, raw_code: str):
     with entry['update_lock']:
         with _LIVE_LOCK:
             current = dict(entry['session'])
-        updated = _apply_update(body, current, entry, len(course['slides']))
+        updated = _apply_update(body, current, entry, course['slides'])
         _store_update(db, code, updated)
         with _LIVE_LOCK:
             entry['session'] = updated

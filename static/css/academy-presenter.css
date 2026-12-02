@@ -173,6 +173,10 @@
   transition: background-color 160ms var(--ac-ease), border-color 160ms var(--ac-ease), color 160ms var(--ac-ease);
 }
 .xp-dock-btn.is-icon { width: 44px; padding: 0; }
+/* Two choices of one switch stay together, so it is clear that one of them is on. */
+.xp-dock-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--xp-dock-line); border-radius: var(--ac-radius-control); }
+.xp-dock-switch[hidden] { display: none; }
+.xp-dock-switch .xp-dock-btn { min-height: 40px; border-color: transparent; }
 .xp-dock-btn .el-icon { flex: none; }
 .xp-dock-btn:hover:not(:disabled) { background: var(--xp-navy-soft); border-color: var(--xp-white); }
 .xp-dock-btn:active:not(:disabled) { background: var(--xp-dock-line); }

@@ -73,6 +73,7 @@
 .el-exp-list .el-status-inline { font-size: .75rem; white-space: nowrap; }
 #el-response-report { display: grid; gap: 16px; }
 #el-response-report .el-exp-card h2 { margin-bottom: 12px; }
+#el-response-report .el-exp-card > h3 { margin: 20px 0 12px; font-size: 1rem; }
 #el-resp-blocks:empty { display: none; }
 .el-library-body .el-dash-header .app-select { width: auto; min-width: 130px; }
 @media (max-width: 720px) {
