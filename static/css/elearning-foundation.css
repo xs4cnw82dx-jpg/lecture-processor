@@ -228,8 +228,8 @@
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
 }
 [data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input)::placeholder { color: var(--theme-muted); opacity: .8; }
-[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=range]), select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
-[data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=range]), select, textarea), .academy-auth input):focus:not(:focus-visible) {
+[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
+[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):focus:not(:focus-visible) {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: var(--ac-ring);
