@@ -215,7 +215,7 @@
     input.required = true;
     input.value = String(row.estimatedMinutes || 5);
     input.setAttribute('aria-label', uiText('report.estimateMinutes'));
-    const save = el('button', uiText('Save'));
+    const save = el('button', uiText('report.save'));
     save.type = 'submit';
     save.className = 'btn small primary';
     const cancel = button('×', () => stations('est-' + row.moduleId));

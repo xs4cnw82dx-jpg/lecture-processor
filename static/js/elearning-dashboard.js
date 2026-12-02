@@ -21,6 +21,7 @@
   var importDialog = document.getElementById('el-import-dialog');
   var searchInput = document.getElementById('el-dash-search');
   var pendingDeleteExp = null;
+  var deleteAttempt = 0;
   var pendingRenameExp = null;
   var pendingImportPayload = null;
   var allExpeditions = [];
@@ -147,9 +148,12 @@
 
   async function api(url, options) {
     var response = await client.authFetch(url, options, { ensureJsonContentType: true });
-    var data = await response.json();
-    if (!response.ok) {
-      var error = new Error(uiText(data.error) || uiText('Could not complete this request.'));
+    // A gateway can answer with an HTML page; only a JSON body is read.
+    var data = null;
+    try { data = await response.json(); } catch (_) { /* The fallback message below applies. */ }
+    if (!response.ok || !data) {
+      var message = data && typeof data.error === 'string' && data.error ? uiText(data.error) : '';
+      var error = new Error(message || uiText('Could not complete this request.'));
       error.status = response.status;
       throw error;
     }
@@ -645,21 +649,35 @@
       else deleteDialog.close();
     });
     document.getElementById('el-delete-confirm').addEventListener('click', async function () {
-      if (!pendingDeleteExp) return;
-      var target = pendingDeleteExp;
       var confirm = document.getElementById('el-delete-confirm');
+      if (!pendingDeleteExp || deleteDialog.hasAttribute('data-saving')) return;
+      var target = pendingDeleteExp;
+      var attempt = ++deleteAttempt;
+      document.getElementById('el-delete-error').hidden = true;
       setBusy(confirm, true);
+      // The dialog stays open until the server answers, so a failure is shown where it happened.
+      lockDialog(deleteDialog, true);
       try {
         await api('/api/elearning/expeditions/' + encodeURIComponent(target.id), { method: 'DELETE' });
+        if (attempt !== deleteAttempt) return;
+        lockDialog(deleteDialog, false);
         if (Icons) Icons.closeDialogAnimated(deleteDialog);
         else deleteDialog.close();
         toast(uiText('Expedition deleted.'), 'success');
         loadList();
       } catch (err) {
-        if (pendingDeleteExp === target) dialogError('delete', err);
-      } finally { setBusy(confirm, false); }
+        if (attempt === deleteAttempt) dialogError('delete', err);
+      } finally {
+        if (attempt === deleteAttempt) {
+          lockDialog(deleteDialog, false);
+          setBusy(confirm, false);
+        }
+      }
     });
-    deleteDialog.addEventListener('close', function () { deleteDialog.returnValue = ''; });
+    deleteDialog.addEventListener('close', function () {
+      deleteDialog.returnValue = '';
+      if (!deleteDialog.hasAttribute('data-saving')) pendingDeleteExp = null;
+    });
   }
   if (Icons) Icons.wireAnimatedDialogs();
 
@@ -675,7 +693,7 @@
     dialog.querySelector('[id$="-cancel"]').disabled = saving;
     dialog.toggleAttribute('data-saving', saving);
   }
-  [createDialog, importDialog, renameDialog].filter(Boolean).forEach(function (dialog) {
+  [createDialog, importDialog, renameDialog, deleteDialog].filter(Boolean).forEach(function (dialog) {
     dialog.addEventListener('cancel', function (event) {
       if (dialog.hasAttribute('data-saving')) {
         event.preventDefault();
@@ -798,7 +816,7 @@
     } catch (err) {
       if (attempt === importAttempt && err.code !== 'auth/session-changed') {
         summary.textContent = file.name;
-        dialogError('import', err instanceof SyntaxError ? new Error('This file is not valid JSON.') : err);
+        dialogError('import', err instanceof SyntaxError ? new Error(uiText('library.invalidJson')) : err);
       }
     } finally {
       importInput.value = '';
@@ -839,6 +857,9 @@
     createButton.disabled = false;
     createButton.textContent = uiText('Create & Open Builder');
     pendingDeleteExp = null;
+    deleteAttempt++;
+    lockDialog(deleteDialog, false);
+    setBusy(document.getElementById('el-delete-confirm'), false);
     if (deleteDialog.open) deleteDialog.close();
     if (createDialog.open) createDialog.close();
     grid.replaceChildren();

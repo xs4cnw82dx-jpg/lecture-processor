@@ -648,7 +648,14 @@
     "Drag to place freely on slide": "Sleep om vrij over de dia te plaatsen",
     "Drag to resize image": "Sleep om formaat aan te passen",
     "Edit text inside diagram": "Teksten in diagram bewerken",
-    "Diagram text": "Tekst"
+    "Diagram text": "Tekst",
+    "builder.collectResponses": "Antwoorden verzamelen",
+    "builder.showPeerResults": "Groepsresultaten tonen",
+    "builder.collectPilotFeedback": "Feedback na afloop vragen",
+    "builder.allowStepComments": "Opmerkingen bij stappen toestaan",
+    "builder.translate": "Vertalen",
+    "builder.enablePrefix": "Inschakelen: ",
+    "builder.csvExportFailed": "Het CSV-bestand kon niet worden geëxporteerd."
   },
   "indexes": {
     "indexes.authUnavailable": "Inloggen is tijdelijk niet beschikbaar. Ververs de pagina om het opnieuw te proberen.",
@@ -766,7 +773,8 @@
     "library.templateBedrijvenO2": "Waarom pijn blijft hangen na overbelasting",
     "library.templateBedrijvenO3": "De 3 soorten pijn en je poortwachter",
     "library.templateBedrijvenO4": "Van pieken en dalen naar slim doseren",
-    "library.templateBedrijvenO5": "Jouw werk- en herstelplan"
+    "library.templateBedrijvenO5": "Jouw werk- en herstelplan",
+    "library.invalidJson": "Dit bestand bevat geen geldige JSON."
   },
   "model": {
     "Action chip selector compiled into printable summary.": "Deelnemers kiezen een actie. Die komt in hun afdrukbare samenvatting.",
@@ -1068,6 +1076,7 @@
     "report.downloadExcel": "Excel-bestand (.xlsx)",
     "report.editEstimate": "Richttijd wijzigen",
     "report.estimate": "Richttijd",
+    "report.estimateFailed": "De richttijd kon niet worden opgeslagen.",
     "report.estimateMinutes": "Richttijd in minuten",
     "report.estimateSaved": "Richttijd opgeslagen.",
     "report.export": "Exporteren",
@@ -1109,6 +1118,7 @@
     "report.resetTitle": "Statistieken wissen?",
     "report.resetWorking": "De statistieken worden gewist…",
     "report.resetZoneNote": "Wis alle gedeelde sessies, antwoorden, tijdmetingen en feedback van deze expeditie over alle groepen, talen en periodes. De expeditie en deelnemerslink blijven behouden.",
+    "report.save": "Opslaan",
     "report.session": "sessie",
     "report.sessions": "sessies",
     "report.sessionsColumn": "Sessies",

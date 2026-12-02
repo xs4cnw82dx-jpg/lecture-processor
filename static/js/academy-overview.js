@@ -58,8 +58,10 @@
     const a = node('a', title, cls); a.href = href; return a;
   }
   function notice(text) { status.textContent = text; status.hidden = !text; }
-  function hideContent() {
+  function hideContent(keepFilters) {
     for (const id of ['library','new-course','welcome','start','stats','courses','feedback','archive','retry','signin','contact']) {
+      // The period buttons, group menu and dates live in #ao-stats. Hiding it would drop keyboard focus.
+      if (keepFilters && id === 'stats') continue;
       if (el(id)) el(id).hidden = true;
     }
     for (const id of ['rows','feedback-list','archive-list','kpis','completion','distribution']) el(id).replaceChildren();
@@ -314,6 +316,7 @@
     const translationsOnly = !canEdit && data.courses.length && data.courses.every(c => c.role === 'translate');
     el('title').textContent = canEdit || !data.courses.length ? uiText('overview.title') : translationsOnly ? uiText('overview.myTranslations') : uiText('overview.sharedWithMe');
     if (!data.courses.length) {
+      el('stats').hidden = true;
       if (canEdit) {
         welcome(uiText('overview.noCourses'),
           uiText('overview.startHelp'));
@@ -329,16 +332,24 @@
     showArchivedCourses();
     if (!translationsOnly) {
       filterControls(); drawStats(); drawFeedback(); el('stats').hidden=false; el('feedback').hidden=false;
-    }
+    } else el('stats').hidden = true;
     drawTable();
   }
 
-  async function refresh() {
+  function setBusy(busy) {
+    for (const id of ['stats','courses','feedback']) el(id).setAttribute('aria-busy', String(busy));
+  }
+  // A filter change keeps the current results and the filter controls on screen while the new
+  // period loads, so the focused control stays focused.
+  async function refresh(options = {}) {
     const request = ++generation;
-    hideContent(); el('loading').hidden=true; notice('');
+    const keepFilters = !!options.keepFilters && !!data && !el('stats').hidden;
+    if (keepFilters) setBusy(true);
+    else hideContent();
+    el('loading').hidden=true; notice('');
     const loadingTimer = setTimeout(() => {
       if (request !== generation) return;
-      el('loading').hidden=false;
+      if (!keepFilters) el('loading').hidden=false;
       notice(uiText('overview.loading'));
     }, 300);
     try {
@@ -346,17 +357,27 @@
       if (!response.ok) throw new Error('overview');
       const result = await response.json();
       if (request !== generation || user?.uid !== auth.currentUser?.uid) return;
+      const focused = document.activeElement;
+      if (keepFilters) hideContent(true);
       data=result; render();
+      if (keepFilters && focused?.isConnected && document.activeElement !== focused && !focused.closest('[hidden]')) focused.focus({preventScroll:true});
     } catch (_) {
       if (request !== generation) return;
-      el('loading').hidden=true; el('retry').hidden=false;
+      const hadFocus = keepFilters && el('stats').contains(document.activeElement);
+      hideContent(); el('loading').hidden=true; el('retry').hidden=false;
       notice(uiText('overview.loadFailed'));
-    } finally { clearTimeout(loadingTimer); }
+      if (hadFocus) el('retry').focus();
+    } finally {
+      clearTimeout(loadingTimer);
+      if (request === generation) setBusy(false);
+    }
   }
   function changePeriod() {
     const params=docs.toString(); history.replaceState(null,'',location.pathname + (params ? '?' + params : ''));
+    const fromDates = el('dates').contains(document.activeElement);
     setCustomDatesOpen(false);
-    metricFilter=''; refresh();
+    if (fromDates) el('custom').focus();
+    metricFilter=''; refresh({keepFilters:true});
   }
   el('cohort').addEventListener('change',event => { if (event.target.value) docs.set('cohort',event.target.value); else docs.delete('cohort'); changePeriod(); });
   document.querySelectorAll('[data-days]').forEach(btn => btn.addEventListener('click',() => {
