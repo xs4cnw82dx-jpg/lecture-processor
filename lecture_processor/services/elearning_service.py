@@ -76,7 +76,7 @@ SUMMARY_VERSION = 1
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
-                  'enabledLanguages', 'deliveryMode', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
+                  'enabledLanguages', 'deliveryMode', 'archivedAt', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
                   'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
 
 
@@ -422,6 +422,7 @@ def _summary_card(exp: dict, role: str) -> dict:
         'defaultLanguage': exp.get('defaultLanguage', 'nl'),
         'enabledLanguages': exp.get('enabledLanguages', ['nl']),
         'deliveryMode': exp.get('deliveryMode', 'elearning') if exp.get('deliveryMode') in model.VALID_DELIVERY_MODES else 'elearning',
+        **({'archived': bool(exp.get('archivedAt'))} if current_app.config.get('XPED_ACADEMY') else {}),
         'moduleCount': len(modules),
         'stepCount': step_count,
         'revision': exp.get('revision', 1),
@@ -603,6 +604,8 @@ def create_expedition(runtime):
             title=title,
             default_lang=str(raw.get('defaultLanguage') or 'nl'),
         )
+        if raw.get('deliveryMode') in model.VALID_DELIVERY_MODES:
+            normalized['deliveryMode'] = raw['deliveryMode']
         if current_app.config.get('XPED_ACADEMY'):
             normalized['defaultLanguage'] = 'de' if raw.get('defaultLanguage') == 'de' else 'nl'
             normalized['enabledLanguages'] = ['nl', 'de']
@@ -1947,16 +1950,18 @@ def reset_statistics(runtime, expedition_id: str):
 
 
 REPORT_FIELDS = ['session_id', 'cohort', 'language', 'answers', 'visitedStepIds', 'completed', 'pilotFeedback',
-                 'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at']
+                 'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at', 'liveSessionCode', 'meeting']
 
 
 def _report_rows(db, exp, args, stamp):
     """Academy sessions for a report, with its period applied by the database query."""
     start, end = reporting.period_bounds(args, stamp)
     if start is None and end is None:
-        return db.list('elearning_responses', *reporting.response_scope(exp), limit=None, fields=REPORT_FIELDS)
-    return list(db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
-                                      REPORT_FIELDS, generation=reporting.response_generation(exp)))
+        rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None, fields=REPORT_FIELDS)
+    else:
+        rows = db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
+                                     REPORT_FIELDS, generation=reporting.response_generation(exp))
+    return reporting.place_rows(exp, rows)
 
 
 def get_responses(runtime, expedition_id: str):
@@ -1970,11 +1975,11 @@ def get_responses(runtime, expedition_id: str):
     else:
         all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     configured_groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
-    configured_slugs = [g['slug'] for g in configured_groups]
+    configured_slugs = [g['slug'] for g in configured_groups if not g.get('archived') and not g.get('mergedInto')]
     observed_cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
     cohorts = list(dict.fromkeys(configured_slugs + observed_cohorts))
     cohort_meta = {
-        g['slug']: {'name': g['name'], 'tone': idx, 'configured': True}
+        g['slug']: {'name': g['name'], 'tone': idx, 'configured': True, 'archived': bool(g.get('archived'))}
         for idx, g in enumerate(configured_groups)
     }
     rows = [
@@ -1986,7 +1991,9 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         rows = reporting.filter_responses(all_rows, request.args, stamp)
 
-    completed_count = sum(1 for r in rows if r.get('completed'))
+    # Someone in a live meeting answers questions but never finishes the course on their own.
+    own_pace = [r for r in rows if not r.get('meeting')] if academy else rows
+    completed_count = sum(1 for r in own_pace if r.get('completed'))
     durations = [
         max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
         for r in rows
@@ -2056,6 +2063,9 @@ def get_responses(runtime, expedition_id: str):
                 rows, exp.get('publicRevisionWeeks', []), stamp, *reporting.period_bounds(request.args, stamp)),
             'cohortMeta': cohort_meta,
             'cohortSummary': cohort_comparison,
+            'meetings': reporting.meeting_summary(all_rows),
+            'groups': configured_groups,
+            'linkedMeetings': model.normalize_meetings((exp.get('share') or {}).get('meetings'), configured_groups),
         }
         if role == 'owner':
             reset = exp.get('_statisticsReset') or {}
@@ -2070,7 +2080,10 @@ def get_responses(runtime, expedition_id: str):
         summary={
             'totalSessions': len(rows),
             'completedSessions': completed_count,
-            'completionRate': round((completed_count / len(rows)) * 100, 1) if rows else 0,
+            'completionRate': round((completed_count / len(own_pace)) * 100, 1) if own_pace else 0,
+            'ownPaceSessions': len(own_pace),
+            'liveSessions': len(rows) - len(own_pace),
+            'answeredSessions': sum(bool(r.get('answers')) for r in rows),
             'medianSeconds': median_sec,
             'avgClarity': round(sum(clarity_scores) / len(clarity_scores), 2) if clarity_scores else None,
             'avgEngagement': round(sum(engagement_scores) / len(engagement_scores), 2) if engagement_scores else None,
@@ -2085,6 +2098,67 @@ def get_responses(runtime, expedition_id: str):
     )
 
 
+def update_groups(runtime, expedition_id: str):
+    """Rename, archive and merge groups and link meetings to them. Answers themselves never change."""
+    def change(unit):
+        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit)
+        body = payload()
+        share = dict(exp.get('share') or {})
+        groups = model.normalize_cohort_groups(share.get('groups'))
+        if 'groups' in body:
+            updated = model.normalize_cohort_groups(body['groups'], strict=True)
+            for slug in {group['slug'] for group in groups} - {group['slug'] for group in updated}:
+                if slug in used:
+                    raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
+            groups = updated
+        share['groups'] = groups
+        share['meetings'] = model.normalize_meetings(body['meetings'] if 'meetings' in body else share.get('meetings'), groups)
+        exp['share'] = share
+        unit.put(_exp_path(expedition_id), exp)
+        return jsonify(groups=groups, meetings=share['meetings'])
+
+    db, course, _, _, _ = access(runtime, expedition_id, required='edit')
+    # A merged group still carries answers of its own, and a linked meeting counts for its group.
+    rows = db.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])
+    used = {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
+    return db.atomic(change)
+
+
+def erase_meeting(runtime, expedition_id: str):
+    """Remove the stored answers of one live meeting for good, for example after a rehearsal."""
+    db, course, _, _, _ = access(runtime, expedition_id, required='owner')
+    body = payload()
+    meeting = str(body.get('meeting') or '')
+    rows = [row for row in db.list('elearning_responses', *reporting.response_scope(course), limit=None,
+                                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])]
+    found = [row for row in reporting.place_rows(course, rows) if meeting and row['meeting'] == meeting]
+    if not found or body.get('participants') != len(found):
+        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+    for start in range(0, len(found), RESPONSE_RESET_PAGE):
+        page = found[start:start + RESPONSE_RESET_PAGE]
+
+        def erase(unit, page=page):
+            access(runtime, expedition_id, required='owner', unit=unit, course_fields=('id', 'title'))
+            for row in page:
+                unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
+
+        db.atomic(erase)
+    return jsonify(erased=len(found))
+
+
+def _chosen_filters(exp, args):
+    """The filters of the page in words, for the first sheet of a download."""
+    groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))}
+    parts = [f'groep {groups.get(slug, slug)}' for slug in args.getlist('cohort')]
+    parts += [f'bijeenkomst {meeting}' for meeting in args.getlist('meeting')]
+    parts += [{'live': 'alleen bijeenkomsten', 'self': 'alleen zelfstandig gevolgd'}[args['kind']]] if args.get('kind') in ('live', 'self') else []
+    parts += [f"taal {args['language'].upper()}"] if args.get('language') else []
+    parts += [f"vanaf {args['from']}"] if args.get('from') else []
+    parts += [f"tot en met {args['to']}"] if args.get('to') else []
+    parts += [f"laatste {args['days']} dagen"] if args.get('days') else []
+    return ', '.join(model.safe_text(part, 120) for part in parts)
+
+
 def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
@@ -2097,7 +2171,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
         if extension == 'xlsx' and not _excel_export.acquire(blocking=False):
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
-            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp)
+            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, _chosen_filters(exp, request.args))
         finally:
             if extension == 'xlsx':
                 _excel_export.release()

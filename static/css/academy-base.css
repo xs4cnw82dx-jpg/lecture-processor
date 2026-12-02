@@ -368,3 +368,16 @@ button:disabled { cursor: default; }
 @media (max-width: 600px) {
   .ac-toast-stack { inset-inline: 16px; justify-items: center; max-width: none; }
 }
+
+/* What a course is for: following on your own, presenting live, or both */
+.ac-kind-badge { flex: none; display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--theme-accent-line); border-radius: var(--ac-radius-round); background: var(--theme-accent-soft); color: var(--theme-accent-ink); font: 600 12.5px/1.5 var(--ac-font); white-space: nowrap; }
+.ac-kind-badge[data-kind="presentation"] { border-color: var(--theme-success-line); background: var(--theme-success-soft); color: var(--theme-success-ink); }
+.ac-kind-badge[data-kind="hybrid"] { border-color: var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
+/* One switch for a few choices that exclude each other */
+.ac-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: var(--ac-radius-surface); background: var(--theme-surface-soft); }
+.ac-segments[hidden] { display: none; }
+.ac-segments button { min-height: 40px; padding: 6px 16px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--theme-muted-strong); font: 600 14.5px/1.2 var(--ac-font); cursor: pointer; }
+.ac-segments button:hover { color: var(--theme-ink); }
+.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-raised); }
+.ac-segments button:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; }
+.ac-index-kinds { margin: 16px 20px; }

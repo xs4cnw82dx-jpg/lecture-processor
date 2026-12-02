@@ -29,6 +29,12 @@
 </section>
 {% if role != 'translate' %}<section id="xc-delen" class="xc-panel" hidden>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.learnerLink') }}</h2><span id="xc-sharing-status" role="status"></span></div>
+  {% if undescribed %}
+  <p class="xc-undescribed" id="xc-undescribed">
+    <span>{{ xped_t('workspace.missingAlt', count=undescribed|length) }}</span>
+    <a class="btn small" href="{{ url_for('academy.builder', expedition_id=expedition_id, step=undescribed[0]) }}">{{ xped_t('workspace.showFirst') }}</a>
+  </p>
+  {% endif %}
   <div id="xc-learner-link"></div>
   {% if role == 'owner' %}
   <fieldset id="xc-sharing-settings" class="xc-switches">

@@ -1032,7 +1032,7 @@
     ['alone', 'load', 'social', 'Je alleen voelen', 'Feeling alone', 'Sich allein fühlen'],
     ['belief', 'load', 'social', 'Niet geloofd worden', 'Not being believed', 'Nicht ernst genommen werden'],
     ['gain', 'load', 'psycho', 'Pijn levert soms ook iets op, zoals rust', 'Pain sometimes brings something too, such as rest', 'Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe', true],
-    ['walk', 'resource', 'bio', 'Rustig wandelen', 'Walking gently', 'Ruhig spazieren gehen'],
+    ['walk', 'resource', 'bio', 'Wandelen', 'Walking', 'Spazieren gehen'],
     ['sport', 'resource', 'bio', 'Sporten', 'Exercise', 'Sport treiben'],
     ['rest', 'resource', 'bio', 'Korte rustpauzes overdag', 'Short breaks during the day', 'Kurze Pausen am Tag'],
     ['rhythm', 'resource', 'bio', 'Goed slapen', 'Sleeping well', 'Gut schlafen'],
@@ -1676,6 +1676,7 @@
         });
       });
       if (takeaway.note) pushField('startPage.takeaway.note', 'Completion · Note', takeaway.note, '');
+      Object.keys(takeaway.titles || {}).forEach(function (key) { pushField('startPage.takeaway.titles.' + key, 'Completion · Card title', takeaway.titles[key], ''); });
       (exp.startPage.highlights || []).forEach(function (hl, idx) {
         pushField('startPage.highlights.' + hl.id, 'Start Page · Highlight ' + (idx + 1), hl.text, '');
       });

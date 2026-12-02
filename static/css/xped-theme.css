@@ -708,6 +708,26 @@ button.el-dropzone { width: 100%; font: inherit; }
 }
 .xped-image-figure img.is-cropped { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: var(--xped-focal-x, 50%) var(--xped-focal-y, 50%); }
 .xped-image-block:has(img.is-cropped) .xped-image-figure { width: 100%; }
+.xped-crop { display: block; width: 100%; overflow: hidden; aspect-ratio: 16 / 9; border-radius: var(--xped-radius-md); }
+.xped-crop[data-ratio="4-3"] { aspect-ratio: 4 / 3; }
+.xped-crop[data-ratio="1-1"] { aspect-ratio: 1; }
+.xped-crop[data-ratio="3-4"] { aspect-ratio: 3 / 4; }
+.xped-crop[data-ratio="21-9"] { aspect-ratio: 21 / 9; }
+.xped-crop img, .xped-image-figure .xped-crop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  object-fit: cover;
+  object-position: var(--xped-focal-x, 50%) var(--xped-focal-y, 50%);
+  transform: scale(calc(var(--xped-crop-zoom, 100) / 100));
+  transform-origin: var(--xped-focal-x, 50%) var(--xped-focal-y, 50%);
+}
+@media (max-width: 640px) {
+  .xped-crop.is-whole-on-phone { aspect-ratio: auto; }
+  .xped-image-figure .xped-crop.is-whole-on-phone img { height: auto; object-fit: contain; transform: none; }
+}
 .xped-image-block.layout-framed .xped-image-figure {
   padding: 18px;
   background: var(--xped-canvas);

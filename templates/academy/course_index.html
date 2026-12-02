@@ -15,6 +15,13 @@
         <div><h2>{{ xped_t('indexes.resultsByCourse') if results else xped_t('indexes.languagesByCourse') }}</h2>
         <p>{{ xped_t('indexes.resultsHelp') if results else xped_t('indexes.translationsHelp') }}</p></div>
       </div>
+      {% if results %}
+      <div class="ac-segments ac-index-kinds" id="ac-index-kinds" role="group" aria-label="{{ xped_t('kind.label') }}" hidden>
+        <button type="button" data-kind="" aria-pressed="true">{{ xped_t('kind.all') }}</button>
+        <button type="button" data-kind="elearning" aria-pressed="false">{{ xped_t('kind.elearning') }}</button>
+        <button type="button" data-kind="presentation" aria-pressed="false">{{ xped_t('kind.presentation') }}</button>
+      </div>
+      {% endif %}
       <p role="status" class="ac-index-status" id="ac-index-status">{{ xped_t('indexes.loading') }}</p>
       <ul class="ac-index-list" id="ac-index-list" hidden></ul>
       <div class="ac-index-empty" id="ac-index-empty" hidden><span class="ac-index-empty-icon">{{ icon('chart' if results else 'translate',30) }}</span>

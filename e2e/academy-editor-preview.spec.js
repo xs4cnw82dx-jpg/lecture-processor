@@ -1,0 +1,116 @@
+const { test, expect } = require('./helpers/academy-service');
+
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+
+async function open(page, request, origin, step = 1) {
+  const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('.el-step-row').nth(step).click();
+  return { expedition, saved: async () => (await (await request.get(origin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition };
+}
+
+test('the settings of a step are one click away, and the beamer layout is saved', async ({ academyPage: page, academyOrigin, request }) => {
+  const { saved } = await open(page, request, academyOrigin);
+  await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Instellingen van deze stap' });
+  await dialog.getByRole('button', { name: 'In het midden' }).click();
+  await expect(dialog.getByRole('button', { name: 'In het midden' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'In het midden' })).toBeFocused();
+  await dialog.getByRole('textbox').fill('Eerst even stil zijn.');
+  await dialog.getByRole('checkbox', { name: 'Opmerkingen bij stappen toestaan' }).check();
+  await dialog.getByRole('button', { name: 'Klaar' }).click();
+  await expect(page.locator('#el-presenter-notes')).toHaveValue('Eerst even stil zijn.');
+  await expect.poll(async () => {
+    const step = (await saved()).modules[0].steps[1];
+    return [step.titleAlign, step.presenterNotes];
+  }).toEqual(['center', 'Eerst even stil zijn.']);
+});
+
+test('the phone preview is the page of a participant at the width of a real phone', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await open(page, request, academyOrigin, 0);
+  await page.getByRole('button', { name: 'Voorbeeld', exact: true }).click();
+  await page.locator('#el-pv-mobile').click();
+  const frame = page.frameLocator('.ac-phone-device iframe');
+  // This course is a presentation, so the preview starts with the phone in the room.
+  await expect(frame.locator('.xl-word-form input[type="text"]')).toBeVisible();
+  expect(await frame.locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 664]);
+  await frame.locator('.xl-word-form input[type="text"]').fill('voorbeeldwoord');
+  await frame.locator('.xl-word-form button[type="submit"]').click();
+  await expect(frame.locator('.xl-word-chip')).toContainText('voorbeeldwoord');
+  await page.getByRole('button', { name: 'Volgende stap' }).click();
+  await expect(frame.locator('.xl-info-card')).toBeVisible();
+  await page.getByRole('button', { name: 'Zelf volgen' }).click();
+  await expect(frame.locator('.xped-step-title')).toHaveText('Jouw pijn is altijd 100% echt');
+  await expect(page.locator('.ac-phone-notes li').first()).toBeVisible();
+  // Trying it out leaves nothing behind: no session, no answers and nothing in this browser.
+  expect((await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH })).json()).session).toBeNull();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('xped-live:') || key.startsWith('xped_el_progress')))).toEqual([]);
+});
+
+test('only the Academy itself can show the phone page in a frame', async ({ academyOrigin, request }) => {
+  for (const [path, ancestors] of [['/telefoonvoorbeeld/zelf', "frame-ancestors 'self'"], ['/telefoonvoorbeeld/presentatie', "frame-ancestors 'self'"], ['/doe-mee', "frame-ancestors 'none'"]]) {
+    const response = await request.get(academyOrigin + path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-security-policy']).toContain(ancestors);
+  }
+  expect((await request.get(academyOrigin + '/telefoonvoorbeeld/iets')).status()).toBe(404);
+});
+
+test('a picture is whole until the author moves it inside a frame', async ({ academyPage: page, academyOrigin, request }) => {
+  const { saved } = await open(page, request, academyOrigin);
+  const picture = page.locator('#el-canvas-card .xped-block-image');
+  await picture.click();
+  await page.locator('[data-insp=block]').click();
+  const settings = page.locator('#el-inspector');
+  await expect(settings.getByRole('button', { name: 'Hele afbeelding' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(picture.locator('img')).toHaveCSS('object-fit', 'contain');
+  await settings.getByRole('button', { name: 'Uitsnede' }).click();
+  await settings.getByRole('button', { name: '21:9' }).click();
+  const editor = settings.locator('.el-crop-editor');
+  await expect(editor.locator('img')).toHaveJSProperty('complete', true);
+  const box = await editor.locator('.xped-crop').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+  await settings.getByRole('slider').fill('150');
+  const image = async () => (await saved()).modules[0].steps[1].blocks.find(block => block.type === 'image').data;
+  await expect.poll(async () => (await image()).cropZoom).toBe(150);
+  const moved = await image();
+  expect(moved.cropRatio).toBe('21:9');
+  expect(moved.focalY).toBeLessThan(50);
+  await editor.focus();
+  await editor.press('ArrowDown');
+  await expect.poll(async () => (await image()).focalY).toBe(moved.focalY + 2);
+  await page.reload();
+  const shown = picture.locator('.xped-crop');
+  await expect(shown).toHaveAttribute('data-ratio', '21-9');
+  const size = await shown.boundingBox();
+  expect(Math.abs(size.width / size.height - 21 / 9)).toBeLessThan(0.02);
+  await editor.dblclick();
+  await expect.poll(async () => (await image()).cropZoom).toBe(100);
+});
+
+test('the sharing page reminds of pictures without a description, and a decoration needs none', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await open(page, request, academyOrigin);
+  const sharing = academyOrigin + '/expedities/' + expedition.id + '#delen';
+  const settings = page.locator('#el-inspector');
+  const picture = async () => {
+    await page.locator('#el-canvas-card .xped-block-image').click();
+    await page.locator('[data-insp=block]').click();
+  };
+  await picture();
+  await settings.getByRole('textbox', { name: 'Alternatieve tekst' }).fill('');
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await page.goto(sharing);
+  await expect(page.locator('#xc-undescribed')).toContainText('1 afbeelding heeft nog geen beschrijving');
+  await page.getByRole('link', { name: 'Laat de eerste zien' }).click();
+  await picture();
+  await settings.getByRole('checkbox', { name: /Alleen versiering/ }).check();
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await page.goto(sharing);
+  await expect(page.locator('#xc-learner-link')).not.toBeEmpty();
+  await expect(page.locator('#xc-undescribed')).toHaveCount(0);
+});

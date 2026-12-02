@@ -171,7 +171,7 @@ test('preview switches are single-choice groups that follow the arrow keys', asy
   await expect(phone).toHaveAttribute('aria-checked', 'true');
   await expect(phone).toBeFocused();
   await expect(available).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('#el-preview-container')).toHaveClass(/is-mobile/);
+  await expect(page.locator('.ac-phone-device iframe')).toHaveAttribute('width', '390');
   await page.keyboard.press('ArrowRight');
   await expect(beamer).toHaveAttribute('aria-checked', 'true');
   await expect(beamer).toBeFocused();

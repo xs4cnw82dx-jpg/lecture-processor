@@ -29,6 +29,17 @@
         </select>
       </div>
       <div class="el-template-preview" id="el-template-preview" aria-live="polite"></div>
+      {% if academy_mode %}
+      <fieldset class="el-field ac-kind-choice" id="el-new-kind">
+        <legend>{{ xped_t('kind.label') }}</legend>
+        <label><input type="radio" name="deliveryMode" value="elearning" checked>
+          <span><strong>{{ xped_t('kind.elearning') }}</strong><small>{{ xped_t('kind.elearningHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="presentation">
+          <span><strong>{{ xped_t('kind.presentation') }}</strong><small>{{ xped_t('kind.presentationHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="hybrid">
+          <span><strong>{{ xped_t('kind.hybrid') }}</strong><small>{{ xped_t('kind.hybridHelp') }}</small></span></label>
+      </fieldset>
+      {% endif %}
       <span class="sr-only" id="el-create-progress" role="status"></span>
       <div class="el-dash-actions">
         <p class="field-error" id="el-create-error" role="alert" hidden></p>

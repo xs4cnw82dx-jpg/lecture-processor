@@ -30,6 +30,8 @@
   var btnQr = doc.getElementById('xp-btn-qr');
   var btnNotes = doc.getElementById('xp-btn-notes');
   var btnFullscreen = doc.getElementById('xp-btn-fullscreen');
+  var groupChoice = doc.getElementById('xp-group-choice');
+  var groupSelect = doc.getElementById('xp-group-select');
   var btnKeys = doc.getElementById('xp-btn-keys');
   var btnEnd = doc.getElementById('xp-btn-end');
 
@@ -71,8 +73,10 @@
     slideDir: 'next',
   };
 
-  var canvas = window.XpedSlideView.mount(stageEl);
-  var slides = window.XpedSlideView.create({
+  var View = window.XpedSlideView;
+  var canvas = View.mount(stageEl);
+  var setMediaSource = View.mediaSource(function () { return state.client; });
+  var slides = View.create({
     uiText: uiText,
     lang: function () { return i18n.language || courseLang(); },
     courseLang: courseLang,
@@ -95,33 +99,9 @@
 
   function loc(val) { return slides.loc(val); }
 
-  function formatCode(code) {
-    var s = String(code || '');
-    return s.length === 6 ? s.slice(0, 3) + ' ' + s.slice(3) : s;
-  }
-
-  // The gap after the last character is balanced in CSS, so the code sits in the middle of its box.
-  function codeBox(className) {
-    var code = String(state.session.code || '');
-    var node = el('div', 'xped-code ' + className, formatCode(code));
-    node.setAttribute('role', 'img');
-    node.setAttribute('aria-label', uiText('presenter.codeSpoken', { code: code.split('').join(' ') }));
-    return node;
-  }
-
-  function anonymousNotice() {
-    var notice = el('p', 'xp-anonymous');
-    notice.append(Icons.icon('lock', 20), doc.createTextNode(uiText('presenter.anonymousNotice')));
-    return notice;
-  }
-
   function setLabel(button, text) {
     button.querySelector('.xp-dock-label').textContent = text;
     if (button.dataset.key) button.title = text + ' (' + button.dataset.key + ')';
-  }
-
-  function joinUrl() {
-    return location.origin + '/doe-mee/' + encodeURIComponent(state.session.code);
   }
 
   function currentSlide() {
@@ -134,67 +114,35 @@
     return idx < state.slides.length ? state.slides[idx] : null;
   }
 
-  var blobCache = {};
   function assetUrl(assetId) {
     return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(assetId);
   }
 
-  function setMediaSource(node, url) {
-    if (!url) return;
-    if (!url.startsWith('/api/')) {
-      node.src = url;
-      return;
-    }
-    if (!state.client) return;
-    if (!blobCache[url]) {
-      // One download per picture, even when the stage re-renders while it is loading.
-      blobCache[url] = state.client.authFetch(url).then(function (resp) {
-        if (!resp.ok) throw new Error('unavailable');
-        return resp.blob();
-      }).then(function (blob) {
-        return URL.createObjectURL(blob);
-      }).catch(function () {
-        delete blobCache[url];
-        return '';
-      });
-    }
-    blobCache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
-  }
-
+  /* The second screen shows what this one shows, at once and without waiting for the server. */
   function broadcastNotes() {
     if (!channel || !state.session) return;
-    var slide = currentSlide();
-    var upcoming = nextSlide();
     channel.postMessage({
       type: 'state',
-      slideIndex: state.session.currentSlideIndex,
-      totalSlides: state.slides.length,
-      title: slide ? (loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex })) : (state.expedition.title || uiText('presenter.lobbyTitle')),
-      notes: slide ? (slide.presenterNotes || '') : uiText('presenter.lobbyNotes'),
-      nextTitle: upcoming ? (loc(upcoming.title) || uiText('presenter.slideFallback', { n: upcoming.slideIndex })) : uiText('presenter.lastSlide'),
+      session: state.session,
       participantCount: state.participantCount,
       answeredCount: state.answeredCount,
-      resultsVisible: !!state.session.resultsVisible,
-      spotlightActive: !!state.session.spotlightSessionId,
-      canToggleResults: !btnResults.hidden,
-      hasBalance: !balanceSwitch.hidden,
-      canSpotlight: !balanceSwitch.hidden && !btnSpotlight.disabled,
-      ended: state.session.status === 'ended',
+      aggregates: state.aggregates,
+      spotlightAnswer: state.spotlightAnswer,
+      spotlightParticipantNum: state.spotlightParticipantNum,
     });
   }
 
   if (channel) {
     channel.addEventListener('message', function (event) {
       var msg = event.data || {};
+      if (!state.session) return;
       if (msg.type === 'hello') broadcastNotes();
-      if (msg.type === 'cmd') {
-        if (msg.action === 'prev') navigateSlide(-1);
-        if (msg.action === 'next') navigateSlide(1);
-        // The remote follows the same rules as the buttons on this screen.
-        if (msg.action === 'toggleResults' && !btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
-        if (msg.action === 'pickParticipant' && !balanceSwitch.hidden && !btnSpotlight.disabled) pickParticipant();
-        if (msg.action === 'showGroup' && !balanceSwitch.hidden) showGroup();
-        if (msg.action === 'showQR') openQrModal();
+      if (msg.type !== 'change') return;
+      channel.postMessage({ type: 'ack', id: msg.id });
+      if (msg.showQR) openQrModal();
+      else {
+        if ('currentSlideIndex' in msg.patch) state.slideDir = msg.patch.currentSlideIndex < state.session.currentSlideIndex ? 'prev' : 'next';
+        patchSession(msg.patch);
       }
     });
   }
@@ -206,6 +154,7 @@
     if ('currentSlideIndex' in patch && patch.currentSlideIndex !== next.currentSlideIndex) {
       next.currentSlideIndex = patch.currentSlideIndex;
       next.resultsVisible = next.votingLocked = next.revealCorrect = false;
+      next.slidePart = 0;
       next.spotlightSessionId = '';
       if (!('status' in patch)) next.status = patch.currentSlideIndex ? 'active' : 'lobby';
     }
@@ -213,6 +162,8 @@
       if (flag in patch) next[flag] = !!patch[flag];
     });
     if (patch.spotlightSessionId === '') next.spotlightSessionId = '';
+    if ('slidePart' in patch) next.slidePart = patch.slidePart;
+    if ('cohort' in patch) next.cohort = patch.cohort;
     return next;
   }
 
@@ -350,20 +301,10 @@
 
   function navigateSlide(delta) {
     if (!state.session) return;
-    // A slide that needs two screens shows its second half before the next slide.
-    if (state.slideNode && state.slideNode.partCount && state.session.status !== 'ended') {
-      var part = state.slideNode.currentPart() + delta;
-      if (part >= 0 && part < state.slideNode.partCount()) {
-        state.slideNode.showPart(part);
-        state.slideNode.updatePolls(pollView());
-        return;
-      }
-    }
-    var cur = Number(state.session.currentSlideIndex) || 0;
-    var target = Math.max(0, Math.min(state.slides.length, cur + delta));
-    if (target === cur) return;
-    state.slideDir = delta < 0 ? 'prev' : 'next';
-    patchSession({ currentSlideIndex: target });
+    var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
+    if (!patch) return;
+    if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
+    patchSession(patch);
   }
 
   function toggleSpotlight() {
@@ -380,41 +321,11 @@
   function showGroup() { patchSession({ spotlightSessionId: '', resultsVisible: true }); }
 
   function renderLobby() {
-    var wrap = el('section', 'xp-lobby');
-    var left = el('div', 'xp-lobby-copy');
-    left.append(el('h1', 'xp-lobby-title', loc(state.expedition.startPage && state.expedition.startPage.title) || state.expedition.title));
-    var sub = loc(state.expedition.startPage && state.expedition.startPage.subtitle);
-    if (sub) left.append(el('p', 'xp-lobby-sub', sub));
-
-    var hero = state.expedition.startPage && state.expedition.startPage.heroMedia;
-    if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
-      var fig = el('div', 'xp-lobby-art');
-      var img = el('img');
-      img.alt = '';
-      if (hero.kind === 'asset') setMediaSource(img, assetUrl(hero.assetId));
-      else if (!Model.applyXpedImage(img, hero.staticPath, { width: 340 })) img.src = hero.staticPath;
-      fig.append(img);
-      left.append(fig);
-    }
-
-    var right = el('div', 'xp-lobby-qr-card');
-    right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')), anonymousNotice());
-    var qrBox = el('div', 'xp-qr-box');
-    qrBox.append(window.XpedElearningQR.createSvgElement(joinUrl()));
-    right.append(qrBox);
-    right.append(el('p', 'xp-qr-url', location.host + '/doe-mee'));
-    right.append(codeBox('xp-qr-code-big'));
-    var liveCount = el('div', 'xp-lobby-live-count');
-    liveCount.append(el('span', 'xp-live-dot'), el('span', 'xp-lobby-count-text', uiText('presenter.participantsJoined', { count: state.participantCount })));
-    right.append(liveCount);
-
-    wrap.append(left, right);
-    canvas.show(wrap);
+    canvas.show(slides.renderLobby(state.expedition, state.session, state.participantCount));
   }
 
   function renderEnded() {
     var wrap = el('section', 'xp-ended');
-    wrap.append(el('span', 'xp-eyebrow', uiText('presenter.sessionEndedEyebrow')));
     wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
     wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
     var actions = el('div', 'xp-ended-actions');
@@ -443,8 +354,7 @@
     var node = slides.renderSlide(slide, pollView());
     node.dataset.dir = state.slideDir || 'next';
     canvas.show(node);
-    // Going back arrives at the end of a slide that needs two screens.
-    if (state.slideDir === 'prev') node.showPart(node.partCount() - 1);
+    node.showPart(Number(state.session.slidePart) || 0);
     state.slideNode = node;
     preloadImages(nextSlide());
   }
@@ -466,7 +376,7 @@
     stationPillEl.textContent = slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
     stationPillEl.dataset.domain = slide ? (slide.domain || 'general') : 'general';
     joinPillEl.hidden = idx === 0 || isEnded;
-    joinCodeMiniEl.textContent = formatCode(state.session.code);
+    joinCodeMiniEl.textContent = View.formatCode(state.session.code);
     // The start screen already counts the participants below the QR code.
     participantPillEl.hidden = idx === 0 || isEnded;
     participantPillEl.textContent = uiText('presenter.participantsShort', { count: state.participantCount });
@@ -475,35 +385,27 @@
     btnPrev.disabled = idx <= 0 || isEnded;
     btnNext.disabled = idx >= state.slides.length || isEnded;
 
-    var hasInteractive = !!(slide && slide.hasInteractive && !isEnded);
-    var hasGraded = !!(slide && (slide.blocks || []).some(function (b) {
-      return b.type === 'myth_fact' || (b.type === 'mcq' && b.data && b.data.graded !== false) || (b.type === 'image_choice' && b.data && b.data.graded);
-    }) && !isEnded);
-    var hasBalance = !!(slide && (slide.blocks || []).some(function (b) {
-      return b.type === 'balance_scale';
-    }) && !isEnded);
-
-    btnResults.hidden = !hasInteractive;
+    var can = View.controls(slide, state.session, state.participantCount);
+    btnResults.hidden = !can.results;
     btnResults.setAttribute('aria-pressed', String(!!state.session.resultsVisible));
     setLabel(btnResults, state.session.resultsVisible
       ? uiText('presenter.hideResults')
       : uiText('presenter.showResultsCount', { count: state.answeredCount }));
 
-    btnReveal.hidden = !hasGraded || !state.session.resultsVisible;
+    btnReveal.hidden = !can.reveal;
     btnReveal.setAttribute('aria-pressed', String(!!state.session.revealCorrect));
 
     var one = !!state.session.spotlightSessionId;
-    balanceSwitch.hidden = !hasBalance;
+    balanceSwitch.hidden = !can.balance;
     btnGroup.setAttribute('aria-pressed', String(!one && !!state.session.resultsVisible));
     btnSpotlight.setAttribute('aria-pressed', String(one));
-    btnAnother.hidden = !one;
+    btnAnother.hidden = !can.another;
     btnAnother.disabled = state.participantCount < 2;
-    // Nobody can be picked before the first phone has joined.
-    btnSpotlight.disabled = !state.session.spotlightSessionId && !state.participantCount;
+    btnSpotlight.disabled = !can.pick;
     if (btnSpotlight.disabled) btnSpotlight.title = uiText('presenter.nobodyYet');
     else setLabel(btnSpotlight, uiText('presenter.spotlightActive'));
 
-    btnLock.hidden = !hasInteractive;
+    btnLock.hidden = !can.lock;
     btnLock.setAttribute('aria-pressed', String(!!state.session.votingLocked));
     setLabel(btnLock, state.session.votingLocked ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting'));
     btnEnd.hidden = isEnded;
@@ -513,8 +415,27 @@
       ? (slide.presenterNotes || uiText('presenter.noNotesForSlide'))
       : uiText('presenter.lobbyNotes');
 
+    renderGroupChoice(idx === 0 && !isEnded);
     rememberPresenting(!isEnded);
     renderStage(slide, idx, isEnded);
+  }
+
+  // Choosing the group is part of getting ready: the answers of this meeting go to that group.
+  function renderGroupChoice(inLobby) {
+    var groups = (state.expedition && state.expedition.groups) || [];
+    groupChoice.hidden = !inLobby || !groups.length;
+    if (groupChoice.hidden) return;
+    var wanted = groups.map(function (group) { return group.slug; }).join('|');
+    if (groupSelect.dataset.groups !== wanted) {
+      groupSelect.dataset.groups = wanted;
+      groupSelect.replaceChildren(new Option(uiText('presenter.noGroup'), 'default'));
+      groups.forEach(function (group) { groupSelect.append(new Option(group.name, group.slug)); });
+    }
+    var known = groups.some(function (group) { return group.slug === state.session.cohort; });
+    var value = known ? state.session.cohort : 'default';
+    if (groupSelect.value === value) return;
+    groupSelect.value = value;
+    window.Xped.ux.refreshEnhancedSelect(groupSelect);
   }
 
   // The course page reads this to offer a way back into a presentation that is still running.
@@ -538,22 +459,19 @@
       else renderSlide(slide);
       return;
     }
-    if (state.slideNode) state.slideNode.updatePolls(pollView());
-    var lobbyCount = stageEl.querySelector('.xp-lobby-count-text');
-    if (lobbyCount) lobbyCount.textContent = uiText('presenter.participantsJoined', { count: state.participantCount });
+    var node = state.slideNode;
+    if (node) {
+      var part = Math.min(node.partCount() - 1, Number(state.session.slidePart) || 0);
+      if (part !== node.currentPart()) node.showPart(part);
+      node.updatePolls(pollView());
+    }
+    var lobby = stageEl.querySelector('.xp-lobby');
+    if (lobby) lobby.updateCount(state.participantCount);
   }
 
   function openQrModal() {
     if (!state.session) return;
-    qrDialogBody.replaceChildren();
-    var box = el('div', 'xp-qr-box');
-    box.append(window.XpedElearningQR.createSvgElement(joinUrl()));
-    qrDialogBody.append(
-      anonymousNotice(),
-      box,
-      el('p', 'xp-qr-url', location.host + '/doe-mee'),
-      codeBox('xp-qr-code-big'),
-    );
+    qrDialogBody.replaceChildren.apply(qrDialogBody, slides.joinParts(state.session.code));
     if (!qrDialog.open) qrDialog.showModal();
   }
 
@@ -567,6 +485,7 @@
   });
   btnSpotlight.addEventListener('click', function () { if (!state.session.spotlightSessionId) pickParticipant(); });
   btnGroup.addEventListener('click', showGroup);
+  groupSelect.addEventListener('change', function () { patchSession({ cohort: groupSelect.value }); });
   btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
     patchSession({ votingLocked: !state.session.votingLocked });
@@ -591,8 +510,7 @@
     btnNotes.setAttribute('aria-pressed', 'false');
   });
   openNotesWindowBtn.addEventListener('click', function () {
-    window.open('/expedities/' + encodeURIComponent(expeditionId) + '/presentator', 'xped-presenter-notes', 'width=960,height=720');
-    setTimeout(broadcastNotes, 600);
+    window.open('/expedities/' + encodeURIComponent(expeditionId) + '/presentator', 'xped-presenter-notes', 'width=1280,height=800');
   });
   btnFullscreen.addEventListener('click', function () {
     if (!doc.fullscreenElement) doc.documentElement.requestFullscreen().catch(function () {});
@@ -610,9 +528,11 @@
     // Browser shortcuts such as Ctrl+R or Cmd+L must never change the session for the room.
     if (event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== 'string') return;
     if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    // Typing in an open list searches that list.
+    if (doc.querySelector('.app-select-menu.visible')) return;
     if (event.key === ' ' && event.target && event.target.closest && event.target.closest('button, a, summary')) return;
-    if (event.key === 'ArrowRight' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
-    else if (event.key === 'ArrowLeft') { event.preventDefault(); navigateSlide(-1); }
+    if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
+    else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); navigateSlide(-1); }
     else if (event.key === 'r' || event.key === 'R') {
       if (!btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
     } else if (event.key === 'a' || event.key === 'A') {

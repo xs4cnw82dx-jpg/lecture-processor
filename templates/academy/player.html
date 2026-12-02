@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  {% set learner_title = academy_initial_course.get('startPage', {}).get('title', {}).get(academy_locale) or academy_initial_course.title or xped_copy('Expeditie', 'Expedition') %}
+  {% set learner_title = (academy_initial_course or {}).get('startPage', {}).get('title', {}).get(academy_locale) or (academy_initial_course or {}).get('title') or xped_copy('Expeditie', 'Expedition') %}
   <title>{{ learner_title }} · xPED Academy</title>
   <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet('player') }}">
   {% include 'academy/_fonts.html' %}
@@ -19,6 +19,7 @@
 
   {% include 'elearning/player_route_dialog.html' %}
   {% if academy_initial_course %}<script type="application/json" id="academy-initial-course">{{ academy_initial_course|tojson }}</script>{% endif %}
+  {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
   <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>

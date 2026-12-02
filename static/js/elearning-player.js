@@ -15,6 +15,8 @@
     learnerScheme.addEventListener('change', updateLearnerScheme);
   }
 
+  // The editor shows this page in a frame of a real phone's size (academy-phone-frame.js).
+  var phonePreview = window.XpedPhonePreview || {};
   var shareToken = document.body.dataset.shareToken || '';
   var params = new URLSearchParams(window.location.search);
   var cohort = (params.get('cohort') || params.get('groep') || '').trim() || 'default';
@@ -109,6 +111,7 @@
   }
 
   function assetUrl(assetId) {
+    if (phonePreview.assetUrl) return phonePreview.assetUrl(assetId);
     return '/api/elearning/public/' + encodeURIComponent(shareToken) + '/assets/' + encodeURIComponent(assetId);
   }
 
@@ -450,7 +453,7 @@
       editable: false,
       hasProgress: state.visitedStepIds.length > 0,
       completedModuleIds: state.completedModuleIds,
-      assetUrl: assetUrl,
+      assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource,
       onStart: function () {
         var mods = state.exp.modules || [];
         if (!mods.length) return;
@@ -580,7 +583,7 @@
           scheduleSync(false);
         },
         fetchAggregate: isSharing() && exp.shareOptions.showPeerResults ? fetchAggregate : null,
-        assetUrl: assetUrl,
+        assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource,
         combineSources: true,
       }));
     });
@@ -1153,6 +1156,7 @@
       updateLangDropdown();
       var courseTitle = academyLocale && Model.getLocalized(state.exp.startPage && state.exp.startPage.title, state.lang, state.exp.defaultLanguage);
       document.title = (courseTitle || state.exp.title || 'xPEDitie Pijn') + ' · ' + (document.body.dataset.siteTitle || window.ElearningHost.siteTitle);
+      if (phonePreview.open) phonePreview.open(state);
       render();
     } catch (_err) {
       mainEl.textContent = '';

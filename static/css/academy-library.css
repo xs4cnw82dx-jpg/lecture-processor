@@ -136,3 +136,18 @@
   .ac-library-order:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-block-end: 12px; color: var(--theme-muted-strong); font-size: 13px; }
   .ac-library-order .app-select-upgraded { flex: 0 1 170px; }
 }
+
+/* The filters sit in the same row as the search field and look like it. */
+.ac-library-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.ac-library-filters[hidden] { display: none; }
+[data-product="academy"] .ac-library-filters .app-select-button { font-weight: 400; }
+.ac-library-table .el-exp-card-top { flex-wrap: wrap; gap: 4px 10px; }
+.ac-kind-choice { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; border: 0; }
+.ac-kind-choice legend { margin-bottom: 6px; font-weight: 600; }
+.ac-kind-choice label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); cursor: pointer; }
+.ac-kind-choice input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ac-checkbox-on); }
+.ac-kind-choice label:has(input:focus-visible) { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: 1px; }
+.ac-kind-choice label:has(input:checked) { border-color: var(--theme-ink); background: var(--theme-surface-soft); }
+.ac-kind-choice span { display: grid; gap: 2px; }
+.ac-kind-choice small { color: var(--theme-muted-strong); line-height: 1.4; }
+@media (max-width: 640px) { .ac-library-filters { width: 100%; } .ac-library-filters > * { flex: 1 1 140px; min-width: 0; } }

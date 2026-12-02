@@ -252,8 +252,12 @@ def create_app():
         response.headers['Content-Security-Policy'] = build_content_security_policy(
             script_nonce=getattr(g, 'csp_nonce', ''),
             firebase_auth_origin='https://' + auth_domain,
-            extra_frame_sources=('https://www.youtube-nocookie.com', 'https://player.vimeo.com'),
+            extra_frame_sources=("'self'", 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'),
+            # Only the editor's phone preview is shown in a frame, and only by the Academy itself.
+            frame_ancestors="'self'" if g.get('phone_preview') else "'none'",
         )
+        if g.get('phone_preview'):
+            response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         if request.endpoint != 'static':
             response.headers['Referrer-Policy'] = 'strict-origin'
             response.headers.setdefault('Cache-Control', 'private, no-store')

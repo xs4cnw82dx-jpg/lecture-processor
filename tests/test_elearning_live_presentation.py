@@ -319,7 +319,7 @@ def test_live_answers_reach_the_results_only_when_collected_and_agreed(live_env)
     assert row['peerAnswers'] == {}
     assert row['consentVersion'] == 'v1'
     assert row['expedition_id'] == 'pres-course'
-    assert row['cohort'].startswith('live-') and row['liveSessionCode'] == code
+    assert row['cohort'] == 'default' and row['meeting'].startswith('live-') and row['liveSessionCode'] == code
     assert row['session_id'] and 'sess_phone_two_2' not in json.dumps(row)
     assert row['_id'] == row['id'] == 'pres-course__' + row['session_id']
 
@@ -368,7 +368,7 @@ def test_one_phone_in_two_sessions_keeps_separate_result_rows(live_env):
     rows = {row['liveSessionCode']: row for row in _responses(db)}
     assert set(rows) == {first, second}
     assert rows[first]['answers'] == {'blk_mf': 'myth'} and rows[second]['answers'] == {'blk_mf': 'fact'}
-    assert rows[first]['cohort'] != rows[second]['cohort']
+    assert rows[first]['meeting'] != rows[second]['meeting']
 
 
 def test_saved_answers_come_back_after_a_restart(live_env):
@@ -695,7 +695,7 @@ def test_a_stored_live_answer_names_nobody_and_tells_only_the_hour(live_env):
     assert set(row) - {'share_token', 'statisticsScope'} == {
         'id', 'expedition_id', 'session_id', 'liveParticipant', 'cohort', 'language', 'answers', 'peerAnswers',
         'consentVersion', 'consented_at', 'visitedStepIds', 'completed', 'pilotFeedback', 'stepComments',
-        'liveSessionCode', 'started_at', 'updated_at',
+        'liveSessionCode', 'meeting', 'started_at', 'updated_at',
     }
     stored = json.dumps(row)
     for personal in ('Jan', 'example.test', '203.0.113.9', 'lrn_phone_0001', 'iPhone'):
@@ -718,3 +718,65 @@ def test_a_comment_carries_the_group_and_never_a_typed_name(live_env):
     assert sent.status_code == 200, sent.json
     row, = [value for key, value in db.data.items() if key.startswith('elearning_responses/')]
     assert [note['reviewer'] for note in row['stepComments']] == ['beijum']
+
+
+def test_the_presenter_clock_belongs_to_the_session_and_not_to_a_screen(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    clock = [1000.0]
+    monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
+    running = '/api/elearning/expeditions/pres-course/live-sessions'
+    assert client.get(running, headers=_auth()).json == {'session': None}
+    code = client.post(running, headers=_auth(), json={}).json['session']['code']
+
+    def patch(**body):
+        return client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=body)
+
+    assert patch(timerTarget=45).json['session']['timer'] == {'running': False, 'startedAt': 0.0, 'elapsed': 0.0, 'target': 45}
+    started = patch(currentSlideIndex=1).json
+    assert started['session']['timer']['running'] and started['serverNow'] == 1000.0
+    clock[0] += 90
+    assert patch(timer='pause').json['session']['timer'] == {'running': False, 'startedAt': 0.0, 'elapsed': 90.0, 'target': 45}
+    clock[0] += 60
+    # Going on with the slides leaves a paused clock alone; only the first slide starts it.
+    assert not patch(currentSlideIndex=2).json['session']['timer']['running']
+    patch(timer='start')
+    clock[0] += 10
+    assert patch(status='ended').json['session']['timer']['elapsed'] == 100.0
+    assert patch(status='active', timer='restart').json['session']['timer']['elapsed'] == 0.0
+    for body in ({'timer': 'later'}, {'timerTarget': -1}, {'timerTarget': 721}, {'timerTarget': True}, {'timerTarget': '30'}, {'slidePart': -1}):
+        assert patch(**body).status_code == 400
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth('outsider'), json={'timer': 'start'}).status_code == 403
+    assert 'timer' not in client.get(f'/api/elearning/public/live/{code}?sid=sess_participant_a1').json
+
+
+def test_a_second_screen_finds_the_running_session_and_the_group_is_chosen_at_the_start(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    course = db.get('elearning_expeditions/pres-course')
+    course['share'] = {**course.get('share', {}), 'groups': [{'slug': 'beijum', 'name': 'Beijum'}, {'slug': 'oud', 'name': 'Oud', 'archived': True}]}
+    db.put('elearning_expeditions/pres-course', course)
+    running = '/api/elearning/expeditions/pres-course/live-sessions'
+    created = client.post(running, headers=_auth(), json={}).json
+    code = created['session']['code']
+    assert created['expedition']['groups'] == [{'slug': 'beijum', 'name': 'Beijum'}]
+    chosen = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'cohort': 'beijum'}).json
+    assert chosen['session']['cohort'] == 'beijum'
+    second = client.get(running, headers=_auth()).json
+    assert second['session']['code'] == code and second['session']['cohort'] == 'beijum'
+    assert second['slides'][0]['presenterNotes'] == 'Vertel hier het voorbeeld van de papiersnee.'
+    assert client.get(running, headers=_auth('translator')).status_code == 403
+    # A slide that needs two screens keeps its half until the next slide.
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1, 'slidePart': 1}).json['session']['slidePart'] == 1
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 2}).json['session']['slidePart'] == 0
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'cohort': 'oud'}).json['session']['cohort'] == 'default'
+
+
+def test_the_phone_preview_gets_the_draft_as_participants_would(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    path = '/api/elearning/expeditions/pres-course/participant-view'
+    assert client.get(path).status_code in (401, 403)
+    assert client.get(path, headers=_auth('outsider')).status_code == 403
+    view = client.get(path, headers=_auth('translator')).json
+    assert view['slides'][0]['stepId'] and 'presenterNotes' not in json.dumps(view)

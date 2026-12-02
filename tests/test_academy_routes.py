@@ -134,7 +134,7 @@ def test_all_registered_pages_only_reference_academy_pages_and_available_product
     course.update(id='preview', share={'token': token, 'enabled': True})
     store.put('elearning_expeditions/preview', course)
     store.put('elearning_share_index/' + token, {'expedition_id': 'preview'})
-    args = {'expedition_id': 'preview', 'grant_token': 'preview-grant', 'share_token': token, 'code': 'XPED26'}
+    args = {'expedition_id': 'preview', 'grant_token': 'preview-grant', 'share_token': token, 'code': 'XPED26', 'side': 'zelf'}
     non_pages = {'static', 'academy_style', 'healthz', 'academy_language.messages'}
     urls = client.application.url_map.bind('localhost')
     pages = {urls.build(rule.endpoint, {name: args[name] for name in rule.arguments})

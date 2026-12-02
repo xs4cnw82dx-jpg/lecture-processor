@@ -266,7 +266,7 @@ def test_report_and_dashboard_count_the_same_amsterdam_calendar_day(academy):
 
 # Bug 10 ---------------------------------------------------------------------
 
-def test_result_downloads_include_session_times_and_reviewer_comments(academy):
+def test_result_downloads_include_the_day_and_reviewer_comments_but_no_session(academy):
     from openpyxl import load_workbook
 
     client, store = academy.client, academy.store
@@ -281,16 +281,12 @@ def test_result_downloads_include_session_times_and_reviewer_comments(academy):
     export = f"{LIBRARY}/{course['id']}/responses/export"
     text = client.get(export + '.csv', headers=ADMIN).data.decode('utf-8-sig')
     record, = csv.DictReader(io.StringIO(text), delimiter=';')
-    assert record['started_at'] == '2026-07-01T09:15:00+02:00'
-    assert record['updated_at'] == '2026-07-01T09:40:00+02:00'
-    assert record['step_comments'] == 'Vraag: =HYPERLINK("https://example.invalid")'
+    assert record['Datum'] == '2026-07-01' and 'commented_session' not in text and '09:15' not in text
     book = load_workbook(io.BytesIO(client.get(export + '.xlsx', headers=ADMIN).data))
-    notes = list(book['Opmerkingen per stap'].values)
-    assert notes[0] == ('session_id', 'cohort', 'language', 'station', 'step', 'comment', 'created_at')
-    assert notes[1][:6] == ('commented_session', 'default', 'nl', 'Station A', 'Vraag', '=HYPERLINK("https://example.invalid")')
-    assert book['Opmerkingen per stap'].cell(row=2, column=6).data_type == 's'
-    header = [cell.value for cell in next(book['Resultaten'].iter_rows(max_row=1))]
-    assert {'started_at', 'updated_at', 'step_comments'} <= set(header)
+    notes = list(book['Opmerkingen'].values)
+    assert notes[0] == ('Station', 'Stap', 'Opmerking', 'Groep', 'Taal', 'Datum')
+    assert notes[1][:5] == ('Station A', 'Vraag', '=HYPERLINK("https://example.invalid")', 'Zonder groep', 'NL')
+    assert book['Opmerkingen'].cell(row=2, column=3).data_type == 's'
 
 
 # Bug 11 ---------------------------------------------------------------------

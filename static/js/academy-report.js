@@ -23,6 +23,8 @@
   var toDate = dates.elements.to;
   var chips = document.getElementById('academy-filter-chips');
   var langSelect = document.getElementById('el-resp-lang');
+  var kindSelect = document.getElementById('academy-report-kind');
+  var meetingFilter = '';
   var pageTitle = document.title;
   var periodSelect = document.getElementById('el-resp-period');
   var timeEl = document.getElementById('el-resp-time');
@@ -66,14 +68,27 @@
       toDate.reportValidity();
       return;
     }
-    periodSelect.value = '';
+    periodSelect.value = fromDate.value || toDate.value ? 'custom' : '';
     dates.parentElement.open = false;
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
   langSelect.addEventListener('change', loadResponses);
-  periodSelect.addEventListener('change', function () { fromDate.value = toDate.value = ''; loadResponses(); });
+  kindSelect.addEventListener('change', function () { meetingFilter = ''; loadResponses(); });
+  // One choice for the period: an own period opens its two dates.
+  periodSelect.addEventListener('change', function () {
+    if (periodSelect.value === 'custom') {
+      setTimeout(function () { dates.parentElement.open = true; fromDate.focus(); }, 0);
+      return;
+    }
+    fromDate.value = toDate.value = '';
+    loadResponses();
+  });
   retry.addEventListener('click', loadResponses);
+  window.Xped.reportGroups.init({
+    id: expeditionId, client: client, groupName: groupName, query: filterQuery, reload: loadResponses,
+    showMeeting: function (id) { meetingFilter = id; activeGroups.clear(); kindSelect.value = ''; loadResponses(); },
+  });
 
   // Floating filter/export <details> popovers close on outside click, Escape, or opening another popover.
   var filterPopovers = Array.from(document.querySelectorAll('details.academy-filter-menu, details.academy-report-exports'));
@@ -128,10 +143,6 @@
   function formatScore(value) {
     return value == null ? '—' : i18n.number(value, { maximumFractionDigits: 1 });
   }
-  function sessionsLabel(count) {
-    return count + (count === 1 ? uiText(' session') : uiText(' sessions'));
-  }
-
   // One labelled bar: the label left, the count and share right, the bar beneath.
   function chartRow(name, count, percent, good) {
     var row = document.createElement('div');
@@ -159,13 +170,18 @@
     activeGroups.forEach(function (name) { qs.append('cohort', name); });
     if (fromDate.value) qs.set('from', fromDate.value);
     if (toDate.value) qs.set('to', toDate.value);
+    if (kindSelect.value) qs.set('kind', kindSelect.value);
+    if (meetingFilter) qs.set('meeting', meetingFilter);
     if (langSelect.value) qs.set('language', langSelect.value);
-    if (periodSelect.value) qs.set('days', periodSelect.value);
+    if (periodSelect.value && periodSelect.value !== 'custom') qs.set('days', periodSelect.value);
     return qs;
   }
   function syncAddress() {
     var qs = filterQuery();
-    window.history.replaceState(window.history.state, '', window.location.pathname + (qs.size ? '?' + qs : '') + window.location.hash);
+    var address = new URLSearchParams(qs);
+    var tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab) address.set('tab', tab);
+    window.history.replaceState(window.history.state, '', window.location.pathname + (address.size ? '?' + address : '') + window.location.hash);
     var editorLink = document.getElementById('academy-report-editor');
     var editorQuery = new URLSearchParams({ from: 'responses' });
     if (qs.size) editorQuery.set('filters', qs.toString());
@@ -180,8 +196,8 @@
     periodSelect.setAttribute('aria-label', uiText('Period'));
     periodSelect.replaceChildren.apply(periodSelect, ['', '7', '30', '90'].map(function (days) {
       return new Option(days ? uiText('Last {n} days', { n: days }) : uiText('All time'), days);
-    }));
-    periodSelect.value = value;
+    }).concat([new Option(uiText('report.customPeriod'), 'custom')]));
+    periodSelect.value = fromDate.value || toDate.value ? 'custom' : value === 'custom' ? '' : value;
   }
   (function restoreFilters() {
     var params = new URLSearchParams(window.location.search);
@@ -189,9 +205,12 @@
     if (/^(7|30|90)$/.test(params.get('days') || '')) periodSelect.value = params.get('days');
     var lang = params.get('language') || '';
     if (Array.from(langSelect.options).some(function (option) { return option.value === lang; })) langSelect.value = lang;
+    if (['live', 'self'].includes(params.get('kind'))) kindSelect.value = params.get('kind');
+    meetingFilter = /^live-\d{8}-[a-z0-9]{6}$/.test(params.get('meeting') || '') ? params.get('meeting') : '';
     activeGroups = new Set(params.getAll('cohort').filter(function (name) { return /^[a-zA-Z0-9_.-]{1,48}$/.test(name); }));
     fromDate.value = params.get('from') || '';
     toDate.value = params.get('to') || '';
+    if (fromDate.value || toDate.value) periodSelect.value = 'custom';
   })();
 
   // A gateway can answer with an HTML page; only JSON bodies are read.
@@ -204,6 +223,7 @@
 
   function groupName(value) {
     if (cohortMeta[value] && cohortMeta[value].name) return cohortMeta[value].name;
+    if (/^live-\d{8}-[a-z0-9]{6}$/.test(value)) return window.Xped.reportGroups.meetingName(value);
     return value === 'default' ? uiText('report.ungrouped') : value;
   }
 
@@ -236,11 +256,9 @@
       empty.textContent = uiText('report.noGroups');
       groupField.append(empty);
     }
-    var manage = document.createElement('a');
-    manage.className = 'ac-manage-groups-link';
-    manage.href = '/expedities/' + encodeURIComponent(expeditionId) + '#delen';
-    manage.textContent = uiText('report.manageGroups');
-    groupField.append(manage);
+
+    document.getElementById('academy-groups-summary').textContent = activeGroups.size
+      ? Array.from(activeGroups).map(groupName).join(', ') : uiText('report.allGroups');
 
     // Rebuilding the chips keeps keyboard focus on the same filter, when it is still applied.
     var focusedFilter = chips.contains(document.activeElement) ? document.activeElement.dataset.filter : '';
@@ -250,12 +268,15 @@
       chip.type = 'button';
       chip.dataset.filter = key + '=' + value;
       var labels = {cohort:groupName(value),from:uiText('report.fromPrefix') + filterDate(value),
-        to:uiText('report.untilPrefix') + filterDate(value),language:value.toUpperCase(),days:uiText('Last {n} days',{n:value})};
+        to:uiText('report.untilPrefix') + filterDate(value),language:value.toUpperCase(),
+        kind:value === 'live' ? uiText('report.kindLive') : uiText('report.kindSelf'),meeting:groupName(value),days:uiText('Last {n} days',{n:value})};
       chip.textContent = labels[key] + ' ×';
       chip.setAttribute('aria-label',uiText('report.removeFilter') + labels[key]);
       chip.onclick = function () {
         if (key === 'cohort') activeGroups.delete(value);
         if (key === 'language') langSelect.value='';
+        if (key === 'kind') kindSelect.value='';
+        if (key === 'meeting') meetingFilter='';
         if (key === 'days') periodSelect.value='';
         if (key === 'from') fromDate.value='';
         if (key === 'to') toDate.value='';
@@ -297,11 +318,7 @@
     var title = document.createElement('h2');
     title.id = 'el-resp-groups-title';
     title.textContent = uiText('report.groupComparison');
-    var manageLink = document.createElement('a');
-    manageLink.className = 'ac-groups-head-link';
-    manageLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '#delen';
-    manageLink.textContent = uiText('report.manageGroups');
-    head.append(title, manageLink);
+    head.append(title);
 
     var wrap = document.createElement('div');
     wrap.className = 'ac-groups-table-wrap';
@@ -351,7 +368,7 @@
       sessionsCell.textContent = String(sessionCount);
 
       var compCell = tr.insertCell();
-      if (sessionCount > 0) {
+      if (sessionCount > 0 && group.completionRate !== null) {
         var compWrap = document.createElement('div');
         compWrap.className = 'ac-group-completion';
         var pctText = document.createElement('span');
@@ -374,7 +391,7 @@
       var filterCell = tr.insertCell();
       var filterBtn = document.createElement('button');
       filterBtn.type = 'button';
-      filterBtn.className = 'ac-group-filter-btn' + (isFiltered ? ' is-active' : '');
+      filterBtn.className = 'btn small ac-group-filter-btn' + (isFiltered ? ' is-active' : '');
       filterBtn.setAttribute('aria-pressed', String(isFiltered));
       filterBtn.textContent = isFiltered ? uiText('report.filtered') : uiText('report.filterGroup');
       filterBtn.addEventListener('click', function () {
@@ -384,6 +401,13 @@
       });
       filterCell.append(filterBtn);
     });
+    // A column that says nothing for any group only takes room.
+    for (var column = 5; column >= 2; column--) {
+      var cells = Array.from(tbody.rows).map(function (row) { return row.cells[column]; });
+      if (cells.every(function (cell) { return cell.textContent === '—'; })) {
+        cells.concat(thead.cells[column]).forEach(function (cell) { cell.remove(); });
+      }
+    }
     wrap.append(table);
     groupsEl.replaceChildren(head, wrap, chartNote(uiText('report.groupComparisonNote')));
   }
@@ -743,43 +767,39 @@
   // Completion as two shares of one bar, with the supporting figures beneath.
   var lastAnalytics = null;
   function renderSummary(summary) {
-    var total = Number(summary.totalSessions) || 0;
+    // Completion is about people who follow the course on their own; a live meeting has answers instead.
+    var live = Number(summary.liveSessions) || 0;
+    var everyone = Number(summary.totalSessions) || 0;
+    var total = everyone - live;
     var rate = summary.completionRate !== undefined && summary.completionRate !== null
       ? Number(summary.completionRate) : (total ? 100 * (Number(summary.completedSessions) || 0) / total : 0);
     var completed = summary.completedSessions !== undefined ? Number(summary.completedSessions) || 0 : Math.round(total * rate / 100);
     var title = document.createElement('h2');
     title.id = 'el-resp-kpis-title';
-    title.textContent = uiText('Completion rate');
-    var shares = document.createElement('dl');
-    shares.className = 'el-split-figures';
-    shares.append(
-      splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', true, false, uiText('Shared sessions that reached the end of the expedition, divided by all shared sessions within your filters.')),
-      splitFigure(uiText('Not completed'), total ? formatPercent(100 - rate) : '—', false, true, uiText('Shared sessions within your filters that have not reached the end yet.'))
-    );
-    var bar = chartBar(total ? rate : 0, 'el-split-bar' + (total ? '' : ' is-empty'));
-    var counts = document.createElement('div');
-    counts.className = 'el-split-counts';
-    var left = document.createElement('span');
-    left.textContent = sessionsLabel(completed);
-    var right = document.createElement('span');
-    right.textContent = sessionsLabel(Math.max(0, total - completed));
-    counts.append(left, right);
-    counts.hidden = !total;
-    var figures = document.createElement('dl');
-    figures.className = 'el-split-stats';
-    // Wall-clock duration is not shown: only measured active time is reported.
+    title.textContent = uiText('report.participation');
+    var tiles = document.createElement('dl');
+    tiles.className = 'ac-tiles';
     var active = summary.activeSeconds;
-    figures.append(
-      splitFigure(uiText('Testers'), String(total), false, false, uiText('Shared sessions within your filters. Private sessions are never counted.')),
-      splitFigure(uiText('Median active time'), active ? formatDuration(active.median) : '—', false, true, uiText('The middle active time per session, only for sessions with measured time. Active time counts while the page is open and the learner is using it, up to 15 minutes per visit.'))
-    );
+    tiles.append(splitFigure(uiText('Testers'), String(everyone), false, false, uiText('Shared sessions within your filters. Private sessions are never counted.')));
+    if (live) {
+      tiles.append(splitFigure(uiText('report.inMeetings'), String(live), false, false, uiText('report.inMeetingsHelp')),
+        splitFigure(uiText('report.answered'), formatPercent(100 * (Number(summary.answeredSessions) || 0) / everyone), false, false, uiText('report.answeredHelp')));
+    }
+    if (total || !live) {
+      var done = splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', false, false, uiText('Shared sessions that reached the end of the expedition, divided by all shared sessions within your filters.'));
+      var of = document.createElement('dd');
+      of.className = 'ac-tile-of';
+      of.append(chartBar(total ? rate : 0, 'el-split-bar'), uiText('report.completedOf', { done: completed, total: total }));
+      if (total) done.append(of);
+      tiles.append(done, splitFigure(uiText('Median active time'), active ? formatDuration(active.median) : '—', false, true, uiText('The middle active time per session, only for sessions with measured time. Active time counts while the page is open and the learner is using it, up to 15 minutes per visit.')));
+    }
     // Each pilot rating is its own 1–5 figure; definitions sit with the figure they explain.
     [['avgClarity', uiText('Clarity'), uiText('Average clarity score from pilot feedback, on a scale from 1 (unclear) to 5 (very clear).')], ['avgEngagement', uiText('Engagement'), uiText('Average engagement score from pilot feedback, on a scale from 1 (low) to 5 (very engaged).')]].forEach(function (rating) {
       var value = summary[rating[0]];
       if (value === null || value === undefined) return;
-      figures.append(splitFigure(rating[1], uiText('{value} / 5', { value: formatScore(value) }), false, true, rating[2]));
+      tiles.append(splitFigure(rating[1], uiText('{value} / 5', { value: formatScore(value) }), false, true, rating[2]));
     });
-    kpisEl.replaceChildren(title, shares, bar, counts, figures);
+    kpisEl.replaceChildren(title, tiles);
   }
 
   async function loadResponses() {
@@ -787,11 +807,13 @@
     retry.hidden = true;
     // UX-119: Keep existing report visible with subtle Updating state while switching filters
     if (hasLoadedOnce && !report.hidden) {
+      status.classList.remove('is-quiet');
       status.textContent = uiText('report.updating');
       report.setAttribute('aria-busy', 'true');
       report.classList.add('el-resp-updating');
     } else {
       report.setAttribute('aria-busy', 'true');
+      status.classList.remove('is-quiet');
       status.textContent = uiText('Loading responses…');
       report.hidden = true;
     }
@@ -822,6 +844,8 @@
       renderFilterControls(data.cohorts || [], data.cohortMeta || {});
       labelPeriods();
       status.textContent = uiText('report.filteredResults');
+      // Said to screen readers; the figures below already show it.
+      status.classList.add('is-quiet');
       report.classList.remove('el-resp-updating');
       report.setAttribute('aria-busy', 'false');
       report.hidden = false;
@@ -830,6 +854,7 @@
       var s = data.summary || {};
       renderSummary(s);
       renderGroupComparison(data.cohortSummary || []);
+      window.Xped.reportGroups.render(data);
       lastAnalytics = { data: data, reportLang: reportLang, courseLang: courseLang };
       renderTime(data, reportLang, courseLang);
       renderTrend(data.weekly);
@@ -925,6 +950,7 @@
             card.className = 'el-exp-card';
             card.dataset.order = String(cardOrder++);
             card.dataset.step = step.id;
+            card.dataset.block = blk.id;
             var h = document.createElement('h2');
             h.setAttribute('translate', 'no');
             var authoredTitle = Model.getLocalized(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title, reportLang, courseLang);
@@ -1110,6 +1136,8 @@
         },
       });
 
+      window.Xped.reportGroups.questions();
+
       // Slide-by-Slide Reviewer Comments with deep links to Builder (UX-118)
       var commentsCard = document.getElementById('el-resp-comments-card');
       var commentsEl = document.getElementById('el-resp-comments');
@@ -1172,6 +1200,7 @@
       report.classList.remove('el-resp-updating');
       report.setAttribute('aria-busy', 'false');
       report.hidden = !hasLoadedOnce;
+      status.classList.remove('is-quiet');
       status.textContent = hasLoadedOnce ? err.message + uiText(' Previous results are still shown.') : err.message;
       retry.hidden = false;
     }
@@ -1242,6 +1271,7 @@
     action.attempted = true;
     ++requestId;
     clearReport();
+    status.classList.remove('is-quiet');
     status.textContent = uiText('report.resetWorking');
     try {
       let pending;
@@ -1316,6 +1346,7 @@
     lastAnalytics = null;
     cohortMeta = {};
     window.Xped.reportDetails.reset();
+    window.Xped.reportGroups.reset();
     [kpisEl, groupsEl, funnelEl, blocksEl, feedbackEl, timeEl, trendEl, orderEl, document.getElementById('el-resp-comments')].forEach(function (el) { if (el) el.replaceChildren(); });
     if (groupsEl) groupsEl.hidden = true;
     timeEl.hidden = trendEl.hidden = orderEl.hidden = true;

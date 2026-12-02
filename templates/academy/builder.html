@@ -72,6 +72,17 @@
   {% include 'elearning/builder_translation.html' %}
   {% include 'academy/builder_preview.html' %}
   {% include 'academy/builder_dialogs.html' %}
+  <dialog class="el-dialog" id="ac-step-dialog" closedby="any" aria-labelledby="ac-step-dialog-title">
+    <div class="el-dialog-header">
+      <h2 id="ac-step-dialog-title">{{ xped_t('builder.stepSettings') }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <div class="el-dialog-body">
+      <p id="ac-step-dialog-name" translate="no"></p>
+      <div id="ac-step-dialog-body"></div>
+      <div class="el-dash-actions"><button type="button" class="btn primary" id="ac-step-done">{{ xped_t('builder.stepDone') }}</button></div>
+    </div>
+  </dialog>
   {% include 'academy/runtime.html' %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
@@ -79,5 +90,8 @@
   <script src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
   <script src="{{ academy_script('js/academy-slide-view.js') }}"></script>
+  <script src="{{ academy_script('js/academy-phone-view.js') }}"></script>
+  <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>
+  <script src="{{ academy_script('js/academy-end-cards.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_builder_js) }}"></script>
 {% endblock %}

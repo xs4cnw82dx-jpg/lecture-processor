@@ -35,6 +35,7 @@
     <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>
   </footer>
 
+  {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
   <script defer src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-live-participant.js') }}"></script>
 </body>
