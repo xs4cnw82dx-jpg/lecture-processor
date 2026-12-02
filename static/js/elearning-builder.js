@@ -703,6 +703,32 @@
     }, multi);
   }
 
+  // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
+  function drawingNotes() {
+    var list = document.createElement('ul');
+    list.className = 'el-drawing-notes';
+    list.setAttribute('role', 'status');
+    inspectorBodyEl.appendChild(list);
+    return list;
+  }
+  function showNotes(list, markup, shownWidth, needed) {
+    list.textContent = '';
+    if (!markup) return;
+    var found = Blocks.inspectDrawing(markup, shownWidth);
+    var notes = [];
+    if (!found.valid) notes.push(uiText('builder.svgInvalid'));
+    if (markup.length > 45000) notes.push(uiText('builder.svgTooLong', { count: markup.length }));
+    if (found.valid && found.removed.length) notes.push(uiText('builder.svgRemoved', { parts: found.removed.join(', ') }));
+    if (found.valid && found.letters !== null && found.letters < needed) {
+      notes.push(shownWidth > 1000 ? uiText('builder.svgSmallBeamer', { size: found.letters, needed: needed }) : uiText('builder.svgSmallPhone', { size: found.letters, needed: needed }));
+    }
+    notes.forEach(function (note) {
+      var line = document.createElement('li');
+      line.textContent = note;
+      list.appendChild(line);
+    });
+  }
+
   function buildPictureInspector(blk, d, lang, locField) {
     var question = blk.type === 'image_choice';
     if (question) {
@@ -4267,11 +4293,17 @@
           inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
             mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
+            if (academyUi) showNotes(wideNotes, v, 1168, 20);
           }, true));
           if (academyUi) {
+            var wideNotes = drawingNotes();
+            showNotes(wideNotes, d.svgMarkup, 1168, 20);
             inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
               mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+              showNotes(uprightNotes, v, 358, 16);
             }, true));
+            var uprightNotes = drawingNotes();
+            showNotes(uprightNotes, d.svgMarkupMobile, 358, 16);
           }
           inspectorBodyEl.appendChild(phone);
         }

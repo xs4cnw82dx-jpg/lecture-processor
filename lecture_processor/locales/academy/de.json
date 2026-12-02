@@ -710,7 +710,12 @@
     "builder.factorHidden": "Für Teilnehmende ausblenden",
     "builder.restoreFactors": "Standardoptionen wiederherstellen ({count})",
     "builder.factorLimit": "Eine Waage hat höchstens {max} Faktoren. Entferne einen, um einen neuen hinzuzufügen.",
-    "builder.ownFactors": "Teilnehmende dürfen eigene Faktoren hinzufügen"
+    "builder.ownFactors": "Teilnehmende dürfen eigene Faktoren hinzufügen",
+    "builder.svgInvalid": "Das ist keine gültige SVG-Zeichnung und wird nicht angezeigt.",
+    "builder.svgTooLong": "Die Zeichnung hat {count} Zeichen. Über 45.000 Zeichen wird sie nicht gespeichert.",
+    "builder.svgRemoved": "Nicht erlaubt und daher weggelassen: {parts}.",
+    "builder.svgSmallBeamer": "Die kleinsten Buchstaben sind auf dem Beamer {size} px groß. Ab {needed} px sind sie gut lesbar.",
+    "builder.svgSmallPhone": "Die kleinsten Buchstaben sind auf dem Telefon {size} px groß. Ab {needed} px sind sie gut lesbar."
   },
   "indexes": {
     "indexes.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite neu.",
