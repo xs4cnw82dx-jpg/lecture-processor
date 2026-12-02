@@ -9,7 +9,7 @@ from google.api_core.exceptions import GoogleAPICallError
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_trash, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 
@@ -140,7 +140,9 @@ def _profile_key(email):
 
 
 def _member_course_ids(unit, admin_uid, email, selected=()):
-    """Read the admin's live courses inside the transaction and return those the member is on.
+    """Read the admin's courses inside the transaction and return those the member is on.
+
+    Courses in the trash count too: someone removed from the team must not regain access on a restore.
 
     Reading them in the same transaction as the membership writes means a course the
     member joins meanwhile cannot be missed: the two changes conflict and one retries.
@@ -155,6 +157,18 @@ def _member_course_ids(unit, admin_uid, email, selected=()):
             found.append(course_id)
     found.extend(course_id for course_id in selected if course_id not in found)
     return found
+
+
+@collaboration.route('/courses/<expedition_id>/trash', methods=('GET', 'POST', 'DELETE'))
+def course_trash(expedition_id):
+    runtime = get_runtime()
+    if request.method == 'GET':
+        return jsonify(academy_trash.contents(runtime, expedition_id))
+    if request.method == 'POST':
+        academy_trash.move_to_trash(runtime, expedition_id)
+    else:
+        academy_trash.restore(runtime, expedition_id)
+    return jsonify(ok=True)
 
 
 @collaboration.post('/courses/<expedition_id>/title')
@@ -251,8 +265,8 @@ def _team_snapshot(runtime, admin):
             people[email] = {'email': email, 'author': True, 'courses': []}
     courses = []
     for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
-                            fields=['id', 'title', 'members', 'deleted', 'copying']):
-        if course.get('deleted') or course.get('copying'):
+                            fields=['id', 'title', 'members', 'deleted', 'copying', 'trashedAt']):
+        if model.course_unavailable(course):
             continue
         item = {'id': course.get('id') or course['_id'], 'title': course.get('title', '')}
         courses.append(item)

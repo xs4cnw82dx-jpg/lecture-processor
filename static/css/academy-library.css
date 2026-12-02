@@ -114,7 +114,15 @@
 }
 [data-product="academy"] .ac-library-table .is-just-duplicated { background: var(--theme-surface); }
 [data-product="academy"] #el-dash-grid:has(.ac-library-table) { overflow: visible; }
-#ac-delete-impact { color: var(--theme-muted-strong); }
+.ac-trash { margin-block-start: 28px; border-block-start: 1px solid var(--theme-line); padding-block-start: 14px; }
+.ac-trash > summary { display: inline-flex; align-items: center; min-height: 36px; color: var(--theme-ink-soft); font-weight: 600; }
+.ac-trash-help { max-width: 70ch; margin: 6px 0 10px; color: var(--theme-muted-strong); }
+.ac-trash ul { margin: 0; padding: 0; list-style: none; }
+.ac-trash li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 10px; border-block-start: 1px solid var(--theme-line); }
+.ac-trash li > span { display: grid; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ac-trash small { color: var(--theme-muted-strong); }
+.ac-erase-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+#ac-erase-name { font-weight: 600; overflow-wrap: anywhere; }
 .ac-library-order { display: none; }
 @media (min-width: 1201px) {
   .ac-library-table td[data-column=title] { width: 22%; }

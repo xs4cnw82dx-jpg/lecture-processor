@@ -41,7 +41,7 @@ _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt')
-_RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'share', '_statisticsReset', 'defaultLanguage']
+_RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
 
 _LIVE_LOCK = threading.RLock()
 _LIVE_CACHE: dict[str, dict] = {}
@@ -384,6 +384,27 @@ def _presenter_course(exp: dict, course: dict) -> dict:
     }
 
 
+def end_course_sessions(db, expedition_id: str) -> None:
+    """End every running session of a course, so the phones show their closing card."""
+    for row in db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None, fields=['code', 'status', 'updatedAt']):
+        if _status(row) not in ('lobby', 'active'):
+            continue
+        code = row.get('code') or row['_id']
+
+        def end(unit, path=f'{LIVE_COLLECTION}/{code}'):
+            session = unit.get(path)
+            if not session or session.get('status') == 'ended':
+                return None
+            session.update(status='ended', stateVersion=int(session.get('stateVersion') or 1) + 1, updatedAt=_now())
+            unit.put(path, session)
+            return session
+
+        ended = db.atomic(end)
+        with _LIVE_LOCK:
+            if ended and code in _LIVE_CACHE:
+                _LIVE_CACHE[code]['session'] = ended
+
+
 def _resumable_session(db, expedition_id: str, uid: str) -> str:
     """The code of this presenter's running session for the course, if there is one."""
     sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
@@ -679,7 +700,7 @@ def _save_to_results(db, exp_id: str, code: str, key: str, cohort: str, step_id:
 
     def save(tx):
         course = tx.get(studio._exp_path(exp_id), fields=_RESULT_COURSE_FIELDS)
-        if not course or course.get('deleted') or course.get('copying'):
+        if model.course_unavailable(course):
             raise model.ElearningError('This expedition is no longer available.', 404)
         options = model.response_collection_options(course.get('share') or {})
         if not options['collectResponses'] or options['collectionVersion'] != consent_version:

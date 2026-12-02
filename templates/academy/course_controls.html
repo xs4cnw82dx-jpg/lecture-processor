@@ -25,7 +25,7 @@
 </nav>
 <section id="xc-overzicht" class="xc-panel" hidden>
   <div class="xc-overview"><section class="xc-route-card"><h2>{{ xped_t('workspace.route') }}</h2><ol id="xc-stations"></ol></section>
-  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2><dl id="xc-meta"></dl></section></div>
+  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2><dl id="xc-meta"></dl>{% if role == 'owner' %}<a class="xc-trash-link" href="#instellingen">{{ xped_t('workspace.trashLink') }}</a>{% endif %}</section></div>
 </section>
 {% if role != 'translate' %}<section id="xc-delen" class="xc-panel" hidden>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.learnerLink') }}</h2><span id="xc-sharing-status" role="status"></span></div>
@@ -74,5 +74,6 @@
 {% if role == 'owner' %}<section id="xc-instellingen" class="xc-panel" hidden>
   <section><h2>{{ xped_t('workspace.pauseNote') }}</h2><form id="xc-pause" class="xc-form"><label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label><textarea id="xc-paused-message" maxlength="400" rows="3"></textarea><button class="btn" type="submit">{{ xped_t('workspace.saveNote') }}</button></form></section>
   <section class="xc-danger"><h2>{{ xped_t('workspace.renewLink') }}</h2><p>{{ xped_t('workspace.renewWarning') }}</p><button class="btn danger" data-xc-open="rotate" type="button">{{ xped_t('workspace.renewAction') }}</button></section>
+  <section class="xc-danger"><h2>{{ xped_t('workspace.trashHeading') }}</h2><p>{{ xped_t('workspace.trashHelp') }}</p><button class="btn danger" data-xc-open="trash" type="button">{{ xped_t('workspace.trashMove') }}</button></section>
 </section>{% endif %}
 {% include 'academy/collaboration_dialog.html' %}

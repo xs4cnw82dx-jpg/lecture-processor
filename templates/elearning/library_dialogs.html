@@ -55,16 +55,16 @@
 
   <dialog class="el-dialog" id="el-delete-dialog" closedby="any" aria-labelledby="el-delete-dialog-title">
     <div class="el-dialog-header">
-      <h2 id="el-delete-dialog-title">{{ tr("Delete Expedition?") }}</h2>
+      <h2 id="el-delete-dialog-title">{{ xped_t('trash.moveTitle') if use_trash|default(false) else tr("Delete Expedition?") }}</h2>
       <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
     </div>
     <div class="el-dialog-body">
       <p id="el-delete-dialog-msg" translate="no"></p>
-      <p>{{ tr("This removes the expedition and deactivates its public share link.") }}</p>
+      <p id="el-delete-dialog-effect">{{ xped_t('trash.moveEffect') if use_trash|default(false) else tr("This removes the expedition and deactivates its public share link.") }}</p>
       <div class="el-dash-actions">
         <p class="field-error" id="el-delete-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-delete-cancel">{{ tr("Cancel") }}</button>
-        <button type="button" class="btn danger" id="el-delete-confirm">{{ tr("Delete") }}</button>
+        <button type="button" class="btn danger" id="el-delete-confirm">{{ xped_t('trash.move') if use_trash|default(false) else tr("Delete") }}</button>
       </div>
     </div>
   </dialog>

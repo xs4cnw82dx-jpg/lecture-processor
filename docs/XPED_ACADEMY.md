@@ -58,6 +58,10 @@ Account deletion requires a sign-in within five minutes and explicit confirmatio
 
 The confirmation explains that starting deletion ends author access and blocks editing. Return to the account page and confirm again to resume an interrupted deletion. The browser waits for the server’s retry interval between batches. If the final sign-in removal needs fresh authentication, use **Sign in again** and confirm the deletion again. A Studio administrator must first designate a successor in the Academy service configuration before deleting their own account.
 
+## Deleting a course
+
+Deleting a course moves it to its owner's trash at the bottom of the library. `trashedAt` on the course document marks it. Its content, media and results stay, running live sessions end, and every other route answers as if the course were gone. `model.course_unavailable` is the one check for that. The owner can restore it for 30 days. An undo within two minutes also reopens the learner link; a later restore leaves the link closed. After 30 days the owner's next visit to the library erases it, one course per request. Erasing by hand is only possible from the trash and uses the same resumable removal as before.
+
 ## Learner time and course reports
 
 An Academy learner can use a course privately. If they choose to share after seeing the active-time notice, the player counts visible time on the current step. It pauses after one minute of inactivity and counts up to fifteen minutes per continuous visit. Each save sends cumulative seconds for that session and step. Retries keep the maximum. Earlier consent choices keep their original scope.

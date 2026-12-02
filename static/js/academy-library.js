@@ -247,33 +247,98 @@
     links[Math.max(0,Math.min(links.length-1,index+(key === 'j' ? 1 : -1)))].focus();
   });
 
-  let countRequest = 0;
-  async function showDeletionImpact(course, api) {
-    const dialog = document.getElementById('el-delete-dialog');
-    const confirm = document.getElementById('el-delete-confirm');
-    let message = document.getElementById('ac-delete-impact');
-    if (!message) {
-      message = node('p');
-      message.id = 'ac-delete-impact';
-      message.setAttribute('role', 'status');
-      document.getElementById('el-delete-dialog-msg').nextElementSibling.after(message);
-      confirm.setAttribute('aria-describedby', message.id);
-    }
-    const version = ++countRequest;
-    confirm.disabled = true;
-    message.textContent = uiText('library.loadingImpact');
-    let count;
+  // Courses in the trash, with the way back and the final removal.
+  const trash = document.getElementById('ac-trash');
+  const eraseDialog = document.getElementById('ac-erase-dialog');
+  const eraseForm = document.getElementById('ac-erase-form');
+  const eraseConfirm = document.getElementById('ac-erase-confirm');
+  const eraseError = document.getElementById('ac-erase-error');
+  const toast = (message, type, action) => window.Xped.ux.toast(message, { type, action, scope: 'trash' });
+  let erasing, trashApi, reloadLibrary;
+
+  const trashUrl = id => '/api/academy/courses/' + encodeURIComponent(id) + '/trash';
+  async function moveToTrash(course, api, reload) {
+    await api(trashUrl(course.id), { method: 'POST', body: '{}' });
+    toast(uiText('trash.moved', { title: course.title }), 'success', {
+      label: uiText('trash.undo'),
+      onClick: () => putBack(course, api, reload),
+    });
+  }
+  async function putBack(course, api, reload) {
     try {
-      const result = await api('/api/elearning/expeditions/' + encodeURIComponent(course.id) + '/outline-results?totalOnly=1',
-        {signal:AbortSignal.timeout(5000)});
-      if (Number.isSafeInteger(result.totalSessions) && result.totalSessions >= 0) count = result.totalSessions;
-    } catch (_) { /* The owner can still confirm with the explicit unknown-count warning. */ }
-    if (version !== countRequest || !dialog.open) return;
-    if (count === undefined) message.textContent = uiText('library.unknownImpact');
-    else message.textContent = uiText('library.deletionImpact', { count });
-    confirm.disabled = false;
+      await api(trashUrl(course.id), { method: 'DELETE' });
+      toast(uiText('trash.restored', { title: course.title }), 'success');
+      await reload();
+    } catch (error) { toast(error.message, 'error'); }
   }
 
-  window.XpedAcademyLibrary = {sorted, table, fallbackCover, finishRow, showDeletionImpact,
+  async function askErase(course) {
+    erasing = course;
+    eraseForm.reset();
+    eraseError.hidden = true;
+    document.getElementById('ac-erase-name').textContent = course.title;
+    const effect = document.getElementById('ac-erase-effect');
+    effect.textContent = uiText('library.loadingImpact');
+    eraseConfirm.disabled = true;
+    // An undo message would otherwise move on top of the question's buttons.
+    window.Xped.ux.clearToasts('trash');
+    eraseDialog.showModal();
+    let text = uiText('trash.eraseUnknown');
+    try {
+      const found = await trashApi(trashUrl(course.id), { signal: AbortSignal.timeout(5000) });
+      text = uiText('library.deletionImpact', { count: found.results }) + ' ' +
+        uiText('trash.eraseEffect', { steps: course.stepCount, files: found.files }) +
+        (found.results ? ' ' + uiText('trash.eraseKeep') : '');
+    } catch { /* The owner can still decide with the general warning. */ }
+    if (erasing !== course || !eraseDialog.open) return;
+    effect.textContent = text;
+    eraseConfirm.disabled = false;
+  }
+
+  function showTrash(courses, api, reload) {
+    trashApi = api;
+    reloadLibrary = reload;
+    trash.hidden = !courses.length;
+    if (!courses.length) trash.open = false;
+    document.getElementById('ac-trash-title').textContent = uiText('trash.title', { count: courses.length });
+    document.getElementById('ac-trash-list').replaceChildren(...courses.map(course => {
+      const item = node('li');
+      const name = node('strong', course.title || uiText('Untitled Expedition'));
+      name.translate = false;
+      const info = node('span');
+      info.append(name, node('small', uiText('trash.daysLeft', { count: course.daysLeft })));
+      const restore = node('button', uiText('trash.restore'), 'btn small');
+      restore.type = 'button';
+      restore.setAttribute('aria-label', uiText('trash.restore') + ' · ' + course.title);
+      restore.addEventListener('click', async () => { restore.disabled = true; await putBack(course, api, reload); restore.disabled = false; });
+      const erase = node('button', uiText('trash.erase'), 'btn small danger');
+      erase.type = 'button';
+      erase.setAttribute('aria-label', uiText('trash.erase') + ' · ' + course.title);
+      erase.addEventListener('click', () => { void askErase(course); });
+      item.append(info, restore, erase);
+      return item;
+    }));
+  }
+  document.getElementById('ac-erase-cancel').addEventListener('click', () => window.XpedElearningIcons.closeDialogAnimated(eraseDialog));
+  eraseForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!erasing || eraseConfirm.disabled) return;
+    const course = erasing;
+    eraseConfirm.disabled = true;
+    eraseError.hidden = true;
+    try {
+      await trashApi('/api/elearning/expeditions/' + encodeURIComponent(course.id), { method: 'DELETE' });
+      window.XpedElearningIcons.closeDialogAnimated(eraseDialog);
+      toast(uiText('trash.erased', { title: course.title }), 'success');
+      await reloadLibrary();
+    } catch (error) {
+      eraseError.textContent = error.message;
+      eraseError.hidden = false;
+      eraseConfirm.disabled = false;
+    }
+  });
+  eraseDialog.addEventListener('close', () => { erasing = null; });
+
+  window.XpedAcademyLibrary = {sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
     showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();

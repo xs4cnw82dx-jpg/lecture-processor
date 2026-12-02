@@ -485,11 +485,12 @@
           }
           if (menuItems.length) menuItems.push({ divider: true });
           menuItems.push({ label: uiText('Delete'), icon: 'trash', danger: true, onClick: function () {
+            // A removal that was interrupted simply continues; its course can no longer come back.
+            if (library && exp.deletionPending) { void finishRemoval(exp); return; }
             pendingDeleteExp = exp;
             document.getElementById('el-delete-dialog-msg').textContent = exp.title;
             document.getElementById('el-delete-error').hidden = true;
             deleteDialog.showModal();
-            if (library) void library.showDeletionImpact(exp, api);
             document.getElementById('el-delete-cancel').focus();
           } });
         }
@@ -562,6 +563,8 @@
       if (admin) admin.setCourses(data.studioAdmin === true, allExpeditions);
       if (teamLink) teamLink.hidden = !data.studioAdmin;
       renderExpeditions(allExpeditions);
+      if (library) library.showTrash(data.trash || [], api, loadList);
+      if (library) announceTrashed();
       if (canCreate && ['nieuw', 'importeren'].includes(requestedAction)) {
         var action = requestedAction;
         requestedAction = '';
@@ -578,6 +581,27 @@
     } finally {
       if (library && request === listRequest) grid.setAttribute('aria-busy', 'false');
     }
+  }
+
+  async function finishRemoval(exp) {
+    try {
+      await api('/api/elearning/expeditions/' + encodeURIComponent(exp.id), { method: 'DELETE' });
+      toast(uiText('Expedition deleted.'), 'success');
+      loadList();
+    } catch (err) { if (err.code !== 'auth/session-changed') toast(err.message, 'error'); }
+  }
+
+  // The course page moves a course to the trash and then sends its owner here.
+  function announceTrashed() {
+    var moved;
+    try {
+      moved = JSON.parse(sessionStorage.getItem('xped-trashed') || 'null');
+      sessionStorage.removeItem('xped-trashed');
+    } catch (_) { return; }
+    if (!moved || !moved.id) return;
+    platformUx.toast(uiText('trash.moved', { title: moved.title }), { type: 'success', scope: 'trash', action: {
+      label: uiText('trash.undo'), onClick: function () { library.putBack(moved, api, loadList); },
+    } });
   }
 
   if (searchInput) {
@@ -661,12 +685,14 @@
       // The dialog stays open until the server answers, so a failure is shown where it happened.
       lockDialog(deleteDialog, true);
       try {
-        await api('/api/elearning/expeditions/' + encodeURIComponent(target.id), { method: 'DELETE' });
+        // The Academy keeps a course for 30 days first.
+        if (library) await library.moveToTrash(target, api, loadList);
+        else await api('/api/elearning/expeditions/' + encodeURIComponent(target.id), { method: 'DELETE' });
         if (attempt !== deleteAttempt) return;
         lockDialog(deleteDialog, false);
         if (Icons) Icons.closeDialogAnimated(deleteDialog);
         else deleteDialog.close();
-        toast(uiText('Expedition deleted.'), 'success');
+        if (!library) toast(uiText('Expedition deleted.'), 'success');
         loadList();
       } catch (err) {
         if (attempt === deleteAttempt) dialogError('delete', err);
@@ -868,6 +894,7 @@
     grid.replaceChildren();
     if (library) grid.setAttribute('aria-busy', 'false');
     if (library) library.showHelp(false);
+    if (library) library.showTrash([], api, loadList);
     document.getElementById('el-delete-dialog-msg').textContent = '';
     titleInput.value = '';
     canCreate = !academy;

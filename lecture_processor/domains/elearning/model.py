@@ -338,6 +338,11 @@ _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCo
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
 
 
+def course_unavailable(course) -> bool:
+    """Missing, being removed, still being copied, or in the trash."""
+    return not course or bool(course.get('deleted') or course.get('copying') or course.get('trashedAt'))
+
+
 def sanitize_svg_markup(raw: object) -> str:
     """Rebuild standalone drawing elements and numeric animation tracks."""
     text = safe_text(raw, 45000).strip()
