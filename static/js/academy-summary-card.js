@@ -19,6 +19,26 @@
     return lines;
   }
 
+  // Keeps at most `maxLines` lines and ends a shortened last line with an ellipsis.
+  function clampLines(ctx, lines, maxLines, maxWidth) {
+    if (lines.length <= maxLines) return lines;
+    var kept = lines.slice(0, maxLines);
+    var last = kept[maxLines - 1];
+    while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1).trimEnd();
+    kept[maxLines - 1] = last + '…';
+    return kept;
+  }
+
+  var DEFAULTS = {
+    nl: { title: 'Mijn xPEDitie', filename: 'xped-samenvatting.png', shareTitle: 'xPED samenvatting' },
+    de: { title: 'Meine xPEDitie', filename: 'xped-zusammenfassung.png', shareTitle: 'xPED Zusammenfassung' },
+  };
+
+  function defaultsFor(options) {
+    var lang = String((options && options.lang) || document.documentElement.lang || 'nl').slice(0, 2);
+    return DEFAULTS[lang] || DEFAULTS.nl;
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -39,7 +59,7 @@
   }
 
   async function renderSummaryCanvas(options) {
-    var title = String(options.title || 'Mijn xPEDitie').trim();
+    var title = String(options.title || defaultsFor(options).title).trim();
     var subtitle = String(options.subtitle || '').trim();
     var sections = Array.isArray(options.sections) ? options.sections : [];
     var footer = String(options.footer || 'xped.academy').trim();
@@ -109,14 +129,17 @@
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 40px "Nohemi", "General Sans", system-ui, -apple-system, sans-serif';
-    var titleLines = wrapLines(ctx, title, innerW - (logo ? 96 : 0));
-    ctx.fillText(titleLines[0] || title, pad + (logo ? 86 : 0), 124);
+    var titleWidth = innerW - (logo ? 96 : 0);
+    var titleLines = clampLines(ctx, wrapLines(ctx, title, titleWidth), 2, titleWidth);
+    titleLines.forEach(function (line, index) {
+      ctx.fillText(line, pad + (logo ? 86 : 0), (titleLines.length > 1 ? 116 : 124) + index * 44);
+    });
 
     if (subtitle) {
       ctx.fillStyle = '#D6E8F0';
       ctx.font = '400 24px "General Sans", system-ui, -apple-system, sans-serif';
-      var subLines = wrapLines(ctx, subtitle, innerW);
-      ctx.fillText(subLines[0] || '', pad, 178);
+      var subLines = clampLines(ctx, wrapLines(ctx, subtitle, innerW), 1, innerW);
+      ctx.fillText(subLines[0] || '', pad, titleLines.length > 1 ? 196 : 178);
     }
 
     var toneColors = {
@@ -173,7 +196,7 @@
       canvas.toBlob(resolve, 'image/png');
     });
     if (!blob) throw new Error('Could not generate image.');
-    var filename = (options && options.filename) || 'xped-samenvatting.png';
+    var filename = (options && options.filename) || defaultsFor(options).filename;
     var file = typeof File === 'function' ? new File([blob], filename, { type: 'image/png' }) : null;
 
     // On iOS/Android, Web Share API lets the user save straight into Photos/Gallery in one tap.
@@ -181,7 +204,7 @@
       try {
         await navigator.share({
           files: [file],
-          title: (options && options.title) || 'xPED samenvatting',
+          title: (options && options.title) || defaultsFor(options).shareTitle,
         });
         return 'shared';
       } catch (err) {

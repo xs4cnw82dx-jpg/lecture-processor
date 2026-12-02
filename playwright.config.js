@@ -12,6 +12,9 @@ const pythonCommand = existsSync('.venv/bin/python')
   ? '.venv/bin/python'
   : (existsSync('venv/bin/python') ? 'venv/bin/python' : 'python3');
 
+// xPED Academy specs run as their own project so CI can shard them separately.
+const academySpecs = /(?:^|[\\/])(?:academy|xped)-[^\\/]*\.spec\.js$/;
+
 process.env.PHYSIO_COMPANION_URL = `${physioBaseUrl}/physio`;
 process.env.PHYSIO_COMPANION_OWNER_TOKEN = physioOwnerToken;
 
@@ -25,6 +28,10 @@ module.exports = defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure'
   },
+  projects: [
+    { name: 'lectureprocessor', testIgnore: academySpecs },
+    { name: 'academy', testMatch: academySpecs }
+  ],
   webServer: [
     {
       command: `${pythonCommand} scripts/run_ui_preview.py --port ${testPort}`,

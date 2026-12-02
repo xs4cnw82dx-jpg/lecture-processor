@@ -1783,6 +1783,8 @@
     "workspace.yourRole": "Jouw rol"
   },
   "presenter": {
+    "presenter.signInPrompt": "Log in om deze pagina te openen.",
+    "presenter.authUnavailable": "Inloggen is tijdelijk niet beschikbaar. Herlaad de pagina om het opnieuw te proberen.",
     "presenter.answersReceived": "{count, plural, =0 {0 antwoorden} one {1 antwoord} other {# antwoorden}}",
     "presenter.backToCourse": "Terug naar expeditie",
     "presenter.controls": "Presentatiebediening",
@@ -1851,6 +1853,9 @@
     "presenter.domainSocial": "Omgeving & werk"
   },
   "live": {
+    "live.myth": "Fabel",
+    "live.fact": "Feit",
+    "live.saveImageFailed": "De afbeelding kon niet worden gemaakt. Probeer het opnieuw of kopieer de tekst.",
     "live.addOwnFactorPlaceholder": "Voeg een eigen factor toe…",
     "live.addWord": "Toevoegen",
     "live.answerSent": "Antwoord verzonden!",

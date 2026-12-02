@@ -80,8 +80,9 @@
 }
 .xl-welcome-card, .xl-wait-card, .xl-ended-card { text-align: center; justify-items: center; }
 .xl-welcome-art {
+  /* A fixed box keeps the join button in place while the picture loads. */
   width: 150px;
-  height: auto;
+  height: 150px;
   object-fit: contain;
 }
 .xl-title {
