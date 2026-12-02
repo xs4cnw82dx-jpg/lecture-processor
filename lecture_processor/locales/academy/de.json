@@ -1783,6 +1783,8 @@
     "workspace.yourRole": "Ihre Rolle"
   },
   "presenter": {
+    "presenter.signInPrompt": "Melden Sie sich an, um diese Seite zu öffnen.",
+    "presenter.authUnavailable": "Die Anmeldung ist vorübergehend nicht verfügbar. Laden Sie die Seite erneut.",
     "presenter.answersReceived": "{count, plural, =0 {0 Antworten} one {1 Antwort} other {# Antworten}}",
     "presenter.backToCourse": "Zurück zur Expedition",
     "presenter.controls": "Präsentationssteuerung",
@@ -1851,6 +1853,9 @@
     "presenter.domainSocial": "Umfeld & Arbeit"
   },
   "live": {
+    "live.myth": "Mythos",
+    "live.fact": "Fakt",
+    "live.saveImageFailed": "Das Bild konnte nicht erstellt werden. Versuchen Sie es erneut oder kopieren Sie den Text.",
     "live.addOwnFactorPlaceholder": "Eigenen Faktor hinzufügen…",
     "live.addWord": "Hinzufügen",
     "live.answerSent": "Antwort gesendet!",

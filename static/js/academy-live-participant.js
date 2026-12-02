@@ -4,7 +4,7 @@
   var doc = document;
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
-  var Model = window.XpedElearningModel;
+  var SUPPORTED_LANGS = ['nl', 'de', 'en'];
 
   var mainEl = doc.getElementById('xl-main');
   var codeBadge = doc.getElementById('xl-code-badge');
@@ -32,6 +32,13 @@
     lastRenderedKey: '',
     balanceDraft: {},
     selectedDomain: 'bio',
+    // Answers this phone sent, so a poll that crossed an answer cannot undo it on screen.
+    localAnswers: {},
+    polling: false,
+    inFlight: false,
+    failures: 0,
+    requestSeq: 0,
+    appliedSeq: 0,
     // The collection version the phone was told about when it joined. Answers are only
     // added to the course results under that version.
     consentVersion: '',
@@ -46,7 +53,13 @@
 
   function loc(val) {
     var courseLang = (state.data && state.data.defaultLanguage) || 'nl';
-    return Model.getLocalized(val, i18n.language || courseLang, courseLang);
+    if (typeof val === 'string') return val;
+    if (!val || typeof val !== 'object') return '';
+    var order = [i18n.language || courseLang, courseLang].concat(SUPPORTED_LANGS);
+    for (var i = 0; i < order.length; i += 1) {
+      if (String(val[order[i]] || '').trim()) return val[order[i]];
+    }
+    return '';
   }
 
   function renderCodeEntry(errorText) {
@@ -89,6 +102,9 @@
     var hero = state.data.startPage && state.data.startPage.heroMedia;
     if (hero && hero.kind === 'xped' && hero.staticPath) {
       var img = el('img', 'xl-welcome-art');
+      img.decoding = 'async';
+      img.width = 150;
+      img.height = 150;
       img.src = hero.staticPath;
       img.alt = '';
       card.append(img);
@@ -123,10 +139,12 @@
           collectionVersion: state.consentVersion,
         }),
       });
-      var data = await resp.json();
-      if (!resp.ok) throw new Error(uiText(data.error || 'Could not send answer.'));
+      var data = {};
+      try { data = await resp.json(); } catch (_) { data = {}; }
+      if (!resp.ok) throw new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
       state.data.myAnswers = state.data.myAnswers || {};
       state.data.myAnswers[blockId] = data.value;
+      state.localAnswers[blockId] = data.value;
       if (feedbackEl) {
         feedbackEl.textContent = uiText('live.answerSent');
         feedbackEl.hidden = false;
@@ -165,8 +183,8 @@
     if (btype === 'mcq' || btype === 'myth_fact') {
       var choices = btype === 'myth_fact'
         ? [
-          { id: 'myth', label: uiText('presenter.myth') },
-          { id: 'fact', label: uiText('presenter.fact') },
+          { id: 'myth', label: uiText('live.myth') },
+          { id: 'fact', label: uiText('live.fact') },
         ]
         : (blk.data.options || []).map(function (o) { return { id: o.id, label: loc(o.label) }; });
       var list = el('div', 'xl-choice-list');
@@ -175,9 +193,13 @@
         btn.type = 'button';
         btn.disabled = locked;
         btn.addEventListener('click', async function () {
+          var previous = list.querySelector('.xl-choice-btn.is-selected');
           list.querySelectorAll('.xl-choice-btn').forEach(function (b) { b.classList.remove('is-selected'); });
           btn.classList.add('is-selected');
-          await submitAnswer(blk.id, ch.id, statusMsg);
+          if (!(await submitAnswer(blk.id, ch.id, statusMsg))) {
+            btn.classList.remove('is-selected');
+            if (previous) previous.classList.add('is-selected');
+          }
         });
         list.append(btn);
       });
@@ -225,10 +247,13 @@
         event.preventDefault();
         var w = input.value.trim();
         if (!w || words.length >= 3) return;
-        words.push(w);
-        input.value = '';
-        drawChips();
-        await submitAnswer(blk.id, words, statusMsg);
+        var next = words.concat([w]);
+        if (await submitAnswer(blk.id, next, statusMsg)) {
+          // A word counts only once it has been sent.
+          words = next;
+          input.value = '';
+          drawChips();
+        }
       });
       box.append(form, chips);
     } else if (btype === 'reflection') {
@@ -559,15 +584,23 @@
       el('strong', 'xl-ended-option-title', uiText('live.saveAsImage')),
       el('span', 'xl-ended-option-sub', uiText('live.saveAsImageSub')),
     );
+    var saveStatus = el('p', 'xl-sent-note');
+    saveStatus.setAttribute('role', 'status');
+    saveStatus.hidden = true;
     saveImgBtn.addEventListener('click', async function () {
       saveImgBtn.disabled = true;
+      saveStatus.hidden = true;
       try {
-        await window.XpedSummaryCard.saveAsImage({
+        var card = await loadSummaryCard();
+        await card.saveAsImage({
           title: state.data.title || 'xPEDitie Pijn',
           subtitle: uiText('live.cardSubtitle'),
           sections: sections,
           lang: i18n.language,
         });
+      } catch (_) {
+        saveStatus.textContent = uiText('live.saveImageFailed');
+        saveStatus.hidden = false;
       } finally {
         saveImgBtn.disabled = false;
       }
@@ -591,8 +624,24 @@
     });
     actions.append(copyBtn);
 
-    card.append(actions);
+    card.append(actions, saveStatus);
     mainEl.replaceChildren(card);
+  }
+
+  var summaryCardPromise = null;
+  function loadSummaryCard() {
+    // The image maker is only needed at the end of a session.
+    if (window.XpedSummaryCard) return Promise.resolve(window.XpedSummaryCard);
+    if (!summaryCardPromise) {
+      summaryCardPromise = new Promise(function (resolve, reject) {
+        var script = doc.createElement('script');
+        script.src = doc.body.dataset.summaryCardSrc || '';
+        script.onload = function () { if (window.XpedSummaryCard) resolve(window.XpedSummaryCard); else reject(new Error('missing')); };
+        script.onerror = function () { summaryCardPromise = null; reject(new Error('unavailable')); };
+        doc.head.append(script);
+      });
+    }
+    return summaryCardPromise;
   }
 
   function renderLiveView() {
@@ -671,8 +720,11 @@
   async function fetchState(initial) {
     if (!state.code) {
       renderCodeEntry();
-      return;
+      return true;
     }
+    if (state.inFlight && !initial) return true;
+    var seq = ++state.requestSeq;
+    state.inFlight = true;
     try {
       var headers = {};
       if (!initial && state.etag) headers['If-None-Match'] = state.etag;
@@ -680,29 +732,61 @@
         headers: headers,
         cache: 'no-store',
       });
-      if (resp.status === 304) return;
-      var data = await resp.json();
+      if (resp.status === 304) return true;
+      var data = {};
+      try { data = await resp.json(); } catch (_) { data = {}; }
       if (!resp.ok) {
         if (initial) renderCodeEntry(data.error ? uiText(data.error) : uiText('live.sessionNotFound'));
-        return;
+        return resp.status < 500;
       }
+      // A slower, older reply must not replace a newer one.
+      if (seq < state.appliedSeq) return true;
+      state.appliedSeq = seq;
+      if (state.data && data.slideIndex !== state.data.slideIndex) state.localAnswers = {};
+      data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
       renderLiveView();
+      return true;
     } catch (_) {
       if (initial) renderCodeEntry(uiText('live.connectionError'));
+      return false;
+    } finally {
+      state.inFlight = false;
     }
   }
 
   function stopPolling() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.polling = false;
+    clearTimeout(state.pollTimer);
     state.pollTimer = null;
+  }
+
+  function scheduleNextPoll() {
+    clearTimeout(state.pollTimer);
+    if (!state.polling) return;
+    // A hidden phone checks in rarely but often enough to stay counted; errors back off.
+    var delay = doc.hidden ? 15000 : Math.min(15000, 1500 * Math.pow(2, state.failures));
+    state.pollTimer = setTimeout(async function () {
+      var ok = await fetchState(false);
+      state.failures = ok ? 0 : Math.min(state.failures + 1, 4);
+      scheduleNextPoll();
+    }, delay + Math.floor(Math.random() * 250));
   }
 
   function startPolling() {
     stopPolling();
-    state.pollTimer = setInterval(function () { fetchState(false); }, 1500);
+    state.polling = true;
+    state.failures = 0;
+    scheduleNextPoll();
   }
+
+  doc.addEventListener('visibilitychange', function () {
+    if (!doc.hidden && state.polling) {
+      clearTimeout(state.pollTimer);
+      fetchState(false).then(scheduleNextPoll);
+    }
+  });
 
   if (state.code) fetchState(true);
   else renderCodeEntry();
