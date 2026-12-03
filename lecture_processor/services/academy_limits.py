@@ -1,8 +1,8 @@
 """Request limits for the Academy: per network address, sized so a full classroom is never refused.
 
 A classroom, a venue or a school often shares one address, so every limit is far above what a
-class of 150 phones uses (see docs/XPED_ACADEMY.md). The counters live in this process, like the
-Academy's other limits; the Academy runs one worker.
+class of 150 phones uses (see docs/XPED_ACADEMY.md). The counters live in the app in this process,
+like the Academy's other limits; the Academy runs one worker.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import re
 import threading
 import time
 
-from flask import g, jsonify, request
+from flask import current_app, g, jsonify, request
 from werkzeug.exceptions import TooManyRequests
 
 from lecture_processor.domains.rate_limit import limiter
@@ -167,16 +167,23 @@ class LookupGuard:
         self.misses.clear()
 
 
-share_links = LookupGuard()
-live_codes = LookupGuard()
-_requests = WindowCounter(WINDOW_SECONDS)
+class AcademyLimits:
+    """The counts and remembered lookups of one Academy app."""
+
+    def __init__(self):
+        self.share_links = LookupGuard()
+        self.live_codes = LookupGuard()
+        self.requests = WindowCounter(WINDOW_SECONDS)
 
 
-def clear():
-    """Forget every count and remembered lookup in this process."""
-    share_links.clear()
-    live_codes.clear()
-    _requests.clear()
+def _limits():
+    return current_app.extensions['academy_limits']
+
+
+def share_link_guard():
+    """The guard for learner links in the Academy; Lecture Processor has none."""
+    limits = current_app.extensions.get('academy_limits')
+    return limits.share_links if limits else None
 
 
 def address():
@@ -201,7 +208,7 @@ def _limit_reads():
         if not request.path.startswith('/api/'):
             return None
         bucket = 'studio'
-    retry = _requests.take(bucket + ':' + address(), GET_LIMITS[bucket])
+    retry = _limits().requests.take(bucket + ':' + address(), GET_LIMITS[bucket])
     return _too_many(retry) if retry else None
 
 
@@ -216,7 +223,7 @@ def _limit_writes():
 
 
 def _guard_live_lookup():
-    refusal, wait = live_codes.refusal(_live_code(), address())
+    refusal, wait = _limits().live_codes.refusal(_live_code(), address())
     g.live_lookup_refused = bool(refusal)
     if refusal == 'missing':
         return jsonify(error='This live session was not found.'), 404
@@ -244,12 +251,13 @@ def after_request(response):
     if not (request.view_args or {}).get('code') or not str(request.endpoint).startswith('elearning.'):
         return response
     if response.status_code < 400:
-        live_codes.found(_live_code())
+        _limits().live_codes.found(_live_code())
     elif response.status_code == 404 and request.endpoint in _LIVE_LOOKUPS and not g.get('live_lookup_refused'):
-        live_codes.missed(_live_code(), address())
+        _limits().live_codes.missed(_live_code(), address())
     return response
 
 
 def register(app):
+    app.extensions['academy_limits'] = AcademyLimits()
     app.before_request(before_request)
     app.after_request(after_request)

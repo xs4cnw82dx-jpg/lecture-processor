@@ -1424,7 +1424,9 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
 
 
 def _remember_share(token, expedition_id):
-    academy_limits.share_links.found(token)
+    guard = academy_limits.share_link_guard()
+    if guard:
+        guard.found(token)
     with _public_lock:
         _share_ids[token] = expedition_id
         _share_ids.move_to_end(token)
@@ -1438,7 +1440,7 @@ def _forget_share(token):
 
 
 def clear_public_caches():
-    """Drop every cached share link, public course, peer total, media file and request count in this process."""
+    """Drop every cached share link, public course, peer total and media file in this process."""
     with _public_lock:
         _share_ids.clear()
         _public_views.clear()
@@ -1446,7 +1448,6 @@ def clear_public_caches():
         _peer_cache.clear()
         _peer_rows.clear()
     elearning_storage.media_cache.clear()
-    academy_limits.clear()
 
 
 def _check_public_course(exp, token):
@@ -1498,7 +1499,7 @@ def _look_up_share(db, token):
     In the Academy an unknown link is remembered for a minute, and an address that keeps
     trying unknown links waits, so guessing links costs no database reads.
     """
-    guard = academy_limits.share_links if current_app.config.get('XPED_ACADEMY') else None
+    guard = academy_limits.share_link_guard()
     refusal, _ = guard.refusal(token, academy_limits.address()) if guard else ('', 0)
     if refusal == 'wait':
         raise model.ElearningError('Please wait a moment before trying again.', 429)
