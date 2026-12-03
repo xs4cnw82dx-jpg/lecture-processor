@@ -507,7 +507,7 @@
 .ac-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 0; }
 .ac-tiles .el-split-figure { gap: 4px; padding: 18px 20px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
 #el-resp-kpis .ac-tiles .el-split-figure > dt { order: 1; color: var(--theme-muted-strong); font: 600 14px/1.35 var(--ac-font); }
-#el-resp-kpis .ac-tiles .el-split-figure > .academy-metric-value { order: 2; font: 600 30px/1.2 var(--ac-font); font-variant-numeric: tabular-nums; }
+#el-resp-kpis .ac-tiles .el-split-figure > .academy-metric-value { order: 2; font: 600 var(--ac-type-figure)/1.2 var(--ac-font); font-variant-numeric: tabular-nums; }
 .ac-tile-of { order: 3; color: var(--theme-muted-strong); font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; }
 .ac-tile-of .el-split-bar { height: 6px; margin: 8px 0 6px; color: var(--ac-series-2); }
 
