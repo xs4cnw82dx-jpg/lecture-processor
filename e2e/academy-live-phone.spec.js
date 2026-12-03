@@ -52,12 +52,16 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
         wider: document.documentElement.scrollWidth > innerWidth,
         // "feit.option" and the like are names from the code, never text for people.
         codes: (document.body.innerText.match(/\b[a-z]+(?:\.[a-zA-Z][\w-]*)+\b/g) || []).filter(word => !word.startsWith('xped.academy')),
-        small: checkSize ? [...document.querySelectorAll('main button, main input, main textarea, #xl-status button')].filter(node => visible(node) &&
-          (node.offsetHeight < 44 || node.offsetWidth < 44)).map(node => node.className) : [],
-        zooms: [...document.querySelectorAll('main input, main textarea')].filter(node => visible(node) && parseFloat(getComputedStyle(node).fontSize) < 16).map(node => node.className),
+        // A box inside a label is tapped through its label.
+        small: checkSize ? [...document.querySelectorAll('main button, main input, main textarea, #xl-status button')].filter(node => visible(node))
+          .map(node => node.closest('label') || node).filter(node => node.offsetHeight < 44 || node.offsetWidth < 44).map(node => node.className) : [],
+        // Only fields that take text make an iPhone zoom in.
+        zooms: [...document.querySelectorAll('main input:not([type=checkbox]):not([type=radio]), main textarea')].filter(node => visible(node) && parseFloat(getComputedStyle(node).fontSize) < 16).map(node => node.className),
+        // Every box has the Academy's own look.
+        native: [...document.querySelectorAll('main input[type=checkbox], main input[type=radio]')].filter(node => visible(node) && getComputedStyle(node).appearance !== 'none').map(node => node.parentElement.className),
       };
     }, [label, !label.startsWith('balance')]);
-    const clean = { wider: false, codes: [], small: [], zooms: [] };
+    const clean = { wider: false, codes: [], small: [], zooms: [], native: [] };
     try {
       await page.goto(academyOrigin + '/doe-mee');
       await expect(page.locator('.xl-code-input')).toBeVisible();
@@ -88,19 +92,21 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     await page.getByRole('button', { name: 'Doe mee' }).tap();
     await live.patch({ currentSlideIndex: live.index('blk_15_1') });
     const steps = page.locator('[data-block-id="blk_15_1"]');
-    for (const name of ['Elke dag 10 minuten rustig wandelen in de buurt', 'Iets plannen waar ik blij van word', 'Praten met iemand die ik vertrouw']) {
+    const plan = live.slides[live.index('blk_15_1') - 1].blocks.find(block => block.id === 'blk_15_1');
+    const label = id => plan.data.suggestions.find(option => option.id === id).label.nl;
+    for (const name of ['sug_wandelen', 'sug_leuk', 'sug_praten'].map(label)) {
       await steps.getByRole('checkbox', { name }).tap();
     }
     await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
     await expect.poll(async () => (await counted('blk_15_1')).counts.sug_wandelen).toBe(1);
     // A fourth choice explains itself instead of doing nothing.
-    const full = steps.getByRole('checkbox', { name: 'Op een vaste tijd naar bed gaan voor meer rust' });
+    const full = steps.getByRole('checkbox', { name: label('sug_slaap') });
     await full.tap();
     await expect(full).toHaveAttribute('aria-checked', 'false');
     await expect(steps.getByText('Je kunt er 3 kiezen.')).toBeVisible();
 
     await page.reload();
-    await expect(steps.getByRole('checkbox', { name: 'Iets plannen waar ik blij van word' })).toHaveAttribute('aria-checked', 'true');
+    await expect(steps.getByRole('checkbox', { name: label('sug_leuk') })).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.xl-welcome-card')).toHaveCount(0);
 
     await live.patch({ status: 'ended' });
@@ -108,8 +114,11 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     await page.reload();
     await expect(page.locator('.xl-ended-card')).toBeVisible();
     const kept = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).kept.blk_15_1.items, live.code);
-    expect(kept).toContain('Praten met iemand die ik vertrouw');
+    expect(kept).toContain(label('sug_praten'));
+    // The cards are drawn after the page has loaded; wait until they stand still before tapping below them.
+    await expect.poll(() => page.locator('.xl-ended-cards .xs-card img').evaluateAll(pictures => pictures.length > 0 && pictures.every(picture => picture.complete))).toBe(true);
     await page.getByRole('button', { name: 'Wis mijn antwoorden van deze telefoon' }).tap();
+    await expect(page.locator('.xl-ended-card')).toHaveCount(0);
     expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
   } finally { await context.close(); }
 });
@@ -185,18 +194,39 @@ test('an answer given without a connection arrives later, and typed text outlive
   } finally { await context.close(); }
 });
 
+const blockIn = (course, id) => course.modules.flatMap(module => module.steps).flatMap(step => step.blocks).find(block => block.id === id);
+
 test('a drawing opens at a readable size', async ({ academyOrigin, browser, request }) => {
-  const live = await liveCourse(request, academyOrigin);
+  // Without an upright version for phones, the wide drawing opens on request.
+  const live = await liveCourse(request, academyOrigin, course => { blockIn(course, 'blk_4_2').data.svgMarkupMobile = ''; });
   const { context, page } = await phone(browser);
   try {
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await page.getByRole('button', { name: 'Doe mee' }).tap();
-    await live.patch({ currentSlideIndex: 4 });
+    await live.patch({ currentSlideIndex: live.index('blk_4_2') });
     await page.getByRole('button', { name: 'Bekijk de tekening' }).tap();
     const drawing = page.locator('.xl-viewer-image');
     await expect.poll(() => drawing.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     expect((await drawing.boundingBox()).width).toBeGreaterThanOrEqual(900);
     await page.getByRole('button', { name: 'Sluiten' }).tap();
     await expect(page.locator('#xl-viewer')).toBeHidden();
+  } finally { await context.close(); }
+});
+
+test('a drawing or picture on the phone keeps the sentence under it on the big screen', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const card = page.locator('.xl-info-card');
+  const captionOf = id => live.slides[live.index(id) - 1].blocks.find(block => block.id === id).data.caption.nl;
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    for (const [id, art] of [['blk_8b_1', '.xl-info-drawing'], ['blk_2_2', '.xl-info-image']]) {
+      await live.patch({ currentSlideIndex: live.index(id) });
+      await expect(card.locator(art)).toBeVisible({ timeout: 8000 });
+      await expect(card.locator('.xl-info-caption')).toHaveText(captionOf(id));
+      // The sentence follows the picture it belongs to.
+      expect(await card.evaluate((node, selector) => Boolean(node.querySelector(selector).compareDocumentPosition(node.querySelector('.xl-info-caption')) & Node.DOCUMENT_POSITION_FOLLOWING), art)).toBe(true);
+    }
   } finally { await context.close(); }
 });

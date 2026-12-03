@@ -18,6 +18,9 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
   });
   expect(created.ok()).toBe(true);
   const { expedition } = await created.json();
+  const steps = starter.modules.flatMap(module => module.steps);
+  const balanceIndex = steps.findIndex(step => step.blocks.some(block => block.type === 'balance_scale')) + 1;
+  expect(balanceIndex).toBeGreaterThan(1);
 
   // 2. Open Presenter Stage at desktop 16:9 viewport.
   await presenterPage.setViewportSize({ width: 1440, height: 900 });
@@ -43,7 +46,7 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     // 4. Presenter sees participant join and advances to Slide 1 (wordcloud).
     await expect(presenterPage.locator('#xp-participant-pill')).toContainText('1 deelnemer', { timeout: 6000 });
     await presenterPage.locator('#xp-btn-next').click();
-    await expect(presenterPage.locator('#xp-slide-counter')).toHaveText('1 / 15');
+    await expect(presenterPage.locator('#xp-slide-counter')).toHaveText('1 / ' + steps.length);
 
     // Participant automatically follows to Slide 1 and submits a word.
     const wordInput = phonePage.locator('.xl-word-form input[type="text"]');
@@ -57,10 +60,10 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await presenterPage.locator('#xp-btn-results').click();
     await expect(presenterPage.locator('.xp-cloud-word')).toContainText('frustratie');
 
-    // 5. Jump directly to Slide 11 (balance_scale) via API so test stays fast, then activate Spotlight.
+    // 5. Jump directly to the balance_scale slide via API so test stays fast, then activate Spotlight.
     const jump = await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, {
       headers: auth,
-      data: { currentSlideIndex: 11 },
+      data: { currentSlideIndex: balanceIndex },
     });
     expect(jump.ok()).toBe(true);
     await expect(presenterPage.locator('#xp-btn-spotlight')).toBeVisible({ timeout: 6000 });
@@ -82,7 +85,7 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     const confirmEnd = presenterPage.getByRole('dialog', { name: 'Sessie afronden?' });
     await confirmEnd.getByRole('button', { name: 'Nog niet' }).click();
     await expect(confirmEnd).toBeHidden();
-    await expect(presenterPage.locator('#xp-slide-counter')).toHaveText('11 / 15');
+    await expect(presenterPage.locator('#xp-slide-counter')).toHaveText(balanceIndex + ' / ' + steps.length);
     await presenterPage.locator('#xp-btn-end').click();
     await confirmEnd.getByRole('button', { name: 'Sessie afronden' }).click();
     await expect(presenterPage.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
@@ -146,17 +149,19 @@ test('builder exposes presenter notes, Beamer 16:9 preview, and default trajecto
 test('an author splits a step that is too full for one beamer screen', async ({ academyPage: page, academyOrigin, request }) => {
   const auth = { Authorization: 'Bearer academy-preview-token' };
   const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: auth })).json();
+  const full = keyFigureSlide(starter);
+  const total = starter.modules.flatMap(module => module.steps).length;
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
   const steps = page.locator('.el-step-row');
-  await steps.nth(5).click();
+  await steps.filter({ hasText: full.title }).click();
   await expect(page.locator('.el-beamer-fit')).toContainText('in 2 delen');
   await page.getByRole('button', { name: 'Stap splitsen' }).click();
-  await expect(steps).toHaveCount(16);
+  await expect(steps).toHaveCount(total + 1);
   await expect(page.locator('.el-beamer-fit')).toHaveText('Past op de beamer');
   await page.locator('#el-undo-btn').click();
-  await expect(steps).toHaveCount(15);
+  await expect(steps).toHaveCount(total);
 });
 
 test('phones see translated choices and browser shortcuts leave the live session alone', async ({
@@ -215,9 +220,22 @@ test('phones see translated choices and browser shortcuts leave the live session
   }
 });
 
-async function startSession(page, origin, request, starterId = 'wij-teams-live') {
+// A key figure beside a drawing, with the same study in the source list: too full for one beamer screen.
+function keyFigureSlide(starter) {
+  const step = starter.modules.flatMap(module => module.steps).find(item => item.id === 'stp_6b');
+  step.slideLayout = 'hero-split';
+  step.blocks.unshift({ id: 'blk_key', type: 'stat_highlight', data: {
+    value: '37%', percent: 37, tone: 'bio', headline: { nl: 'van de 20-jarigen zonder rugpijn heeft veranderingen op een scan' },
+    sourceLabel: { nl: 'Brinjikji et al. (2015)' }, sourceUrl: 'https://doi.org/10.3174/ajnr.A4173' } });
+  step.blocks.push({ id: 'blk_key_src', type: 'sources', data: { title: { nl: 'Bronnen' }, items: [
+    { id: 'src_key', citation: { nl: 'Brinjikji W et al. (2015). AJNR, 36(4), 811-816.' }, url: 'https://doi.org/10.3174/ajnr.A4173' }] } });
+  return { id: step.id, title: step.title.nl };
+}
+
+async function startSession(page, origin, request, starterId = 'wij-teams-live', change = () => {}) {
   const auth = { Authorization: 'Bearer academy-preview-token' };
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/' + starterId, { headers: auth })).json();
+  change(starter);
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/expedities/' + expedition.id + '/presenteren');
@@ -229,7 +247,9 @@ async function startSession(page, origin, request, starterId = 'wij-teams-live')
     await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + index + ' /'), { timeout: 8000 });
   };
   const { slides } = await (await request.get(origin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: auth })).json();
-  return { expedition, code, goTo, slides };
+  const indexOf = test => slides.findIndex(slide => test(slide)) + 1;
+  return { expedition, code, goTo, slides, slideOf: id => indexOf(slide => slide.stepId === id),
+    slideWith: type => indexOf(slide => slide.blocks.some(block => block.type === type)) };
 }
 
 test('the start screen centres the code and counts participants once', async ({ academyPage: page, academyOrigin, request }) => {
@@ -258,8 +278,8 @@ test('the start screen centres the code and counts participants once', async ({ 
 });
 
 test('one click opens or closes the one source list of a slide in a single movement', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo } = await startSession(page, academyOrigin, request);
-  await goTo(6);
+  const { goTo, slideOf } = await startSession(page, academyOrigin, request, 'wij-teams-live', keyFigureSlide);
+  await goTo(slideOf('stp_6b'));
   const box = page.locator('.xp-stage .xped-sources-box');
   // The key figure and the reference list name the same study; it is listed once.
   await expect(box).toHaveCount(1);
@@ -288,8 +308,8 @@ test('one click opens or closes the one source list of a slide in a single movem
 });
 
 test('the logo leads back to the course, which offers the way back into the running session', async ({ academyPage: page, academyOrigin, request }) => {
-  const { expedition, code, goTo } = await startSession(page, academyOrigin, request);
-  await goTo(11);
+  const { expedition, code, goTo, slideWith } = await startSession(page, academyOrigin, request);
+  await goTo(slideWith('balance_scale'));
   await expect(page.locator('#xp-btn-spotlight')).toBeDisabled();
   await page.getByRole('link', { name: 'Terug naar expeditie' }).first().click();
   await expect(page).toHaveURL(new RegExp('/expedities/' + expedition.id + '$'));
@@ -321,10 +341,10 @@ test('the next button and the answers stay where they are, also when the results
 });
 
 test('every slide fits every beamer, with and without results, and never scrolls', async ({ academyPage: page, academyOrigin, request }) => {
-  test.setTimeout(150_000);
-  const { goTo, code } = await startSession(page, academyOrigin, request);
+  test.setTimeout(240_000);
+  const { goTo, code, slides } = await startSession(page, academyOrigin, request);
   const auth = { Authorization: 'Bearer academy-preview-token' };
-  const total = 15;
+  const total = slides.length;
   const fit = () => page.evaluate(() => {
     const stage = document.getElementById('xp-stage');
     const canvas = document.querySelector('.xp-canvas').getBoundingClientRect();
@@ -393,8 +413,9 @@ test('the bar of the balance, the fullest one, is one row on every laptop and be
 });
 
 test('showing results is instant, leaves the title where it was and keeps open sources open', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo } = await startSession(page, academyOrigin, request);
-  await goTo(3);
+  const { goTo, slideWith, slides } = await startSession(page, academyOrigin, request);
+  const myth = slideWith('myth_fact');
+  await goTo(myth);
   await page.route('**/live-sessions/**', async route => {
     await new Promise(resolve => setTimeout(resolve, 700));
     await route.continue().catch(() => {});
@@ -431,13 +452,13 @@ test('showing results is instant, leaves the title where it was and keeps open s
   }
   // Moving on quickly draws each slide once, in order, with one slide-in.
   await page.locator('#xp-btn-next').click();
-  await expect(page.locator('.xp-slide-title')).toHaveText('Waarom situatie alles verandert: Rico Verhoeven');
+  await expect(page.locator('.xp-slide-title')).toHaveText(slides[myth].title.nl);
   expect(await page.evaluate(() => window.drawn.length)).toBe(1);
 });
 
 test('a refused change goes back and can be tried again', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo } = await startSession(page, academyOrigin, request);
-  await goTo(3);
+  const { goTo, slideWith } = await startSession(page, academyOrigin, request);
+  await goTo(slideWith('myth_fact'));
   let refuse = true;
   await page.route('**/api/elearning/live-sessions/*', route => {
     if (route.request().method() === 'PATCH' && refuse) return route.fulfill({ status: 502, contentType: 'text/html', body: '<html></html>' });
@@ -451,24 +472,25 @@ test('a refused change goes back and can be tried again', async ({ academyPage: 
 });
 
 test('a slide that needs two screens shows its second half before the next slide', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo } = await startSession(page, academyOrigin, request);
-  await goTo(6);
+  const { goTo, slideOf, slides } = await startSession(page, academyOrigin, request, 'wij-teams-live', keyFigureSlide);
+  const full = slideOf('stp_6b');
+  await goTo(full);
   await expect(page.locator('.xp-slide-part')).toHaveText('Deel 1 van 2');
   await expect(page.locator('.xp-stat-card')).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
-  await expect(page.locator('#xp-slide-counter')).toHaveText('6 / 15');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(full + ' / ' + slides.length);
   await expect(page.locator('.xp-stat-card')).toBeHidden();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#xp-slide-counter')).toHaveText('7 / 15');
+  await expect(page.locator('#xp-slide-counter')).toHaveText((full + 1) + ' / ' + slides.length);
   // Going back arrives at the second half.
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('.xp-slide-part')).toHaveText('Deel 2 van 2');
 });
 
 test('headings on a slide are larger than its text and stand there once', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo } = await startSession(page, academyOrigin, request);
-  await goTo(2);
+  const { goTo, slideOf, slideWith } = await startSession(page, academyOrigin, request);
+  await goTo(slideOf('stp_2'));
   const size = locator => locator.evaluate(node => { const style = getComputedStyle(node); return [parseFloat(style.fontSize), Number(style.fontWeight)]; });
   const [heading, weight] = await size(page.getByRole('heading', { name: 'Eerst even dit' }));
   const [text] = await size(page.locator('.xped-richtext-body p').first());
@@ -479,7 +501,7 @@ test('headings on a slide are larger than its text and stand there once', async 
   // The caption is centred under the picture it belongs to.
   const middle = locator => locator.evaluate(node => { const box = node.getBoundingClientRect(); return box.left + box.width / 2; });
   expect(Math.abs(await middle(page.locator('.xp-slide figure img')) - await middle(page.locator('.xp-slide figcaption')))).toBeLessThanOrEqual(2);
-  await goTo(3);
+  await goTo(slideWith('myth_fact'));
   await expect(page.locator('.xp-slide-title')).toHaveText('Fabel of feit');
   await expect(page.locator('.xp-live-question')).toHaveText('Meer pijn betekent altijd meer schade in je lichaam.');
   // The answer count stands at the same edge on a card without a question of its own.

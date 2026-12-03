@@ -2,17 +2,21 @@ const { test, expect } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
-async function open(page, request, origin, step = 1) {
+// Opens the step with this id: by default the step with text and a picture.
+async function open(page, request, origin, stepId = 'stp_2') {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  const order = starter.modules.flatMap(module => module.steps.map(step => step.id));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/expedities/' + expedition.id + '/bewerken');
-  await page.locator('.el-step-row').nth(step).click();
-  return { expedition, saved: async () => (await (await request.get(origin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition };
+  await page.locator('.el-step-row').nth(order.indexOf(stepId)).click();
+  const saved = async () => (await (await request.get(origin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition;
+  const savedStep = async () => (await saved()).modules.flatMap(module => module.steps).find(step => step.id === stepId);
+  return { expedition, order, saved, savedStep };
 }
 
 test('the settings of a step are one click away, and the beamer layout is saved', async ({ academyPage: page, academyOrigin, request }) => {
-  const { saved } = await open(page, request, academyOrigin);
+  const { savedStep } = await open(page, request, academyOrigin);
   await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
   const dialog = page.getByRole('dialog', { name: 'Instellingen van deze stap' });
   await dialog.getByRole('button', { name: 'In het midden' }).click();
@@ -24,13 +28,13 @@ test('the settings of a step are one click away, and the beamer layout is saved'
   await dialog.getByRole('button', { name: 'Klaar' }).click();
   await expect(page.locator('#el-presenter-notes')).toHaveValue('Eerst even stil zijn.');
   await expect.poll(async () => {
-    const step = (await saved()).modules[0].steps[1];
+    const step = await savedStep();
     return [step.titleAlign, step.presenterNotes, step.phoneText?.nl];
   }).toEqual(['center', 'Eerst even stil zijn.', 'Luister even mee.']);
 });
 
 test('the phone preview is the page of a participant at the width of a real phone', async ({ academyPage: page, academyOrigin, request }) => {
-  const { expedition } = await open(page, request, academyOrigin, 0);
+  const { expedition, order } = await open(page, request, academyOrigin, 'stp_1');
   await page.getByRole('button', { name: 'Voorbeeld', exact: true }).click();
   await page.locator('#el-pv-mobile').click();
   const frame = page.frameLocator('.ac-phone-device iframe');
@@ -40,7 +44,8 @@ test('the phone preview is the page of a participant at the width of a real phon
   await frame.locator('.xl-word-form input[type="text"]').fill('voorbeeldwoord');
   await frame.locator('.xl-word-form button[type="submit"]').click();
   await expect(frame.locator('.xl-word-chip')).toContainText('voorbeeldwoord');
-  await page.getByRole('button', { name: 'Volgende stap' }).click();
+  // Past the questions that follow, to the first step with text and a picture.
+  for (let step = order.indexOf('stp_1'); step < order.indexOf('stp_2'); step++) await page.getByRole('button', { name: 'Volgende stap' }).click();
   await expect(frame.locator('.xl-info-card')).toBeVisible();
   await page.getByRole('button', { name: 'Zelf volgen' }).click();
   await expect(frame.locator('.xped-step-title')).toHaveText('Jouw pijn is altijd 100% echt');
@@ -60,7 +65,7 @@ test('only the Academy itself can show the phone page in a frame', async ({ acad
 });
 
 test('a picture is whole until the author moves it inside a frame', async ({ academyPage: page, academyOrigin, request }) => {
-  const { saved } = await open(page, request, academyOrigin);
+  const { savedStep } = await open(page, request, academyOrigin);
   const picture = page.locator('#el-canvas-card .xped-block-image');
   await picture.click();
   await page.locator('[data-insp=block]').click();
@@ -77,7 +82,7 @@ test('a picture is whole until the author moves it inside a frame', async ({ aca
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20, { steps: 4 });
   await page.mouse.up();
   await settings.getByRole('slider').fill('150');
-  const image = async () => (await saved()).modules[0].steps[1].blocks.find(block => block.type === 'image').data;
+  const image = async () => (await savedStep()).blocks.find(block => block.type === 'image').data;
   await expect.poll(async () => (await image()).cropZoom).toBe(150);
   const moved = await image();
   expect(moved.cropRatio).toBe('21:9');

@@ -7,12 +7,12 @@ async function presentation(request, origin, groups = []) {
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
   const api = origin + '/api/elearning/expeditions/' + expedition.id;
   if (groups.length) await request.post(api + '/sharing', { headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true, groups } });
-  return { expedition, api };
+  return { expedition, api, total: starter.modules.flatMap(module => module.steps).length };
 }
 const seconds = text => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
 
 test('the presenter screen shows now and next, steers the beamer and keeps its clock after a reload', async ({ academyPage: beamer, academyOrigin, request }) => {
-  const { expedition } = await presentation(request, academyOrigin);
+  const { expedition, total } = await presentation(request, academyOrigin);
   const notes = await beamer.context().newPage();
   await signIn(notes, academyOrigin);
   await notes.setViewportSize({ width: 1512, height: 860 });
@@ -26,8 +26,8 @@ test('the presenter screen shows now and next, steers the beamer and keeps its c
   await expect(notes.getByRole('button', { name: 'Start' })).toBeVisible();
 
   await notes.getByRole('button', { name: 'Volgende dia' }).click();
-  await expect(beamer.locator('#xp-slide-counter')).toHaveText('1 / 15');
-  await expect(notes.locator('#xpn-slide-number')).toHaveText('Dia 1 van 15');
+  await expect(beamer.locator('#xp-slide-counter')).toHaveText('1 / ' + total);
+  await expect(notes.locator('#xpn-slide-number')).toHaveText('Dia 1 van ' + total);
   const upcoming = await notes.locator('#xpn-next-title').textContent();
   await expect(notes.locator('#xpn-upcoming .xp-slide')).toHaveCount(1);
   await beamer.locator('#xp-btn-next').click();
@@ -48,13 +48,13 @@ test('the presenter screen shows now and next, steers the beamer and keeps its c
 });
 
 test('a phone is the remote control without a beamer in the same browser', async ({ academyPage: page, academyOrigin, request }) => {
-  const { expedition, api } = await presentation(request, academyOrigin);
+  const { expedition, api, total } = await presentation(request, academyOrigin);
   const { session, slides } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
   const now = async () => (await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session;
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
   await page.getByRole('button', { name: 'Volgende dia' }).click();
-  await expect(page.locator('#xpn-slide-number')).toHaveText('Dia 1 van 15');
+  await expect(page.locator('#xpn-slide-number')).toHaveText('Dia 1 van ' + total);
   expect((await now()).currentSlideIndex).toBe(1);
   await page.getByRole('button', { name: 'Toon resultaten' }).click();
   await expect(page.getByRole('button', { name: 'Verberg resultaten' })).toHaveAttribute('aria-pressed', 'true');

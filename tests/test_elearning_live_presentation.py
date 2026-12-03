@@ -499,7 +499,8 @@ def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
     raw_str = json.dumps(raw, ensure_ascii=False)
     assert '—' not in raw_str, f'Found em-dash in {starter_key}'
     if starter_key == 'wij-teams-live':
-        assert 'anoniem' not in raw_str.lower()
+        # The word appears only in the sentence the owner chose for taking part.
+        assert 'anoniem' not in raw_str.lower().replace('deelname is anoniem', '')
     if starter_key == 'bedrijven-fysiek':
         assert 'zonder verwijt' not in raw_str.lower()
 
@@ -530,6 +531,45 @@ def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
     if starter_key == 'bedrijven-fysiek':
         assert sources_by_step.get('stp_2_1', 0) >= 2
     assert client.get('/api/academy/starters/nonexistent-key', headers=_auth()).status_code == 404
+
+
+def _visible_texts(value, skip=('svgMarkup', 'svgMarkupMobile', 'agentBrief', 'slotId', 'id', 'url', 'sourceUrl')):
+    """Every Dutch text a participant can see, without drawing code or ids."""
+    if isinstance(value, dict):
+        if 'nl' in value and set(value) <= {'nl', 'en', 'de'}:
+            yield str(value['nl'])
+            return
+        for key, item in value.items():
+            if key not in skip:
+                yield from _visible_texts(item, skip)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _visible_texts(item, skip)
+
+
+def test_the_wij_teams_starter_asks_its_picture_question_twice_and_uses_checked_drawings(live_env):
+    client, _ = live_env
+    course = model.validate_authored_expedition(client.get('/api/academy/starters/wij-teams-live', headers=_auth()).json['expedition'])
+    steps = [step for module in course['modules'] for step in module['steps']]
+    # The word cloud opens, the picture question follows, and the same question closes the meeting.
+    assert [step['blocks'][0]['type'] for step in steps[:2]] == ['wordcloud', 'image_choice']
+    first, last = steps[1]['blocks'][0], steps[-1]['blocks'][0]
+    assert last['type'] == 'image_choice' and last['data']['checkupOf'] == first['id']
+    assert last['data']['options'] == first['data']['options'] and last['settings']['allowMultiple']
+    # Slides speak about function: no gate, no threshold and no words that frighten.
+    shown = ' '.join(text for step in steps for text in _visible_texts({'title': step['title'], 'phoneText': step.get('phoneText'),
+                                                                        'blocks': step['blocks']})).lower()
+    for word in ('poort', 'drempel', 'slijtage', 'versleten', 'kapot', 'rustig'):
+        assert word not in shown, word
+    # Every drawing is one of the files whose letters are checked for size.
+    root = Path(__file__).resolve().parents[1] / 'templates' / 'xped_starters'
+    files = {path.read_text(encoding='utf-8').strip() for path in (root / 'drawings').glob('*.svg')}
+    raw = json.loads((root / 'wij-teams-live.json').read_text(encoding='utf-8'))
+    used = [markup for module in raw['modules'] for step in module['steps'] for block in step['blocks']
+            for entry in [block['data'], *block['data'].get('options', [])]
+            for markup in (entry.get('svgMarkup'), entry.get('svgMarkupMobile')) if markup]
+    assert len(used) >= 20
+    assert all(markup.strip() in files for markup in used)
 
 
 def test_one_network_cannot_take_every_seat(live_env, monkeypatch):

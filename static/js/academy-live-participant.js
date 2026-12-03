@@ -710,6 +710,11 @@
       return '';
     }).find(Boolean);
     if (text) card.append(el('p', 'xl-info-text', text));
+    // The sentence under a picture on the big screen belongs to the picture on the phone as well.
+    function caption(blk) {
+      var words = loc(blk.data.caption);
+      if (words && words !== text) card.append(el('p', 'xl-info-caption', words));
+    }
     blocks.forEach(function (blk) {
       if (blk.type === 'image') {
         var img = picture(blk.data.media, 'xl-info-image');
@@ -718,12 +723,14 @@
         // White parts of a framed picture need the same colour behind them as on the big screen.
         if (blk.data.layout === 'framed') img.classList.add('is-framed');
         card.append(img);
+        caption(blk);
       }
       if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkupMobile) {
         var upright = el('img', 'xl-info-drawing');
         upright.alt = loc(blk.data.alt);
         upright.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkupMobile);
         card.append(upright);
+        caption(blk);
         return;
       }
       if (blk.type === 'image_cards') {
