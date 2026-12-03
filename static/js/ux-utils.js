@@ -26,6 +26,57 @@
     if (input._appDateInstance) return input._appDateInstance.trigger;
     return input;
   }
+  // A radio group shares one message, so every radio with the same name in the same form.
+  function validationGroup(input) {
+    if (input.type !== 'radio' || !input.name) return [input];
+    var scope = input.form || document;
+    return Array.from(scope.querySelectorAll('input[type="radio"]')).filter(function (radio) {
+      return radio.name === input.name && radio.form === input.form;
+    });
+  }
+  // A message for a tick box or radio goes after its label, so it never splits the box from its text.
+  function validationAnchor(input) {
+    if (input._appSelectInstance) return { element: input._appSelectInstance.wrapper, position: 'afterend' };
+    if (input._appDateInstance) return { element: input._appDateInstance.host, position: 'afterend' };
+    if (input.type === 'checkbox' || input.type === 'radio') {
+      var group = input.type === 'radio' ? input.closest('fieldset, [role="radiogroup"]') : null;
+      if (group) return { element: group, position: 'beforeend' };
+      var label = input.closest('label') || (input.id && input.ownerDocument.querySelector('label[for="' + CSS.escape(input.id) + '"]'));
+      if (label) return { element: label, position: 'afterend' };
+    }
+    return { element: input, position: 'afterend' };
+  }
+  // The Academy shows its own Dutch or German text instead of the browser's message.
+  function validationKind(input) {
+    var validity = input.validity;
+    if (validity.customError) return null;
+    if (validity.valueMissing) {
+      if (input.type === 'checkbox') return 'tick';
+      if (input.type === 'radio' || input.tagName === 'SELECT') return 'choose';
+      return 'required';
+    }
+    if (validity.typeMismatch) return input.type === 'email' ? 'email' : input.type === 'url' ? 'url' : 'format';
+    if (validity.tooLong) return 'tooLong';
+    if (validity.tooShort) return 'tooShort';
+    if (validity.rangeUnderflow) return input.type === 'date' ? 'dateMin' : 'rangeUnderflow';
+    if (validity.rangeOverflow) return input.type === 'date' ? 'dateMax' : 'rangeOverflow';
+    if (validity.stepMismatch || validity.badInput || validity.patternMismatch) return 'format';
+    return null;
+  }
+  function validationText(input) {
+    var i18n = academyBuild ? productI18n() : null;
+    var kind = i18n && typeof i18n.validationMessage === 'function' ? validationKind(input) : null;
+    if (kind) {
+      var day = function (value) { return value && i18n.date ? i18n.date(new Date(value + 'T12:00:00'), { day: 'numeric', month: 'long', year: 'numeric' }) : value; };
+      return i18n.validationMessage(kind, {
+        min: input.type === 'date' ? day(input.min) : input.min,
+        max: input.type === 'date' ? day(input.max) : input.max,
+        count: kind === 'tooLong' ? input.maxLength : input.minLength,
+      });
+    }
+    if (input.validationMessage) return input.validationMessage;
+    return i18n && typeof i18n.validationMessage === 'function' ? i18n.validationMessage('check') : 'Check this field before continuing.';
+  }
   function clearValidationFeedback(input) {
     var state = validationFeedback.get(input);
     if (!state || !input.validity.valid) return;
@@ -36,7 +87,8 @@
       if (record.invalid === null) record.element.removeAttribute('aria-invalid');
       else record.element.setAttribute('aria-invalid', record.invalid);
     });
-    state.error.remove(); validationFeedback.delete(input);
+    state.error.remove();
+    state.members.forEach(function (member) { validationFeedback.delete(member); });
   }
   document.addEventListener('invalid', function (event) {
     var input = event.target;
@@ -45,20 +97,24 @@
     var target = validationTarget(input);
     var state = validationFeedback.get(input);
     if (!state) {
+      var members = validationGroup(input);
       var error = document.createElement('span');
-      error.className = 'app-validation-error'; error.id = 'app-validation-error-' + (++validationSerial);
+      error.className = 'app-validation-error' + (academyBuild ? ' ac-notice ac-notice-inline' : '');
+      if (academyBuild) error.dataset.tone = 'error';
+      error.id = 'app-validation-error-' + (++validationSerial);
       error.setAttribute('role', 'alert');
-      var anchor = input._appSelectInstance ? input._appSelectInstance.wrapper : input._appDateInstance ? input._appDateInstance.host : input;
-      anchor.insertAdjacentElement('afterend', error);
-      state = { error: error, targets: (target === input ? [input] : [input, target]).map(function (element) { return { element: element, invalid: element.getAttribute('aria-invalid') }; }) };
-      validationFeedback.set(input, state);
+      var anchor = validationAnchor(input);
+      anchor.element.insertAdjacentElement(anchor.position, error);
+      var elements = members.length > 1 ? members : (target === input ? [input] : [input, target]);
+      state = { error: error, members: members, targets: elements.map(function (element) { return { element: element, invalid: element.getAttribute('aria-invalid') }; }) };
+      members.forEach(function (member) { validationFeedback.set(member, state); });
       state.targets.forEach(function (record) {
         record.element.setAttribute('aria-invalid', 'true');
         var description = record.element.getAttribute('aria-describedby');
         record.element.setAttribute('aria-describedby', (description ? description + ' ' : '') + error.id);
       });
     }
-    state.error.textContent = input.validationMessage || 'Check this field before continuing.';
+    state.error.textContent = validationText(input);
     if (!firstInvalidControl) {
       firstInvalidControl = target;
       global.setTimeout(function () {
