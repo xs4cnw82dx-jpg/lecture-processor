@@ -240,7 +240,7 @@
       var Balance = root.XpedBalance;
       var sides = content.balance.sides;
       var titles = content.balance.titles;
-      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang });
+      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
@@ -345,7 +345,7 @@
         })));
         columns.append(column);
       });
-      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang }), columns]);
+      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors }), columns]);
     }
     if (content.plan) section(content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [bullets(content.plan.items)]);
     if (content.answers.length) {

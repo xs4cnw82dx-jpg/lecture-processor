@@ -6,11 +6,12 @@
 {% set sections = [
   ('/', 'home',xped_t('shell.home')),
   ('/expedities', 'map',xped_t('shell.courses')),
+  ('/tekeningen', 'drawing',xped_t('shell.drawings')),
   ('/resultaten', 'chart',xped_t('shell.results')),
   ('/vertalingen', 'translate',xped_t('shell.translations')),
   ('/team', 'team', 'Team')] %}
 {% set current = '/expedities' if courses or path == '/physio/elearning' else '/instellingen' if path in ['/account','/instellingen'] else path %}
-{% set labels = {'/':xped_t('shell.home'),'/expedities':xped_t('shell.courses'),'/resultaten':xped_t('shell.results'),'/vertalingen':xped_t('shell.translations'),'/team':'Team','/hulp':xped_t('shell.help'),'/instellingen':xped_t('shell.settings')} %}
+{% set labels = {'/':xped_t('shell.home'),'/expedities':xped_t('shell.courses'),'/resultaten':xped_t('shell.results'),'/vertalingen':xped_t('shell.translations'),'/tekeningen':xped_t('shell.drawings'),'/team':'Team','/hulp':xped_t('shell.help'),'/instellingen':xped_t('shell.settings')} %}
 {% macro brand(on_header=false) %}
 <a class="ac-brand" href="/" aria-label="{{ xped_t('shell.brandHome') }}">
   {% if on_header %}

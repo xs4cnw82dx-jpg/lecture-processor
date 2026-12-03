@@ -291,7 +291,10 @@
 [data-product="academy"] .el-inspector .el-asset-library > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font: 500 14px/1.3 var(--ac-font); }
 [data-product="academy"] .el-inspector .el-asset-library > summary > .app-disclosure-chevron { margin-inline-start: auto; }
 [data-product="academy"] .el-inspector .el-more-options { margin: 20px -14px 0; padding: 0 14px; border-block-start: 1px solid var(--theme-line); }
-[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; font: 700 16px/1.3 var(--ac-font); }
+/* The section heading keeps its size on hover; only its colour answers the pointer. */
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary,
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; background: transparent; font: 700 16px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { color: var(--theme-accent-ink); }
 [data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
 #ac-small-screen { flex-wrap: wrap; justify-content: flex-start; }
 #ac-small-screen:not([hidden]) > :first-child { flex: 1 0 100%; }

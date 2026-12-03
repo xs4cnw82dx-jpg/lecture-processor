@@ -16,6 +16,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from werkzeug.exceptions import HTTPException
 
 from lecture_processor.blueprints.academy_collaboration import collaboration
+from lecture_processor.blueprints.academy_drawings import academy_drawings_bp
 from lecture_processor.blueprints.academy_folders import academy_folders_bp
 from lecture_processor.blueprints.academy_language import academy_language_bp
 from lecture_processor.blueprints.academy_pages import academy_pages
@@ -37,7 +38,8 @@ from lecture_processor.services import auth_service, elearning_service, rate_lim
 _ROOT = Path(__file__).resolve().parent.parent
 _STATIC_ASSETS = (
     'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'js/academy-*.js',
-    'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
+    'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js',
+    'js/xped-drawing-colors.js', 'js/xped-drawing-colors.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
     *(f'js/elearning-{module}{suffix}.js'
       for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player')
       for suffix in ('', '.min')),
@@ -185,6 +187,7 @@ def create_app():
     app.register_blueprint(elearning_bp)
     app.register_blueprint(overview_bp)
     app.register_blueprint(academy_folders_bp)
+    app.register_blueprint(academy_drawings_bp)
     app.register_blueprint(collaboration)
     app.register_blueprint(academy_account_bp)
     app.register_blueprint(academy_language_bp)

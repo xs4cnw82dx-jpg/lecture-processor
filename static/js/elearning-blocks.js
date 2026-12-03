@@ -2411,7 +2411,9 @@
     return { valid: true, removed: Array.from(removed), letters: Number.isFinite(smallest) ? Math.round(smallest / width * shownWidth) : null };
   }
 
-  function renderSafeInlineSvg(markup, altText) {
+  /* Options: keepIds keeps the drawing's own names, motion keeps animations, bare leaves out the page's extras. */
+  function renderSafeInlineSvg(markup, altText, options) {
+    options = options || {};
     if (!markup || typeof markup !== 'string' || markup.indexOf('<!') !== -1 || typeof DOMParser === 'undefined') {
       return null;
     }
@@ -2427,9 +2429,9 @@
     }
     var svgNs = 'http://www.w3.org/2000/svg';
     // Without movement a drawing shows its first picture, which is complete by itself.
-    var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var still = !options.motion && root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Each copy gets names of its own: two drawings on a page may both define "a" for a gradient.
-    var prefix = 'd' + (++renderInstance) + '-';
+    var prefix = options.keepIds ? '' : 'd' + (++renderInstance) + '-';
     function rebuild(node, depth) {
       if (depth > 32) return null;
       if (node.nodeType === 3) {
@@ -2465,7 +2467,7 @@
       return clean;
     }
     var safeRoot = rebuild(srcRoot, 0);
-    if (!safeRoot) return null;
+    if (!safeRoot || options.bare) return safeRoot;
     safeRoot.setAttribute('class', 'xped-custom-svg-art');
     safeRoot.setAttribute('role', 'img');
     safeRoot.setAttribute('aria-label', altText || '');
@@ -2476,8 +2478,15 @@
     return safeRoot;
   }
 
+  /* The code of a drawing as it will be kept: only what the server keeps too, in the same order. */
+  function cleanDrawing(markup) {
+    var svg = renderSafeInlineSvg(markup, '', { keepIds: true, motion: true, bare: true });
+    return svg ? new XMLSerializer().serializeToString(svg) : '';
+  }
+
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
+    cleanDrawing: cleanDrawing,
     renderStepSources: renderStepSources,
     renderSafeInlineSvg: renderSafeInlineSvg,
     inspectDrawing: inspectDrawing,

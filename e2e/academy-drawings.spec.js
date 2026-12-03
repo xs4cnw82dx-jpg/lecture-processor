@@ -1,0 +1,119 @@
+const { test, expect } = require('./helpers/academy-service');
+
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+const ANSWER = 'Hier is je tekening!\n```svg\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><title>Zon boven zee</title>'
+  + '<desc>Een gele zon boven een blauwe zee.</desc><rect width="1120" height="500" fill="#FAF8F4"/>'
+  + '<rect y="330" width="1120" height="170" fill="#007ACC"/><circle cx="560" cy="200" r="110" fill="#FFD617" class="zon" style="opacity:1"/>'
+  + '<text x="560" y="460" text-anchor="middle" font-size="36" fill="#FFFFFF">Zee</text></svg>\n```\nVeel plezier!';
+
+/* What happens when someone pastes into the code field. */
+const paste = (page, text) => page.locator('.xd-code').evaluate((field, value) => {
+  field.value = value;
+  field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+}, text);
+const pick = async (page, button, colour) => {
+  await button.click();
+  await page.locator('.xd-popover').getByRole('button', { name: colour, exact: true }).click();
+};
+
+test('an author pastes what an AI model answered, recolours it, keeps it in a folder and puts it back after removing it', async ({ academyPage: page, academyOrigin }) => {
+  const folder = 'Zee ' + Date.now();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/tekeningen');
+  // The drawings that came with the Academy are there, in their folders.
+  await expect(page.locator('.xd-folder', { hasText: 'Plaatjesvraag' })).toContainText('3');
+  await page.getByRole('button', { name: 'Nieuwe map' }).click();
+  await page.getByLabel('Naam van de map').fill(folder);
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#xd-shelf-title')).toHaveText(folder);
+
+  await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
+  const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
+  await editor.getByLabel('Wat moet de tekening laten zien?').fill('een zon boven de zee');
+  await editor.getByText('Bekijk de opdracht').click();
+  await expect(editor.locator('.xd-prompt')).toContainText('een zon boven de zee');
+  await expect(editor.locator('.xd-prompt')).toContainText('Antwoord alleen met de SVG-code');
+  await paste(page, ANSWER);
+  // Only the drawing is kept, without what is not allowed, and its own title fills in the name.
+  await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
+  await expect(editor.getByLabel('Titel')).toHaveValue('Zon boven zee');
+  await expect(editor.locator('.xd-notes')).toContainText('Weggehaald omdat het niet mag: class, style.');
+  await expect(editor.locator('.xd-code')).toHaveValue(/^<svg[^]*<\/svg>$/);
+  // A new drawing goes into the folder that is open.
+  await expect(editor.locator('.app-select-button')).toContainText(folder);
+
+  // One colour changes everywhere; one part changes on its own.
+  await pick(page, editor.locator('.xd-palette-panel .xd-colour[data-value="#ffd617"]'), 'Koraal');
+  await expect(editor.locator('.xd-stage svg circle')).toHaveAttribute('fill', '#f27874');
+  await editor.locator('.xd-stage svg text').click();
+  await expect(editor.locator('.xd-picked')).toContainText('Tekst: Zee');
+  await pick(page, editor.locator('.xd-picked .xd-colour'), 'Donkerblauw');
+  await expect(editor.locator('.xd-stage svg text')).toHaveAttribute('fill', '#062940');
+  await expect(editor.locator('.xd-stage svg rect').nth(1)).toHaveAttribute('fill', '#007ACC');
+
+  await editor.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(editor).toBeHidden();
+  const card = page.locator('.xd-card', { has: page.locator('strong', { hasText: /^Zon boven zee$/ }) });
+  await expect(card).toHaveCount(1);
+  await expect(page.locator('.xd-folder', { hasText: folder })).toContainText('1');
+
+  await card.locator('.xd-card-open').click();
+  await page.getByRole('dialog', { name: 'Tekening bewerken' }).getByRole('button', { name: 'Verwijderen' }).click();
+  await page.locator('.xd-confirm').getByRole('button', { name: 'Verwijderen' }).click();
+  await expect(card).toHaveCount(0);
+  await page.locator('.xd-folder', { hasText: 'Verwijderd' }).click();
+  await card.getByRole('button', { name: 'Terugzetten' }).click();
+  await page.locator('.xd-folder', { hasText: folder }).click();
+  await expect(card).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test('a drawing from the library goes onto a slide, and a scale gets its own colour for Belasting', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const factor = (id, category, domain) => ({ id, label: text(id), category, domain, weight: 2 });
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
+    title: 'Tekening en kleur', defaultLanguage: 'nl', enabledLanguages: ['nl'], deliveryMode: 'presentation',
+    modules: [{ id: 'mod_t', title: text('Station'), steps: [
+      { id: 'stp_tek', title: text('Een tekening'), blocks: [{ id: 'blk_tek', type: 'custom_visual', data: { preset: 'placeholder' } }] },
+      { id: 'stp_bal', title: text('De weegschaal'), blocks: [{ id: 'blk_bal', type: 'balance_scale',
+        data: { factors: [factor('Slaap', 'load', 'bio'), factor('Wandelen', 'resource', 'bio')] } }] },
+    ] }] } })).json();
+  const block = async id => {
+    const course = await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json();
+    return (course.expedition || course).modules[0].steps.flatMap(step => step.blocks).find(item => item.id === id).data;
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('.el-step-row', { hasText: 'Een tekening' }).click();
+
+  // The heading of the extra options keeps its size under the pointer.
+  const more = page.locator('.el-more-options > summary');
+  const size = () => more.evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node).paddingLeft, node.offsetHeight].join(' '));
+  const before = await size();
+  await more.hover();
+  expect(await size()).toBe(before);
+
+  await page.getByRole('button', { name: 'Kies uit Tekeningen' }).click();
+  const picker = page.getByRole('dialog', { name: 'Kies een tekening' });
+  await picker.getByRole('button', { name: 'Het alarmsysteem', exact: true }).click();
+  await picker.locator('.xd-card-open', { has: page.locator('strong', { hasText: /^Van prikkel naar pijn$/ }) }).click();
+  await expect(picker).toBeHidden();
+  await expect.poll(async () => (await block('blk_tek')).libraryId).toBe('tek_prikkel-naar-pijn');
+  const placed = await block('blk_tek');
+  expect(placed.preset).toBe('custom-svg');
+  expect(placed.svgMarkupMobile).toContain('viewBox="0 0 720 900"');
+
+  await page.locator('.el-step-row', { hasText: 'De weegschaal' }).click();
+  const colours = page.locator('.el-balance-colours');
+  await pick(page, colours.getByRole('button', { name: /^Kleur van Woord Belasting/ }), 'Rood');
+  await expect(colours).toContainText('Slecht te lezen op de donkerblauwe achtergrond.');
+  await pick(page, colours.getByRole('button', { name: /^Kleur van Woord Belasting/ }), 'Geel');
+  await expect(colours).not.toContainText('Slecht te lezen');
+  await expect.poll(async () => (await block('blk_bal')).colors).toEqual({ loadText: '#ffd617' });
+
+  // The beamer shows the word in the chosen colour.
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '');
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: 2 } });
+  await expect(page.locator('.xped-balance-figure text', { hasText: /^Belasting$/ })).toHaveAttribute('fill', '#ffd617');
+});

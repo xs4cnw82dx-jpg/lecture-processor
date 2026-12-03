@@ -445,7 +445,7 @@ for (const signedIn of [false, true]) {
         if (url.protocol === 'blob:') { expect(url.origin).toBe(academy); continue; }
         if (url.origin === 'https://xped.net') { expect(url.pathname).toMatch(/^\/(?:nl|de)\/$/); continue; }
         expect(url.origin, href).toBe(academy);
-        expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
+        expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|tekeningen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
       }
     }
     expect((await page.request.post(academy + '/api/academy/courses/' + id + '/trash', { headers, data: {} })).status()).toBe(200);

@@ -119,6 +119,11 @@ def results():
     return render_template('academy/results_index.html', academy_view='results')
 
 
+@academy_pages.get('/tekeningen')
+def drawings():
+    return render_template('academy/drawings.html', academy_view='drawings')
+
+
 @academy_pages.get('/vertalingen')
 def translations():
     return render_template('academy/translations_index.html', academy_view='translations')
