@@ -41,13 +41,43 @@
     return '';
   }
 
-  /* Only the drawing out of what someone pasted: AI models often add ``` and a sentence before or after. */
+  // The start tag of a drawing, with only attributes in it: "begin met <svg en ..." in a pasted chat is not one.
+  var START = /<svg(?=[\s>\/])(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/i;
+  var XML_ENTITIES = { amp: 1, lt: 1, gt: 1, quot: 1, apos: 1 };
+  // Named characters that AI models write as in HTML, which a drawing only knows by number.
+  var ENTITIES = { nbsp: 160, eacute: 233, euml: 235, iuml: 239, ouml: 246, uuml: 252, auml: 228, egrave: 232,
+    agrave: 224, ccedil: 231, ndash: 8211, mdash: 8212, hellip: 8230, lsquo: 8216, rsquo: 8217, ldquo: 8220,
+    rdquo: 8221, middot: 183, deg: 176, times: 215, euro: 8364 };
+
+  /* What a chat app's copy button does to code that is not in a code block: a backslash before every
+     punctuation mark and at the end of each line, and indents written as &#x20;. This undoes it. */
+  function unescapeMarkdown(text) {
+    if (!/\\</.test(text)) return text;
+    return text.replace(/\\\r?\n/g, '\n').replace(/\\([!-\/:-@[-`{-~])/g, '$1').replace(/&#x20;|&#32;/g, ' ');
+  }
+
+  /* Only the drawing out of what someone pasted: AI models add ``` and sentences around it, notes inside it
+     (<!-- -->) and characters such as & and &nbsp; that a drawing cannot hold as they are. */
   function extractSvg(text) {
-    var source = String(text || '');
-    var start = source.search(/<svg[\s>]/i);
+    var source = unescapeMarkdown(String(text || ''));
+    var found = START.exec(source);
     var end = source.toLowerCase().lastIndexOf('</svg>');
-    if (start === -1 || end < start) return '';
-    return source.slice(start, end + 6).trim();
+    if (!found || end < found.index) return '';
+    return source.slice(found.index, end + 6)
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, function (all, name) {
+        return XML_ENTITIES[name] ? all : ENTITIES[name] ? '&#' + ENTITIES[name] + ';' : '&amp;' + name + ';';
+      })
+      .replace(/&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)/g, '&amp;')
+      .trim();
+  }
+
+  /* Why pasted text holds no drawing: 'missing' when there is no drawing at all, 'cut' when it stops before </svg>. */
+  function pasteProblem(text) {
+    var source = unescapeMarkdown(String(text || ''));
+    var found = START.exec(source);
+    if (!found) return 'missing';
+    return source.toLowerCase().lastIndexOf('</svg>') < found.index ? 'cut' : '';
   }
 
   /* Every colour in the drawing, the most used first, with what it colours. */
@@ -113,7 +143,7 @@
         'Zet een korte <title> en een <desc> van één zin bovenaan in de tekening.',
         'Hoogstens 40.000 tekens.',
       ],
-      answer: 'Antwoord alleen met de SVG-code: begin met <svg en eindig met </svg>. Geen uitleg, geen ```, geen andere tekst.',
+      answer: 'Antwoord met alleen de SVG-code, in één codeblok (```svg ... ```). Geen uitleg en geen andere tekst.',
     },
     de: {
       intro: 'Erstelle eine SVG-Zeichnung für eine Präsentation zur Schmerzedukation (xPED).',
@@ -130,7 +160,7 @@
         'Setze oben in die Zeichnung einen kurzen <title> und eine <desc> mit einem Satz.',
         'Höchstens 40.000 Zeichen.',
       ],
-      answer: 'Antworte nur mit dem SVG-Code: beginne mit <svg und ende mit </svg>. Keine Erklärung, keine ```, kein anderer Text.',
+      answer: 'Antworte nur mit dem SVG-Code, in einem einzigen Codeblock (```svg ... ```). Keine Erklärung und kein anderer Text.',
     },
   };
 
@@ -143,7 +173,7 @@
       .filter(Boolean).join('\n');
   }
 
-  var api = { PALETTE: PALETTE, normalise: normalise, extractSvg: extractSvg, colours: colours,
+  var api = { PALETTE: PALETTE, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours,
     replaceColour: replaceColour, contrast: contrast, prompt: prompt };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.XpedDrawingColors = api;

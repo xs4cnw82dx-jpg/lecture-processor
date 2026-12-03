@@ -314,11 +314,24 @@
       showStatus();
       setPreview(value);
     });
+    var problems = { wide: '', upright: '' };
     function showStatus() {
       var raw = codeShape === 'wide' ? state.rawWide : state.rawUpright;
       var current = state[codeShape];
+      var problem = problems[codeShape];
       codeStatus.dataset.state = current ? 'ok' : (raw ? 'bad' : '');
-      codeStatus.textContent = current ? uiText('drawing.codeFound') : raw ? uiText('drawing.codeMissing') : '';
+      if (current) codeStatus.textContent = uiText('drawing.codeFound');
+      else if (!raw) codeStatus.textContent = '';
+      else if (problem === 'cut') codeStatus.textContent = uiText('drawing.codeCut');
+      else if (typeof problem === 'number') codeStatus.textContent = uiText('drawing.codeBroken', { line: problem });
+      else codeStatus.textContent = uiText('drawing.codeMissing');
+    }
+    /* The line of the first mistake in code that looks like a drawing but cannot be read, or 0. */
+    function brokenLine(markup) {
+      var parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
+      var error = parsed.getElementsByTagName('parsererror')[0];
+      var line = error && /line\s+(\d+)/i.exec(error.textContent || '');
+      return line ? Number(line[1]) : 0;
     }
     function readCode(tidy) {
       var pasted = code.value;
@@ -326,6 +339,7 @@
       var clean = extracted ? blocks().cleanDrawing(extracted) : '';
       state[codeShape === 'wide' ? 'rawWide' : 'rawUpright'] = pasted.trim() ? (extracted || pasted) : '';
       state[codeShape] = clean;
+      problems[codeShape] = clean ? '' : extracted ? (brokenLine(extracted) || 'missing') : Colors.pasteProblem(pasted);
       // After pasting, the field shows the drawing as it will be kept: what someone sees is what is saved.
       if (tidy && clean && clean !== pasted) code.value = clean;
       if (codeShape === 'wide' && clean && !title.value.trim()) {
