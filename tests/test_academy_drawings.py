@@ -1,0 +1,147 @@
+"""The shared library of drawings: what authors keep, sort, change, remove and put back."""
+import json
+from pathlib import Path
+
+import pytest
+
+from lecture_processor.domains.elearning import model
+from lecture_processor.services import elearning_service as studio
+from scripts.academy_preview import academy_preview
+from tests.test_elearning_api import MemoryStore
+
+API = '/api/academy/drawings'
+FOLDERS = '/api/academy/drawing-folders'
+MANIFEST = json.loads((Path(__file__).resolve().parents[1] / 'templates/xped_starters/drawings/bibliotheek.json').read_text())
+WIDE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><title>Zon</title>'
+        '<rect width="1120" height="500" fill="#FAF8F4"/><circle cx="560" cy="250" r="120" fill="#FFD617"/>'
+        '<text x="560" y="460" font-size="32" text-anchor="middle" fill="#062940">Zon</text></svg>')
+
+
+@pytest.fixture()
+def library(tmp_path, monkeypatch):
+    db = MemoryStore()
+    monkeypatch.setattr(studio, '_store', lambda _rt: db)
+    with academy_preview(tmp_path / 'firebase.json') as app:
+        runtime = app.extensions['lecture_processor']['runtime']
+
+        def verify(req):
+            uid = req.headers['Authorization'].removeprefix('Bearer ')
+            return {'uid': uid, 'email': uid + '@example.test', 'email_verified': True}
+        monkeypatch.setattr(runtime, 'verify_firebase_token', verify)
+        for uid in ('author', 'colleague'):
+            db.put(studio._author_key(uid + '@example.test'), {'email': uid + '@example.test'})
+        yield app.test_client(), db
+
+
+def headers(uid='author'):
+    return {'Authorization': 'Bearer ' + uid}
+
+
+def listing(client, uid='author'):
+    response = client.get(API, headers=headers(uid))
+    assert response.status_code == 200
+    return response.json
+
+
+def test_every_drawing_that_came_with_the_academy_is_in_its_folder_once(library):
+    client, _ = library
+    first = listing(client)
+    folders = {folder['name']: folder for folder in first['folders']}
+    assert set(folders) == {entry['name'] for entry in MANIFEST['folders']}
+    assert len(first['drawings']) == len(MANIFEST['drawings'])
+    assert folders['Plaatjesvraag']['count'] == 3
+    assert all(drawing['svgMarkup'].startswith('<svg') and drawing['builtIn'] for drawing in first['drawings'])
+    upright = next(drawing for drawing in first['drawings'] if drawing['title'] == 'Een inbraaksensor die te gevoelig staat')
+    assert 'viewBox="0 0 720 900"' in upright['svgMarkupMobile']
+    # A colleague sees the same library, and asking again adds nothing.
+    assert listing(client, 'colleague') == first
+
+
+def test_only_authors_open_the_library(library):
+    client, _ = library
+    assert client.get(API).status_code == 401
+    assert client.get(API, headers=headers('visitor')).status_code == 403
+    assert client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers('visitor')).status_code == 403
+
+
+def test_pasted_code_is_kept_without_what_is_not_allowed_and_the_author_hears_what_went(library):
+    client, db = library
+    folder = client.post(FOLDERS, json={'name': ' Natuur '}, headers=headers()).json['folder']
+    pasted = WIDE.replace('<circle', '<script>alert(1)</script><circle class="zon" style="opacity:.5"')
+    response = client.post(API, json={'title': ' Zon ', 'folder': folder['id'], 'alt': 'Een gele zon.', 'svgMarkup': pasted},
+                           headers=headers())
+    assert response.status_code == 201
+    saved = response.json['drawing']
+    assert saved['title'] == 'Zon' and saved['folder'] == folder['id'] and saved['updatedBy'] == 'author@example.test'
+    assert response.json['removed'] == ['class', 'script', 'style']
+    assert 'script' not in saved['svgMarkup'] and 'fill="#FFD617"' in saved['svgMarkup']
+    assert db.get('academy_drawings/' + saved['id'])['svgMarkup'] == saved['svgMarkup']
+    assert next(item for item in listing(client)['folders'] if item['id'] == folder['id'])['count'] == 1
+
+
+@pytest.mark.parametrize('body, reason', [
+    ({'title': '', 'svgMarkup': WIDE}, 'title'),
+    ({'title': 'x' * 81, 'svgMarkup': WIDE}, 'title'),
+    ({'title': 'Zon', 'svgMarkup': 'Hier is je tekening!'}, 'starts with <svg'),
+    ({'title': 'Zon', 'svgMarkup': ''}, 'Paste the code'),
+    ({'title': 'Zon', 'svgMarkup': WIDE.replace('</svg>', '<rect/>' * 7000 + '</svg>')}, '45000'),
+    ({'title': 'Zon', 'svgMarkup': WIDE, 'folder': 'map_bestaat_niet'}, 'folder'),
+])
+def test_a_drawing_that_cannot_be_kept_is_refused_with_a_reason(library, body, reason):
+    client, _ = library
+    response = client.post(API, json=body, headers=headers())
+    assert response.status_code in (400, 404)
+    assert reason in response.json['error']
+
+
+def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(library):
+    client, db = library
+    made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
+    url = API + '/' + made['id']
+    changed = client.put(url, json={'title': 'Zon op', 'svgMarkup': WIDE.replace('#FFD617', '#1fe4a9')}, headers=headers('colleague'))
+    assert changed.status_code == 200 and changed.json['drawing']['updatedBy'] == 'colleague@example.test'
+    assert client.delete(url, headers=headers()).json == {'removed': True}
+    state = listing(client)
+    assert made['id'] not in [item['id'] for item in state['drawings']]
+    assert [item['title'] for item in state['removed']] == ['Zon op']
+    assert client.put(url, json={'title': 'Nee', 'svgMarkup': WIDE}, headers=headers()).status_code == 409
+    assert client.post(url + '/restore', headers=headers()).json['drawing']['title'] == 'Zon op'
+    assert client.delete(url, headers=headers()).status_code == 200
+    assert client.delete(url, headers=headers()).json == {'deleted': True}
+    assert db.get('academy_drawings/' + made['id']) is None
+
+
+def test_a_drawing_of_the_academy_stays_away_once_it_was_removed_for_good(library):
+    client, _ = library
+    first = listing(client)['drawings'][0]
+    url = API + '/' + first['id']
+    client.delete(url, headers=headers())
+    client.delete(url, headers=headers())
+    assert first['id'] not in [item['id'] for item in listing(client)['drawings'] + listing(client)['removed']]
+
+
+def test_removing_a_folder_keeps_its_drawings_and_a_folder_can_be_renamed(library):
+    client, _ = library
+    folder = client.post(FOLDERS, json={'name': 'Oefenen'}, headers=headers()).json['folder']
+    made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE, 'folder': folder['id']}, headers=headers()).json['drawing']
+    assert client.patch(FOLDERS + '/' + folder['id'], json={'name': 'Bewegen'}, headers=headers()).json['folder']['name'] == 'Bewegen'
+    assert client.patch(FOLDERS + '/' + folder['id'], json={'name': ' '}, headers=headers()).status_code == 400
+    assert client.delete(FOLDERS + '/' + folder['id'], headers=headers()).status_code == 200
+    state = listing(client)
+    assert folder['id'] not in [item['id'] for item in state['folders']]
+    assert next(item for item in state['drawings'] if item['id'] == made['id'])['folder'] == ''
+
+
+def test_a_scale_keeps_the_colours_the_author_chose_and_a_drawing_knows_where_it_came_from():
+    course = model.validate_authored_expedition({'title': 'Kleur', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'], 'modules': [{
+        'id': 'mod_a', 'title': {'nl': 'Station'}, 'steps': [{'id': 's1', 'title': {'nl': 'Stap'}, 'blocks': [
+            {'id': 'b1', 'type': 'balance_scale', 'data': {'factors': [], 'colors': {
+                'loadText': '#FFB3AB', 'loadPan': 'red', 'resourcePan': '#12ab', 'onbekend': '#000000'}}},
+            {'id': 'b2', 'type': 'custom_visual', 'data': {'preset': 'custom-svg', 'svgMarkup': WIDE, 'libraryId': 'tek_zon'}},
+            {'id': 'b3', 'type': 'balance_scale', 'data': {'factors': []}},
+        ]}]}]})
+    blocks = course['modules'][0]['steps'][0]['blocks']
+    assert blocks[0]['data']['colors'] == {'loadText': '#ffb3ab'}
+    assert blocks[1]['data']['libraryId'] == 'tek_zon'
+    # A scale without chosen colours stays exactly as before.
+    assert 'colors' not in blocks[2]['data']

@@ -215,7 +215,7 @@
       if (!sides.load.length && !sides.resource.length) return null;
       var titles = window.XpedBalance.words(i18n.language);
       return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
-        balance: { sides: sides, titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
+        balance: { sides: sides, colors: blk.data.colors, titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
     }
     else return null;
     items = items.filter(Boolean);

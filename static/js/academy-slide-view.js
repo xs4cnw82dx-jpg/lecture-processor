@@ -487,7 +487,7 @@
           var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
           if (previous && previous.state === state) return;
           var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
-            from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+            colors: block.data.colors, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
           drawing.replaceChildren(picture);
           banner.replaceChildren();
           if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
