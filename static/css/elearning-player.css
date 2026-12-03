@@ -4,11 +4,21 @@
    domain-aware calm step atmospheres, smooth animations & print summary.
    ========================================================================== */
 
+/* The Lecture Processor player keeps a navy header; the Academy player restyles it
+   (elearning-academy-experience.css). */
+:root {
+  --xped-player-chrome: #102b41;
+  --xped-player-chrome-hover: #254258;
+  --xped-player-divider: #647a8d;
+  --xped-player-focus: #eabf45;
+  --xped-player-track: #2f4e65;
+}
+
 body.el-player-body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--xped-canvas, #f6f1e9);
-  color: var(--xped-ink, #172b3a);
+  background: var(--xped-canvas);
+  color: var(--xped-ink);
   font-family: var(--xped-font-body);
   font-size: var(--xped-body-size);
   line-height: 1.68;
@@ -30,8 +40,8 @@ body.el-player-body[data-active-domain="social"] {
   position: sticky;
   top: 0;
   z-index: var(--z-page);
-  background: #102b41;
-  color: #fffaf0;
+  background: var(--xped-player-chrome);
+  color: var(--xped-hero-ink);
 }
 .el-player-header-inner {
   box-sizing: border-box;
@@ -70,7 +80,7 @@ body.el-player-body[data-active-domain="social"] {
   white-space: nowrap;
   max-width: 280px;
   padding-left: 14px;
-  border-left: 1px solid #647a8d;
+  border-left: 1px solid var(--xped-player-divider);
 }
 .el-player-controls {
   display: flex;
@@ -83,15 +93,15 @@ body.el-player-body[data-active-domain="social"] {
 .el-player-header .el-dd-trigger {
   box-sizing: border-box;
   min-height: 44px;
-  color: #fffaf0;
+  color: var(--xped-hero-ink);
   border: 1px solid transparent;
   background: transparent;
   border-radius: 8px;
 }
 .el-player-header :is(.el-dd-trigger, .xped-btn-ghost):is(:hover, [aria-expanded="true"]) {
-  background: #254258;
+  background: var(--xped-player-chrome-hover);
 }
-.el-player-header :is(button, a):focus-visible { outline: 2px solid #eabf45; outline-offset: 1px; }
+.el-player-header :is(button, a):focus-visible { outline: 2px solid var(--xped-player-focus); outline-offset: 1px; }
 .el-player-header .el-dd-menu :is(button, a):focus-visible { outline-color: var(--xped-blue); outline-offset: -3px; }
 .el-player-controls .el-dd-menu { color: var(--xped-navy); }
 .el-comfort-trigger {
@@ -121,7 +131,7 @@ body.el-player-body[data-active-domain="social"] {
   border: 1px solid var(--xped-border-strong);
   border-radius: 10px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--xped-surface);
 }
 .el-theme-toggle-group { grid-template-columns: 1fr 1fr; }
 .el-text-scale-group button,
@@ -138,7 +148,7 @@ body.el-player-body[data-active-domain="social"] {
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 .el-text-scale-group button.is-active,
-.el-theme-toggle-group button.is-active { background: var(--xped-navy); color: #ffffff; }
+.el-theme-toggle-group button.is-active { background: var(--xped-navy); color: var(--xped-on-navy); }
 
 /* Segmented Step Bar inside multi-step stations */
 .el-step-segments {
@@ -162,10 +172,10 @@ body.el-player-body[data-active-domain="social"] {
   width: 100%;
   height: 3px;
   border: 0;
-  background: #2f4e65;
+  background: var(--xped-player-track);
   color: var(--xped-yellow);
 }
-.el-player-progress-bar::-webkit-progress-bar { background: #2f4e65; }
+.el-player-progress-bar::-webkit-progress-bar { background: var(--xped-player-track); }
 .el-player-progress-bar::-webkit-progress-value { background: var(--xped-yellow); }
 .el-player-progress-bar::-moz-progress-bar { background: var(--xped-yellow); }
 .el-rating-label { margin: 14px 0 4px; font-weight: 700; }
@@ -226,14 +236,14 @@ body.el-player-body[data-active-domain="social"] {
   text-align: center;
   padding: 44px 28px 36px;
   border-radius: var(--xped-radius-lg);
-  background: linear-gradient(150deg, #041d2e 0%, #062940 64%, #0a3c5c 100%);
-  color: #ffffff;
+  background: var(--xped-stage-navy);
+  color: var(--xped-white);
   box-shadow: var(--xped-shadow-md);
   animation: xpedFadeUp 0.35s var(--xped-ease) both;
 }
 .el-milestone-card h1 {
   font-family: var(--xped-font-display);
-  color: #ffffff;
+  color: var(--xped-white);
   font-size: clamp(1.65rem, 3.1vw, 2.15rem);
   margin: 0 0 10px;
 }
@@ -300,7 +310,7 @@ body.el-player-body[data-active-domain="social"] {
   color: rgba(255, 255, 255, 0.6);
   border: 1.5px solid rgba(255, 255, 255, 0.28);
 }
-.el-ms-dot.is-done { background: var(--xped-mint); border-color: var(--xped-mint); color: #ffffff; }
+.el-ms-dot.is-done { background: var(--xped-mint); border-color: var(--xped-mint); color: var(--xped-on-fill); }
 .el-ms-dot.is-next { background: var(--xped-yellow); border-color: var(--xped-yellow); color: var(--xped-navy); }
 .el-ms-dash { width: 14px; height: 2px; background: rgba(255, 255, 255, 0.24); border-radius: 2px; }
 .el-ms-dash.is-done { background: var(--xped-mint); }
@@ -329,7 +339,7 @@ body.el-player-body[data-active-domain="social"] {
   border-radius: 8px;
   transition: color 0.14s ease, background-color 0.14s ease;
 }
-.el-milestone-pause:hover { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+.el-milestone-pause:hover { color: var(--xped-white); background: rgba(255, 255, 255, 0.08); }
 
 @media (prefers-reduced-motion: reduce) {
   .el-ms-ripple, .el-ms-circle, .el-ms-check, .el-ms-sparks { animation: none !important; stroke-dashoffset: 0 !important; }
@@ -348,7 +358,7 @@ body.el-player-body[data-active-domain="social"] {
   width: 100%;
   padding: 16px 18px;
   border-radius: var(--xped-radius-md);
-  background: #ffffff;
+  background: var(--xped-surface);
   border: 1.5px solid var(--xped-blue);
   box-shadow: var(--xped-shadow-sm);
   display: grid;
@@ -369,7 +379,7 @@ body.el-player-body[data-active-domain="social"] {
   margin-top: 24px;
   padding: 26px;
   border-radius: var(--xped-radius-lg);
-  background: #ffffff;
+  background: var(--xped-surface);
   border: 1.5px solid var(--xped-blue);
   box-shadow: var(--xped-shadow-sm);
 }
@@ -379,7 +389,7 @@ body.el-player-body[data-active-domain="social"] {
   height: 44px;
   border-radius: 50%;
   border: 1.5px solid var(--xped-border-strong);
-  background: #ffffff;
+  background: var(--xped-surface);
   color: var(--xped-navy);
   font-weight: 700;
   cursor: pointer;
@@ -441,7 +451,7 @@ html[data-reading-size="lg"] { font-size: 120%; }
   .el-player-nav,
   .el-pilot-card,
   .el-no-print { display: none !important; }
-  body.el-player-body { background: #ffffff !important; }
+  body.el-player-body { background: var(--xped-white) !important; }
   .el-player-main { width: 100%; margin: 0; }
   .xped-card { border: 0; box-shadow: none; padding: 0; }
 }
