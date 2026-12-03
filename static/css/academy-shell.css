@@ -216,7 +216,7 @@ html[data-ac-drawer="open"] .ac-nav-backdrop { display: block; position: fixed; 
   color: var(--theme-ink); font: 400 15px/1.6 var(--ac-font);
 }
 .ac-index h1,.ac-settings-page h1 {
-  margin: 0 0 24px; font: 700 clamp(27px,2.5vw,38px)/1.1 var(--ac-font-display); letter-spacing: var(--ac-display-tracking);
+  margin: 0 0 24px; font: 700 var(--ac-type-title)/1.1 var(--ac-font-display); letter-spacing: var(--ac-display-tracking);
 }
 .ac-index-surface,.ac-setting-section {
   border: 1px solid var(--ac-coast); border-radius: var(--ac-radius-surface); background: var(--theme-surface); overflow: hidden;

@@ -2,7 +2,7 @@
 .ao *, .ao *::after { box-sizing:border-box; }
 .ao [hidden] { display:none!important; }
 .ao :is(h1,h2,h3,p,blockquote,fieldset,ul) { margin:0; }
-.ao h1 { font:700 clamp(30px,3.2vw,42px)/1.08 var(--ac-font-display); letter-spacing:var(--ac-display-tracking); }
+.ao h1 { font:700 var(--ac-type-title)/1.1 var(--ac-font-display); letter-spacing:var(--ac-display-tracking); }
 .ao h2 { font:600 var(--ac-type-section)/1.22 var(--ac-font); letter-spacing:var(--ac-heading-tracking); }
 .ao-title,.ao-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .ao-title-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }

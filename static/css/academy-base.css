@@ -819,6 +819,10 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
     .ac-segments button, .app-select-button, .app-date-trigger, .el-dd-menu :is(button, a), .el-mode-tab, .el-vp-btn,
     .el-dialog-header .el-icon-btn, .xc-close, .ac-status-option, .ac-pop-links :is(a, button)) { min-height: var(--ac-touch-target); }
   [data-product="academy"] :is(.ac-icon, .ac-search-trigger, .el-dialog-header .el-icon-btn, .xc-close, .el-exp-card-actions .el-dd-trigger) { min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); }
+  /* Period choices, text actions, table sort buttons, page tabs and the breadcrumb. */
+  :root[data-product="academy"] :is(.ao-pills button, .ao-text-link, .ao-course-link, th > button, .xc-tabs a) { min-height: var(--ac-touch-target); }
+  :root[data-product="academy"] .xc-tabs a { display: inline-flex; align-items: center; }
+  :root[data-product="academy"] .ac-crumbs a { display: inline-block; line-height: var(--ac-touch-target); }
   :is([data-product="academy"], [data-academy-player]) :is(.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
     .xl-live-footer a) { position: relative; }
   :is([data-product="academy"], [data-academy-player]) :is(button.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
@@ -832,7 +836,7 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
     transform: translate(-50%, -50%);
   }
   /* The status chip draws its chevron in ::after, so a transparent border makes the touch area. */
-  :root .ac-course-state.is-interactive { border-width: 10px 2px; margin: -9px -1px; background-clip: padding-box; }
+  :root .ac-course-state.is-interactive { border-width: 11px 2px; margin: -10px -1px; background-clip: padding-box; }
   :root .ac-course-state.is-interactive:hover { border-color: transparent; }
   :root .ac-course-state.is-interactive:focus-visible { outline-offset: -8px; }
   [data-academy-player] .el-review-panel > summary, [data-academy-player] details > summary { min-height: var(--ac-touch-target); display: flex; align-items: center; }

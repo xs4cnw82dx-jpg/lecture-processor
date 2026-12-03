@@ -148,7 +148,7 @@
 }
 :root[data-theme="dark"] .xc-course-heading { color: var(--xc-ink); }
 .xc-main :is(h1,h2,p,dl,ol,ul) { margin: 0; }
-.xc-main h1 { font: 700 clamp(26px,3.2vw,34px)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif)); overflow-wrap: anywhere; letter-spacing: var(--ac-display-tracking); }
+.xc-main h1 { font: 700 var(--ac-type-title)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif)); overflow-wrap: anywhere; letter-spacing: var(--ac-display-tracking); }
 .xc-main h2 { font: 600 18px/1.4 var(--xped-font-body, sans-serif); }
 .xc-main :is(p,small,dt) { color: var(--xc-muted); }
 .xc-page-heading p { margin: 9px 0; max-width: 60ch; }
