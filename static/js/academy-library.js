@@ -57,6 +57,38 @@
       && (!kindFilter.value || kindOf(course) === kindFilter.value || (kindOf(course) === 'hybrid' && !archivedFilter.value && kindFilter.value !== 'hybrid')));
   }
   function emptyText() { return archivedFilter.value === 'trash' ? '' : archivedFilter.value ? uiText('library.noneArchived') : uiText('library.noneOfKind'); }
+  // A view without courses is an empty state with the way back, not a grey line.
+  function emptyState() {
+    if (archivedFilter.value === 'trash') return null;
+    const box = node('div', undefined, 'ac-empty');
+    box.append(node('p', emptyText(), 'ac-empty-title'),
+      node('p', archivedFilter.value ? uiText('library.noneArchivedHelp') : uiText('library.noneOfKindHelp'), 'ac-empty-text'));
+    const row = node('div', undefined, 'ac-empty-actions');
+    const reset = node('button', uiText('library.clearFilters'), 'btn small');
+    reset.type = 'button';
+    reset.addEventListener('click', () => {
+      kindFilter.value = '';
+      archivedFilter.value = '';
+      [kindFilter, archivedFilter].forEach(select => window.Xped.ux.refreshEnhancedSelect(select));
+      showView();
+      renderLibrary?.();
+      (kindFilter._appSelectInstance?.button || kindFilter).focus();
+    });
+    row.append(reset);
+    box.append(row);
+    return box;
+  }
+  // A row menu opens upwards when there is no room below; on a phone it is a sheet at the bottom.
+  function placeMenu(menu) {
+    const sheet = window.matchMedia('(max-width: 600px)');
+    menu.trigger.addEventListener('click', () => {
+      const list = menu.el.querySelector('.el-dd-menu');
+      list.classList.toggle('is-sheet', sheet.matches);
+      if (sheet.matches) { list.classList.remove('is-up'); return; }
+      const below = window.innerHeight - menu.trigger.getBoundingClientRect().bottom;
+      list.classList.toggle('is-up', below < Math.min(list.scrollHeight + 16, 360) && menu.trigger.getBoundingClientRect().top > below);
+    }, true);
+  }
   const otherView = () => Boolean(archivedFilter.value);
   function kindBadge(course) {
     const badge = node('span', kindNames[kindOf(course)], 'ac-kind-badge');
@@ -213,11 +245,11 @@
     const menu = node('div', undefined, 'ac-status-menu');
     menu.setAttribute('role', 'menu');
     menu.hidden = true;
-    const isDe = language === 'de';
+    // The same status words as the table; a presentation is not offered as self-study.
     const choices = [
-      { key: 'draft', label: isDe ? 'Entwurf (privat)' : 'Concept (privé)', desc: isDe ? 'Nur für dich und Teammitglieder sichtbar' : 'Alleen zichtbaar voor jou en teamleden', enabled: false, collectResponses: false },
-      { key: 'live', label: isDe ? 'Live (Selbststudium)' : 'Live (zelfstudie)', desc: isDe ? 'Teilnahmelink aktiv, ohne Antworten zu sammeln' : 'Deelnemerslink actief, zonder antwoorden te verzamelen', enabled: true, collectResponses: false },
-      { key: 'collecting', label: isDe ? 'Live · Antworten sammeln' : 'Live · Verzamelt antwoorden', desc: isDe ? 'Teilnahmelink aktiv inkl. Pilot-Ergebnisse' : 'Deelnemerslink actief incl. resultaten verzamelen', enabled: true, collectResponses: true },
+      { key: 'draft', label: uiText('status.draft'), desc: uiText('library.statusDraftHelp'), enabled: false, collectResponses: false },
+      { key: 'live', label: uiText('status.live'), desc: kindOf(course) === 'presentation' ? uiText('library.statusLivePresentationHelp') : uiText('library.statusLiveHelp'), enabled: true, collectResponses: false },
+      { key: 'collecting', label: uiText('library.statusCollecting'), desc: uiText('library.statusCollectingHelp'), enabled: true, collectResponses: true },
     ];
     choices.forEach(choice => {
       const btn = node('button', undefined, 'ac-status-option');
@@ -325,6 +357,8 @@
   const eraseForm = document.getElementById('ac-erase-form');
   const eraseConfirm = document.getElementById('ac-erase-confirm');
   const eraseError = document.getElementById('ac-erase-error');
+  const eraseAgree = document.getElementById('ac-erase-agree');
+  eraseAgree.addEventListener('change', () => { if (erasing && !eraseConfirm.hasAttribute('aria-busy')) eraseConfirm.disabled = !eraseAgree.checked; });
   const toast = (message, type, action) => window.Xped.ux.toast(message, { type, action, scope: 'trash' });
   let erasing, trashApi, reloadLibrary;
 
@@ -352,6 +386,7 @@
     const effect = document.getElementById('ac-erase-effect');
     effect.textContent = uiText('library.loadingImpact');
     eraseConfirm.disabled = true;
+    eraseAgree.disabled = true;
     // An undo message would otherwise move on top of the question's buttons.
     window.Xped.ux.clearToasts('trash');
     eraseDialog.showModal();
@@ -364,7 +399,9 @@
     } catch { /* The owner can still decide with the general warning. */ }
     if (erasing !== course || !eraseDialog.open) return;
     effect.textContent = text;
-    eraseConfirm.disabled = false;
+    // The final button stays off until the owner ticks that this cannot be undone.
+    eraseAgree.disabled = false;
+    eraseConfirm.disabled = !eraseAgree.checked;
   }
 
   let trashed = [];
@@ -386,12 +423,26 @@
     trashed = courses;
     drawTrash();
     document.getElementById('ac-trash-title').textContent = uiText('trash.title', { count: courses.length });
-    document.getElementById('ac-trash-list').replaceChildren(...courses.map(course => {
-      const item = node('li');
+    // The trash is the same table as the library, with its own two actions per row.
+    const host = document.getElementById('ac-trash-list');
+    if (!courses.length) { host.replaceChildren(); return; }
+    const table = node('table', undefined, 'ac-library-table ac-trash-table');
+    table.setAttribute('aria-label', uiText('library.trash'));
+    const head = table.createTHead().insertRow();
+    const columns = [['title', uiText('library.course')], ['daysLeft', uiText('trash.remaining')], ['actions', uiText('library.actions')]];
+    for (const [key, label] of columns) {
+      const th = node('th', key === 'actions' ? undefined : label);
+      th.scope = 'col';
+      th.dataset.column = key;
+      if (key === 'actions') th.append(node('span', label, 'sr-only'));
+      head.append(th);
+    }
+    const body = table.createTBody();
+    for (const course of courses) {
+      const row = body.insertRow();
+      row.className = 'el-exp-row';
       const name = node('strong', course.title || uiText('Untitled Expedition'));
       name.translate = false;
-      const info = node('span');
-      info.append(name, node('small', uiText('trash.daysLeft', { count: course.daysLeft })));
       // A course whose removal has started cannot come back.
       const restore = course.erasing ? node('small', uiText('trash.erasing')) : node('button', uiText('trash.restore'), 'btn small');
       if (!course.erasing) {
@@ -403,16 +454,25 @@
       erase.type = 'button';
       erase.setAttribute('aria-label', uiText('trash.erase') + ' · ' + course.title);
       erase.addEventListener('click', () => { void askErase(course); });
-      item.append(info, restore, erase);
-      return item;
-    }));
+      const tools = node('div', undefined, 'el-exp-card-actions');
+      tools.append(restore, erase);
+      [name, node('span', uiText('trash.daysLeft', { count: course.daysLeft })), tools].forEach((value, index) => {
+        const cell = row.insertCell();
+        cell.dataset.column = columns[index][0];
+        cell.dataset.label = columns[index][1];
+        cell.append(value);
+      });
+    }
+    host.replaceChildren(table);
   }
   document.getElementById('ac-erase-cancel').addEventListener('click', () => window.XpedElearningIcons.closeDialogAnimated(eraseDialog));
   eraseForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!erasing || eraseConfirm.disabled) return;
+    if (!erasing || eraseConfirm.disabled || !eraseAgree.checked) return;
     const course = erasing;
     eraseConfirm.disabled = true;
+    eraseConfirm.setAttribute('aria-busy', 'true');
+    eraseAgree.disabled = true;
     eraseError.hidden = true;
     try {
       await trashApi('/api/elearning/expeditions/' + encodeURIComponent(course.id), { method: 'DELETE' });
@@ -422,11 +482,14 @@
     } catch (error) {
       eraseError.textContent = error.message;
       eraseError.hidden = false;
-      eraseConfirm.disabled = false;
+      eraseAgree.disabled = false;
+      eraseConfirm.disabled = !eraseAgree.checked;
+    } finally {
+      eraseConfirm.removeAttribute('aria-busy');
     }
   });
   eraseDialog.addEventListener('close', () => { erasing = null; });
 
-  window.XpedAcademyLibrary = {filtered, emptyText, otherView, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
+  window.XpedAcademyLibrary = {filtered, emptyText, emptyState, placeMenu, otherView, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
     showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();
