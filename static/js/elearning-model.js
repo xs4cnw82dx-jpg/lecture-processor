@@ -828,8 +828,8 @@
       key: 'wij-teams-live',
       label: uiText('library.templateWij'),
       stations: 4,
-      steps: 15,
-      minutes: 40,
+      steps: 22,
+      minutes: 60,
       summary: uiText('library.templateWijSummary'),
       outline: [
         uiText('library.templateWijO1'),
