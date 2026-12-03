@@ -243,6 +243,7 @@ test('steps and stations with answers ask first, the last station stays, and foc
 });
 
 test('the course shows how full it is, end cards change nothing by being opened, and a lost turn offers the draft', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
   const course = await createCourse(request, academyOrigin, 'Volle route');
   const endpoint = '**/api/elearning/expeditions/' + course.id;
   let full = true;
@@ -280,13 +281,15 @@ test('the course shows how full it is, end cards change nothing by being opened,
     headers: { ...AUTH, 'X-Elearning-Session': 'ses_other_tab' }, data: { action: 'acquire', takeover: true },
   });
   expect((await taken.json()).granted).toBe(true);
-  // Coming back to the tab renews the editing turn at once.
+  // Coming back to the tab a while later renews the editing turn at once.
+  await page.clock.fastForward('00:20');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#el-lease-banner')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mijn concept downloaden' })).toBeVisible();
 });
 
 test('a drawing changed while a colleague saved lands in the course, and one that is too long is not put on the slide', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
   const sun = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><circle cx="560" cy="250" r="100" fill="#FFD617"/></svg>';
   const art = block('custom_visual', data => { data.preset = 'custom-svg'; data.svgMarkup = sun; });
   const course = await createCourse(request, academyOrigin, 'Tekenroute', [art], draft => { draft.enabledLanguages = ['nl', 'de']; });
@@ -313,6 +316,7 @@ test('a drawing changed while a colleague saved lands in the course, and one tha
   })).ok()).toBeTruthy();
   const reloaded = page.waitForResponse(response => response.request().method() === 'GET'
     && response.url().endsWith('/api/elearning/expeditions/' + course.id));
+  await page.clock.fastForward('00:20');
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await reloaded;
   await expect(page.locator('#el-exp-title')).toBeEnabled();

@@ -43,6 +43,7 @@
   // The field a refused save named, so the editor jumps to it once and not on every later save.
   var namedProblem = '';
   var allowLeave = false;
+  var leaseRenewedAt = 0;
   var writing = Promise.resolve();
 
   var urlParams = new URLSearchParams(window.location.search);
@@ -802,6 +803,7 @@
         document.getElementById('el-conflict-download').hidden = true;
         if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
         clearInterval(state.leaseTimer);
+        leaseRenewedAt = Date.now();
         state.leaseTimer = setInterval(function () { writing = writing.then(function () { return acquireLease(false); }); }, 40000);
       } else {
         state.leaseToken = '';
@@ -7717,6 +7719,8 @@
       }
       allowLeave = true;
       window.location.assign(url);
+      // Should the page stay after all, it asks again before it goes.
+      setTimeout(function () { allowLeave = false; }, 2000);
     } finally {
       leaving = false;
     }
@@ -7754,7 +7758,7 @@
   window.addEventListener('pagehide', sendPendingNow);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') { sendPendingNow(); return; }
-    if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken) return;
+    if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken || Date.now() - leaseRenewedAt < 15000) return;
     writing = writing.then(function () { return acquireLease(false); });
   });
   if (grantToken) {
