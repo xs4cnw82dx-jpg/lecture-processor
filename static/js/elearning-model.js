@@ -1630,10 +1630,10 @@
       enabledLanguages: ['nl', 'en', 'de'],
       theme: { preset: 'xped-warm-sand', showRouteMap: true },
       startPage: {
-        eyebrow: loc('XPEDITIE PIJN', 'XPEDITION PAIN', 'XPEDITION SCHMERZ'),
+        eyebrow: options && options.academy ? loc('', '', '') : loc('XPEDITIE PIJN', 'XPEDITION PAIN', 'XPEDITION SCHMERZ'),
         title: startTitle,
         subtitle: loc(
-          'Een rustige, interactieve ontdekkingsreis over hoe pijn werkt en wat jou kan helpen.',
+          'Een interactieve ontdekkingsreis over hoe pijn werkt en wat jou kan helpen.',
           'A calm, interactive journey to understand how pain works and what can help you.',
           ''
         ),

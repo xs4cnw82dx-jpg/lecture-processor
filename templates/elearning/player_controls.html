@@ -1,13 +1,13 @@
 <header class="el-player-header">
     <div class="el-player-header-inner">
-      <button type="button" class="el-player-brand" id="el-player-home-btn" aria-label="{{ tr("Return to start page") }}">
+      <button type="button" class="el-player-brand" id="el-player-home-btn"{% if not academy_mode %} aria-label="{{ tr("Return to start page") }}"{% endif %}>
         {% block player_brand %}{% endblock %}
       </button>
 
       <div class="el-player-controls">
         <button type="button" class="xped-btn xped-btn-ghost" id="el-player-map-btn" hidden>{{ tr("Route") }}</button>
         <div class="el-dd el-comfort-dd" id="el-comfort-dd">
-          <button type="button" class="el-dd-trigger el-comfort-trigger" id="el-comfort-trigger" aria-controls="el-comfort-menu" aria-expanded="false" aria-label="{{ tr("Leescomfort") }}">
+          <button type="button" class="el-dd-trigger el-comfort-trigger" id="el-comfort-trigger" aria-controls="el-comfort-menu" aria-expanded="false" aria-label="Aa, {{ tr("Leescomfort") }}">
             <span>Aa</span>
           </button>
           <div class="el-dd-menu is-right el-comfort-menu" id="el-comfort-menu">
