@@ -21,7 +21,29 @@
   var options = null;
   var data = null;
   // Each chosen column keeps its colour, also when another one is added or removed.
-  var compare = { by: 'group', chosen: null, ask: 0, colours: {} };
+  // The comparison and its columns are kept in the address (compare=…, pick=…).
+  var startView = new URLSearchParams(window.location.search);
+  var compare = { by: startView.get('compare') || 'group', chosen: startView.has('pick') ? startView.getAll('pick') : null, ask: 0, colours: {} };
+  // Results per column while the page is open; a new report load starts afresh.
+  var columnCache = new Map();
+  function rememberCompare() {
+    var url = new URL(window.location.href);
+    url.searchParams.delete('pick');
+    if (compare.by === 'group') url.searchParams.delete('compare'); else url.searchParams.set('compare', compare.by);
+    (compare.chosen || []).forEach(function (key) { url.searchParams.append('pick', key); });
+    window.history.replaceState(window.history.state, '', url);
+  }
+  function columnStats(query) {
+    var key = query.toString();
+    if (!columnCache.has(key)) {
+      var request = options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/responses?' + query, { cache: 'no-store' })
+        .then(function (response) { if (!response.ok) throw new Error(); return response.json(); });
+      // A failed column is asked again next time.
+      request.catch(function () { if (columnCache.get(key) === request) columnCache.delete(key); });
+      columnCache.set(key, request);
+    }
+    return columnCache.get(key);
+  }
 
   function el(tag, className, value) {
     var node = document.createElement(tag);
@@ -30,6 +52,15 @@
     return node;
   }
   function own(node) { node.setAttribute('translate', 'no'); return node; }
+  // Selects use the Academy's own control, like every other select on the page.
+  function appSelect(select) {
+    select.dataset.appSelect = '';
+    if (Xped.ux && Xped.ux.enhanceNativeSelect) Xped.ux.enhanceNativeSelect(select);
+    return select;
+  }
+  function refreshSelect(select) {
+    if (Xped.ux && Xped.ux.refreshEnhancedSelect) Xped.ux.refreshEnhancedSelect(select);
+  }
   function loc(value) { return Model.getLocalized(value, i18n.language, data.expedition.defaultLanguage || 'nl'); }
   function percent(value) { return i18n.number(value / 100, { style: 'percent', maximumFractionDigits: 0 }); }
 
@@ -37,6 +68,8 @@
   Array.from(report.children).forEach(function (section) { section.dataset.panel = PANELS[section.id] || 'overview'; });
   function showTab(name, focus) {
     var tab = TABS.includes(name) ? name : 'overview';
+    // The tab row stays where it is on screen, so the next click lands on the intended tab.
+    var before = tabsEl.getBoundingClientRect().top;
     report.dataset.tab = tab;
     tabsEl.querySelectorAll('[role=tab]').forEach(function (button) {
       var on = button.dataset.tab === tab;
@@ -48,10 +81,12 @@
     if (tab === 'overview') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab);
     window.history.replaceState(window.history.state, '', url);
     if (tab === 'compare') renderCompare();
+    var moved = tabsEl.getBoundingClientRect().top - before;
+    if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: 'instant' });
   }
   tabsEl.addEventListener('click', function (event) {
     var button = event.target.closest('[role=tab]');
-    if (button) showTab(button.dataset.tab);
+    if (button) showTab(button.dataset.tab, false);
   });
   tabsEl.addEventListener('keydown', function (event) {
     var step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -65,6 +100,18 @@
   // Takes a meeting of the report, or only its id from an address. (Text has a built-in `at` of its own.)
   function meetingName(given) {
     var meeting = typeof given === 'string' ? ((data && data.meetings) || []).find(function (entry) { return entry.id === given; }) || { id: given } : given;
+    var base = meetingBase(meeting);
+    // Meetings that started in the same minute are told apart by their group or their size.
+    var same = ((data && data.meetings) || []).filter(function (entry) { return entry.id !== meeting.id && meetingBase(entry) === base; });
+    if (!same.length) return base;
+    var group = meeting.group && meeting.group !== 'default' ? options.groupName(meeting.group) : '';
+    var sameGroup = same.some(function (entry) { return (entry.group || 'default') === (meeting.group || 'default'); });
+    if (group && !sameGroup) return uiText('report.meetingWith', { name: base, detail: group });
+    var detail = uiText('report.countPeople', { count: Number(meeting.participants) || 0 });
+    if (group) detail = group + ' · ' + detail;
+    return uiText('report.meetingWith', { name: base, detail: detail });
+  }
+  function meetingBase(meeting) {
     var day = /^live-(\d{4})(\d{2})(\d{2})-/.exec(meeting.id);
     var at = meeting.at ? new Date(meeting.at * 1000) : day && new Date(day[1] + '-' + day[2] + '-' + day[3] + 'T12:00:00');
     if (!at) return String(meeting.id);
@@ -164,7 +211,7 @@
         var linked = Object.assign({}, data.linkedMeetings);
         if (select.value === 'default') delete linked[meeting.id]; else linked[meeting.id] = select.value;
         select.disabled = true;
-        save({ meetings: linked }).catch(function (error) { select.disabled = false; select.value = meeting.group; Xped.ux.toast(error.message, { type: 'error' }); });
+        save({ meetings: linked }).catch(function (error) { select.disabled = false; select.value = meeting.group; refreshSelect(select); Xped.ux.toast(error.message, { type: 'error' }); });
       });
       var view = el('button', 'btn small', uiText('report.viewMeeting'));
       view.type = 'button';
@@ -180,22 +227,32 @@
       }
       return [meetingName(meeting), select, String(meeting.participants), String(meeting.answered), tools];
     })), el('p', 'el-chart-note', uiText('report.meetingsNote')));
+    meetingsEl.querySelectorAll('select').forEach(appSelect);
   }
 
   // Removing answers cannot be undone, so it always asks first and says how many people it is about.
   var eraseDialog = document.getElementById('ac-erase-meeting');
+  var eraseAgree = document.getElementById('ac-erase-meeting-agree');
+  var eraseConfirm = eraseDialog.querySelector('[type=submit]');
   var eraseTarget = null;
+  // Like erasing a course, the answers only go after a deliberate tick.
+  eraseAgree.addEventListener('change', function () { eraseConfirm.disabled = !eraseAgree.checked; });
   function askErase(meeting) {
     eraseTarget = meeting;
-    document.getElementById('ac-erase-meeting-text').textContent = meetingName(meeting) + ' · ' + uiText('report.countPeople', { count: meeting.participants }) + '. ' + uiText('report.eraseMeetingText');
+    document.getElementById('ac-erase-meeting-text').textContent = uiText('report.eraseMeetingSummary', { name: meetingName(meeting), people: uiText('report.countPeople', { count: Number(meeting.participants) || 0 }) }) + ' ' + uiText('report.eraseMeetingText');
     document.getElementById('ac-erase-meeting-error').hidden = true;
+    eraseAgree.checked = false;
+    eraseAgree.disabled = false;
+    eraseConfirm.disabled = true;
     eraseDialog.showModal();
   }
   eraseDialog.querySelectorAll('[data-close-erase]').forEach(function (button) { button.addEventListener('click', function () { eraseDialog.close(); }); });
   eraseDialog.querySelector('form').addEventListener('submit', async function (event) {
     event.preventDefault();
-    var button = eraseDialog.querySelector('[type=submit]');
+    var button = eraseConfirm;
+    if (!eraseAgree.checked || button.disabled) return;
     button.disabled = true;
+    eraseAgree.disabled = true;
     try {
       var response = await options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/meetings/erase', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meeting: eraseTarget.id, participants: eraseTarget.participants }),
@@ -209,7 +266,7 @@
       var message = document.getElementById('ac-erase-meeting-error');
       message.textContent = error.message;
       message.hidden = false;
-    } finally { button.disabled = false; }
+    } finally { eraseAgree.disabled = false; button.disabled = !eraseAgree.checked; }
   });
 
   /* ---- Managing groups ---- */
@@ -260,13 +317,18 @@
           others.forEach(function (other) { merge.append(new Option(other.name, other.slug)); });
           merge.addEventListener('change', function () { if (merge.value) run(replace(group.slug, { mergedInto: merge.value })); });
           tools.append(merge);
+          appSelect(merge);
         }
         if (!numbers.sessions) button(uiText('report.deleteGroup'), function (node) { run(all.filter(function (other) { return other !== group; }), node); });
       }
       row.append(name, el('small', '', facts), tools);
       dialogList.append(row);
     });
-    if (!all.length) dialogList.append(el('li', 'ac-group-empty', uiText('report.noGroups')));
+    if (!all.length) {
+      var empty = el('li', 'ac-empty');
+      empty.append(el('p', 'ac-empty-title', uiText('report.noGroupsTitle')), el('p', 'ac-empty-text', uiText('report.noGroupsText')));
+      dialogList.append(empty);
+    }
   }
   document.getElementById('ac-groups-open').addEventListener('click', function () { renderGroups(); dialogError.hidden = true; dialog.showModal(); });
   dialog.querySelector('[data-close-groups]').addEventListener('click', function () { dialog.close(); });
@@ -397,19 +459,28 @@
 
   function renderCompare() {
     if (!data) return;
+    if (!/^(group|meeting|month|q:\d+)$/.test(compare.by) || (compare.by.startsWith('q:') && !profileQuestions()[Number(compare.by.slice(2))])) compare.by = 'group';
     var all = columnsFor(compare.by);
-    if (!compare.chosen) {
+    if (compare.chosen) compare.chosen = compare.chosen.filter(function (key) { return all.some(function (column) { return column.key === key; }); }).slice(0, MAX_COLUMNS);
+    if (!compare.chosen || !compare.chosen.length) {
       var people = {};
       (data.cohortSummary || []).forEach(function (group) { people[group.slug] = group.sessions; });
       compare.chosen = all.slice().sort(function (a, b) { return (people[b.key] || 0) - (people[a.key] || 0); }).slice(0, compare.by.startsWith('q:') ? MAX_COLUMNS : 2).map(function (column) { return column.key; });
     }
+    rememberCompare();
     var by = el('select');
     by.id = 'ac-compare-by';
+    by.dataset.appSelect = '';
     [['group', uiText('report.compareGroups')], ['meeting', uiText('report.compareMeetings')], ['month', uiText('report.compareMonths')]].concat(profileQuestions().map(function (entry, index) {
       return ['q:' + index, uiText('report.compareAnswer', { question: loc(entry.question.label) })];
     })).forEach(function (choice) { by.append(new Option(choice[1], choice[0])); });
     by.value = compare.by;
-    by.addEventListener('change', function () { compare = { by: by.value, chosen: null, ask: compare.ask, colours: {} }; renderCompare(); document.getElementById('ac-compare-by').focus(); });
+    by.addEventListener('change', function () {
+      compare = { by: by.value, chosen: null, ask: compare.ask, colours: {} };
+      renderCompare();
+      var again = document.getElementById('ac-compare-by');
+      (again._appSelectInstance ? again._appSelectInstance.button : again).focus();
+    });
     var label = el('label', '', uiText('report.compareBy'));
     label.htmlFor = by.id;
     var picks = el('fieldset', 'ac-compare-picks');
@@ -422,6 +493,7 @@
       box.disabled = !box.checked && compare.chosen.length >= MAX_COLUMNS;
       box.addEventListener('change', function () {
         compare.chosen = box.checked ? compare.chosen.concat(column.key) : compare.chosen.filter(function (key) { return key !== column.key; });
+        rememberCompare();
         renderCompare();
         Array.from(compareEl.querySelectorAll('.ac-compare-picks input'))[all.indexOf(column)].focus();
       });
@@ -436,6 +508,13 @@
     var setup = el('div', 'ac-compare-setup');
     setup.append(head, picks);
     compareEl.replaceChildren(setup, result);
+    Xped.ux.enhanceNativeSelect(by);
+    // Comparing needs at least two columns; with fewer, the page says what to do.
+    if (all.length < 2) {
+      picks.hidden = true;
+      result.replaceChildren(compareNeedsMore(compare.by));
+      return;
+    }
     var chosen = all.filter(function (column) { return compare.chosen.includes(column.key); });
     Object.keys(compare.colours).forEach(function (key) { if (!compare.chosen.includes(key)) delete compare.colours[key]; });
     chosen.forEach(function (column) {
@@ -450,9 +529,7 @@
       // The filters above the page also count here; the column only adds its own.
       var query = options.query();
       Object.keys(column.query).forEach(function (key) { if (column.query[key]) query.set(key, column.query[key]); else query.delete(key); });
-      var response = await options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/responses?' + query, { cache: 'no-store' });
-      if (!response.ok) throw new Error();
-      var body = await response.json();
+      var body = await columnStats(query);
       return { name: column.name, series: compare.colours[column.key], total: (body.summary || {}).totalSessions || 0, stats: body.blockStats || {} };
     })).then(function (columns) {
         if (mine !== compare.ask) return;
@@ -462,7 +539,35 @@
         });
         drawComparison(result, columns);
       },
-      function () { if (mine === compare.ask) result.replaceChildren(el('p', 'el-chart-note', uiText('Could not load responses.'))); });
+      function () {
+        if (mine !== compare.ask) return;
+        var again = el('button', 'btn small', uiText('Try again'));
+        again.type = 'button';
+        again.addEventListener('click', renderCompare);
+        var box = el('div', 'ac-notice');
+        box.dataset.tone = 'error';
+        box.setAttribute('role', 'alert');
+        var row = el('div', 'ac-notice-actions');
+        row.append(again);
+        box.append(el('p', 'ac-notice-text', uiText('Could not load responses.')), row);
+        result.replaceChildren(box);
+      });
+  }
+  function compareNeedsMore(by) {
+    var box = el('div', 'ac-empty');
+    var groups = by === 'group';
+    box.append(el('p', 'ac-empty-title', groups ? uiText('report.compareNeedsGroups') : uiText('report.compareNeedsMore')),
+      el('p', 'ac-empty-text', groups ? uiText('report.compareNeedsGroupsText') : uiText('report.compareNeedsMoreText')));
+    if (groups) {
+      var row = el('div', 'ac-empty-actions');
+      var manage = el('button', 'btn small primary', uiText('report.manageGroups'));
+      manage.type = 'button';
+      manage.setAttribute('aria-haspopup', 'dialog');
+      manage.addEventListener('click', function () { document.getElementById('ac-groups-open').click(); });
+      row.append(manage);
+      box.append(row);
+    }
+    return box;
   }
 
   Xped.reportGroups = {
@@ -471,6 +576,7 @@
     questions: layoutQuestions,
     render: function (fresh) {
       data = fresh;
+      columnCache.clear();
       renderMeetings();
       if (dialog.open) renderGroups();
       if (report.dataset.tab === 'compare') renderCompare();
@@ -478,6 +584,7 @@
     reset: function () {
       data = null;
       compare = { by: 'group', chosen: null, ask: compare.ask + 1, colours: {} };
+      columnCache.clear();
       meetingsEl.hidden = true;
       meetingsEl.replaceChildren();
       compareEl.replaceChildren();

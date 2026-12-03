@@ -1,4 +1,5 @@
 .xc-report-shell { max-width: 1240px; }
+/* The results hero is the course hero (academy-collaboration.css), with the same title size. */
 .xc-report-hero { margin-bottom: 18px; }
 .xc-report-hero h1 { font: 700 var(--ac-type-title)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif)); margin: 0; letter-spacing: var(--ac-display-tracking); }
 .xc-report-toolbar-row { align-items: center; margin-bottom: 14px; gap: 12px; }
@@ -614,3 +615,39 @@
   .ac-group-tools { grid-area: auto; justify-content: start; }
 }
 .ac-meeting-tools { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+
+/* Room below the tabs, so switching to a short part never pulls the tab row up. */
+#el-response-report:not([hidden]) { min-height: calc(100dvh - 160px); }
+
+/* The tick that confirms a permanent wipe, as in the trash. */
+.ac-erase-check { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 4px; font-weight: 500; cursor: pointer; }
+.ac-erase-check input { flex: none; margin-top: 3px; }
+.ac-erase-check[hidden] { display: none; }
+
+/* Phones: the export menu keeps its full width inside the action row. */
+@media (max-width: 750px) {
+  .ac-report-actions { position: relative; }
+  .ac-report-actions > details { position: static; }
+  .ac-report-actions .academy-report-exports > .academy-export-panel {
+    inset-inline: 0 auto;
+    min-width: min(260px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+  }
+}
+
+/* Phones: group and meeting tables become one card per row, with the buttons at the bottom. */
+@media (max-width: 600px) {
+  .ac-groups-table-wrap { overflow: visible; }
+  .ac-groups-table, .ac-groups-table tbody, .ac-groups-table tr { display: block; width: 100%; }
+  .ac-groups-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ac-groups-table tbody tr { padding: 12px 0; border-bottom: 1px solid var(--theme-line); }
+  .ac-groups-table tbody tr:last-child { border-bottom: 0; }
+  .ac-groups-table tbody :is(th, td) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; white-space: normal; }
+  .ac-groups-table tbody th { padding-bottom: 8px; font-size: 16px; }
+  .ac-groups-table tbody td[data-column]:not([data-column=""])::before { content: attr(data-column); color: var(--theme-muted-strong); font-size: 13px; font-weight: 500; }
+  .ac-groups-table tbody td:last-child { display: block; padding-top: 10px; }
+  .ac-groups-table tbody td:last-child[data-column]::before { content: none; }
+  .ac-groups-table tbody td .app-select-upgraded { flex: 1 1 auto; max-width: 62%; }
+  .ac-meeting-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+  .ac-meeting-tools .btn, .ac-groups-table td:last-child > .btn { display: flex; width: 100%; min-height: 44px; justify-content: center; }
+}

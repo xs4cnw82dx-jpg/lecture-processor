@@ -45,6 +45,12 @@
   var resetConfirm = document.getElementById('academy-reset-confirm');
   var resetCancel = document.getElementById('academy-reset-cancel');
   var resetError = document.getElementById('academy-reset-error');
+  var resetAgree = document.getElementById('academy-reset-agree');
+  var noticeBox = document.getElementById('el-resp-notice');
+  var noticeText = document.getElementById('el-resp-notice-text');
+  var signinLink = document.getElementById('el-signin');
+  var loadController = null;
+  var groupTimer = 0;
   var resetOffer;
   var resetAction;
   var hasLoadedOnce = false;
@@ -52,14 +58,19 @@
   var auth;
   try { auth = platformBootstrap.getAuth(); } catch (_) { /* SDK unavailable */ }
   if (!auth && document.querySelector('meta[name="academy-signin"]')) {
-    status.textContent = uiText('Sign-in is temporarily unavailable. Reload this page to try again.');
+    noticeBox.dataset.tone = 'warning';
+    noticeBox.setAttribute('role', 'status');
+    document.getElementById('el-resp-notice-text').textContent = uiText('Sign-in is temporarily unavailable. Reload this page to try again.');
+    noticeBox.hidden = false;
     return;
   }
   var client = platformAuth.createAuthClient(auth);
   groupField.addEventListener('change', function (event) {
     var box = event.target;
     if (box.checked) activeGroups.add(box.value); else activeGroups.delete(box.value);
-    loadResponses();
+    // Several quick ticks become one request.
+    clearTimeout(groupTimer);
+    groupTimer = setTimeout(loadResponses, 300);
   });
   dates.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -68,11 +79,103 @@
       toDate.reportValidity();
       return;
     }
-    periodSelect.value = fromDate.value || toDate.value ? 'custom' : '';
+    setSelect(periodSelect, fromDate.value || toDate.value ? 'custom' : '');
     dates.parentElement.open = false;
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
+  // The hero matches the other course tabs: status, size of the route, one main button and the picture.
+  var heroRequest = null;
+  var heroCoverURL = '';
+  function showHeroRoute(modules) {
+    var steps = modules.reduce(function (count, mod) { return count + (mod.steps || []).length; }, 0);
+    document.getElementById('academy-report-count').textContent = uiText('count.stations', { count: modules.length }) + ' · ' + uiText('count.steps', { count: steps });
+    var strip = document.getElementById('academy-report-strip');
+    strip.replaceChildren();
+    if (window.XpedAcademyControls && modules.length) strip.append(window.XpedAcademyControls.routeStrip(modules, { size: 'regular' }));
+  }
+  async function showHeroCover(cover) {
+    var box = document.getElementById('academy-report-cover');
+    var image = document.getElementById('academy-report-cover-image');
+    if (!cover || cover.kind === 'none') return;
+    var source;
+    if (cover.kind === 'xped' && /^\/static\/images\/xped\/[a-zA-Z0-9_.-]+$/.test(cover.staticPath || '')) {
+      var sources = Model && Model.xpedImageSources ? Model.xpedImageSources(cover.staticPath, { height: 126 }) : null;
+      source = sources ? sources.src : cover.staticPath;
+      if (sources && sources.srcset) { image.sizes = sources.sizes; image.srcset = sources.srcset; }
+    } else if (cover.kind === 'asset' && cover.assetId) {
+      var response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(cover.assetId));
+      if (!response.ok) return;
+      var blob = await response.blob();
+      if (!blob.type.startsWith('image/')) return;
+      source = heroCoverURL = URL.createObjectURL(blob);
+    } else return;
+    image.onload = function () { box.classList.remove('is-empty'); box.hidden = false; };
+    image.src = source;
+  }
+  function loadHero() {
+    if (heroRequest) return heroRequest;
+    heroRequest = (async function () {
+      var response = await client.authFetch('/api/academy/courses/' + encodeURIComponent(expeditionId) + '/workspace');
+      var result = await readJson(response);
+      if (!response.ok || !result || !result.course) throw new Error('hero');
+      var course = result.course;
+      var mark = document.getElementById('academy-report-status');
+      var courseState = i18n.courseStatus({ shareEnabled: !!(course.share && course.share.enabled), collectResponses: course.share && course.share.collectResponses, hasPublished: course.hasPublished });
+      mark.textContent = courseState[1];
+      mark.classList.toggle('is-live', !!(course.share && course.share.enabled));
+      mark.hidden = false;
+      var edit = document.getElementById('academy-report-editor');
+      var present = document.getElementById('academy-report-present');
+      var presenting = course.deliveryMode === 'presentation';
+      present.hidden = !['owner', 'edit'].includes(course.role);
+      present.classList.toggle('is-secondary', !presenting);
+      edit.classList.toggle('is-secondary', presenting && !present.hidden);
+      if (presenting && !present.hidden) edit.before(present);
+      // The picture box matches the course page: editors see it, with its button, also while it is empty.
+      var editable = ['owner', 'edit'].includes(course.role);
+      document.getElementById('academy-report-cover-edit').hidden = !editable;
+      if (editable) document.getElementById('academy-report-cover').hidden = false;
+      await showHeroCover(result.cover);
+    })().catch(function () { /* The report stays complete without the hero's extras. */ });
+    return heroRequest;
+  }
+  function clearHero() {
+    heroRequest = null;
+    if (heroCoverURL) { URL.revokeObjectURL(heroCoverURL); heroCoverURL = ''; }
+    var box = document.getElementById('academy-report-cover');
+    var image = document.getElementById('academy-report-cover-image');
+    box.hidden = true;
+    box.classList.add('is-empty');
+    image.removeAttribute('src');
+    image.removeAttribute('srcset');
+    document.getElementById('academy-report-cover-edit').hidden = true;
+    document.getElementById('academy-report-status').hidden = true;
+    document.getElementById('academy-report-present').hidden = true;
+    document.getElementById('academy-report-count').textContent = '';
+    document.getElementById('academy-report-strip').replaceChildren();
+  }
+
+  // Errors and sign-in prompts are one styled notice with their next step inside it.
+  function showNotice(text, options) {
+    var opts = options || {};
+    noticeBox.dataset.tone = opts.tone || 'error';
+    noticeBox.setAttribute('role', noticeBox.dataset.tone === 'error' ? 'alert' : 'status');
+    noticeText.textContent = text;
+    retry.hidden = !opts.retry;
+    signinLink.hidden = !opts.signin;
+    noticeBox.hidden = false;
+  }
+  function hideNotice() {
+    noticeBox.hidden = true;
+    retry.hidden = true;
+    signinLink.hidden = true;
+  }
+  // A value set from code also updates the Academy select that shows it.
+  function setSelect(select, value) {
+    select.value = value;
+    if (platformUx && platformUx.refreshEnhancedSelect) platformUx.refreshEnhancedSelect(select);
+  }
   langSelect.addEventListener('change', loadResponses);
   kindSelect.addEventListener('change', function () { meetingFilter = ''; loadResponses(); });
   // One choice for the period: an own period opens its two dates.
@@ -87,7 +190,7 @@
   retry.addEventListener('click', loadResponses);
   window.Xped.reportGroups.init({
     id: expeditionId, client: client, groupName: groupName, query: filterQuery, reload: loadResponses,
-    showMeeting: function (id) { meetingFilter = id; activeGroups.clear(); kindSelect.value = ''; loadResponses(); },
+    showMeeting: function (id) { meetingFilter = id; activeGroups.clear(); setSelect(kindSelect, ''); loadResponses(); },
   });
 
   // Floating filter/export <details> popovers close on outside click, Escape, or opening another popover.
@@ -179,8 +282,11 @@
   function syncAddress() {
     var qs = filterQuery();
     var address = new URLSearchParams(qs);
-    var tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab) address.set('tab', tab);
+    // The view (tab, question order, comparison, table sort) stays in the address next to the filters.
+    var current = new URLSearchParams(window.location.search);
+    ['tab', 'order', 'compare', 'pick', 'sort', 'desc'].forEach(function (key) {
+      current.getAll(key).forEach(function (value) { address.append(key, value); });
+    });
     window.history.replaceState(window.history.state, '', window.location.pathname + (address.size ? '?' + address : '') + window.location.hash);
     var editorLink = document.getElementById('academy-report-editor');
     var editorQuery = new URLSearchParams({ from: 'responses' });
@@ -218,6 +324,7 @@
     fromDate.value = params.get('from') || '';
     toDate.value = params.get('to') || '';
     if (fromDate.value || toDate.value) periodSelect.value = 'custom';
+    [periodSelect, langSelect, kindSelect].forEach(function (select) { setSelect(select, select.value); });
   })();
 
   // A gateway can answer with an HTML page; only JSON bodies are read.
@@ -274,17 +381,17 @@
       var chip = document.createElement('button');
       chip.type = 'button';
       chip.dataset.filter = key + '=' + value;
-      var labels = {cohort:groupName(value),from:uiText('report.fromPrefix') + filterDate(value),
-        to:uiText('report.untilPrefix') + filterDate(value),language:value.toUpperCase(),
+      var labels = {cohort:groupName(value),from:uiText('report.fromPrefix', { date: filterDate(value) }),
+        to:uiText('report.untilPrefix', { date: filterDate(value) }),language:value.toUpperCase(),
         kind:value === 'live' ? uiText('report.kindLive') : uiText('report.kindSelf'),meeting:groupName(value),days:periodName(value)};
       chip.textContent = labels[key] + ' ×';
-      chip.setAttribute('aria-label',uiText('report.removeFilter') + labels[key]);
+      chip.setAttribute('aria-label',uiText('report.removeFilter', { name: labels[key] }));
       chip.onclick = function () {
         if (key === 'cohort') activeGroups.delete(value);
-        if (key === 'language') langSelect.value='';
-        if (key === 'kind') kindSelect.value='';
+        if (key === 'language') setSelect(langSelect, '');
+        if (key === 'kind') setSelect(kindSelect, '');
         if (key === 'meeting') meetingFilter='';
-        if (key === 'days') periodSelect.value='';
+        if (key === 'days') setSelect(periodSelect, '');
         if (key === 'from') fromDate.value='';
         if (key === 'to') toDate.value='';
         // The removed chip is gone at once; focus moves to the next filter, or to the filter menu.
@@ -415,6 +522,12 @@
         cells.concat(thead.cells[column]).forEach(function (cell) { cell.remove(); });
       }
     }
+    // On a phone each row becomes a card; every value keeps its column name beside it.
+    Array.from(tbody.rows).forEach(function (row) {
+      Array.from(row.cells).forEach(function (cell, index) {
+        if (cell.tagName === 'TD' && thead.cells[index]) cell.dataset.column = thead.cells[index].textContent;
+      });
+    });
     wrap.append(table);
     groupsEl.replaceChildren(head, wrap, chartNote(uiText('report.groupComparisonNote')));
   }
@@ -510,7 +623,7 @@
     title.textContent = uiText('Time spent');
     timeEl.hidden = !(data.funnel || []).length;
     if (!active) {
-      timeEl.replaceChildren(title, chartNote(uiText('No measured time yet. Time is only measured for learners who chose to share.')));
+      timeEl.replaceChildren(title, emptyCard(uiText('report.noTimeTitle'), uiText('No measured time yet. Time is only measured for learners who chose to share.')));
       return;
     }
     var figures = document.createElement('dl');
@@ -614,10 +727,18 @@
     title.setAttribute('translate', 'no');
     title.textContent = uiText('Weekly activity');
     if (weeks.length === 1) {
+      // One week is a small chart of its own: starts and completions as two bars.
       var only = weeks[0];
-      var description = uiText('Week of') + ' ' + weekLabel(only.week) + ' · ' + uiText('Started') + ' ' + only.started + ' · ' + uiText('Completed') + ' ' + only.completed;
-      if (only.revision) description += ' · v' + only.revision.revision;
-      trendEl.replaceChildren(title, chartNote(description));
+      var week = document.createElement('p');
+      week.className = 'ac-trend-week';
+      week.textContent = uiText('report.trendWeek', { week: weekLabel(only.week) });
+      var bars = document.createElement('div');
+      bars.className = 'el-chart-rows ac-trend-single';
+      var share = only.started ? Math.round(only.completed / only.started * 100) : 0;
+      var done = barRow(uiText('Completed'), i18n.number(only.completed), only.started ? formatPercent(share) : '', only.completed, Math.max(1, only.started));
+      done.querySelector('.el-chart-bar').classList.add('is-good');
+      bars.append(barRow(uiText('Started'), i18n.number(only.started), '', only.started, Math.max(1, only.started)), done);
+      trendEl.replaceChildren(title, week, bars, chartNote(uiText('report.trendOneWeek')));
       return;
     }
     var legend = document.createElement('div');
@@ -727,7 +848,13 @@
   }
 
   // Graded questions can be listed with the least often correctly answered first.
-  var questionOrder = 'hardest';
+  // The chosen order is kept in the address, so a reload or a shared link shows the same view.
+  var questionOrder = new URLSearchParams(window.location.search).get('order') === 'course' ? 'course' : 'hardest';
+  function rememberView(key, value, fallback) {
+    var url = new URL(window.location.href);
+    if (value === fallback) url.searchParams.delete(key); else url.searchParams.set(key, value);
+    window.history.replaceState(window.history.state, '', url);
+  }
   function applyQuestionOrder() {
     var cards = Array.from(blocksEl.children);
     cards.sort(function (a, b) {
@@ -761,6 +888,7 @@
       button.setAttribute('aria-pressed', String(questionOrder === choice[0]));
       button.addEventListener('click', function () {
         questionOrder = choice[0];
+        rememberView('order', questionOrder, 'hardest');
         renderOrderControl();
         applyQuestionOrder();
         orderEl.querySelector('[aria-pressed="true"]').focus();
@@ -807,11 +935,68 @@
       tiles.append(splitFigure(rating[1], uiText('{value} / 5', { value: formatScore(value) }), false, true, rating[2]));
     });
     kpisEl.replaceChildren(title, tiles);
+    if (!everyone) kpisEl.append(emptyReport());
+  }
+
+  // An empty part of the report is a short card, not a grey line.
+  function emptyCard(title, text) {
+    var box = document.createElement('div');
+    box.className = 'ac-empty';
+    var heading = document.createElement('p');
+    heading.className = 'ac-empty-title';
+    heading.textContent = title;
+    var body = document.createElement('p');
+    body.className = 'ac-empty-text';
+    body.textContent = text;
+    box.append(heading, body);
+    return box;
+  }
+  // Without participants the report says what to do next instead of showing only zeros.
+  function emptyReport() {
+    var box = document.createElement('div');
+    box.className = 'ac-empty';
+    var heading = document.createElement('p');
+    heading.className = 'ac-empty-title';
+    var text = document.createElement('p');
+    text.className = 'ac-empty-text';
+    var row = document.createElement('div');
+    row.className = 'ac-empty-actions';
+    if (filterQuery().size) {
+      heading.textContent = uiText('report.noMatchesTitle');
+      text.textContent = uiText('report.noMatchesText');
+      var clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'btn small';
+      clear.textContent = uiText('report.clearFilters');
+      clear.addEventListener('click', clearFilters);
+      row.append(clear);
+    } else {
+      heading.textContent = uiText('report.noParticipantsTitle');
+      text.textContent = uiText('report.noParticipantsText');
+      var share = document.createElement('a');
+      share.className = 'btn small primary';
+      share.href = Model.coursePaths(expeditionId).overview + '#delen';
+      share.textContent = uiText('report.shareLink');
+      row.append(share);
+    }
+    box.append(heading, text, row);
+    return box;
+  }
+  function clearFilters() {
+    activeGroups.clear();
+    meetingFilter = '';
+    fromDate.value = toDate.value = '';
+    [langSelect, kindSelect, periodSelect].forEach(function (select) { setSelect(select, ''); });
+    loadResponses();
   }
 
   async function loadResponses() {
     var sequence = ++requestId;
-    retry.hidden = true;
+    clearTimeout(groupTimer);
+    // A newer filter choice cancels the request that is still running.
+    if (loadController) loadController.abort();
+    var controller = loadController = window.AbortController ? new AbortController() : null;
+    hideNotice();
     // UX-119: Keep existing report visible with subtle Updating state while switching filters
     if (hasLoadedOnce && !report.hidden) {
       status.classList.remove('is-quiet');
@@ -828,7 +1013,7 @@
       var qs = filterQuery();
       syncAddress();
       var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses';
-      var resp = await client.authFetch(base + (qs.size ? '?' + qs : ''), {cache: 'no-store'});
+      var resp = await client.authFetch(base + (qs.size ? '?' + qs : ''), controller ? {cache: 'no-store', signal: controller.signal} : {cache: 'no-store'});
       var data = await readJson(resp);
       if (sequence !== requestId) return;
       if (!resp.ok || !data) {
@@ -840,6 +1025,8 @@
       }
       document.getElementById('academy-report-actions').hidden = false;
       document.getElementById('academy-report-tabs').hidden = false;
+      showHeroRoute(data.expedition.modules || []);
+      loadHero();
       document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
@@ -952,7 +1139,7 @@
             var agg = statsMap[blk.id];
             if (!agg) return;
             var name = activityName(blk.type);
-            var position = uiText('Station ').trim() + '\u00a0' + (mIdx + 1) + ' · ' + (reportLang === 'de' ? uiText('Schritt') : reportLang === 'nl' ? uiText('Stap') : uiText('Step')) + '\u00a0' + (sIdx + 1);
+            var position = uiText('report.position', { station: mIdx + 1, step: sIdx + 1 });
             var card = document.createElement('article');
             card.className = 'el-exp-card';
             card.dataset.order = String(cardOrder++);
@@ -969,7 +1156,7 @@
             sub.setAttribute('translate', 'no');
             if (agg.average !== undefined && agg.average !== null) {
               var avg = document.createElement('strong');
-              avg.textContent = uiText('Average score: ') + agg.average;
+              avg.textContent = uiText('report.averageScore', { score: i18n.number(agg.average, { maximumFractionDigits: 1 }) });
               card.appendChild(avg);
             }
             if (blk.type === 'balance_scale' && (agg.avgLoad !== null || agg.avgResource !== null)) {
@@ -978,12 +1165,12 @@
               var lc = document.createElement('div');
               lc.className = 'el-summary-balance-col';
               var lt = document.createElement('strong');
-              lt.textContent = uiText('Avg Load (Draaglast): ') + (agg.avgLoad !== null ? agg.avgLoad : '—');
+              lt.textContent = uiText('report.averageLoad', { value: agg.avgLoad !== null ? i18n.number(agg.avgLoad, { maximumFractionDigits: 1 }) : '—' });
               lc.appendChild(lt);
               var rc = document.createElement('div');
               rc.className = 'el-summary-balance-col';
               var rt = document.createElement('strong');
-              rt.textContent = uiText('Avg Resources (Draagkracht): ') + (agg.avgResource !== null ? agg.avgResource : '—');
+              rt.textContent = uiText('report.averageResource', { value: agg.avgResource !== null ? i18n.number(agg.avgResource, { maximumFractionDigits: 1 }) : '—' });
               rc.appendChild(rt);
               balRow.appendChild(lc);
               balRow.appendChild(rc);
@@ -1014,7 +1201,7 @@
               if (isMulti) {
                 var mNote = document.createElement('p');
                 mNote.className = 'el-exp-meta';
-                mNote.textContent = uiText('Share of ') + agg.count + (agg.count === 1 ? uiText(' respondent.') : uiText(' respondents.')) + uiText(' Each could choose more than one option, so the total can exceed 100%.');
+                mNote.textContent = uiText('report.multipleShare', { count: Number(agg.count) || 0 });
                 card.appendChild(mNote);
               }
               var choices = (blk.data.options || []).map(function (option) { return option.id; });
@@ -1087,7 +1274,7 @@
                 var cntMeta = document.createElement('p');
                 cntMeta.className = 'el-exp-meta';
                 var total = agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal;
-                cntMeta.textContent = uiText('Showing ') + shown.length + uiText(' of ') + total + uiText(' reflection excerpts');
+                cntMeta.textContent = uiText('report.excerptsShown', { shown: shown.length, count: total });
                 if (total > agg.samples.length) cntMeta.textContent += ' ' + uiText('Export the CSV for all responses.');
                 samplesWrap.appendChild(cntMeta);
                 shown.forEach(function (txt) {
@@ -1101,7 +1288,7 @@
                   var moreBtn = document.createElement('button');
                   moreBtn.type = 'button';
                   moreBtn.className = 'btn small';
-                  moreBtn.textContent = showingAll ? uiText('Show fewer') : (uiText('Show ') + agg.samples.length + uiText(' excerpts'));
+                  moreBtn.textContent = showingAll ? uiText('Show fewer') : uiText('report.showExcerpts', { count: agg.samples.length });
                   moreBtn.addEventListener('click', function () {
                     showingAll = !showingAll;
                     drawSamples();
@@ -1189,7 +1376,7 @@
       feedbackEl.textContent = '';
       var fb = data.pilotFeedback || [];
       if (!fb.length) {
-        feedbackEl.textContent = uiText('No pilot usability feedback submitted yet.');
+        feedbackEl.replaceChildren(emptyCard(uiText('report.noFeedbackTitle'), uiText('No pilot usability feedback submitted yet.')));
       } else {
         fb.forEach(function (item) {
           var row = document.createElement('div');
@@ -1203,13 +1390,12 @@
         });
       }
     } catch (err) {
-      if (sequence !== requestId || err.code === 'auth/session-changed') return;
+      if (sequence !== requestId || err.code === 'auth/session-changed' || err.name === 'AbortError') return;
       report.classList.remove('el-resp-updating');
       report.setAttribute('aria-busy', 'false');
       report.hidden = !hasLoadedOnce;
-      status.classList.remove('is-quiet');
-      status.textContent = hasLoadedOnce ? err.message + uiText(' Previous results are still shown.') : err.message;
-      retry.hidden = false;
+      status.textContent = '';
+      showNotice(hasLoadedOnce ? uiText('report.loadFailedKept', { reason: err.message }) : err.message, { retry: true });
     }
   }
 
@@ -1236,13 +1422,21 @@
     document.getElementById('academy-reset-description').textContent = resetOffer.pending ? uiText('report.resetResumeDescription') : uiText('report.resetDescription');
     resetConfirm.textContent = resetOffer.pending ? uiText('report.resetResume') : uiText('report.resetConfirm');
     resetError.hidden = true;
+    // Wiping every result asks for the same tick as erasing a course; resuming an earlier wipe does not.
+    resetAgree.checked = false;
+    document.getElementById('academy-reset-check').hidden = !!resetOffer.pending;
+    resetConfirm.disabled = !resetOffer.pending;
     resetDialog.showModal();
   });
 
+  function resetAgreed() { return !!(resetOffer && resetOffer.pending) || resetAgree.checked; }
+  resetAgree.addEventListener('change', function () { if (!resetConfirm.hasAttribute('aria-busy')) resetConfirm.disabled = !resetAgreed(); });
   function setResetBusy(busy) {
     resetCancel.disabled = busy;
+    resetAgree.disabled = busy;
     if (resetClose) resetClose.disabled = busy;
     window.XpedAcademyControls.busy(resetConfirm, busy);
+    if (!busy) resetConfirm.disabled = !resetAgreed();
   }
 
   function closeReset() {
@@ -1252,7 +1446,7 @@
   }
 
   function cancelReset() {
-    if (resetConfirm.disabled) return;
+    if (resetConfirm.hasAttribute('aria-busy')) return;
     const refresh = resetAction?.attempted;
     closeReset();
     if (!resetButton.hidden) resetButton.focus();
@@ -1261,7 +1455,7 @@
   resetCancel.addEventListener('click', cancelReset);
   if (resetClose) resetClose.addEventListener('click', cancelReset);
   resetDialog.addEventListener('click', function (event) {
-    if (event.target !== resetDialog || resetConfirm.disabled) return;
+    if (event.target !== resetDialog || resetConfirm.hasAttribute('aria-busy')) return;
     const rect = resetDialog.getBoundingClientRect();
     const inside = event.clientX >= rect.left && event.clientX <= rect.right
       && event.clientY >= rect.top && event.clientY <= rect.bottom;
@@ -1271,7 +1465,7 @@
   resetDialog.querySelector('form').addEventListener('submit', async function (event) {
     event.preventDefault();
     const action = resetAction;
-    if (!action || resetConfirm.disabled) return;
+    if (!action || resetConfirm.disabled || !resetAgreed()) return;
     const session = client.captureSession();
     setResetBusy(true);
     resetError.hidden = true;
@@ -1364,16 +1558,19 @@
   function accountChanged(user) {
     ++requestId;
     clearReport();
+    clearHero();
     closeReset();
     updateReset(null);
     actions.hidden = !user;
-    retry.hidden = true;
-    document.getElementById('el-signin').hidden = !!user;
+    hideNotice();
     label.textContent = uiText('report.title');
     document.title = pageTitle;
     document.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (user) loadResponses();
-    else status.textContent = uiText('Sign in to view responses.');
+    else {
+      status.textContent = '';
+      showNotice(uiText('Sign in to view responses.'), { tone: 'info', signin: true });
+    }
   }
   if (auth) auth.onAuthStateChanged(accountChanged);
   else accountChanged(null);
