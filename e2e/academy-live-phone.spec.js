@@ -115,7 +115,10 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     await expect(page.locator('.xl-ended-card')).toBeVisible();
     const kept = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).kept.blk_15_1.items, live.code);
     expect(kept).toContain(label('sug_praten'));
+    // The cards are drawn after the page has loaded; wait until they stand still before tapping below them.
+    await expect.poll(() => page.locator('.xl-ended-cards .xs-card img').evaluateAll(pictures => pictures.length > 0 && pictures.every(picture => picture.complete))).toBe(true);
     await page.getByRole('button', { name: 'Wis mijn antwoorden van deze telefoon' }).tap();
+    await expect(page.locator('.xl-ended-card')).toHaveCount(0);
     expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
   } finally { await context.close(); }
 });
