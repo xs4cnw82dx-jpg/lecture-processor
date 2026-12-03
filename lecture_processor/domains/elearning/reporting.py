@@ -5,7 +5,6 @@ from datetime import date, datetime, time, timedelta
 import io
 import json
 import math
-import re
 from zoneinfo import ZoneInfo
 
 from werkzeug.utils import secure_filename

@@ -1,35 +1,16 @@
 const { test, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
-const { existsSync } = require('node:fs');
-const { createServer } = require('node:net');
-const { once } = require('node:events');
+const { startAcademyServer } = require('./helpers/academy-server');
 
 let academy;
-let preview;
+let server;
 
 test.beforeAll(async () => {
-  const socket = createServer();
-  socket.listen(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const port = socket.address().port;
-  await new Promise(resolve => socket.close(resolve));
-  academy = 'http://127.0.0.1:' + port;
-  const python = existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3';
-  preview = spawn(python, ['scripts/run_ui_preview.py', '--academy-memory', '--port', String(port)], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let diagnostics = '';
-  preview.stderr.on('data', data => { diagnostics = (diagnostics + data).slice(-2000); });
-  await expect.poll(async () => {
-    if (preview.exitCode !== null) throw new Error('Academy preview stopped: ' + diagnostics);
-    try { return (await fetch(academy + '/healthz')).status; } catch (_) { return 0; }
-  }, { timeout: 20000 }).toBe(200);
+  server = await startAcademyServer();
+  academy = server.origin;
 });
 
 test.afterAll(async () => {
-  if (preview && preview.exitCode === null && preview.signalCode === null) {
-    const stopped = once(preview, 'exit');
-    preview.kill('SIGTERM');
-    await stopped;
-  }
+  await server?.stop();
 });
 
 test.beforeEach(async ({ page }) => {

@@ -596,7 +596,7 @@ def test_one_network_cannot_start_an_endless_stream_of_learner_sessions(academy,
 
 
 def test_an_unchanged_save_gets_a_short_answer_and_a_normalized_one_the_full_course(academy):
-    client, store = academy.client, academy.store
+    client = academy.client
     course = make_course(client)
     url = f"{LIBRARY}/{course['id']}"
     lease = client.post(url + '/lease', headers=ADMIN, json={}).json['lease_token']

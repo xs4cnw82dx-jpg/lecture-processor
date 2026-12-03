@@ -1,22 +1,14 @@
 const { test, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
-const { existsSync } = require('node:fs');
-const { createServer } = require('node:net');
-const { once } = require('node:events');
+const { startAcademyServer } = require('./helpers/academy-server');
 const Model = require('../static/js/elearning-model');
-let origin, preview;
+let origin, server;
 
 test.beforeAll(async () => {
-  const portProbe = createServer().listen(0, '127.0.0.1');
-  await once(portProbe, 'listening');
-  const port = portProbe.address().port;
-  await new Promise(resolve => portProbe.close(resolve));
-  origin = 'http://127.0.0.1:' + port;
-  preview = spawn(existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3', ['scripts/run_ui_preview.py', '--academy-memory', '--port', String(port)], { stdio: 'ignore' });
-  await expect.poll(async () => { try { return (await fetch(origin + '/healthz')).status; } catch (_) { return 0; } }, { timeout: 20000 }).toBe(200);
+  server = await startAcademyServer();
+  origin = server.origin;
 });
 test.afterAll(async () => {
-  if (preview && preview.exitCode === null && !preview.signalCode) { const done = once(preview, 'exit'); preview.kill(); await done; }
+  await server?.stop();
 });
 async function post(url, body, token = 'academy-preview-token') {
   const result = await fetch(origin + url, { method:'POST', headers:{ Authorization:'Bearer ' + token, 'Content-Type':'application/json' }, body:JSON.stringify(body) });

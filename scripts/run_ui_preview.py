@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -24,12 +25,17 @@ from scripts.isolated_runtime import force_isolated_provider_environment
 def main() -> None:
     force_isolated_provider_environment()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', type=int, default=int(os.getenv('PORT', '5123')))
+    parser.add_argument('--port', type=int, default=int(os.getenv('PORT', '5123')),
+                        help='0 binds a free port; the preview prints the port it listens on')
     parser.add_argument('--academy', action='store_true', help='Preview the standalone xPED Academy')
     parser.add_argument('--academy-memory', action='store_true', help='Use an empty in-memory Academy course repository and synthetic test accounts')
     args = parser.parse_args()
-    if not 1024 <= args.port <= 65535:
-        parser.error('port must be between 1024 and 65535')
+    if args.port and not 1024 <= args.port <= 65535:
+        parser.error('port must be 0 or between 1024 and 65535')
+    # With port 0, bind before the app starts, so the app knows its own address
+    # and no other server can take the port in the meantime.
+    listener = socket.create_server(('127.0.0.1', 0)) if args.port == 0 else None
+    port = listener.getsockname()[1] if listener else args.port
 
     for name in ('RENDER', 'FIREBASE_CREDENTIALS', 'GOOGLE_APPLICATION_CREDENTIALS',
                  'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'STRIPE_SECRET_KEY',
@@ -38,7 +44,7 @@ def main() -> None:
     os.environ.update({
         'APP_ENV': 'test', 'SENTRY_ENVIRONMENT': 'test', 'FLASK_TESTING': '1',
         'FLASK_SECRET_KEY': 'isolated-local-ui-preview-only',
-        'PUBLIC_BASE_URL': f'http://127.0.0.1:{args.port}',
+        'PUBLIC_BASE_URL': f'http://127.0.0.1:{port}',
         'ENABLE_RUNTIME_JOB_RECOVERY': '0', 'ENABLE_BATCH_JOB_RECOVERY': '0',
         'GOOGLE_CALENDAR_ENABLED': '0',
     })
@@ -49,7 +55,7 @@ def main() -> None:
         if args.academy or args.academy_memory:
             from scripts.academy_preview import academy_preview
             with academy_preview(Path(storage) / 'synthetic-firebase.json', memory=args.academy_memory) as academy_app:
-                academy_app.run(host='127.0.0.1', port=args.port, debug=False, use_reloader=False, threaded=True)
+                _serve(academy_app, port, listener)
             return
         from lecture_processor import create_app
         from lecture_processor.runtime.bootstrap import FirebaseInitResult
@@ -64,7 +70,21 @@ def main() -> None:
             from scripts.planner_preview_fixture import install
             install(app)
         app.jinja_env.auto_reload = True
-        app.run(host='127.0.0.1', port=args.port, debug=False, use_reloader=False, threaded=True)
+        _serve(app, port, listener)
+
+
+def _serve(app, port: int, listener: socket.socket | None) -> None:
+    if listener is None:
+        app.run(host='127.0.0.1', port=port, debug=False, use_reloader=False, threaded=True)
+        return
+    from werkzeug.serving import make_server
+
+    app.debug = False
+    server = make_server('127.0.0.1', port, app, threaded=True, fd=listener.fileno())
+    listener.close()  # The server keeps its own duplicate of the bound socket.
+    # e2e/helpers/academy-server.js reads this line to learn the port.
+    print(f'Preview listening on http://127.0.0.1:{port}', flush=True)
+    server.serve_forever()
 
 
 if __name__ == '__main__':

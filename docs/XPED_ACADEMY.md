@@ -28,7 +28,7 @@ Live answers are added to the course results only when the course collects respo
 
 A live session holds up to 500 phones, at most 150 of them from one network address, and closes on its own when the presenter has not changed anything for 12 hours.
 
-CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`) as their own Playwright project in four shards, next to the four LectureProcessor shards. Run them locally with `npx playwright test --project=academy`. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
+CI runs the Academy browser specs (`e2e/academy-*.spec.js`, `e2e/xped-*.spec.js`) as their own Playwright project in four shards, next to the four LectureProcessor shards. Run them locally with `npx playwright test --project=academy`. Another CI job installs only `requirements-academy.txt` in a clean virtualenv and runs the Academy tests there with `scripts/run_academy_pytest.py`, so an import of a package that only Lecture Processor installs fails in CI instead of at the next deploy. The deployment trusts one forwarding proxy, Render. Cloudflare hosts the DNS-only records for the apex and www. Recheck proxy trust before changing this topology.
 
 ## Live presentations
 

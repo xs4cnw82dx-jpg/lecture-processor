@@ -4,11 +4,21 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
+// The catalogs a Lecture Processor page loads, in the order the page loads them.
+function loadedCatalogs() {
+  const head = fs.readFileSync(path.join(__dirname, '../templates/_preferences_head.html'), 'utf8');
+  const list = /data-i18n-catalogs="([^"]*)"/.exec(head);
+  assert.ok(list, 'the page head names its catalogs');
+  const names = [...list[1].matchAll(/filename='js\/([^']+)'/g)].map(match => match[1]);
+  assert.ok(names.length > 0, 'the page head names its catalogs');
+  return names;
+}
+
 function load(saved) {
   const context = { localStorage: { getItem: () => saved } };
   context.window = context;
   vm.createContext(context);
-  ['i18n-catalog.js', 'i18n-supplement.js', 'i18n-dynamic.js', 'i18n-dynamic-learning.js', 'i18n-dynamic-tools.js', 'i18n.js'].forEach((name) => {
+  [...loadedCatalogs(), 'i18n.js'].forEach((name) => {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/js', name), 'utf8'), context);
   });
   return context.LectureI18n;
@@ -83,12 +93,11 @@ test('static template interface copy is catalogued (brand names, formats and sho
   const context = {};
   context.window = context;
   vm.createContext(context);
-  ['i18n-catalog.js', 'i18n-supplement.js', 'i18n-dynamic.js', 'i18n-dynamic-learning.js', 'i18n-dynamic-tools.js', 'i18n-academy.js'].forEach(name => {
-    const filename = path.join(__dirname, '../static/js', name);
-    if (fs.existsSync(filename)) vm.runInContext(fs.readFileSync(filename, 'utf8'), context);
+  loadedCatalogs().forEach(name => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/js', name), 'utf8'), context);
   });
   const catalog = context.LectureI18nCatalog;
-  const neutral = new Set(['App', 'Lecture Processor', 'Physio', 'Physio Assistant', 'Screening', 'Tests', 'Network', 'kg', 'index.m3u8', 'yyyy-mm-dd', 'Cmd + Option + I', 'Ctrl + Shift + I', 'iPhone, iPad & Mac', './.venv/bin/python scripts/run_physio_companion.py']);
+  const neutral = new Set(['App', 'Lecture Processor', 'xPED Academy', 'Physio', 'Physio Assistant', 'Screening', 'Tests', 'Network', 'kg', 'index.m3u8', 'yyyy-mm-dd', 'Cmd + Option + I', 'Ctrl + Shift + I', 'iPhone, iPad & Mac', './.venv/bin/python scripts/run_physio_companion.py']);
   const decode = value => value.replace(/&(?:amp|lt|gt|quot|apos|nbsp|mdash|ndash|hellip|middot|larr|rarr);/g, entity => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ', '&mdash;': '—', '&ndash;': '–', '&hellip;': '…', '&middot;': '·', '&larr;': '←', '&rarr;': '→' })[entity]).replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code))).replace(/\s+/g, ' ').trim();
   const missing = [];
   for (const file of fs.readdirSync(path.join(__dirname, '../templates')).filter(name => name.endsWith('.html'))) {
@@ -132,7 +141,7 @@ test('catalog files register each translation once per language', () => {
     },
   });
   vm.createContext(context);
-  for (activeFile of ['i18n-catalog.js', 'i18n-dynamic.js', 'i18n-dynamic-learning.js', 'i18n-dynamic-tools.js', 'i18n-supplement.js', 'i18n-academy.js']) {
+  for (activeFile of loadedCatalogs()) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/js', activeFile), 'utf8'), context);
   }
   assert.deepEqual(duplicates, []);
@@ -147,4 +156,14 @@ test('reader names retain their displayed translation in each language', () => {
   assert.equal(i18n.t('Document Reader'), 'Document Reader');
   assert.equal(i18n.t('Image Reader'), 'Image Reader');
   assert.equal(i18n.t('URL Reader'), 'URL Reader');
+});
+
+test('the Lecture Processor e-learning dashboard and author administration read in Dutch', () => {
+  const i18n = load('{"language":"nl"}');
+  // The template splits this sentence around its link, so the text keeps its trailing space.
+  assert.equal(i18n.t('Your existing expeditions are available here. For new Academy courses, open '),
+    'Je bestaande expedities vind je hier. Voor nieuwe Academy-cursussen ga je naar ');
+  assert.equal(i18n.t('Manage Studio authors'), 'Studio-auteurs beheren');
+  assert.equal(i18n.t('No invited authors yet.'), 'Er zijn nog geen auteurs uitgenodigd.');
+  assert.equal(i18n.t('Author access is by invitation'), 'Auteur worden kan op uitnodiging');
 });

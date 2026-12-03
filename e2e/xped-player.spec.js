@@ -212,6 +212,8 @@ for (const [lang, oldNote, expected] of [
 }
 
 test('a learner can decline at a station entrance and finish and resume privately', async ({ page }, testInfo) => {
+  // A fake clock runs the debounced and retried progress saves on demand at the end.
+  await page.clock.install();
   await page.setViewportSize({ width: 390, height: 844 });
   const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
   course.shareOptions = { collectResponses: true, collectionVersion: 'pilot-one', collectPilotFeedback: true, allowStepComments: true };
@@ -238,7 +240,17 @@ test('a learner can decline at a station entrance and finish and resume privatel
   await page.reload();
   await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
   await expect(field).toHaveValue('Privé antwoord');
-  await page.waitForTimeout(450); // Retried or debounced progress would have reached the network by now.
+  // Count saves inside the page, so a save that the clock starts cannot race the network event.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.responseSaves = 0;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith('/responses')) window.responseSaves += 1;
+      return send.call(window, input, init);
+    };
+  });
+  await page.clock.runFor(5000); // Any debounced or retried progress save starts within this time.
+  expect(await page.evaluate(() => window.responseSaves)).toBe(0);
   expect(posts).toEqual([]);
 });
 
