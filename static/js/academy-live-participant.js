@@ -8,12 +8,17 @@
   var QUESTIONS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   // What this phone keeps of a session, so a reload loses nothing.
   var KEEP_DAYS = 7;
+  // Codes never use 0, 1, I or O, which people read as each other.
+  var CODE_LETTERS = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/;
+  // The server says how long a phone waits between two questions; in a larger room, longer.
+  var POLL_AFTER = 2000;
 
   var mainEl = doc.getElementById('xl-main');
   var codeBadge = doc.getElementById('xl-code-badge');
   var statusBar = doc.getElementById('xl-status');
   var statusText = doc.getElementById('xl-status-text');
   var statusRetry = doc.getElementById('xl-status-retry');
+  var announcer = doc.getElementById('xl-announce');
   var viewer = doc.getElementById('xl-viewer');
   var viewerBody = doc.getElementById('xl-viewer-body');
   var initialCode = (doc.body.dataset.liveCode || '').trim().toUpperCase();
@@ -45,6 +50,8 @@
     data: null,
     etag: '',
     pollTimer: null,
+    pollAfter: POLL_AFTER,
+    retryAt: 0,
     lastRenderedKey: '',
     // Answers this phone sent, so a poll that crossed an answer cannot undo it on screen.
     localAnswers: {},
@@ -62,6 +69,8 @@
     // The collection version the phone was told about when it joined. Answers are only
     // added to the course results under that version.
     consentVersion: '',
+    // The course's title and start page, kept for the closing card when the server no longer sends them.
+    course: {},
   };
 
   function el(tag, className, text) {
@@ -78,7 +87,7 @@
   }
 
   function loc(val) {
-    var courseLang = (state.data && state.data.defaultLanguage) || 'nl';
+    var courseLang = state.course.defaultLanguage || 'nl';
     if (typeof val === 'string') return val;
     if (!val || typeof val !== 'object') return '';
     var order = [i18n.language || courseLang, courseLang].concat(SUPPORTED_LANGS);
@@ -100,7 +109,7 @@
   }
   function remember() {
     if (!state.joined) return;
-    write(keepKey(), { at: Date.now(), consentVersion: state.consentVersion, kept: state.kept, drafts: state.drafts });
+    write(keepKey(), { at: Date.now(), consentVersion: state.consentVersion, kept: state.kept, drafts: state.drafts, course: state.course });
   }
   function restore() {
     var saved = read(keepKey());
@@ -109,15 +118,34 @@
     state.consentVersion = String(saved.consentVersion || '');
     state.kept = saved.kept || {};
     state.drafts = saved.drafts || {};
+    state.course = saved.course && typeof saved.course === 'object' ? saved.course : {};
     return true;
+  }
+  // What the closing card needs of the course: its title, its language and its start page.
+  function learnCourse(data) {
+    if (typeof data.title !== 'string') return;
+    var start = data.startPage || {};
+    state.course = {
+      title: data.title,
+      defaultLanguage: data.defaultLanguage || 'nl',
+      startPage: { title: start.title, heroMedia: start.heroMedia, takeaway: start.takeaway },
+    };
   }
 
   /* ---- One status line at the bottom, always in the same place ---- */
+  // A region that is always on the page, so a screen reader hears each change; the status line comes and goes.
+  function announce(text) {
+    if (!text) return;
+    announcer.textContent = '';
+    setTimeout(function () { announcer.textContent = text; }, 60);
+  }
   function showStatus(kind, text) {
+    var changed = statusText.textContent !== (text || '');
     statusBar.hidden = !text;
     statusBar.dataset.kind = kind || '';
     statusText.textContent = text || '';
     statusRetry.hidden = kind !== 'failed';
+    if (changed) announce(text);
   }
   function showAnswerStatus() {
     var ids = state.questionIds || [];
@@ -133,21 +161,46 @@
 
   /* ---- Sending ---- */
   var sendTimers = {};
+  // The request that is on its way for a question. A question has one at a time, so the answer
+  // the server keeps is always the last one tapped.
+  var sending = {};
   // Remembers the answer at once and sends it, after a short pause when more taps may follow.
   function answer(blk, value, options) {
     var wait = (options && options.wait) || 0;
-    state.pending[blk.id] = { value: value, block: blk };
+    var before = state.pending[blk.id];
+    // A tap that replaces one that was not sent yet hears how the newer one went.
+    var item = { value: value, block: blk, waiting: before && !before.sent ? before.waiting : [] };
+    state.pending[blk.id] = item;
     showAnswerStatus();
     clearTimeout(sendTimers[blk.id]);
     return new Promise(function (resolve) {
-      sendTimers[blk.id] = setTimeout(function () { deliver(blk.id).then(resolve); }, wait);
+      item.waiting.push(resolve);
+      sendTimers[blk.id] = setTimeout(function () { deliver(blk.id); }, wait);
     });
   }
 
   async function deliver(blockId) {
+    while (sending[blockId]) await sending[blockId];
     var item = state.pending[blockId];
     if (!item) return true;
+    if (item.retryAt > Date.now()) return false;
+    var run = send(blockId, item);
+    sending[blockId] = run;
+    var sent = await run;
+    // A newer choice that waited for this request goes now, through its own call.
+    if (sending[blockId] === run) delete sending[blockId];
+    return sent;
+  }
+
+  async function send(blockId, item) {
+    item.sent = true;
     item.failed = false;
+    var result = false;
+    try { result = await post(blockId, item); } catch (_) { result = false; } finally { item.waiting.splice(0).forEach(function (resolve) { resolve(result); }); }
+    return result;
+  }
+
+  async function post(blockId, item) {
     showAnswerStatus();
     var data = {};
     try {
@@ -163,10 +216,17 @@
         }),
       });
       try { data = await resp.json(); } catch (_) { data = {}; }
+      if (resp.status === 404) {
+        // The session is gone: what this phone has is its closing card.
+        delete state.pending[blockId];
+        sessionGone();
+        return false;
+      }
       if (!resp.ok) {
         var refused = new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
         // A refusal is final for this answer; a busy or unreachable server is worth another try.
         refused.final = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
+        if (resp.status === 429) refused.wait = waitAsked(resp);
         throw refused;
       }
     } catch (err) {
@@ -177,6 +237,12 @@
         return false;
       }
       item.failed = true;
+      item.sent = false;
+      // A server that asks to wait gets its time; the answer then goes by itself.
+      if (err.wait) {
+        item.retryAt = Date.now() + err.wait;
+        setTimeout(sendWaiting, err.wait + Math.random() * 1000);
+      }
       showStatus('failed', uiText('live.retry'));
       return false;
     }
@@ -192,9 +258,17 @@
     return true;
   }
   function sendWaiting() {
-    Object.keys(state.pending).forEach(function (id) { if (state.pending[id].failed) deliver(id); });
+    Object.keys(state.pending).forEach(function (id) {
+      var item = state.pending[id];
+      if (item.failed && !(item.retryAt > Date.now())) deliver(id);
+    });
   }
   window.addEventListener('online', sendWaiting);
+  // Milliseconds from a Retry-After header, or a few seconds when it says nothing.
+  function waitAsked(resp) {
+    var seconds = Number(resp.headers.get('Retry-After'));
+    return Math.min(60000, (seconds > 0 ? seconds : 3) * 1000);
+  }
 
   // What an answer contributes to the card people take home.
   function cardEntry(blk, value) {
@@ -228,7 +302,14 @@
     mainEl.replaceChildren.apply(mainEl, nodes);
   }
 
+  // What is wrong with a typed code before it is looked up: too few characters, or ones that codes never have.
+  function codeProblem(cleaned) {
+    if (cleaned.length !== 6) return uiText('live.invalidCode');
+    return CODE_LETTERS.test(cleaned) ? '' : uiText('live.codeLetters');
+  }
+
   function renderCodeEntry(errorText) {
+    stopPolling();
     codeBadge.hidden = true;
     showStatus('', '');
     var card = el('section', 'xl-card xl-join-card');
@@ -237,8 +318,10 @@
       el('p', 'xl-sub', uiText('live.enterCodeHelp')),
     );
     var form = el('form', 'xl-code-form');
+    form.noValidate = true;
     var input = el('input', 'xl-code-input');
     input.type = 'text';
+    input.id = 'xl-code';
     input.maxLength = 7;
     input.autocomplete = 'off';
     input.autocapitalize = 'characters';
@@ -246,19 +329,36 @@
     input.placeholder = 'K4M 8P2';
     input.value = state.code;
     input.setAttribute('aria-label', uiText('live.codeLabel'));
+    var error = el('p', 'ac-notice ac-notice-inline');
+    error.id = 'xl-code-error';
+    error.dataset.tone = 'error';
+    error.setAttribute('role', 'alert');
+    function showProblem(text) {
+      error.textContent = text || '';
+      error.hidden = !text;
+      if (text) {
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', error.id);
+      } else {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }
+    }
+    showProblem(errorText);
     var btn = el('button', 'xl-cta-btn', uiText('live.openSession'));
     btn.type = 'submit';
-    form.append(input, btn);
-    if (errorText) {
-      var error = el('p', 'xl-error', errorText);
-      error.setAttribute('role', 'alert');
-      card.append(error);
-    }
+    form.append(input, error, btn);
+    // A 0, 1, I or O is pointed out while typing; the rest waits until the code is sent.
+    input.addEventListener('input', function () {
+      showProblem(/[01IO]/i.test(input.value) ? uiText('live.codeLetters') : '');
+    });
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       var cleaned = input.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (cleaned.length !== 6) {
-        renderCodeEntry(uiText('live.invalidCode'));
+      var problem = codeProblem(cleaned);
+      if (problem) {
+        showProblem(problem);
+        input.focus();
         return;
       }
       state.code = cleaned;
@@ -268,6 +368,42 @@
     card.append(form);
     show(card);
     input.focus();
+  }
+
+  // The server cannot be reached yet: the phone says so and keeps trying by itself.
+  function renderConnecting() {
+    codeBadge.hidden = true;
+    var card = el('section', 'xl-card xl-wait-card');
+    card.append(
+      el('div', 'xl-wait-pulse'),
+      el('h1', 'xl-title', uiText('live.connecting')),
+      el('p', 'xl-sub', uiText('live.connectingHelp')),
+      button('xl-text-btn', uiText('live.otherCode'), function () {
+        clearTimeout(state.connectTimer);
+        state.code = '';
+        history.replaceState(null, '', '/doe-mee');
+        renderCodeEntry();
+      }),
+    );
+    show(card);
+  }
+
+  // Somebody who opens the code of a finished session, without having taken part, hears that it is over.
+  function renderOverView() {
+    var card = el('section', 'xl-card xl-ended-card');
+    card.append(
+      el('h1', 'xl-title', uiText('live.overTitle')),
+      el('p', 'xl-sub', uiText('live.overHelp')),
+      button('xl-cta-btn', uiText('live.otherCode'), function () {
+        state.code = '';
+        state.data = null;
+        state.lastRenderedKey = '';
+        history.replaceState(null, '', '/doe-mee');
+        renderCodeEntry();
+      }),
+    );
+    show(card);
+    focusHeading();
   }
 
   function picture(media, className) {
@@ -546,7 +682,12 @@
     draftOf(blk, area, typeof existing === 'string' ? existing : '');
     var send = button('xl-cta-btn', uiText('live.sendAnswer'), async function () {
       var text = area.value.trim();
-      if (text && await answer(blk, text)) dropDraft(blk);
+      if (!text) return;
+      // One text at a time: a second tap waits for the first.
+      send.disabled = true;
+      try {
+        if (await answer(blk, text)) dropDraft(blk);
+      } finally { send.disabled = false; }
     });
     box.append(area, send, textHint());
     return box;
@@ -775,7 +916,8 @@
 
   // One title everywhere: what the start page says, or the name of the expedition.
   function courseTitle() {
-    return loc(state.data.startPage && state.data.startPage.title) || state.data.title || 'xPEDitie Pijn';
+    var course = state.course;
+    return loc(course.startPage && course.startPage.title) || course.title || 'xPEDitie Pijn';
   }
 
   function renderEndedView() {
@@ -789,18 +931,19 @@
     var last = function (kind) { return kept.filter(function (entry) { return entry.kind === kind; }).pop() || null; };
     var plan = last('mini_plan');
     var balance = last('balance_scale');
+    var startPage = state.course.startPage || {};
     var content = {
-      title: state.data.title || courseTitle(), lang: i18n.language, balance: balance && balance.balance,
+      title: state.course.title || courseTitle(), lang: i18n.language, balance: balance && balance.balance,
       plan: plan && { items: plan.items },
       answers: kept.filter(function (entry) { return entry !== plan && entry !== balance; }),
     };
-    var picked = state.data.startPage && state.data.startPage.heroMedia;
+    var picked = startPage.heroMedia;
     if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
 
     var actions = el('div', 'xl-ended-actions');
     var panelBox = el('div', 'xl-ended-cards');
     loadSummaryCard().then(function (maker) {
-      Object.assign(content, maker.takeaway(state.data.startPage, loc));
+      Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
       panelBox.replaceChildren(maker.panel(content));
     }, function () { panelBox.replaceChildren(el('p', 'xl-sent-note', uiText('live.saveImageFailed'))); });
@@ -830,6 +973,7 @@
       show(el('p', 'xl-card xl-sub', uiText('live.phoneCleared')));
     }));
     show(card);
+    focusHeading();
   }
 
   var summaryCardPromise = null;
@@ -848,13 +992,24 @@
     return summaryCardPromise;
   }
 
+  // A new screen gets the focus on its heading, so a screen reader starts there.
+  function focusHeading() {
+    var heading = mainEl.querySelector('h1, h2');
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
   function renderLiveView() {
     if (!state.data) return;
     codeBadge.hidden = false;
     codeBadge.textContent = state.code.slice(0, 3) + ' ' + state.code.slice(3);
 
-    if (!state.joined && state.data.status !== 'ended') {
-      renderWelcomeCard();
+    if (!state.joined) {
+      if (state.data.status === 'ended') {
+        stopPolling();
+        renderOverView();
+      } else renderWelcomeCard();
       return;
     }
 
@@ -892,6 +1047,7 @@
         el('p', 'xl-sub', uiText('live.waitingForStart')),
       );
       show(waitCard);
+      focusHeading();
       return;
     }
 
@@ -902,6 +1058,8 @@
         el('p', 'xl-sub', uiText('live.spotlightWatchHelp')),
       );
       show(pauseCard);
+      focusHeading();
+      announce(uiText('live.spotlightWatchTitle'));
       return;
     }
 
@@ -915,7 +1073,13 @@
       show(container);
       showReveal();
       showAnswerStatus();
-    } else show(renderInfoSlide(slide));
+      var first = questions[0];
+      announce(uiText('live.newQuestion', { question: loc(first.data.question || first.data.statement || first.data.prompt || first.data.title) || loc(slide.title) }));
+    } else {
+      show(renderInfoSlide(slide));
+      announce(loc(slide.title) || uiText('live.lookAtScreenTitle'));
+    }
+    focusHeading();
     window.scrollTo({ top: 0 });
     if (unsent && !questions.some(function (b) { return state.drafts[b.id]; })) {
       showStatus('note', uiText('live.draftKept'));
@@ -923,12 +1087,15 @@
     }
   }
 
+  /* What one question to the server found: 'ok'; 'gone' when the session does not exist (any more);
+     'invalid' for a code that cannot exist; 'refused' when the server will not answer this phone;
+     'busy' when it asks to wait; and 'offline' for a hiccup that is worth another try. */
   async function fetchState(initial) {
     if (!state.code) {
       renderCodeEntry();
-      return true;
+      return 'refused';
     }
-    if (state.inFlight && !initial) return true;
+    if (state.inFlight && !initial) return 'ok';
     var seq = ++state.requestSeq;
     state.inFlight = true;
     try {
@@ -938,15 +1105,20 @@
         headers: headers,
         cache: 'no-store',
       });
-      if (resp.status === 304) return true;
-      var data = {};
-      try { data = await resp.json(); } catch (_) { data = {}; }
-      if (!resp.ok) {
-        if (initial) renderCodeEntry(data.error ? uiText(data.error) : uiText('live.sessionNotFound'));
-        return resp.status < 500;
+      var after = Number(resp.headers.get('X-Poll-After'));
+      if (after > 0) state.pollAfter = Math.min(10000, Math.max(1000, after * 1000));
+      if (resp.status === 304) return 'ok';
+      if (resp.status === 404) return 'gone';
+      if (resp.status === 400) return 'invalid';
+      if (resp.status === 429) {
+        state.retryAt = Date.now() + waitAsked(resp);
+        return 'busy';
       }
+      if (resp.status >= 500) return 'offline';
+      if (!resp.ok) return 'refused';
+      var data = await resp.json();
       // A slower, older reply must not replace a newer one.
-      if (seq < state.appliedSeq) return true;
+      if (seq < state.appliedSeq) return 'ok';
       state.appliedSeq = seq;
       if (state.data && data.slideIndex !== state.data.slideIndex) {
         state.localAnswers = {};
@@ -956,14 +1128,25 @@
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
+      learnCourse(data);
+      remember();
       renderLiveView();
-      return true;
+      return 'ok';
     } catch (_) {
-      if (initial) renderCodeEntry(uiText('live.connectionError'));
-      return false;
+      // No connection, or a page instead of an answer while the server restarts.
+      return 'offline';
     } finally {
       state.inFlight = false;
     }
+  }
+
+  // The session no longer exists, for example with its course: a phone that took part keeps its closing card.
+  function sessionGone() {
+    stopPolling();
+    letSleep();
+    state.data = Object.assign({ slideIndex: 0 }, state.data || {}, { status: 'ended', currentSlide: null });
+    state.lastRenderedKey = '';
+    renderLiveView();
   }
 
   function stopPolling() {
@@ -972,20 +1155,36 @@
     state.pollTimer = null;
   }
 
+  /* How long until the next question to the server. A hidden phone checks in rarely but often enough
+     to stay counted. After a hiccup the wait doubles and is drawn at random up to that, so a room
+     that lost the server comes back spread out instead of all at once. */
+  function pollDelay(failures) {
+    if (doc.hidden) return 15000;
+    if (!failures) return state.pollAfter * (0.85 + Math.random() * 0.3);
+    var most = Math.min(30000, state.pollAfter * Math.pow(2, failures));
+    return Math.max(state.retryAt - Date.now(), 1000 + Math.random() * (most - 1000));
+  }
+
   function scheduleNextPoll() {
     clearTimeout(state.pollTimer);
     if (!state.polling) return;
-    // A hidden phone checks in rarely but often enough to stay counted; errors back off.
-    var delay = doc.hidden ? 15000 : Math.min(15000, 1500 * Math.pow(2, state.failures));
     state.pollTimer = setTimeout(async function () {
-      var ok = await fetchState(false);
+      var result = await fetchState(false);
+      if (!state.polling) return;
+      if (result === 'gone') return sessionGone();
+      if (result === 'invalid' || result === 'refused') {
+        stopPolling();
+        showStatus('refused', uiText('live.connectionError'));
+        return;
+      }
+      var ok = result === 'ok';
       var back = ok && state.failures > 1;
-      state.failures = ok ? 0 : Math.min(state.failures + 1, 4);
+      state.failures = ok ? 0 : Math.min(state.failures + 1, 5);
       if (state.failures === 2) showStatus('offline', uiText('live.offline'));
       if (back) showAnswerStatus();
       if (ok) sendWaiting();
       scheduleNextPoll();
-    }, delay + Math.floor(Math.random() * 250));
+    }, pollDelay(state.failures));
   }
 
   function startPolling() {
@@ -1004,14 +1203,27 @@
     keepAwake();
   });
 
-  // A phone that already joined goes straight back to its question or its closing card.
+  /* A phone that already joined goes straight back to its question or its closing card. A server
+     that cannot be reached yet, for example while it restarts, is asked again and again. */
   function start() {
     var back = restore();
-    fetchState(true).then(function () {
+    clearTimeout(state.connectTimer);
+    connect(back, 0);
+  }
+  async function connect(back, attempt) {
+    var result = await fetchState(true);
+    if (result === 'ok') {
       if (!back || !state.data || state.data.status === 'ended') return;
       keepAwake();
       startPolling();
-    });
+      return;
+    }
+    if (result === 'gone' && back) return sessionGone();
+    if (result === 'gone') return renderCodeEntry(uiText('live.sessionNotFound'));
+    if (result === 'invalid') return renderCodeEntry(codeProblem(state.code) || uiText('live.codeLetters'));
+    if (result === 'refused') return renderCodeEntry(uiText('live.connectionError'));
+    renderConnecting();
+    state.connectTimer = setTimeout(function () { connect(back, attempt + 1); }, pollDelay(Math.min(attempt + 1, 5)));
   }
 
   forgetOld();

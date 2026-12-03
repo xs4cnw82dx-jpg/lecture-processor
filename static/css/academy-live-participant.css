@@ -164,12 +164,11 @@
   cursor: pointer;
 }
 .xl-cta-btn:disabled { opacity: .5; cursor: not-allowed; }
-.xl-error {
-  margin: 0;
-  color: var(--xl-coral);
-  font-size: 16px;
-  font-weight: 600;
-}
+/* The code form: the notice about a wrong code stands between the field and its button. */
+.xl-code-form .ac-notice[hidden] { display: none; }
+.xl-code-input[aria-invalid="true"] { border-color: var(--xl-coral); }
+/* A heading gets the focus by script when a new screen appears; it needs no ring of its own. */
+.xl-live-main :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 
 .xl-slide-wrap { display: grid; gap: 16px; }
 .xl-spotlight-host-banner {
