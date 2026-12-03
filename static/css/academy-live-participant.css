@@ -103,7 +103,6 @@
   line-height: 1.5;
   color: var(--xl-muted);
 }
-.xl-step-tag { margin: 0; color: var(--xl-blue-ink); font-size: 14px; font-weight: 600; }
 .xl-anonymous {
   margin: 0;
   padding: 6px 14px;
@@ -116,6 +115,7 @@
 .xl-info-card { justify-items: start; }
 .xl-info-text { margin: 0; font-size: 17px; line-height: 1.5; }
 .xl-info-image { display: block; width: auto; max-width: 100%; max-height: 220px; margin-inline: auto; object-fit: contain; }
+.xl-info-image.is-framed { box-sizing: border-box; width: 100%; padding: 14px; border-radius: var(--ac-radius-control); background: var(--xl-soft); }
 
 .xl-code-form, .xl-word-form {
   display: grid;

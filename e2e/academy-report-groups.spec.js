@@ -46,11 +46,9 @@ for (const width of [390, 1280]) {
 test('a meeting moves to another group and groups are merged and archived on the results page', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await meetings(request, academyOrigin);
   await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
-  const rows = page.locator('#ac-report-meetings tbody tr');
-  const two = rows.filter({ hasText: /\b2\b.*2.*Bekijk/ });
   const groups = page.locator('#el-resp-groups');
   await expect(groups.getByRole('row').filter({ hasText: 'Beijum' })).toContainText('3');
-  await two.last().getByRole('combobox').or(two.last().locator('select')).first().evaluate(() => {});
+  await expect(page.locator('#ac-report-meetings tbody select')).not.toHaveCount(0);
   await page.evaluate(() => {
     const select = [...document.querySelectorAll('#ac-report-meetings select')].find(item => item.value === 'selwerd');
     select.value = 'beijum';

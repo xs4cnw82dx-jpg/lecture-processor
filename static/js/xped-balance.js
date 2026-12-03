@@ -251,23 +251,27 @@
 
   /* One drawing for the slide, the phone, the take-home card and print. The names stand next to the
      scale on a slide and below it on a card; a phone shows them as the buttons people tap. */
-  function layout(variant, sides) {
+  var STAGE_HEIGHT = 422;
+  function layout(variant, sides, width) {
     if (variant === 'phone') return { width: 720, height: 300, center: 360, beam: 46, arm: 190, half: 128, drop: 172, foot: 284, ball: 24, base: 0.82, lists: null };
     if (variant === 'scale') return { width: 1000, height: 460, center: 500, beam: 62, arm: 232, half: 180, drop: 258, foot: 436, ball: 38, base: 1.1, lists: null };
     if (variant !== 'card' && variant !== 'pdf') {
-      return { width: 1168, height: 422, center: 584, beam: 50, arm: 138, half: 120, drop: 212, foot: 405, ball: 27, base: 1,
-        lists: [{ x: 28, y: 14, width: 284, height: 397, font: 22 }, { x: 856, y: 14, width: 284, height: 397, font: 22, side: 'right' }] };
+      // A wider slide gives the names more room; the scale itself stays in the middle.
+      var across = Math.max(1168, width || 0);
+      var names = 284 + (across - 1168) / 2;
+      return { width: across, height: STAGE_HEIGHT, center: across / 2, beam: 50, arm: 138, half: 120, drop: 212, foot: 405, ball: 27, base: 1,
+        lists: [{ x: 28, y: 14, width: names, height: 397, font: 22 }, { x: across - 28 - names, y: 14, width: names, height: 397, font: 22, side: 'right' }] };
     }
     var rows = Math.max(1, sides.load.length, sides.resource.length);
-    var names = 56 + Math.min(rows, 14) * 46;
-    return { width: 1000, height: 486 + names, center: 500, beam: 66, arm: 230, half: 170, drop: 272, foot: 446, ball: 38, base: 1.15,
-      lists: [{ x: 44, y: 478, width: 436, height: names - 12, font: 29 }, { x: 524, y: 478, width: 436, height: names - 12, font: 29 }] };
+    var below = 56 + Math.min(rows, 14) * 46;
+    return { width: 1000, height: 486 + below, center: 500, beam: 66, arm: 230, half: 170, drop: 272, foot: 446, ball: 38, base: 1.15,
+      lists: [{ x: 44, y: 478, width: 436, height: below - 12, font: 29 }, { x: 524, y: 478, width: 436, height: below - 12, font: 29 }] };
   }
 
   function figure(sides, options) {
     options = options || {};
     var text = words(options.lang);
-    var box = layout(options.variant, sides);
+    var box = layout(options.variant, sides, options.width);
     var id = 'xbf' + (serial += 1) + '-';
     var now = tilt(sides);
     var before = typeof options.from === 'number' ? options.from : now;
@@ -323,6 +327,11 @@
     }
     svg.append(beam, dish('load', -1, '#d97a74'), dish('resource', 1, '#1fe4a9'),
       shape('circle', { cx: center, cy: y, r: 15 * k, fill: '#062940', stroke: '#ffffff', 'stroke-width': 4 * k }), shape('circle', { cx: center, cy: y, r: 5 * k, fill: '#ffffff' }));
+    // Without the names beside it, the drawing still says which side is which.
+    if (options.named) {
+      // In the lower corners, where the beam never comes.
+      svg.append(label(36, box.height - 18, titles.load, 32, { fill: '#ffb3ab', 'font-weight': 700 }), label(box.width - 36, box.height - 18, titles.resource, 32, { fill: '#76f6cf', 'font-weight': 700, 'text-anchor': 'end' }));
+    }
     if (box.lists) svg.append(list(sides.load, titles.load, '#ffb3ab', box.lists[0], paint, text), list(sides.resource, titles.resource, '#76f6cf', box.lists[1], paint, text));
     return svg;
   }
@@ -406,6 +415,8 @@
       var dots = el('span', 'xb-dots');
       dots.append(el('i'), el('i'), el('i'));
       button.append(mark, label, dots);
+      // A phone shows two names in a row. One very long word gets the whole row, so no word is ever cut.
+      button.classList.toggle('is-long', String(name || '').split(/[\s/-]+/).some(function (word) { return word.length > 12; }));
       function draw() {
         var score = get();
         button.dataset.level = String(score);
@@ -539,6 +550,6 @@
     return box;
   }
 
-  root.XpedBalance = { picker: picker, MAX_OWN: MAX_OWN, DOMAINS: DOMAINS, words: words, level: level, sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, colour: function (domain) { return (BALL[domain] || BALL.general)[0]; }, figure: figure };
+  root.XpedBalance = { STAGE_HEIGHT: STAGE_HEIGHT, picker: picker, MAX_OWN: MAX_OWN, DOMAINS: DOMAINS, words: words, level: level, sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, colour: function (domain) { return (BALL[domain] || BALL.general)[0]; }, figure: figure };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);

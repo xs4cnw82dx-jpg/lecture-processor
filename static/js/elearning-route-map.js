@@ -491,7 +491,7 @@
       bh.textContent = Model.ui(lang, 'myBalance');
       bSec.appendChild(bh);
       balances.forEach(function (bal) {
-        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'card', lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource }));
+        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource }));
         var bSentence = document.createElement('p');
         bSentence.className = 'el-summary-balance-sentence';
         bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang);

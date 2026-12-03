@@ -74,7 +74,7 @@
   };
 
   var View = window.XpedSlideView;
-  var canvas = View.mount(stageEl);
+  var canvas = View.mount(stageEl, { wide: true });
   var setMediaSource = View.mediaSource(function () { return state.client; });
   var slides = View.create({
     uiText: uiText,
@@ -422,13 +422,16 @@
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
-     their icon and tooltip stay: tools, going back, closing answers, (everything closer together),
+     their icon and tooltip stay: tools, closing answers, leaving, (everything closer together),
      ending the session, choosing for the balance. */
   var dock = doc.getElementById('xp-dock');
   var LAST_FIT = 6;
   var fit = 0;
-  // A label that made way stays away on this screen, so the buttons do not jump from slide to slide.
+  var fitSlide = -1;
+  // A label that made way stays away on this slide, so no button jumps while people answer.
   function fitDock() {
+    var now = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
+    if (now !== fitSlide) { fitSlide = now; fit = 0; }
     for (var level = Math.max(fit, window.innerWidth > 1900 ? 0 : 1); level <= LAST_FIT; level++) {
       dock.dataset.fit = String(level);
       // The right margin belongs to the bar as well, so the last button may not stand in it.

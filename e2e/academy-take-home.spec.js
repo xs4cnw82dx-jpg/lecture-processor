@@ -21,7 +21,7 @@ async function finishedCourse(page, request, origin) {
   await page.goto(origin + '/start/' + share.token);
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
   for (const chip of await page.locator('.xb-panel .xb-chip').all()) await chip.dispatchEvent('click');
-  await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
   await expect(page.locator('.xs-card')).toHaveCount(3, { timeout: 15_000 });
   return created.expedition;
 }
@@ -97,3 +97,51 @@ test('the step card says step or steps and uses the title of the author', async 
   });
   expect(headings).toEqual(['Mijn stap', 'Mijn stappen', 'Dit ga ik doen']);
 });
+
+for (const width of [360, 390]) {
+  test('a course on a phone of ' + width + ' px keeps its words whole and its buttons on one line', async ({ academyPage: page, academyOrigin, request }) => {
+    const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/bedrijven-fysiek', { headers: AUTH })).json();
+    const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+    const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', { headers: AUTH, data: { action: 'update_public', enabled: true } })).json();
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(academyOrigin + '/start/' + share.token);
+    // The picture of the start page is large enough to see.
+    await expect.poll(async () => (await page.locator('.xped-hero-art img').boundingBox()).height).toBeGreaterThan(110);
+    await page.getByRole('button', { name: /^Start/ }).first().click();
+    let seenBalance = false;
+    for (let step = 0; step < 30; step++) {
+      const wrong = await page.evaluate(() => {
+        const visible = node => node.getClientRects().length;
+        const found = [];
+        if (document.documentElement.scrollWidth > innerWidth) found.push('the page scrolls sideways');
+        // No name on the balance is cut in the middle of a word: every word fits its own line.
+        document.querySelectorAll('.xb-chip-name').forEach(node => {
+          if (!visible(node)) return;
+          const range = document.createRange(), text = node.firstChild;
+          for (const match of text.data.matchAll(/[^\s/-]+/g)) {
+            range.setStart(text, match.index);
+            range.setEnd(text, match.index + match[0].length);
+            if (range.getClientRects().length > 1) found.push(match[0] + ' is cut');
+          }
+        });
+        // A tab or a footer button that wraps is higher than one line.
+        document.querySelectorAll('.xb-tab, .el-player-nav .xped-btn').forEach(node => { if (visible(node) && node.offsetHeight > 56) found.push(node.textContent.trim() + ' wraps'); });
+        const footer = [...document.querySelectorAll('.el-player-nav .xped-btn')].filter(visible).map(node => Math.round(node.getBoundingClientRect().top));
+        if (new Set(footer).size > 1) found.push('the footer buttons are under each other');
+        return found;
+      });
+      expect(wrong, await page.locator('h1').first().textContent()).toEqual([]);
+      if (await page.locator('.xb-tab').count()) {
+        seenBalance = true;
+        await page.locator('.xb-chip').filter({ visible: true }).first().click();
+      }
+      const next = page.getByRole('button', { name: /^(Volgende|Door naar|Afronden)/ }).filter({ visible: true });
+      if (!await next.count()) break;
+      await next.last().click();
+    }
+    expect(seenBalance).toBe(true);
+    await expect(page.getByRole('button', { name: 'Bewaar als PDF' })).toBeVisible();
+    // The balance on the last page says which side is which, next to a list with the names.
+    await expect(page.locator('.el-summary-section .xped-balance-figure').first()).toContainText('Belastbaarheid');
+  });
+}

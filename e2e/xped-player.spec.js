@@ -74,7 +74,7 @@ test('custom artwork renders as an image and feedback stays editable after an in
   await expect(image).toBeVisible();
   // Custom SVG is rebuilt inline from the allowlist, so the drawing itself must be present and sized.
   expect(await image.evaluate(svg => svg.querySelector('circle') !== null && svg.getBoundingClientRect().width > 0)).toBe(true);
-  await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
   const submit = page.getByRole('button', { name: 'Verstuur feedback' });
   const comment = page.getByRole('textbox', { name: 'Wat viel op of kan nog beter?' });
   await comment.fill('Heldere uitleg.');

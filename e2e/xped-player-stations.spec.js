@@ -32,7 +32,7 @@ test('a station without steps is passed over in both directions', async ({ page 
 
   await page.getByRole('button', { name: /Lege halte/ }).click();
   await expect(title).toHaveText('Slot');
-  await expect(page.getByRole('button', { name: 'Afronden & samenvatting' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Afronden', exact: true })).toBeVisible();
 
   // Going back from the first step after the empty station lands on the last step before it.
   await page.getByRole('button', { name: 'Vorige' }).click();
@@ -54,6 +54,6 @@ test('the summary lists what someone put on both sides of the balance', async ({
   await page.getByRole('button', { name: 'Slecht slapen, niet gekozen' }).click();
   await page.getByRole('button', { name: 'Geldzaken, niet gekozen' }).click();
   await page.getByRole('button', { name: 'Sporten, niet gekozen' }).click();
-  await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
   await expect(page.locator('.el-summary-balance-col')).toHaveText(['BelastingSlecht slapen (een beetje)Geldzaken (een beetje)', 'BelastbaarheidSporten (een beetje)']);
 });

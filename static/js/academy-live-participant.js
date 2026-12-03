@@ -702,7 +702,7 @@
   function renderInfoSlide(slide) {
     var blocks = slide.blocks || [];
     var card = el('section', 'xl-card xl-info-card');
-    card.append(el('p', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title), el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')));
+    card.append(el('h1', 'xl-title', loc(slide.title) || uiText('live.lookAtScreenTitle')));
     // The author's own text for the phone comes before the first sentences of the slide.
     var text = loc(slide.phoneText) || blocks.map(function (blk) {
       if (blk.type === 'richtext' || blk.type === 'callout') return firstSentences(loc(blk.data.body), 260);
@@ -715,6 +715,8 @@
         var img = picture(blk.data.media, 'xl-info-image');
         if (!img) return;
         img.alt = loc(blk.data.alt);
+        // White parts of a framed picture need the same colour behind them as on the big screen.
+        if (blk.data.layout === 'framed') img.classList.add('is-framed');
         card.append(img);
       }
       if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkupMobile) {
@@ -900,7 +902,6 @@
     if (questions.length) {
       state.questionIds = questions.map(function (b) { return b.id; });
       var container = el('div', 'xl-slide-wrap');
-      container.append(el('p', 'xl-step-tag', loc(slide.moduleTitle) || state.data.title));
       if (state.data.isSpotlightHost) container.append(el('div', 'xl-spotlight-host-banner', uiText('live.youAreOnScreen')));
       container.append.apply(container, questions.map(renderQuestion));
       container.querySelectorAll('.xl-fields').forEach(function (fields) { fields.disabled = !!state.data.votingLocked; });

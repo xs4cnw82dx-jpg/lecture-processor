@@ -229,8 +229,6 @@
 .academy-media-occupied .el-dropzone > :is(span:last-child,svg) { display: none; }
 [data-product="academy"] .el-dropzone.is-dragover { outline: 2px dashed var(--journey-ink); outline-offset: -2px; }
 @media (max-width: 650px) {
-  [data-academy-player] .xped-hero-grid { grid-template-columns: minmax(0,1fr) minmax(100px, 37%); }
-  [data-academy-player] .xped-hero-art img { width: 100%; height: 100px; }
   [data-product="academy"] .academy-auth { width: min(440px, calc(100% - 24px)); margin: 16px auto 28px; grid-template-columns: minmax(0,1fr); }
   .academy-auth-fields { grid-row: 1; padding: 28px 24px; }
   .academy-auth-landscape { display: none; }
