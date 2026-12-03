@@ -1,0 +1,255 @@
+"""Request limits for the Academy: per network address, sized so a full classroom is never refused.
+
+A classroom, a venue or a school often shares one address, so every limit is far above what a
+class of 150 phones uses (see docs/XPED_ACADEMY.md). The counters live in this process, like the
+Academy's other limits; the Academy runs one worker.
+"""
+from __future__ import annotations
+
+from collections import OrderedDict
+import re
+import threading
+import time
+
+from flask import g, jsonify, request
+from werkzeug.exceptions import TooManyRequests
+
+from lecture_processor.domains.rate_limit import limiter
+from lecture_processor.runtime.container import get_runtime
+
+WINDOW_SECONDS = 60
+# Requests per address per minute, in separate buckets so phones never use up the presenter's share.
+GET_LIMITS = {
+    # 150 phones that each load 60 pictures in the same minute.
+    'media': 9000,
+    # 150 phones that poll a live session every 1.5 seconds, twice over.
+    'live': 12000,
+    # Opening a course, its learner page and the totals of other learners.
+    'public': 3000,
+    # Signed-in Studio screens: editor, reports, presenter.
+    'studio': 2400,
+}
+WRITES_PER_ADDRESS = 180
+# Unknown learner links and live codes: each one costs a database read.
+MISSES_PER_ADDRESS = 100
+MISS_WINDOW_SECONDS = 600
+# An unknown link or code is answered from memory for this long.
+MISS_MEMORY_SECONDS = 60
+
+_GET_BUCKETS = {
+    'elearning.api_public_asset': 'media',
+    'elearning.api_public_live_state': 'live',
+    'elearning.api_public_expedition': 'public',
+    'elearning.api_public_aggregates': 'public',
+    'elearning.public_player_page': 'public',
+    'academy.player': 'public',
+}
+_LIVE_LOOKUPS = ('elearning.api_public_live_state', 'elearning.api_public_live_answer')
+# Their own guards already limit writes: the Studio and learner API and the account routes.
+_GUARDED_WRITE_BLUEPRINTS = ('elearning', 'academy_account')
+_WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
+
+
+def _clock():
+    return time.monotonic()
+
+
+class WindowCounter:
+    """Counts per key in fixed windows: constant work per request, oldest keys dropped when full."""
+
+    def __init__(self, window_seconds, max_keys=50_000):
+        self.window, self.max_keys = window_seconds, max_keys
+        self._counts = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _entry(self, key, now):
+        start = now - now % self.window
+        entry = self._counts.get(key)
+        if entry is None or entry[0] != start:
+            entry = self._counts[key] = [start, 0]
+        self._counts.move_to_end(key)
+        while len(self._counts) > self.max_keys:
+            self._counts.popitem(last=False)
+        return entry
+
+    def take(self, key, limit):
+        """Count one request. Returns 0 when it is allowed, else the seconds until the next window."""
+        now = _clock()
+        with self._lock:
+            entry = self._entry(key, now)
+            if entry[1] >= limit:
+                return max(1, int(entry[0] + self.window - now))
+            entry[1] += 1
+            return 0
+
+    def add(self, key):
+        with self._lock:
+            self._entry(key, _clock())[1] += 1
+
+    def wait(self, key, limit):
+        """Seconds until the next window when this window already holds `limit`, else 0."""
+        now = _clock()
+        with self._lock:
+            entry = self._counts.get(key)
+            if entry and entry[0] == now - now % self.window and entry[1] >= limit:
+                return max(1, int(entry[0] + self.window - now))
+            return 0
+
+    def clear(self):
+        with self._lock:
+            self._counts.clear()
+
+
+class RecentKeys:
+    """Keys remembered for a fixed time, the oldest dropped first when full."""
+
+    def __init__(self, seconds, max_keys=20_000):
+        self.seconds, self.max_keys = seconds, max_keys
+        self._until = OrderedDict()
+        self._lock = threading.Lock()
+
+    def add(self, key):
+        with self._lock:
+            self._until.pop(key, None)
+            self._until[key] = _clock() + self.seconds
+            while len(self._until) > self.max_keys:
+                self._until.popitem(last=False)
+
+    def __contains__(self, key):
+        with self._lock:
+            until = self._until.get(key)
+            if until is None:
+                return False
+            if until <= _clock():
+                del self._until[key]
+                return False
+            return True
+
+    def discard(self, key):
+        with self._lock:
+            self._until.pop(key, None)
+
+    def clear(self):
+        with self._lock:
+            self._until.clear()
+
+
+class LookupGuard:
+    """Learner links or live codes: remember unknown ones, and slow an address that keeps missing.
+
+    A link that was found before is always looked up, so a class keeps working on a network
+    where someone else entered many wrong codes.
+    """
+
+    def __init__(self):
+        self.missing = RecentKeys(MISS_MEMORY_SECONDS)
+        self.known = RecentKeys(24 * 3600)
+        self.misses = WindowCounter(MISS_WINDOW_SECONDS)
+
+    def refusal(self, key, address):
+        """('missing', 0) for a recent miss, ('wait', seconds) when this address missed too often, else ('', 0)."""
+        if key in self.missing:
+            return 'missing', 0
+        wait = 0 if key in self.known else self.misses.wait(address, MISSES_PER_ADDRESS)
+        return ('wait', wait) if wait else ('', 0)
+
+    def missed(self, key, address):
+        self.missing.add(key)
+        self.misses.add(address)
+
+    def found(self, key):
+        self.known.add(key)
+        self.missing.discard(key)
+
+    def clear(self):
+        self.missing.clear()
+        self.known.clear()
+        self.misses.clear()
+
+
+share_links = LookupGuard()
+live_codes = LookupGuard()
+_requests = WindowCounter(WINDOW_SECONDS)
+
+
+def clear():
+    """Forget every count and remembered lookup in this process."""
+    share_links.clear()
+    live_codes.clear()
+    _requests.clear()
+
+
+def address():
+    return request.remote_addr or 'unknown'
+
+
+def _too_many(retry):
+    if not request.path.startswith('/api/'):
+        # A page answers with the Academy's own error page.
+        raise TooManyRequests(retry_after=retry)
+    return jsonify(error='Please wait a moment before trying again.'), 429, {'Retry-After': str(retry)}
+
+
+def _live_code():
+    raw = (request.view_args or {}).get('code', '')
+    return re.sub(r'[^A-Za-z0-9]', '', str(raw)).upper()
+
+
+def _limit_reads():
+    bucket = _GET_BUCKETS.get(request.endpoint)
+    if bucket is None:
+        if not request.path.startswith('/api/'):
+            return None
+        bucket = 'studio'
+    retry = _requests.take(bucket + ':' + address(), GET_LIMITS[bucket])
+    return _too_many(retry) if retry else None
+
+
+def _limit_writes():
+    if not request.path.startswith('/api/') or request.blueprint in _GUARDED_WRITE_BLUEPRINTS:
+        return None
+    allowed, retry = limiter.check_rate_limit(
+        key='academy:write:' + address(), limit=WRITES_PER_ADDRESS, window_seconds=60,
+        runtime=get_runtime(), local_only=True,
+    )
+    return None if allowed else _too_many(retry)
+
+
+def _guard_live_lookup():
+    refusal, wait = live_codes.refusal(_live_code(), address())
+    g.live_lookup_refused = bool(refusal)
+    if refusal == 'missing':
+        return jsonify(error='This live session was not found.'), 404
+    if refusal == 'wait':
+        return _too_many(wait)
+    return None
+
+
+def before_request():
+    if request.endpoint == 'static':
+        return None
+    if request.method in ('GET', 'HEAD'):
+        refused = _limit_reads()
+    elif request.method in _WRITE_METHODS:
+        refused = _limit_writes()
+    else:
+        refused = None
+    if refused is None and request.endpoint in _LIVE_LOOKUPS:
+        refused = _guard_live_lookup()
+    return refused
+
+
+def after_request(response):
+    """Learn which live codes exist: any session screen that loads one proves it."""
+    if not (request.view_args or {}).get('code') or not str(request.endpoint).startswith('elearning.'):
+        return response
+    if response.status_code < 400:
+        live_codes.found(_live_code())
+    elif response.status_code == 404 and request.endpoint in _LIVE_LOOKUPS and not g.get('live_lookup_refused'):
+        live_codes.missed(_live_code(), address())
+    return response
+
+
+def register(app):
+    app.before_request(before_request)
+    app.after_request(after_request)

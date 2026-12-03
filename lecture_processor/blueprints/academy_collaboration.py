@@ -7,6 +7,7 @@ from pathlib import Path
 from flask import Blueprint, current_app, jsonify, render_template, request
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_trash, elearning_service as studio, elearning_storage
@@ -20,8 +21,11 @@ def rejected(error):
 
 
 @collaboration.errorhandler(GoogleAPICallError)
-def unavailable(_error):
-    return jsonify(error='De gegevens zijn tijdelijk niet beschikbaar.'), 503
+def unavailable(error):
+    response = storage_error_response(error)
+    if response[1] == 503:
+        return jsonify(error='De gegevens zijn tijdelijk niet beschikbaar.'), 503
+    return response
 
 
 @collaboration.get('/starters/<starter_key>')
@@ -71,10 +75,16 @@ def workspace(expedition_id):
     )
 
 
+def _signed_in_body():
+    """Check who is asking before reading what they sent."""
+    studio.identity(get_runtime(), required=True)
+    return request.get_json(silent=True)
+
+
 @collaboration.post('/courses/<expedition_id>/translation-date')
 def set_translation_date(expedition_id):
     runtime = get_runtime()
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     if not isinstance(body, dict):
         raise model.ElearningError('Choose a valid date.', 400)
     value, language = body.get('date'), body.get('language')
@@ -177,7 +187,7 @@ def course_trash(expedition_id):
 def archive_course(expedition_id):
     """An archived course leaves the active list. Its link, content and results keep working."""
     runtime = get_runtime()
-    body = request.get_json(silent=True) or {}
+    body = _signed_in_body() or {}
     if type(body.get('archived')) is not bool:
         raise model.ElearningError('Choose a valid setting.', 400)
 
@@ -195,7 +205,7 @@ def archive_course(expedition_id):
 @collaboration.post('/courses/<expedition_id>/kind')
 def set_course_kind(expedition_id):
     """Whether people follow a course on their own, live with a group, or both."""
-    kind = (request.get_json(silent=True) or {}).get('deliveryMode')
+    kind = (_signed_in_body() or {}).get('deliveryMode')
     if kind not in model.VALID_DELIVERY_MODES:
         raise model.ElearningError('Choose a valid setting.', 400)
     _quick_edit(expedition_id, lambda course: None if course.get('deliveryMode', 'elearning') == kind else {'deliveryMode': kind}, extra_fields=('deliveryMode',))
@@ -204,7 +214,7 @@ def set_course_kind(expedition_id):
 
 @collaboration.post('/courses/<expedition_id>/title')
 def rename_course(expedition_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     if not isinstance(body, dict) or not isinstance(body.get('title'), str):
         raise model.ElearningError('Geef een geldige titel op.', 400)
     title = body['title'].strip()
@@ -236,7 +246,7 @@ def rename_course(expedition_id):
 
 @collaboration.post('/courses/<expedition_id>/cover')
 def update_course_cover(expedition_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     raw = body.get('cover') if isinstance(body, dict) else None
     cover = model.safe_media_ref(raw)
     if not isinstance(raw, dict) or raw.get('kind') != cover['kind']:
@@ -267,7 +277,7 @@ def update_course_cover(expedition_id):
 
 @collaboration.post('/courses/<expedition_id>/stations/<module_id>/estimate')
 def update_station_estimate(expedition_id, module_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     raw = body.get('estimatedMinutes') if isinstance(body, dict) else None
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1 or raw > 120:
         raise model.ElearningError('Choose an estimated time between 1 and 120 minutes.', 400)
