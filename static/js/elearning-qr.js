@@ -13,7 +13,9 @@
     svg.setAttribute('viewBox', '0 0 ' + total + ' ' + total);
     svg.setAttribute('xmlns', ns);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'QR code for ' + text);
+    // The Academy names the code in the interface language; Lecture Processor keeps its English name.
+    var uiText = root.Xped && root.Xped.i18n ? root.Xped.i18n.t : null;
+    svg.setAttribute('aria-label', uiText ? uiText('workspace.linkQRCode') : 'QR code for ' + text);
     var bg = document.createElementNS(ns, 'rect');
     bg.setAttribute('width', String(total));
     bg.setAttribute('height', String(total));

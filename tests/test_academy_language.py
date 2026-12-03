@@ -180,7 +180,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
     expected = set()
     token = re.compile(r"""\buiText\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
     for path in (root / 'static/js').glob('*.js'):
-        if path.name.startswith(('elearning-', 'academy-')) and not path.name.endswith('.min.js'):
+        if path.name.startswith(('elearning-', 'academy-', 'xped-')) and not path.name.endswith('.min.js'):
             expected.update(ast.literal_eval(match[1]) for match in token.finditer(path.read_text()))
     parser = Environment()
     for path in (root / 'templates').rglob('*.html'):

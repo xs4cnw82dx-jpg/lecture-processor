@@ -15,7 +15,7 @@
     nl: {
       load: 'Belasting', resource: 'Belastbaarheid', heavier: 'Meer belasting', even: 'In balans', lighter: 'Sterke belastbaarheid',
       empty: 'Kies hieronder wat bij jou speelt', groupEmpty: 'Nog niemand heeft iets gekozen',
-      hint: 'Tik om te kiezen. Tik nog eens om het zwaarder te laten wegen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
+      hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
       bio: 'Lichaam', psycho: 'Gedachten en gevoel', social: 'Omgeving en werk', people: '{n}×',
       add: 'Iets van jezelf toevoegen', addLoad: 'Wat belast jou?', addResource: 'Waar haal je energie uit?',
       addButton: 'Toevoegen', remove: 'Weghalen: {name}', area: 'Waar hoort het bij?',
@@ -30,14 +30,38 @@
     },
     de: {
       load: 'Belastung', resource: 'Belastbarkeit', heavier: 'Mehr Belastung', even: 'Im Gleichgewicht', lighter: 'Starke Belastbarkeit',
-      empty: 'Wähle unten, was bei dir eine Rolle spielt', groupEmpty: 'Noch niemand hat etwas gewählt',
-      hint: 'Tippe zum Auswählen. Tippe noch einmal, damit es mehr wiegt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
+      empty: 'Wählen Sie unten, was bei Ihnen eine Rolle spielt', groupEmpty: 'Noch niemand hat etwas gewählt',
+      hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
       bio: 'Körper', psycho: 'Gedanken und Gefühl', social: 'Umgebung und Arbeit', people: '{n}×',
-      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was belastet dich?', addResource: 'Woraus schöpfst du Energie?',
+      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was belastet Sie?', addResource: 'Woraus schöpfen Sie Energie?',
       addButton: 'Hinzufügen', remove: 'Entfernen: {name}', area: 'Wozu gehört es?',
     },
   };
-  function words(lang) { return WORDS[lang] || WORDS.nl; }
+  var catalogue;
+  // The Academy's catalogue holds these words for the page's own language: always on learner pages
+  // and on the beamer. The built-in words cover another language, such as the editor's preview.
+  function catalogueWords() {
+    if (catalogue !== undefined) return catalogue;
+    var i18n = root.Xped && root.Xped.i18n;
+    catalogue = null;
+    if (!i18n || i18n.t('balance.load') === 'balance.load') return catalogue;
+    var uiText = i18n.t;
+    catalogue = { lang: i18n.language, words: {
+      load: uiText('balance.load'), resource: uiText('balance.resource'), heavier: uiText('balance.heavier'),
+      even: uiText('balance.even'), lighter: uiText('balance.lighter'), empty: uiText('balance.empty'),
+      groupEmpty: uiText('balance.groupEmpty'), hint: uiText('balance.hint'),
+      levels: [uiText('balance.level0'), uiText('balance.level1'), uiText('balance.level2'), uiText('balance.level3')],
+      bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social'), people: uiText('balance.people'),
+      add: uiText('balance.add'), addLoad: uiText('balance.addLoad'), addResource: uiText('balance.addResource'),
+      addButton: uiText('balance.addButton'), remove: uiText('balance.remove'), area: uiText('balance.area'),
+    } };
+    return catalogue;
+  }
+  function words(lang) {
+    var own = catalogueWords();
+    if (own && own.lang === (lang || 'nl')) return own.words;
+    return WORDS[lang] || WORDS.nl;
+  }
 
   function level(raw) {
     var score = Number(raw);
