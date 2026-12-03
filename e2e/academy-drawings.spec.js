@@ -59,7 +59,18 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
 
   await card.locator('.xd-card-open').click();
   await page.getByRole('dialog', { name: 'Tekening bewerken' }).getByRole('button', { name: 'Verwijderen' }).click();
-  await page.locator('.xd-confirm').getByRole('button', { name: 'Verwijderen' }).click();
+  // The question has a heading of its own, and its text and buttons keep their distance from the edge.
+  const question = page.getByRole('dialog', { name: 'Tekening verwijderen' });
+  await expect(question).toContainText('houden hun eigen kopie');
+  const room = await question.evaluate(box => {
+    const outer = box.getBoundingClientRect();
+    return [box.querySelector('p'), box.querySelector('.el-dash-actions')].map(part => {
+      const inner = part.getBoundingClientRect();
+      return Math.min(inner.left - outer.left, outer.right - inner.right, outer.bottom - inner.bottom);
+    });
+  });
+  expect(Math.min(...room)).toBeGreaterThanOrEqual(16);
+  await question.getByRole('button', { name: 'Verwijderen' }).click();
   await expect(card).toHaveCount(0);
   await page.locator('.xd-folder', { hasText: 'Verwijderd' }).click();
   await card.getByRole('button', { name: 'Terugzetten' }).click();

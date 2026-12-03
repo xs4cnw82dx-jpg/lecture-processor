@@ -55,8 +55,8 @@
 /* ---- Editor ---- */
 [data-product="academy"] .xd-dialog.is-wide { width: min(1180px, calc(100vw - 32px)); max-width: none; }
 [data-product="academy"] .xd-dialog .el-dialog-body { padding-top: var(--ac-space-2); }
-.xd-confirm { width: min(460px, calc(100vw - 32px)); }
-.xd-confirm > p { margin: 0 0 var(--ac-space-5); line-height: 1.55; }
+[data-product="academy"] dialog.el-dialog.xd-confirm { width: min(480px, calc(100vw - 32px)); }
+.xd-confirm .el-dialog-body > p { margin: 0 0 var(--ac-space-5); color: var(--theme-ink-soft); line-height: 1.55; }
 .xd-editor { display: grid; gap: var(--ac-space-5); }
 .xd-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--ac-space-6); align-items: start; }
 .xd-steps, .xd-look { display: grid; gap: var(--ac-space-4); min-width: 0; }

@@ -2230,7 +2230,7 @@
     "drawing.removedHelp": "Gelöschte Zeichnungen bleiben hier, bis Sie sie wiederherstellen oder endgültig löschen. Folien, die sie verwenden, behalten ihre eigene Kopie.",
     "drawing.renameFolder": "Ordner umbenennen",
     "drawing.removeFolder": "Ordner löschen",
-    "drawing.removeFolderConfirm": "Ordner „{name}\" löschen? Die Zeichnungen darin bleiben gespeichert, ohne Ordner.",
+    "drawing.removeFolderConfirm": "Die Zeichnungen in „{name}\" bleiben gespeichert, ohne Ordner.",
     "drawing.folderName": "Name des Ordners",
     "drawing.search": "Zeichnung suchen",
     "drawing.loading": "Zeichnungen werden geladen…",
@@ -2298,10 +2298,10 @@
     "drawing.copy": "Kopie erstellen",
     "drawing.copyName": "{title} (Kopie)",
     "drawing.remove": "Löschen",
-    "drawing.removeConfirm": "Zeichnung löschen? Folien, die sie schon verwenden, behalten ihre eigene Kopie. Unter Gelöscht können Sie sie wiederherstellen.",
+    "drawing.removeConfirm": "Folien, die diese Zeichnung schon verwenden, behalten ihre eigene Kopie. Unter Gelöscht können Sie sie wiederherstellen.",
     "drawing.restore": "Wiederherstellen",
     "drawing.removeForGood": "Endgültig löschen",
-    "drawing.removeForGoodConfirm": "Diese Zeichnung endgültig löschen? Das lässt sich nicht rückgängig machen.",
+    "drawing.removeForGoodConfirm": "Sie können diese Zeichnung danach nicht mehr wiederherstellen.",
     "drawing.cancel": "Abbrechen",
     "drawing.close": "Schließen",
     "drawing.pick": "Aus Zeichnungen wählen",
@@ -2318,6 +2318,8 @@
     "drawing.lowContrast": "Auf dem dunkelblauen Hintergrund schlecht lesbar.",
     "drawing.reset": "Standardfarben",
     "drawing.allColours": "Alle {count} Farben",
-    "drawing.fewerColours": "Weniger Farben"
+    "drawing.fewerColours": "Weniger Farben",
+    "drawing.removeTitle": "Zeichnung löschen",
+    "drawing.removeForGoodTitle": "Endgültig löschen?"
   }
 }
