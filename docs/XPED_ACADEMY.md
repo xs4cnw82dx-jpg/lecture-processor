@@ -40,7 +40,7 @@ The presenter chooses the group on the start screen. A meeting without a group k
 
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.
 
-A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step.
+A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step. A picture, or a drawing with an upright version for phones (`svgMarkupMobile`), keeps its caption under it on the phone, as on the big screen. A wide drawing without that version opens on request with “Bekijk de tekening”.
 
 ## Phone preview
 

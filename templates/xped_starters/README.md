@@ -12,15 +12,18 @@ Gebruik deze gids als **volledig handboek** wanneer een menselijke auteur of AI-
    - **GEEN em-dashes (`—`)** in teksten voor deelnemers of slides. Gebruik gewone punten, komma's of dubbele punten.
    - **GEEN onnatuurlijke middelpunt-opstapelingen (`·`)** in lopende zinnen.
    - **GEEN stopwoorden of "AI-voorzichtigheid"**: herhaal niet steeds woorden als *"veilige dit"*, *"veilige dat"*, *"zonder verwijt"*, of vijf *"maar..."*-disclaimers achter elkaar. Zeg gewoon helder, eerlijk en direct wat je wilt uitleggen.
-   - **Begrijpelijke taal**: schrijf voor WIJ-teams op B1/A2-niveau (korte zinnen, geen jargon zonder uitleg; zeg bijvoorbeeld *"Je antwoorden verschijnen zonder naam op het scherm"* in plaats van *"anoniem"*).
+   - **Begrijpelijke taal**: schrijf voor WIJ-teams op B1/A2-niveau (korte zinnen, geen jargon zonder uitleg). Over meedoen zeg je precies: *"Deelname is anoniem."* Gebruik het woord anoniem verder niet.
+   - **Direct, zonder vulwoorden:** geen "rustig(e)" als vulwoord ("kleine, rustige stappen"), geen geruststelling ("dat is niet jouw schuld", "je kunt gerust...") en geen paren als "zwaarder / lichter". Gebruik de eigen woorden *Belasting* en *Belastbaarheid*.
+   - **Eén boodschap per dia**, hoogstens ongeveer 45 woorden lopende tekst. De spreker vertelt de rest (spreeknotities).
 2. **Conceptuele verandering zonder weerstand (*Explain Pain* H6 & Leventhal):**
    - Begin altijd met **erkenning**: pijn is altijd 100% echt en wat iemand tot nu toe dacht is volkomen logisch. Laat niemand zich dom of betrapt voelen.
-   - Bouw elke verschuiving rustig op: *Verkennen → Erkennen → Eén heldere verschuiving → Herkenbaar beeld of metafoor → Concrete betekenis voor het dagelijks leven*.
+   - Bouw elke verschuiving stap voor stap op: *Verkennen → Erkennen → Eén heldere verschuiving → Herkenbaar beeld of metafoor → Concrete betekenis voor het dagelijks leven*.
 3. **Wetenschappelijke nauwkeurigheid (helder gebracht):**
    - **Pijn is niet gelijk aan schade**: gevaarsensoren (nociceptoren) sturen waarschuwingssignalen; pas in het zenuwstelsel en brein ontstaat de pijnervaring.
-   - **Scans & artrose**: leg uit dat kraakbeen **geen autoband** is die alleen maar slijt. In gewrichten is voortdurend opbouw en afbraak van kraakbeen, en spieren, kapsels en banden om het gewricht heen vangen belasting op. Benoem het bekende MRI-onderzoek: **37% van de 20-jarigen zonder rugklachten** heeft tekenen van discusdegeneratie op een scan (Brinjikji et al., 2015, *AJNR*).
-   - **Modulatie**: gebruik de **Poortwachterstheorie (Gate Control Theory, Melzack & Wall)** over hoeveel waarschuwingssignalen in het ruggenmerg worden doorgelaten (remming vs. versterking via tast/beweging én dalende banen uit het brein), **niet** een simpele volumeknop.
-   - **Context**: gebruik herkenbare voorbeelden zoals **Rico Verhoeven** (een klap op straat doet enorm pijn, dezelfde klap in de ring voelt hij vaak nauwelijks; dat is niet alleen adrenaline, maar context en dreiging, met honderden dalende zenuwbanen per opstijgende zenuw).
+   - **Scans & artrose**: kraakbeen is **geen autoband** die alleen maar dunner wordt. Het bouwt op en breekt af, en spieren, kapsels en banden vangen samen de belasting op. Toon het scanonderzoek als **tabel** (`data_table`) met ook de ouderen, zodat mensen zien hoe gewoon veranderingen zijn: veranderde tussenwervelschijf 37% · 80% · 96%, uitpuilende schijf 30% · 60% · 84%, schijf die verder uitsteekt 29% · 36% · 43% bij 20, 50 en 80 jaar zonder klachten (Brinjikji e.a., 2015, *AJNR*, tabel 2; scans, vooral MRI). Schrijf "scan", niet "MRI".
+   - **Van prikkel naar pijn**: leg het uit in drie stappen (merken, doorgeven, afwegen). **Geen poort in het ruggenmerg en geen drempelwaarde** op de dia: het gaat om wat iemand ermee kan, niet om neurofysiologie. Wie ernaar vraagt, krijgt één zin uit de spreeknotities.
+   - **Context**: dezelfde klap voelt op straat anders dan in de ring. Gebruik "een kickbokser", geen bestaand persoon, en geen getallen over zenuwbanen.
+   - **Een te gevoelig alarm**: de inbraaksensor die ook afgaat bij een kat of een blaadje, en die kan bijleren als er niets gebeurt.
    - **Plasticiteit & bewegen**: wees duidelijk: **"Het brein moet opnieuw leren dat bewegen weer veilig is."**
    - **DIMs en SIMs**: splits dagelijkse factoren concreet uit (bijv. *Zorgen over geld* los van *Niet op je plek zijn op je werk*) zodat deelnemers zich breed kunnen herkennen.
 
@@ -32,7 +35,7 @@ AI-agents besteden vaak te weinig aandacht aan vormgeving. Volg daarom strikt he
 
 | Rol | Hex | Gebruik |
 |---|---|---|
-| **Warm Sand (achtergrond)** | `#FAF8F4` | Hoofdpagina, rustige SVG-achtergrond |
+| **Warm Sand (achtergrond)** | `#FAF8F4` | Hoofdpagina, lichte SVG-achtergrond |
 | **Deep Navy (koppen & lijnen)** | `#062940` | Display-koppen, assen, contrastelementen |
 | **Emerald Mint (Biologisch / SIM)** | `#116C59` / `#12B37E` / zacht `#DFF2E5` | Biologisch domein, draagkracht, positieve feedback |
 | **xPED Blue (Psychologisch)** | `#0C4D7A` / `#007ACC` / zacht `#E0F0FB` | Psychologisch domein, gedachten/context |
@@ -45,17 +48,18 @@ Gebruik altijd geldige paden onder `/static/images/xped/`:
 - `/static/images/xped/xped-brein-mascotte-met-gloeilamp.png` — Breinmascotte met gloeilamp (inzicht, brein & alarmsysteem).
 - `/static/images/xped/xped-arts.png` — Gesprek tussen zorgverlener en deelnemer (uitleg, scan bespreken, samen keuzes maken).
 - `/static/images/xped/xped-esther.png` — Moeder met jong kind op een speelkleed (alledaags gezinsleven & rugpijn).
-- `/static/images/xped/xped-inge.png` — Rustig moment bij het raam (herstel, gedachten, rust).
+- `/static/images/xped/xped-inge.png` — Moment bij het raam (herstel, gedachten, rust).
 - `/static/images/xped/xped-jan.png` — Drie mensen samen op pad met rolstoel, kaart en verrekijker (sociaal, samen vooruit).
 - `/static/images/xped/xped-wandelen.png` — Mensen wandelend buiten in beweging (opbouwen, buiten bewegen).
 - `/static/images/xped/academy-welcome.webp`, `academy-together.webp`, `academy-choices.webp`, `academy-steps.webp`, `academy-rest.webp`, `academy-finish.webp`.
 
 ### Eisen aan Custom SVG's & Animaties (`type: "custom_visual"`)
 Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, het actiepotentiaal, de poortwachter, kraakbeen vs. autoband of de wervelkolom):
-- Gebruik `preset: "custom-svg"` en plaats de complete, zelfstandige `<svg viewBox="0 0 800 380" role="img" aria-label="...">` in `data.svgMarkup`.
+- Gebruik `preset: "custom-svg"`. Zet een liggende tekening van `viewBox="0 0 1120 500"` in `data.svgMarkup` en een staande versie voor telefoons van `viewBox="0 0 720 900"` in `data.svgMarkupMobile`. Zonder staande versie toont de telefoon de knop "Bekijk de tekening".
+- Elke tekening heeft `<title>` en `<desc>`, eigen `id`'s (de staande versie een eigen voorvoegsel) en hoogstens 12 woorden. De rest staat in het bijschrift (`caption`): dat staat op de beamer én op de telefoon onder de tekening.
 - **Geen scripts, geen `<foreignObject>`, geen externe URL's** (wordt automatisch geschoond door `sanitize_svg_markup` in `model.py`).
-- Voeg subtiele, rustige **SVG SMIL-animaties** toe (`<animate>`, `<animateTransform>`, `<animateMotion>`) zoals pulserende waarschuwingssignalen langs een zenuwbaan, een openende/sluitende poort of een oplichtende drempelwaarde.
-- Ontwerp met ruime witruimte, afgeronde hoeken (`rx="16"`), leesbare labels (`font-family="system-ui, sans-serif"`, min. `14px` in `viewBox`-eenheden) en hoog contrast in het xPED-palet.
+- Beweging (`<animate>`, `<animateTransform>`) alleen als die iets uitlegt, nooit sneller dan 3 keer per seconde.
+- Letters minstens **20** eenheden in de liggende en **40** in de staande versie (`font-family="General Sans, Arial, sans-serif"`), afgeronde hoeken en hoog contrast in het xPED-palet. `tests/test_academy_blocks.py` controleert dat voor elke tekening in `drawings/`; zet nieuwe tekeningen daar ook neer.
 
 ---
 
@@ -113,9 +117,11 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
 ```
 
 ### Beschikbare bloktypes (exacte `type` namen)
-- **Uitleg & Beeld:** `richtext`, `image`, `story`, `callout` (`tone`: `bio|psycho|social|tip`), `stat_highlight` (`value`, `percent`, `tone`, `headline`, `caption`, `sourceLabel`, `sourceUrl`), `custom_visual` (`preset`: `custom-svg`, `svgMarkup`, `height`: `compact|medium|tall`, `caption`), `sources`, `video`, `audio`.
+- **Uitleg & Beeld:** `richtext`, `image`, `story`, `callout` (`tone`: `bio|psycho|social|tip`), `stat_highlight` (`value`, `percent`, `tone`, `headline`, `caption`, `sourceLabel`, `sourceUrl`), `custom_visual` (`preset`: `custom-svg`, `svgMarkup`, `svgMarkupMobile`, `height`: `compact|medium|tall`, `caption`), `data_table` (`title`, `caption`, `bars`, `columns`: `[{id, label}]`, `rows`: `[{id, label, values}]`; percentages krijgen een balkje), `image_cards` (drie kaarten met beeld), `sources`, `video`, `audio`.
 - **Interactief (werkt in e-learning ÉN live op het grote scherm!):**
   - `wordcloud` (`question`, `placeholder`, `maxWords`)
+  - `image_choice` (`question`, `options`: `[{id, label, detail, alt, media | svgMarkup, isCorrect}]`, `graded`, `explanation`, `checkupOf`): plaatjesvraag. Met `checkupOf` = id van een eerdere plaatjesvraag wordt dit de check-up aan het eind: dezelfde keuzes, en de beamer zet begin en nu naast elkaar.
+  - `profile_form` (`title`, `intro`, `questions`, `options`): vragen over iemands achtergrond, alleen met knoppen. De antwoorden staan op de resultatenpagina, niet standaard op het grote scherm.
   - `myth_fact` (`statement`, `correctAnswer`: `myth|fact`, `explanation`, `sourceLabel`, `sourceUrl`)
   - `mcq` (`question`, `subtitle`, `graded`, `checkMode`: `immediate|submit`, `options`: `[{id, label, isCorrect, feedback}]`, `explanation`)
   - `scale` (`question`, `min`, `max`, `minLabel`, `maxLabel`, `feedback`)
@@ -136,5 +142,5 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
 3. **Doelgroep & geen nocebo:** geen Latijns jargon tussen haakjes op B1-publieksdia's (geen `(Transductie)`, `(nociceptief)` of auteursnamen zoals `Melzack & Wall` in een dia-diagram) en geen nocebo-voorbeelden zoals *"tintelend of stekend = zenuwschade"*.
 4. **Consistente bronnen:** plaats bij elk cijfer of onderzoek een inklapbaar xPED `sources`-blok op de stap zelf (gelijk aan de e-learning cursussen).
 5. **Psychologische veiligheid in Spotlight-modus:** frame een live groeps-weegschaal altijd als een algemene oefencasus (*"Stel: iemand heeft al langere tijd rugpijn…"*), zodat niemand privé-geldzorgen op het grote scherm hoeft in te vullen.
-6. **xPED-assets & leesbare SVG's:** gebruik officiële xPED-illustraties uit `static/images/xped/` (o.a. `gesprek-aan-tafel-met-flipover.png`, `samen-op-pad-met-route.png`, `samen-oefenen-en-balans.png`, `samen-steun-en-verbinding.png`, `thuis-lezen-en-rusten.png`, `xped-arts.png`, `xped-brein-mascotte-met-gloeilamp.png`), gebruik `height: "tall"` voor brede 960×440 custom SVGs, en controleer elke SVG visueel op 390px en 1440px.
+6. **xPED-assets & leesbare SVG's:** gebruik officiële xPED-illustraties uit `static/images/xped/` (o.a. `gesprek-aan-tafel-met-flipover.png`, `samen-op-pad-met-route.png`, `samen-oefenen-en-balans.png`, `samen-steun-en-verbinding.png`, `thuis-lezen-en-rusten.png`, `xped-arts.png`, `xped-brein-mascotte-met-gloeilamp.png`), gebruik `height: "tall"` voor brede tekeningen van 1120×500, en controleer elke dia op de beamer (1024×768 tot 1920×1080: past in één deel) en op een telefoon van 390 px.
 7. Voor live presentaties: elke stap heeft bruikbare, natuurlijke `presenterNotes` voor de spreker.

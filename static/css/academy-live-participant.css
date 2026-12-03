@@ -368,6 +368,7 @@
 .xl-profile-question .xl-choice-btn.is-selected { border-color: var(--xl-navy); background: var(--xl-navy); color: var(--xl-white); }
 .xl-picture-row { display: flex; align-items: center; gap: 14px; width: 100%; color: var(--xl-navy); font-weight: 600; }
 .xl-info-drawing { display: block; width: 100%; height: auto; }
+.xl-info-caption { margin: 0; color: var(--xl-ink); font-size: 16px; line-height: 1.5; }
 .xl-table-row { display: flex; flex-wrap: wrap; gap: 4px 12px; width: 100%; padding-top: 12px; border-top: 1px solid var(--xl-line); }
 .xl-table-row strong { flex: 1 1 100%; color: var(--xl-navy); font-size: 16px; line-height: 1.35; }
 .xl-table-row span { flex: 1 1 0; min-width: 0; color: var(--xl-muted); font-size: 15px; }
