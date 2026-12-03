@@ -1,11 +1,45 @@
-/* Platform primitives for Academy pages and the public learner player. */
+/* Platform primitives for Academy pages and the public learner player.
+   This sheet is part of every Academy bundle (lecture_processor/academy_styles.py). */
 :root {
-  --focus-ring: #0075b8;
+  --focus-ring: #0070b8;
+  /* Layers, lowest first. Dialogs opened with showModal() sit in the top layer above all of them. */
   --z-page: 1;
   --z-shell: 20;
+  --z-rail: 22;
   --z-dropdown: 40;
+  --z-popover: 60;
   --z-modal: 100;
   --z-toast: 120;
+  /* The Lecture Processor's name for a menu's shadow, used by sheets both products share. */
+  --control-shadow: var(--ac-shadow-popover);
+  /* Three control heights; every control is 44 px on touch screens (see the end of this sheet). */
+  --ac-control-h-sm: 32px;
+  --ac-control-h-md: 36px;
+  --ac-control-h-lg: 40px;
+  --ac-touch-target: 44px;
+  /* One text scale. Figures that belong together (overview, KPI cards, reports) share one size. */
+  --ac-type-caption: 12px;
+  --ac-type-label: 13px;
+  --ac-type-control: 14px;
+  --ac-type-body: 16px;
+  --ac-type-section: 20px;
+  --ac-type-title: 28px;
+  --ac-type-display: 40px;
+  --ac-type-figure: var(--ac-type-title);
+  /* Notice tones on participant pages, which do not load the Studio palette (elearning-foundation.css).
+     The learner's dark mode redefines them below. */
+  --ac-learner-info-ink: #00669f;
+  --ac-learner-info-soft: #e9f3fa;
+  --ac-learner-info-line: #c4dcee;
+  --ac-learner-success-ink: #086649;
+  --ac-learner-success-soft: #e5f5ee;
+  --ac-learner-success-line: #b2dfca;
+  --ac-learner-warning-ink: #765100;
+  --ac-learner-warning-soft: #fff4cc;
+  --ac-learner-warning-line: #ebd07a;
+  --ac-learner-danger-ink: #a3241b;
+  --ac-learner-danger-soft: #fcecea;
+  --ac-learner-danger-line: #efc2bc;
   font-synthesis: none;
 }
 
@@ -21,9 +55,11 @@
 }
 :focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: var(--ac-focus-offset); }
 button, input, select, textarea { font: inherit; }
+/* Small print in the Studio is the caption size, never a fraction of the text around it. */
+:where([data-product="academy"]) small { font-size: var(--ac-type-caption); }
 button, summary { cursor: pointer; }
 button:disabled { cursor: default; }
-.sr-only, .app-select-native, .skip-link:not(:focus) {
+.sr-only, .skip-link:not(:focus) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -40,33 +76,47 @@ button:disabled { cursor: default; }
   color: var(--theme-ink);
 }
 .body-scroll-locked { overflow: hidden; }
+/* One button recipe. The editor's .el-btn and .el-btn-sm follow it (elearning-foundation.css). */
 [data-product="academy"] .btn {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  gap: .5rem;
-  padding: .5rem .875rem;
+  gap: 8px;
+  min-height: var(--ac-control-h-md);
+  padding: 0 14px;
   font-family: inherit;
+  font-size: var(--ac-type-control);
   font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
   border: 1px solid var(--btn-border);
   border-radius: var(--ac-radius-control);
   color: var(--theme-ink);
   background: var(--theme-surface);
+  box-shadow: var(--ac-shadow-raised);
   text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease, color var(--ac-motion-fast) ease, opacity var(--ac-motion-fast) ease;
 }
+[data-product="academy"] .btn:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); color: var(--theme-ink); }
+[data-product="academy"] .btn.small { min-height: var(--ac-control-h-sm); gap: 6px; padding: 0 10px; font-size: var(--ac-type-label); }
 [data-product="academy"] .btn.primary {
   color: var(--btn-primary-ink);
   background: var(--btn-primary-start);
   border-color: var(--btn-primary-start);
+  box-shadow: var(--btn-primary-shadow);
 }
-[data-product="academy"] .btn.primary:hover { background: var(--btn-primary-hover-start); }
+[data-product="academy"] .btn.primary:hover:not(:disabled, [aria-disabled="true"]) { color: var(--btn-primary-ink); background: var(--btn-primary-hover-start); border-color: var(--btn-primary-hover-start); }
+/* A button that cannot be used looks like it: faded, flat and with a not-allowed pointer. */
+[data-product="academy"] .btn:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .app-select { position: relative; min-width: 0; }
 .app-select-button {
   appearance: none;
   -webkit-appearance: none;
   display: flex;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--ac-control-h-md);
   padding: 0 10px 0 12px;
   align-items: center;
   justify-content: space-between;
@@ -79,7 +129,7 @@ button:disabled { cursor: default; }
   cursor: pointer;
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease, background-color var(--ac-motion-fast) ease;
 }
-.app-select-button:hover:not(:disabled) { border-color: var(--btn-hover-border, var(--theme-muted)); background: var(--theme-surface-soft); }
+.app-select-button:hover:not(:disabled) { border-color: var(--ac-field-hover-border, var(--theme-muted)); background: var(--theme-surface-soft); }
 .app-select-button.open { border-color: var(--focus-ring); box-shadow: var(--ac-ring); background: var(--theme-surface); }
 .app-select-menu {
   position: absolute;
@@ -136,7 +186,7 @@ button:disabled { cursor: default; }
 .app-select-item:is(:focus, :hover) { background: var(--theme-surface-soft); }
 .app-select-item:is([aria-selected="true"], .active) { background: var(--ac-selected, var(--theme-surface-soft)); color: var(--ac-selected-ink, var(--theme-ink)); font-weight: 600; }
 .app-select-upgraded .app-select-search {
-  position: sticky; top: 0; z-index: 1; width: 100%; min-height: 32px;
+  position: sticky; top: 0; z-index: 1; width: 100%; min-height: var(--ac-control-h-sm);
   padding: .375rem .625rem; color: var(--theme-ink); background: var(--theme-surface);
   border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control);
 }
@@ -161,7 +211,195 @@ button:disabled { cursor: default; }
   visibility: hidden; pointer-events: none;
 }
 .app-toast.visible { visibility: visible; pointer-events: auto; }
-.field-error, .app-validation-error { color: var(--theme-danger-ink); }
+
+/* Notice and empty-state colours follow the Studio palette, and the course palette (with the
+   learner's dark mode) inside participant pages, the editor canvas and the live screens. */
+:root {
+  --ac-notice-text: var(--theme-ink);
+  --ac-notice-info-ink: var(--theme-accent-ink);
+  --ac-notice-info-soft: var(--theme-accent-soft);
+  --ac-notice-info-line: var(--theme-accent-line);
+  --ac-notice-success-ink: var(--theme-success-ink);
+  --ac-notice-success-soft: var(--theme-success-soft);
+  --ac-notice-success-line: var(--theme-success-line);
+  --ac-notice-warning-ink: var(--theme-warning-ink);
+  --ac-notice-warning-soft: var(--theme-warning-soft);
+  --ac-notice-warning-line: var(--theme-warning-line);
+  --ac-notice-danger-ink: var(--theme-danger-ink);
+  --ac-notice-danger-soft: var(--theme-danger-soft);
+  --ac-notice-danger-line: var(--theme-danger-line);
+  --ac-empty-surface: var(--theme-surface-soft);
+  --ac-empty-title: var(--theme-ink);
+  --ac-empty-text: var(--theme-muted-strong);
+}
+.xped-surface-scope {
+  --ac-notice-text: var(--xped-ink);
+  --ac-notice-info-ink: var(--ac-learner-info-ink);
+  --ac-notice-info-soft: var(--ac-learner-info-soft);
+  --ac-notice-info-line: var(--ac-learner-info-line);
+  --ac-notice-success-ink: var(--ac-learner-success-ink);
+  --ac-notice-success-soft: var(--ac-learner-success-soft);
+  --ac-notice-success-line: var(--ac-learner-success-line);
+  --ac-notice-warning-ink: var(--ac-learner-warning-ink);
+  --ac-notice-warning-soft: var(--ac-learner-warning-soft);
+  --ac-notice-warning-line: var(--ac-learner-warning-line);
+  --ac-notice-danger-ink: var(--ac-learner-danger-ink);
+  --ac-notice-danger-soft: var(--ac-learner-danger-soft);
+  --ac-notice-danger-line: var(--ac-learner-danger-line);
+  --ac-empty-surface: var(--xped-surface-soft);
+  --ac-empty-title: var(--xped-ink);
+  --ac-empty-text: var(--xped-ink-muted);
+}
+
+/* Notices: <div class="ac-notice" data-tone="info|success|warning|error"> with a .ac-notice-text
+   and optional .ac-notice-actions. The icon belongs to the tone and is drawn here, never in markup.
+   .ac-notice-inline is the compact form under a single field.
+   Older message classes take the same look until their markup moves to .ac-notice. */
+.ac-notice,
+:root :is(.field-error, .xl-error, .el-consent-error, .el-insp-warn),
+:root #xc-dialog-error:not(:empty) {
+  --ac-tone-ink: var(--ac-notice-info-ink);
+  --ac-tone-soft: var(--ac-notice-info-soft);
+  --ac-tone-line: var(--ac-notice-info-line);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18a9 9 0 0 1 0-18Zm0 3.75a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 0 0 0-2.5ZM9 9h2v6H9Z'/%3E%3C/svg%3E");
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 11px 14px 11px 42px;
+  border: 1px solid var(--ac-tone-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--ac-tone-soft);
+  color: var(--ac-notice-text);
+  font-family: inherit;
+  font-size: var(--ac-type-control);
+  font-weight: 400;
+  line-height: 20px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.ac-notice::before,
+:root :is(.field-error, .xl-error, .el-consent-error, .el-insp-warn, .app-validation-error, .el-insp-error, .el-fmt-link-err,
+  .el-colour-warning, .academy-media-small, .ac-review-flag, .xped-limit-meta.is-warn, .el-beamer-fit.is-split, .el-status-inline.is-warn)::before,
+:root #xc-dialog-error:not(:empty)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 14px;
+  inset-block-start: 11px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ac-tone-ink);
+  box-shadow: none;
+  -webkit-mask: var(--ac-notice-icon) center / contain no-repeat;
+  mask: var(--ac-notice-icon) center / contain no-repeat;
+}
+.ac-notice > :is(p, ul, ol) { margin: 0; }
+.ac-notice > * + * { margin-top: 4px; }
+.ac-notice-text { margin: 0; }
+.ac-notice-text strong { font-weight: 600; }
+.ac-notice > .ac-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+[data-product="academy"] .ac-notice-actions .btn { background: var(--theme-surface); }
+[data-product="academy"] .ac-notice-actions .btn.primary { background: var(--btn-primary-start); }
+.ac-notice:is(:empty, [hidden]),
+:root :is(.field-error, .xl-error, .el-consent-error, .el-insp-warn, .app-validation-error, .el-insp-error, .el-fmt-link-err):is(:empty, [hidden]) { display: none; }
+/* The compact form: under a field, in a toolbar or in a table cell. */
+.ac-notice.ac-notice-inline,
+:root :is(.app-validation-error, .el-insp-error, .el-fmt-link-err,
+  .el-colour-warning, .academy-media-small, .ac-review-flag, .xped-limit-meta.is-warn, .el-beamer-fit.is-split, .el-status-inline.is-warn) {
+  --ac-tone-ink: var(--ac-notice-danger-ink);
+  --ac-tone-soft: var(--ac-notice-danger-soft);
+  --ac-tone-line: var(--ac-notice-danger-line);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18a9 9 0 0 1 0-18ZM9 4.75h2v6.5H9Zm1 8.25a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 0 0 0-2.5Z'/%3E%3C/svg%3E");
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 3px 10px 3px 28px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: var(--ac-tone-soft);
+  color: var(--ac-tone-ink);
+  font-family: inherit;
+  font-size: var(--ac-type-label);
+  font-weight: 500;
+  line-height: 18px;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ac-notice.ac-notice-inline::before,
+:root :is(.app-validation-error, .el-insp-error, .el-fmt-link-err,
+  .el-colour-warning, .academy-media-small, .ac-review-flag, .xped-limit-meta.is-warn, .el-beamer-fit.is-split, .el-status-inline.is-warn)::before {
+  inset-inline-start: 9px;
+  inset-block-start: 5px;
+  width: 14px;
+  height: 14px;
+}
+/* Tones */
+.ac-notice[data-tone="success"] {
+  --ac-tone-ink: var(--ac-notice-success-ink);
+  --ac-tone-soft: var(--ac-notice-success-soft);
+  --ac-tone-line: var(--ac-notice-success-line);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18a9 9 0 0 1 0-18ZM5.5 10.3l1.4-1.4l1.9 1.9l4.3-4.3l1.4 1.4l-5.7 5.7Z'/%3E%3C/svg%3E");
+}
+.ac-notice[data-tone="warning"],
+:root :is(.el-insp-warn, .el-colour-warning, .academy-media-small, .ac-review-flag, .xped-limit-meta.is-warn, .el-beamer-fit.is-split, .el-status-inline.is-warn) {
+  --ac-tone-ink: var(--ac-notice-warning-ink);
+  --ac-tone-soft: var(--ac-notice-warning-soft);
+  --ac-tone-line: var(--ac-notice-warning-line);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1.6c.52 0 1 .28 1.26.73l7.55 13.2c.53.93-.14 2.07-1.2 2.07H2.4c-1.07 0-1.74-1.14-1.21-2.07l7.55-13.2c.26-.45.74-.73 1.26-.73ZM9 6.5h2v5H9Zm1 6.5a1.2 1.2 0 1 0 0 2.4a1.2 1.2 0 0 0 0-2.4Z'/%3E%3C/svg%3E");
+}
+.ac-notice[data-tone="error"],
+:root :is(.field-error, .xl-error, .el-consent-error),
+:root #xc-dialog-error:not(:empty) {
+  --ac-tone-ink: var(--ac-notice-danger-ink);
+  --ac-tone-soft: var(--ac-notice-danger-soft);
+  --ac-tone-line: var(--ac-notice-danger-line);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18a9 9 0 0 1 0-18ZM9 4.75h2v6.5H9Zm1 8.25a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 0 0 0-2.5Z'/%3E%3C/svg%3E");
+}
+.ac-notice.ac-notice-inline[data-tone="info"] {
+  --ac-tone-ink: var(--ac-notice-info-ink);
+  --ac-tone-soft: var(--ac-notice-info-soft);
+  --ac-notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18a9 9 0 0 1 0-18Zm0 3.75a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 0 0 0-2.5ZM9 9h2v6H9Z'/%3E%3C/svg%3E");
+}
+/* A form-level error in a dialog footer sits beside the buttons. */
+:root :is(.el-dash-actions, footer) > .field-error { flex: 1 1 14rem; }
+:root #xc-dialog-error:not(:empty) { margin-top: 12px; }
+/* Legacy placement: a review flag, a beamer fit note and a count line stay where they were. */
+:root .ac-review-flag { margin: 2px 0 0; }
+:root .el-beamer-fit.is-split { margin: 0; }
+:root .el-status-inline.is-warn { display: inline-block; margin: 0; }
+:root .xped-limit-meta.is-warn { margin-top: 8px; }
+
+/* Empty states: a short title, one sentence and an optional button. No icons. */
+.ac-empty,
+:where(#ao-table-empty, #ao-feedback-empty, #ac-trash-empty, .xd-empty, .xc-empty, .ac-group-empty) {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 28px 24px;
+  border-radius: var(--ac-radius-surface);
+  background: var(--ac-empty-surface);
+  color: var(--ac-empty-text);
+  font-size: var(--ac-type-control);
+  line-height: 1.5;
+  text-align: center;
+  list-style: none;
+}
+.ac-empty-title { margin: 0; color: var(--ac-empty-title); font-size: var(--ac-type-body); font-weight: 600; line-height: 1.35; }
+.ac-empty-text { max-width: 46ch; margin: 0; color: var(--ac-empty-text); }
+.ac-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.ac-empty[hidden] { display: none; }
+.ac-empty.ac-empty-compact { justify-items: start; padding: 16px 18px; text-align: start; }
+.ac-empty.ac-empty-compact .ac-empty-actions { justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .app-select-button, .app-select-button svg, .app-select-menu, .app-select-item { transition-duration: .05s; }
   html { scroll-behavior: auto; }
@@ -208,6 +446,19 @@ button:disabled { cursor: default; }
 .academy-learner-error { min-height: 74vh; color: var(--xped-navy-deep); }
 .academy-learner-error .academy-error-art { background-color: var(--xped-mint-soft); }
 .academy-learner-error-footer { margin-inline: auto; padding: 1.25rem; text-align: center; }
+/* Links on the learner's error page use the Academy link style, never the browser's blue. */
+:is(.academy-learner-error, .academy-learner-error-footer) a:not(.xped-btn) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ac-touch-target);
+  color: var(--xped-link, var(--xped-blue));
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .2em;
+}
+:is(.academy-learner-error, .academy-learner-error-footer) a:not(.xped-btn):hover { color: var(--xped-navy); text-decoration-thickness: 2px; }
+.academy-learner-error-footer a:not(.xped-btn) { color: var(--xped-ink-muted); font-weight: 500; }
 
 /* Course colours belong to the learner. The Studio preview chooses the same
    palette independently of both the author's workspace and the device. */
@@ -239,7 +490,39 @@ button:disabled { cursor: default; }
   --journey-edge: var(--xped-border);
   --journey-danger: var(--xped-coral);
   --xped-paper: var(--xped-surface);
+  --xped-on-navy: var(--learner-on-bright);
+  --xped-on-fill: var(--learner-on-bright);
+  --xped-link: var(--xped-blue);
+  --xped-warning-ink: #f1c84a;
+  --xped-mint-ink: var(--xped-mint);
+  --xped-amber: #e0995a;
+  --xped-amber-soft: #3a2a1c;
+  --xped-amber-mark: #5a3d22;
+  --xped-amber-ink: #ffcfa3;
+  --xped-amber-lead: #ffcfa3;
+  --xped-balance-bio-soft: var(--xped-mint-soft);
+  --xped-balance-psycho-soft: var(--xped-blue-soft);
+  --xped-balance-social-soft: var(--xped-yellow-soft);
+  --ac-learner-info-ink: var(--xped-blue);
+  --ac-learner-info-soft: var(--xped-blue-soft);
+  --ac-learner-info-line: #2d5f7d;
+  --ac-learner-success-ink: var(--xped-mint);
+  --ac-learner-success-soft: var(--xped-mint-soft);
+  --ac-learner-success-line: #2b6656;
+  --ac-learner-warning-ink: #f1c84a;
+  --ac-learner-warning-soft: var(--xped-yellow-soft);
+  --ac-learner-warning-line: #6b5a24;
+  --ac-learner-danger-ink: var(--xped-coral);
+  --ac-learner-danger-soft: var(--xped-coral-soft);
+  --ac-learner-danger-line: #7a4644;
   color: var(--xped-ink);
+}
+/* The editor's beamer preview has no frame of its own. In dark mode it still shows the course's
+   dark page around the content, without changing the beamer's layout. */
+#el-preview-container.is-beamer.xped-surface-scope[data-learner-appearance="dark"] {
+  background: var(--xped-canvas);
+  border-radius: var(--ac-radius-surface);
+  box-shadow: 0 0 0 clamp(12px, 2vw, 20px) var(--xped-canvas);
 }
 .xped-surface-scope[data-xped-theme="xped-clean"][data-learner-appearance="dark"] {
   --xped-canvas: #0b1827;
@@ -258,14 +541,50 @@ button:disabled { cursor: default; }
   .xped-journey-stop.is-active .xped-journey-node, .xped-option-btn.is-selected,
   .xped-option-btn.is-correct .xped-option-state, .xped-bps-tab.is-active,
   .el-text-scale-group button.is-active, .el-theme-toggle-group button.is-active,
-  .el-ms-dot.is-done, .el-ms-dot.is-next, .el-rating-btn.is-selected) { color: var(--learner-on-bright); }
+  .el-ms-dot.is-done, .el-ms-dot.is-next, .el-rating-btn.is-selected,
+  .xped-profile-option.is-selected, .xb-add-button, .xb-tab[aria-selected="true"], .xs-save) { color: var(--learner-on-bright); }
 [data-learner-appearance="dark"] :is(.el-review-panel, .el-pilot-card, .el-rating-btn,
   .el-theme-toggle-group, .el-text-scale-group, .xped-sources-box, .xped-sources-body) { background: var(--xped-surface); }
 [data-learner-appearance="dark"] .el-rating-btn.is-selected { background: var(--xped-yellow); }
 [data-learner-appearance="dark"] .xped-sources-body { color: var(--xped-ink); }
-[data-learner-appearance="dark"] .xped-source-link { color: var(--xped-blue); }
 [data-learner-appearance="dark"] .xped-option-btn.is-correct { color: var(--xped-ink); }
 
+/* Participant pages (the player and its error page) do not load the Studio palette. Shared
+   primitives such as notices, toasts and selects read it from the course palette instead,
+   including the learner's dark mode. */
+:root:not([data-product]) .xped-surface-scope {
+  --theme-canvas: var(--xped-canvas);
+  --theme-surface: var(--xped-surface);
+  --theme-surface-soft: var(--xped-surface-soft);
+  --theme-ink: var(--xped-ink);
+  --theme-ink-soft: var(--xped-ink);
+  --theme-muted-strong: var(--xped-ink-muted);
+  --theme-muted: var(--xped-ink-muted);
+  --theme-line-soft: var(--xped-border);
+  --theme-line: var(--xped-border);
+  --theme-control-border: var(--xped-border-strong);
+  --theme-accent-ink: var(--ac-learner-info-ink);
+  --theme-accent-soft: var(--ac-learner-info-soft);
+  --theme-accent-line: var(--ac-learner-info-line);
+  --theme-success-ink: var(--ac-learner-success-ink);
+  --theme-success-soft: var(--ac-learner-success-soft);
+  --theme-success-line: var(--ac-learner-success-line);
+  --theme-warning-ink: var(--ac-learner-warning-ink);
+  --theme-warning-soft: var(--ac-learner-warning-soft);
+  --theme-warning-line: var(--ac-learner-warning-line);
+  --theme-danger-ink: var(--ac-learner-danger-ink);
+  --theme-danger-soft: var(--ac-learner-danger-soft);
+  --theme-danger-line: var(--ac-learner-danger-line);
+  --ac-font: var(--xped-font-body);
+  --ac-radius-control: 6px;
+  --ac-radius-surface: 10px;
+  --ac-radius-round: 999px;
+  --ac-selected: var(--xped-blue-soft);
+  --ac-selected-ink: var(--xped-ink);
+  --ac-shadow-raised: 0 1px 2px rgb(6 41 64 / 6%);
+  --ac-shadow-popover: 0 1px 2px rgb(6 41 64 / 6%), 0 12px 32px -8px rgb(6 41 64 / 18%);
+  --ac-ring: 0 0 0 3px color-mix(in srgb, var(--xped-blue) 22%, transparent);
+}
 
 /* The journey cover and its typography match in the player and author canvas. */
 .xped-surface-scope[data-learner-appearance] .xped-hero-band {
@@ -298,7 +617,10 @@ button:disabled { cursor: default; }
 
 .app-date { position: relative; }
 .app-date-native { position: absolute; width: 1px !important; height: 1px !important; padding: 0 !important; opacity: 0; pointer-events: none; }
-.app-date-trigger { min-height: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); }
+/* The date field follows the input recipe: height, edge, hover and focus. */
+.app-date-trigger { min-height: var(--ac-control-h-md); padding: 0 12px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font-size: var(--ac-type-control); line-height: 1.4; box-shadow: var(--ac-shadow-raised); cursor: pointer; transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease; }
+.app-date-trigger:hover:not(:disabled) { border-color: var(--ac-field-hover-border, var(--theme-muted)); }
+.app-date-trigger[aria-expanded="true"] { border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
 .app-date-trigger[aria-invalid="true"] { border-color: var(--theme-danger-ink); }
 .app-date-panel { position: absolute; z-index: var(--z-dropdown); width: min(19rem, calc(100vw - 2rem)); padding: .75rem; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-popover); }
 .app-date-panel[hidden] { display: none; }
@@ -308,9 +630,9 @@ button:disabled { cursor: default; }
 .app-date-panel button:hover { background: var(--theme-surface-soft); }
 .app-date-panel button:disabled { opacity: .45; }
 .app-date-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
-.app-date-grid > span { color: var(--theme-muted); font-size: .8rem; }
+.app-date-grid > span { color: var(--theme-muted); font-size: var(--ac-type-caption); }
 .app-date-grid button[aria-current] { box-shadow: inset 0 0 0 1px var(--theme-accent-ink); }
-.app-date-grid button[aria-pressed="true"] { color: var(--btn-primary-ink); background: var(--btn-primary-start); }
+.app-date-grid button[aria-pressed="true"] { color: var(--btn-primary-ink, var(--theme-surface)); background: var(--btn-primary-start, var(--theme-ink)); }
 .app-date-footer { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--theme-line); }
 
 .ac-toast-stack {
@@ -368,27 +690,61 @@ button:disabled { cursor: default; }
 @media (max-width: 600px) {
   .ac-toast-stack { inset-inline: 16px; justify-items: center; max-width: none; }
 }
+/* While a modal dialog is open, ux-utils.js moves the toasts into it, so they stay above the
+   dialog. They then sit at the top of the screen, clear of the dialog's buttons (open dialogs
+   have no transform, so "fixed" still means the screen). A side sheet keeps them at the bottom left. */
+dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)) auto; }
+@media (min-width: 721px) {
+  dialog.is-sheet:modal > .ac-toast-stack { inset-block: auto max(24px, env(safe-area-inset-bottom)); inset-inline: max(24px, env(safe-area-inset-left)) auto; justify-items: start; }
+}
 
 /* What a course is for: following on your own, presenting live, or both */
-.ac-kind-badge { flex: none; display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--theme-accent-line); border-radius: var(--ac-radius-round); background: var(--theme-accent-soft); color: var(--theme-accent-ink); font: 600 12.5px/1.5 var(--ac-font); white-space: nowrap; }
+.ac-kind-badge { flex: none; display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--theme-accent-line); border-radius: var(--ac-radius-round); background: var(--theme-accent-soft); color: var(--theme-accent-ink); font: 600 var(--ac-type-caption)/1.5 var(--ac-font); white-space: nowrap; }
 .ac-kind-badge[data-kind="presentation"] { border-color: var(--theme-success-line); background: var(--theme-success-soft); color: var(--theme-success-ink); }
 .ac-kind-badge[data-kind="hybrid"] { border-color: var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
 /* One switch for a few choices that exclude each other */
-.ac-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-radius: var(--ac-radius-surface); background: var(--theme-surface-soft); }
+.ac-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--ac-radius-control); background: var(--theme-surface-soft); }
 .ac-segments[hidden] { display: none; }
-.ac-segments button { min-height: 40px; padding: 6px 16px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--theme-muted-strong); font: 600 14.5px/1.2 var(--ac-font); cursor: pointer; }
+.ac-segments button { min-height: var(--ac-control-h-sm); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--theme-muted-strong); font: 600 var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
 .ac-segments button:hover { color: var(--theme-ink); }
 .ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-raised); }
 .ac-segments button:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; }
 .ac-index-kinds { margin: 16px 20px; }
 
-/* Sliders, radio buttons and bars never show the browser's own look, on any Academy page.
-   Participants' pages have their own colours, so both name the same few here. */
-[data-product="academy"] { --control-on: var(--ac-checkbox-on); --control-line: var(--theme-muted); --control-track: var(--theme-control-border); --control-face: var(--theme-surface); --control-ring: var(--focus-ring); }
-/* A thin outline needs the lighter blue on a dark page. */
-[data-product="academy"][data-theme="dark"] { --control-on: var(--theme-accent-ink); }
-[data-academy-player]:not([data-product]) body { --ac-radius-round: 999px; --control-on: var(--xped-blue); --control-line: var(--xped-ink-muted); --control-track: var(--xped-border-strong); --control-face: var(--xped-surface); --control-ring: var(--xped-blue); }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range) {
+/* Checkboxes, sliders, radio buttons and bars never show the browser's own look, on any Academy page.
+   One accent colour marks every selection. Participants' pages have their own colours, so both
+   name the same few here. */
+[data-product="academy"] { --control-on: var(--ac-checkbox-on); --control-on-ink: var(--journey-white); --control-line: var(--theme-muted); --control-track: var(--theme-control-border); --control-face: var(--theme-surface); --control-ring: var(--focus-ring); }
+[data-academy-player]:not([data-product]) body { --ac-radius-round: 999px; --control-on: var(--xped-blue); --control-on-ink: var(--xped-on-fill); --control-line: var(--xped-ink-muted); --control-track: color-mix(in srgb, var(--xped-ink-muted) 75%, var(--xped-surface)); --control-face: var(--xped-surface); --control-ring: var(--xped-blue); }
+/* Plain checkboxes. Switches bring their own recipe (elearning-foundation.css). */
+:where([data-product="academy"], [data-academy-player]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--control-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--control-face);
+  cursor: pointer;
+  transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease;
+}
+:where([data-product="academy"], [data-academy-player]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked)::before {
+  content: '';
+  width: 12px;
+  height: 10px;
+  background: var(--control-on-ink);
+  clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%);
+}
+:where([data-product="academy"], [data-academy-player]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:hover:not(:disabled)) { border-color: var(--control-on); }
+:where([data-product="academy"], [data-academy-player]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked) { border-color: var(--control-on); background: var(--control-on); }
+:where([data-product="academy"], [data-academy-player]) :where(input[type="checkbox"], input[type="radio"]):where(:disabled) { opacity: .5; cursor: not-allowed; }
+:is([data-product="academy"], [data-academy-player]) input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box;
@@ -400,14 +756,14 @@ button:disabled { cursor: default; }
   background: none;
   cursor: pointer;
 }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-webkit-slider-runnable-track {
+:is([data-product="academy"], [data-academy-player]) input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: var(--ac-radius-round);
   background: linear-gradient(90deg, var(--control-on) var(--xped-range-fill, 0%), var(--control-track) var(--xped-range-fill, 0%));
 }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-track { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-track); }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-progress { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-on); }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-webkit-slider-thumb {
+:is([data-product="academy"], [data-academy-player]) input[type="range"]::-moz-range-track { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-track); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]::-moz-range-progress { height: 6px; border-radius: var(--ac-radius-round); background: var(--control-on); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   box-sizing: border-box;
   width: 20px;
@@ -419,10 +775,10 @@ button:disabled { cursor: default; }
   box-shadow: 0 1px 3px rgb(13 34 50 / 18%);
   transition: box-shadow var(--ac-motion-fast, 120ms) ease;
 }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range)::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--control-on); border-radius: var(--ac-radius-round); background: var(--control-face); }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px color-mix(in srgb, var(--control-on) 16%, transparent); }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):focus-visible { outline: none; }
-:is([data-product="academy"], [data-academy-player]) input[type="range"]:not(.xped-range):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--control-face), 0 0 0 5px var(--control-ring); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--control-on); border-radius: var(--ac-radius-round); background: var(--control-face); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px color-mix(in srgb, var(--control-on) 16%, transparent); }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:focus-visible { outline: none; }
+:is([data-product="academy"], [data-academy-player]) input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--control-face), 0 0 0 5px var(--control-ring); }
 
 :is([data-product="academy"], [data-academy-player]) input[type="radio"]:not(.sr-only) {
   appearance: none;
@@ -450,3 +806,35 @@ button:disabled { cursor: default; }
 :where([data-product="academy"], [data-academy-player]) progress::-webkit-progress-value { border-radius: var(--ac-radius-round); background: currentColor; }
 :where([data-product="academy"], [data-academy-player]) progress::-moz-progress-bar { border-radius: var(--ac-radius-round); background: currentColor; }
 [data-product="academy"] .el-swatch-btn { background: none; }
+
+/* Touch screens: every control is at least 44 px. Marks that should look small (a status chip,
+   a language chip, the logo, a footer link) keep their look and get an invisible touch area. */
+@media (pointer: coarse) {
+  :root {
+    --ac-control-h-sm: var(--ac-touch-target);
+    --ac-control-h-md: var(--ac-touch-target);
+    --ac-control-h-lg: var(--ac-touch-target);
+  }
+  [data-product="academy"] :is(.btn, .el-btn, .ac-icon, .ac-search-trigger, .ac-settings-trigger, .ac-choice button,
+    .ac-segments button, .app-select-button, .app-date-trigger, .el-dd-menu :is(button, a), .el-mode-tab, .el-vp-btn,
+    .el-dialog-header .el-icon-btn, .xc-close, .ac-status-option, .ac-pop-links :is(a, button)) { min-height: var(--ac-touch-target); }
+  [data-product="academy"] :is(.ac-icon, .ac-search-trigger, .el-dialog-header .el-icon-btn, .xc-close, .el-exp-card-actions .el-dd-trigger) { min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); }
+  :is([data-product="academy"], [data-academy-player]) :is(.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
+    .xl-live-footer a) { position: relative; }
+  :is([data-product="academy"], [data-academy-player]) :is(button.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
+    .xl-live-footer a)::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: max(100%, var(--ac-touch-target));
+    height: max(100%, var(--ac-touch-target));
+    transform: translate(-50%, -50%);
+  }
+  /* The status chip draws its chevron in ::after, so a transparent border makes the touch area. */
+  :root .ac-course-state.is-interactive { border-width: 10px 2px; margin: -9px -1px; background-clip: padding-box; }
+  :root .ac-course-state.is-interactive:hover { border-color: transparent; }
+  :root .ac-course-state.is-interactive:focus-visible { outline-offset: -8px; }
+  [data-academy-player] .el-review-panel > summary, [data-academy-player] details > summary { min-height: var(--ac-touch-target); display: flex; align-items: center; }
+  :is([data-product="academy"], [data-academy-player]) input[type="range"] { height: var(--ac-touch-target); }
+}
