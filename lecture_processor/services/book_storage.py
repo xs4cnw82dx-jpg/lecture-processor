@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import os
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,24 +51,54 @@ def request(method, path, data=None, content_type='application/octet-stream', *,
         raise BookError('Image storage could not be reached. Please retry; your original is safe.', 503) from error
 
 
+# Rotations and mirrors that a camera records in EXIF, applied as ImageOps.exif_transpose does.
+_ORIENTATION = 0x0112
+_TRANSPOSE = {2: Image.Transpose.FLIP_LEFT_RIGHT, 3: Image.Transpose.ROTATE_180, 4: Image.Transpose.FLIP_TOP_BOTTOM,
+              5: Image.Transpose.TRANSPOSE, 6: Image.Transpose.ROTATE_270, 7: Image.Transpose.TRANSVERSE,
+              8: Image.Transpose.ROTATE_90}
+_QUARTER_TURNS = {Image.Transpose.TRANSPOSE, Image.Transpose.ROTATE_270, Image.Transpose.TRANSVERSE,
+                  Image.Transpose.ROTATE_90}
+PREVIEW_SIZE = (1600, 1600)
+# A large photo needs a lot of memory for a moment while it is decoded, so one image is decoded at a time.
+_decoding = threading.BoundedSemaphore(1)
+
+
+def _preview(image):
+    """Shrink a just-opened image to the preview without keeping extra full-size copies."""
+    # A JPEG is decoded directly at a smaller scale; other images shrink right after decoding.
+    image.draft(None, PREVIEW_SIZE)
+    if image.mode in ('1', 'P'):
+        # Palette images only resize well in full colour.
+        image = image.convert('RGBA' if 'transparency' in image.info else 'RGB')
+    image.thumbnail(PREVIEW_SIZE)
+    return image
+
+
 def validate_image(data):
+    """Check an uploaded image and return its upright size, a WebP preview and its MIME type."""
     if len(data) > MAX_BYTES:
         raise BookError('This image is larger than 10 MB. Choose a smaller file.')
     try:
-        with warnings.catch_warnings():
+        with _decoding, warnings.catch_warnings():
             warnings.simplefilter('error', Image.DecompressionBombWarning)
             image = Image.open(io.BytesIO(data))
             if image.format not in ('PNG', 'JPEG', 'WEBP'):
                 raise BookError('Choose a PNG, JPEG or WebP image.')
             if image.width * image.height > 32_000_000 or min(image.size) < 1:
                 raise BookError('This image is too large. Resize it to at most 32 megapixels.')
-            image.load()
-            image = ImageOps.exif_transpose(image)
+            mime, (width, height) = Image.MIME[image.format], image.size
             # Keep the supplied bytes as the original; the preview has no camera metadata.
-            preview = image.convert('RGBA' if 'A' in image.getbands() or 'transparency' in image.info else 'RGB')
-            preview.thumbnail((1600, 1600))
+            preview = _preview(image)
+            turn = _TRANSPOSE.get(image.getexif().get(_ORIENTATION))
+            if turn is not None:
+                preview = preview.transpose(turn)
+                if turn in _QUARTER_TURNS:
+                    width, height = height, width
+            mode = 'RGBA' if 'A' in preview.getbands() or 'transparency' in preview.info else 'RGB'
+            if preview.mode != mode:
+                preview = preview.convert(mode)
             output = io.BytesIO()
             preview.save(output, 'WEBP', quality=88)
-            return image.size, output.getvalue(), Image.MIME[Image.open(io.BytesIO(data)).format]
+            return (width, height), output.getvalue(), mime
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
         raise BookError('This file is not a supported image. Choose a PNG, JPEG or WebP.') from error
