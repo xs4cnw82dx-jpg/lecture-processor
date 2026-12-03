@@ -36,65 +36,75 @@
   }
   const folderName = id => (data.folders.find(folder => folder.id === id) || {}).name || '';
 
-  /* A question with two answers, in the Academy look. Resolves true when confirmed. */
-  function confirmChoice(text, yes, danger) {
+  /* A dialog in the Academy look: a heading with a close button, then the content and the buttons. */
+  function frame(heading) {
+    const box = el('dialog', 'el-dialog xd-confirm');
+    box.setAttribute('closedby', 'any');
+    const head = el('div', 'el-dialog-header');
+    const title = el('h2', '', heading);
+    title.id = 'xd-dialog-title-' + Math.random().toString(36).slice(2, 8);
+    box.setAttribute('aria-labelledby', title.id);
+    const closer = el('form');
+    closer.method = 'dialog';
+    const close = el('button', 'el-icon-btn', '×');
+    close.type = 'submit';
+    close.setAttribute('aria-label', uiText('drawing.close'));
+    closer.append(close);
+    head.append(title, closer);
+    const body = el('form', 'el-dialog-body');
+    body.noValidate = true;
+    const actions = el('div', 'el-dash-actions');
+    const no = el('button', 'btn', uiText('drawing.cancel'));
+    no.type = 'button';
+    no.addEventListener('click', () => box.close());
+    box.append(head, body);
+    document.body.append(box);
+    return { box, body, actions, no };
+  }
+  /* A question with two answers. Resolves true when confirmed. */
+  function confirmChoice(heading, text, yes, danger) {
     return new Promise(resolve => {
-      const box = el('dialog', 'el-dialog xd-confirm');
+      const view = frame(heading);
       const message = el('p', '', text);
-      message.id = 'xd-confirm-text';
-      box.setAttribute('aria-labelledby', message.id);
-      const actions = el('div', 'el-dash-actions');
-      const no = el('button', 'btn', uiText('drawing.cancel'));
+      message.id = view.box.getAttribute('aria-labelledby') + '-text';
+      view.box.setAttribute('aria-describedby', message.id);
       const ok = el('button', 'btn ' + (danger ? 'danger' : 'primary'), yes);
-      no.type = ok.type = 'button';
+      ok.type = 'submit';
       let answer = false;
-      no.addEventListener('click', () => box.close());
-      ok.addEventListener('click', () => { answer = true; box.close(); });
-      actions.append(no, ok);
-      box.append(message, actions);
-      box.addEventListener('close', () => { box.remove(); resolve(answer); });
-      document.body.append(box);
-      box.showModal();
-      no.focus();
+      view.body.addEventListener('submit', event => { event.preventDefault(); answer = true; view.box.close(); });
+      view.actions.append(view.no, ok);
+      view.body.append(message, view.actions);
+      view.box.addEventListener('close', () => { view.box.remove(); resolve(answer); });
+      view.box.showModal();
+      view.no.focus();
     });
   }
   /* One line of text, such as the name of a folder. Resolves with the text, or null. */
   function askName(heading, current) {
     return new Promise(resolve => {
-      const box = el('dialog', 'el-dialog xd-confirm');
-      const form = el('form', 'el-dialog-body');
-      const title = el('h2', '', heading);
-      title.id = 'xd-name-title';
-      box.setAttribute('aria-labelledby', title.id);
+      const view = frame(heading);
       const input = el('input');
       input.type = 'text';
       input.maxLength = 60;
-      input.required = true;
       input.value = current || '';
       input.id = 'xd-name-input';
       const label = el('label', '', uiText('drawing.folderName'));
       label.htmlFor = input.id;
       const wrap = el('div', 'el-field');
       wrap.append(label, input);
-      const actions = el('div', 'el-dash-actions');
-      const no = el('button', 'btn', uiText('drawing.cancel'));
-      no.type = 'button';
       const ok = el('button', 'btn primary', uiText('drawing.save'));
       ok.type = 'submit';
       let answer = null;
-      no.addEventListener('click', () => box.close());
-      form.addEventListener('submit', event => {
+      view.body.addEventListener('submit', event => {
         event.preventDefault();
         if (!input.value.trim()) { input.focus(); return; }
         answer = input.value.trim();
-        box.close();
+        view.box.close();
       });
-      actions.append(no, ok);
-      form.append(title, wrap, actions);
-      box.append(form);
-      box.addEventListener('close', () => { box.remove(); resolve(answer); });
-      document.body.append(box);
-      box.showModal();
+      view.actions.append(view.no, ok);
+      view.body.append(wrap, view.actions);
+      view.box.addEventListener('close', () => { view.box.remove(); resolve(answer); });
+      view.box.showModal();
       input.select();
     });
   }
@@ -147,7 +157,7 @@
         const gone = el('button', 'btn small danger', uiText('drawing.removeForGood'));
         gone.type = 'button';
         gone.addEventListener('click', async () => {
-          if (await confirmChoice(uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) {
+          if (await confirmChoice(uiText('drawing.removeForGoodTitle'), uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) {
             await Studio.library.remove(item.id);
             await load();
           }
@@ -171,7 +181,7 @@
       onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
         .then(result => result.drawing) : null,
       onRemove: item ? async () => {
-        if (!await confirmChoice(uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
+        if (!await confirmChoice(uiText('drawing.removeTitle'), uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
         await Studio.library.remove(item.id);
         await load();
         return true;
@@ -214,7 +224,7 @@
     await load();
   });
   removeFolder.addEventListener('click', async () => {
-    if (!await confirmChoice(uiText('drawing.removeFolderConfirm', { name: folderName(view) }), uiText('drawing.removeFolder'), true)) return;
+    if (!await confirmChoice(uiText('drawing.removeFolder'), uiText('drawing.removeFolderConfirm', { name: folderName(view) }), uiText('drawing.removeFolder'), true)) return;
     await Studio.library.removeFolder(view);
     view = ALL;
     await load();

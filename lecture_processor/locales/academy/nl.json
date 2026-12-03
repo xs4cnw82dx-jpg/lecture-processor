@@ -2230,7 +2230,7 @@
     "drawing.removedHelp": "Verwijderde tekeningen staan hier tot je ze terugzet of definitief verwijdert. Dia's die ze gebruiken, houden hun eigen kopie.",
     "drawing.renameFolder": "Map hernoemen",
     "drawing.removeFolder": "Map verwijderen",
-    "drawing.removeFolderConfirm": "Map \"{name}\" verwijderen? De tekeningen erin blijven bewaard, zonder map.",
+    "drawing.removeFolderConfirm": "De tekeningen in \"{name}\" blijven bewaard, zonder map.",
     "drawing.folderName": "Naam van de map",
     "drawing.search": "Zoek een tekening",
     "drawing.loading": "Tekeningen laden…",
@@ -2298,10 +2298,10 @@
     "drawing.copy": "Kopie maken",
     "drawing.copyName": "{title} (kopie)",
     "drawing.remove": "Verwijderen",
-    "drawing.removeConfirm": "Tekening verwijderen? Dia's die hem al gebruiken, houden hun eigen kopie. Onder Verwijderd zet je hem terug.",
+    "drawing.removeConfirm": "Dia's die deze tekening al gebruiken, houden hun eigen kopie. Onder Verwijderd kun je hem terugzetten.",
     "drawing.restore": "Terugzetten",
     "drawing.removeForGood": "Definitief verwijderen",
-    "drawing.removeForGoodConfirm": "Deze tekening definitief verwijderen? Dit kan niet ongedaan worden.",
+    "drawing.removeForGoodConfirm": "Je kunt deze tekening daarna niet meer terugzetten.",
     "drawing.cancel": "Annuleren",
     "drawing.close": "Sluiten",
     "drawing.pick": "Kies uit Tekeningen",
@@ -2318,6 +2318,8 @@
     "drawing.lowContrast": "Slecht te lezen op de donkerblauwe achtergrond.",
     "drawing.reset": "Standaardkleuren",
     "drawing.allColours": "Alle {count} kleuren",
-    "drawing.fewerColours": "Minder kleuren"
+    "drawing.fewerColours": "Minder kleuren",
+    "drawing.removeTitle": "Tekening verwijderen",
+    "drawing.removeForGoodTitle": "Definitief verwijderen?"
   }
 }
