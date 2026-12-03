@@ -1,5 +1,5 @@
 """Course sharing and team grants use the Academy's actual authorization boundaries."""
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
@@ -13,19 +13,23 @@ import pytest
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.services import elearning_service as service
 from scripts.academy_preview import academy_preview
+from tests.support.strict_transactions import StrictTransactionStore
 
 ADMIN = {'Authorization': 'Bearer academy-preview-token'}
 EDITOR = {'Authorization': 'Bearer academy-preview-editor'}
 TRANSLATOR = {'Authorization': 'Bearer academy-preview-translator'}
 
 
-@pytest.fixture()
-def studio(tmp_path):
+@pytest.fixture(params=['single', 'retried'])
+def studio(request, tmp_path):
+    """Every scenario also runs with each transaction run twice, as Firestore does after a conflict."""
     with academy_preview(tmp_path / 'synthetic.json', memory=True) as app:
-        client = app.test_client()
-        response = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Samen leren'})
-        assert response.status_code == 201, response.json
-        yield client, response.json['expedition']
+        store = service._store(None) if request.param == 'single' else StrictTransactionStore(retry_once=True)
+        with patch.object(service, '_store', return_value=store):
+            client = app.test_client()
+            response = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Samen leren'})
+            assert response.status_code == 201, response.json
+            yield client, response.json['expedition']
 
 
 def test_hub_enforces_course_roles_and_omits_management_markup_until_authorized(studio):
@@ -194,7 +198,7 @@ def test_rename_and_cover_endpoints_enforce_editor_access_and_persist(studio):
 
     assert client.post(path + '/title', headers=ADMIN, json={'title': '   '}).status_code == 400
     assert client.post(path + '/title', headers=EDITOR, json={'title': 'Nieuwe routetitel'}).status_code == 403
-    assert client.post(path + '/cover', json={'cover': {'kind': 'none'}}).status_code == 403
+    assert client.post(path + '/cover', json={'cover': {'kind': 'none'}}).status_code == 401
     assert client.post('/api/academy/team/invitations', headers=ADMIN,
                        json={'role': 'edit', 'email': 'editor@example.test', 'courses': [eid]}).status_code == 201
     assert client.post(path + '/title', headers=TRANSLATOR, json={'title': 'Hernoemd'}).status_code == 403

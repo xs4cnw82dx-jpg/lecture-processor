@@ -1,0 +1,76 @@
+"""The real e-learning query layer against an in-process Firestore transport."""
+from google.api_core.exceptions import FailedPrecondition
+import pytest
+
+from lecture_processor.repositories.elearning_repo import ElearningStore
+from tests.support.firestore_transport import FirestoreTransport
+
+
+@pytest.fixture()
+def firestore():
+    transport = FirestoreTransport()
+    return transport, ElearningStore(transport.client)
+
+
+def test_a_listing_sends_its_filter_projection_and_limit_and_restores_nested_lists(firestore):
+    transport, store = firestore
+    transport.answer('elearning_responses', {'r1': {'answers': {'rank': [{'_el_list': ['a', 'b']}]}}})
+    rows = store.list('elearning_responses', 'expedition_id', 'exp_1', limit=5, fields=['answers'])
+    assert rows == [{'answers': {'rank': [['a', 'b']]}, '_id': 'r1'}]
+    assert transport.filters() == [('expedition_id', 'EQUAL', 'exp_1')]
+    assert transport.selected() == ['answers'] and transport.queries[-1].limit == 5
+    transport.answer('elearning_expeditions', {'c1': {'title': 'Gedeeld'}})
+    assert store.list('elearning_expeditions', 'member_emails', 'a@example.test', 'array_contains', limit=None)[0]['_id'] == 'c1'
+    assert transport.filters() == [('member_emails', 'ARRAY_CONTAINS', 'a@example.test')]
+    assert transport.queries[-1].limit is None
+
+
+def test_report_sessions_are_read_for_a_period_and_one_statistics_generation(firestore):
+    transport, store = firestore
+    transport.answer('elearning_responses', {
+        'now': {'started_at': 150, 'statisticsScope': 'gen-2'},
+        'before_reset': {'started_at': 160, 'statisticsScope': 'gen-1'},
+    })
+    rows = list(store.dashboard_sessions('exp_1', 100, 200, ['started_at'], generation='gen-2'))
+    assert rows == [{'started_at': 150, 'statisticsScope': 'gen-2'}]
+    assert transport.filters() == [('expedition_id', 'EQUAL', 'exp_1'), ('started_at', 'GREATER_THAN_OR_EQUAL', 100),
+                                   ('started_at', 'LESS_THAN', 200)]
+    assert transport.selected() == ['started_at', 'statisticsScope']
+
+
+def test_a_missing_period_index_falls_back_to_the_course_index(firestore):
+    transport, store = firestore
+    transport.answer('elearning_responses', fail_with=FailedPrecondition('The query requires an index. Create it here.'))
+    transport.answer('elearning_responses', {
+        'early': {'started_at': 50}, 'inside': {'started_at': 120}, 'late': {'started_at': 200},
+    })
+    assert list(store.dashboard_sessions('exp_1', 100, 200, ['started_at'])) == [{'started_at': 120, '_id': 'inside'}]
+    assert transport.filters() == [('expedition_id', 'EQUAL', 'exp_1')]
+
+
+@pytest.mark.parametrize('error, fail_after', [
+    (FailedPrecondition('The query requires an index.'), 1),  # Some sessions were already returned.
+    (FailedPrecondition('The transaction was aborted.'), 0),  # Not about an index.
+])
+def test_other_query_failures_are_not_hidden(firestore, error, fail_after):
+    transport, store = firestore
+    transport.answer('elearning_responses', {'a': {'started_at': 120}, 'b': {'started_at': 130}},
+                     fail_with=error, fail_after=fail_after)
+    with pytest.raises(FailedPrecondition):
+        list(store.dashboard_sessions('exp_1', 100, 200, ['started_at']))
+    assert len(transport.queries) == 1
+
+
+def test_a_count_is_answered_by_the_index(firestore):
+    transport, store = firestore
+    transport.answer_count(7)
+    assert store.count('elearning_responses', [('expedition_id', '==', 'exp_1'), ('completed', '==', True)]) == 7
+    assert transport.filters() == [('expedition_id', 'EQUAL', 'exp_1'), ('completed', 'EQUAL', True)]
+
+
+def test_many_deletions_go_in_batches_of_at_most_450(firestore):
+    transport, store = firestore
+    store.delete_many([f'elearning_responses/r{n}' for n in range(1000)])
+    assert [len(writes) for writes in transport.commits] == [450, 450, 100]
+    assert all(write.delete.endswith(f'/elearning_responses/r{n}')
+               for n, write in enumerate(write for writes in transport.commits for write in writes))
