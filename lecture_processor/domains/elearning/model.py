@@ -405,6 +405,27 @@ def sanitize_svg_markup(raw: object) -> str:
     return ET.tostring(root, encoding='unicode')
 
 
+def svg_removals(raw: object) -> list[str]:
+    """The parts of pasted drawing code that sanitize_svg_markup leaves out, by name."""
+    try:
+        source = ET.fromstring(str(raw or '').strip())
+    except (ET.ParseError, ValueError):
+        return []
+    found = set()
+    for node in source.iter():
+        tag = node.tag.removeprefix(_SVG_NS) if isinstance(node.tag, str) else ''
+        if tag not in _SVG_TAGS:
+            found.add(tag)
+            continue
+        allowed = _ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS
+        found.update(name.rpartition('}')[2] for name in node.attrib if name not in allowed and name != 'xmlns')
+    return sorted(name for name in found if name)
+
+
+HEX_COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
+
+
 def safe_external_url(raw: object) -> str:
     url = safe_text(raw, 600).strip()
     if not url:
@@ -821,6 +842,12 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
         }
+        # Colours the author chose for parts of the scale; a part without one keeps the xPED colour.
+        raw_colours = data.get('colors') if isinstance(data.get('colors'), dict) else {}
+        colours = {key: raw_colours[key].lower() for key in BALANCE_COLOURS
+                   if isinstance(raw_colours.get(key), str) and HEX_COLOUR_RE.fullmatch(raw_colours[key])}
+        if colours:
+            norm_data['colors'] = colours
     elif btype == 'bps_triad':
         norm_data = {
             'title': normalize_localized(data.get('title'), 400, default_lang),
@@ -891,6 +918,10 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             # An upright version for phones, where a wide drawing is too small to read.
             'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', '')),
         }
+        # The drawing in the shared library this copy came from, so the editor can say so.
+        library_id = str(data.get('libraryId') or '').strip()
+        if _ID_RE.fullmatch(library_id):
+            norm_data['libraryId'] = library_id
         if preset_anim == 'percentage':
             try:
                 percentage = float(data.get('percentage', 50))

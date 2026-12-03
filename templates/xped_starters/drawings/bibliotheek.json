@@ -1,0 +1,190 @@
+{
+  "folders": [
+    {
+      "key": "context",
+      "name": "Situatie en context"
+    },
+    {
+      "key": "alarm",
+      "name": "Het alarmsysteem"
+    },
+    {
+      "key": "bewegen",
+      "name": "Lichaam en bewegen"
+    },
+    {
+      "key": "plaatje",
+      "name": "Het hele plaatje"
+    },
+    {
+      "key": "plaatjesvraag",
+      "name": "Plaatjesvraag"
+    },
+    {
+      "key": "eerder",
+      "name": "Eerdere tekeningen"
+    }
+  ],
+  "drawings": [
+    {
+      "key": "klap-op-straat",
+      "title": "Dezelfde klap op straat",
+      "folder": "context",
+      "alt": "Een persoon krijgt onverwacht een klap op straat. Het brein is rood en het alarm staat hoog.",
+      "wide": "klap-op-straat.svg",
+      "phone": "klap-op-straat-telefoon.svg"
+    },
+    {
+      "key": "klap-in-de-ring",
+      "title": "Dezelfde klap in de ring",
+      "folder": "context",
+      "alt": "Een kickbokser met handschoen in de ring. Het brein is groen en het alarm staat laag.",
+      "wide": "klap-in-de-ring.svg",
+      "phone": "klap-in-de-ring-telefoon.svg"
+    },
+    {
+      "key": "prikkel-naar-pijn",
+      "title": "Van prikkel naar pijn",
+      "folder": "alarm",
+      "alt": "Stap 1: je lichaam merkt warmte op. Stap 2: een zenuw geeft het bericht door. Stap 3: je brein kijkt naar het hele plaatje.",
+      "wide": "prikkel-naar-pijn.svg",
+      "phone": "prikkel-naar-pijn-telefoon.svg"
+    },
+    {
+      "key": "twee-soorten-pijn",
+      "title": "Twee soorten pijn",
+      "folder": "alarm",
+      "alt": "Links een enkel met een alarm in het weefsel. Rechts een beschadigde zenuw.",
+      "wide": "twee-soorten-pijn.svg",
+      "phone": "twee-soorten-pijn-telefoon.svg"
+    },
+    {
+      "key": "inbraaksensor",
+      "title": "Een inbraaksensor die te gevoelig staat",
+      "folder": "alarm",
+      "alt": "Drie keer hetzelfde huis in de avond. De sensor boven de deur gaat af bij een inbreker, bij een kat en bij een blaadje. De schuif voor de gevoeligheid staat op hoog.",
+      "wide": "inbraaksensor.svg",
+      "phone": "inbraaksensor-telefoon.svg"
+    },
+    {
+      "key": "alarm-leert-bij",
+      "title": "Een slim alarm leert bij",
+      "folder": "alarm",
+      "alt": "Vier keer dezelfde kat bij hetzelfde huis. Er gebeurt niets, het alarm reageert steeds minder en aan het eind slaapt de kat voor het huis. In het boekje staat: kat veilig, blaadje veilig.",
+      "wide": "alarm-leert-bij.svg",
+      "phone": "alarm-leert-bij-telefoon.svg"
+    },
+    {
+      "key": "gewricht-en-autoband",
+      "title": "Een gewricht is geen autoband",
+      "folder": "bewegen",
+      "alt": "Links een autoband die alleen maar dunner wordt. Rechts een levend gewricht met kraakbeen, spieren en banden.",
+      "wide": "gewricht-en-autoband.svg",
+      "phone": "gewricht-en-autoband-telefoon.svg"
+    },
+    {
+      "key": "kleine-stappen",
+      "title": "Bewegen in kleine stappen",
+      "folder": "bewegen",
+      "alt": "Een pad met vier stappen. Bij elke stap reageert het alarm minder.",
+      "wide": "kleine-stappen.svg",
+      "phone": "kleine-stappen-telefoon.svg"
+    },
+    {
+      "key": "alles-weegt-mee",
+      "title": "Pijn ontstaat door het hele plaatje",
+      "folder": "plaatje",
+      "alt": "Een hoofd met een alarm in het midden van drie vlakken die elkaar raken: lichaam, hoofd en gevoel, en omgeving. Alle drie kunnen ze zorgen voor meer of minder ervaren gevaar.",
+      "wide": "alles-weegt-mee.svg",
+      "phone": "alles-weegt-mee-telefoon.svg"
+    },
+    {
+      "key": "knie-schade",
+      "title": "Er is schade",
+      "folder": "plaatjesvraag",
+      "alt": "Twee benen. Op de ene knie zit een pleister en een schaafwond.",
+      "wide": "knie-schade.svg",
+      "phone": ""
+    },
+    {
+      "key": "knie-geen-schade",
+      "title": "Er is geen schade",
+      "folder": "plaatjesvraag",
+      "alt": "Twee benen zonder wond. Bij de ene knie gaat toch een alarm af.",
+      "wide": "knie-geen-schade.svg",
+      "phone": ""
+    },
+    {
+      "key": "knie-allebei",
+      "title": "Allebei kan",
+      "folder": "plaatjesvraag",
+      "alt": "Twee benen. De ene knie heeft een pleister, de andere is heel. Bij allebei gaat een alarm af.",
+      "wide": "knie-allebei.svg",
+      "phone": ""
+    },
+    {
+      "key": "rico-klap-straat-en-ring",
+      "title": "Klap op straat en in de ring (oud)",
+      "folder": "eerder",
+      "alt": "Vergelijking tussen een onverwachte klap op straat met veel pijn en dezelfde klap in de ring bij Rico Verhoeven met nauwelijks pijn.",
+      "wide": "eerder/rico-klap-straat-en-ring.svg",
+      "phone": ""
+    },
+    {
+      "key": "autoband-en-gewricht-oud",
+      "title": "Autoband en gewricht (oud)",
+      "folder": "eerder",
+      "alt": "Diagram dat een slijtende autoband vergelijkt met een levend gewricht met kraakbeen, spieren, kapsels en banden.",
+      "wide": "eerder/autoband-en-gewricht-oud.svg",
+      "phone": ""
+    },
+    {
+      "key": "vijf-stappen-poortwachter",
+      "title": "Vijf stappen met poortwachter (oud)",
+      "folder": "eerder",
+      "alt": "Geanimeerd diagram van de 5 stappen van pijnverwerking: opvangen met drempel, doorgeven, oversteken, poortwachter en totaalplaatje.",
+      "wide": "eerder/vijf-stappen-poortwachter.svg",
+      "phone": ""
+    },
+    {
+      "key": "drie-soorten-pijn-oud",
+      "title": "Drie soorten pijn (oud)",
+      "folder": "eerder",
+      "alt": "Drie kaarten die weefsel-alarm, kabelstoring en een overgevoelig alarm uitleggen met voorbeelden.",
+      "wide": "eerder/drie-soorten-pijn-oud.svg",
+      "phone": ""
+    },
+    {
+      "key": "gevaar-veiligheid-medicijnkastje",
+      "title": "Gevaar, veiligheid en medicijnkastje (oud)",
+      "folder": "eerder",
+      "alt": "Schema van DIM (Gevaar in Mij) links, het medicijnkastje in het brein in het midden, en SIM (Veiligheid in Mij) rechts.",
+      "wide": "eerder/gevaar-veiligheid-medicijnkastje.svg",
+      "phone": ""
+    },
+    {
+      "key": "sterke-rug",
+      "title": "Sterke rug: wervels en spieren",
+      "folder": "eerder",
+      "alt": "Diagram van de vijf lendenwervels met het actieve spiersysteem en een balkvergelijking van krachten in Newton",
+      "wide": "eerder/sterke-rug.svg",
+      "phone": ""
+    },
+    {
+      "key": "poortwachter-ruggenmerg",
+      "title": "Poortwachter in het ruggenmerg (oud)",
+      "folder": "eerder",
+      "alt": "Schema van de poortwachterstheorie in het ruggenmerg met opstijgende prikkels, een bewegende poort, dalende banen uit het brein en remming door beweging",
+      "wide": "eerder/poortwachter-ruggenmerg.svg",
+      "phone": ""
+    },
+    {
+      "key": "doorbijten-of-doseren",
+      "title": "Doorbijten of doseren",
+      "folder": "eerder",
+      "alt": "Grafiek met twee lijnen: een grillige rode zaagtandlijn voor doorbijten en instorten, en een rustig stijgende groene lijn voor tijd-contingent opbouwen",
+      "wide": "eerder/doorbijten-of-doseren.svg",
+      "phone": ""
+    }
+  ]
+}

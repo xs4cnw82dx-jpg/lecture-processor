@@ -4,7 +4,7 @@ The Academy is a standalone deployment of the Studio from this repository. The d
 
 ## Studio and learner addresses
 
-The Academy library is at `/expedities`. Each course has an overview at `/expedities/<id>`, an editor at `/expedities/<id>/bewerken` and a report at `/expedities/<id>/resultaten`. Authors enter via `/inloggen`. The workspace also has `/resultaten`, `/vertalingen`, `/team` and `/instellingen`.
+The Academy library is at `/expedities`. Each course has an overview at `/expedities/<id>`, an editor at `/expedities/<id>/bewerken` and a report at `/expedities/<id>/resultaten`. Authors enter via `/inloggen`. The workspace also has `/tekeningen`, `/resultaten`, `/vertalingen`, `/team` and `/instellingen`.
 
 New learner links use `/start/<token>` and translation invitations use `/vertalen/<token>`. Existing Academy links under `/physio/elearning`, `/elearning/p/` and `/elearning/translate/` redirect on the same host, retaining the token, language and pilot-group query. The former `/signin` and `/account` addresses also redirect.
 
@@ -83,6 +83,14 @@ The account menu links to the archive (`/expedities?toon=archief`) and the trash
 An author can pin up to three folders. `PUT /api/academy/folders/pinned` stores the pins in the author's own folder list. Each pin has its own colour and opens the folder with one click.
 
 Archiving sets `archivedAt`. An archived course leaves the active list and keeps its link, content and results. Deleting is a different action and goes through the trash.
+
+## Drawings
+
+`/tekeningen` is one library of SVG drawings for every author of the Academy. A drawing has a title, a folder, a description for screen readers, a wide version (1120 × 500) and an optional upright version for phones (720 × 900). `GET /api/academy/drawings` lists them; `POST`, `PUT` and `DELETE /api/academy/drawings/<id>` and `POST .../restore` change them, and `/api/academy/drawing-folders` manages folders. Code always passes `model.sanitize_svg_markup`; the response names what was left out (`model.svg_removals`). Removing a drawing moves it to "Verwijderd"; removing it again there deletes it. Removing a folder keeps its drawings without a folder.
+
+The drawings in `templates/xped_starters/drawings/bibliotheek.json` are added once, on the first visit. A drawing removed for good is not added again. New entries in that file are added on the next visit.
+
+The editor gives a fixed instruction for an AI model (`XpedDrawingColors.prompt`) that asks for code only. Pasting keeps only the part from `<svg` to `</svg>`. Authors change a colour everywhere or one clicked part, and the texts inside the drawing. In the slide editor, "Kies uit Tekeningen" copies a drawing into the block and records `libraryId`; later changes in the library do not touch courses. A balance scale keeps optional `colors` (`loadText`, `loadPan`, `resourceText`, `resourcePan`) for the beamer, the phone, the summary and the take-home cards. The help page has a step-by-step guide.
 
 ## Deleting a course
 

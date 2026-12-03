@@ -83,7 +83,7 @@ def translate(key, **values):
 
 
 SECTIONS = ('account', 'signin', 'library', 'builder', 'report', 'player',
-            'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live')
+            'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live', 'drawings')
 
 
 @lru_cache(maxsize=len(LANGUAGES) * len(SECTIONS))
@@ -95,6 +95,9 @@ def _catalog_script(language_code, section):
         selected.update(groups.get('model', {}))
     if section in ('builder', 'player', 'presenter', 'live'):
         selected.update(groups.get('activity', {}))
+    if section in ('builder', 'drawings'):
+        # The library page and the slide editor share the drawing editor.
+        selected.update(groups.get('drawing', {}))
     if section in ('builder', 'presenter'):
         # The editor's beamer preview draws the same slides as the presenter.
         selected.update(groups.get('slide', {}))

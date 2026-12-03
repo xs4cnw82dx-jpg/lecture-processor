@@ -1,0 +1,127 @@
+<svg viewBox="0 0 960 450" xmlns="http://www.w3.org/2000/svg" font-family="General Sans, sans-serif">
+  <rect width="960" height="450" rx="16" fill="#FAF7F2"/>
+  <text x="480" y="42" text-anchor="middle" font-family="Nohemi, General Sans, sans-serif" font-size="23" font-weight="700" fill="#062940">In 5 stappen van prikkel naar pijn</text>
+
+  <path d="M112 176 L830 176" fill="none" stroke="#DCEFFA" stroke-width="12" stroke-linecap="round"/>
+
+  <g transform="translate(36, 102)">
+    <path d="M12 104 Q72 94 132 104 L132 128 L12 128 Z" fill="#E8CCB0" stroke="#062940" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M12 104 Q72 94 132 104 L132 114 Q72 104 12 114 Z" fill="#F2DEC8"/>
+    <path d="M12 104 Q72 94 132 104" fill="none" stroke="#D8A27A" stroke-width="3.5" stroke-linecap="round"/>
+
+    <path d="M72 122 L72 78 M72 94 L54 82 M72 92 L90 80 M72 78 L62 66 M72 78 L82 66 M54 82 L44 74 M90 80 L100 72" fill="none" stroke="#007ACC" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="62" cy="66" r="2.2" fill="#007ACC"/>
+    <circle cx="82" cy="66" r="2.2" fill="#007ACC"/>
+
+    <line x1="16" y1="54" x2="128" y2="54" stroke="#E06B50" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <text x="86" y="47" font-size="10.5" font-weight="700" fill="#C25238">Drempel</text>
+    <path d="M18 66 C34 66 42 64 52 34 C60 64 70 66 86 66" fill="none" stroke="#062940" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="52" cy="34" r="4" fill="#FFD617" stroke="#062940" stroke-width="1.4"/>
+  </g>
+
+  <g transform="translate(214, 102)">
+    <line x1="6" y1="74" x2="150" y2="74" stroke="#062940" stroke-width="3.2" stroke-linecap="round"/>
+    <line x1="6" y1="74" x2="150" y2="74" stroke="#FFD617" stroke-width="1.2" stroke-dasharray="4 4"/>
+
+    <rect x="16" y="61" width="36" height="26" rx="11" fill="#DCEFFA" stroke="#007ACC" stroke-width="2"/>
+    <line x1="23" y1="68" x2="45" y2="68" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.8" stroke-linecap="round"/>
+    <rect x="60" y="61" width="36" height="26" rx="11" fill="#DCEFFA" stroke="#007ACC" stroke-width="2"/>
+    <line x1="67" y1="68" x2="89" y2="68" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.8" stroke-linecap="round"/>
+    <rect x="104" y="61" width="36" height="26" rx="11" fill="#DCEFFA" stroke="#007ACC" stroke-width="2"/>
+    <line x1="111" y1="68" x2="133" y2="68" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.8" stroke-linecap="round"/>
+
+    <path d="M56 54 C64 34 90 34 100 54" fill="none" stroke="#007ACC" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M100 54 C108 34 134 34 142 52" fill="none" stroke="#007ACC" stroke-width="2.2" stroke-linecap="round"/>
+    <polygon points="145,56 135,51 144,44" fill="#007ACC"/>
+    <circle cx="56" cy="74" r="3.2" fill="#FFD617" stroke="#062940" stroke-width="1.2"/>
+    <circle cx="100" cy="74" r="3.2" fill="#FFD617" stroke="#062940" stroke-width="1.2"/>
+  </g>
+
+  <g transform="translate(394, 102)">
+    <path d="M12 65 L38 65 C50 65 56 50 66 54 C74 58 74 90 66 94 C56 98 50 83 38 83 L12 83 Z" fill="#007ACC" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="56" cy="67" r="4" fill="#FFD617" stroke="#062940" stroke-width="1.1"/>
+    <circle cx="58" cy="79" r="4" fill="#FFD617" stroke="#062940" stroke-width="1.1"/>
+
+    <circle cx="79" cy="61" r="3.5" fill="#FFD617" stroke="#062940" stroke-width="1.2"/>
+    <circle cx="85" cy="74" r="3.5" fill="#FFD617" stroke="#062940" stroke-width="1.2"/>
+    <circle cx="78" cy="86" r="3.5" fill="#FFD617" stroke="#062940" stroke-width="1.2"/>
+
+    <path d="M142 56 L112 56 C100 56 94 64 94 74 C94 84 100 92 112 92 L142 92" fill="#DCEFFA" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M92 64 L98 64 M92 74 L98 74 M92 84 L98 84" stroke="#007ACC" stroke-width="2.4" stroke-linecap="round"/>
+
+    <path d="M72 44 L92 44" stroke="#526778" stroke-width="1.6" stroke-linecap="round"/>
+    <polygon points="96,44 89,40 89,48" fill="#526778"/>
+  </g>
+
+  <g transform="translate(574, 102)">
+    <ellipse cx="78" cy="74" rx="56" ry="44" fill="#FFFFFF" stroke="#062940" stroke-width="2.2"/>
+    <path d="M56 54 C62 62 67 64 78 64 C89 64 94 62 100 54 C109 57 111 67 102 74 C111 81 109 91 100 94 C94 86 89 84 78 84 C67 84 62 86 56 94 C47 91 45 81 54 74 C45 67 47 57 56 54 Z" fill="#EBE4D8" stroke="#526778" stroke-width="1.5"/>
+
+    <polygon points="73,46 83,46 83,66 78,70 73,66" fill="#007ACC" stroke="#062940" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon points="73,102 83,102 83,82 78,78 73,82" fill="#007ACC" stroke="#062940" stroke-width="1.5" stroke-linejoin="round"/>
+
+    <path d="M78 18 L78 39" stroke="#007ACC" stroke-width="2.2" stroke-linecap="round"/>
+    <polygon points="78,43 73,35 83,35" fill="#007ACC"/>
+    <text x="78" y="13" text-anchor="middle" font-size="10.5" font-weight="700" fill="#007ACC">Rem / regelaar</text>
+  </g>
+
+  <g transform="translate(768, 126) scale(0.84)">
+      <path d="M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z" fill="#DDFBF1" stroke="#062940" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114" fill="#DCEFFA" stroke="#062940" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M93 108 L109 108 M95 113 L107 113" stroke="#007ACC" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58" fill="none" stroke="#007ACC" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64" fill="none" stroke="#007ACC" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+  <g>
+    <circle cx="108" cy="264" r="14" fill="#062940"/>
+    <text x="108" y="269" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="108" y="294" text-anchor="middle" font-size="14.5" font-weight="700" fill="#062940">Opvangen</text>
+    <text x="108" y="313" text-anchor="middle" font-size="12" fill="#526778">Prikkel haalt de</text>
+    <text x="108" y="328" text-anchor="middle" font-size="12" fill="#526778">drempelwaarde</text>
+
+    <circle cx="292" cy="264" r="14" fill="#062940"/>
+    <text x="292" y="269" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="292" y="294" text-anchor="middle" font-size="14.5" font-weight="700" fill="#062940">Doorgeven</text>
+    <text x="292" y="313" text-anchor="middle" font-size="12" fill="#526778">Stroompje reist</text>
+    <text x="292" y="328" text-anchor="middle" font-size="12" fill="#526778">langs de zenuwbaan</text>
+
+    <circle cx="472" cy="264" r="14" fill="#062940"/>
+    <text x="472" y="269" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">3</text>
+    <text x="472" y="294" text-anchor="middle" font-size="14.5" font-weight="700" fill="#062940">Oversteken</text>
+    <text x="472" y="313" text-anchor="middle" font-size="12" fill="#526778">Boodschapper steekt</text>
+    <text x="472" y="328" text-anchor="middle" font-size="12" fill="#526778">over bij schakelpunt</text>
+
+    <circle cx="652" cy="264" r="14" fill="#062940"/>
+    <text x="652" y="269" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">4</text>
+    <text x="652" y="294" text-anchor="middle" font-size="14.5" font-weight="700" fill="#062940">Poortwachter</text>
+    <text x="652" y="313" text-anchor="middle" font-size="12" fill="#526778">Ruggenmerg laat meer</text>
+    <text x="652" y="328" text-anchor="middle" font-size="12" fill="#526778">of minder door</text>
+
+    <circle cx="836" cy="264" r="14" fill="#062940"/>
+    <text x="836" y="269" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">5</text>
+    <text x="836" y="294" text-anchor="middle" font-size="14.5" font-weight="700" fill="#062940">Totaalplaatje</text>
+    <text x="836" y="313" text-anchor="middle" font-size="12" fill="#526778">Je brein weegt alles</text>
+    <text x="836" y="328" text-anchor="middle" font-size="12" fill="#526778">en maakt de pijn</text>
+  </g>
+
+  <line x1="48" y1="354" x2="912" y2="354" stroke="#DDD5C8" stroke-width="1.5"/>
+
+  <g transform="translate(48, 376)">
+    <rect x="0" y="0" width="4" height="48" rx="2" fill="#062940"/>
+    <text x="16" y="13" font-size="13.5" font-weight="700" fill="#062940">De drempelwaarde</text>
+    <text x="16" y="31" font-size="12.5" fill="#526778">Blijft een prikkel onder de drempel, dan gebeurt er niets.</text>
+    <text x="16" y="48" font-size="12.5" font-weight="700" fill="#007ACC">Bij een overgevoelig alarm ligt die drempel lager.</text>
+  </g>
+
+  <g transform="translate(500, 376)">
+    <rect x="0" y="0" width="4" height="48" rx="2" fill="#007ACC"/>
+    <text x="16" y="13" font-size="13.5" font-weight="700" fill="#062940">De poort in je ruggenmerg</text>
+    <text x="16" y="31" font-size="12.5" fill="#526778">Wrijven, rustig bewegen en geruststelling helpen de poort dicht.</text>
+    <text x="16" y="48" font-size="12.5" font-weight="700" fill="#007ACC">Zo bereiken minder waarschuwingssignalen je brein.</text>
+  </g>
+  <g transform="translate(888, 16) scale(0.39)" opacity="0.95"><path fill="#FFD617" d="m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z"/><path fill="#1FE4A9" d="m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1"/><path fill="#007ACC" d="m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z"/></g>
+</svg>

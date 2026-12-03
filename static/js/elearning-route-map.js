@@ -468,7 +468,7 @@
             var sides = root.XpedBalance.sidesOf(b.data, ans, function (value) { return Model.getLocalized(value, lang, defLang); });
             if (!sides.load.length && !sides.resource.length) return;
             var balanceWords = root.XpedBalance.words(lang);
-            balances.push({ sides: sides, titles: {
+            balances.push({ sides: sides, colors: b.data.colors, titles: {
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
               resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
             } });
@@ -491,7 +491,7 @@
       bh.textContent = Model.ui(lang, 'myBalance');
       bSec.appendChild(bh);
       balances.forEach(function (bal) {
-        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource }));
+        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource, colors: bal.colors }));
         var bSentence = document.createElement('p');
         bSentence.className = 'el-summary-balance-sentence';
         bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang);

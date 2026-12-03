@@ -152,7 +152,7 @@
       var balanceWords = root.XpedBalance.words(lang);
       return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
         title: Model.courseName(options.exp, lang), lang: lang,
-        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
+        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
         plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
         answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || uiText('endCards.exampleQuestion'), items: [uiText('endCards.exampleAnswer')] }],
       });

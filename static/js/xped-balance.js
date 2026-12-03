@@ -278,6 +278,9 @@
     var calm = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var still = calm || Math.abs(before - now) < 0.1;
     var titles = { load: options.loadLabel || text.load, resource: options.resourceLabel || text.resource };
+    // Colours the author chose for this scale; every other part keeps the xPED colour.
+    var chosen = options.colors || {};
+    var tint = function (part, fallback) { return /^#[0-9a-f]{6}$/i.test(chosen[part] || '') ? chosen[part] : fallback; };
     var center = box.center, k = box.base, foot = box.foot, y = box.beam, arm = box.arm;
     var svg = shape('svg', { xmlns: NS, viewBox: '0 0 ' + box.width + ' ' + box.height, class: 'xped-balance-figure', preserveAspectRatio: 'xMidYMax meet', role: 'img', 'data-tilt': round(now), 'data-side': now < -0.5 ? 'load' : now > 0.5 ? 'resource' : 'even' });
     svg.setAttribute('aria-label', [sentence(sides, options.lang, options.group)].concat(['load', 'resource'].filter(function (side) { return sides[side].length; }).map(function (side) {
@@ -325,14 +328,14 @@
         shape('path', { d: 'M' + (3 - half) + ' ' + (drop + 3) + ' H' + (half - 3), stroke: '#ffffff', 'stroke-opacity': 0.45, 'stroke-width': 3, 'stroke-linecap': 'round' }));
       return group;
     }
-    svg.append(beam, dish('load', -1, '#d97a74'), dish('resource', 1, '#1fe4a9'),
+    svg.append(beam, dish('load', -1, tint('loadPan', '#d97a74')), dish('resource', 1, tint('resourcePan', '#1fe4a9')),
       shape('circle', { cx: center, cy: y, r: 15 * k, fill: '#062940', stroke: '#ffffff', 'stroke-width': 4 * k }), shape('circle', { cx: center, cy: y, r: 5 * k, fill: '#ffffff' }));
     // Without the names beside it, the drawing still says which side is which.
     if (options.named) {
       // In the lower corners, where the beam never comes.
-      svg.append(label(36, box.height - 18, titles.load, 32, { fill: '#ffb3ab', 'font-weight': 700 }), label(box.width - 36, box.height - 18, titles.resource, 32, { fill: '#76f6cf', 'font-weight': 700, 'text-anchor': 'end' }));
+      svg.append(label(36, box.height - 18, titles.load, 32, { fill: tint('loadText', '#ffb3ab'), 'font-weight': 700 }), label(box.width - 36, box.height - 18, titles.resource, 32, { fill: tint('resourceText', '#76f6cf'), 'font-weight': 700, 'text-anchor': 'end' }));
     }
-    if (box.lists) svg.append(list(sides.load, titles.load, '#ffb3ab', box.lists[0], paint, text), list(sides.resource, titles.resource, '#76f6cf', box.lists[1], paint, text));
+    if (box.lists) svg.append(list(sides.load, titles.load, tint('loadText', '#ffb3ab'), box.lists[0], paint, text), list(sides.resource, titles.resource, tint('resourceText', '#76f6cf'), box.lists[1], paint, text));
     return svg;
   }
 
@@ -528,7 +531,7 @@
     function draw() {
       var sides = sidesOf(data, current(), options.loc);
       var next = tilt(sides);
-      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, from: angle === null ? next : angle, earlier: places });
+      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, colors: options.colors || (options.data || {}).colors, from: angle === null ? next : angle, earlier: places });
       places = picture.places;
       drawing.replaceChildren(picture);
       angle = next;

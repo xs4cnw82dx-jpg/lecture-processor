@@ -707,6 +707,98 @@
   }
 
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
+  /* The shared library of drawings: choose one for this block, change its colours and texts, or keep it. */
+  function drawingTools(d, lang, defLang) {
+    var Studio = window.XpedDrawingStudio;
+    if (!academyUi || !Studio) return;
+    var row = document.createElement('div');
+    row.className = 'el-drawing-tools';
+    function tool(text, primary, onClick) {
+      var node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'el-btn el-btn-sm' + (primary ? ' el-btn-primary' : '');
+      node.textContent = text;
+      node.addEventListener('click', onClick);
+      row.appendChild(node);
+      return node;
+    }
+    function place(drawing) {
+      mutate(function () {
+        d.preset = 'custom-svg';
+        d.svgMarkup = drawing.svgMarkup || '';
+        d.svgMarkupMobile = drawing.svgMarkupMobile || '';
+        if (drawing.id) d.libraryId = drawing.id;
+        if (drawing.alt && !Model.getLocalized(d.alt, lang, defLang)) d.alt = Model.setLocalized(d.alt || Model.loc('', '', ''), lang, drawing.alt);
+      }, { label: uiText('drawing.pick') });
+    }
+    tool(uiText('drawing.pick'), true, function () { Studio.pick().then(function (drawing) { if (drawing) place(drawing); }); });
+    var adjust = tool(uiText('drawing.adjust'), false, function () {
+      Studio.openEditor({ mode: 'block', heading: uiText('drawing.adjust'), drawing: {
+        svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang),
+      }, onSave: function (fields) {
+        place({ svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile, alt: fields.alt });
+        return Promise.resolve(true);
+      } });
+    });
+    var keep = tool(uiText('drawing.keep'), false, function () {
+      Studio.keep({ svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) }).then(function (saved) {
+        if (!saved) return;
+        mutate(function () { d.libraryId = saved.id; }, { label: uiText('drawing.keep') });
+        showToast(uiText('drawing.kept'));
+      });
+    });
+    adjust.disabled = keep.disabled = !(d.preset === 'custom-svg' && d.svgMarkup);
+    inspectorBodyEl.appendChild(row);
+  }
+
+  /* The colours of the words and dishes of a scale, on the beamer, the phone and the cards alike. */
+  function balanceColours(d, lang, defLang) {
+    var Studio = window.XpedDrawingStudio;
+    var Colors = window.XpedDrawingColors;
+    if (!academyUi || !Studio || !Colors) return;
+    var box = document.createElement('div');
+    box.className = 'el-balance-colours';
+    var head = document.createElement('div');
+    head.className = 'el-insp-section-title';
+    head.textContent = uiText('drawing.balanceColours');
+    box.appendChild(head);
+    var load = Model.getLocalized(d.loadLabel, lang, defLang) || uiText('drawing.loadDefault');
+    var resource = Model.getLocalized(d.resourceLabel, lang, defLang) || uiText('drawing.resourceDefault');
+    var parts = [
+      ['loadText', uiText('drawing.wordOf', { label: load }), '#ffb3ab', true],
+      ['loadPan', uiText('drawing.dishOf', { label: load }), '#d97a74', false],
+      ['resourceText', uiText('drawing.wordOf', { label: resource }), '#76f6cf', true],
+      ['resourcePan', uiText('drawing.dishOf', { label: resource }), '#1fe4a9', false],
+    ];
+    parts.forEach(function (part) {
+      var current = (d.colors || {})[part[0]] || part[2];
+      box.appendChild(Studio.swatchButton(part[1], current, function (picked) {
+        mutate(function () {
+          d.colors = Object.assign({}, d.colors);
+          if (picked === part[2]) delete d.colors[part[0]];
+          else d.colors[part[0]] = picked;
+          if (!Object.keys(d.colors).length) delete d.colors;
+        }, { label: uiText('drawing.balanceColours') });
+      }));
+      // Words stand on the dark blue of the scale.
+      if (part[3] && Colors.contrast(current, '#062940') < 4.5) {
+        var warn = document.createElement('p');
+        warn.className = 'xped-caption el-colour-warning';
+        warn.textContent = uiText('drawing.lowContrast');
+        box.appendChild(warn);
+      }
+    });
+    if (d.colors) {
+      var reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'el-btn el-btn-sm';
+      reset.textContent = uiText('drawing.reset');
+      reset.addEventListener('click', function () { mutate(function () { delete d.colors; }, { label: uiText('drawing.reset') }); });
+      box.appendChild(reset);
+    }
+    inspectorBodyEl.appendChild(box);
+  }
+
   function drawingNotes() {
     var list = document.createElement('ul');
     list.className = 'el-drawing-notes';
@@ -4298,6 +4390,7 @@
       inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
         mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
       }));
+      balanceColours(d, lang, defLang);
       var bpsFactorChoices = [
         ['bio', uiText('Biologisch (Mint)')],
         ['psycho', uiText('Psychologisch (Blue)')],
@@ -4424,6 +4517,7 @@
       visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
       inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
         function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
+      if (d.preset !== 'percentage') drawingTools(d, lang, defLang);
       if (d.preset === 'percentage') {
         var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
           if (number.value && number.validity.valid) {
