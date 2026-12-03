@@ -1,6 +1,6 @@
 {% extends 'academy/base.html' %}
 {% set academy_runtime_in_body = true %}
-{% from 'academy/_shell_icons.html' import icon %}
+{% set academy_style = 'home' %}
 {% set results = index_kind == 'results' %}
 {% set title = xped_t('indexes.results') if results else xped_t('indexes.translations') %}
 {% block title %}{{ title }} · xPED Academy{% endblock %}
@@ -8,29 +8,33 @@
 {% block body %}
   {% include '_academy_header.html' %}
   <main class="ac-index" id="main-content" tabindex="-1" data-index-kind="{{ index_kind }}">
-    <div class="ac-index-heading"><h1>{{ title }}</h1></div>
+    <div class="ac-index-heading"><h1>{{ title }}</h1>
+      <p class="ac-index-lead">{{ xped_t('indexes.resultsHelp') if results else xped_t('indexes.translationsHelp') }}</p></div>
     <div class="ac-index-surface">
-      <div class="ac-index-caption">
-        <span class="ac-section-icon">{{ icon('chart' if results else 'translate') }}</span>
-        <div><h2>{{ xped_t('indexes.resultsByCourse') if results else xped_t('indexes.languagesByCourse') }}</h2>
-        <p>{{ xped_t('indexes.resultsHelp') if results else xped_t('indexes.translationsHelp') }}</p></div>
-      </div>
       {% if results %}
-      <div class="ac-segments ac-index-kinds" id="ac-index-kinds" role="group" aria-label="{{ xped_t('kind.label') }}" hidden>
-        <button type="button" data-kind="" aria-pressed="true">{{ xped_t('kind.all') }}</button>
-        <button type="button" data-kind="elearning" aria-pressed="false">{{ xped_t('kind.elearning') }}</button>
-        <button type="button" data-kind="presentation" aria-pressed="false">{{ xped_t('kind.presentation') }}</button>
+      <div class="ac-index-toolbar">
+        <div class="ac-segments ac-index-kinds" id="ac-index-kinds" role="group" aria-label="{{ xped_t('kind.label') }}" hidden>
+          <button type="button" data-kind="" aria-pressed="true">{{ xped_t('kind.all') }}</button>
+          <button type="button" data-kind="elearning" aria-pressed="false">{{ xped_t('kind.elearning') }}</button>
+          <button type="button" data-kind="presentation" aria-pressed="false">{{ xped_t('kind.presentation') }}</button>
+        </div>
+        <p class="ac-index-period" id="ac-index-period" hidden>{{ xped_t('indexes.periodNote') }}</p>
       </div>
       {% endif %}
       <p role="status" class="ac-index-status" id="ac-index-status">{{ xped_t('indexes.loading') }}</p>
-      <ul class="ac-index-list" id="ac-index-list" hidden></ul>
-      <div class="ac-index-empty" id="ac-index-empty" hidden><span class="ac-index-empty-icon">{{ icon('chart' if results else 'translate',30) }}</span>
-        <h3>{{ xped_t('indexes.resultsEmpty') if results else xped_t('indexes.translationsEmpty') }}</h3>
-        <p>{{ xped_t('indexes.resultsEmptyHelp') if results else xped_t('indexes.translationsEmptyHelp') }}</p>
-        <a class="ac-inline-link" href="/expedities">{{ xped_t('indexes.backToCourses') }} {{ icon('arrow',16) }}</a>
+      <div class="ac-index-table-wrap" id="ac-index-table" hidden></div>
+      <div class="ac-empty ac-index-empty-state" id="ac-index-empty" hidden>
+        <p class="ac-empty-title">{{ xped_t('indexes.resultsEmpty') if results else xped_t('indexes.translationsEmpty') }}</p>
+        <p class="ac-empty-text">{{ xped_t('indexes.resultsEmptyHelp') if results else xped_t('indexes.translationsEmptyHelp') }}</p>
+        <div class="ac-empty-actions"><a class="btn small" href="/expedities">{{ xped_t('indexes.backToCourses') }}</a></div>
       </div>
-      <a class="btn" id="ac-index-signin" href="/inloggen?next={{ request.path|urlencode }}" hidden>{{ xped_t('indexes.signIn') }}</a>
-      <button class="btn" id="ac-index-retry" type="button" hidden>{{ xped_t('indexes.retry') }}</button>
+      <div class="ac-notice ac-index-notice" id="ac-index-notice" data-tone="info" role="status" hidden>
+        <p class="ac-notice-text" id="ac-index-notice-text"></p>
+        <div class="ac-notice-actions">
+          <a class="btn small primary" id="ac-index-signin" href="/inloggen?next={{ request.path|urlencode }}" hidden>{{ xped_t('indexes.signIn') }}</a>
+          <button class="btn small" id="ac-index-retry" type="button" hidden>{{ xped_t('indexes.retry') }}</button>
+        </div>
+      </div>
     </div>
   </main>
   {% include '_academy_footer.html' %}
