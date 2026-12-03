@@ -82,6 +82,15 @@ def document_fields(value):
     return fields
 
 
+def document_size(value):
+    """The bytes a document takes in storage; a smaller document gets a quick upper bound instead."""
+    fields = encode(value)
+    bound = _upper_size_bound(fields)
+    if bound is not None and bound < DOCUMENT_LIMIT * 4 // 5:
+        return bound
+    return Document.pb(Document(fields=_helpers.encode_dict(fields))).ByteSize()
+
+
 class ElearningStore:
     def __init__(self, db):
         if db is None:

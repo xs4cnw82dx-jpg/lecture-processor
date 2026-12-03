@@ -25,7 +25,7 @@ from lecture_processor.domains.books.model import BookError
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
-from lecture_processor.repositories.elearning_repo import ElearningStore
+from lecture_processor.repositories.elearning_repo import DOCUMENT_LIMIT, ElearningStore, document_size
 from lecture_processor.services import academy_limits, access_service, book_storage, elearning_storage
 
 logger = logging.getLogger(__name__)
@@ -761,7 +761,7 @@ def save_expedition(runtime, expedition_id: str):
     def txn(unit):
         _, current, role, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
         body = payload()
-        normalized = _once(validated, lambda: model.validate_authored_expedition(body))
+        normalized = _once(validated, lambda: model.validate_authored_expedition(body, current))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -779,10 +779,17 @@ def save_expedition(runtime, expedition_id: str):
         unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
         return next_exp, role, unchanged
 
-    saved, role, unchanged = _store(runtime).atomic(txn)
+    try:
+        saved, role, unchanged = _store(runtime).atomic(txn)
+    except model.CourseSizeLimit as error:
+        # The editor names the field and its limit in the author's language.
+        return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
+                       limit=error.limit, length=error.length), error.status
+    # How full the stored document is, so the editor can say so before saving stops.
+    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
     if unchanged:
-        return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'])
-    return jsonify(expedition=_public_studio_view(saved, role))
+        return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'], **size)
+    return jsonify(expedition=_public_studio_view(saved, role), **size)
 
 
 def delete_expedition(runtime, expedition_id: str):
@@ -2387,11 +2394,12 @@ def outline_results(runtime, expedition_id):
         field, value = reporting.response_scope({**course, 'id': expedition_id})
         return jsonify(totalSessions=store.count('elearning_responses', [(field, '==', value)]))
     store, course, _, _, _ = access(runtime, expedition_id, required='edit')
-    block_id = request.args.get('block')
-    if block_id:
-        # Asked before a question is deleted.
+    block_ids = request.args.getlist('block')
+    if block_ids:
+        # Asked before questions are deleted: the sessions that answered at least one of them.
         rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=('answers',))
-        return jsonify(answers=sum((row.get('answers') or {}).get(block_id) is not None for row in rows))
+        return jsonify(answers=sum(any((row.get('answers') or {}).get(block_id) is not None for block_id in block_ids)
+                                   for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
                       fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds'))
