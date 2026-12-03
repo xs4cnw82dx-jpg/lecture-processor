@@ -7,11 +7,18 @@
   {% include '_academy_locale_head.html' %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ xped_t('presenter.title') }} · xPED Academy</title>
+  {% include 'academy/_fonts.html' %}
   <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}" data-elearning-styles>
 </head>
 <body class="xp-presenter-body xped-surface-scope" data-expedition-id="{{ expedition_id }}" data-xped-theme="xped-warm-sand">
-  <div id="xp-presenter-loading" class="xp-presenter-state" role="status">
-    <p>{{ xped_t('presenter.starting') }}</p>
+  <div id="xp-presenter-loading" class="xp-presenter-state">
+    <p role="status">{{ xped_t('presenter.starting') }}</p>
+    <div id="xp-presenter-problem" class="ac-notice" data-tone="error" role="alert" hidden>
+      <p class="ac-notice-text"></p>
+      <div class="ac-notice-actions">
+        <button type="button" class="btn primary" id="xp-presenter-retry">{{ xped_t('presenter.tryAgain') }}</button>
+      </div>
+    </div>
     <a id="xp-presenter-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
     <a id="xp-presenter-back" class="btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}">{{ xped_t('presenter.backToCourse') }}</a>
   </div>
@@ -34,7 +41,8 @@
       </div>
     </header>
 
-    <main id="xp-stage" class="xp-stage" tabindex="-1" aria-live="polite"></main>
+    <main id="xp-stage" class="xp-stage" tabindex="-1"></main>
+    <p id="xp-announce" class="sr-only" role="status"></p>
 
     <aside id="xp-notes-drawer" class="xp-notes-drawer" hidden aria-label="{{ xped_t('presenter.notesTitle') }}">
       <header class="xp-notes-drawer-head">

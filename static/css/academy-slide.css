@@ -119,8 +119,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 }
 .xp-ended-title { font-size: 52px; line-height: 1.15; }
 .xp-ended-sub { max-width: 32em; color: var(--xp-ink); }
-.xp-ended-actions { display: flex; gap: 12px; margin-top: 12px; }
-.xp-ended-actions .btn { min-height: 48px; font-size: 18px; }
+/* The two ways on after a session: large enough to hit on a beamer laptop from beside the lectern. */
+.xp-ended-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 16px; }
+.xp-ended-actions .btn { min-height: 60px; padding-inline: 32px; font-size: 21px; }
 
 /* Slide frame: the title always starts at the same place */
 .xp-slide {

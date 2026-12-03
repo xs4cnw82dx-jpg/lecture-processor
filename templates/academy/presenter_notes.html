@@ -7,11 +7,12 @@
   {% include '_academy_locale_head.html' %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ xped_t('presenter.secondScreen') }} · xPED Academy</title>
+  {% include 'academy/_fonts.html' %}
   <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}" data-elearning-styles>
 </head>
 <body class="xp-notes-window-body xped-surface-scope" data-expedition-id="{{ expedition_id }}" data-xped-theme="xped-warm-sand">
-  <div id="xpn-wait" class="xp-presenter-state" role="status">
-    <p>{{ xped_t('presenter.waitingForStage') }}</p>
+  <div id="xpn-wait" class="xp-presenter-state">
+    <p role="status">{{ xped_t('presenter.waitingForStage') }}</p>
     <a id="xpn-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
     <a class="btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}">{{ xped_t('presenter.backToCourse') }}</a>
   </div>
@@ -41,14 +42,14 @@
       </div>
       <div class="xpn-end">
         <p id="xpn-counts" class="xpn-counts"></p>
-        <div class="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
+        <div class="xpn-size" id="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
           <button type="button" class="xp-dock-btn" id="xpn-smaller" aria-label="{{ xped_t('presenter.textSmaller') }}">A−</button>
           <button type="button" class="xp-dock-btn" id="xpn-larger" aria-label="{{ xped_t('presenter.textLarger') }}">A+</button>
         </div>
       </div>
     </header>
 
-    <main class="xpn-main">
+    <main class="xpn-main" id="xpn-main">
       <section class="xpn-notes" aria-labelledby="xpn-slide-title">
         <header>
           <div>
@@ -70,7 +71,18 @@
       </aside>
     </main>
 
-    <footer class="xp-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
+    <section id="xpn-ended" class="xpn-ended" aria-labelledby="xpn-ended-title" hidden>
+      <div class="xpn-ended-card">
+        <h2 id="xpn-ended-title">{{ xped_t('presenter.endedTitle') }}</h2>
+        <p id="xpn-ended-text"></p>
+        <div class="xpn-ended-actions">
+          <button type="button" class="btn primary" id="xpn-restart">{{ xped_t('presenter.newSession') }}</button>
+          <a class="btn" id="xpn-results-link" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" hidden>{{ xped_t('presenter.openResults') }}</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="xp-dock" id="xpn-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
       <div class="xp-dock-group xp-dock-nav">
         <button type="button" class="xp-dock-btn" id="xpn-prev" data-icon="arrowLeft" aria-label="{{ xped_t('presenter.previousSlide') }}">{{ xped_t('presenter.prev') }}</button>
         <button type="button" class="xp-dock-btn" id="xpn-next" data-tone="primary" data-icon-end="arrowRight" aria-label="{{ xped_t('presenter.nextSlide') }}">{{ xped_t('presenter.next') }}</button>

@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 
 test('interactive presentation mode syncs presenter stage, Spotlight balance scale, and mobile participant', async ({
   academyPage: presenterPage,
@@ -90,6 +90,10 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await confirmEnd.getByRole('button', { name: 'Sessie afronden' }).click();
     await expect(presenterPage.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
     await expect(presenterPage.locator('#xp-btn-end')).toBeHidden();
+    // The beamer no longer names the last slide; the presenter goes on from the end card.
+    for (const id of ['#xp-slide-counter', '#xp-btn-prev', '#xp-btn-next', '#xp-btn-notes']) await expect(presenterPage.locator(id)).toBeHidden();
+    await expect(presenterPage.locator('#xp-station-pill')).toHaveText(starter.startPage.title.nl);
+    await expect(presenterPage.getByRole('button', { name: 'Nieuwe sessie starten' })).toBeFocused();
     await expect(phonePage.getByRole('button', { name: 'Download de afbeeldingen' })).toBeVisible({ timeout: 6000 });
     await expect(phonePage.getByRole('button', { name: /Kopieer als tekst/ })).toBeVisible();
     await expect(phonePage.getByRole('link', { name: /Open hele xPEDitie/ })).toHaveCount(0);
@@ -196,13 +200,18 @@ test('phones see translated choices and browser shortcuts leave the live session
   await expect(presenterPage.locator('#xp-slide-counter')).toHaveText(mythIndex + ' / ' + slides.length, { timeout: 6000 });
   await expect(lock).toBeVisible();
 
-  // Shortcut letters only act without Ctrl, Cmd or Alt.
+  // Shortcut letters only act without Ctrl, Cmd or Alt. Keys are handled in order, so after the plain
+  // letter has acted, a change from the two shortcuts would have been sent before it.
+  const locks = [];
+  presenterPage.on('request', sent => {
+    if (sent.method() === 'PATCH' && (sent.postData() || '').includes('votingLocked')) locks.push(sent.postData());
+  });
   await presenterPage.keyboard.press('Control+l');
   await presenterPage.keyboard.press('Alt+l');
-  await presenterPage.waitForTimeout(400);
   await expect(lock).toHaveAttribute('aria-pressed', 'false');
   await presenterPage.keyboard.press('l');
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => locks.length).toBe(1);
   await presenterPage.keyboard.press('l');
   await expect(lock).toHaveAttribute('aria-pressed', 'false');
 
@@ -413,11 +422,14 @@ test('the bar of the balance, the fullest one, is one row on every laptop and be
 });
 
 test('showing results is instant, leaves the title where it was and keeps open sources open', async ({ academyPage: page, academyOrigin, request }) => {
-  const { goTo, slideWith, slides } = await startSession(page, academyOrigin, request);
+  const { goTo, slideWith, slides, expedition } = await startSession(page, academyOrigin, request);
   const myth = slideWith('myth_fact');
   await goTo(myth);
+  // The server answers only when the test says so: what the beamer shows before that, it shows by itself.
+  let answer;
+  const held = new Promise(resolve => { answer = resolve; });
   await page.route('**/live-sessions/**', async route => {
-    await new Promise(resolve => setTimeout(resolve, 700));
+    await held;
     await route.continue().catch(() => {});
   });
   await page.locator('.xped-sources-summary').click();
@@ -430,17 +442,23 @@ test('showing results is instant, leaves the title where it was and keeps open s
   });
   const titleTop = () => page.locator('.xp-slide-title').evaluate(node => node.getBoundingClientRect().top);
   const before = await titleTop();
-  const started = Date.now();
   await page.locator('#xp-btn-results').click();
   await expect(page.locator('.xp-live-chart-card')).toHaveClass(/has-results/);
-  expect(Date.now() - started).toBeLessThan(600);
   expect(await titleTop()).toBe(before);
   await page.locator('#xp-btn-reveal').click();
   await expect(page.locator('.xp-live-explanation')).toBeVisible();
   expect(await titleTop()).toBe(before);
   await page.locator('#xp-btn-lock').click();
   await expect(page.locator('.xp-poll-status')).toHaveText('De antwoorden zijn gesloten');
-  await page.waitForTimeout(2500);
+  // Now the server answers each click, the last one last.
+  const lastClick = page.waitForResponse(response => response.request().method() === 'PATCH' && (response.request().postData() || '').includes('votingLocked'));
+  answer();
+  await lastClick;
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  await expect.poll(async () => {
+    const { session } = await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: auth })).json();
+    return [session.resultsVisible, session.revealCorrect, session.votingLocked];
+  }).toEqual([true, true, true]);
   // Every click survived the slow connection, and the slide itself was never drawn again.
   for (const id of ['#xp-btn-results', '#xp-btn-reveal', '#xp-btn-lock']) await expect(page.locator(id)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.xped-sources-box')).toHaveAttribute('open', '');
@@ -510,4 +528,122 @@ test('headings on a slide are larger than its text and stand there once', async 
   await goTo(1);
   await expect(page.locator('.xp-live-question')).toHaveCount(0);
   expect(Math.abs(await right() - withQuestion)).toBeLessThanOrEqual(1);
+});
+
+// Smaller letters on one screen make the slide fit there at once; the beamer's division counts all the same.
+function smallerLetters() {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('#xpn-now .xp-slide-column > * { zoom: .3 !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
+test('the presenter screen divides an over-full slide as the beamer does, in this browser and on a phone', async ({ academyPage: beamer, academyOrigin, browser, request }) => {
+  const { goTo, slideOf, slides, expedition, code } = await startSession(beamer, academyOrigin, request, 'wij-teams-live', keyFigureSlide);
+  const full = slideOf('stp_6b');
+  const notes = await beamer.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.setViewportSize({ width: 1440, height: 860 });
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await expect(notes.locator('#xpn-now .xp-lobby-title')).toBeVisible({ timeout: 8000 });
+  await notes.evaluate(smallerLetters);
+  await goTo(full);
+  const beamerPart = beamer.locator('.xp-slide-part');
+  const notesPart = notes.locator('#xpn-now .xp-slide-part');
+  await expect(beamerPart).toHaveText('Deel 1 van 2');
+  await expect(notesPart).toHaveText('Deel 1 van 2');
+  await expect(notes.locator('#xpn-next-title')).toHaveText('Vervolg van deze dia');
+  // The division is part of the session, for a presenter screen on another device.
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const stored = async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: auth })).json()).session.slideParts;
+  await expect.poll(async () => (await stored())?.count).toBe(2);
+
+  await notes.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(beamerPart).toHaveText('Deel 2 van 2');
+  await expect(notesPart).toHaveText('Deel 2 van 2');
+  await expect(beamer.locator('#xp-slide-counter')).toHaveText(full + ' / ' + slides.length);
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    await signIn(phone, academyOrigin);
+    await phone.addInitScript(smallerLetters);
+    const remote = await phone.newPage();
+    await remote.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+    await expect(remote.locator('#xpn-slide-number')).toHaveText('Dia ' + full + ' van ' + slides.length, { timeout: 8000 });
+    await expect(remote.locator('#xpn-now .xp-slide-part')).toHaveText('Deel 2 van 2');
+    await notes.getByRole('button', { name: 'Vorige dia' }).click();
+    await expect(beamerPart).toHaveText('Deel 1 van 2');
+    await expect(remote.locator('#xpn-now .xp-slide-part')).toHaveText('Deel 1 van 2', { timeout: 8000 });
+    // Without a beamer in its own browser the phone steps through the server, part by part.
+    await remote.getByRole('button', { name: 'Volgende dia' }).click();
+    await expect(remote.locator('#xpn-now .xp-slide-part')).toHaveText('Deel 2 van 2');
+    await expect(beamerPart).toHaveText('Deel 2 van 2', { timeout: 8000 });
+    await remote.getByRole('button', { name: 'Volgende dia' }).click();
+    await expect(beamer.locator('#xp-slide-counter')).toHaveText((full + 1) + ' / ' + slides.length, { timeout: 8000 });
+  } finally { await phone.close(); }
+});
+
+test('a start that fails says so in words and can be tried again', async ({ academyPage: page, academyOrigin, request }) => {
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: auth })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
+  let broken = true;
+  await page.route('**/live-sessions', route => broken && route.request().method() === 'POST'
+    ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' }) : route.continue());
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  const problem = page.getByRole('alert');
+  await expect(problem).toContainText('De presentatie kon niet starten.');
+  await expect(problem).not.toContainText('Unexpected token');
+  broken = false;
+  await problem.getByRole('button', { name: 'Opnieuw proberen' }).click();
+  await expect(page.locator('.xp-qr-code-big')).toBeVisible();
+});
+
+test('with two beamers open, a click on the presenter screen is carried out once', async ({ academyPage: beamer, academyOrigin, request }) => {
+  const { expedition, code } = await startSession(beamer, academyOrigin, request);
+  const second = await beamer.context().newPage();
+  await signIn(second, academyOrigin);
+  await second.setViewportSize({ width: 1440, height: 900 });
+  await second.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(second.locator('#xp-join-code-mini')).toHaveText(code.slice(0, 3) + ' ' + code.slice(3), { timeout: 8000 });
+  const moves = [];
+  for (const page of [beamer, second]) {
+    page.on('request', sent => { if (sent.method() === 'PATCH' && (sent.postData() || '').includes('currentSlideIndex')) moves.push(sent.postData()); });
+  }
+  const notes = await beamer.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await expect(notes.locator('#xpn-now .xp-lobby-title')).toBeVisible({ timeout: 8000 });
+  await notes.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(beamer.locator('#xp-slide-counter')).toHaveText(/^1 \//);
+  await expect(second.locator('#xp-slide-counter')).toHaveText(/^1 \//, { timeout: 8000 });
+  expect(moves).toHaveLength(1);
+});
+
+test('the presenter is asked to sign in again instead of the beamer going quiet', async ({ academyPage: page, academyOrigin, request }) => {
+  await startSession(page, academyOrigin, request);
+  await page.route('**/presenter-state', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Please sign in again to continue.' }) }));
+  await expect(page.getByRole('alert')).toContainText('Log opnieuw in om verder te presenteren.', { timeout: 8000 });
+  await expect(page.getByRole('link', { name: 'Inloggen' })).toBeVisible();
+});
+
+test('the beamer reads out a new slide, not every answer, and a hide button keeps its focus', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, slides, code } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift({ id: 'stp_open', title: { nl: 'Wat neem je mee?', de: '', en: '' },
+      blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: { nl: 'Wat neem je mee?', de: '', en: '' } } }] });
+  });
+  await expect(page.locator('#xp-stage')).not.toHaveAttribute('aria-live');
+  await goTo(1);
+  await expect(page.locator('#xp-announce')).toHaveText('Dia 1 van ' + slides.length + ': Wat neem je mee?');
+  const live = academyOrigin + '/api/elearning/public/live/' + code;
+  const say = (sid, value) => request.post(live + '/answer', { data: { sessionId: sid, blockId: 'blk_open', value } });
+  for (const sid of ['lrn_focus_01', 'lrn_focus_02']) await request.get(live + '?sid=' + sid);
+  await say('lrn_focus_01', 'Rust nemen');
+  await page.locator('#xp-btn-results').click();
+  const hide = page.locator('.xp-reflection-card').filter({ hasText: 'Rust nemen' }).getByRole('button', { name: 'Verberg', exact: true });
+  await expect(hide).toBeVisible({ timeout: 8000 });
+  await hide.focus();
+  await say('lrn_focus_02', 'Bewegen');
+  await expect(page.locator('.xp-reflection-card')).toHaveCount(2, { timeout: 8000 });
+  await expect(hide).toBeFocused();
+  await expect(page.locator('#xp-announce')).toHaveText('Dia 1 van ' + slides.length + ': Wat neem je mee?');
 });

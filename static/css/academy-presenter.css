@@ -18,8 +18,11 @@
   padding: 24px;
   text-align: center;
 }
+.xp-presenter-state .ac-notice { width: min(520px, calc(100vw - 32px)); text-align: start; }
+.xp-presenter-state .ac-notice[hidden],
 .xp-presenter-state[hidden],
 .xp-stage-shell[hidden],
+.xp-slide-counter[hidden],
 .xp-notes-drawer[hidden],
 .xp-join-pill[hidden],
 .xp-dock-btn[hidden] { display: none !important; }
@@ -280,7 +283,7 @@
 
 /* The presenter's own screen */
 .xpn { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; }
-.xpn[hidden] { display: none; }
+.xpn[hidden], .xpn [hidden] { display: none !important; }
 .xpn-head {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -335,6 +338,13 @@
 .xpn .xp-dock { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); padding-block: 12px; }
 .xpn .xp-dock-live { order: 0; }
 .xpn .xp-dock-tools { justify-self: end; }
+/* After the session the end card takes the place of the notes, the slides and their buttons. */
+.xpn-ended { display: grid; place-items: center; min-height: 0; padding: 24px clamp(16px, 2vw, 32px); overflow-y: auto; }
+.xpn-ended-card { display: grid; gap: 14px; width: min(600px, 100%); padding: 32px; background: var(--xp-surface); border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); }
+.xpn-ended-card h2 { margin: 0; color: var(--xp-navy); font: 700 32px/1.2 var(--ac-font-display, var(--xped-font-display, sans-serif)); letter-spacing: var(--ac-heading-tracking); }
+.xpn-ended-card p { margin: 0; color: var(--xp-ink); font-size: 18px; line-height: 1.5; }
+.xpn-ended-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.xpn-ended-actions .btn { min-height: 48px; padding-inline: 22px; font-size: 17px; }
 @media (max-width: 1240px) { .xpn-head { grid-template-columns: 1fr auto; } .xpn-clock { order: 3; grid-column: 1 / -1; } }
 @media (max-width: 1100px) { .xpn .xp-dock { display: flex; flex-wrap: wrap; } .xpn .xp-dock-live { order: -1; flex: 1 1 100%; flex-wrap: wrap; } }
 @media (max-width: 900px) {
@@ -366,6 +376,12 @@
   .xpn .xp-dock-switch .el-icon { display: none; }
   .xpn .xp-dock-live:not(:has(> :not([hidden]))) { display: none; }
   .xpn .xp-dock-tools { display: none; }
+  /* Without clock and counts, the bar shows the brand again. */
+  .xpn.is-ended .xpn-brand { display: flex; }
+  .xpn-ended { place-items: start stretch; padding: 16px; }
+  .xpn-ended-card { padding: 24px 20px; }
+  .xpn-ended-card h2 { font-size: 26px; }
+  .xpn-ended-actions .btn { flex: 1 1 100%; justify-content: center; }
 }
 
 .xp-dialog { width: min(480px, calc(100vw - 24px)); margin: auto; }

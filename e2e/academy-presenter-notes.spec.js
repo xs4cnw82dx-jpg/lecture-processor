@@ -108,7 +108,7 @@ test('a presenter adds a group on the start screen, and the results open on that
   expect((await sent.json()).stored).toBe(true);
   await page.locator('#xp-btn-end').click();
   await page.locator('#xp-end-confirm').click();
-  await page.getByRole('link', { name: 'Bekijk alle resultaten' }).click();
+  await page.getByRole('link', { name: 'Naar resultaten' }).click();
   await expect(page.locator('#el-resp-kpis')).toContainText('100%');
   await expect(page.locator('#ac-report-meetings tbody tr')).toHaveCount(1);
   // The same meeting under the name that older links used, and from the button in the table.
@@ -121,4 +121,71 @@ test('a presenter adds a group on the start screen, and the results open on that
   await page.locator('#ac-report-meetings').getByRole('button', { name: /Bekijk/ }).click();
   await expect(page.getByRole('tab', { name: 'Vragen' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#el-response-report')).toContainText('Meer pijn betekent altijd');
+});
+
+test('after the end both screens offer the next session and the results, and the next one starts from the presenter screen', async ({ academyPage: beamer, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin, [{ name: 'Beijum' }]);
+  const notes = await beamer.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.setViewportSize({ width: 1512, height: 860 });
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await beamer.setViewportSize({ width: 1440, height: 900 });
+  await beamer.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(notes.getByRole('heading', { name: 'Presentatorscherm' })).toBeVisible({ timeout: 8000 });
+  const { session } = await (await request.get(api + '/live-sessions', { headers: AUTH })).json();
+  await notes.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(beamer.locator('#xp-slide-counter')).toHaveText(/^1 \//);
+
+  await beamer.locator('#xp-btn-end').click();
+  await beamer.locator('#xp-end-confirm').click();
+  const ended = notes.getByRole('region', { name: 'Sessie afgerond' });
+  await expect(ended).toBeVisible();
+  // Notes, clock and slide buttons belong to the session that is over.
+  for (const id of ['#xpn-notes', '#xpn-timer', '#xpn-next-title', '#xpn-prev', '#xpn-next', '#xpn-target']) await expect(notes.locator(id)).toBeHidden();
+  const results = '/expedities/' + expedition.id + '/resultaten?meeting=' + session.meeting;
+  await expect(ended.getByRole('link', { name: 'Naar resultaten' })).toHaveAttribute('href', results);
+  await expect(beamer.getByRole('link', { name: 'Naar resultaten' })).toHaveAttribute('href', results);
+  await expect(ended.getByRole('button', { name: 'Nieuwe sessie starten' })).toBeFocused();
+
+  await ended.getByRole('button', { name: 'Nieuwe sessie starten' }).click();
+  // The beamer in this browser starts the next session, and this screen follows it.
+  await expect(beamer.locator('.xp-qr-code-big')).toBeVisible();
+  const next = (await beamer.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '');
+  expect(next).not.toBe(session.code);
+  await expect(notes.locator('#xpn-slide-number')).toHaveText('Startscherm');
+  await expect(ended).toBeHidden();
+  expect((await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session.code).toBe(next);
+});
+
+test('a presenter screen without a session asks the server rarely, and nothing after the end', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin);
+  const asked = { running: 0, state: 0 };
+  page.on('request', sent => {
+    const path = new URL(sent.url()).pathname;
+    if (path.endsWith('/live-sessions') && sent.method() === 'GET') asked.running += 1;
+    if (path.endsWith('/presenter-state')) asked.state += 1;
+  });
+  // One more trip to the server: a question asked before it has arrived by then.
+  const settle = () => page.evaluate(() => fetch('/healthz').then(response => response.status));
+  await page.clock.install();
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await expect(page.getByText('Start de presentatie op het grote scherm.')).toBeVisible();
+  await expect.poll(() => asked.running).toBe(1);
+  await page.clock.runFor(14_000);
+  await settle();
+  expect(asked.running).toBe(1);
+  await page.clock.runFor(5000);
+  await expect.poll(() => asked.running).toBe(2);
+
+  const { session } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
+  await page.clock.runFor(19_000);
+  await expect(page.getByRole('heading', { name: 'Presentatorscherm' })).toBeVisible();
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + session.code, { headers: AUTH, data: { status: 'ended' } });
+  await page.clock.runFor(2500);
+  await expect(page.getByRole('region', { name: 'Sessie afgerond' })).toBeVisible();
+  await settle();
+  const before = { ...asked };
+  await page.clock.runFor(120_000);
+  await settle();
+  expect(asked).toEqual(before);
 });

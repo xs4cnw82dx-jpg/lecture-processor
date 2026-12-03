@@ -12,6 +12,8 @@
   const expeditionId = doc.body.dataset.expeditionId;
   const courseApi = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
   const SIZES = ['18', '20', '22', '24', '28', '32'];
+  // Without a session, this screen looks for one at most this often, unless the beamer here starts one.
+  const SEARCH_EVERY = 15000;
 
   let client;
   let session;
@@ -22,6 +24,7 @@
   let clockOffset = 0;
   let beamerAt = 0;
   let polling = 0;
+  let lastSearch = 0;
   let nowKey = '';
   let nowNode;
   let nextKey = '';
@@ -41,8 +44,14 @@
   function courseLanguage() { return expedition.defaultLanguage || 'nl'; }
   function slideAt(index) { return slides[index - 1] || null; }
   function titleOf(slide) { return view.loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex }); }
+  function courseTitle() { return view.loc(expedition.startPage?.title) || expedition.title || uiText('presenter.brandTitle'); }
   function pollView() {
     return { session, aggregates: live.aggregates || {}, spotlightAnswer: live.spotlightAnswer, spotlightNum: live.spotlightParticipantNum };
+  }
+  // A slide is divided by measuring its text, so the letters it is drawn in have to be there first.
+  function fontsReady() {
+    if (!doc.fonts?.ready) return Promise.resolve();
+    return Promise.race([doc.fonts.ready, new Promise(resolve => setTimeout(resolve, 3000))]);
   }
 
   /* --- Clock. The session knows when it started; each screen counts on from there. --- */
@@ -80,50 +89,50 @@
 
   /* --- What is shown --- */
 
+  // How the beamer divided the slide, once it has told; until then this screen measures the slide itself.
+  function partsOf(index) {
+    const parts = session.slideParts;
+    return parts && parts.slide === index && Array.isArray(parts.starts) ? parts.starts : null;
+  }
+
   function showSlides(index) {
-    const ended = session.status === 'ended';
-    const key = [session.code, index, ended].join('|');
+    const starts = partsOf(index);
+    const key = [session.code, index].join('|');
     if (key !== nowKey) {
       nowKey = key;
       const slide = slideAt(index);
-      nowNode = slide && !ended ? view.renderSlide(slide, pollView()) : null;
-      nowCanvas.show(nowNode || (ended ? message(uiText('presenter.sessionEndedTitle')) : view.renderLobby(expedition, session, live.participantCount || 0)));
+      nowNode = slide ? view.renderSlide(slide, pollView()) : null;
+      nowCanvas.show(nowNode || view.renderLobby(expedition, session, live.participantCount || 0));
     }
+    if (nowNode && starts) nowNode.useParts(starts);
     const part = nowNode ? Math.min(nowNode.partCount() - 1, Number(session.slidePart) || 0) : 0;
     if (nowNode) {
       if (part !== nowNode.currentPart()) nowNode.showPart(part);
       nowNode.updatePolls(pollView());
-    } else if (!ended && live.participantCount !== undefined) $('xpn-now').querySelector('.xp-lobby')?.updateCount(live.participantCount);
+    } else if (live.participantCount !== undefined) $('xpn-now').querySelector('.xp-lobby')?.updateCount(live.participantCount);
 
     const more = !!nowNode && part + 1 < nowNode.partCount();
-    const upcoming = ended ? null : more ? slideAt(index) : slideAt(index + 1);
+    const upcoming = more ? slideAt(index) : slideAt(index + 1);
     $('xpn-next-title').textContent = !upcoming ? uiText('presenter.lastSlide') : more ? uiText('presenter.restOfSlide') : titleOf(upcoming);
     $('xpn-upcoming').hidden = !upcoming;
-    const wanted = upcoming ? [session.code, upcoming.slideIndex, more ? part + 1 : 0].join('|') : '';
+    const wanted = upcoming ? [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : ''].join('|') : '';
     if (wanted === nextKey) return;
     nextKey = wanted;
     if (!upcoming) return;
     const node = view.renderSlide(upcoming, { session: { status: 'active' }, aggregates: {} });
     nextCanvas.show(node);
-    if (more) node.showPart(part + 1);
-  }
-  function message(text) {
-    const box = doc.createElement('section');
-    box.className = 'xp-ended';
-    const title = doc.createElement('h1');
-    title.className = 'xp-ended-title';
-    title.textContent = text;
-    box.append(title);
-    return box;
+    if (more) {
+      node.useParts(nowNode.partStarts());
+      node.showPart(part + 1);
+    }
   }
 
   function press(button, pressed) { button.setAttribute('aria-pressed', String(pressed)); }
   function showButtons(slide, index) {
     const people = live.participantCount || 0;
     const can = View.controls(slide, session, people);
-    const ended = session.status === 'ended';
-    $('xpn-prev').disabled = ended || index <= 0;
-    $('xpn-next').disabled = ended || index >= slides.length;
+    $('xpn-prev').disabled = index <= 0;
+    $('xpn-next').disabled = index >= slides.length;
     $('xpn-results').hidden = !can.results;
     press($('xpn-results'), !!session.resultsVisible);
     $('xpn-results').querySelector('span').textContent = session.resultsVisible ? uiText('presenter.hideResults') : uiText('presenter.showResults');
@@ -141,16 +150,36 @@
     press($('xpn-lock'), !!session.votingLocked);
     $('xpn-lock').querySelector('span').textContent = session.votingLocked ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
     // The QR code opens on the beamer, so a beamer in this browser is needed.
-    $('xpn-qr').hidden = ended || !beamerAt;
+    $('xpn-qr').hidden = !beamerAt;
+  }
+
+  /* After the end: the course, and the two ways on. Notes, clock and slide buttons are gone. */
+  function showEnded() {
+    const stored = !!(live.storesAnswers ?? expedition.storesAnswers);
+    $('xpn-ended-text').textContent = stored ? uiText('presenter.endedNextResults') : uiText('presenter.endedNext');
+    const results = $('xpn-results-link');
+    results.hidden = !stored;
+    results.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(session.meeting || '');
+    $('xpn-restart').disabled = false;
   }
 
   function render() {
+    const ended = session.status === 'ended';
     const index = Number(session.currentSlideIndex) || 0;
-    const slide = slideAt(index);
+    const slide = ended ? null : slideAt(index);
+    const wasEnded = !$('xpn-ended').hidden;
     $('xpn-wait').hidden = true;
     $('xpn-shell').hidden = false;
+    $('xpn-ended').hidden = !ended;
+    $('xpn-shell').classList.toggle('is-ended', ended);
+    for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
+    if (ended) {
+      showEnded();
+      if (!wasEnded) $('xpn-restart').focus({ preventScroll: true });
+      return;
+    }
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
-    $('xpn-slide-title').textContent = slide ? titleOf(slide) : view.loc(expedition.startPage?.title) || expedition.title;
+    $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
     const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
     if ($('xpn-notes').textContent !== notes) {
       $('xpn-notes').textContent = notes;
@@ -163,13 +192,30 @@
     showSlides(index);
   }
 
+  function showWait(text) {
+    session = undefined;
+    $('xpn-wait').hidden = false;
+    $('xpn-shell').hidden = true;
+    $('xpn-wait').querySelector('p').textContent = text || uiText('presenter.waitingForStage');
+  }
+  function signInAgain() {
+    clearTimeout(polling);
+    polling = 0;
+    showWait(uiText('presenter.signInAgain'));
+    $('xpn-signin').hidden = false;
+  }
+
   /* --- Where it comes from --- */
 
   async function request(url, options) {
     const response = await client.authFetch(url, { cache: 'no-store', ...options });
     if (response.status === 304) return null;
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data.error ? uiText(data.error) : uiText('presenter.updateFailed')), { status: response.status });
+    if (!response.ok) {
+      // A busy or unreachable server says so in English; this screen says it in the presenter's words.
+      const said = data.error && response.status < 500 && response.status !== 429;
+      throw Object.assign(new Error(said ? uiText(data.error) : uiText('presenter.updateFailed')), { status: response.status });
+    }
     return { data, etag: response.headers.get('ETag') || '' };
   }
   function apply(data) {
@@ -178,41 +224,58 @@
     session = data.session;
     render();
   }
-  async function findSession() {
-    const { data } = await request(courseApi + '/live-sessions');
-    if (!data.session) return false;
+  async function adopt(data) {
+    await fontsReady();
     slides = data.slides || [];
     expedition = data.expedition || {};
     session = data.session;
     live = {};
     etag = nowKey = nextKey = '';
+  }
+  async function findSession() {
+    lastSearch = Date.now();
+    const { data } = await request(courseApi + '/live-sessions');
+    if (!data.session) return false;
+    await adopt(data);
     return true;
+  }
+  function schedule(wait) {
+    clearTimeout(polling);
+    polling = setTimeout(poll, wait);
   }
   async function poll() {
     clearTimeout(polling);
-    let wait = 2000;
+    polling = 0;
+    let wait = doc.hidden ? 10000 : 2000;
     try {
-      if ((!session || session.status === 'ended') && !await findSession() && !session) {
-        polling = setTimeout(poll, doc.hidden ? 10000 : wait);
-        return;
+      if (!session) {
+        // Waiting for a session costs the server a question only every quarter of a minute.
+        if (Date.now() - lastSearch >= SEARCH_EVERY && await findSession()) render();
+        if (!session) {
+          schedule(SEARCH_EVERY - (Date.now() - lastSearch) + Math.random() * 3000);
+          return;
+        }
       }
+      // A session that is over does not change any more; the presenter starts the next one.
+      if (session.status === 'ended') return;
       const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: etag ? { 'If-None-Match': etag } : {} });
       // The beamer in this browser is ahead of the server for a moment after every click.
       if (result && Date.now() - beamerAt > 1000) {
         etag = result.etag;
         apply(result.data);
       }
+      if (session.status === 'ended') return;
     } catch (error) {
-      if (error.status === 404) {
-        session = undefined;
-        $('xpn-wait').hidden = false;
-        $('xpn-shell').hidden = true;
-      }
+      if (error.status === 401 || error.status === 403) return signInAgain();
+      if (error.status === 404) showWait();
       wait = 4000;
     }
-    polling = setTimeout(poll, doc.hidden ? 10000 : wait);
+    schedule(wait);
   }
-  doc.addEventListener('visibilitychange', () => { if (!doc.hidden && client) poll(); });
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden || !client || $('xpn-signin').hidden === false) return;
+    if (!session || session.status !== 'ended') poll();
+  });
 
   const waiting = new Map();
   if (channel) {
@@ -226,6 +289,7 @@
       }
       etag = '';
       apply({ ...msg, serverNow: 0 });
+      if (msg.session.status !== 'ended' && !polling) schedule(2000);
     });
   }
 
@@ -241,6 +305,9 @@
   }
   async function change(patch) {
     if (!patch || await askBeamer({ patch })) return;
+    send(patch);
+  }
+  async function send(patch) {
     beamerAt = 0;
     try {
       const result = await request('/api/elearning/live-sessions/' + session.code, {
@@ -249,10 +316,34 @@
       etag = result.etag;
       apply(result.data);
     } catch (error) {
+      if (error.status === 401 || error.status === 403) return signInAgain();
       window.Xped.ux.toast(error.message, { type: 'error' });
     }
   }
-  const step = delta => change(session && View.step(session, slides.length, nowNode, delta));
+  // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
+  async function step(delta) {
+    if (!session || session.status === 'ended') return;
+    if (await askBeamer({ step: delta })) return;
+    const patch = View.step(session, slides.length, nowNode, delta);
+    if (patch) send(patch);
+  }
+  async function startAgain() {
+    $('xpn-restart').disabled = true;
+    if (await askBeamer({ restart: true })) return;
+    // Without a beamer here this screen starts it, and the beamer takes it over when it starts again.
+    try {
+      const { data } = await request(courseApi + '/live-sessions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      await adopt(data);
+      render();
+      poll();
+    } catch (error) {
+      $('xpn-restart').disabled = false;
+      if (error.status === 401 || error.status === 403) return signInAgain();
+      window.Xped.ux.toast(error.message, { type: 'error' });
+    }
+  }
 
   const actions = {
     'xpn-prev': () => step(-1),
@@ -266,6 +357,7 @@
     'xpn-qr': () => askBeamer({ showQR: true }),
     'xpn-timer-toggle': () => change({ timer: session.timer?.running ? 'pause' : 'start' }),
     'xpn-timer-restart': () => change({ timer: 'restart' }),
+    'xpn-restart': startAgain,
   };
   Object.entries(actions).forEach(([id, action]) => $(id).addEventListener('click', action));
   $('xpn-target').addEventListener('change', event => change({ timerTarget: Number(event.target.value) }));
