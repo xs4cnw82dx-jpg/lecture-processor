@@ -210,6 +210,9 @@ ANSWERED_TYPES = REPORTED_TYPES + ('hotspot',)
 
 def _grade(block, answer):
     data = block.get('data') or {}
+    if answer in (None, '', []):
+        # Unticking every option leaves no answer, so there is nothing to grade.
+        return None
     if block['type'] == 'myth_fact':
         return answer == data.get('correctAnswer', 'myth')
     if block['type'] in ('mcq', 'image_choice') and data.get('graded'):
@@ -219,25 +222,40 @@ def _grade(block, answer):
     return None
 
 
+def visible_modules(course):
+    """The stations learners can open. A hidden station has no reach or drop-off of its own."""
+    return [module for module in course.get('modules', []) if module.get('visibleToLearners', True)]
+
+
 def course_metrics(course, rows, funnel, block_stats):
-    """Reach, progression and drop-off use sets of the same sessions, even when steps were skipped."""
-    modules = course.get('modules', [])
+    """Reach, progression and drop-off use sets of the same sessions, even when steps were skipped.
+
+    Only stations learners can see are in the route. Someone in a live meeting reaches only the
+    slides they answered, so they count for reach and answers but not for continuing or dropping off.
+    """
+    modules = visible_modules(course)
     order = [step for module in modules for step in module.get('steps', [])]
     positions = {step['id']: n for n, step in enumerate(order)}
     visitors = {sid: set() for sid in positions}
+    own_visitors = {sid: set() for sid in positions}
     continued = {sid: set() for sid in positions}
     comments, scores, graded = Counter(), Counter(), Counter()
     times = [measured_seconds(row) for row in rows]
     correct_by_block, answered_by_block = Counter(), Counter()
-    questions = {block['id']: (step['id'], block) for step in order for block in step.get('blocks', [])
-                 if block['type'] in ('myth_fact', 'mcq', 'image_choice')}
+    # Answers keep counting for every question, also on a station that is hidden now.
+    questions = {block['id']: (step['id'], block)
+                 for module in course.get('modules', []) for step in module.get('steps', [])
+                 for block in step.get('blocks', []) if block['type'] in ('myth_fact', 'mcq', 'image_choice')}
     for ordinal, row in enumerate(rows):
         visited = set(positions).intersection(row.get('visitedStepIds') or [])
         furthest = max((positions[sid] for sid in visited), default=-1)
+        own_pace = not row.get('meeting')
         for sid in visited:
             visitors[sid].add(ordinal)
-            if row.get('completed') or positions[sid] < furthest:
-                continued[sid].add(ordinal)
+            if own_pace:
+                own_visitors[sid].add(ordinal)
+                if row.get('completed') or positions[sid] < furthest:
+                    continued[sid].add(ordinal)
         for note in row.get('stepComments') or []:
             if note.get('comment'):
                 comments[note.get('stepId')] += 1
@@ -256,22 +274,25 @@ def course_metrics(course, rows, funnel, block_stats):
     previous = None
     for line in funnel:
         sid = line['stepId']
+        if sid not in positions:
+            continue
         measured = [value[sid] for value in times if sid in value]
         bins = Counter(seconds // 30 * 30 for seconds in measured)
         line.update(continued=len(continued[sid]), previousReached=len(previous) if previous is not None else None,
-                    lostFromPrevious=len(previous - visitors[sid]) if previous is not None else None,
+                    lostFromPrevious=len(previous - own_visitors[sid]) if previous is not None else None,
                     comments=comments[sid], correctAnswers=scores[sid], gradedAnswers=graded[sid],
                     time=quartiles(measured),
                     timeHistogram=[{'fromSeconds': start, 'sessionCount': bins[start]} for start in sorted(bins)])
-        previous = visitors[sid]
+        previous = own_visitors[sid]
     stations = []
     for module in modules:
         ids = [step['id'] for step in module.get('steps', [])]
         reached = set().union(*(visitors[sid] for sid in ids))
         advanced = continued[ids[-1]] if ids else set()
         totals = [sum(value.get(sid, 0) for sid in ids) for value in times]
+        own_reached = set().union(*(own_visitors[sid] for sid in ids))
         stations.append(dict(activeSecondsTotal=sum(totals), moduleId=module['id'], moduleTitle=module.get('title', {}), reached=len(reached),
-                             continued=len(advanced), lost=len(reached - advanced),
+                             continued=len(advanced), lost=len(own_reached - advanced),
                              comments=sum(comments[sid] for sid in ids), correctAnswers=sum(scores[sid] for sid in ids),
                              gradedAnswers=sum(graded[sid] for sid in ids), estimatedMinutes=module.get('estimatedMinutes'),
                              time=quartiles(totals)))
@@ -409,11 +430,12 @@ def _add_charts(book, course, rows, now):
     block_stats = {}
     for mod in course.get('modules', []):
         for step in mod.get('steps', []):
-            reached = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
-            funnel.append({
-                'moduleId': mod['id'], 'moduleTitle': mod.get('title', {}),
-                'stepId': step['id'], 'stepTitle': step.get('title', {}), 'reached': reached,
-            })
+            if mod.get('visibleToLearners', True):
+                reached = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
+                funnel.append({
+                    'moduleId': mod['id'], 'moduleTitle': mod.get('title', {}),
+                    'stepId': step['id'], 'stepTitle': step.get('title', {}), 'reached': reached,
+                })
             for blk in step.get('blocks', []):
                 if blk['type'] in ('mcq', 'image_choice', 'myth_fact', 'scale', 'balance_scale', 'wordcloud'):
                     block_stats[blk['id']] = {}
