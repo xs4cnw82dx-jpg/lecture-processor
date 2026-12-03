@@ -1,5 +1,11 @@
-"""Academy style bundles are minified without changing what the rules select or declare."""
-from lecture_processor.academy_styles import minify_css, version_css_urls
+"""Academy style bundles are minified without changing what the rules select or declare,
+and every bundle is complete."""
+import re
+from pathlib import Path
+
+import pytest
+
+from lecture_processor.academy_styles import _STYLES, minify_css, version_css_urls
 
 
 def test_minifier_removes_comments_and_layout_whitespace():
@@ -40,3 +46,70 @@ def test_local_urls_gain_the_content_version_and_others_stay_untouched():
         'c{mask:url("data:image/svg+xml,%3Csvg%3E")}'
         'd{background:url(https://example.test/x.png)}'
     )
+
+
+# Every custom property a bundle reads without a fallback is defined in that same bundle.
+# Participant pages (the player and its error page) have no data-product attribute, so rules
+# scoped to [data-product="academy"] never apply there and are left out of their check.
+CSS = Path(__file__).resolve().parents[1] / 'static' / 'css'
+PARTICIPANT_SURFACES = ('player', 'learner_error')
+STUDIO_ONLY = re.compile(r'\[data-product=(["\']?)academy\1\]')
+
+
+def _without_negations(selector):
+    """Drop :not(...) arguments: a negated attribute does not limit where a rule applies."""
+    out, index = [], 0
+    while index < len(selector):
+        if selector.startswith(':not(', index):
+            depth, index = 1, index + 5
+            while index < len(selector) and depth:
+                depth += {'(': 1, ')': -1}.get(selector[index], 0)
+                index += 1
+            continue
+        out.append(selector[index])
+        index += 1
+    return ''.join(out)
+
+
+def _selector_list(selector):
+    parts, depth, current = [], 0, ''
+    for char in selector:
+        depth += {'(': 1, ')': -1}.get(char, 0)
+        if char == ',' and depth == 0:
+            parts.append(current)
+            current = ''
+        else:
+            current += char
+    return [part.strip() for part in parts + [current] if part.strip()]
+
+
+def _rules(layer):
+    """Every rule of a sheet as (selector, declarations), with @media and @supports flattened."""
+    css = re.sub(r'/\*.*?\*/', '', (CSS / f'{layer}.css').read_text(encoding='utf-8'), flags=re.S)
+    return [(match[1].strip(), match[2]) for match in re.finditer(r'([^{};]*)\{([^{}]*)\}', css)]
+
+
+def _studio_only(selector):
+    return bool(selector) and not selector.startswith('@') and all(
+        STUDIO_ONLY.search(_without_negations(part)) and '[data-academy-player]' not in part
+        for part in _selector_list(selector))
+
+
+@pytest.mark.parametrize('surface', sorted(_STYLES))
+def test_every_custom_property_a_bundle_reads_is_defined_in_that_bundle(surface):
+    defined, read = set(), {}
+    for layer in _STYLES[surface]:
+        for selector, declarations in _rules(layer):
+            if surface in PARTICIPANT_SURFACES and _studio_only(selector):
+                continue
+            defined.update(re.findall(r'(--[\w-]+)\s*:', declarations))
+            for name in re.findall(r'var\(\s*(--[\w-]+)\s*\)', declarations):
+                read.setdefault(name, set()).add(layer)
+    missing = {name: sorted(layers) for name, layers in read.items() if name not in defined}
+    assert not missing, missing
+
+
+def test_every_academy_bundle_starts_with_the_shared_base():
+    """academy-base.css holds the notice, empty-state and control recipes every page relies on."""
+    for surface, layers in _STYLES.items():
+        assert 'academy-base' in layers, surface
