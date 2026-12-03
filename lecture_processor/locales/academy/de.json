@@ -41,7 +41,7 @@
     "help.drawingsStep1": "Öffnen Sie Zeichnungen in der linken Leiste und wählen Sie Neue Zeichnung.",
     "help.drawingsStep2": "Schreiben Sie in einem Satz, was die Zeichnung zeigen soll. Wählen Sie quer für eine Folie oder hochkant für das Smartphone.",
     "help.drawingsStep3": "Wählen Sie Auftrag kopieren. Fügen Sie den Auftrag in ChatGPT, Claude, Gemini oder Copilot ein und senden Sie ihn ab.",
-    "help.drawingsStep4": "Kopieren Sie die ganze Antwort und fügen Sie sie bei Code einfügen ein. Sie sehen die Zeichnung sofort.",
+    "help.drawingsStep4": "Kopieren Sie den Code mit der Kopierschaltfläche des Codeblocks und fügen Sie ihn bei Code einfügen ein. Sie sehen die Zeichnung sofort. Erscheint ein Hinweis? Dort steht, worum Sie das KI-Modell bitten können.",
     "help.drawingsStep5": "Nicht zufrieden? Bitten Sie das KI-Modell um eine Änderung und fügen Sie den neuen Code ein, oder ändern Sie Farben und Texte selbst bei Schritt 3.",
     "help.drawingsStep6": "Geben Sie einen Titel ein, wählen Sie einen Ordner und dann Speichern. Unter Bearbeiten setzen Sie die Zeichnung mit Aus Zeichnungen wählen auf eine Folie.",
     "help.drawingsColours": "Farben anpassen",
@@ -2256,7 +2256,7 @@
     "drawing.copied": "Kopiert",
     "drawing.showPrompt": "Auftrag ansehen",
     "drawing.step2": "2. Code einfügen",
-    "drawing.step2Help": "Kopieren Sie die ganze Antwort des KI-Modells und fügen Sie sie hier ein. Text davor oder danach wird automatisch entfernt.",
+    "drawing.step2Help": "Kopieren Sie den Code mit der Kopierschaltfläche des Codeblocks und fügen Sie ihn hier ein. Text drumherum wird automatisch entfernt.",
     "drawing.codeLabel": "Code der Zeichnung",
     "drawing.codeWide": "Folie, quer",
     "drawing.codeUpright": "Smartphone, hochkant (optional)",
@@ -2320,6 +2320,8 @@
     "drawing.allColours": "Alle {count} Farben",
     "drawing.fewerColours": "Weniger Farben",
     "drawing.removeTitle": "Zeichnung löschen",
-    "drawing.removeForGoodTitle": "Endgültig löschen?"
+    "drawing.removeForGoodTitle": "Endgültig löschen?",
+    "drawing.codeCut": "Die Antwort endet, bevor die Zeichnung fertig ist: </svg> fehlt am Ende. Bitten Sie das KI-Modell um die ganze Antwort oder um eine einfachere Zeichnung.",
+    "drawing.codeBroken": "Der Code hat einen Fehler in Zeile {line}. Bitten Sie das KI-Modell: „Dein SVG hat einen Fehler in Zeile {line}, gib bitte den ganzen Code noch einmal.\""
   }
 }

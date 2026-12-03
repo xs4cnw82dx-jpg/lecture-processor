@@ -41,7 +41,7 @@
     "help.drawingsStep1": "Open Tekeningen in de linkerbalk en kies Nieuwe tekening.",
     "help.drawingsStep2": "Schrijf in één zin wat de tekening moet laten zien. Kies liggend voor een dia of staand voor de telefoon.",
     "help.drawingsStep3": "Kies Kopieer de opdracht. Plak de opdracht in ChatGPT, Claude, Gemini of Copilot en verstuur hem.",
-    "help.drawingsStep4": "Kopieer het hele antwoord en plak het bij Plak de code. Je ziet de tekening meteen.",
+    "help.drawingsStep4": "Kopieer de code met de kopieerknop van het codeblok en plak hem bij Plak de code. Je ziet de tekening meteen. Krijg je een melding? Daar staat wat je het AI-model kunt vragen.",
     "help.drawingsStep5": "Niet tevreden? Vraag het AI-model om een aanpassing en plak de nieuwe code, of verander zelf de kleuren en teksten bij stap 3.",
     "help.drawingsStep6": "Geef een titel, kies een map en kies Opslaan. In Bewerken zet je hem met Kies uit Tekeningen op een dia.",
     "help.drawingsColours": "Kleuren aanpassen",
@@ -2256,7 +2256,7 @@
     "drawing.copied": "Gekopieerd",
     "drawing.showPrompt": "Bekijk de opdracht",
     "drawing.step2": "2. Plak de code",
-    "drawing.step2Help": "Kopieer het hele antwoord van het AI-model en plak het hier. Tekst ervoor of erna wordt vanzelf weggehaald.",
+    "drawing.step2Help": "Kopieer de code met de kopieerknop van het codeblok en plak hem hier. Tekst eromheen wordt vanzelf weggehaald.",
     "drawing.codeLabel": "Code van de tekening",
     "drawing.codeWide": "Dia, liggend",
     "drawing.codeUpright": "Telefoon, staand (mag leeg)",
@@ -2320,6 +2320,8 @@
     "drawing.allColours": "Alle {count} kleuren",
     "drawing.fewerColours": "Minder kleuren",
     "drawing.removeTitle": "Tekening verwijderen",
-    "drawing.removeForGoodTitle": "Definitief verwijderen?"
+    "drawing.removeForGoodTitle": "Definitief verwijderen?",
+    "drawing.codeCut": "Het antwoord stopt voordat de tekening af is: </svg> ontbreekt aan het eind. Vraag het AI-model om het hele antwoord, of om een eenvoudigere tekening.",
+    "drawing.codeBroken": "De code heeft een fout op regel {line}. Vraag het AI-model: \"Je SVG heeft een fout op regel {line}, geef de hele code opnieuw.\""
   }
 }

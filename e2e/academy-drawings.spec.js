@@ -32,7 +32,12 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   await editor.getByLabel('Wat moet de tekening laten zien?').fill('een zon boven de zee');
   await editor.getByText('Bekijk de opdracht').click();
   await expect(editor.locator('.xd-prompt')).toContainText('een zon boven de zee');
-  await expect(editor.locator('.xd-prompt')).toContainText('Antwoord alleen met de SVG-code');
+  await expect(editor.locator('.xd-prompt')).toContainText('in één codeblok');
+  // An answer that stops early, or has a mistake, says so and what to ask the AI model.
+  await paste(page, '<svg viewBox="0 0 1120 500"><rect width="1120"');
+  await expect(editor.locator('.xd-code-status')).toContainText('</svg> ontbreekt aan het eind');
+  await paste(page, '<svg viewBox="0 0 1120 500">\n<rect width="1120">\n<circle r="4"/></svg>');
+  await expect(editor.locator('.xd-code-status')).toContainText('fout op regel');
   await paste(page, ANSWER);
   // Only the drawing is kept, without what is not allowed, and its own title fills in the name.
   await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
@@ -77,6 +82,20 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   await page.locator('.xd-folder', { hasText: folder }).click();
   await expect(card).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test('a drawing copied with the copy button of ChatGPT is recognised', async ({ academyPage: page, academyOrigin }) => {
+  // ChatGPT copies an answer outside a code block as markdown: backslashes everywhere, indents as &#x20;.
+  const copied = ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6)
+    .replace(/[<:.#]/g, sign => '\\' + sign).replace(/>\n?/g, '>\\\n&#x20; ');
+  await page.goto(academyOrigin + '/tekeningen');
+  await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
+  await paste(page, copied);
+  const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
+  await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
+  await expect(editor.getByLabel('Titel')).toHaveValue('Zon boven zee');
+  await expect(editor.locator('.xd-stage svg circle')).toHaveAttribute('fill', '#FFD617');
+  await expect(editor.locator('.xd-code')).not.toHaveValue(/\\/);
 });
 
 test('a drawing from the library goes onto a slide, and a scale gets its own colour for Belasting', async ({ academyPage: page, academyOrigin, request }) => {
