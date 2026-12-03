@@ -37,6 +37,12 @@
   var acceptedCourse = null;
   var resolveConflict = false;
   var renewBeforeSave = false;
+  // One automatic retry after a save conflict; a second conflict in a row waits for the author.
+  var conflictRetry = false;
+  var mergedOnRetry = false;
+  // The field a refused save named, so the editor jumps to it once and not on every later save.
+  var namedProblem = '';
+  var allowLeave = false;
   var writing = Promise.resolve();
 
   var urlParams = new URLSearchParams(window.location.search);
@@ -151,6 +157,8 @@
   }
 
   var academyUi = window.Xped && window.Xped.i18n;
+  // How wide a drawing is shown on the beamer and on a phone, and the letter size each needs.
+  var drawingShapes = (window.XpedDrawingColors && window.XpedDrawingColors.SHAPES) || { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
   var courseLanguages = academyUi ? ['nl', 'de'] : Model.SUPPORTED_LANGS;
   var LANG_OPTIONS = [
     { value: 'nl', label: 'Nederlands (NL)', shortLabel: 'NL' },
@@ -351,6 +359,7 @@
     if (!resp.ok || !data) {
       var err = new Error(serverError(data, uiText('Request failed (') + resp.status + ')'));
       err.status = resp.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -512,7 +521,7 @@
   }
 
   function queueStructureSave() {
-    writing = writing.then(saveNow);
+    writing = writing.then(function () { return saveNow(); });
     return writing;
   }
 
@@ -528,23 +537,33 @@
     });
   }
 
-  async function saveNow() {
+  // A request sent while the page goes away may carry at most 64 KB; a larger course is sent as usual.
+  function keepaliveFits(body) {
+    return typeof TextEncoder !== 'undefined' && new TextEncoder().encode(body).length < 60000;
+  }
+
+  async function saveNow(options) {
     if (leavingAccount || resolveConflict || savedVersion === saveVersion || !canEditStructure() || !state.exp) return;
     if (!state.leaseToken || renewBeforeSave) {
       await acquireLease(false);
-      if (!state.leaseToken) { if (!resolveConflict) setSaveStatus(uiText('Save paused'), false, true); return; }
+      if (!state.leaseToken) {
+        if (!resolveConflict) setSaveStatus(uiText('Save paused'), false, true);
+        // The banner about who is editing says what happens now.
+        setNotice('save', '');
+        return;
+      }
     }
     var version = saveVersion;
+    var sentCourse = JSON.stringify(state.exp);
     try {
-      var sentCourse = JSON.stringify(state.exp);
-      var body = Object.assign({}, state.exp, {
+      var body = JSON.stringify(Object.assign({}, state.exp, {
         lease_token: state.leaseToken,
         base_revision: state.exp.revision || 1,
         editedLanguage: state.editLang,
         compactReply: true,
-      });
+      }));
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId), {
-        method: 'PUT', body: JSON.stringify(body),
+        method: 'PUT', body: body, keepalive: !!(options && options.keepalive) && keepaliveFits(body),
       });
       // When the server stored exactly what was sent it answers with the new revision only.
       var saved = res.unchanged
@@ -559,14 +578,173 @@
         updateEditorHeading();
         if (academyUi) refreshEditLanguages();
       }
+      if (mergedOnRetry) showToast(uiText('builder.saveMerged'));
+      conflictRetry = mergedOnRetry = false;
+      namedProblem = '';
+      setNotice('save', '');
+      document.getElementById('el-field-problem')?.remove();
+      document.querySelectorAll('[data-save-problem]').forEach(function (node) {
+        node.removeAttribute('aria-invalid');
+        node.removeAttribute('aria-describedby');
+        node.removeAttribute('data-save-problem');
+      });
+      showCourseSize(res);
     } catch (err) {
       if (err.status === 409) {
+        // Someone else saved, or the editing turn ran out: take the turn again, merge and save once more.
         renewBeforeSave = true;
         clearInterval(state.leaseTimer);
+        if (!conflictRetry) {
+          conflictRetry = true;
+          setSaveStatus(uiText('Saving…'), false, false);
+          setNotice('save', 'info', uiText('builder.saveRecovering'));
+          queueStructureSave();
+          return;
+        }
       }
       setSaveStatus(uiText('Save paused'), false, true);
-      showToast(err.message, 'error');
+      if (!showSaveProblem(err, sentCourse)) showToast(err.message, 'error');
     }
+  }
+
+  /* ---- Notices above the workspace: why saving stopped, and how full the course is ---- */
+  // kind: 'save' or 'size'. An empty tone removes the notice. Returns false where the page has no place for it.
+  function setNotice(kind, tone, text, action) {
+    var host = document.getElementById('el-save-notices');
+    if (!host) return false;
+    var notice = host.querySelector('[data-notice="' + kind + '"]');
+    if (!tone) {
+      if (notice) notice.remove();
+      return true;
+    }
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.className = 'ac-notice';
+      notice.dataset.notice = kind;
+      notice.id = 'el-notice-' + kind;
+      host.appendChild(notice);
+    }
+    notice.dataset.tone = tone;
+    notice.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    var line = document.createElement('p');
+    line.className = 'ac-notice-text';
+    line.textContent = text;
+    var parts = [line];
+    if (action) {
+      var actions = document.createElement('div');
+      actions.className = 'ac-notice-actions';
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn small';
+      button.textContent = action[0];
+      button.addEventListener('click', action[1]);
+      actions.appendChild(button);
+      parts.push(actions);
+    }
+    notice.replaceChildren.apply(notice, parts);
+    return true;
+  }
+
+  // A course document holds at most about 1 MB. From 80% the author hears it while there is still room.
+  function showCourseSize(res) {
+    var share = res && res.documentLimit ? res.documentBytes / res.documentLimit : 0;
+    if (share < 0.8) { setNotice('size', ''); return; }
+    setNotice('size', 'warning', uiText('builder.courseNearlyFull', { percent: academyUi ? academyUi.number(Math.min(share, 1), { style: 'percent' }) : Math.round(share * 100) + '%' }));
+  }
+
+  // What a refused save says to the author, in the editor's own words. Returns false when there is no place for it.
+  function showSaveProblem(err, sentCourse) {
+    if (!academyUi || !document.getElementById('el-save-notices')) return false;
+    var data = err.data || {};
+    if (err.status === 409) return setNotice('save', 'warning', uiText('builder.saveConflictStuck'), [uiText('Retry save'), retryStructureSave]);
+    if (err.status === 413) return setNotice('save', 'error', uiText('builder.courseTooLarge'));
+    if (data.error_code !== 'size_limit') {
+      return setNotice('save', 'error', err.status ? err.message : uiText('builder.saveOffline'), [uiText('Retry save'), retryStructureSave]);
+    }
+    var place = null;
+    try { place = locateField(JSON.parse(sentCourse), data.field || []); } catch (_) { /* the notice still says what to do */ }
+    var count = academyUi.number(data.length || 0);
+    var max = academyUi.number(data.limit || 0);
+    var text = data.kind === 'drawing' ? uiText('builder.drawingTooLongToSave', { count: count, max: max })
+      : data.kind === 'items' ? uiText('builder.tooManyToSave', { count: count, max: max })
+        : uiText('builder.textTooLongToSave', { count: count, max: max });
+    setNotice('save', 'error', text, place ? [uiText('builder.showField'), function () { focusField(place, text); }] : null);
+    var key = JSON.stringify(data.field || []);
+    if (place && namedProblem !== key) {
+      namedProblem = key;
+      focusField(place, text);
+    }
+    return true;
+  }
+
+  function retryStructureSave() {
+    conflictRetry = false;
+    clearTimeout(state.saveTimer);
+    setSaveStatus(uiText('Saving…'), false, false);
+    queueStructureSave();
+  }
+
+  /* The place of a value in the course that was sent: its station, step and block, and the value itself. */
+  function locateField(course, path) {
+    var place = { area: path[0] === 'startPage' ? (path[1] === 'takeaway' ? 'takeaway' : 'startPage') : 'course', value: null, lang: '' };
+    var node = course;
+    path.forEach(function (key, index) {
+      if (node === null || node === undefined) return;
+      node = node[key];
+      var parent = path[index - 1];
+      if (parent === 'modules' && node) place.moduleId = node.id;
+      if (parent === 'steps' && node) place.stepId = node.id;
+      if (parent === 'blocks' && node) place.blockId = node.id;
+    });
+    place.value = typeof node === 'string' ? node : null;
+    var last = path[path.length - 1];
+    if (courseLanguages.includes(last)) place.lang = last;
+    if (place.area === 'course' && !place.moduleId && path[0] !== 'title') return null;
+    return place;
+  }
+
+  /* Opens the place of a field the server refused, says there what is wrong and puts the keyboard in it. */
+  function focusField(place, text) {
+    if (place.lang && place.lang !== state.editLang) {
+      state.editLang = place.lang;
+      refreshEditLanguages();
+    }
+    if (place.area === 'takeaway') state.selectedTarget = { type: 'endCards' };
+    else if (place.area === 'startPage') state.selectedTarget = { type: 'startPage' };
+    else if (place.moduleId) {
+      var mod = state.exp.modules.find(function (m) { return m.id === place.moduleId; });
+      var step = mod && ((mod.steps || []).find(function (s) { return s.id === place.stepId; }) || mod.steps[0]);
+      if (step) {
+        state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
+        state.selectedBlockId = place.blockId && step.blocks.some(function (b) { return b.id === place.blockId; }) ? place.blockId : '';
+        state.inspectorTab = state.selectedBlockId ? 'block' : 'step';
+        if (state.selectedBlockId) state.openInspectorDetails.more = true;
+      }
+    }
+    if (state.mode !== 'edit') setMode('edit');
+    else renderAll();
+    var fields = Array.from(document.querySelectorAll('#el-mode-edit input, #el-mode-edit textarea, #el-mode-edit [contenteditable], #el-exp-title'));
+    var same = function (shown) { return String(shown || '').replace(/\r\n?/g, '\n') === String(place.value || '').replace(/\r\n?/g, '\n'); };
+    // The text that was too long is still in its field; an empty one cannot be told apart.
+    var target = place.value && fields.find(function (node) { return same(node.isContentEditable ? node.innerText : node.value); });
+    if (!target && place.blockId) target = canvasCardEl.querySelector('[data-wrap-block-id="' + CSS.escape(place.blockId) + '"]');
+    if (!target) return;
+    if (target.closest('details')) target.closest('details').open = true;
+    document.getElementById('el-field-problem')?.remove();
+    if (target.matches('input, textarea, [contenteditable]')) {
+      var problem = document.createElement('p');
+      problem.className = 'ac-notice ac-notice-inline';
+      problem.dataset.tone = 'error';
+      problem.id = 'el-field-problem';
+      problem.textContent = text;
+      target.after(problem);
+      target.setAttribute('aria-invalid', 'true');
+      target.setAttribute('aria-describedby', problem.id);
+      target.dataset.saveProblem = '';
+    } else target.tabIndex = -1;
+    selectPane(target.closest('#el-inspector') ? 'inspector' : 'canvas');
+    target.scrollIntoView({ block: 'center', behavior: ux.prefersReducedMotion() ? 'auto' : 'smooth' });
+    target.focus({ preventScroll: true });
   }
 
   async function acquireLease(takeover, openSaved) {
@@ -604,6 +782,7 @@
             document.getElementById('el-takeover-btn').textContent = uiText('Take Over Editing');
           }
           acceptedCourse = clone(latest);
+          if (conflictRetry && savedVersion !== saveVersion) mergedOnRetry = true;
           state.exp = merged.expedition;
           state.leaseToken = res.lease_token;
           if (state.selectedTarget.type === 'step' && !currentModuleAndStep().step) {
@@ -620,6 +799,7 @@
         titleInput.disabled = false;
         workspace.inert = false;
         leaseBanner.hidden = true;
+        document.getElementById('el-conflict-download').hidden = true;
         if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
         clearInterval(state.leaseTimer);
         state.leaseTimer = setInterval(function () { writing = writing.then(function () { return acquireLease(false); }); }, 40000);
@@ -641,6 +821,8 @@
           leaseMsg.textContent = uiText('{name} is currently editing this expedition{activity}. Preview is available. Taking over stops their unsaved changes from being saved.', {name: edName, activity: agoTxt});
         }
         leaseBanner.hidden = false;
+        // Edits that were not saved yet can still be kept as a file.
+        document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
         setSaveStatus(res.same_account ? uiText('Open in another tab') : uiText('{name} editing', {name: edName}), false, false);
         saveStateEl.className = 'el-save-chip is-warn';
       }
@@ -700,15 +882,15 @@
     inspectorBodyEl.appendChild(card);
     return card;
   }
-  function localizedField(label, entry, key, lang, multi) {
+  function localizedField(label, entry, key, lang, multi, limit) {
     return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
       mutate(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }, { recordUndo: false });
-    }, multi);
+    }, multi, '', limit || Model.textLimit('entry', key));
   }
 
   // Below a pasted drawing: what the server leaves out, and whether its letters can be read.
   /* The shared library of drawings: choose one for this block, change its colours and texts, or keep it. */
-  function drawingTools(d, lang, defLang) {
+  function drawingTools(d, lang, defLang, blockId) {
     var Studio = window.XpedDrawingStudio;
     if (!academyUi || !Studio) return;
     var row = document.createElement('div');
@@ -722,8 +904,15 @@
       row.appendChild(node);
       return node;
     }
+    // A colleague's save can replace the course while a dialog is open: change the block as it is now.
+    function liveData() {
+      var block = findLiveBlock(blockId);
+      if (!block) showToast(uiText('drawing.blockGone'), 'error');
+      return block && block.data;
+    }
     function place(drawing) {
-      mutate(function () {
+      var d = liveData();
+      return !!d && mutate(function () {
         d.preset = 'custom-svg';
         d.svgMarkup = drawing.svgMarkup || '';
         d.svgMarkupMobile = drawing.svgMarkupMobile || '';
@@ -736,15 +925,14 @@
       Studio.openEditor({ mode: 'block', heading: uiText('drawing.adjust'), drawing: {
         svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang),
       }, onSave: function (fields) {
-        place({ svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile, alt: fields.alt });
-        return Promise.resolve(true);
+        return Promise.resolve(place({ svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile, alt: fields.alt }));
       } });
     });
     var keep = tool(uiText('drawing.keep'), false, function () {
       Studio.keep({ svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) }).then(function (saved) {
         if (!saved) return;
-        mutate(function () { d.libraryId = saved.id; }, { label: uiText('drawing.keep') });
-        showToast(uiText('drawing.kept'));
+        var live = liveData();
+        if (live && mutate(function () { live.libraryId = saved.id; }, { label: uiText('drawing.keep') })) showToast(uiText('drawing.kept'));
       });
     });
     adjust.disabled = keep.disabled = !(d.preset === 'custom-svg' && d.svgMarkup);
@@ -806,13 +994,21 @@
     inspectorBodyEl.appendChild(list);
     return list;
   }
-  function showNotes(list, markup, shownWidth, needed) {
+  // A drawing longer than the server keeps is not put in the course, so saving goes on; the note says so.
+  function drawingFits(markup) {
+    return !academyUi || Blocks.drawingLength(markup) <= Model.LIMITS.drawing;
+  }
+  // shape: 'wide' or 'upright', with the width it is shown at and the letter size it needs (XpedDrawingColors.SHAPES).
+  function showNotes(list, markup, shape) {
+    var shownWidth = shape.width;
+    var needed = shape.needed;
     list.textContent = '';
     if (!markup) return;
     var found = Blocks.inspectDrawing(markup, shownWidth);
     var notes = [];
+    var length = Blocks.drawingLength(markup);
     if (!found.valid) notes.push(uiText('builder.svgInvalid'));
-    if (markup.length > 45000) notes.push(uiText('builder.svgTooLong', { count: markup.length }));
+    if (length > Model.LIMITS.drawing) notes.push(uiText('builder.svgTooLong', { count: academyUi.number(length), max: academyUi.number(Model.LIMITS.drawing) }));
     if (found.valid && found.removed.length) notes.push(uiText('builder.svgRemoved', { parts: found.removed.join(', ') }));
     if (found.valid && found.letters !== null && found.letters < needed) {
       notes.push(shownWidth > 1000 ? uiText('builder.svgSmallBeamer', { size: found.letters, needed: needed }) : uiText('builder.svgSmallPhone', { size: found.letters, needed: needed }));
@@ -990,7 +1186,7 @@
       }, d.options.length > 2 ? function () {
         mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
       } : null, title));
-      card.append(localizedField(uiText('Label'), option, 'label', lang), localizedField(uiText('builder.pictureDetail'), option, 'detail', lang));
+      card.append(localizedField(uiText('Label'), option, 'label', lang), localizedField(uiText('builder.pictureDetail'), option, 'detail', lang, false, Model.LIMITS.picture.detail));
       card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, function (ref, asset) {
         mutate(function () {
           option.media = ref;
@@ -1000,12 +1196,13 @@
       }, false));
       if (!option.media || option.media.kind === 'none') {
         var svg = fieldText(uiText('builder.pasteSvg'), option.svgMarkup || '', function (v) {
-          mutate(function () { option.svgMarkup = v; }, { recordUndo: false });
+          if (drawingFits(v)) mutate(function () { option.svgMarkup = v; }, { recordUndo: false });
+          else tellLimit(0, uiText('builder.svgTooLong', { count: academyUi.number(Blocks.drawingLength(v)), max: academyUi.number(Model.LIMITS.drawing) }));
         }, true);
         svg.querySelector('textarea').rows = 3;
         card.appendChild(svg);
       }
-      card.appendChild(localizedField(uiText('builder.pictureAlt'), option, 'alt', lang));
+      card.appendChild(localizedField(uiText('builder.pictureAlt'), option, 'alt', lang, false, Model.LIMITS.picture.alt));
       if (question && d.graded) {
         card.appendChild(fieldCheck(uiText('Mark as correct answer'), !!option.isCorrect, function (v) {
           mutate(function () { option.isCorrect = v; }, { label: uiText('toggle correct option') });
@@ -1052,6 +1249,7 @@
         var input = document.createElement('input');
         input.type = 'text';
         input.value = (option.label && option.label[lang]) || '';
+        input.maxLength = Model.LIMITS.entry.label;
         input.setAttribute('aria-label', optionName);
         input.addEventListener('input', function () {
           mutate(function () { option.label = Model.setLocalized(option.label, lang, input.value); }, { recordUndo: false });
@@ -1100,7 +1298,10 @@
 
   function buildTableInspector(d, lang, locField, sourceHint) {
     var paste = fieldText(uiText('builder.pasteTable'), '', function (v) {
-      var lines = v.split(/\r?\n/).filter(function (line) { return line.trim(); }).map(function (line) { return line.split('\t').map(function (cell) { return cell.trim(); }); });
+      // A cell keeps as many characters as the server stores; a label as many as a list entry.
+      var lines = v.split(/\r?\n/).filter(function (line) { return line.trim(); }).map(function (line) {
+        return line.split('\t').map(function (cell, at) { return cell.trim().slice(0, at ? Model.LIMITS.tableCell : Model.LIMITS.entry.label); });
+      });
       if (lines.length < 2 || lines[0].length < 2) return;
       mutate(function () {
         var make = function (prefix, text) { return { id: Model.uid(prefix), label: Model.setLocalized(Model.loc('', '', ''), lang, text) }; };
@@ -1136,7 +1337,7 @@
       d.columns.forEach(function (column, at) {
         card.appendChild(fieldText(Model.getLocalized(column.label, lang, state.exp.defaultLanguage) || uiText('builder.tableColumn', { n: at + 1 }), row.values[at] || '', function (v) {
           mutate(function () { row.values[at] = v; }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.tableCell));
       });
     });
     addButton(uiText('builder.addRow'), d.rows.length >= 10, function () {
@@ -1145,12 +1346,13 @@
     locField(uiText('Source label'), 'sourceLabel', false);
     inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
       mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
-    }));
+    }, false, '', Model.LIMITS.url));
     sourceHint();
   }
 
+  // Returns whether the change was made: it is not while another tab or person has the editing turn.
   function mutate(fn, opts) {
-    if (!canEditStructure() || !state.leaseToken || !state.exp || leavingAccount) return;
+    if (!canEditStructure() || !state.leaseToken || !state.exp || leavingAccount) return false;
     if (!opts || opts.recordUndo !== false) {
       lastEditingField = null;
       pushUndo(opts && opts.label);
@@ -1182,6 +1384,7 @@
     } else if (!opts || opts.rerender !== false) renderAll();
     else updateReadabilityCue();
     scheduleSave();
+    return true;
   }
 
   function findLiveBlock(id) {
@@ -1213,7 +1416,7 @@
       var picture = target && blk.optionId && (target.data.options || []).find(function (option) { return option.id === blk.optionId; });
       if (blk.optionId && !picture) return;
       if (!target) return;
-      mutate(function () {
+      var placed = mutate(function () {
         if (blk === 'startPage') {
           state.exp.startPage.heroMedia = { kind: 'asset', assetId: res.asset.id, staticPath: '' };
         } else {
@@ -1221,7 +1424,7 @@
           if (picture) picture.svgMarkup = '';
         }
       }, { label: uiText('upload media') });
-      showToast(uiText('Uploaded ') + (file.name || uiText('media')));
+      if (placed) showToast(uiText('Uploaded ') + (file.name || uiText('media')));
     } catch (err) {
       if (state.blockUploads[upKey] !== operation || leavingAccount || !state.exp) return;
       state.blockUploads[upKey] = { status: 'error', fileName: file.name || uiText('media file'), error: err.message || uiText('Upload failed'), file: file };
@@ -1305,20 +1508,51 @@
     state.previewPos = { view: 'start', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
   }
 
-  // A question people already answered is not deleted by one click.
-  async function answersMayGo(block) {
-    var asks = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'].includes(block.type);
-    if (!academyUi || !expeditionId || !asks || !(state.exp.share && state.exp.share.collectResponses)) return true;
-    var found;
-    try { found = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?block=' + encodeURIComponent(block.id)); }
-    catch (_) { return true; /* Offline: undo still brings the block back. */ }
-    return !found.answers || showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: found.answers }), uiText('Delete block'));
+  // Questions people already answered are not deleted by one click, and neither is a whole station.
+  // kind: 'block', 'step' or 'station'.
+  async function answersMayGo(blocks, kind) {
+    var asked = blocks.filter(function (block) {
+      return ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'].includes(block.type);
+    });
+    var count = 0;
+    if (academyUi && expeditionId && asked.length && state.exp.share && state.exp.share.collectResponses) {
+      try {
+        var query = asked.map(function (block) { return 'block=' + encodeURIComponent(block.id); }).join('&');
+        count = (await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?' + query)).answers || 0;
+      } catch (_) { /* Offline: undo still brings it back. */ }
+    }
+    if (kind === 'station' && academyUi) {
+      return showConfirmDialog(uiText('builder.deleteStationTitle'), count ? uiText('builder.deleteStationAnswered', { count: count })
+        : uiText('builder.deleteStation'), uiText('Delete Station'));
+    }
+    if (!count) return true;
+    if (kind === 'step') return showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'));
+    return showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'));
+  }
+
+  // After a step is deleted the keyboard continues at the step that is now chosen in the outline.
+  function focusOutlineSelection() {
+    var row = outlineModulesEl.querySelector('.el-step-row[data-step-id="' + CSS.escape(state.selectedTarget.stepId || '') + '"]');
+    if (row) row.focus();
+  }
+
+  // Where a block stands in the course as it is now.
+  function blockPlace(id) {
+    var found = null;
+    (state.exp?.modules || []).some(function (mod) {
+      return (mod.steps || []).some(function (step) {
+        var index = (step.blocks || []).findIndex(function (block) { return block.id === id; });
+        if (index >= 0) found = { mod: mod, step: step, index: index };
+        return index >= 0;
+      });
+    });
+    return found;
   }
 
   function showConfirmDialog(title, message, okLabel) {
     return new Promise(function (resolve) {
       var dlg = document.getElementById('el-confirm-dialog');
-      if (!dlg) { resolve(window.confirm(message)); return; }
+      if (!dlg) { resolve(false); return; }
       document.getElementById('el-confirm-title').textContent = title;
       document.getElementById('el-confirm-message').textContent = message;
       var okBtn = document.getElementById('el-confirm-ok');
@@ -2213,7 +2447,7 @@
     var text = fieldText(uiText('presenter.notesHelp'), pair.step.presenterNotes || '', function (value) {
       mutate(function () { pair.step.presenterNotes = value; }, { recordUndo: false, rerender: false });
       presenterNotesEl.value = value;
-    }, true);
+    }, true, '', Model.LIMITS.step.presenterNotes);
     // The heading above already names the field; the sentence is help.
     text.querySelector('label').className = 'xped-caption';
     text.querySelector('textarea').setAttribute('aria-label', notes.firstChild.textContent);
@@ -2221,10 +2455,9 @@
     var phone = section(uiText('builder.phoneText'));
     var phoneField = fieldText(uiText('builder.phoneTextHelp'), (pair.step.phoneText || {})[state.editLang] || '', function (value) {
       mutate(function () { pair.step.phoneText = Model.setLocalized(pair.step.phoneText || Model.loc('', '', ''), state.editLang, value); }, { recordUndo: false, rerender: false });
-    }, true);
+    }, true, '', Model.LIMITS.step.phoneText);
     phoneField.querySelector('label').className = 'xped-caption';
     phoneField.querySelector('textarea').setAttribute('aria-label', uiText('builder.phoneText'));
-    phoneField.querySelector('textarea').maxLength = 600;
     phone.appendChild(phoneField);
     var people = section(uiText('Participants & feedback'));
     var share = state.exp.share || {};
@@ -2369,6 +2602,12 @@
       }
       return;
     }
+    if (typeof val === 'string') val = keepWithin(val, inlineLimit(blk, field));
+    // The big number of a figure card is the same in every language.
+    if (field === 'value' && blk.type === 'stat_highlight') {
+      mutate(function () { blk.data.value = val; }, { recordUndo: false, rerender: false });
+      return;
+    }
     var nestedField = field.match(/^(citation|factorLabel|pinLabel|pinDetail):(.+)$/);
     if (nestedField) {
       var isCitation = nestedField[1] === 'citation';
@@ -2504,16 +2743,23 @@
         title: uiText('Delete block'),
         fn: async function () {
           var chosen = currentBlock();
-          if (!chosen || !await answersMayGo(chosen)) return;
-          var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === chosen.id; });
-          if (liveIdx < 0) return;
-          var removed = clone(pair.step.blocks[liveIdx]);
-          var targetModId = pair.mod.id;
-          var targetStepId = pair.step.id;
-          mutate(function () {
-            pair.step.blocks.splice(liveIdx, 1);
+          if (!chosen || !await answersMayGo([chosen], 'block')) return;
+          // A save from elsewhere may have replaced the course while the question was open.
+          var place = blockPlace(chosen.id);
+          if (!place) return;
+          var liveIdx = place.index;
+          var removed = clone(place.step.blocks[liveIdx]);
+          var targetModId = place.mod.id;
+          var targetStepId = place.step.id;
+          var nextBlock = place.step.blocks[liveIdx + 1] || place.step.blocks[liveIdx - 1];
+          if (!mutate(function () {
+            place.step.blocks.splice(liveIdx, 1);
             state.selectedBlockId = '';
-          }, { label: uiText('delete block') });
+          }, { label: uiText('delete block') })) return;
+          // The keyboard continues at the next block, or at adding one.
+          var nextWrap = nextBlock && canvasCardEl.querySelector('[data-wrap-block-id="' + CSS.escape(nextBlock.id) + '"]');
+          if (nextWrap) nextWrap.tabIndex = -1;
+          (nextWrap || canvasCardEl.querySelector('.el-add-block-row button'))?.focus();
           // UX-020: Scoped undo re-inserts only the deleted block without clobbering later edits
           showToast(uiText('Block deleted.'), function () {
             var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
@@ -2599,6 +2845,7 @@
         assetUrl: assetUrl, setMediaSource: setMediaSource,
         onEditField: function (key, val) {
           var sp = state.exp.startPage;
+          val = keepWithin(val, key.indexOf('highlight:') === 0 ? Model.LIMITS.startPage.highlight : Model.textLimit('startPage', key));
           if (key.indexOf('highlight:') === 0) {
             var hid = key.slice(10);
             var hl = (sp.highlights || []).find(function (h) { return h.id === hid; });
@@ -2696,6 +2943,7 @@
     stationName.textContent = Model.getLocalized(pair.mod.title, lang, defLang);
     stationName.setAttribute('aria-label', uiText('Station name'));
     Model.bindEditableText(stationName, uiText('Station ') + (modIndex + 1), canEditStructure(), function (value) {
+      value = keepWithin(value, Model.LIMITS.module.title);
       mutate(function () { pair.mod.title = Model.setLocalized(pair.mod.title, lang, value); }, { recordUndo: false, rerender: false });
       var inspectorName = inspectorBodyEl.querySelector('[data-field-key=stationName]');
       if (inspectorName) inspectorName.value = value;
@@ -2712,6 +2960,7 @@
     var curStepTitle = Model.getLocalized(pair.step.title, lang, defLang);
     stepTitle.textContent = curStepTitle;
     Model.bindEditableText(stepTitle, uiText('Click to write step title…'), canEditStructure(), function (value) {
+      value = keepWithin(value, Model.LIMITS.step.title);
       mutate(function () { pair.step.title = Model.setLocalized(pair.step.title, lang, value); }, { recordUndo: false, rerender: false });
       renderOutline();
     });
@@ -2879,7 +3128,39 @@
   }
 
   /* ---- Calm Contextual Right Inspector (Settings & Style Only) ---- */
-  function fieldText(label, value, onChange, multiline, fieldKey) {
+  // Typing and pasting stop at the length the server keeps; the author hears why, now and then.
+  var limitToldAt = 0;
+  function tellLimit(limit, message) {
+    if (!academyUi || Date.now() - limitToldAt < 4000) return;
+    limitToldAt = Date.now();
+    showToast(message || uiText('builder.textLimit', { max: academyUi ? academyUi.number(limit) : limit }));
+  }
+
+  // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out.
+  function keepWithin(text, limit) {
+    if (typeof text !== 'string' || !limit || text.length <= limit) return text;
+    var kept = text.slice(0, limit);
+    var node = document.activeElement;
+    if (node && node.isContentEditable) {
+      node.textContent = kept;
+      var range = document.createRange();
+      range.selectNodeContents(node);
+      range.collapse(false);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    }
+    tellLimit(limit);
+    return kept;
+  }
+
+  function inlineLimit(blk, field) {
+    var nested = field.match(/^(citation|factorLabel|pinLabel|pinDetail|optionDetail|profileQuestion|option):/);
+    if (nested) return { citation: Model.LIMITS.entry.citation, pinDetail: Model.LIMITS.entry.detail, optionDetail: Model.LIMITS.picture.detail }[nested[1]] || Model.LIMITS.entry.label;
+    return Model.textLimit(blk.type, field === 'videoUrl' ? 'url' : field);
+  }
+
+  // limit: the most characters the server keeps here (Model.LIMITS).
+  function fieldText(label, value, onChange, multiline, fieldKey, limit) {
     var wrap = document.createElement('div');
     wrap.className = 'el-field';
     var lab = document.createElement('label');
@@ -2889,9 +3170,11 @@
     else inp.rows = Math.max(3, Math.min(8, String(value || '').split('\n').length + 1));
     inp.value = value || '';
     if (fieldKey) inp.setAttribute('data-field-key', fieldKey);
+    if (limit) inp.maxLength = limit;
     lab.htmlFor = inp.id = Model.uid('field');
     inp.addEventListener('input', function () {
       if (multiline) inp.rows = Math.max(3, Math.min(8, inp.value.split('\n').length + 1));
+      if (limit && inp.value.length >= limit) tellLimit(limit);
       onChange(inp.value);
     });
     wrap.appendChild(lab);
@@ -3143,7 +3426,33 @@
   }
 
   var lastInspectorKey = '';
+  // Drawing the panel again keeps the keyboard on the same control, or on the one that took its place.
   function renderInspector() {
+    var active = document.activeElement;
+    var kept = null;
+    if (active && active !== inspectorBodyEl && inspectorBodyEl.contains(active)) {
+      var before = inspectorControls();
+      var name = controlName(active);
+      kept = { index: before.indexOf(active), name: name, nth: before.filter(function (node) { return controlName(node) === name; }).indexOf(active) };
+    }
+    buildInspector();
+    if (!kept || inspectorBodyEl.contains(document.activeElement)) return;
+    var after = inspectorControls();
+    var same = after.filter(function (node) { return controlName(node) === kept.name; });
+    var target = same[Math.max(0, kept.nth)] || after[Math.min(Math.max(0, kept.index), after.length - 1)];
+    if (target) target.focus({ preventScroll: true });
+  }
+  function inspectorControls() {
+    return Array.from(inspectorBodyEl.querySelectorAll('button, input, select, textarea, summary, [tabindex="0"]')).filter(function (node) {
+      return !node.disabled && node.getClientRects().length;
+    });
+  }
+  function controlName(node) {
+    var label = node.getAttribute('data-field-key') || node.getAttribute('aria-label') || (node.labels && node.labels[0] && node.labels[0].textContent) || node.textContent;
+    return node.tagName + ':' + (node.type || '') + ':' + String(label || '').trim();
+  }
+
+  function buildInspector() {
     document.querySelectorAll('.el-insp-tab').forEach(function (t) {
       var on = t.getAttribute('data-insp') === state.inspectorTab;
       t.classList.toggle('is-active', on);
@@ -3319,7 +3628,7 @@
           var parsed = Model.parseVideoUrl(v);
           sp.heroVideoEmbedUrl = parsed.embedUrl || '';
         }, { recordUndo: false });
-      }));
+      }, false, '', Model.LIMITS.startPage.heroVideoUrl));
 
       var addHl = document.createElement('button');
       addHl.type = 'button';
@@ -3339,7 +3648,7 @@
         ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
         completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
           mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.textLimit('startPage', item[0])));
       });
       inspectorBodyEl.appendChild(completion);
       if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
@@ -3360,7 +3669,7 @@
 
       inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
         mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
-      }, false, 'stationName'));
+      }, false, 'stationName', Model.LIMITS.module.title));
 
       function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
         var row = document.createElement('div');
@@ -3438,7 +3747,7 @@
       }));
       inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
         mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
-      }));
+      }, false, '', Model.LIMITS.module.milestoneMessage));
 
       var sh = document.createElement('div');
       sh.className = 'el-insp-section-title';
@@ -3551,7 +3860,7 @@
               }));
               brCard.appendChild(fieldText(uiText('Threshold (') + (srcBlock.data.min ?? 0) + '–' + (srcBlock.data.max ?? 10) + ')', curRule.value || '5', function (v) {
                 mutate(function () { curRule.value = v; }, { recordUndo: false });
-              }));
+              }, false, '', Model.LIMITS.step.branchValue));
             }
           }
           inspectorBodyEl.appendChild(brCard);
@@ -3596,18 +3905,23 @@
       delStep.textContent = uiText('Delete Step');
       var soleStep = (mod.steps || []).length <= 1;
       delStep.disabled = soleStep;
-      delStep.addEventListener('click', function () {
-        if ((mod.steps || []).length <= 1) return;
-        var removedIdx = mod.steps.indexOf(step);
-        var removedStep = clone(step);
-        var targetModId = mod.id;
-        mutate(function () {
-          mod.steps = mod.steps.filter(function (s) { return s.id !== step.id; });
+      delStep.addEventListener('click', async function () {
+        if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
+        // The course as it is now: a colleague's save may have arrived during the question.
+        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+        var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
+        if (!liveStep || liveMod.steps.length <= 1) return;
+        var removedIdx = liveMod.steps.indexOf(liveStep);
+        var removedStep = clone(liveStep);
+        var targetModId = liveMod.id;
+        if (!mutate(function () {
+          liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
           // Keep incoming rules repairable. A scoped undo immediately restores their destination.
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[Math.min(removedIdx, mod.steps.length - 1)].id };
-        }, { label: 'delete step' });
-        var affected = mod.steps.filter(function (other) {
-          return (other.branching || []).some(function (rule) { return rule.targetStepId === step.id; });
+          state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
+        }, { label: 'delete step' })) return;
+        focusOutlineSelection();
+        var affected = liveMod.steps.filter(function (other) {
+          return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
         }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || 'Untitled step'; });
         showToast(affected.length ? uiText('Step deleted. Review the jump from ') + affected.join(', ') + '.' : uiText('Step deleted.'), function () {
           var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
@@ -3623,13 +3937,21 @@
       delMod.type = 'button';
       delMod.className = 'el-btn el-btn-danger el-btn-sm';
       delMod.textContent = uiText('Delete Station');
-      delMod.addEventListener('click', function () {
-        var removedModIdx = state.exp.modules.indexOf(mod);
-        var removedMod = clone(mod);
-        mutate(function () {
-          state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== mod.id; });
+      // A course keeps at least one station.
+      var soleStation = academyUi && state.exp.modules.length <= 1;
+      delMod.disabled = soleStation;
+      delMod.addEventListener('click', async function () {
+        var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
+        if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
+        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+        if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
+        var removedModIdx = state.exp.modules.indexOf(liveMod);
+        var removedMod = clone(liveMod);
+        if (!mutate(function () {
+          state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
           state.selectedTarget = { type: 'startPage' };
-        }, { label: 'delete station' });
+        }, { label: 'delete station' })) return;
+        document.getElementById('el-nav-start-page').focus();
         showToast(uiText('Station deleted.'), function () {
           if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
           mutate(function () {
@@ -3643,6 +3965,18 @@
       inspectorBodyEl.appendChild(dangerRow);
       inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
 
+      if (soleStation) {
+        var stationNote = document.createElement('div');
+        stationNote.className = 'ac-notice';
+        stationNote.dataset.tone = 'info';
+        stationNote.id = Model.uid('sole-station');
+        var stationText = document.createElement('p');
+        stationText.className = 'ac-notice-text';
+        stationText.textContent = uiText('builder.soleStation');
+        stationNote.appendChild(stationText);
+        delMod.setAttribute('aria-describedby', stationNote.id);
+        inspectorBodyEl.appendChild(stationNote);
+      }
       if (soleStep) {
         var soleNote = document.createElement('div');
         soleNote.className = 'el-insp-warn';
@@ -3759,7 +4093,7 @@
     function locField(lbl, key, multi) {
       inspectorBodyEl.appendChild(fieldText(lbl, (d[key] && d[key][lang]) || '', function (v) {
         mutate(function () { d[key] = Model.setLocalized(d[key], lang, v); }, { recordUndo: false });
-      }, multi, key));
+      }, multi, key, Model.textLimit(blk.type, key)));
     }
 
     // Learners and the audience find these in the one source list at the end of the step.
@@ -3932,10 +4266,19 @@
           rng.max = String(spec[3]);
           rng.value = String(curVal);
           Blocks.fillRange(rng);
+          // One undo step per drag or key press. The panel stays as it is, so the slider keeps the pointer and the keyboard.
+          var starting = false;
+          rng.addEventListener('pointerdown', function () { rng.focus(); starting = true; });
+          rng.addEventListener('keydown', function (event) { if (!event.repeat) starting = true; });
           rng.addEventListener('input', function () {
             var next = Number(rng.value);
             cap.textContent = spec[1] + ': ' + next + '%';
-            mutate(function () { d[spec[0]] = next; }, { label: spec[5] });
+            if (starting) {
+              starting = false;
+              pushUndo(spec[5]);
+              lastEditingField = rng;
+            }
+            mutate(function () { d[spec[0]] = next; }, { recordUndo: false, rerender: false });
           });
           row.append(cap, rng);
           inspectorBodyEl.appendChild(row);
@@ -4010,13 +4353,13 @@
         ['social', uiText('Sociaal (Yellow)')],
       ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
     } else if (blk.type === 'stat_highlight') {
-      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), d.value || '', function (v) {
-        mutate(function () { d.value = v.slice(0, 24); }, { label: uiText('edit stat card') });
-      }, false));
+      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
+        mutate(function () { d.value = v; }, { recordUndo: false });
+      }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
       inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
         var trimmed = v.trim();
         var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
-        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { label: uiText('edit stat card') });
+        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
       }, false));
       inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
         ['bio', uiText('Biologisch (Mint)')],
@@ -4028,8 +4371,8 @@
       locField(uiText('Explanation'), 'caption', true);
       locField(uiText('Source label'), 'sourceLabel', false);
       inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
-        mutate(function () { d.sourceUrl = v.trim(); }, { label: uiText('edit stat card') });
-      }, false));
+        mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.url));
       sourceHint();
     } else if (blk.type === 'story') {
       inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
@@ -4098,10 +4441,10 @@
         sCard.appendChild(sHead);
         sCard.appendChild(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
           mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
-        }, true, 'citation'));
+        }, true, 'citation', Model.LIMITS.entry.citation));
         sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
           mutate(function () { item.url = v; }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.url));
         var normLink = Model.normalizeCitationLink(item.url);
         if (normLink.url) {
           var lPrev = document.createElement('span');
@@ -4169,7 +4512,7 @@
         oCard.appendChild(oHead);
         oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
           mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.entry.label));
         if (isGraded) {
           oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
             mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });
@@ -4177,7 +4520,7 @@
         }
         oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
           mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.entry.feedback));
         inspectorBodyEl.appendChild(oCard);
       });
       locField(uiText('General Explanation (after answer)'), 'explanation', true);
@@ -4189,7 +4532,7 @@
       locField(uiText('Explanation Reveal (shown after click)'), 'explanation', true);
       inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
         mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-      }));
+      }, false, '', Model.LIMITS.url));
       sourceHint();
     } else if (blk.type === 'scale') {
       // UX-051: One-click Scale Anchor Presets
@@ -4226,7 +4569,7 @@
       (d.items || []).forEach(function (it, idx) {
         inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
           mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.entry.label));
       });
       var addRank = document.createElement('button');
       addRank.type = 'button';
@@ -4334,10 +4677,10 @@
 
         pCard.appendChild(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
           mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.entry.label));
         pCard.appendChild(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
           mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
-        }, true));
+        }, true, '', Model.LIMITS.entry.detail));
 
         // Pin colors
         var swRow = document.createElement('div');
@@ -4408,7 +4751,7 @@
         var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
         fCard.appendChild(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
           mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.entry.label));
         fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
           mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
         }));
@@ -4481,7 +4824,7 @@
         sugRow.className = 'el-option-row';
         sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
           mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-        }), listRow(idx, d.suggestions.length, function (delta) {
+        }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
           mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
         }, d.suggestions.length > 1 ? function () {
           mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
@@ -4517,7 +4860,7 @@
       visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
       inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
         function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
-      if (d.preset !== 'percentage') drawingTools(d, lang, defLang);
+      if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
       if (d.preset === 'percentage') {
         var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
           if (number.value && number.validity.valid) {
@@ -4535,7 +4878,7 @@
         locField(uiText('Source citation'), 'citation');
         inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
           mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-        }));
+        }, false, '', Model.LIMITS.url));
         sourceHint();
       } else {
         inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
@@ -4548,7 +4891,7 @@
         }));
         inspectorBodyEl.appendChild(fieldText(uiText('Coding Agent Design Brief'), d.agentBrief || '', function (v) {
           mutate(function () { d.agentBrief = v; }, { recordUndo: false });
-        }, true));
+        }, true, '', Model.LIMITS.blocks.custom_visual.agentBrief));
         if (d.preset === 'custom-svg') {
           var phone = document.createElement('details');
           phone.className = 'el-svg-phone-preview';
@@ -4622,18 +4965,18 @@
           }
           inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
-            mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
-            if (academyUi) showNotes(wideNotes, v, 1168, 20);
+            if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
+            if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
           }, true));
           if (academyUi) {
             var wideNotes = drawingNotes();
-            showNotes(wideNotes, d.svgMarkup, 1168, 20);
+            showNotes(wideNotes, d.svgMarkup, drawingShapes.wide);
             inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
-              mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
-              showNotes(uprightNotes, v, 358, 16);
+              if (drawingFits(v)) mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+              showNotes(uprightNotes, v, drawingShapes.upright);
             }, true));
             var uprightNotes = drawingNotes();
-            showNotes(uprightNotes, d.svgMarkupMobile, 358, 16);
+            showNotes(uprightNotes, d.svgMarkupMobile, drawingShapes.upright);
           }
           inspectorBodyEl.appendChild(phone);
         }
@@ -4847,20 +5190,20 @@
   }
 
   function saveTranslationsNow() {
-    writing = writing.then(persistTranslations);
+    writing = writing.then(function () { return persistTranslations(); });
     return writing;
   }
 
-  async function persistTranslations() {
+  async function persistTranslations(options) {
     if (leavingAccount || !hasPendingTranslations()) return true;
     var target = state.trTarget;
     var previousRevision = state.exp.revision;
     var texts = Object.assign({}, state.trPendingTexts);
     var media = Object.assign({}, state.trPendingMedia);
     try {
+      var body = JSON.stringify({ targetLanguage: target, textUpdates: texts, mediaUpdates: media });
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations', {
-        method: 'POST',
-        body: JSON.stringify({ targetLanguage: target, textUpdates: texts, mediaUpdates: media }),
+        method: 'POST', body: body, keepalive: !!(options && options.keepalive) && keepaliveFits(body),
       });
       acceptedCourse = clone(res.expedition);
       var receivedOtherEdits = res.expedition.revision !== previousRevision + 1;
@@ -5936,10 +6279,10 @@
     } else if (blockType === 'stat_highlight') {
       sample.data.value = '37%';
       sample.data.percent = 37;
-      sample.data.tone = 'mint';
+      sample.data.tone = 'bio';
       sample.data.headline = Model.loc('van de 20-jarigen zonder rugpijn heeft slijtage op een MRI', 'of 20-year-olds without back pain show disc degeneration on MRI', 'der 20-Jährigen ohne Rückenschmerzen zeigen Verschleiß im MRT');
       sample.data.caption = Model.loc('Een foto vertelt niet of iemand pijn heeft.', 'A scan does not tell whether someone feels pain.', 'Ein Bild sagt nicht aus, ob jemand Schmerzen hat.');
-      sample.data.source = Model.loc('Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015');
+      sample.data.sourceLabel = Model.loc('Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015', 'Brinjikji et al., AJNR 2015');
     }
     var rendered = Blocks.renderBlock(sample, {
       lang: state.editLang,
@@ -6213,7 +6556,7 @@
 
   function openShareDialog() {
     if (document.documentElement.dataset.product === 'academy') {
-      window.location.assign(Model.coursePaths(expeditionId).overview + '#delen');
+      leaveTo(Model.coursePaths(expeditionId).overview + '#delen');
       return;
     }
     if (!expeditionId) return;
@@ -6596,6 +6939,8 @@
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();
   });
+  authorNotesEl.maxLength = Model.LIMITS.step.authorNotes;
+  if (presenterNotesEl) presenterNotesEl.maxLength = Model.LIMITS.step.presenterNotes;
   authorNotesEl.addEventListener('input', function () {
     var pair = currentModuleAndStep();
     if (pair.step) mutate(function () { pair.step.authorNotes = authorNotesEl.value; }, { recordUndo: false, rerender: false });
@@ -6760,13 +7105,7 @@
     }
   });
 
-  if (saveRetryBtn) {
-    saveRetryBtn.addEventListener('click', function () {
-      clearTimeout(state.saveTimer);
-      setSaveStatus(uiText('Saving…'), false, false);
-      queueStructureSave();
-    });
-  }
+  if (saveRetryBtn) saveRetryBtn.addEventListener('click', retryStructureSave);
 
   document.getElementById('el-conflict-download').addEventListener('click', downloadCurrentDraft);
   document.getElementById('el-takeover-btn').addEventListener('click', async function () {
@@ -6777,6 +7116,8 @@
     var openSaved = resolveConflict;
     writing = writing.then(function () { return acquireLease(true, openSaved); });
     await writing;
+    // Edits made before the turn was taken over are saved now.
+    if (state.leaseToken && !resolveConflict && savedVersion !== saveVersion) retryStructureSave();
   });
   shareBtn.addEventListener('click', openShareDialog);
 
@@ -7318,19 +7659,103 @@
   if (academyUi && !grantToken) {
     var originTab = urlParams.get('tab');
     if (['overzicht', 'delen', 'vertalingen', 'instellingen'].includes(originTab)) backLink.hash = originTab;
-    window.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing || !state.exp) return;
-      if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
-      if (document.querySelector('dialog[open], .el-dd.is-open, [aria-haspopup][aria-expanded="true"], #ac-nav-toggle[aria-expanded="true"], #el-utilities-toggle[aria-expanded="true"], .academy-control-tip:not([hidden])')) return;
-      event.preventDefault();
-      backLink.click();
-    }, true);
   }
+  // Escape closes what is open, or lets go of the chosen block. It never leaves the editor.
+  var menuWasOpen = false;
+  if (academyUi) {
+    window.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      // Menus close themselves on Escape before this listener hears it again below.
+      menuWasOpen = !!document.querySelector('dialog[open], .el-dd.is-open, [aria-haspopup][aria-expanded="true"], #ac-nav-toggle[aria-expanded="true"], #el-utilities-toggle[aria-expanded="true"], .academy-control-tip:not([hidden]), details.el-tr-transfer[open]');
+    }, true);
+    window.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing || !state.exp || menuWasOpen) return;
+      var details = (event.target.closest && event.target.closest('details[open]')) || null;
+      if (details) {
+        event.preventDefault();
+        details.open = false;
+        details.querySelector('summary')?.focus();
+        return;
+      }
+      if (event.target.closest?.('input, textarea, select, #el-inspector [contenteditable]') || state.mode !== 'edit' || !state.selectedBlockId) return;
+      var wrap = canvasCardEl.querySelector('[data-wrap-block-id="' + CSS.escape(state.selectedBlockId) + '"]');
+      var pair = currentModuleAndStep();
+      if (!pair.step) return;
+      event.preventDefault();
+      if (event.target.isContentEditable) event.target.blur();
+      syncBlockSelectionInDom(pair, '');
+      if (wrap) {
+        wrap.tabIndex = -1;
+        wrap.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  /* ---- Leaving the editor: save first, then go ---- */
+  function unsavedWork() {
+    return savedVersion !== saveVersion || hasPendingTranslations() || uploadsInProgress > 0;
+  }
+  // Every way out of the editor saves what is pending first and asks in the Academy's own dialog when that fails.
+  var leaving = false;
+  async function leaveTo(url) {
+    if (leaving) return;
+    leaving = true;
+    try {
+      if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) {
+        clearTimeout(state.saveTimer);
+        await queueStructureSave();
+      }
+      if (hasPendingTranslations()) {
+        clearTimeout(state.trSaveTimer);
+        await saveTranslationsNow();
+      }
+      if (unsavedWork()) {
+        var go = await showConfirmDialog(uiText('builder.leaveTitle'),
+          uploadsInProgress && savedVersion === saveVersion && !hasPendingTranslations() ? uiText('builder.leaveUploading') : uiText('builder.leaveUnsaved'),
+          uiText('builder.leaveAnyway'));
+        if (!go) return;
+      }
+      allowLeave = true;
+      window.location.assign(url);
+    } finally {
+      leaving = false;
+    }
+  }
+  // Links out of the editor (back, Presenteren, the menu) wait for the save; a new tab needs no waiting.
+  document.addEventListener('click', function (event) {
+    var link = academyUi && event.target.closest && event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    var url = new URL(link.href, window.location.href);
+    if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.hash)) return;
+    if (!unsavedWork()) return;
+    event.preventDefault();
+    leaveTo(url.href);
+  });
   window.addEventListener('beforeunload', function (event) {
-    if (!leavingAccount && (savedVersion !== saveVersion || Object.keys(state.trPendingTexts).length || Object.keys(state.trPendingMedia).length)) {
+    if (!leavingAccount && !allowLeave && unsavedWork()) {
       event.preventDefault();
       event.returnValue = '';
     }
+  });
+  // A phone shows no question when the page goes away: send what is pending at once, in a request that outlives
+  // the page. Coming back, the editing turn is renewed straight away, since timers sleep in a hidden tab.
+  function sendPendingNow() {
+    if (leavingAccount || !state.exp) return;
+    if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) {
+      clearTimeout(state.saveTimer);
+      writing = writing.then(function () { return saveNow({ keepalive: true }); });
+    }
+    if (hasPendingTranslations()) {
+      clearTimeout(state.trSaveTimer);
+      writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
+    }
+  }
+  window.addEventListener('pagehide', sendPendingNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { sendPendingNow(); return; }
+    if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken) return;
+    writing = writing.then(function () { return acquireLease(false); });
   });
   if (grantToken) {
     loadExpedition();

@@ -303,3 +303,7 @@
 @media (max-width: 480px) { #el-present-btn { display: none; } }
 [data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
 [data-product="academy"] .ec-fields > .el-btn { justify-self: start; min-height: 38px; padding-inline: 14px; font-size: 14px; }
+/* Notices about saving sit between the top bar and the workspace; they take no room while there are none. */
+.el-save-notices { display: grid; gap: 8px; padding: 10px 18px 0; }
+.el-save-notices:empty { display: none; }
+.el-inspector .ac-notice { margin-block: 12px 0; }

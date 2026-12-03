@@ -173,7 +173,11 @@
       .filter(Boolean).join('\n');
   }
 
-  var api = { PALETTE: PALETTE, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours,
+  // How wide a drawing is shown, on the beamer and upright on a phone, and the smallest letters that stay readable
+  // there. The instruction above asks for letters of 20 in a width of 1120 and 40 in a width of 720.
+  var SHAPES = { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
+
+  var api = { PALETTE: PALETTE, SHAPES: SHAPES, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours,
     replaceColour: replaceColour, contrast: contrast, prompt: prompt };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.XpedDrawingColors = api;

@@ -63,6 +63,9 @@
     </div>
   </header>
 
+  {# Why saving stopped and how full the course is, in the shared notice component. #}
+  <div id="el-save-notices" class="el-save-notices"></div>
+
   <div id="el-return-responses" class="el-return-bar" hidden>
     <span>{{ tr("Opened from Responses review comments.") }}</span>
     <a id="el-return-responses-link" href="{{ url_for('academy.library') }}" class="el-btn el-btn-sm">{{ tr("Back to Responses") }}</a>
