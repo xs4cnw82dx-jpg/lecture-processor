@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 import warnings
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from lecture_processor.domains.books.model import BookError
 

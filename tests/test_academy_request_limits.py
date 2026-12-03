@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from lecture_processor.services import academy_limits, elearning_live
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, store_edit, who
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, store_edit
 
 academy = academy_fixture
 SCHOOL = {'X-Forwarded-For': '198.51.100.20'}
