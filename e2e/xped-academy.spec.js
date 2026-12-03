@@ -109,6 +109,18 @@ test('the Academy sign-in returns home when given an unrelated destination', asy
 });
 
 
+for (const destination of ['/tekeningen', '/hulp']) {
+  test('the Academy sign-in returns to ' + destination, async ({ page }) => {
+    await page.goto(academy + '/inloggen?next=' + encodeURIComponent(destination));
+    await page.getByLabel('E-mailadres', { exact: true }).fill('studio@example.test');
+    await page.getByLabel('Wachtwoord', { exact: true }).fill('synthetic-preview-password');
+    await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
+    await expect(page).toHaveURL(academy + destination);
+    // Every Studio page, Hulp included, shows the signed-in account instead of "Instellingen".
+    await expect(page.locator('#ac-settings-label')).not.toHaveText('Instellingen');
+  });
+}
+
 test('an author can request a reset and receive a verification prompt after signing up', async ({ page }) => {
   await page.goto(academy + '/signin');
   await page.getByRole('button', { name: 'Wachtwoord vergeten?' }).click();
@@ -202,13 +214,20 @@ for (const layout of [
     await choose(folderTrigger, 'Te beoordelen');
     await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: shared.title, exact: true })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Map verwijderen' })).toBeHidden();
-    await page.getByRole('button', { name: 'Nieuwe map' }).click();
+    // The folder actions are one menu at the end of the folder controls.
+    const folderMenu = async item => {
+      await page.getByRole('button', { name: 'Mapacties' }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    await page.getByRole('button', { name: 'Mapacties' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Map verwijderen' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await folderMenu('Nieuwe map');
     await dialog.getByLabel('Mapnaam').fill('Placements');
     await dialog.getByRole('button', { name: 'Opslaan' }).click();
     await expect(filter).toHaveValue('personal');
     await expect(page.getByRole('heading', { name: 'Deze map is leeg' })).toBeVisible();
-    await page.getByRole('button', { name: 'Map hernoemen' }).click();
+    await folderMenu('Map hernoemen');
     await dialog.getByLabel('Mapnaam').fill('Archive');
     await dialog.getByRole('button', { name: 'Opslaan' }).click();
     await expect(filter.locator('option:checked')).toHaveText('Archive');
@@ -222,7 +241,7 @@ for (const layout of [
     await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await testInfo.attach('folder-library', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-    await page.getByRole('button', { name: 'Map verwijderen' }).click();
+    await folderMenu('Map verwijderen');
     await expect(dialog).toContainText('Deelnemerslinks en antwoorden blijven beschikbaar');
     await dialog.getByRole('button', { name: 'Map verwijderen' }).click();
     await expect(filter).toHaveValue('*');
@@ -290,7 +309,7 @@ test('Dutch privacy details include a working contact link on a small screen', a
 test('a Studio user can download personal data and resume a confirmed deletion', async ({ page }) => {
   await signInToLibrary(page);
   await openAccountMenu(page);
-  await page.getByRole('link', { name: 'Mijn account' }).click();
+  await page.locator('#ac-settings-popover').getByRole('link', { name: 'Instellingen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Instellingen', exact: true })).toBeVisible();
   await page.route('**/api/academy/account/export', route => route.fulfill({
     json: { account: { email: 'studio@example.test' } },

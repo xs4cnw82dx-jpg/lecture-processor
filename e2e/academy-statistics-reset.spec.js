@@ -63,6 +63,9 @@ test('a course owner can cancel or clear every language and collect new results 
   expect(await allSessions(request, target)).toBe(2);
 
   await openReset.click();
+  // Wiping every result needs the same deliberate tick as erasing a course.
+  await expect(confirmation.getByRole('button', { name: 'Definitief wissen' })).toBeDisabled();
+  await confirmation.getByRole('checkbox').check();
   await confirmation.getByRole('button', { name: 'Definitief wissen' }).click();
   await expect(confirmation).toBeHidden();
   await expect(participants).toHaveText('0');

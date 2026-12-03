@@ -7,7 +7,7 @@ test('the owner can delete from the course page and undo it in the library', asy
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: starter })).json();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(academyOrigin + '/expedities/' + expedition.id);
-  await page.getByRole('link', { name: 'Expeditie verwijderen…' }).click();
+  await page.locator('.xc-trash-link').click();
   await page.locator('#xc-instellingen').getByRole('button', { name: 'Naar prullenbak' }).click();
   const dialog = page.getByRole('dialog', { name: 'Naar de prullenbak?' });
   await expect(dialog).toContainText('Weg en weer terug');

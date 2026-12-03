@@ -21,7 +21,7 @@ test('filter chips show readable dates and keep keyboard focus when one is remov
   await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({json:reportData()}));
   await page.goto(academyOrigin + '/expedities/visual/resultaten?cohort=coaches&cohort=group-b&from=2026-10-01&to=2026-10-31');
   const chips = page.locator('#academy-filter-chips');
-  await expect(chips.getByRole('button')).toHaveText(['coaches ×', 'group-b ×', 'Van 1 okt 2026 ×', 'T/m 31 okt 2026 ×']);
+  await expect(chips.getByRole('button')).toHaveText(['coaches ×', 'group-b ×', 'Vanaf 1 okt 2026 ×', 'T/m 31 okt 2026 ×']);
   await chips.getByRole('button', {name:/coaches/}).focus();
   await page.keyboard.press('Enter');
   await expect(page).not.toHaveURL(/cohort=coaches/);
@@ -29,7 +29,7 @@ test('filter chips show readable dates and keep keyboard focus when one is remov
   await expect(chips.getByRole('button', {name:/group-b/})).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).not.toHaveURL(/cohort=group-b/);
-  await expect(chips.getByRole('button', {name:/Van 1 okt 2026/})).toBeFocused();
+  await expect(chips.getByRole('button', {name:/Vanaf 1 okt 2026/})).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(chips).toBeHidden();
@@ -56,5 +56,9 @@ test('a gateway error while loading results is explained in Dutch', async ({acad
     status:504, contentType:'text/html', body:'<html><body>Gateway timeout</body></html>',
   }));
   await page.goto(academyOrigin + '/expedities/visual/resultaten');
-  await expect(page.locator('#el-resp-status')).toHaveText('De reacties konden niet worden geladen.');
+  // The failure is a notice with its retry inside, not a bare line of text.
+  const notice = page.locator('#el-resp-notice');
+  await expect(notice).toHaveAttribute('data-tone', 'error');
+  await expect(notice.getByRole('alert').or(notice)).toContainText('De reacties konden niet worden geladen.');
+  await expect(notice.getByRole('button', {name:'Opnieuw proberen'})).toBeVisible();
 });
