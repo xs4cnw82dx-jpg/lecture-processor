@@ -558,6 +558,24 @@
   "Your purchases, your data and your sign-in.": "Je aankopen, je gegevens en je aanmelding.",
   "Checkout is limited for a moment. Try again in {seconds} seconds.": "Afrekenen is even beperkt. Probeer het over {seconds} seconden opnieuw.",
   "Fonts in the Studio": "Lettertypen in de Studio",
-  "Studio pages for authors load two weights of the General Sans typeface from Fontshare, a service of the Indian Type Foundry. Opening these pages sends your IP address and browser details to Fontshare's servers. Learner pages do not load these fonts.": "Studiopagina's voor cursusmakers laden twee gewichten van het lettertype General Sans via Fontshare, een dienst van de Indian Type Foundry. Als je deze pagina's opent, worden je IP-adres en browsergegevens naar de servers van Fontshare gestuurd. Pagina's voor deelnemers laden deze lettertypen niet."
+  "Studio pages for authors load two weights of the General Sans typeface from Fontshare, a service of the Indian Type Foundry. Opening these pages sends your IP address and browser details to Fontshare's servers. Learner pages do not load these fonts.": "Studiopagina's voor cursusmakers laden twee gewichten van het lettertype General Sans via Fontshare, een dienst van de Indian Type Foundry. Als je deze pagina's opent, worden je IP-adres en browsergegevens naar de servers van Fontshare gestuurd. Pagina's voor deelnemers laden deze lettertypen niet.",
+  // Lecture Processor e-learning dashboard and its Studio author administration.
+  "Your existing expeditions are available here. For new Academy courses, open": "Je bestaande expedities vind je hier. Voor nieuwe Academy-cursussen ga je naar",
+  "Start with a blank station, a three-station BPS skeleton, or explore an interactive example.": "Begin met een leeg station, gebruik de opzet met drie stations of bekijk het interactieve voorbeeld.",
+  "Create expedition": "Expeditie maken",
+  "Author access is by invitation": "Auteur worden kan op uitnodiging",
+  "To create expeditions, ask the Studio administrator to add your verified email address. To take an expedition, open the learner link you received.": "Wil je expedities maken? Vraag de beheerder van de Studio om je bevestigde e-mailadres toe te voegen. Wil je een expeditie volgen? Open dan de deelnemerslink die je hebt ontvangen.",
+  "Studio authors": "Studio-auteurs",
+  "Manage Studio authors": "Studio-auteurs beheren",
+  "Grant someone permission to create their own expeditions. They must sign in with the verified email address you add here.": "Geef iemand toestemming om eigen expedities te maken. Deze persoon moet inloggen met het bevestigde e-mailadres dat je hier toevoegt.",
+  "Add author": "Auteur toevoegen",
+  "Loading authors…": "Auteurs laden…",
+  "No invited authors yet.": "Er zijn nog geen auteurs uitgenodigd.",
+  "This author will lose access to their own expeditions until you restore access.": "Deze auteur heeft geen toegang meer tot de eigen expedities totdat je de toegang herstelt.",
+  "Revoking access keeps the author’s expeditions and learner links. Restore author access to let them manage their expeditions again.": "Als je de toegang intrekt, blijven de expedities en deelnemerslinks behouden. Herstel de auteurstoegang zodat deze auteur de eigen expedities weer kan beheren.",
+  "An author invitation is required for this action.": "Voor deze actie heb je een uitnodiging als auteur nodig.",
+  "The Studio administrator already has author access.": "De beheerder van de Studio heeft al auteursrechten.",
+  "Choose grant or revoke.": "Kies of je de toegang wilt verlenen of intrekken.",
+  "Please verify your email address before continuing.": "Bevestig je e-mailadres om verder te gaan."
 });
 })(typeof window !== 'undefined' ? window : globalThis);
