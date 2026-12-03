@@ -32,13 +32,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.port and not 1024 <= args.port <= 65535:
         parser.error('port must be 0 or between 1024 and 65535')
-    # Bind before the app starts, so a port the system picks is known to the app
-    # and no other server can take it in the meantime.
-    try:
-        listener = socket.create_server(('127.0.0.1', args.port))
-    except OSError as error:
-        parser.exit(1, f'Port {args.port} is not available: {error.strerror}\n')
-    port = listener.getsockname()[1]
+    # With port 0, bind before the app starts, so the app knows its own address
+    # and no other server can take the port in the meantime.
+    listener = socket.create_server(('127.0.0.1', 0)) if args.port == 0 else None
+    port = listener.getsockname()[1] if listener else args.port
 
     for name in ('RENDER', 'FIREBASE_CREDENTIALS', 'GOOGLE_APPLICATION_CREDENTIALS',
                  'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'STRIPE_SECRET_KEY',
@@ -58,7 +55,7 @@ def main() -> None:
         if args.academy or args.academy_memory:
             from scripts.academy_preview import academy_preview
             with academy_preview(Path(storage) / 'synthetic-firebase.json', memory=args.academy_memory) as academy_app:
-                _serve(academy_app, listener)
+                _serve(academy_app, port, listener)
             return
         from lecture_processor import create_app
         from lecture_processor.runtime.bootstrap import FirebaseInitResult
@@ -73,17 +70,20 @@ def main() -> None:
             from scripts.planner_preview_fixture import install
             install(app)
         app.jinja_env.auto_reload = True
-        _serve(app, listener)
+        _serve(app, port, listener)
 
 
-def _serve(app, listener: socket.socket) -> None:
+def _serve(app, port: int, listener: socket.socket | None) -> None:
+    if listener is None:
+        app.run(host='127.0.0.1', port=port, debug=False, use_reloader=False, threaded=True)
+        return
     from werkzeug.serving import make_server
 
     app.debug = False
-    server = make_server('127.0.0.1', listener.getsockname()[1], app, threaded=True, fd=listener.fileno())
+    server = make_server('127.0.0.1', port, app, threaded=True, fd=listener.fileno())
     listener.close()  # The server keeps its own duplicate of the bound socket.
     # e2e/helpers/academy-server.js reads this line to learn the port.
-    print(f'Preview listening on http://127.0.0.1:{server.port}', flush=True)
+    print(f'Preview listening on http://127.0.0.1:{port}', flush=True)
     server.serve_forever()
 
 
