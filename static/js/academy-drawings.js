@@ -108,11 +108,23 @@
       input.select();
     });
   }
-  function toast(text) {
-    const note = el('p', 'xd-toast', text);
-    note.setAttribute('role', 'status');
-    document.body.append(note);
-    setTimeout(() => note.remove(), 2600);
+  function toast(text, type) {
+    xped.ux.toast(text, { type: type || 'success', scope: 'drawings' });
+  }
+  /* One action on the page: its button waits while it runs, and a failure is said instead of passing silently. */
+  async function run(button, action) {
+    if (button && button.getAttribute('aria-busy') === 'true') return;
+    const controls = window.XpedAcademyControls;
+    if (controls && button) controls.busy(button, true);
+    else if (button) button.disabled = true;
+    try {
+      await action();
+    } catch (failure) {
+      toast(failure && failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.actionFailed'), 'error');
+    } finally {
+      if (controls && button) controls.busy(button, false);
+      else if (button) button.disabled = false;
+    }
   }
 
   function drawFolders() {
@@ -146,21 +158,19 @@
     const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !folderName(item.folder) : item.folder === view))
       && (!words || item.title.toLowerCase().includes(words)));
     grid.replaceChildren(...list.map(item => {
-      const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : open);
+      const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
       if (removedView) {
         const open = card.querySelector('.xd-card-open');
         open.disabled = true;
         const actions = el('div', 'xd-card-actions');
         const back = el('button', 'btn small', uiText('drawing.restore'));
         back.type = 'button';
-        back.addEventListener('click', async () => { await Studio.library.restore(item.id); await load(); });
+        back.addEventListener('click', () => run(back, async () => { await Studio.library.restore(item.id); await load(); }));
         const gone = el('button', 'btn small danger', uiText('drawing.removeForGood'));
         gone.type = 'button';
         gone.addEventListener('click', async () => {
-          if (await confirmChoice(uiText('drawing.removeForGoodTitle'), uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) {
-            await Studio.library.remove(item.id);
-            await load();
-          }
+          if (!await confirmChoice(uiText('drawing.removeForGoodTitle'), uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) return;
+          await run(gone, async () => { await Studio.library.remove(item.id); await load(); });
         });
         actions.append(back, gone);
         card.append(actions);
@@ -172,27 +182,45 @@
     status.textContent = words ? uiText('drawing.emptySearch') : uiText('drawing.empty');
   }
 
-  async function open(item) {
+  /* Opens a drawing, with its code, in the editor. The card waits while the code loads. */
+  async function open(item, trigger) {
+    let drawing = null;
+    if (item) {
+      await run(trigger, async () => { drawing = await Studio.full(item); });
+      if (!drawing) return;
+    }
     const saved = await Studio.openEditor({
       heading: item ? uiText('drawing.edit') : uiText('drawing.new'),
-      drawing: item || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
+      drawing: drawing || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
       folders: data.folders,
-      onSave: fields => (item ? Studio.library.update(item.id, fields) : Studio.library.create(fields)).then(result => result.drawing),
+      // The version the author started from: a change by someone else in the meantime is not overwritten.
+      onSave: fields => (item ? Studio.library.update(item.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt }))
+        : Studio.library.create(fields)).then(result => result.drawing),
       onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
         .then(result => result.drawing) : null,
       onRemove: item ? async () => {
         if (!await confirmChoice(uiText('drawing.removeTitle'), uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
-        await Studio.library.remove(item.id);
-        await load();
-        return true;
+        let removed = false;
+        await run(null, async () => { await Studio.library.remove(item.id); removed = true; await load(); });
+        return removed;
       } : null,
+      reloadable: !!item,
     });
+    if (saved && saved.reload) {
+      await load();
+      const latest = data && data.drawings.find(entry => entry.id === item.id);
+      if (latest) open(latest);
+      return;
+    }
     if (saved) {
       toast(uiText('drawing.saved'));
       await load();
     }
   }
 
+  // The first complete list. Buttons that need it wait for it instead of doing nothing.
+  let markLoaded;
+  const loaded = new Promise(resolve => { markLoaded = resolve; });
   async function load() {
     retry.hidden = true;
     try {
@@ -202,35 +230,46 @@
       grid.hidden = true;
       status.textContent = failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.loadFailed');
       retry.hidden = failure.status === 403;
+      if (data) throw failure;
       return;
     }
     if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
     drawFolders();
     drawShelf();
+    markLoaded();
   }
 
-  document.getElementById('xd-new').addEventListener('click', () => { if (data) open(null); });
-  document.getElementById('xd-new-folder').addEventListener('click', async () => {
+  const newDrawing = document.getElementById('xd-new');
+  newDrawing.addEventListener('click', async () => {
+    if (newDrawing.getAttribute('aria-busy') === 'true') return;
+    if (!data) await run(newDrawing, () => loaded);
+    if (data) open(null);
+  });
+  const newFolder = document.getElementById('xd-new-folder');
+  newFolder.addEventListener('click', async () => {
     const name = await askName(uiText('drawing.newFolder'));
     if (!name) return;
-    const made = await Studio.library.createFolder(name);
-    view = made.folder.id;
-    await load();
+    await run(newFolder, async () => {
+      const made = await Studio.library.createFolder(name);
+      view = made.folder.id;
+      await load();
+    });
   });
   rename.addEventListener('click', async () => {
     const name = await askName(uiText('drawing.renameFolder'), folderName(view));
     if (!name) return;
-    await Studio.library.renameFolder(view, name);
-    await load();
+    await run(rename, async () => { await Studio.library.renameFolder(view, name); await load(); });
   });
   removeFolder.addEventListener('click', async () => {
     if (!await confirmChoice(uiText('drawing.removeFolder'), uiText('drawing.removeFolderConfirm', { name: folderName(view) }), uiText('drawing.removeFolder'), true)) return;
-    await Studio.library.removeFolder(view);
-    view = ALL;
-    await load();
+    await run(removeFolder, async () => {
+      await Studio.library.removeFolder(view);
+      view = ALL;
+      await load();
+    });
   });
   search.addEventListener('input', () => { if (data) drawShelf(); });
-  retry.addEventListener('click', load);
+  retry.addEventListener('click', () => run(retry, load));
   auth.onAuthStateChanged(user => {
     signIn.hidden = Boolean(user);
     if (!user) {

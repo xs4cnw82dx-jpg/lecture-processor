@@ -11,6 +11,13 @@
 
   var renderInstance = 0;
   var svgNs = 'http://www.w3.org/2000/svg';
+  // The Academy names text styles in words: Tekst, Kop, Kleine kop.
+  function academyLook() { return typeof document !== 'undefined' && document.documentElement.dataset.product === 'academy'; }
+  function styleName(tag) {
+    if (tag === 'h2') return uiText('builder.styleHeading');
+    if (tag === 'h3') return uiText('builder.styleSmallHeading');
+    return uiText('builder.styleText');
+  }
 
   function pinMarker(pin, ordinal) {
     var point = document.createElementNS(svgNs, 'svg');
@@ -147,6 +154,8 @@
     var dz = el('button', 'el-dropzone');
     dz.type = 'button';
     dz.setAttribute('aria-label', label + (sublabel ? ' — ' + sublabel : ''));
+    // A compact tile in a small picture box shows only its icon; the tip still names it.
+    dz.title = label;
     if (Icons) dz.appendChild(Icons.icon('upload', 22));
     dz.appendChild(el('strong', '', label));
     dz.appendChild(el('span', '', sublabel));
@@ -489,10 +498,11 @@
         styleToolbar = el('div', 'el-fmt-bar el-field-style');
         styleToolbar.setAttribute('role', 'group');
         styleToolbar.setAttribute('aria-label', root.ElearningHost?.i18n?.t('Text style') || uiText('Text style'));
+        var words = academyLook();
         [['p', 'Paragraph'], ['h2', 'Heading 2'], ['h3', 'Heading 3']].forEach(function (option) {
-          var button = el('button', 'el-fmt-btn', option[0].toUpperCase());
+          var button = el('button', 'el-fmt-btn' + (words ? ' el-fmt-word' : ''), words ? styleName(option[0]) : option[0].toUpperCase());
           button.type = 'button';
-          button.title = root.ElearningHost?.i18n?.t(option[1]) || option[1];
+          button.title = words ? styleName(option[0]) : root.ElearningHost?.i18n?.t(option[1]) || option[1];
           button.setAttribute('aria-label', button.title);
           button.setAttribute('aria-pressed', String(option[0] === tag));
           button.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
@@ -578,7 +588,7 @@
         editor.setAttribute('role', 'textbox');
         editor.setAttribute('aria-label', uiText('Paragraph text'));
         editor.setAttribute('aria-multiline', 'true');
-        editor.setAttribute('data-placeholder', 'Write a paragraph…');
+        editor.setAttribute('data-placeholder', academyLook() ? uiText('builder.writeParagraph') : 'Write a paragraph…');
         var selectionRange;
         function rememberSelection() {
           var selection = window.getSelection();
@@ -679,9 +689,9 @@
         linkBox.append(linkRow, linkErr);
 
         [
-          { label: 'P', title: uiText('Paragraph (clear heading/list)'), fn: function () { format('formatBlock', 'p'); } },
-          { label: 'H2', title: uiText('Section heading'), fn: function () { format('formatBlock', 'h2'); } },
-          { label: 'H3', title: uiText('Subheading'), fn: function () { format('formatBlock', 'h3'); } },
+          { label: academyLook() ? styleName('p') : 'P', title: uiText('Paragraph (clear heading/list)'), fn: function () { format('formatBlock', 'p'); } },
+          { label: academyLook() ? styleName('h2') : 'H2', title: uiText('Section heading'), fn: function () { format('formatBlock', 'h2'); } },
+          { label: academyLook() ? styleName('h3') : 'H3', title: uiText('Subheading'), fn: function () { format('formatBlock', 'h3'); } },
           { ico: 'bold', title: uiText('Bold text'), fn: function () { format('bold'); } },
           { ico: 'list', title: uiText('Bullet list (toggle selected lines)'), fn: function () { format('insertUnorderedList'); } },
           { label: '1.', title: uiText('Numbered list (toggle selected lines)'), fn: function () { format('insertOrderedList'); } },
@@ -694,7 +704,7 @@
             (linkTextInp.value ? linkUrlInp : linkTextInp).focus();
           } },
         ].forEach(function (tool) {
-          var tb = el('button', 'el-fmt-btn');
+          var tb = el('button', 'el-fmt-btn' + (tool.label && tool.label.length > 2 ? ' el-fmt-word' : ''));
           tb.type = 'button';
           tb.title = tool.title;
           tb.setAttribute('aria-label', tool.title);
@@ -740,7 +750,13 @@
         var ph = el('div', 'el-dropzone el-video-dropzone');
         if (Icons) ph.appendChild(Icons.icon('video', 24));
         ph.appendChild(el('strong', '', uiText('Add a YouTube or Vimeo Video')));
-        ph.appendChild(el('span', '', uiText('Paste any video link below (timestamps like ?t=1m20s are detected automatically).')));
+        // The example of a time stays on one line.
+        var linkHint = uiText('Paste any video link below (timestamps like ?t=1m20s are detected automatically).');
+        var timeAt = linkHint.indexOf('?t=1m20s');
+        var linkHintNode = el('span');
+        if (timeAt >= 0) linkHintNode.append(linkHint.slice(0, timeAt), el('span', 'el-nowrap', '?t=1m20s'), linkHint.slice(timeAt + 8));
+        else linkHintNode.textContent = linkHint;
+        ph.appendChild(linkHintNode);
         var vRow = el('div', 'el-video-inline-row');
         var vInp = document.createElement('input');
         vInp.type = 'url';
@@ -1432,7 +1448,8 @@
       addBtn.disabled = !interactive;
       var countLine = el('p', 'xped-caption xped-limit-meta');
       countLine.setAttribute('aria-live', 'polite');
-      var tagsBox = el('div', 'xped-word-tags');
+      // Room for a row of words is kept from the start, so adding one does not push the next question down.
+      var tagsBox = el('div', 'xped-word-tags' + (interactive ? ' has-room' : ''));
       var peerBoxW = el('div');
 
       function updateWordCount(limitHit) {

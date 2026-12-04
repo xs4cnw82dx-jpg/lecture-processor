@@ -20,6 +20,27 @@
     { hex: '#ffffff', nl: 'Wit', de: 'Weiß' },
     { hex: '#526776', nl: 'Grijs', de: 'Grau' },
   ];
+  // Everyday names for colours outside the palette, so an author reads "Huidskleur" instead of a code.
+  var NAMES = [
+    { hex: '#000000', nl: 'Zwart', de: 'Schwarz' },
+    { hex: '#3c3c3c', nl: 'Donkergrijs', de: 'Dunkelgrau' },
+    { hex: '#8a8a8a', nl: 'Grijs', de: 'Grau' },
+    { hex: '#d4d4d4', nl: 'Lichtgrijs', de: 'Hellgrau' },
+    { hex: '#f1c7a5', nl: 'Huidskleur', de: 'Hautfarbe' },
+    { hex: '#e9dcc3', nl: 'Beige', de: 'Beige' },
+    { hex: '#b98a62', nl: 'Lichtbruin', de: 'Hellbraun' },
+    { hex: '#6f4528', nl: 'Bruin', de: 'Braun' },
+    { hex: '#f28c28', nl: 'Oranje', de: 'Orange' },
+    { hex: '#8b1e1e', nl: 'Donkerrood', de: 'Dunkelrot' },
+    { hex: '#f4a6c1', nl: 'Roze', de: 'Rosa' },
+    { hex: '#7b4fa0', nl: 'Paars', de: 'Lila' },
+    { hex: '#c9b3e6', nl: 'Lila', de: 'Flieder' },
+    { hex: '#1b2f5c', nl: 'Marineblauw', de: 'Marineblau' },
+    { hex: '#2bb5b0', nl: 'Turquoise', de: 'Türkis' },
+    { hex: '#3c9a4b', nl: 'Groen', de: 'Grün' },
+    { hex: '#a8dca0', nl: 'Lichtgroen', de: 'Hellgrün' },
+    { hex: '#7a8b3a', nl: 'Olijfgroen', de: 'Olivgrün' },
+  ];
   var NAMED = { white: '#ffffff', black: '#000000', red: '#ff0000', blue: '#0000ff', green: '#008000', yellow: '#ffff00',
     orange: '#ffa500', gray: '#808080', grey: '#808080', navy: '#000080', silver: '#c0c0c0', gold: '#ffd700', pink: '#ffc0cb' };
   var PAINT = /(\s)(fill|stroke|stop-color)\s*=\s*(["'])([^"']*)\3/g;
@@ -120,6 +141,38 @@
     }).reduce(function (sum, channel, index) { return sum + channel * [0.2126, 0.7152, 0.0722][index]; }, 0);
   }
 
+  /* A colour as the eye sees it (CIE Lab), to find the name that comes closest. */
+  function lab(hex) {
+    var value = normalise(hex);
+    var linear = [1, 3, 5].map(function (at) {
+      var channel = parseInt(value.slice(at, at + 2), 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    });
+    var xyz = [
+      (linear[0] * 0.4124 + linear[1] * 0.3576 + linear[2] * 0.1805) / 0.95047,
+      linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722,
+      (linear[0] * 0.0193 + linear[1] * 0.1192 + linear[2] * 0.9505) / 1.08883,
+    ].map(function (part) { return part > 0.008856 ? Math.cbrt(part) : 7.787 * part + 16 / 116; });
+    return [116 * xyz[1] - 16, 500 * (xyz[0] - xyz[1]), 200 * (xyz[1] - xyz[2])];
+  }
+
+  /* The name of a colour in Dutch or German: its own name in the palette, otherwise the closest everyday name. */
+  function nameOf(hex, lang) {
+    var value = normalise(hex);
+    var key = lang === 'de' ? 'de' : 'nl';
+    if (!value) return '';
+    var exact = PALETTE.find(function (entry) { return entry.hex === value; });
+    if (exact) return exact[key];
+    var target = lab(value);
+    var best = null;
+    PALETTE.concat(NAMES).forEach(function (entry) {
+      var other = lab(entry.hex);
+      var distance = Math.pow(target[0] - other[0], 2) + Math.pow(target[1] - other[1], 2) + Math.pow(target[2] - other[2], 2);
+      if (!best || distance < best.distance) best = { distance: distance, name: entry[key] };
+    });
+    return best.name;
+  }
+
   /* How well two colours stand apart; text needs at least 4.5. */
   function contrast(a, b) {
     var light = Math.max(luminance(a), luminance(b));
@@ -178,7 +231,7 @@
   var SHAPES = { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
 
   var api = { PALETTE: PALETTE, SHAPES: SHAPES, normalise: normalise, extractSvg: extractSvg, pasteProblem: pasteProblem, colours: colours,
-    replaceColour: replaceColour, contrast: contrast, prompt: prompt };
+    replaceColour: replaceColour, contrast: contrast, nameOf: nameOf, prompt: prompt };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.XpedDrawingColors = api;
 })(typeof window !== 'undefined' ? window : this);

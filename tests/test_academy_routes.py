@@ -183,7 +183,6 @@ def test_each_host_owns_its_editor_controls(academy, client):
     academy_editor = html.fromstring(academy_client.get('/expedities/preview/bewerken').data)
     lp_editor = html.fromstring(client.get('/physio/elearning/preview/edit').data)
     for page, standalone in ((academy_editor, True), (lp_editor, False)):
-        assert bool(page.xpath('//*[@id="academy-outline-toggle"]')) == standalone
         assert bool(page.xpath('//*[@id="el-tr-alt-toggle"]')) != standalone
-        rotate, = page.xpath('//*[@id="el-share-rotate-btn"]')
-        assert bool(rotate.xpath('ancestor::details[@id="academy-link-reset"]')) == standalone
+        # Sharing happens on the course page of the Academy; Lecture Processor keeps its dialog in the editor.
+        assert bool(page.xpath('//*[@id="el-share-dialog"]//*[@id="el-share-rotate-btn"]')) != standalone

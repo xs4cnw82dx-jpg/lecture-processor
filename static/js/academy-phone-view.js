@@ -70,7 +70,8 @@
       // The player opens where the author is working, as a participant who shares answers.
       open(state) {
         const slide = data.slides[at.slide - 1];
-        state.consent = { choice: 'share', version: state.exp.shareOptions?.collectionVersion, cohort: 'default' };
+        // The consent belongs to this session, as a real participant's does; otherwise group results stay hidden.
+        state.consent = { choice: 'share', version: state.exp.shareOptions?.collectionVersion, cohort: 'default', sessionId: state.sessionId, measuresTime: true };
         if (at.view === 'start' || !slide) return;
         state.view = at.view === 'summary' ? 'summary' : 'step';
         state.modIdx = slide.moduleIndex;

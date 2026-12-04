@@ -2,6 +2,7 @@
 
 A slide gets a copy of a drawing. Changing or removing a drawing here never changes a course that uses it.
 """
+from functools import lru_cache
 import json
 from pathlib import Path
 
@@ -38,18 +39,25 @@ def _author():
     return runtime, user
 
 
-def _manifest():
-    folder = Path(current_app.root_path, 'templates', 'xped_starters', 'drawings')
-    data = json.loads((folder / 'bibliotheek.json').read_text(encoding='utf-8'))
-    for entry in data['drawings']:
-        entry['svgMarkup'] = model.sanitize_svg_markup((folder / entry['wide']).read_text(encoding='utf-8'))
-        entry['svgMarkupMobile'] = model.sanitize_svg_markup((folder / entry['phone']).read_text(encoding='utf-8')) if entry['phone'] else ''
-    return data
+@lru_cache(maxsize=4)
+def _starters(root):
+    """The list of drawings that come with the Academy, read once per process."""
+    folder = Path(root, 'templates', 'xped_starters', 'drawings')
+    return folder, json.loads((folder / 'bibliotheek.json').read_text(encoding='utf-8'))
+
+
+@lru_cache(maxsize=256)
+def _starter_markup(folder, name):
+    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
 
 
 def _seed(db, user):
     """Adds the drawings that come with the Academy once. Removing one later keeps it removed."""
-    manifest = _manifest()
+    folder, manifest = _starters(current_app.root_path)
+    keys = {entry['key'] for entry in manifest['drawings']}
+    # Once every drawing was added, a visit only reads the marker: no files, no cleaning, no transaction.
+    if keys <= set((db.get(SEEDED) or {}).get('keys') or []):
+        return
 
     def add(unit):
         marker = unit.get(SEEDED) or {}
@@ -67,7 +75,7 @@ def _seed(db, user):
         for entry in missing:
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
                 'title': entry['title'], 'folder': f"map_{entry['folder']}", 'alt': entry['alt'][:400],
-                'svgMarkup': entry['svgMarkup'], 'svgMarkupMobile': entry['svgMarkupMobile'],
+                'svgMarkup': _starter_markup(folder, entry['wide']), 'svgMarkupMobile': _starter_markup(folder, entry['phone']),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
@@ -76,21 +84,37 @@ def _seed(db, user):
     db.atomic(add)
 
 
-def _public(row):
+def _summary(row):
+    """A drawing without its code: enough for the list, which loads the code of a drawing when it is shown or opened."""
     return {
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
-        'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', ''),
         'updatedAt': row.get('updatedAt'), 'updatedBy': row.get('updatedBy', ''), 'builtIn': bool(row.get('builtIn')),
         **({'deletedAt': row['deletedAt']} if row.get('deletedAt') else {}),
     }
+
+
+def _public(row):
+    return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
+
+
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'updatedBy', 'builtIn', 'deletedAt']
+MAX_CODES = 40
 
 
 @academy_drawings_bp.get('/drawings')
 def list_drawings():
     runtime, user = _author()
     db = studio._store(runtime)
+    if request.args.get('ids') is not None:
+        # The code of the drawings a page shows now, for their pictures.
+        ids = [model.identifier(value, 'drawing') for value in request.args['ids'].split(',') if value][:MAX_CODES]
+        rows = ((drawing_id, db.get(f'{DRAWINGS}/{drawing_id}')) for drawing_id in dict.fromkeys(ids))
+        return jsonify(drawings=[_public({**row, '_id': drawing_id}) for drawing_id, row in rows if row])
     _seed(db, user)
-    rows = db.list(DRAWINGS, limit=None)
+    # ?light=1 leaves out the code of every drawing; without it the list keeps its earlier, complete form.
+    light = request.args.get('light') == '1'
+    rows = db.list(DRAWINGS, limit=None, fields=SUMMARY_FIELDS if light else None)
+    shown = _summary if light else _public
     folders = sorted(({'id': row['_id'], 'name': row.get('name', '')} for row in db.list(FOLDERS, limit=None)),
                      key=lambda folder: (folder['name'].casefold(), folder['id']))
     kept = [row for row in rows if not row.get('deletedAt')]
@@ -99,9 +123,19 @@ def list_drawings():
     order = lambda row: (str(row.get('title', '')).casefold(), row['_id'])  # noqa: E731
     return jsonify(
         folders=folders,
-        drawings=[_public(row) for row in sorted(kept, key=order)],
-        removed=[_public(row) for row in sorted((row for row in rows if row.get('deletedAt')), key=lambda row: -row['deletedAt'])],
+        drawings=[shown(row) for row in sorted(kept, key=order)],
+        removed=[shown(row) for row in sorted((row for row in rows if row.get('deletedAt')), key=lambda row: -row['deletedAt'])],
     )
+
+
+@academy_drawings_bp.get('/drawings/<drawing_id>')
+def get_drawing(drawing_id):
+    runtime, _ = _author()
+    drawing_id = model.identifier(drawing_id, 'drawing')
+    row = studio._store(runtime).get(f'{DRAWINGS}/{drawing_id}')
+    if not row:
+        raise model.ElearningError('This drawing is unavailable.', 404)
+    return jsonify(drawing=_public({**row, '_id': drawing_id}))
 
 
 def _svg(data, key, required):
@@ -185,6 +219,10 @@ def change_drawing(drawing_id):
             return
         if current.get('deletedAt'):
             raise model.ElearningError('Put this drawing back before you change it.', 409)
+        if _changed_since(current, data.get('baseUpdatedAt')):
+            # Someone saved this drawing after the author opened it: keep their version.
+            result.update(changed=True, drawing=_summary({**current, '_id': drawing_id}))
+            return
         fields, removed = _fields(unit, data)
         doc = {**current, **fields, 'updatedAt': studio.now(), 'updatedBy': studio._verified_member_email(user)}
         doc.pop('_id', None)
@@ -192,7 +230,20 @@ def change_drawing(drawing_id):
         result.update(drawing=_public({**doc, '_id': drawing_id}), removed=removed)
 
     db.atomic(change)
+    if result.get('changed'):
+        return jsonify(error='Someone else changed this drawing after you opened it.', code='drawing_changed',
+                       drawing=result['drawing']), 409
     return jsonify(result)
+
+
+def _changed_since(current, base):
+    """True when the drawing was saved after the version the author started from. Older pages send no version."""
+    if base is None:
+        return False
+    if isinstance(base, bool) or not isinstance(base, (int, float)):
+        raise model.ElearningError('This drawing version is not valid.', 400)
+    # Saved times travel as JSON numbers, which keep their exact value both ways.
+    return float(current.get('updatedAt') or 0) != float(base)
 
 
 @academy_drawings_bp.post('/drawings/<drawing_id>/restore')

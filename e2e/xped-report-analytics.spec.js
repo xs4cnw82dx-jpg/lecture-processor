@@ -189,16 +189,20 @@ test('an Academy author can enable real outline results and retains the preferen
     return route.fulfill({json:{totalSessions:10, steps:{[first.id]:{reached:8,time:{median:100,p25:60,p75:120,count:6}}}}});
   });
   await page.goto(academyOrigin + '/expedities/visual/bewerken');
-  const control = page.locator('#academy-outline-toggle input');
-  await expect(control).toBeVisible();
+  // The choice is in the menu with the other course actions.
+  const menu = page.getByRole('button', { name: 'Meer acties voor deze expeditie' });
+  const control = page.getByRole('menuitemcheckbox', { name: 'Resultaten bij de stappen tonen' });
+  await menu.click();
+  await expect(control).toHaveAttribute('aria-checked', 'false');
   expect(reads).toBe(0);
-  await control.check();
+  await control.click();
   const result = page.locator('.academy-builder-metric').first();
   await expect(result).toHaveText('1:40 min · 80% bereikt');
   await page.reload();
-  await expect(control).toBeChecked();
   await expect(result).toHaveText('1:40 min · 80% bereikt');
-  await control.uncheck();
+  await menu.click();
+  await expect(control).toHaveAttribute('aria-checked', 'true');
+  await control.click();
   await expect(result).toHaveCount(0);
 });
 

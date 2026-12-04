@@ -200,7 +200,7 @@
     if (editLangDD.trigger.getAttribute('aria-expanded') === 'true') return;
     // The name of the expedition and the save state need the room on a tablet.
     var contentLabel = uiText('builder.contentLanguage');
-    var roomy = window.matchMedia('(min-width: 1100px)').matches;
+    var roomy = window.matchMedia('(min-width: 1360px)').matches;
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
@@ -212,7 +212,7 @@
     editLangDD.trigger.setAttribute('aria-label', items.find(item => item.value === state.editLang).fullLabel);
   }
   if (academyUi) {
-    window.matchMedia('(min-width: 1100px)').addEventListener('change', refreshEditLanguages);
+    window.matchMedia('(min-width: 1360px)').addEventListener('change', refreshEditLanguages);
     editLangDD.trigger.addEventListener('click', refreshEditLanguages, true);
     editLangDD.trigger.addEventListener('keydown', function (event) {
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) refreshEditLanguages();
@@ -425,7 +425,7 @@
   });
 
   function historyEntry(label) {
-    return { label: label || 'edit', snapshot: clone(state.exp), target: clone(state.selectedTarget), blockId: state.selectedBlockId };
+    return { label: label || uiText('change'), snapshot: clone(state.exp), target: clone(state.selectedTarget), blockId: state.selectedBlockId };
   }
 
   function pushUndo(label) {
@@ -486,8 +486,8 @@
     redoBtn.disabled = !state.redoStack.length;
     var uLast = state.undoStack.length ? state.undoStack[state.undoStack.length - 1] : null;
     var rLast = state.redoStack.length ? state.redoStack[state.redoStack.length - 1] : null;
-    undoBtn.title = uLast ? (uiText('Undo: ') + uLast.label) : uiText('Undo');
-    redoBtn.title = rLast ? (uiText('Redo: ') + rLast.label) : uiText('Redo');
+    undoBtn.title = uLast ? uiText('Undo: {change}', { change: uLast.label }) : uiText('Undo');
+    redoBtn.title = rLast ? uiText('Redo: {change}', { change: rLast.label }) : uiText('Redo');
   }
 
   function setSaveStatus(text, isLive, showRetry) {
@@ -515,7 +515,14 @@
     if (saveRetryBtn) {
       var pendingCount = Math.max(0, saveVersion - savedVersion);
       saveRetryBtn.hidden = !showRetry;
-      saveRetryBtn.textContent = showRetry && pendingCount ? (uiText('Retry save (') + pendingCount + ')') : uiText('Retry save');
+      if (academyUi) {
+        // A short button in the bar; its name says how many changes wait.
+        var retryName = pendingCount ? uiText('builder.retryWaiting', { count: pendingCount }) : uiText('Retry save');
+        saveRetryBtn.setAttribute('aria-label', retryName);
+        saveRetryBtn.title = retryName;
+      } else {
+        saveRetryBtn.textContent = showRetry && pendingCount ? uiText('Retry save ({count})', { count: pendingCount }) : uiText('Retry save');
+      }
     }
   }
 
@@ -778,6 +785,7 @@
             titleInput.disabled = true;
             workspace.inert = true;
             leaseBanner.hidden = false;
+            syncEditorNotices();
             leaseMsg.textContent = uiText('Both tabs changed the same part of this expedition. Download your draft before opening the saved version.');
             resolveConflict = true;
             conflictRetry = mergedOnRetry = false;
@@ -811,6 +819,7 @@
         titleInput.disabled = false;
         workspace.inert = false;
         leaseBanner.hidden = true;
+        syncEditorNotices();
         document.getElementById('el-conflict-download').hidden = true;
         if (savedVersion === saveVersion) setSaveStatus(uiText('Saved'), true, false);
         clearInterval(state.leaseTimer);
@@ -828,21 +837,26 @@
             ((agoSec < 60 ? agoSec + 's' : Math.round(agoSec / 60) + 'm') + ' ago');
           agoTxt = uiText(' (active {time})', {time: relativeTime});
         }
-        if (res.same_account) {
+        if (res.same_account && academyUi) {
+          // The same account also has it open on another device, or in a tab it left there.
+          leaseMsg.textContent = agoSec ? uiText('builder.leaseElsewhere', { time: relativeTime }) : uiText('builder.leaseElsewhereNow');
+        } else if (res.same_account) {
           leaseMsg.textContent = uiText('You already have this expedition open in another browser tab or window{activity}. Taking over stops saves from that tab. Save pending edits there first.', {activity: agoTxt});
         } else {
           leaseMsg.textContent = uiText('{name} is currently editing this expedition{activity}. Preview is available. Taking over stops their unsaved changes from being saved.', {name: edName, activity: agoTxt});
         }
         leaseBanner.hidden = false;
+        syncEditorNotices();
         // Edits that were not saved yet can still be kept as a file.
         document.getElementById('el-conflict-download').hidden = savedVersion === saveVersion;
-        setSaveStatus(res.same_account ? uiText('Open in another tab') : uiText('{name} editing', {name: edName}), false, false);
+        setSaveStatus(res.same_account ? (academyUi ? uiText('builder.openElsewhere') : uiText('Open in another tab')) : uiText('{name} editing', {name: edName}), false, false);
         saveStateEl.className = 'el-save-chip is-warn';
       }
     } catch (err) {
       if (!state.leaseToken) {
         leaseMsg.textContent = err.message;
         leaseBanner.hidden = false;
+        syncEditorNotices();
         setSaveStatus(uiText('Save paused'), false, true);
       }
     }
@@ -882,6 +896,35 @@
     inspectorBodyEl.appendChild(btn);
     return btn;
   }
+  /* The settings tab without a chosen block: what to do instead of an empty panel. */
+  function chooseBlockState(step) {
+    var empty = document.createElement('div');
+    empty.className = 'ac-empty el-choose-block';
+    var none = !(step.blocks || []).length;
+    var title = document.createElement('p');
+    title.className = 'ac-empty-title';
+    title.textContent = none ? uiText('builder.noBlocksTitle') : uiText('builder.chooseBlockTitle');
+    var text = document.createElement('p');
+    text.className = 'ac-empty-text';
+    text.textContent = none ? uiText('builder.noBlocksText') : uiText('builder.chooseBlockText');
+    empty.append(title, text);
+    if (none && canEditStructure()) {
+      var actions = document.createElement('div');
+      actions.className = 'ac-empty-actions';
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn small';
+      add.textContent = uiText('Add block');
+      add.addEventListener('click', function () {
+        state.insertBlockAt = -1;
+        openBlockPicker();
+      });
+      actions.appendChild(add);
+      empty.appendChild(actions);
+    }
+    return empty;
+  }
+
   function inspectorCard(title, tools) {
     var card = document.createElement('div');
     card.className = 'el-insp-card';
@@ -946,7 +989,7 @@
         if (!saved) return;
         var live = liveData();
         if (live && mutate(function () { live.libraryId = saved.id; }, { label: uiText('drawing.keep') })) showToast(uiText('drawing.kept'));
-      });
+      }).catch(function () { showToast(uiText('drawing.keepFailed'), 'error'); });
     });
     adjust.disabled = keep.disabled = !(d.preset === 'custom-svg' && d.svgMarkup);
     inspectorBodyEl.appendChild(row);
@@ -1380,7 +1423,7 @@
       var field = document.activeElement;
       if (field && field.matches('input, textarea, [contenteditable]') && field !== lastEditingField) {
         var fieldLabel = field.getAttribute('aria-label') || (field.labels && field.labels[0] && field.labels[0].textContent) || field.getAttribute('data-placeholder') || 'text';
-        pushUndo(uiText('edit ') + fieldLabel);
+        pushUndo(uiText('edit {field}', { field: fieldLabel }));
         lastEditingField = field;
       }
     }
@@ -1400,7 +1443,7 @@
       }
       // Typing in most inspector fields leaves the outline as it is; rebuilding it on every
       // keystroke is the slowest part of editing a long course.
-      if (outlineSignature() !== renderedOutline) renderOutline();
+      refreshOutline();
     } else if (!opts || opts.rerender !== false) renderAll();
     else updateReadabilityCue();
     scheduleSave();
@@ -1463,7 +1506,7 @@
     if (grantToken) return;
     document.querySelector('.ac-editor-view').textContent = mode;
     var courseLabel = course || uiText('shell.course');
-    backLink.querySelector('span').textContent = 'Hub';
+    backLink.querySelector('span').textContent = uiText('shell.course');
     var description = uiText('builder.returnTo', { course: courseLabel });
     backLink.setAttribute('aria-label', description);
     backLink.dataset.academyTip = description;
@@ -1684,6 +1727,18 @@
     ['general', 'General (Neutral Navy)'],
   ];
 
+  function domainName(domain) {
+    if (domain === 'inherit') return uiText('Same as station');
+    var entry = DOMAIN_COLOR_CHOICES.find(function (choice) { return choice[0] === domain; }) || DOMAIN_COLOR_CHOICES[4];
+    return uiText(entry[1]);
+  }
+  function statusName(status) {
+    return {
+      empty: uiText('Empty (awaiting partner content)'), draft: uiText('Draft (in progress)'),
+      review: uiText('Needs partner review'), ready: uiText('Ready for testing'),
+    }[status] || uiText('Draft (in progress)');
+  }
+
   function openDomainColorMenu(anchorEl, currentVal, allowInherit, onSelect) {
     if (activeColorAnchor === anchorEl && activeColorPopover) {
       closeColorPopover();
@@ -1753,7 +1808,7 @@
         });
         state.exp.share = res.share;
         if (state.shareData) state.shareData.share = res.share;
-        if (typeof applyConfirmedShare === 'function' && state.shareData) applyConfirmedShare(res.share);
+        if (lpSharing && state.shareData) lpSharing.applyConfirmedShare(res.share);
         updateShareLabel();
         renderInspector();
         if (state.mode === 'edit') renderCanvas();
@@ -1849,55 +1904,82 @@
     return card;
   }
 
-  var outlineSwitch = document.getElementById('academy-outline-toggle');
+  /* Results next to the steps of the outline: a personal choice in the menu with the other course actions. */
   var outlineResults;
+  var outlineMetricsAllowed = false;
+  var outlineMetricsWanted = false;
+  function outlineMetricsOn() { return outlineMetricsAllowed && outlineMetricsWanted; }
+  function outlinePreference() { return 'xped-outline-results:' + activeUser.uid; }
   function wireOutlineResults() {
-    if (!outlineSwitch || grantToken || !['owner','edit'].includes(state.role)) return;
-    outlineSwitch.hidden = false;
-    var input = outlineSwitch.querySelector('input');
-    var preference = 'xped-outline-results:' + activeUser.uid;
-    try { input.checked = localStorage.getItem(preference) === '1'; } catch (_) { /* Keep the in-page switch available. */ }
-    var status = document.getElementById('academy-outline-status');
-    async function update() {
-      status.textContent = '';
-      if (input.checked && !outlineResults) {
-        try { outlineResults = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results'); }
-        catch (_) { status.textContent = uiText('builder.outlineLoadFailed'); }
-      }
-      if (input.checked && outlineResults && !outlineResults.totalSessions) status.textContent = uiText('builder.noSessions');
-      if (!leavingAccount) renderOutline();
+    outlineMetricsAllowed = !!academyUi && !grantToken && !!activeUser && ['owner', 'edit'].includes(state.role);
+    if (!outlineMetricsAllowed) return;
+    try { outlineMetricsWanted = localStorage.getItem(outlinePreference()) === '1'; } catch (_) { /* The choice lasts for this page. */ }
+    if (outlineMetricsWanted) loadOutlineResults(false);
+  }
+  // announce: say so when there is nothing to show, right after the author asked for it.
+  async function loadOutlineResults(announce) {
+    if (!outlineResults) {
+      try { outlineResults = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results'); }
+      catch (_) { showToast(uiText('builder.outlineLoadFailed'), 'error'); }
     }
-    input.onchange = function () {
-      try { localStorage.setItem(preference, input.checked ? '1' : '0'); } catch (_) { /* In-page choice remains active. */ }
-      update();
-    };
-    if (input.checked) update();
+    if (announce && outlineMetricsOn() && outlineResults && !outlineResults.totalSessions) showToast(uiText('builder.noSessions'));
+    if (!leavingAccount && state.exp) renderOutline();
+  }
+  function toggleOutlineResults() {
+    outlineMetricsWanted = !outlineMetricsWanted;
+    try { localStorage.setItem(outlinePreference(), outlineMetricsWanted ? '1' : '0'); } catch (_) { /* The choice lasts for this page. */ }
+    refreshMoreMenu();
+    if (outlineMetricsWanted) loadOutlineResults(true);
+    else renderOutline();
   }
 
   /* ---- Left Rail with Real Drag-and-Drop ---- */
-  // Everything the outline shows. It changes when a title, colour, note, status, jump,
-  // selection or the structure changes, and stays the same while a block is edited.
+  // Everything the outline shows apart from names. It changes when a colour, note, status, jump,
+  // selection or the structure changes, and stays the same while a block or a name is edited.
   var renderedOutline = '';
   function outlineSignature() {
     var exp = state.exp;
     var lang = state.editLang;
-    var metrics = !!(outlineSwitch && outlineSwitch.querySelector('input').checked);
+    var metrics = outlineMetricsOn();
     return JSON.stringify([
       state.selectedTarget.type, state.selectedTarget.stepId || '', lang, exp.defaultLanguage, canEditStructure(),
       metrics, metrics && outlineResults ? outlineResults.totalSessions : null,
       (exp.modules || []).map(function (mod) {
-        return [mod.id, Model.getLocalized(mod.title, lang, exp.defaultLanguage), mod.domain || '', mod.visibleToLearners === false,
+        return [mod.id, mod.domain || '', mod.visibleToLearners === false,
           !!state.collapsedModules[mod.id], (mod.steps || []).map(function (step) {
-            return [step.id, Model.getLocalized(step.title, lang, exp.defaultLanguage), step.domain || '',
+            return [step.id, step.domain || '',
               !!(step.authorNotes && step.authorNotes.trim()), Model.deriveStepContentState(step),
               (step.branching || []).map(function (rule) { return rule.targetStepId; })];
           })];
       }),
     ]);
   }
+  function outlineModuleTitle(mod, index) {
+    return Model.getLocalized(mod.title, state.editLang, state.exp.defaultLanguage) || (uiText('Station ') + (index + 1));
+  }
+  function outlineStepTitle(step) {
+    var raw = Model.getLocalized(step.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled step');
+    // Only the legacy example shipped with numbers embedded in these titles.
+    return raw.replace(/^[123]\. (?=Prikkelende vraag$|Opening question$|Uitleg & video$|Explanation & video$|Korte reflectie$|Short reflection$)/, '');
+  }
+  // Writes each name where the outline shows it. Typing a name changes only its own label and the buttons named after it.
+  var outlineNames = {};
+  function refreshOutline() {
+    if (outlineSignature() !== renderedOutline) {
+      renderOutline();
+      return;
+    }
+    (state.exp.modules || []).forEach(function (mod, mIdx) {
+      if (outlineNames[mod.id]) outlineNames[mod.id](outlineModuleTitle(mod, mIdx));
+      (mod.steps || []).forEach(function (step) {
+        if (outlineNames[step.id]) outlineNames[step.id](outlineStepTitle(step));
+      });
+    });
+  }
 
   function renderOutline(focusSelector) {
     renderedOutline = outlineSignature();
+    outlineNames = {};
     var startBtn = document.getElementById('el-nav-start-page');
     startBtn.classList.toggle('is-active', state.selectedTarget.type === 'startPage');
     if (endCardsBtn) endCardsBtn.classList.toggle('is-active', state.selectedTarget.type === 'endCards');
@@ -1905,7 +1987,7 @@
 
     (state.exp.modules || []).forEach(function (mod, mIdx) {
       var isCollapsed = !!state.collapsedModules[mod.id];
-      var modTitle = Model.getLocalized(mod.title, state.editLang, state.exp.defaultLanguage) || (uiText('Station ') + (mIdx + 1));
+      var modTitle = outlineModuleTitle(mod, mIdx);
       var stepTotal = (mod.steps || []).length;
       var group = document.createElement('div');
       group.className = 'el-module-group' + (mod.visibleToLearners === false ? ' is-hidden-learner' : '') + (isCollapsed ? ' is-collapsed' : '');
@@ -1980,7 +2062,7 @@
               mutate(function () {
                 var moved = state.exp.modules.splice(from, 1)[0];
                 state.exp.modules.splice(targetIdx, 0, moved);
-              }, { label: 'reorder station' });
+              }, { label: uiText('reorder station') });
             });
             announceOutline(uiText('Moved {title} to station {position} of {total}', { title: modTitle, position: targetIdx + 1, total: state.exp.modules.length }));
           } else if (dp.kind === 'step') {
@@ -1988,8 +2070,8 @@
             var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
             if (!srcMod || !destMod) return;
             if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
-              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || 'that station';
-              showToast(uiText('Each station must keep at least one step. Add another step to "') + srcTitle + uiText('" first.'));
+              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled station');
+              showToast(uiText('Each station must keep at least one step. Add another step to "{station}" first.', { station: srcTitle }));
               return;
             }
             var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
@@ -2001,7 +2083,7 @@
                 var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
                 destMod.steps.splice(destIdx, 0, moved);
                 state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
-              }, { label: 'move step' });
+              }, { label: uiText('move step') });
             });
             announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
           }
@@ -2024,7 +2106,9 @@
       toggleBtn.setAttribute('data-toggle-mod', mod.id);
       toggleBtn.setAttribute('aria-controls', 'steps-' + mod.id);
       toggleBtn.title = isCollapsed ? uiText('Expand station') : uiText('Collapse station');
-      toggleBtn.setAttribute('aria-label', (isCollapsed ? uiText('Expand ') : uiText('Collapse ')) + modTitle + ' (' + stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps')) + ')');
+      var stepCount = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
+      toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: modTitle, steps: stepCount })
+        : uiText('Collapse {title} ({steps})', { title: modTitle, steps: stepCount }));
       toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
       toggleBtn.appendChild(Icons.icon('chevronDown', 14));
       toggleBtn.addEventListener('click', function (e) {
@@ -2038,7 +2122,7 @@
         var dotBtn = document.createElement('button');
         dotBtn.type = 'button';
         dotBtn.className = 'el-dot-trigger';
-        dotBtn.title = uiText('Change station color');
+        dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
         dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
         dotBtn.setAttribute('aria-haspopup', 'menu');
         dotBtn.setAttribute('aria-expanded', 'false');
@@ -2069,7 +2153,10 @@
       }
       var label = document.createElement('span');
       label.setAttribute('translate', 'no');
+      label.className = 'el-outline-item-text';
+      label.dataset.outlineTitle = mod.id;
       label.textContent = modTitle;
+      headBtn.title = modTitle;
       headBtn.appendChild(label);
       headBtn.addEventListener('click', function () {
         state.collapsedModules[mod.id] = false;
@@ -2096,8 +2183,8 @@
         mUp.className = 'el-rail-move-btn';
         mUp.setAttribute('data-move-mod', mod.id);
         mUp.setAttribute('data-dir', 'up');
-        mUp.title = uiText('Move "') + modTitle + uiText('" up');
-        mUp.setAttribute('aria-label', uiText('Move station ') + modTitle + uiText(' up'));
+        mUp.title = uiText('Move "{title}" up', { title: modTitle });
+        mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: modTitle }));
         mUp.disabled = mIdx === 0;
         mUp.appendChild(Icons.icon('chevronUp', 12));
         mUp.addEventListener('click', function (e) {
@@ -2107,7 +2194,7 @@
             var t = arr[mIdx - 1];
             arr[mIdx - 1] = arr[mIdx];
             arr[mIdx] = t;
-          }, { label: 'move station up' });
+          }, { label: uiText('move station up') });
           restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
           announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
         });
@@ -2116,8 +2203,8 @@
         mDn.className = 'el-rail-move-btn';
         mDn.setAttribute('data-move-mod', mod.id);
         mDn.setAttribute('data-dir', 'down');
-        mDn.title = uiText('Move "') + modTitle + uiText('" down');
-        mDn.setAttribute('aria-label', uiText('Move station ') + modTitle + uiText(' down'));
+        mDn.title = uiText('Move "{title}" down', { title: modTitle });
+        mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: modTitle }));
         mDn.disabled = mIdx === state.exp.modules.length - 1;
         mDn.appendChild(Icons.icon('chevronDown', 12));
         mDn.addEventListener('click', function (e) {
@@ -2127,7 +2214,7 @@
             var t = arr[mIdx + 1];
             arr[mIdx + 1] = arr[mIdx];
             arr[mIdx] = t;
-          }, { label: 'move station down' });
+          }, { label: uiText('move station down') });
           restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
           announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
         });
@@ -2136,15 +2223,27 @@
         head.appendChild(modMove);
       }
       group.appendChild(head);
+      outlineNames[mod.id] = function (title) {
+        if (title === modTitle) return;
+        modTitle = title;
+        label.textContent = headBtn.title = title;
+        toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: title, steps: stepCount })
+          : uiText('Collapse {title} ({steps})', { title: title, steps: stepCount }));
+        if (dotBtn) dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + title);
+        if (mUp) {
+          mUp.title = uiText('Move "{title}" up', { title: title });
+          mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: title }));
+          mDn.title = uiText('Move "{title}" down', { title: title });
+          mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: title }));
+        }
+      };
 
       var stepList = document.createElement('div');
       stepList.className = 'el-step-list';
       stepList.id = 'steps-' + mod.id;
       (mod.steps || []).forEach(function (step, sIdx) {
         var active = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === step.id;
-        var rawStepTitle = Model.getLocalized(step.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled step');
-        // Only the legacy example shipped with numbers embedded in these titles.
-        var cleanStepTitle = rawStepTitle.replace(/^[123]\. (?=Prikkelende vraag$|Opening question$|Uitleg & video$|Explanation & video$|Korte reflectie$|Short reflection$)/, '');
+        var cleanStepTitle = outlineStepTitle(step);
         var stepLine = document.createElement('div');
         stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
         stepLine.dataset.lineStepId = step.id;
@@ -2180,7 +2279,7 @@
           var stepDotBtn = document.createElement('button');
           stepDotBtn.type = 'button';
           stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
-          stepDotBtn.title = uiText('Change step color');
+          stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
           stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
           stepDotBtn.setAttribute('aria-haspopup', 'menu');
           stepDotBtn.setAttribute('aria-expanded', 'false');
@@ -2202,8 +2301,14 @@
         var titleSpan = document.createElement('span');
         titleSpan.className = 'el-outline-item-text';
         titleSpan.setAttribute('translate', 'no');
-        titleSpan.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
-        if (outlineSwitch && outlineSwitch.querySelector('input').checked && outlineResults?.totalSessions) {
+        var titleText = document.createElement('span');
+        titleText.className = 'el-step-title';
+        titleText.dataset.outlineTitle = step.id;
+        titleText.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
+        titleSpan.appendChild(titleText);
+        var derivedStatus = Model.deriveStepContentState(step);
+        sbtn.title = (sIdx + 1) + '. ' + cleanStepTitle + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+        if (outlineMetricsOn() && outlineResults?.totalSessions) {
           var metric = outlineResults.steps[step.id];
           if (metric) {
             var caption = document.createElement('small');
@@ -2224,8 +2329,8 @@
           sUp.className = 'el-rail-move-btn';
           sUp.setAttribute('data-move-step', step.id);
           sUp.setAttribute('data-dir', 'up');
-          sUp.title = uiText('Move "') + cleanStepTitle + uiText('" up');
-          sUp.setAttribute('aria-label', uiText('Move step ') + cleanStepTitle + uiText(' up'));
+          sUp.title = uiText('Move "{title}" up', { title: cleanStepTitle });
+          sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: cleanStepTitle }));
           sUp.disabled = sIdx === 0;
           sUp.appendChild(Icons.icon('chevronUp', 12));
           sUp.addEventListener('click', function (e) {
@@ -2234,7 +2339,7 @@
               var t = mod.steps[sIdx - 1];
               mod.steps[sIdx - 1] = mod.steps[sIdx];
               mod.steps[sIdx] = t;
-            }, { label: 'move step up' });
+            }, { label: uiText('move step up') });
             restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
             announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
           });
@@ -2243,8 +2348,8 @@
           sDn.className = 'el-rail-move-btn';
           sDn.setAttribute('data-move-step', step.id);
           sDn.setAttribute('data-dir', 'down');
-          sDn.title = uiText('Move "') + cleanStepTitle + uiText('" down');
-          sDn.setAttribute('aria-label', uiText('Move step ') + cleanStepTitle + uiText(' down'));
+          sDn.title = uiText('Move "{title}" down', { title: cleanStepTitle });
+          sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: cleanStepTitle }));
           sDn.disabled = sIdx === mod.steps.length - 1;
           sDn.appendChild(Icons.icon('chevronDown', 12));
           sDn.addEventListener('click', function (e) {
@@ -2253,7 +2358,7 @@
               var t = mod.steps[sIdx + 1];
               mod.steps[sIdx + 1] = mod.steps[sIdx];
               mod.steps[sIdx] = t;
-            }, { label: 'move step down' });
+            }, { label: uiText('move step down') });
             restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
             announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
           });
@@ -2267,10 +2372,9 @@
           noteIco.classList.add('el-note-icon');
           sbtn.appendChild(noteIco);
         }
-        var derivedStatus = Model.deriveStepContentState(step);
         var stDot = document.createElement('span');
         stDot.className = 'el-status-dot status-' + derivedStatus;
-        stDot.title = uiText('Status: ') + derivedStatus;
+        stDot.title = uiText('Status: {status}', { status: statusName(derivedStatus) });
         stDot.setAttribute('role', 'img');
         stDot.setAttribute('aria-label', stDot.title);
         sbtn.appendChild(stDot);
@@ -2282,6 +2386,19 @@
           sbtn.appendChild(broken);
         }
 
+        outlineNames[step.id] = function (title) {
+          if (title === cleanStepTitle) return;
+          cleanStepTitle = title;
+          titleText.textContent = (sIdx + 1) + '. ' + title;
+          sbtn.title = titleText.textContent + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+          if (stepDotBtn) stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + title);
+          if (sUp) {
+            sUp.title = uiText('Move "{title}" up', { title: title });
+            sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: title }));
+            sDn.title = uiText('Move "{title}" down', { title: title });
+            sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: title }));
+          }
+        };
         sbtn.addEventListener('click', function () {
           state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
           state.selectedBlockId = (step.blocks && step.blocks[0]) ? step.blocks[0].id : '';
@@ -2303,7 +2420,7 @@
             mod.steps.push(ns);
             state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
             state.selectedBlockId = '';
-          }, { label: 'add step' });
+          }, { label: uiText('add step') });
         });
         stepList.appendChild(addStepBtn);
       }
@@ -2426,12 +2543,9 @@
   }
 
   function stepStatusField(step) {
-    return fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), [
-      ['empty', uiText('Empty (awaiting partner content)')],
-      ['draft', uiText('Draft (in progress)')],
-      ['review', uiText('Needs partner review')],
-      ['ready', uiText('Ready for testing')],
-    ], function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); });
+    return fieldSelect(uiText('Content Status'), Model.deriveStepContentState(step), ['empty', 'draft', 'review', 'ready'].map(function (status) {
+      return [status, statusName(status)];
+    }), function (v) { mutate(function () { step.status = v; }, { label: uiText('change step status') }); });
   }
 
   /* ---- Everything about one step in one dialog, opened above the canvas ---- */
@@ -2463,15 +2577,34 @@
       return box;
     }
     if (beamerSlides) section(uiText('builder.beamerSettings')).appendChild(buildBeamerSettings(pair.step));
-    var notes = section(document.querySelector('#el-presenter-notes-drawer summary').textContent.trim());
-    var text = fieldText(uiText('presenter.notesHelp'), pair.step.presenterNotes || '', function (value) {
-      mutate(function () { pair.step.presenterNotes = value; }, { recordUndo: false, rerender: false });
-      presenterNotesEl.value = value;
-    }, true, '', Model.LIMITS.step.presenterNotes);
-    // The heading above already names the field; the sentence is help.
-    text.querySelector('label').className = 'xped-caption';
-    text.querySelector('textarea').setAttribute('aria-label', notes.firstChild.textContent);
-    notes.appendChild(text);
+    // Speaker notes have one place: below the slide. The dialog leads there.
+    var notesDrawer = document.getElementById('el-presenter-notes-drawer');
+    var notes = section(notesDrawer.querySelector('summary').textContent.trim());
+    var notesHelp = document.createElement('p');
+    notesHelp.className = 'xped-caption';
+    notesHelp.textContent = uiText('builder.notesBelowSlide');
+    var toNotes = document.createElement('button');
+    toNotes.type = 'button';
+    toNotes.className = 'el-btn el-btn-sm';
+    toNotes.textContent = uiText('builder.openNotes');
+    toNotes.addEventListener('click', function () {
+      // The dialog gives the keyboard back to its button when it closes; the notes take it after that.
+      function focusNotes() {
+        presenterNotesEl.scrollIntoView({ block: 'center', behavior: ux.prefersReducedMotion() ? 'auto' : 'smooth' });
+        presenterNotesEl.focus({ preventScroll: true });
+      }
+      stepDialog.addEventListener('close', function () {
+        selectPane('canvas');
+        notesDrawer.open = true;
+        // While the dialog fades out the page behind it cannot take the keyboard yet.
+        var fading = typeof stepDialog.getAnimations === 'function' ? stepDialog.getAnimations() : [];
+        Promise.allSettled(fading.map(function (animation) { return animation.finished; })).then(function () {
+          requestAnimationFrame(focusNotes);
+        });
+      }, { once: true });
+      stepDialog.close();
+    });
+    notes.append(notesHelp, toNotes);
     var phone = section(uiText('builder.phoneText'));
     var phoneField = fieldText(uiText('builder.phoneTextHelp'), (pair.step.phoneText || {})[state.editLang] || '', function (value) {
       mutate(function () { pair.step.phoneText = Model.setLocalized(pair.step.phoneText || Model.loc('', '', ''), state.editLang, value); }, { recordUndo: false, rerender: false });
@@ -2479,23 +2612,13 @@
     phoneField.querySelector('label').className = 'xped-caption';
     phoneField.querySelector('textarea').setAttribute('aria-label', uiText('builder.phoneText'));
     phone.appendChild(phoneField);
-    var people = section(uiText('Participants & feedback'));
-    var share = state.exp.share || {};
-    people.appendChild(fieldCheck(uiText('builder.allowStepComments'), !!(share.collectResponses && share.allowStepComments), function (checked) {
-      updateBuilderShareFlags(checked ? { allowStepComments: true, collectResponses: true } : { allowStepComments: false }, uiText('Sharing settings saved.'));
-    }, state.role !== 'owner'));
-    var all = document.createElement('p');
-    all.className = 'xped-caption';
-    all.textContent = state.role === 'owner' ? uiText('builder.commentsForAll') : uiText('builder.commentsOwner');
-    people.appendChild(all);
-    section(uiText('Step Readiness & Flow')).appendChild(stepStatusField(pair.step));
+    // Settings for the whole course, such as comments on steps, are on the course page.
+    section(uiText('builder.stepStatus')).appendChild(stepStatusField(pair.step));
     if (at >= 0) Array.from(stepDialogBody.querySelectorAll(focusable))[at]?.focus();
   }
   if (stepDialog) {
     document.getElementById('ac-step-settings').prepend(Icons.icon('sliders', 16));
-    document.getElementById('ac-step-preview').prepend(Icons.icon('eye', 16));
     document.getElementById('ac-step-settings').addEventListener('click', function () { renderStepDialog(); stepDialog.showModal(); });
-    document.getElementById('ac-step-preview').addEventListener('click', function () { jumpToPreviewView('step'); });
     document.getElementById('ac-step-done').addEventListener('click', function () { stepDialog.close(); });
   }
 
@@ -2547,6 +2670,24 @@
     });
     slot.appendChild(btn);
     return slot;
+  }
+
+  /* Typing on the slide writes the same value into its field in the settings, without drawing the panel again
+     on every key. Names elsewhere in the panel follow once typing pauses. */
+  var inspectorFollowTimer = 0;
+  function syncInspectorField(name, value) {
+    inspectorBodyEl.querySelectorAll('[data-sync="' + CSS.escape(name) + '"]').forEach(function (input) {
+      if (input !== document.activeElement && input.value !== value) input.value = value;
+    });
+    clearTimeout(inspectorFollowTimer);
+    inspectorFollowTimer = setTimeout(function () {
+      if (state.exp && state.mode === 'edit' && !inspectorBodyEl.contains(document.activeElement)) renderInspector();
+    }, 800);
+  }
+  function syncKey(node, name) {
+    var input = node.querySelector('input, textarea');
+    if (input) input.dataset.sync = name;
+    return node;
   }
 
   function handleBlockInlineEdit(blk, field, val) {
@@ -2637,7 +2778,7 @@
       var key = isCitation ? 'citation' : (isFactor || nestedField[1] === 'pinLabel' ? 'label' : 'detail');
       if (item) {
         mutate(function () { item[key] = Model.setLocalized(item[key], lang, val); }, { recordUndo: false, rerender: false });
-        renderInspector();
+        syncInspectorField(field, val);
       }
       return;
     }
@@ -2666,7 +2807,9 @@
     if (field === 'videoUrl') {
       var parsedV = Model.parseVideoUrl(val);
       if (!parsedV.embedUrl) {
-        showToast(parsedV.error || uiText('Paste a valid YouTube or Vimeo link.'), 'error');
+        var videoInput = academyUi && canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] .el-video-inline-row input');
+        if (videoInput) fieldProblem(videoInput, uiText('builder.videoLinkInvalid'));
+        else showToast(parsedV.error || uiText('Paste a valid YouTube or Vimeo link.'), 'error');
         return;
       }
       mutate(function () {
@@ -2929,8 +3072,9 @@
     var card = document.createElement('div');
     card.className = 'xped-card domain-accent-' + effDomain;
 
+    // The Academy shows the station under the step title, as participants see it.
     var kicker = document.createElement('div');
-    kicker.className = 'xped-step-kicker-row';
+    kicker.className = 'xped-step-kicker-row' + (academyUi ? ' is-below-title' : '');
     var crumb = document.createElement('span');
     crumb.className = 'xped-step-crumb';
     if (canEditStructure()) {
@@ -2967,12 +3111,12 @@
       mutate(function () { pair.mod.title = Model.setLocalized(pair.mod.title, lang, value); }, { recordUndo: false, rerender: false });
       var inspectorName = inspectorBodyEl.querySelector('[data-field-key=stationName]');
       if (inspectorName) inspectorName.value = value;
-      renderOutline();
+      refreshOutline();
     });
     if (canEditStructure()) stationName.setAttribute('role', 'textbox');
     crumb.appendChild(stationName);
     kicker.appendChild(crumb);
-    card.appendChild(kicker);
+    if (!academyUi) card.appendChild(kicker);
 
     // Direct-editable Step Title
     var stepTitle = document.createElement('h1');
@@ -2982,9 +3126,10 @@
     Model.bindEditableText(stepTitle, uiText('Click to write step title…'), canEditStructure(), function (value) {
       value = keepWithin(value, Model.LIMITS.step.title);
       mutate(function () { pair.step.title = Model.setLocalized(pair.step.title, lang, value); }, { recordUndo: false, rerender: false });
-      renderOutline();
+      refreshOutline();
     });
     card.appendChild(stepTitle);
+    if (academyUi) card.appendChild(kicker);
 
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';
@@ -3026,7 +3171,7 @@
           mutate(function () {
             var moved = pair.step.blocks.splice(from, 1)[0];
             pair.step.blocks.splice(targetIdx, 0, moved);
-          }, { label: 'reorder block' });
+          }, { label: uiText('reorder block') });
         });
       });
     }
@@ -3189,6 +3334,30 @@
     return Model.textLimit(blk.type, field === 'videoUrl' ? 'url' : field);
   }
 
+  /* A problem with what was typed, said under the field in the shared inline notice. It goes once the author types again. */
+  function fieldProblem(input, text) {
+    if (!input.id) input.id = Model.uid('field');
+    var note = document.getElementById(input.id + '-problem');
+    if (!note) {
+      note = document.createElement('p');
+      note.className = 'ac-notice ac-notice-inline';
+      note.dataset.tone = 'error';
+      note.id = input.id + '-problem';
+      (input.closest('.el-video-inline-row') || input).after(note);
+    }
+    note.textContent = text;
+    var described = input.getAttribute('aria-describedby');
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', note.id);
+    input.addEventListener('input', function () {
+      note.remove();
+      input.removeAttribute('aria-invalid');
+      if (described) input.setAttribute('aria-describedby', described);
+      else input.removeAttribute('aria-describedby');
+    }, { once: true });
+    input.focus();
+  }
+
   // limit: the most characters the server keeps here (Model.LIMITS).
   function fieldText(label, value, onChange, multiline, fieldKey, limit) {
     var wrap = document.createElement('div');
@@ -3256,6 +3425,8 @@
     lab.className = 'el-field-check';
     var cb = document.createElement('input');
     cb.type = 'checkbox';
+    // In the Academy these on/off settings look like switches, and say so.
+    if (academyUi) cb.setAttribute('role', 'switch');
     cb.checked = !!checked;
     if (disabled) cb.disabled = true;
     cb.addEventListener('change', function () { onChange(cb.checked); });
@@ -3510,9 +3681,9 @@
       // UX-113: Visual Palette Cards with Swatches & Live Mini Specimen
       var currentPreset = (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand';
       var palettes = [
-        { id: 'xped-warm-sand', name: 'xPED Warm Sand (Recommended)' },
-        { id: 'xped-clean', name: 'xPED Cool Light' },
-        { id: 'high-contrast', name: 'High Contrast (Accessibility)' },
+        { id: 'xped-warm-sand', name: uiText('xPED Warm Sand (Recommended)') },
+        { id: 'xped-clean', name: uiText('xPED Cool Light') },
+        { id: 'high-contrast', name: uiText('High Contrast (Accessibility)') },
       ];
       var palGrid = document.createElement('div');
       palGrid.className = 'el-palette-cards';
@@ -3570,7 +3741,7 @@
       applyPalette.disabled = true;
       applyPalette.textContent = uiText('Apply palette to expedition');
       applyPalette.addEventListener('click', function () {
-        mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: 'change palette' });
+        mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: uiText('change palette') });
       });
       inspectorBodyEl.appendChild(applyPalette);
 
@@ -3666,7 +3837,7 @@
       addHl.appendChild(Icons.icon('plus', 14));
       addHl.appendChild(document.createTextNode(uiText('Add Start Page Highlight')));
       addHl.addEventListener('click', function () {
-        mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: 'add highlight' });
+        mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: uiText('add highlight') });
       });
       inspectorBodyEl.appendChild(addHl);
       var completion = document.createElement('details');
@@ -3682,13 +3853,17 @@
       });
       inspectorBodyEl.appendChild(completion);
       if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-      inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+      else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
       return;
     }
 
     var pair = currentModuleAndStep();
     if (!pair.mod || !pair.step) return;
 
+    if (academyUi && state.inspectorTab === 'block' && !currentBlock()) {
+      inspectorBodyEl.appendChild(chooseBlockState(pair.step));
+      return;
+    }
     if (state.inspectorTab === 'step' || !currentBlock()) {
       var mod = pair.mod;
       var step = pair.step;
@@ -3777,11 +3952,11 @@
       }));
       inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
         mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.module.milestoneMessage));
+      }, true, '', Model.LIMITS.module.milestoneMessage));
 
       var sh = document.createElement('div');
       sh.className = 'el-insp-section-title';
-      sh.textContent = uiText('Step Readiness & Flow');
+      sh.textContent = academyUi ? uiText('builder.thisStep') : uiText('Step Readiness & Flow');
       inspectorBodyEl.appendChild(sh);
 
       inspectorBodyEl.appendChild(buildColorRow(
@@ -3819,7 +3994,7 @@
           clrBtn.className = 'el-btn el-btn-sm';
           clrBtn.textContent = uiText('Clear broken rule');
           clrBtn.addEventListener('click', function () {
-            mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: 'clear broken jump rule' });
+            mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: uiText('clear broken jump rule') });
           });
           brokenWarn.appendChild(document.createElement('br'));
           brokenWarn.appendChild(clrBtn);
@@ -3948,18 +4123,18 @@
           liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
           // Keep incoming rules repairable. A scoped undo immediately restores their destination.
           state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
-        }, { label: 'delete step' })) return;
+        }, { label: uiText('delete step') })) return;
         focusOutlineSelection();
         var affected = liveMod.steps.filter(function (other) {
           return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
-        }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || 'Untitled step'; });
-        showToast(affected.length ? uiText('Step deleted. Review the jump from ') + affected.join(', ') + '.' : uiText('Step deleted.'), function () {
+        }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
+        showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
           var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
           if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
           mutate(function () {
             m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
             state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
-          }, { label: 'restore step' });
+          }, { label: uiText('restore step') });
         });
       });
 
@@ -3980,20 +4155,20 @@
         if (!mutate(function () {
           state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
           state.selectedTarget = { type: 'startPage' };
-        }, { label: 'delete station' })) return;
+        }, { label: uiText('delete station') })) return;
         document.getElementById('el-nav-start-page').focus();
         showToast(uiText('Station deleted.'), function () {
           if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
           mutate(function () {
             state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
             state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
-          }, { label: 'restore station' });
+          }, { label: uiText('restore station') });
         });
       });
       dangerRow.appendChild(delStep);
       dangerRow.appendChild(delMod);
       inspectorBodyEl.appendChild(dangerRow);
-      inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+      if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
 
       if (soleStation) {
         var stationNote = document.createElement('div');
@@ -4022,7 +4197,7 @@
             mod.steps.push(ns);
             state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
             state.selectedBlockId = '';
-          }, { label: 'add step' });
+          }, { label: uiText('add step') });
         });
         soleNote.appendChild(quickAdd);
         inspectorBodyEl.appendChild(soleNote);
@@ -4165,6 +4340,11 @@
         var p = Model.parseVideoUrl(v);
         var hadManualTrim = d.startSeconds != null || d.endSeconds != null;
         if (v && !p.embedUrl) {
+          if (academyUi) {
+            trimPrompt.hidden = true;
+            fieldProblem(urlInp, uiText('builder.videoLinkInvalid'));
+            return;
+          }
           trimPrompt.textContent = p.error || uiText('Use a YouTube or Vimeo link.');
           trimPrompt.hidden = false;
           return;
@@ -4176,7 +4356,7 @@
             d.videoId = p.videoId || '';
             d.embedUrl = p.embedUrl || '';
             if (!keepTrim) { d.startSeconds = p.startSeconds; d.endSeconds = null; }
-          }, { label: 'update video link' });
+          }, { label: uiText('update video link') });
         }
         if (!v || !oldId || !hadManualTrim || (oldId === p.videoId && p.startSeconds == null)) {
           applyVideo(!!v && oldId === p.videoId && hadManualTrim);
@@ -4184,7 +4364,7 @@
         }
         trimPrompt.replaceChildren();
         var promptCopy = document.createElement('p');
-        var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? 'end' : formatSecondsHuman(d.endSeconds));
+        var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? uiText('end') : formatSecondsHuman(d.endSeconds));
         promptCopy.textContent = uiText('This video has a different start point. Choose which trim to use.');
         var fromLink = document.createElement('button');
         fromLink.type = 'button';
@@ -4459,19 +4639,19 @@
         rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
         rmSrc.addEventListener('click', function () {
           var removed = clone(item);
-          mutate(function () { d.items.splice(idx, 1); }, { label: 'remove reference' });
+          mutate(function () { d.items.splice(idx, 1); }, { label: uiText('remove reference') });
           showToast(uiText('Reference removed.'), function () {
             var entries = findLiveBlock(blk.id)?.data.items;
             if (entries && !entries.some(function (entry) { return entry.id === removed.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: 'restore reference' });
+              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: uiText('restore reference') });
             }
           });
         });
         sHead.appendChild(rmSrc);
         sCard.appendChild(sHead);
-        sCard.appendChild(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
+        sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
           mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
-        }, true, 'citation', Model.LIMITS.entry.citation));
+        }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
         sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
           mutate(function () { item.url = v; }, { recordUndo: false });
         }, false, '', Model.LIMITS.url));
@@ -4489,7 +4669,7 @@
       addSrc.className = 'el-btn el-btn-sm';
       addSrc.textContent = uiText('+ Add Reference');
       addSrc.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: 'add reference' });
+        mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
       });
       inspectorBodyEl.appendChild(addSrc);
     } else if (blk.type === 'mcq') {
@@ -4508,7 +4688,7 @@
         mutate(function () {
           blk.settings.allowMultiple = v;
           if (v && d.graded) d.checkMode = 'submit';
-        }, { label: 'toggle multi-select' });
+        }, { label: uiText('toggle multi-select') });
       }));
       if (blk.settings.allowMultiple && isGraded) {
         inspectorBodyEl.appendChild(fieldSelect(uiText('Feedback Timing'), d.checkMode || 'submit', [
@@ -4535,7 +4715,7 @@
           rmO.className = 'el-btn el-btn-danger el-btn-sm';
           rmO.textContent = uiText('Remove');
           rmO.addEventListener('click', function () {
-            mutate(function () { d.options.splice(idx, 1); }, { label: 'remove option' });
+            mutate(function () { d.options.splice(idx, 1); }, { label: uiText('remove option') });
           });
           oHead.appendChild(rmO);
         }
@@ -4606,7 +4786,7 @@
       addRank.className = 'el-btn el-btn-sm';
       addRank.textContent = uiText('+ Add Item');
       addRank.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: 'add ranking item' });
+        mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add ranking item') });
       });
       inspectorBodyEl.appendChild(addRank);
     } else if (blk.type === 'hotspot') {
@@ -4674,7 +4854,7 @@
           pUp.title = uiText('Move pin earlier');
           pUp.disabled = idx === 0;
           pUp.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: 'reorder pin' });
+            mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
           });
           var pDn = document.createElement('button');
           pDn.type = 'button';
@@ -4683,7 +4863,7 @@
           pDn.title = uiText('Move pin later');
           pDn.disabled = idx === d.pins.length - 1;
           pDn.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: 'reorder pin' });
+            mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
           });
           pActs.append(pUp, pDn);
         }
@@ -4693,11 +4873,11 @@
         pDel.textContent = uiText('Remove');
         pDel.addEventListener('click', function () {
           var removedPin = clone(pin);
-          mutate(function () { d.pins.splice(idx, 1); }, { label: 'delete hotspot pin' });
+          mutate(function () { d.pins.splice(idx, 1); }, { label: uiText('delete hotspot pin') });
           showToast(uiText('Pin removed.'), function () {
             var entries = findLiveBlock(blk.id)?.data.pins;
             if (entries && !entries.some(function (entry) { return entry.id === removedPin.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: 'restore pin' });
+              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: uiText('restore pin') });
             }
           });
         });
@@ -4705,12 +4885,12 @@
         pHead.appendChild(pActs);
         pCard.appendChild(pHead);
 
-        pCard.appendChild(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
+        pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
           mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
-        pCard.appendChild(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
+        }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
+        pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
           mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
-        }, true, '', Model.LIMITS.entry.detail));
+        }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
 
         // Pin colors
         var swRow = document.createElement('div');
@@ -4724,7 +4904,7 @@
           swBtn.setAttribute('aria-pressed', String((pin.color || '#0072CE').toUpperCase() === col.hex));
           swBtn.setAttribute('aria-label', uiText('Pin ') + (idx + 1) + uiText(' color: ') + col.label);
           swBtn.addEventListener('click', function () {
-            mutate(function () { pin.color = col.hex; }, { label: 'change pin color' });
+            mutate(function () { pin.color = col.hex; }, { label: uiText('change pin color') });
           });
           swRow.appendChild(swBtn);
         });
@@ -4779,9 +4959,9 @@
           mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
         } : null, factorName);
         var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
-        fCard.appendChild(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
+        fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
           mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
+        }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
         fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
           mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
         }));
@@ -4825,7 +5005,7 @@
       addButton(uiText('+ Add Factor'), full, function () {
         mutate(function () {
           d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
-        }, { label: 'add balance factor' });
+        }, { label: uiText('add balance factor') });
       });
       var missing = Model.balanceFactors().filter(function (factor) {
         return !d.factors.some(function (other) { return other.id === factor.id; });
@@ -4866,7 +5046,7 @@
       addSug.className = 'el-btn el-btn-sm';
       addSug.textContent = uiText('+ Add Suggestion');
       addSug.addEventListener('click', function () {
-        mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: 'add suggestion' });
+        mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
       });
       inspectorBodyEl.appendChild(addSug);
       inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
@@ -4993,7 +5173,7 @@
               }
             } catch (_svgErr) { /* ignore malformed draft SVG */ }
           }
-          inspectorBodyEl.appendChild(fieldText('Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
+          inspectorBodyEl.appendChild(fieldText(academyUi ? uiText('builder.svgWide') : 'Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
             refreshArt(v);
             if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
             if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
@@ -6457,7 +6637,7 @@
       if (pair.step.status === 'empty') pair.step.status = 'draft';
       state.selectedBlockId = nb.id;
       state.inspectorTab = 'block';
-    }, { label: 'add ' + item.label });
+    }, { label: uiText('add {block}', { block: item.label }) });
   });
 
   document.getElementById('el-picker-search').addEventListener('keydown', function (event) {
@@ -6495,20 +6675,8 @@
     });
   }
 
-  /* ---- Share, QR & Collaborators Dialog (UX-081..087) ---- */
-  function setShareTab(nextTab) {
-    state.shareTab = nextTab || 'learners';
-    shareDialog.querySelectorAll('.el-share-tab').forEach(function (t) {
-      var on = t.getAttribute('data-share-tab') === state.shareTab;
-      t.classList.toggle('is-active', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-      t.tabIndex = on ? 0 : -1;
-    });
-    shareDialog.querySelectorAll('.el-share-panel').forEach(function (p) {
-      p.hidden = p.getAttribute('data-share-panel') !== state.shareTab;
-    });
-  }
-
+  /* ---- Share, QR & Collaborators Dialog (UX-081..087) ----
+     Only Lecture Processor shows this dialog: "Delen" in the Academy opens the course page. */
   function updateShareLabel() {
     var share = state.exp && state.exp.share;
     var badge = document.getElementById('el-share-visibility');
@@ -6516,188 +6684,326 @@
     if (share) badge.textContent = share.enabled ? uiText('Link active') : uiText('Private');
   }
 
-  function syncShareActiveVisibility(enabled) {
-    var activeBox = document.getElementById('el-share-active-box');
-    var inactiveCard = document.getElementById('el-share-inactive-card');
-    if (activeBox) activeBox.hidden = !enabled;
-    if (inactiveCard) inactiveCard.hidden = !!enabled || (savingShare && document.getElementById('el-share-enabled').checked);
-  }
-
-  function updateShareUrlAndQr() {
-    var share = (state.shareData && state.shareData.share) || {};
-    var groupInput = document.getElementById('el-share-cohort');
-    var invalid = share.collectResponses && !groupInput.validity.valid;
-    groupInput.setAttribute('aria-invalid', String(!!invalid));
-    document.getElementById('el-share-cohort-error').hidden = !invalid;
-    var cohort = share.collectResponses ? groupInput.value : '';
-    var url = window.location.origin + Model.learnerPath(share.token || '');
-    if (cohort) url += '?cohort=' + encodeURIComponent(cohort);
-    if (invalid || !share.token) url = '';
-    document.getElementById('el-share-url').value = url;
-    document.querySelector('button[commandfor="el-share-url"]').disabled = !url;
-    document.getElementById('el-share-qr-download').disabled = !url;
-    var openLink = document.getElementById('el-share-open-link');
-    openLink.setAttribute('aria-disabled', String(!url));
-    if (url) openLink.href = url;
-    else openLink.removeAttribute('href');
-    var qrHost = document.getElementById('el-share-qr');
-    qrHost.closest('.el-qr-box').hidden = !url;
-    qrHost.textContent = '';
-    if (url) qrHost.appendChild(QR.createSvgElement(url));
-    var cohortNote = document.getElementById('el-share-qr-cohort');
-    if (cohortNote) {
-      cohortNote.hidden = !cohort || !url;
-      cohortNote.textContent = cohort ? (uiText('QR includes cohort tag: ') + cohort) : '';
+  function lectureProcessorSharing() {
+    function setShareTab(nextTab) {
+      state.shareTab = nextTab || 'learners';
+      shareDialog.querySelectorAll('.el-share-tab').forEach(function (t) {
+        var on = t.getAttribute('data-share-tab') === state.shareTab;
+        t.classList.toggle('is-active', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+      });
+      shareDialog.querySelectorAll('.el-share-panel').forEach(function (p) {
+        p.hidden = p.getAttribute('data-share-panel') !== state.shareTab;
+      });
     }
-  }
 
-  async function loadShareDialogData() {
-    var loadVersion = ++shareLoadVersion;
-    var loadingBox = document.getElementById('el-share-loading');
-    var loadingMsg = document.getElementById('el-share-loading-msg');
-    var retryBtn = document.getElementById('el-share-retry-btn');
-    var contentBox = document.getElementById('el-share-content');
-    if (loadingBox) loadingBox.hidden = false;
-    if (loadingMsg) loadingMsg.textContent = uiText('Loading sharing settings…');
-    if (retryBtn) retryBtn.hidden = true;
-    if (contentBox) contentBox.hidden = true;
-
-    try {
-      await state.shareQueue;
-      var data = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing');
-      if (loadVersion !== shareLoadVersion) return;
-      state.shareData = data;
-      applyConfirmedShare(data.share || {});
-      var owner = state.role === 'owner';
-      Object.values(shareFields).forEach(function (id) { document.getElementById(id).disabled = !owner; });
-      document.getElementById('el-share-rotate-btn').hidden = !owner;
-      var resetPanel = document.getElementById('academy-link-reset');
-      if (resetPanel) { resetPanel.hidden = !owner; resetPanel.open = false; }
-      shareDialog.querySelectorAll('[data-share-tab]:not([data-share-tab="learners"])').forEach(function (tab) { tab.hidden = !owner; });
-      document.getElementById('el-share-status').textContent = '';
-      document.getElementById('el-share-cohort').oninput = updateShareUrlAndQr;
-      renderMembersList(data.members || []);
-      renderGrantsList(data.grants || []);
-      setShareTab(state.shareTab);
-      if (loadingBox) loadingBox.hidden = true;
-      if (contentBox) contentBox.hidden = false;
-    } catch (err) {
-      if (loadVersion !== shareLoadVersion) return;
-      if (loadingMsg) loadingMsg.textContent = err.message || uiText('Could not load sharing settings.');
-      if (retryBtn) retryBtn.hidden = false;
+    function syncShareActiveVisibility(enabled) {
+      var activeBox = document.getElementById('el-share-active-box');
+      var inactiveCard = document.getElementById('el-share-inactive-card');
+      if (activeBox) activeBox.hidden = !enabled;
+      if (inactiveCard) inactiveCard.hidden = !!enabled || (savingShare && document.getElementById('el-share-enabled').checked);
     }
+
+    function updateShareUrlAndQr() {
+      var share = (state.shareData && state.shareData.share) || {};
+      var groupInput = document.getElementById('el-share-cohort');
+      var invalid = share.collectResponses && !groupInput.validity.valid;
+      groupInput.setAttribute('aria-invalid', String(!!invalid));
+      document.getElementById('el-share-cohort-error').hidden = !invalid;
+      var cohort = share.collectResponses ? groupInput.value : '';
+      var url = window.location.origin + Model.learnerPath(share.token || '');
+      if (cohort) url += '?cohort=' + encodeURIComponent(cohort);
+      if (invalid || !share.token) url = '';
+      document.getElementById('el-share-url').value = url;
+      document.querySelector('button[commandfor="el-share-url"]').disabled = !url;
+      document.getElementById('el-share-qr-download').disabled = !url;
+      var openLink = document.getElementById('el-share-open-link');
+      openLink.setAttribute('aria-disabled', String(!url));
+      if (url) openLink.href = url;
+      else openLink.removeAttribute('href');
+      var qrHost = document.getElementById('el-share-qr');
+      qrHost.closest('.el-qr-box').hidden = !url;
+      qrHost.textContent = '';
+      if (url) qrHost.appendChild(QR.createSvgElement(url));
+      var cohortNote = document.getElementById('el-share-qr-cohort');
+      if (cohortNote) {
+        cohortNote.hidden = !cohort || !url;
+        cohortNote.textContent = cohort ? (uiText('QR includes cohort tag: ') + cohort) : '';
+      }
+    }
+
+    async function loadShareDialogData() {
+      var loadVersion = ++shareLoadVersion;
+      var loadingBox = document.getElementById('el-share-loading');
+      var loadingMsg = document.getElementById('el-share-loading-msg');
+      var retryBtn = document.getElementById('el-share-retry-btn');
+      var contentBox = document.getElementById('el-share-content');
+      if (loadingBox) loadingBox.hidden = false;
+      if (loadingMsg) loadingMsg.textContent = uiText('Loading sharing settings…');
+      if (retryBtn) retryBtn.hidden = true;
+      if (contentBox) contentBox.hidden = true;
+
+      try {
+        await state.shareQueue;
+        var data = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing');
+        if (loadVersion !== shareLoadVersion) return;
+        state.shareData = data;
+        applyConfirmedShare(data.share || {});
+        var owner = state.role === 'owner';
+        Object.values(shareFields).forEach(function (id) { document.getElementById(id).disabled = !owner; });
+        document.getElementById('el-share-rotate-btn').hidden = !owner;
+        var resetPanel = document.getElementById('academy-link-reset');
+        if (resetPanel) { resetPanel.hidden = !owner; resetPanel.open = false; }
+        shareDialog.querySelectorAll('[data-share-tab]:not([data-share-tab="learners"])').forEach(function (tab) { tab.hidden = !owner; });
+        document.getElementById('el-share-status').textContent = '';
+        document.getElementById('el-share-cohort').oninput = updateShareUrlAndQr;
+        renderMembersList(data.members || []);
+        renderGrantsList(data.grants || []);
+        setShareTab(state.shareTab);
+        if (loadingBox) loadingBox.hidden = true;
+        if (contentBox) contentBox.hidden = false;
+      } catch (err) {
+        if (loadVersion !== shareLoadVersion) return;
+        if (loadingMsg) loadingMsg.textContent = err.message || uiText('Could not load sharing settings.');
+        if (retryBtn) retryBtn.hidden = false;
+      }
+    }
+
+    function renderMembersList(members) {
+      var host = document.getElementById('el-members-list');
+      host.textContent = '';
+      if (!members.length) {
+        var none = document.createElement('p');
+        none.className = 'xped-caption';
+        none.textContent = uiText('No collaborators invited yet.');
+        host.appendChild(none);
+        return;
+      }
+      members.forEach(function (m) {
+        var row = document.createElement('div');
+        row.className = 'el-member-row';
+        var lbl = document.createElement('span');
+        lbl.textContent = m.email + ' · ' + (m.role === 'translate' ? uiText('Translator') : uiText('Co-Editor'));
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'el-btn el-btn-danger el-btn-sm';
+        rm.textContent = uiText('Remove');
+        rm.setAttribute('aria-label', uiText('Remove collaborator ') + m.email);
+        rm.addEventListener('click', async function () {
+          var ok = await showConfirmDialog(uiText('Remove collaborator?'), uiText('Remove {email} from this expedition?', {email: m.email}), uiText('Remove'));
+          if (!ok) return;
+          var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'remove_member', email: m.email }),
+          });
+          renderMembersList(res.members || []);
+          showToast(uiText('Collaborator removed.'));
+        });
+        row.appendChild(lbl);
+        row.appendChild(rm);
+        host.appendChild(row);
+      });
+    }
+
+    function renderGrantsList(grants) {
+      var host = document.getElementById('el-grants-list');
+      host.textContent = '';
+      if (!grants.length) {
+        var none = document.createElement('p');
+        none.className = 'xped-caption';
+        none.textContent = uiText('No active translator links yet.');
+        host.appendChild(none);
+        return;
+      }
+      grants.forEach(function (g) {
+        var row = document.createElement('div');
+        row.className = 'el-member-row';
+        var url = window.location.origin + (g.urlPath || window.ElearningHost.translatorPath(g.token || ''));
+        var grantName = (g.label || uiText('Translator')) + ' (' + String(g.targetLanguage || 'de').toUpperCase() + ')';
+        var inp = document.createElement('input');
+        inp.type = 'text';
+        inp.readOnly = true;
+        inp.id = 'grant-url-' + g.id;
+        inp.value = url;
+        inp.setAttribute('aria-label', uiText('Link for ') + grantName);
+        inp.classList.add('el-grant-url');
+        var lbl = document.createElement('span');
+        lbl.textContent = grantName;
+
+        // UX-085: Named Copy Link button per translator grant
+        var cpWrap = document.createElement('span');
+        cpWrap.className = 'el-copy-wrap';
+        var cpBtn = document.createElement('button');
+        cpBtn.type = 'button';
+        cpBtn.className = 'el-btn el-btn-sm el-copy-btn';
+        cpBtn.setAttribute('command', '--copy');
+        cpBtn.setAttribute('commandfor', inp.id);
+        cpBtn.setAttribute('aria-label', uiText('Copy translator link for ') + grantName);
+        cpBtn.textContent = uiText('Copy link');
+        var cpTip = document.createElement('span');
+        cpTip.className = 'el-copy-tip';
+        cpTip.setAttribute('role', 'status');
+        cpWrap.append(cpBtn, cpTip);
+
+        // UX-086: Scoped confirmation before revoking grant
+        var rev = document.createElement('button');
+        rev.type = 'button';
+        rev.className = 'el-btn el-btn-danger el-btn-sm';
+        rev.textContent = uiText('Revoke');
+        rev.setAttribute('aria-label', uiText('Revoke translator link for ') + grantName);
+        rev.addEventListener('click', async function () {
+          var ok = await showConfirmDialog(
+            uiText('Revoke translator link?'),
+            uiText('Revoke "') + grantName + uiText('"? Anyone using that link will immediately lose access.'),
+            uiText('Revoke link')
+          );
+          if (!ok) return;
+          api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+            method: 'POST', body: JSON.stringify({ action: 'revoke_grant', grantId: g.id }),
+          }).then(loadShareDialogData).catch(function (err) { showToast(err.message, 'error'); });
+        });
+        row.append(lbl, inp, cpWrap, rev);
+        host.appendChild(row);
+      });
+    }
+
+    shareDialog.querySelectorAll('.el-share-tab').forEach(function (t) {
+      t.addEventListener('click', function () { setShareTab(t.dataset.shareTab); });
+      t.addEventListener('keydown', function (event) {
+        var tabs = Array.from(shareDialog.querySelectorAll('[data-share-tab]:not([hidden])'));
+        var index = tabs.indexOf(t);
+        var positions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
+        if (!Object.hasOwn(positions, event.key)) return;
+        event.preventDefault();
+        var next = tabs[(positions[event.key] + tabs.length) % tabs.length];
+        setShareTab(next.dataset.shareTab);
+        next.focus();
+      });
+    });
+    var shareRetryBtn = document.getElementById('el-share-retry-btn');
+    if (shareRetryBtn) shareRetryBtn.addEventListener('click', loadShareDialogData);
+
+    // UX-082: Serialize share toggle writes and roll back checkbox state on error
+    var shareFields = {
+      enabled: 'el-share-enabled',
+      collectResponses: 'el-share-collect-responses',
+      showPeerResults: 'el-share-peer-results',
+      collectPilotFeedback: 'el-share-pilot-feedback',
+      allowStepComments: 'el-share-step-comments',
+    };
+    var savingShare = 0;
+    var shareLoadVersion = 0;
+
+    function applyConfirmedShare(share) {
+      Object.keys(shareFields).forEach(function (key) {
+        document.getElementById(shareFields[key]).checked = !!share[key];
+      });
+      document.getElementById('el-share-cohort-field').hidden = !share.collectResponses;
+      document.getElementById('el-share-pilot-options').hidden = !share.collectResponses;
+      syncShareActiveVisibility(!!share.enabled);
+      updateShareUrlAndQr();
+    }
+
+    function savePublicShareSettings(change) {
+      if (state.role !== 'owner' || !state.shareData) return;
+      var status = document.getElementById('el-share-status');
+      savingShare++;
+      status.textContent = uiText('Saving sharing settings…');
+      var intended = document.getElementById('el-share-enabled').checked;
+      syncShareActiveVisibility(intended && state.shareData.share.enabled);
+      state.shareQueue = state.shareQueue.then(async function () {
+        try {
+          var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+            method: 'POST', body: JSON.stringify(Object.assign({ action: 'update_public' }, change)),
+          });
+          state.shareData.share = res.share;
+          state.exp.share = res.share;
+          updateShareLabel();
+          if (savingShare === 1) status.textContent = uiText('Sharing settings saved.');
+        } catch (err) {
+          status.textContent = err.message || uiText('Could not save sharing settings.');
+        } finally {
+          if (--savingShare === 0) applyConfirmedShare(state.shareData.share);
+        }
+      });
+      return state.shareQueue;
+    }
+
+    Object.keys(shareFields).forEach(function (key) {
+      document.getElementById(shareFields[key]).addEventListener('change', function () {
+        savePublicShareSettings({ [key]: this.checked });
+      });
+    });
+
+    document.getElementById('el-share-rotate-btn').addEventListener('click', async function () {
+      var ok = await showConfirmDialog(
+        uiText('Reset public share URL?'),
+        uiText('Generate a brand-new share URL? The previous link and printed QR codes will stop working.'),
+        uiText('Reset link')
+      );
+      if (ok) savePublicShareSettings({ rotateToken: true });
+    });
+    document.getElementById('el-share-qr-download').addEventListener('click', function () {
+      var svg = document.querySelector('#el-share-qr svg');
+      if (!svg) return;
+      var cohortTag = document.getElementById('el-share-cohort').value.trim().replace(/[^a-zA-Z0-9_.-]+/g, '-');
+      var blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'xpeditie-pijn-qr' + (cohortTag ? ('-' + cohortTag) : '') + '.svg';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+    document.getElementById('el-add-member-btn').addEventListener('click', async function () {
+      var email = document.getElementById('el-member-email').value.trim();
+      var role = document.getElementById('el-member-role').value;
+      if (!email) return;
+      try {
+        var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'add_member', email: email, role: role }),
+        });
+        document.getElementById('el-member-email').value = '';
+        renderMembersList(res.members || []);
+        showToast(uiText('Collaborator added!'));
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    document.getElementById('el-create-grant-btn').addEventListener('click', async function () {
+      var lang = document.getElementById('el-grant-lang').value;
+      var label = document.getElementById('el-grant-label').value.trim() || uiText('{language} translator', {language: lang.toUpperCase()});
+      try {
+        await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'create_grant', role: 'translate', targetLanguage: lang, label: label }),
+        });
+        document.getElementById('el-grant-label').value = '';
+        showToast(uiText('Translator link created!'));
+        loadShareDialogData();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    return {
+      open: function () {
+        // UX-084: Show dialog shell immediately so clicks never feel unresponsive
+        if (!shareDialog.open) {
+          setShareTab('learners');
+          shareDialog.showModal();
+        }
+        loadShareDialogData();
+      },
+      applyConfirmedShare: applyConfirmedShare,
+    };
   }
+  var lpSharing = shareDialog && !academyUi ? lectureProcessorSharing() : null;
 
   function openShareDialog() {
-    if (document.documentElement.dataset.product === 'academy') {
+    if (academyUi) {
       leaveTo(Model.coursePaths(expeditionId).overview + '#delen');
       return;
     }
-    if (!expeditionId) return;
-    // UX-084: Show dialog shell immediately so clicks never feel unresponsive
-    if (!shareDialog.open) {
-      setShareTab('learners');
-      shareDialog.showModal();
-    }
-    loadShareDialogData();
-  }
-
-  function renderMembersList(members) {
-    var host = document.getElementById('el-members-list');
-    host.textContent = '';
-    if (!members.length) {
-      var none = document.createElement('p');
-      none.className = 'xped-caption';
-      none.textContent = uiText('No collaborators invited yet.');
-      host.appendChild(none);
-      return;
-    }
-    members.forEach(function (m) {
-      var row = document.createElement('div');
-      row.className = 'el-member-row';
-      var lbl = document.createElement('span');
-      lbl.textContent = m.email + ' · ' + (m.role === 'translate' ? uiText('Translator') : uiText('Co-Editor'));
-      var rm = document.createElement('button');
-      rm.type = 'button';
-      rm.className = 'el-btn el-btn-danger el-btn-sm';
-      rm.textContent = uiText('Remove');
-      rm.setAttribute('aria-label', uiText('Remove collaborator ') + m.email);
-      rm.addEventListener('click', async function () {
-        var ok = await showConfirmDialog(uiText('Remove collaborator?'), uiText('Remove {email} from this expedition?', {email: m.email}), uiText('Remove'));
-        if (!ok) return;
-        var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
-          method: 'POST',
-          body: JSON.stringify({ action: 'remove_member', email: m.email }),
-        });
-        renderMembersList(res.members || []);
-        showToast(uiText('Collaborator removed.'));
-      });
-      row.appendChild(lbl);
-      row.appendChild(rm);
-      host.appendChild(row);
-    });
-  }
-
-  function renderGrantsList(grants) {
-    var host = document.getElementById('el-grants-list');
-    host.textContent = '';
-    if (!grants.length) {
-      var none = document.createElement('p');
-      none.className = 'xped-caption';
-      none.textContent = uiText('No active translator links yet.');
-      host.appendChild(none);
-      return;
-    }
-    grants.forEach(function (g) {
-      var row = document.createElement('div');
-      row.className = 'el-member-row';
-      var url = window.location.origin + (g.urlPath || window.ElearningHost.translatorPath(g.token || ''));
-      var grantName = (g.label || uiText('Translator')) + ' (' + String(g.targetLanguage || 'de').toUpperCase() + ')';
-      var inp = document.createElement('input');
-      inp.type = 'text';
-      inp.readOnly = true;
-      inp.id = 'grant-url-' + g.id;
-      inp.value = url;
-      inp.setAttribute('aria-label', uiText('Link for ') + grantName);
-      inp.classList.add('el-grant-url');
-      var lbl = document.createElement('span');
-      lbl.textContent = grantName;
-
-      // UX-085: Named Copy Link button per translator grant
-      var cpWrap = document.createElement('span');
-      cpWrap.className = 'el-copy-wrap';
-      var cpBtn = document.createElement('button');
-      cpBtn.type = 'button';
-      cpBtn.className = 'el-btn el-btn-sm el-copy-btn';
-      cpBtn.setAttribute('command', '--copy');
-      cpBtn.setAttribute('commandfor', inp.id);
-      cpBtn.setAttribute('aria-label', uiText('Copy translator link for ') + grantName);
-      cpBtn.textContent = uiText('Copy link');
-      var cpTip = document.createElement('span');
-      cpTip.className = 'el-copy-tip';
-      cpTip.setAttribute('role', 'status');
-      cpWrap.append(cpBtn, cpTip);
-
-      // UX-086: Scoped confirmation before revoking grant
-      var rev = document.createElement('button');
-      rev.type = 'button';
-      rev.className = 'el-btn el-btn-danger el-btn-sm';
-      rev.textContent = uiText('Revoke');
-      rev.setAttribute('aria-label', uiText('Revoke translator link for ') + grantName);
-      rev.addEventListener('click', async function () {
-        var ok = await showConfirmDialog(
-          uiText('Revoke translator link?'),
-          uiText('Revoke "') + grantName + uiText('"? Anyone using that link will immediately lose access.'),
-          uiText('Revoke link')
-        );
-        if (!ok) return;
-        api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
-          method: 'POST', body: JSON.stringify({ action: 'revoke_grant', grantId: g.id }),
-        }).then(loadShareDialogData).catch(function (err) { showToast(err.message, 'error'); });
-      });
-      row.append(lbl, inp, cpWrap, rev);
-      host.appendChild(row);
-    });
+    if (!expeditionId || !lpSharing) return;
+    lpSharing.open();
   }
 
   var unusedDialog = document.getElementById('el-unused-media');
@@ -6857,33 +7163,28 @@
     } catch (err) { showToast(err.message, 'error'); }
   }
 
+  // Course actions; cleaning up media removes files, so it comes last, apart from the rest.
   function refreshMoreMenu() {
-    var mediaActions = state.mode === 'edit' && state.leaseToken ? [
-      { label: uiText('Free unused media'), icon: 'trash', onClick: openUnusedMedia },
-    ] : [];
-    moreMenuDD.setItems([
-      ...mediaActions,
-      {
-        label: uiText('Responses & Analytics'),
-        icon: 'chart',
-        onClick: function () { leaveTo(Model.coursePaths(expeditionId).report); },
-      },
-      {
-        label: uiText('Export course content'),
-        icon: 'upload',
-        onClick: downloadCourseContent,
-      },
-      {
-        label: uiText('Export JSON Backup'),
-        icon: 'upload',
-        onClick: downloadCurrentDraft,
-      },
-    ]);
+    var items = [{
+      label: uiText('Responses & Analytics'),
+      icon: 'chart',
+      onClick: function () { leaveTo(Model.coursePaths(expeditionId).report); },
+    }];
+    if (outlineMetricsAllowed) items.push({ label: uiText('builder.outlineResults'), icon: 'chart', checked: outlineMetricsWanted, onClick: toggleOutlineResults });
+    items.push(
+      { label: uiText('Export course content'), icon: 'upload', onClick: downloadCourseContent },
+      { label: uiText('Export JSON Backup'), icon: 'upload', onClick: downloadCurrentDraft }
+    );
+    if (state.mode === 'edit' && state.leaseToken) items.push({ divider: true }, { label: uiText('Free unused media'), icon: 'trash', onClick: openUnusedMedia });
+    moreMenuDD.setItems(items);
   }
 
+  var titleShown = document.getElementById('el-title-shown');
+  function showTitle() { if (titleShown) titleShown.textContent = titleInput.value; }
   function renderAll() {
     if (!state.exp) return;
     titleInput.value = state.exp.title || '';
+    showTitle();
     titleInput.disabled = !canEditStructure() || !state.leaseToken;
     workspace.inert = !state.leaseToken;
     document.getElementById('el-share-btn').hidden = !canEditStructure();
@@ -6969,6 +7270,7 @@
   titleInput.addEventListener('input', function () {
     if (titleInput.value.includes('\n')) titleInput.value = titleInput.value.replace(/\n+/g, ' ');
     fitTitle();
+    showTitle();
     mutate(function () { state.exp.title = titleInput.value; }, { recordUndo: false, rerender: false });
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();
@@ -6986,16 +7288,35 @@
     });
   }
   var endCardsBtn = document.getElementById('el-nav-end-cards');
+  /* The tip about a laptop shows once per session on a phone, after the expedition opened. When the notice about
+     the editing turn shows too, the tip becomes part of it: one notice instead of two. */
   var smallScreen = document.getElementById('ac-small-screen');
-  if (smallScreen) {
+  var smallTip = 'waiting';
+  function showSmallTip() {
+    if (!smallScreen || smallTip !== 'waiting') return;
     var seen = false;
     try { seen = sessionStorage.getItem('xped-small-screen') === '1'; } catch (_) { /* private window */ }
-    smallScreen.hidden = seen || !window.matchMedia('(max-width: 640px)').matches || initialMode !== 'edit';
-    document.getElementById('ac-small-preview').addEventListener('click', function () { smallScreen.hidden = true; setMode('preview'); });
-    document.getElementById('ac-small-go').addEventListener('click', function () {
-      smallScreen.hidden = true;
-      try { sessionStorage.setItem('xped-small-screen', '1'); } catch (_) { /* private window */ }
-    });
+    smallTip = !seen && window.matchMedia('(max-width: 640px)').matches && state.mode === 'edit' ? 'shown' : 'done';
+    if (smallTip === 'shown') try { sessionStorage.setItem('xped-small-screen', '1'); } catch (_) { /* private window */ }
+    syncEditorNotices();
+  }
+  function closeSmallTip() {
+    smallTip = 'done';
+    syncEditorNotices();
+  }
+  function syncEditorNotices() {
+    if (!smallScreen) return;
+    var joined = smallTip === 'shown' && !leaseBanner.hidden;
+    smallScreen.hidden = smallTip !== 'shown' || joined;
+    var line = document.getElementById('el-lease-small');
+    var preview = document.getElementById('el-lease-preview');
+    if (line) line.hidden = !joined;
+    if (preview) preview.hidden = !joined;
+  }
+  if (smallScreen) {
+    document.getElementById('ac-small-preview').addEventListener('click', function () { closeSmallTip(); setMode('preview'); });
+    document.getElementById('ac-small-go').addEventListener('click', closeSmallTip);
+    document.getElementById('el-lease-preview')?.addEventListener('click', function () { closeSmallTip(); setMode('preview'); });
   }
   function openEndCards() {
     state.selectedTarget = { type: 'endCards' };
@@ -7035,7 +7356,7 @@
         state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[0].id };
         state.selectedBlockId = (mod.steps[0].blocks && mod.steps[0].blocks[0]) ? mod.steps[0].blocks[0].id : '';
         selectPane('canvas');
-      }, { label: 'add station' });
+      }, { label: uiText('add station') });
       Icons.closeDialogAnimated(moduleRecipeDialog);
     });
   });
@@ -7111,14 +7432,14 @@
     var entry = state.undoStack.pop();
     state.redoStack.push(historyEntry(entry.label));
     restoreSnapshot(entry);
-    showToast(uiText('Undid ') + (entry.label || uiText('change')));
+    showToast(uiText('Undid {change}', { change: entry.label || uiText('change') }));
   }
   function performRedo() {
     if (state.mode !== 'edit' || !canEditStructure() || !state.leaseToken || !state.redoStack.length) return;
     var entry = state.redoStack.pop();
     state.undoStack.push(historyEntry(entry.label));
     restoreSnapshot(entry);
-    showToast(uiText('Redid ') + (entry.label || uiText('change')));
+    showToast(uiText('Redid {change}', { change: entry.label || uiText('change') }));
   }
   document.getElementById('el-undo-btn').addEventListener('click', performUndo);
   document.getElementById('el-redo-btn').addEventListener('click', performRedo);
@@ -7139,7 +7460,10 @@
     }
   });
 
-  if (saveRetryBtn) saveRetryBtn.addEventListener('click', retryStructureSave);
+  if (saveRetryBtn) {
+    if (academyUi) saveRetryBtn.prepend(Icons.icon('refresh', 14));
+    saveRetryBtn.addEventListener('click', retryStructureSave);
+  }
 
   document.getElementById('el-conflict-download').addEventListener('click', downloadCurrentDraft);
   document.getElementById('el-takeover-btn').addEventListener('click', async function () {
@@ -7155,73 +7479,6 @@
   });
   shareBtn.addEventListener('click', openShareDialog);
 
-  shareDialog.querySelectorAll('.el-share-tab').forEach(function (t) {
-    t.addEventListener('click', function () { setShareTab(t.dataset.shareTab); });
-    t.addEventListener('keydown', function (event) {
-      var tabs = Array.from(shareDialog.querySelectorAll('[data-share-tab]:not([hidden])'));
-      var index = tabs.indexOf(t);
-      var positions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
-      if (!Object.hasOwn(positions, event.key)) return;
-      event.preventDefault();
-      var next = tabs[(positions[event.key] + tabs.length) % tabs.length];
-      setShareTab(next.dataset.shareTab);
-      next.focus();
-    });
-  });
-  var shareRetryBtn = document.getElementById('el-share-retry-btn');
-  if (shareRetryBtn) shareRetryBtn.addEventListener('click', loadShareDialogData);
-
-  // UX-082: Serialize share toggle writes and roll back checkbox state on error
-  var shareFields = {
-    enabled: 'el-share-enabled',
-    collectResponses: 'el-share-collect-responses',
-    showPeerResults: 'el-share-peer-results',
-    collectPilotFeedback: 'el-share-pilot-feedback',
-    allowStepComments: 'el-share-step-comments',
-  };
-  var savingShare = 0;
-  var shareLoadVersion = 0;
-
-  function applyConfirmedShare(share) {
-    Object.keys(shareFields).forEach(function (key) {
-      document.getElementById(shareFields[key]).checked = !!share[key];
-    });
-    document.getElementById('el-share-cohort-field').hidden = !share.collectResponses;
-    document.getElementById('el-share-pilot-options').hidden = !share.collectResponses;
-    syncShareActiveVisibility(!!share.enabled);
-    updateShareUrlAndQr();
-  }
-
-  function savePublicShareSettings(change) {
-    if (state.role !== 'owner' || !state.shareData) return;
-    var status = document.getElementById('el-share-status');
-    savingShare++;
-    status.textContent = uiText('Saving sharing settings…');
-    var intended = document.getElementById('el-share-enabled').checked;
-    syncShareActiveVisibility(intended && state.shareData.share.enabled);
-    state.shareQueue = state.shareQueue.then(async function () {
-      try {
-        var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
-          method: 'POST', body: JSON.stringify(Object.assign({ action: 'update_public' }, change)),
-        });
-        state.shareData.share = res.share;
-        state.exp.share = res.share;
-        updateShareLabel();
-        if (savingShare === 1) status.textContent = uiText('Sharing settings saved.');
-      } catch (err) {
-        status.textContent = err.message || uiText('Could not save sharing settings.');
-      } finally {
-        if (--savingShare === 0) applyConfirmedShare(state.shareData.share);
-      }
-    });
-    return state.shareQueue;
-  }
-
-  Object.keys(shareFields).forEach(function (key) {
-    document.getElementById(shareFields[key]).addEventListener('change', function () {
-      savePublicShareSettings({ [key]: this.checked });
-    });
-  });
   var pickerSearchEl = document.getElementById('el-picker-search');
   if (pickerSearchEl) pickerSearchEl.addEventListener('input', function () { renderBlockPickerList(pickerSearchEl.value); });
 
@@ -7408,53 +7665,6 @@
     pvMob.addEventListener('click', function () { setPvViewport('mobile'); });
     if (pvBeamer) pvBeamer.addEventListener('click', function () { setPvViewport('beamer'); });
   }
-  document.getElementById('el-share-rotate-btn').addEventListener('click', async function () {
-    var ok = await showConfirmDialog(
-      uiText('Reset public share URL?'),
-      uiText('Generate a brand-new share URL? The previous link and printed QR codes will stop working.'),
-      uiText('Reset link')
-    );
-    if (ok) savePublicShareSettings({ rotateToken: true });
-  });
-  document.getElementById('el-share-qr-download').addEventListener('click', function () {
-    var svg = document.querySelector('#el-share-qr svg');
-    if (!svg) return;
-    var cohortTag = document.getElementById('el-share-cohort').value.trim().replace(/[^a-zA-Z0-9_.-]+/g, '-');
-    var blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'xpeditie-pijn-qr' + (cohortTag ? ('-' + cohortTag) : '') + '.svg';
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  });
-  document.getElementById('el-add-member-btn').addEventListener('click', async function () {
-    var email = document.getElementById('el-member-email').value.trim();
-    var role = document.getElementById('el-member-role').value;
-    if (!email) return;
-    try {
-      var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'add_member', email: email, role: role }),
-      });
-      document.getElementById('el-member-email').value = '';
-      renderMembersList(res.members || []);
-      showToast(uiText('Collaborator added!'));
-    } catch (err) { showToast(err.message, 'error'); }
-  });
-  document.getElementById('el-create-grant-btn').addEventListener('click', async function () {
-    var lang = document.getElementById('el-grant-lang').value;
-    var label = document.getElementById('el-grant-label').value.trim() || uiText('{language} translator', {language: lang.toUpperCase()});
-    try {
-      await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/sharing', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'create_grant', role: 'translate', targetLanguage: lang, label: label }),
-      });
-      document.getElementById('el-grant-label').value = '';
-      showToast(uiText('Translator link created!'));
-      loadShareDialogData();
-    } catch (err) { showToast(err.message, 'error'); }
-  });
-
   // UX-098: On narrow screens, Live Preview opens a field-scoped dialog sheet and returns focus to the active field
   var trSheetDialog = document.getElementById('el-tr-preview-dialog');
   var trSheetStage = document.getElementById('el-tr-sheet-stage');
@@ -7535,7 +7745,7 @@
     renderPreviewMode();
   });
 
-  [blockPickerDialog, moduleRecipeDialog, shareDialog].forEach(function (dlg) {
+  [blockPickerDialog, moduleRecipeDialog, shareDialog].filter(Boolean).forEach(function (dlg) {
     dlg.addEventListener('close', function () { dlg.returnValue = ''; });
   });
   Icons.wireAnimatedDialogs();
@@ -7543,15 +7753,42 @@
   Model.setupCopyButtons();
 
   function showUnavailable(message) {
-    setSaveStatus(message, false, false);
     ['el-mode-edit', 'el-mode-translate', 'el-mode-preview'].forEach(function (id) { document.getElementById(id).hidden = true; });
     document.querySelector('.el-topbar-center').hidden = true;
     document.querySelector('.el-topbar-right').hidden = true;
     titleInput.hidden = true;
+    var signIn = auth && !grantToken && !activeUser;
+    if (academyUi) {
+      // The message stands once, in the page, with the way back; the bar above stays quiet.
+      saveStateEl.hidden = true;
+      leaseBanner.hidden = true;
+      smallTip = 'done';
+      syncEditorNotices();
+      var empty = document.createElement('div');
+      empty.className = 'ac-empty el-editor-unavailable';
+      empty.setAttribute('role', 'alert');
+      var title = document.createElement('p');
+      title.className = 'ac-empty-title';
+      title.textContent = message;
+      var actions = document.createElement('div');
+      actions.className = 'ac-empty-actions';
+      var way = document.createElement('a');
+      way.className = 'btn primary';
+      way.href = signIn ? platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash)
+        : (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
+      way.textContent = signIn ? uiText('Sign in') : uiText('builder.toExpeditions');
+      // A translator's link has no library to go back to.
+      if (!grantToken) actions.appendChild(way);
+      empty.append(title);
+      if (actions.childElementCount) empty.appendChild(actions);
+      document.querySelector('.el-topbar').after(empty);
+      return;
+    }
+    setSaveStatus(message, false, false);
     var panel = document.createElement('p');
     panel.className = 'el-editor-unavailable';
     panel.textContent = message;
-    if (auth && !grantToken && !activeUser) {
+    if (signIn) {
       var link = document.createElement('a');
       link.href = platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash);
       link.textContent = uiText('Sign in');
@@ -7678,6 +7915,7 @@
       setSaveStatus(uiText('Saved'), true, false);
       if (canEditStructure()) await acquireLease(false);
       setMode(state.mode);
+      showSmallTip();
       if (academyUi && state.mode === 'translate' && urlParams.has('veld')) {
         var fieldKey = urlParams.get('veld');
         if (Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).some(row => row.key === fieldKey)) {

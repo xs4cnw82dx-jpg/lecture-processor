@@ -193,7 +193,7 @@ test('resuming a course preserves how each word cloud was disclosed when first a
 for (const [lang, oldNote, expected] of [
   ['nl', 'Alleen jij kunt dit zien; het verschijnt in je eigen samenvatting.', 'De makers van deze cursus kunnen je reflectie lezen.'],
   ['en', 'Only you see this; it is saved in your personal summary.', 'Course authors can read your reflection.'],
-  ['de', 'Nur du kannst dies sehen.', 'Die Kursverantwortlichen können deine Reflexion lesen.'],
+  ['de', 'Nur du kannst dies sehen.', 'Die Kursverantwortlichen können Ihre Reflexion lesen.'],
 ]) {
   test('an imported reflection identifies who can read it in ' + lang, async ({ page }) => {
     const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');

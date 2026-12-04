@@ -1284,6 +1284,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   box-shadow: none;
 }
 .xped-word-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.xped-word-tags.has-room { min-height: calc(12px + 1.65rem); align-content: flex-start; }
 .xped-word-chip {
   display: inline-flex;
   align-items: center;

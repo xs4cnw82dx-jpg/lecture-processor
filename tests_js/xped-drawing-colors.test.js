@@ -78,3 +78,14 @@ test('the editor can say whether there is no drawing at all or an answer that st
   assert.equal(Colors.pasteProblem('<svg viewBox="0 0 10 10"><rect width="10"'), 'cut');
   assert.equal(Colors.pasteProblem('<svg viewBox="0 0 10 10"></svg>'), '');
 });
+
+test('every colour has a name an author can read, also one outside the xPED colours', () => {
+  assert.equal(Colors.nameOf('#F27874', 'nl'), 'Koraal');
+  assert.equal(Colors.nameOf('#f27874', 'de'), 'Koralle');
+  // Close to an xPED colour, or to an everyday colour, it takes that name.
+  assert.equal(Colors.nameOf('#E06B50', 'nl'), 'Koraal');
+  assert.equal(Colors.nameOf('#B98A62', 'nl'), 'Lichtbruin');
+  assert.equal(Colors.nameOf('#ffcc99', 'nl'), 'Huidskleur');
+  assert.equal(Colors.nameOf('rgb(0, 170, 0)', 'de'), 'Grün');
+  assert.equal(Colors.nameOf('none', 'nl'), '');
+});
