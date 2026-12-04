@@ -136,6 +136,7 @@ test('a focused multiline canvas draft stays editable across validation, correct
   // Text on the slide stops at the length the server keeps, so saving never stops over it.
   await subtitle.fill('x'.repeat(1001));
   await expect(subtitle).toHaveText('x'.repeat(1000));
+  await expect(page.locator('#el-toast')).toContainText('This text can have at most 1000 characters.');
   await expect.poll(() => accepted.at(-1)).toBe('x'.repeat(1000));
   await expect(page.locator('#el-save-state')).toHaveText('Saved');
 });

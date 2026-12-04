@@ -169,3 +169,33 @@ def test_the_editor_stops_every_text_at_the_length_the_server_keeps():
         assert refused.value.field == expected and refused.value.limit == limit, (key, refused.value.field, refused.value.limit)
         checked += 1
     assert checked > 80
+
+
+def test_half_of_a_character_is_left_out_instead_of_failing_the_save(setup):
+    # A browser that cuts a text between the two halves of an emoji leaves one half behind.
+    assert model.safe_text('Pijn \ud83d en meer') == 'Pijn  en meer'
+    assert model.normalize_localized({'nl': 'Kop \ude00'})['nl'] == 'Kop '
+    client, db = setup
+    exp, url, token = _editing(client)
+    exp['modules'][0]['steps'][0]['title']['nl'] = 'Stap \ud83d een'
+    saved = _save(client, url, exp, token)
+    assert saved.status_code == 200
+    assert db.get('elearning_expeditions/' + exp['id'])['modules'][0]['steps'][0]['title']['nl'] == 'Stap  een'
+
+
+def test_a_large_course_is_measured_once_per_save(monkeypatch):
+    from lecture_processor.repositories import elearning_repo
+
+    encoded, bounds = [], []
+    original, bound = elearning_repo._helpers.encode_dict, elearning_repo._upper_size_bound
+    # Count whole documents only; nested maps are encoded along the way.
+    monkeypatch.setattr(elearning_repo._helpers, 'encode_dict',
+                        lambda fields: (encoded.append(1) if 'modules' in fields else None) or original(fields))
+    monkeypatch.setattr(elearning_repo, '_upper_size_bound', lambda fields: bounds.append(1) or bound(fields))
+    # Storing measures the course once; the size in the reply reuses that measurement.
+    course = {'modules': [{'text': 'x' * 900_000}]}
+    elearning_repo.document_fields(course)
+    size = elearning_repo.document_size(course)
+    assert (len(bounds), len(encoded)) == (1, 1) and 900_000 < size < elearning_repo.DOCUMENT_LIMIT
+    # A document that was not stored in this request is measured on its own.
+    assert elearning_repo.document_size({'modules': [{'text': 'x' * 900_000}]}) == size and len(bounds) == 2

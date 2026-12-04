@@ -289,10 +289,15 @@ def _bounded_items(items: list, limit: int, label: str) -> list:
     return _apply_size_limit(items, limit, f'Use at most {limit} {label}.')
 
 
+# Half of a character outside the basic plane, which a browser can leave after cutting a text in two.
+# It cannot be stored or shown, so it is left out.
+_LONE_SURROGATE_RE = re.compile('[\ud800-\udfff]')
+
+
 def safe_text(value: object, max_len: int = 4000) -> str:
     if value is None:
         return ''
-    text = str(value).replace('\r\n', '\n').replace('\r', '\n')
+    text = _LONE_SURROGATE_RE.sub('', str(value).replace('\r\n', '\n').replace('\r', '\n'))
     return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.', source=value)
 
 
@@ -456,7 +461,7 @@ def sanitize_svg_markup(raw: object) -> str:
     characters, so pasted code may be somewhat longer, and stored code is never cut when it is read."""
     if isinstance(raw, str) and raw in _stored_drawings.get():
         return raw
-    text = ('' if raw is None else str(raw)).replace('\r\n', '\n').replace('\r', '\n').strip()
+    text = _LONE_SURROGATE_RE.sub('', ('' if raw is None else str(raw)).replace('\r\n', '\n').replace('\r', '\n')).strip()
     if len(text) > 2 * MAX_SVG_CHARS:
         policy = _size_policy.get()
         if policy == 'write':

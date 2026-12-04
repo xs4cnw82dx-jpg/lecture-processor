@@ -44,6 +44,7 @@
   var namedProblem = '';
   var allowLeave = false;
   var leaseRenewedAt = 0;
+  var structureSaving = false;
   var writing = Promise.resolve();
 
   var urlParams = new URLSearchParams(window.location.search);
@@ -563,9 +564,10 @@
         editedLanguage: state.editLang,
         compactReply: true,
       }));
+      structureSaving = true;
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId), {
         method: 'PUT', body: body, keepalive: !!(options && options.keepalive) && keepaliveFits(body),
-      });
+      }).finally(function () { structureSaving = false; });
       // When the server stored exactly what was sent it answers with the new revision only.
       var saved = res.unchanged
         ? Object.assign({}, acceptedCourse, JSON.parse(sentCourse), { revision: res.revision, updated_at: res.updatedAt })
@@ -599,8 +601,8 @@
           conflictRetry = true;
           setSaveStatus(uiText('Saving…'), false, false);
           setNotice('save', 'info', uiText('builder.saveRecovering'));
-          queueStructureSave();
-          return;
+          // In the same turn of the save queue, so whoever waits for this save also waits for the retry.
+          return saveNow(options);
         }
       }
       setSaveStatus(uiText('Save paused'), false, true);
@@ -771,6 +773,7 @@
             leaseBanner.hidden = false;
             leaseMsg.textContent = uiText('Both tabs changed the same part of this expedition. Download your draft before opening the saved version.');
             resolveConflict = true;
+            conflictRetry = mergedOnRetry = false;
             document.getElementById('el-conflict-download').hidden = false;
             document.getElementById('el-takeover-btn').textContent = uiText('Open saved version');
             setSaveStatus(uiText('Conflicting edits'), false, false);
@@ -779,6 +782,7 @@
           if (openSaved) {
             savedVersion = saveVersion;
             resolveConflict = false;
+            conflictRetry = mergedOnRetry = false;
             document.getElementById('el-conflict-download').hidden = true;
             document.getElementById('el-takeover-btn').textContent = uiText('Take Over Editing');
           }
@@ -1300,11 +1304,18 @@
 
   function buildTableInspector(d, lang, locField, sourceHint) {
     var paste = fieldText(uiText('builder.pasteTable'), '', function (v) {
-      // A cell keeps as many characters as the server stores; a label as many as a list entry.
-      var lines = v.split(/\r?\n/).filter(function (line) { return line.trim(); }).map(function (line) {
-        return line.split('\t').map(function (cell, at) { return cell.trim().slice(0, at ? Model.LIMITS.tableCell : Model.LIMITS.entry.label); });
+      // The first line and the first column are labels, the rest are cells; each keeps what the server stores.
+      var cut = 0;
+      var lines = v.split(/\r?\n/).filter(function (line) { return line.trim(); }).map(function (line, row) {
+        return line.split('\t').map(function (cell, at) {
+          var limit = row && at ? Model.LIMITS.tableCell : Model.LIMITS.entry.label;
+          var kept = clipText(cell.trim(), limit);
+          if (kept !== cell.trim()) cut = cut ? Math.min(cut, limit) : limit;
+          return kept;
+        });
       });
       if (lines.length < 2 || lines[0].length < 2) return;
+      if (cut) tellLimit(cut);
       mutate(function () {
         var make = function (prefix, text) { return { id: Model.uid(prefix), label: Model.setLocalized(Model.loc('', '', ''), lang, text) }; };
         d.columns = lines[0].slice(1, 6).map(function (text) { return make('col', text); });
@@ -3133,15 +3144,25 @@
   // Typing and pasting stop at the length the server keeps; the author hears why, now and then.
   var limitToldAt = 0;
   function tellLimit(limit, message) {
-    if (!academyUi || Date.now() - limitToldAt < 4000) return;
+    if (Date.now() - limitToldAt < 4000) return;
     limitToldAt = Date.now();
-    showToast(message || uiText('builder.textLimit', { max: academyUi ? academyUi.number(limit) : limit }));
+    // Lecture Processor's own editor speaks English.
+    showToast(message || (academyUi ? uiText('builder.textLimit', { max: academyUi.number(limit) })
+      : 'This text can have at most {max} characters.'.replace('{max}', limit)));
+  }
+
+  // At most `limit` characters as the server counts them. A character outside the basic plane is one
+  // character there and two code units here, so the text is cut by character and never in half of one.
+  function clipText(text, limit) {
+    var characters = Array.from(String(text));
+    return characters.length <= limit ? String(text) : characters.slice(0, limit).join('');
   }
 
   // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out.
   function keepWithin(text, limit) {
-    if (typeof text !== 'string' || !limit || text.length <= limit) return text;
-    var kept = text.slice(0, limit);
+    if (typeof text !== 'string' || !limit) return text;
+    var kept = clipText(text, limit);
+    if (kept === text) return text;
     var node = document.activeElement;
     if (node && node.isContentEditable) {
       node.textContent = kept;
@@ -6834,7 +6855,7 @@
       {
         label: uiText('Responses & Analytics'),
         icon: 'chart',
-        onClick: function () { window.location.href = Model.coursePaths(expeditionId).report; },
+        onClick: function () { leaveTo(Model.coursePaths(expeditionId).report); },
       },
       {
         label: uiText('Export course content'),
@@ -7711,6 +7732,11 @@
         clearTimeout(state.trSaveTimer);
         await saveTranslationsNow();
       }
+      if (unsavedWork() && !academyUi) {
+        // Lecture Processor keeps the browser's own question before it leaves.
+        window.location.assign(url);
+        return;
+      }
       if (unsavedWork()) {
         var go = await showConfirmDialog(uiText('builder.leaveTitle'),
           uploadsInProgress && savedVersion === saveVersion && !hasPendingTranslations() ? uiText('builder.leaveUploading') : uiText('builder.leaveUnsaved'),
@@ -7742,22 +7768,50 @@
       event.returnValue = '';
     }
   });
-  // A phone shows no question when the page goes away: send what is pending at once, in a request that outlives
-  // the page. Coming back, the editing turn is renewed straight away, since timers sleep in a hidden tab.
-  function sendPendingNow() {
+  // A phone shows no question when the page goes away: send what is pending at once. A hidden tab may still
+  // run, so it saves through the queue and reads the answer. A page that goes away sends a request of its own
+  // that can outlive it (up to about 60 KB), with the current editing turn and revision; the server refuses it
+  // when another save came first. Coming back, the editing turn is renewed, since timers sleep in a hidden tab.
+  var sentOnHide = -1;
+  function sendPendingNow(goingAway) {
     if (leavingAccount || !state.exp) return;
-    if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) {
+    var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
+    if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
+      sentOnHide = saveVersion;
       clearTimeout(state.saveTimer);
-      writing = writing.then(function () { return saveNow({ keepalive: true }); });
+      if (goingAway || structureSaving) {
+        sendDirectly(base, 'PUT', Object.assign({}, state.exp, {
+          lease_token: state.leaseToken, base_revision: state.exp.revision || 1, editedLanguage: state.editLang, compactReply: true,
+        }));
+      } else writing = writing.then(function () { return saveNow({ keepalive: true }); });
     }
     if (hasPendingTranslations()) {
       clearTimeout(state.trSaveTimer);
-      writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
+      if (goingAway) {
+        sendDirectly(base + '/translations', 'POST', { targetLanguage: state.trTarget, textUpdates: state.trPendingTexts, mediaUpdates: state.trPendingMedia });
+      } else writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
     }
   }
-  window.addEventListener('pagehide', sendPendingNow);
+  function sendDirectly(url, method, payload) {
+    var body = JSON.stringify(payload);
+    try {
+      request(url, { method: method, body: body, keepalive: keepaliveFits(body) }).catch(function () { /* the page is going */ });
+    } catch (_) { /* signed out */ }
+  }
+  window.addEventListener('pagehide', function () { sendPendingNow(true); });
+  // A page that comes back from the browser's cache saves what is still open; the revision check above
+  // makes a save that arrived meanwhile take the turn again and merge.
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted || !state.exp) return;
+    sentOnHide = -1;
+    if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) queueStructureSave();
+    if (hasPendingTranslations()) saveTranslationsNow();
+  });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') { sendPendingNow(); return; }
+    if (document.visibilityState === 'hidden') { sendPendingNow(false); return; }
+    sentOnHide = -1;
+    // Edits sent beside a save that was under way are saved again through the queue.
+    if (state.exp && canEditStructure() && savedVersion !== saveVersion && !resolveConflict && !leavingAccount) queueStructureSave();
     if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken || Date.now() - leaseRenewedAt < 15000) return;
     writing = writing.then(function () { return acquireLease(false); });
   });

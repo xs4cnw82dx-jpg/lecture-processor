@@ -42,6 +42,16 @@ test('the number of a figure card saves as typed on the slide and in the setting
   await expect(status).toHaveText('Opgeslagen');
   await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].blocks[0].data.value).toBe('45%');
 
+  // A paste that ends in an emoji is cut by character, never in half of one.
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText('x'.repeat(23) + '😀😀');
+  await expect(number).toHaveText('x'.repeat(23) + '😀');
+  await expect(status).toHaveText('Opgeslagen');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].blocks[0].data.value).toBe('x'.repeat(23) + '😀');
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('45%');
+  await expect(status).toHaveText('Opgeslagen');
+
   await page.locator('[data-insp=block]').click();
   const field = page.locator('#el-inspector').getByRole('textbox', { name: 'Cijfer of percentage' });
   await expect(field).toHaveValue('45%');
@@ -72,14 +82,17 @@ test('table cells stop at the length the server keeps, and a refused save names 
   await page.locator('[data-insp=block]').click();
   const inspector = page.locator('#el-inspector');
   const paste = inspector.getByRole('textbox', { name: 'Plak een tabel uit Excel' });
-  await paste.fill('Groep\tAantal\tProcent\nPatiënten\t' + 'x'.repeat(60) + '\t12');
+  // Column names keep up to 400 characters, cells 40.
+  const longName = 'Aantal patiënten in de eerste behandelweek';
+  await paste.fill('Groep\t' + longName + '\tProcent\nPatiënten\t' + 'x'.repeat(60) + '\t12');
+  await expect(page.getByText('Deze tekst kan hoogstens 40 tekens hebben.')).toBeVisible();
   await expect(status).toHaveText('Opgeslagen');
   let data = (await stored(request, academyOrigin, course.id)).modules[0].steps[0].blocks[0].data;
+  expect(data.columns[0].label.nl).toBe(longName);
   expect(data.rows[0].values).toEqual(['x'.repeat(40), '12']);
   const cell = inspector.getByRole('textbox', { name: 'Procent' });
   await cell.fill('y'.repeat(41));
   await expect(cell).toHaveValue('y'.repeat(40));
-  await expect(page.getByText('Deze tekst kan hoogstens 40 tekens hebben.')).toBeVisible();
   await expect(status).toHaveText('Opgeslagen');
 
   // A value the editor cannot catch, such as one from an older editor, is named by the server.
@@ -133,6 +146,29 @@ test('a save after a translator saved merges and stores both without a reload', 
   expect(saved.modules[0].steps[0].title.nl).toMatch(/ twee$/);
 });
 
+test('leaving right after a translator saved waits for the merged save and goes without a question', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Snel na vertaling', [], draft => { draft.enabledLanguages = ['nl', 'de']; });
+  await openStep(page, academyOrigin, course);
+  expect((await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/translations', {
+    headers: AUTH, data: { targetLanguage: 'de', textUpdates: { 'startPage.title': 'Schnell weg' } },
+  })).ok()).toBeTruthy();
+  const saves = [];
+  page.on('response', response => { if (response.request().method() === 'PUT') saves.push(response.status()); });
+  const dialogs = [];
+  page.on('dialog', dialog => { dialogs.push(dialog.type()); dialog.dismiss(); });
+  const title = page.locator('#el-canvas-card .xped-step-title');
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' weg');
+  await page.locator('#el-back-link').click();
+  await expect(page).toHaveURL(academyOrigin + '/expedities/' + course.id);
+  expect(saves).toEqual([409, 200]);
+  expect(dialogs).toEqual([]);
+  const saved = await stored(request, academyOrigin, course.id);
+  expect(saved.modules[0].steps[0].title.nl).toMatch(/ weg$/);
+  expect(saved.startPage.title.de).toBe('Schnell weg');
+});
+
 test('every way out saves first: Presenteren right after typing opens the beamer with the edit and no browser question', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Snel weg');
   await openStep(page, academyOrigin, course);
@@ -169,6 +205,39 @@ test('a page that goes away sends its pending save at once, in a request that ou
   });
   await expect.poll(() => page.evaluate(() => window.sentSaves)).toEqual([true]);
   await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ later$/);
+});
+
+test('a page that goes away while a save is under way sends its newest edits beside it', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.sentSaves = [];
+    window.fetch = (url, options) => {
+      if (options && options.method === 'PUT') window.sentSaves.push(Boolean(options.keepalive));
+      return send(url, options);
+    };
+  });
+  const course = await createCourse(request, academyOrigin, 'Weg tijdens opslaan');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let first = true;
+  await page.route('**/api/elearning/expeditions/' + course.id, async route => {
+    if (route.request().method() === 'PUT' && first) { first = false; await held; }
+    return route.continue();
+  });
+  await openStep(page, academyOrigin, course);
+  const title = page.locator('#el-canvas-card .xped-step-title');
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' een');
+  await expect.poll(() => page.evaluate(() => window.sentSaves)).toEqual([false]);
+  await page.keyboard.type(' twee');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect.poll(() => page.evaluate(() => window.sentSaves)).toEqual([false, true]);
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ een twee$/);
+  // The earlier save then meets the newer revision, takes the turn again and merges; nothing is lost.
+  release();
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  expect((await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ een twee$/);
 });
 
 test('Escape closes an open section, then lets go of the chosen block, and never leaves the editor', async ({ academyPage: page, academyOrigin, request }) => {

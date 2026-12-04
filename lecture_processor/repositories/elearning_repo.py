@@ -5,6 +5,7 @@ import json
 import logging
 import threading
 from collections import Counter
+from contextvars import ContextVar
 
 from google.api_core.exceptions import FailedPrecondition
 from google.cloud import firestore
@@ -69,26 +70,33 @@ def _upper_size_bound(fields):
     return len(text.encode('utf-8')) + _PROTOBUF_OVERHEAD_PER_ITEM * items
 
 
-def document_fields(value):
-    fields = encode(value)
-    # Keep room for the Firestore document name and encoding overhead at its 1 MiB limit.
-    # Encoding the protobuf just to measure it is slow; skip it when a safe bound fits.
-    bound = _upper_size_bound(fields)
-    if bound is not None and bound <= DOCUMENT_LIMIT:
-        return fields
-    wire = Document(fields=_helpers.encode_dict(fields))
-    if Document.pb(wire).ByteSize() > DOCUMENT_LIMIT:
-        raise ElearningError('This expedition or response is too large to save. Shorten it and try again.', 413)
-    return fields
+# The document this request measured last and its size, so a save reports its size without measuring again.
+_last_measured = ContextVar('elearning_last_measured', default=(None, 0))
 
 
-def document_size(value):
-    """The bytes a document takes in storage; a smaller document gets a quick upper bound instead."""
-    fields = encode(value)
+def _measure(fields):
+    """The bytes a document takes; well below the limit a quick upper bound stands in for it."""
+    # Encoding the protobuf just to measure it is slow; skip it when a safe bound is far from the limit.
     bound = _upper_size_bound(fields)
     if bound is not None and bound < DOCUMENT_LIMIT * 4 // 5:
         return bound
     return Document.pb(Document(fields=_helpers.encode_dict(fields))).ByteSize()
+
+
+def document_fields(value):
+    fields = encode(value)
+    # Keep room for the Firestore document name and encoding overhead at its 1 MiB limit.
+    size = _measure(fields)
+    if size > DOCUMENT_LIMIT:
+        raise ElearningError('This expedition or response is too large to save. Shorten it and try again.', 413)
+    _last_measured.set((id(value), size))
+    return fields
+
+
+def document_size(value):
+    """The bytes a document takes in storage. A document this request just stored is not measured again."""
+    measured, size = _last_measured.get()
+    return size if measured == id(value) else _measure(encode(value))
 
 
 class ElearningStore:
