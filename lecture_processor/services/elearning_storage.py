@@ -12,7 +12,7 @@ from lecture_processor.services.book_service import reserve_transfer
 
 # One course may use this share of the monthly media transfer, so a single busy or misused
 # link cannot stop the media of every other course.
-COURSE_MONTHLY_BYTES = strict_int_env('ACADEMY_COURSE_TRANSFER_MAX_MB', 1024) * 1024 * 1024
+COURSE_MONTHLY_BYTES = strict_int_env('ACADEMY_COURSE_TRANSFER_MAX_MB', 2048) * 1024 * 1024
 MEDIA_CACHE_BYTES = 64 * 1024 * 1024
 _MEDIA_CACHE_ENTRY_BYTES = 16 * 1024 * 1024
 # A request for media another request is already fetching waits at most this long for it.

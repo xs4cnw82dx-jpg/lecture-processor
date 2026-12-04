@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import io
 import threading
+import time
 
 from google.api_core.exceptions import ServiceUnavailable
 from PIL import Image
@@ -217,3 +218,19 @@ def test_images_are_decoded_one_at_a_time(monkeypatch):
     for thread in threads:
         thread.join()
     assert results == [(3000, 2000)] * 4 and most[0] == 1
+
+
+def test_counts_are_written_after_a_quiet_period_and_when_the_process_stops(monkeypatch):
+    quiet, stopping = StrictTransactionStore(), StrictTransactionStore()
+    book_service.reserve_transfer(quiet, 0)
+    monkeypatch.setattr(book_service, 'TRANSFER_FLUSH_SECONDS', 0.05)
+    book_service.reserve_transfer(quiet, 70, course_id='exp_a', course_limit=10_000)
+    deadline = time.monotonic() + 5
+    while not _month(quiet) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert _month(quiet) == {'bytes': 70, 'courses': {'exp_a': 70}}
+    monkeypatch.setattr(book_service, 'TRANSFER_FLUSH_SECONDS', 3600)
+    book_service.reserve_transfer(stopping, 30)
+    assert _month(stopping) == {}
+    book_service._write_pending_on_exit()
+    assert _month(stopping) == {'bytes': 30}
