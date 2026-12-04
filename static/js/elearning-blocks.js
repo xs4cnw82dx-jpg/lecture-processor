@@ -452,6 +452,14 @@
   }
 
   function renderBlock(block, ctx) {
+    var scope = blockScope(block, ctx);
+    var renderer = RENDERERS[block.type];
+    return renderer ? renderer(scope) : scope.wrap;
+  }
+
+  /* What the renderers of all block types share: the context and language, the editing helpers, and the
+     wrapper with its reveal cue. */
+  function blockScope(block, ctx) {
     var Model = root.XpedElearningModel;
     var Icons = root.XpedElearningIcons;
     var lang = ctx.lang || 'nl';
@@ -565,21 +573,13 @@
         host.appendChild(det);
       }
     }
-
-    var renderer = RENDERERS[block.type];
-    if (renderer) {
-      return renderer({
-        block: block, ctx: ctx, Model: Model, Icons: Icons, lang: lang, defLang: defLang, interactive: interactive,
-        setMediaSource: setMediaSource, editable: editable, answers: answers, onAnswer: onAnswer, onEdit: onEdit,
-        onFocusBlock: onFocusBlock, onUploadFile: onUploadFile, fetchAggregate: fetchAggregate, assetUrl: assetUrl,
-        stepTitle: stepTitle, stepTitleLower: stepTitleLower, instanceId: instanceId, labelControl: labelControl,
-        stepHasAnswered: stepHasAnswered, highlightBlockId: highlightBlockId, data: data, field: field,
-        styledField: styledField, appendCopy: appendCopy, revealAfter: revealAfter, notifyFocus: notifyFocus,
-        wrap: wrap, appendTranscript: appendTranscript
-      });
-    }
-
-    return wrap;
+    return {
+      block: block, ctx: ctx, Model: Model, Icons: Icons, lang: lang, defLang: defLang, interactive: interactive,
+      setMediaSource: setMediaSource, editable: editable, answers: answers, onAnswer: onAnswer, onEdit: onEdit,
+      onUploadFile: onUploadFile, fetchAggregate: fetchAggregate, assetUrl: assetUrl, stepTitleLower: stepTitleLower,
+      instanceId: instanceId, labelControl: labelControl, data: data, field: field, styledField: styledField,
+      appendCopy: appendCopy, notifyFocus: notifyFocus, wrap: wrap, appendTranscript: appendTranscript
+    };
   }
 
   /* How each type of block is drawn. A renderer gets the scope renderBlock shares (the block, the context,
