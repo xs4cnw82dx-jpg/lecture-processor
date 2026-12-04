@@ -3774,241 +3774,7 @@
 
     var inspector = INSPECTORS[blk.type];
     if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
-    else if (blk.type === 'video') {
-      // UX-038 & UX-039: Explicit trim preservation/reset on URL replacement + joint Start/End validation
-      var urlWrap = document.createElement('div');
-      urlWrap.className = 'el-field';
-      var urlLab = document.createElement('label');
-      urlLab.textContent = uiText('YouTube or Vimeo URL');
-      var urlInp = document.createElement('input');
-      urlInp.type = 'url';
-      urlInp.value = d.url || '';
-      urlLab.htmlFor = urlInp.id = Model.uid('vidurl');
-      var trimPrompt = document.createElement('div');
-      trimPrompt.className = 'el-insp-warn';
-      trimPrompt.hidden = true;
-      urlInp.addEventListener('change', function () {
-        var v = urlInp.value.trim();
-        var oldId = d.videoId || '';
-        var p = Model.parseVideoUrl(v);
-        var hadManualTrim = d.startSeconds != null || d.endSeconds != null;
-        if (v && !p.embedUrl) {
-          if (academyUi) {
-            trimPrompt.hidden = true;
-            fieldProblem(urlInp, uiText('builder.videoLinkInvalid'));
-            return;
-          }
-          trimPrompt.textContent = p.error || uiText('Use a YouTube or Vimeo link.');
-          trimPrompt.hidden = false;
-          return;
-        }
-        function applyVideo(keepTrim) {
-          mutate(function () {
-            d.url = v;
-            d.provider = p.provider || '';
-            d.videoId = p.videoId || '';
-            d.embedUrl = p.embedUrl || '';
-            if (!keepTrim) { d.startSeconds = p.startSeconds; d.endSeconds = null; }
-          }, { label: uiText('update video link') });
-        }
-        if (!v || !oldId || !hadManualTrim || (oldId === p.videoId && p.startSeconds == null)) {
-          applyVideo(!!v && oldId === p.videoId && hadManualTrim);
-          return;
-        }
-        trimPrompt.replaceChildren();
-        var promptCopy = document.createElement('p');
-        var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? uiText('end') : formatSecondsHuman(d.endSeconds));
-        promptCopy.textContent = uiText('This video has a different start point. Choose which trim to use.');
-        var fromLink = document.createElement('button');
-        fromLink.type = 'button';
-        fromLink.className = 'el-btn el-btn-primary el-btn-sm';
-        fromLink.textContent = uiText('Use link time (') + formatSecondsHuman(p.startSeconds || 0) + ')';
-        fromLink.onclick = function () { applyVideo(false); };
-        var keep = document.createElement('button');
-        keep.type = 'button';
-        keep.className = 'el-btn el-btn-sm';
-        keep.textContent = uiText('Keep ') + previousTrim;
-        keep.onclick = function () { applyVideo(true); };
-        trimPrompt.append(promptCopy, fromLink, keep);
-        trimPrompt.hidden = false;
-
-      });
-      urlWrap.append(urlLab, urlInp);
-      inspectorBodyEl.append(urlWrap, trimPrompt);
-
-      var timeErr = document.createElement('p');
-      timeErr.className = 'el-insp-error';
-      timeErr.hidden = true;
-      var segPreview = document.createElement('p');
-      segPreview.className = 'xped-caption';
-
-      function refreshVideoTimingMeta(rawStart, rawEnd) {
-        var sSec = Model.parseTimestampSeconds(rawStart);
-        var eSec = Model.parseTimestampSeconds(rawEnd);
-        if (rawStart.trim() && sSec === null) {
-          timeErr.textContent = uiText('Start time not recognized (use e.g. 1:15 or 75).');
-          timeErr.hidden = false;
-          return false;
-        }
-        if (rawEnd.trim() && eSec === null) {
-          timeErr.textContent = uiText('End time not recognized (use e.g. 2:45 or 165).');
-          timeErr.hidden = false;
-          return false;
-        }
-        if (sSec !== null && eSec !== null && eSec <= sSec) {
-          timeErr.textContent = uiText('End time (') + formatSecondsHuman(eSec) + uiText(') must be after Start time (') + formatSecondsHuman(sSec) + ').';
-          timeErr.hidden = false;
-          return false;
-        }
-        timeErr.hidden = true;
-        if (sSec !== null || eSec !== null) {
-          segPreview.textContent = uiText('Effective clip: ') + (sSec !== null ? formatSecondsHuman(sSec) : '0:00') + ' – ' + (eSec !== null ? formatSecondsHuman(eSec) : uiText('end'));
-        } else {
-          segPreview.textContent = uiText('Plays full video from start to finish.');
-        }
-        return true;
-      }
-
-      var startField = fieldText(uiText('Start Time (e.g. 1:15)'), d.startSeconds !== null && d.startSeconds !== undefined ? formatSecondsHuman(d.startSeconds) : '', function (v) {
-        var endVal = endField.querySelector('input').value;
-        if (refreshVideoTimingMeta(v, endVal)) {
-          mutate(function () { d.startSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
-        }
-      });
-      var endField = fieldText(uiText('End Time (e.g. 2:45)'), d.endSeconds !== null && d.endSeconds !== undefined ? formatSecondsHuman(d.endSeconds) : '', function (v) {
-        var startVal = startField.querySelector('input').value;
-        if (refreshVideoTimingMeta(startVal, v)) {
-          mutate(function () { d.endSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
-        }
-      });
-      refreshVideoTimingMeta(startField.querySelector('input').value, endField.querySelector('input').value);
-      inspectorBodyEl.append(startField, endField, timeErr, segPreview);
-      locField(uiText('Collapsible Transcript / Summary'), 'transcript', true);
-    } else if (blk.type === 'image') {
-      // UX-037: Warn when switching split -> full/framed if side text exists
-      var hasSideText = Model.SUPPORTED_LANGS.some(function (code) {
-        return !!((d.sideHeading || {})[code]?.trim() || (d.sideBody || {})[code]?.trim());
-      });
-      var wasSplit = d.layout === 'split-left' || d.layout === 'split-right';
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Layout'), d.layout || 'full', [
-        ['full', uiText('Full Width')],
-        ['framed', uiText('Framed Visual')],
-        ['split-left', uiText('Split: Image Left')],
-        ['split-right', uiText('Split: Image Right')],
-        ['freeform', uiText('Freeform (drag anywhere on slide)')],
-      ], function (v) {
-        mutate(function () {
-          if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
-          d.layout = v;
-          if (v === 'freeform') {
-            if (!Number.isFinite(Number(d.posX))) d.posX = 50;
-            if (!Number.isFinite(Number(d.posY))) d.posY = 50;
-            if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
-          }
-        }, { label: uiText('change image layout') });
-      }));
-      if (d.layout === 'freeform') {
-        var freeHint = document.createElement('p');
-        freeHint.className = 'el-inspector-hint';
-        freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
-        inspectorBodyEl.appendChild(freeHint);
-        [
-          ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
-          ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
-          ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
-        ].forEach(function (spec) {
-          var row = document.createElement('label');
-          row.className = 'el-field';
-          var cap = document.createElement('span');
-          cap.className = 'el-field-label';
-          var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
-          cap.textContent = spec[1] + ': ' + curVal + '%';
-          var rng = document.createElement('input');
-          rng.type = 'range';
-          rng.min = String(spec[2]);
-          rng.max = String(spec[3]);
-          rng.value = String(curVal);
-          Blocks.fillRange(rng);
-          // One undo step per drag or key press. The panel stays as it is, so the slider keeps the pointer and the keyboard.
-          var starting = false;
-          rng.addEventListener('pointerdown', function () { rng.focus(); starting = true; });
-          rng.addEventListener('keydown', function (event) { if (!event.repeat) starting = true; });
-          rng.addEventListener('input', function () {
-            var next = Number(rng.value);
-            cap.textContent = spec[1] + ': ' + next + '%';
-            if (starting) {
-              starting = false;
-              pushUndo(spec[5]);
-              lastEditingField = rng;
-            }
-            mutate(function () { d[spec[0]] = next; }, { recordUndo: false, rerender: false });
-          });
-          row.append(cap, rng);
-          inspectorBodyEl.appendChild(row);
-        });
-      }
-      if (!wasSplit && hasSideText) {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
-          mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
-        }));
-      }
-
-      // S-06: Image Alignment & Focal Point Controls
-      if (!wasSplit) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Alignment'), d.align || 'center', [
-          ['left', uiText('Left aligned')],
-          ['center', uiText('Centered')],
-          ['right', uiText('Right aligned')],
-        ], function (v) { mutate(function () { d.align = v; }, { label: uiText('change image alignment') }); }));
-      }
-      if (academyUi) buildCropSettings(d, lang);
-      else {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
-          mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
-        }));
-      }
-      var focalCard = document.createElement('div');
-      focalCard.hidden = !d.crop || !!academyUi;
-      focalCard.className = 'el-insp-card';
-      var fcHead = document.createElement('div');
-      fcHead.className = 'el-insp-card-head';
-      fcHead.textContent = uiText('Focal Point (crop anchor)');
-      focalCard.appendChild(fcHead);
-      var fRow = document.createElement('div');
-      fRow.className = 'el-coord-row';
-      ['focalX', 'focalY'].forEach(function (axis) {
-        var fw = document.createElement('div');
-        fw.className = 'el-field';
-        var fl = document.createElement('label');
-        fl.textContent = axis === 'focalX' ? uiText('Horizontal %') : uiText('Vertical %');
-        var fi = document.createElement('input');
-        fl.htmlFor = fi.id = Model.uid('focal');
-        fi.type = 'number';
-        fi.min = '0';
-        fi.max = '100';
-        fi.value = String(d[axis] ?? 50);
-        fi.addEventListener('change', function () {
-          if (!fi.value || !fi.checkValidity()) { fi.reportValidity(); return; }
-          var nv = Number(fi.value);
-          mutate(function () { d[axis] = nv; }, { recordUndo: false });
-        });
-        fw.append(fl, fi);
-        fRow.appendChild(fw);
-      });
-      focalCard.appendChild(fRow);
-      inspectorBodyEl.appendChild(focalCard);
-
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
-      if (!d.decorative) locField(uiText('Alt Text (Accessibility)'), 'alt', false);
-      if (academyUi) {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('builder.decorative'), !!d.decorative, function (checked) {
-          mutate(function () { if (checked) d.decorative = true; else delete d.decorative; }, { label: uiText('builder.decorative') });
-        }));
-      }
-    } else if (blk.type === 'audio') {
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update audio') }); }, true));
-      locField(uiText('Collapsible Transcript'), 'transcript', true);
-    } else if (blk.type === 'callout') {
+    else if (blk.type === 'callout') {
       inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [
         ['tip', uiText('Navy')],
         ['bio', uiText('Biologisch (Mint)')],
@@ -4037,45 +3803,6 @@
         mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
       }, false, '', Model.LIMITS.url));
       sourceHint();
-    } else if (blk.type === 'story') {
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
-      if (d.media && d.media.kind !== 'none') {
-        var frame = document.createElement('fieldset');
-        frame.className = 'el-portrait-controls';
-        var portraitLegend = document.createElement('legend');
-        portraitLegend.textContent = uiText('Portrait framing');
-        frame.appendChild(portraitLegend);
-        [['portraitZoom', uiText('Zoom'), 50, 250, 100], ['portraitX', uiText('Horizontal position'), -75, 75, 0],
-          ['portraitY', uiText('Vertical position'), -75, 75, 0]].forEach(function (setting) {
-          var [key, name, min, max, fallback] = setting;
-          var label = document.createElement('label');
-          var range = document.createElement('input');
-          var value = document.createElement('output');
-          range.type = 'range';
-          range.id = Model.uid('portrait');
-          label.htmlFor = range.id;
-          label.textContent = name;
-          range.min = min;
-          range.max = max;
-          range.value = d[key] ?? fallback;
-          Blocks.fillRange(range);
-          value.value = range.value + '%';
-          range.addEventListener('input', function () {
-            value.value = range.value + '%';
-            mutate(function () { d[key] = Number(range.value); }, { rerender: false, recordUndo: false });
-          });
-          frame.append(label, value, range);
-        });
-        var reset = document.createElement('button');
-        reset.type = 'button';
-        reset.className = 'el-btn el-btn-sm';
-        reset.textContent = uiText('Reset framing');
-        reset.onclick = function () {
-          mutate(function () { d.portraitZoom = 100; d.portraitX = 0; d.portraitY = 0; }, {label: uiText('reset portrait framing')});
-        };
-        frame.appendChild(reset);
-        inspectorBodyEl.appendChild(frame);
-      }
     } else if (blk.type === 'sources') {
       // UX-041 & UX-042: Multiline auto-growing citation + DOI normalization preview + undoable Remove
       locField(uiText('Drawer Heading (e.g. Bron)'), 'title', false);
@@ -4505,140 +4232,6 @@
       inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
         mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
       }));
-    } else if (blk.type === 'custom_visual') {
-      var visualModes = [
-        ['percentage', uiText('Percentage chart')],
-        ['placeholder', uiText('Coding Agent Blueprint Slot')],
-        ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
-      ];
-      if (!academyUi || d.preset === 'breathing-circle') {
-        visualModes.push(['breathing-circle', uiText('Built-in: Calm Guided Breathing')]);
-      }
-      visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
-        function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
-      if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
-      if (d.preset === 'percentage') {
-        var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
-          if (number.value && number.validity.valid) {
-            mutate(function () { d.percentage = number.valueAsNumber; }, { recordUndo: false });
-          }
-        });
-        var number = percent.querySelector('input');
-        number.type = 'number';
-        number.min = '0';
-        number.max = '100';
-        number.step = 'any';
-        inspectorBodyEl.appendChild(percent);
-        locField(uiText('Chart label'), 'title');
-        locField(uiText('Caption'), 'caption', true);
-        locField(uiText('Source citation'), 'citation');
-        inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
-          mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-        }, false, '', Model.LIMITS.url));
-        sourceHint();
-      } else {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
-          ['compact', uiText('Compact (180px)')],
-          ['medium', uiText('Medium (260px)')],
-          ['tall', uiText('Tall (360px)')],
-        ], function (v) { mutate(function () { d.height = v; }, { label: uiText('change visual height') }); }));
-        inspectorBodyEl.appendChild(fieldText(uiText('Slot ID (reference for coding agent)'), d.slotId || '', function (v) {
-          mutate(function () { d.slotId = v; }, { recordUndo: false });
-        }));
-        inspectorBodyEl.appendChild(fieldText(uiText('Coding Agent Design Brief'), d.agentBrief || '', function (v) {
-          mutate(function () { d.agentBrief = v; }, { recordUndo: false });
-        }, true, '', Model.LIMITS.blocks.custom_visual.agentBrief));
-        if (d.preset === 'custom-svg') {
-          var phone = document.createElement('details');
-          phone.className = 'el-svg-phone-preview';
-          var toggle = document.createElement('summary');
-          toggle.textContent = uiText('Phone preview');
-          var artWrap = document.createElement('div');
-          artWrap.className = 'el-svg-phone-art';
-          function refreshArt(value) {
-            artWrap.hidden = !value;
-            artWrap.textContent = '';
-            if (!value) return;
-            var altVal = Model.getLocalized(d.alt, lang, defLang);
-            var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
-            if (safeSvg) {
-              artWrap.appendChild(safeSvg);
-            } else {
-              var fallbackImg = document.createElement('img');
-              fallbackImg.alt = altVal;
-              fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
-              artWrap.appendChild(fallbackImg);
-            }
-          }
-          refreshArt(d.svgMarkup);
-          var zoom = document.createElement('button');
-          zoom.type = 'button';
-          zoom.className = 'el-btn el-btn-sm';
-          zoom.textContent = uiText('Enlarge phone preview');
-          zoom.addEventListener('click', function () {
-            var dialog = document.createElement('dialog');
-            dialog.className = 'el-dialog el-svg-enlarged';
-            dialog.setAttribute('aria-label', toggle.textContent);
-            var done = document.createElement('button');
-            done.type = 'button';
-            done.className = 'el-btn';
-            done.textContent = uiText('Close');
-            done.addEventListener('click', function () { dialog.close(); });
-            dialog.append(artWrap.cloneNode(true), done);
-            document.body.appendChild(dialog);
-            dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
-            dialog.showModal();
-          });
-          phone.append(toggle, artWrap, zoom);
-          if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
-            try {
-              var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
-              var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
-                ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
-                : [];
-              if (textNodes.length) {
-                var svgTextsBox = document.createElement('details');
-                svgTextsBox.className = 'el-svg-text-editor';
-                var svgTextsSum = document.createElement('summary');
-                svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
-                svgTextsBox.appendChild(svgTextsSum);
-                textNodes.forEach(function (tn, idx) {
-                  var initial = (tn.textContent || '').trim();
-                  var label = uiText('Diagram text') + ' ' + (idx + 1);
-                  svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
-                    var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
-                    var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
-                    if (!list[idx]) return;
-                    list[idx].textContent = nextVal;
-                    var serialized = new XMLSerializer().serializeToString(doc.documentElement);
-                    refreshArt(serialized);
-                    mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
-                  }, false));
-                });
-                inspectorBodyEl.appendChild(svgTextsBox);
-              }
-            } catch (_svgErr) { /* ignore malformed draft SVG */ }
-          }
-          inspectorBodyEl.appendChild(fieldText(academyUi ? uiText('builder.svgWide') : 'Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
-            refreshArt(v);
-            if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
-            if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
-          }, true));
-          if (academyUi) {
-            var wideNotes = drawingNotes();
-            showNotes(wideNotes, d.svgMarkup, drawingShapes.wide);
-            inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
-              if (drawingFits(v)) mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
-              showNotes(uprightNotes, v, drawingShapes.upright);
-            }, true));
-            var uprightNotes = drawingNotes();
-            showNotes(uprightNotes, d.svgMarkupMobile, drawingShapes.upright);
-          }
-          inspectorBodyEl.appendChild(phone);
-        }
-      }
-      locField(uiText('Accessible Alt Description'), 'alt', false);
     }
 
     buildMoveBlock(pair, blk, lang, defLang, moreHost);
@@ -4747,7 +4340,439 @@
     image_cards: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
     profile_form: function (ctx) { buildProfileInspector(ctx.blk, ctx.d, ctx.lang); },
     data_table: function (ctx) { buildTableInspector(ctx.d, ctx.lang, ctx.locField, ctx.sourceHint); },
+    video: buildVideoInspector,
+    image: buildImageInspector,
+    audio: buildAudioInspector,
+    story: buildStoryInspector,
+    custom_visual: buildCustomVisualInspector,
   };
+
+  /* A video link with its start and end, and a transcript. */
+  function buildVideoInspector(ctx) {
+    var d = ctx.d, locField = ctx.locField;
+    // UX-038 & UX-039: Explicit trim preservation/reset on URL replacement + joint Start/End validation
+    var urlWrap = document.createElement('div');
+    urlWrap.className = 'el-field';
+    var urlLab = document.createElement('label');
+    urlLab.textContent = uiText('YouTube or Vimeo URL');
+    var urlInp = document.createElement('input');
+    urlInp.type = 'url';
+    urlInp.value = d.url || '';
+    urlLab.htmlFor = urlInp.id = Model.uid('vidurl');
+    var trimPrompt = document.createElement('div');
+    trimPrompt.className = 'el-insp-warn';
+    trimPrompt.hidden = true;
+    urlInp.addEventListener('change', function () {
+      var v = urlInp.value.trim();
+      var oldId = d.videoId || '';
+      var p = Model.parseVideoUrl(v);
+      var hadManualTrim = d.startSeconds != null || d.endSeconds != null;
+      if (v && !p.embedUrl) {
+        if (academyUi) {
+          trimPrompt.hidden = true;
+          fieldProblem(urlInp, uiText('builder.videoLinkInvalid'));
+          return;
+        }
+        trimPrompt.textContent = p.error || uiText('Use a YouTube or Vimeo link.');
+        trimPrompt.hidden = false;
+        return;
+      }
+      function applyVideo(keepTrim) {
+        mutate(function () {
+          d.url = v;
+          d.provider = p.provider || '';
+          d.videoId = p.videoId || '';
+          d.embedUrl = p.embedUrl || '';
+          if (!keepTrim) { d.startSeconds = p.startSeconds; d.endSeconds = null; }
+        }, { label: uiText('update video link') });
+      }
+      if (!v || !oldId || !hadManualTrim || (oldId === p.videoId && p.startSeconds == null)) {
+        applyVideo(!!v && oldId === p.videoId && hadManualTrim);
+        return;
+      }
+      trimPrompt.replaceChildren();
+      var promptCopy = document.createElement('p');
+      var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? uiText('end') : formatSecondsHuman(d.endSeconds));
+      promptCopy.textContent = uiText('This video has a different start point. Choose which trim to use.');
+      var fromLink = document.createElement('button');
+      fromLink.type = 'button';
+      fromLink.className = 'el-btn el-btn-primary el-btn-sm';
+      fromLink.textContent = uiText('Use link time (') + formatSecondsHuman(p.startSeconds || 0) + ')';
+      fromLink.onclick = function () { applyVideo(false); };
+      var keep = document.createElement('button');
+      keep.type = 'button';
+      keep.className = 'el-btn el-btn-sm';
+      keep.textContent = uiText('Keep ') + previousTrim;
+      keep.onclick = function () { applyVideo(true); };
+      trimPrompt.append(promptCopy, fromLink, keep);
+      trimPrompt.hidden = false;
+
+    });
+    urlWrap.append(urlLab, urlInp);
+    inspectorBodyEl.append(urlWrap, trimPrompt);
+
+    var timeErr = document.createElement('p');
+    timeErr.className = 'el-insp-error';
+    timeErr.hidden = true;
+    var segPreview = document.createElement('p');
+    segPreview.className = 'xped-caption';
+
+    function refreshVideoTimingMeta(rawStart, rawEnd) {
+      var sSec = Model.parseTimestampSeconds(rawStart);
+      var eSec = Model.parseTimestampSeconds(rawEnd);
+      if (rawStart.trim() && sSec === null) {
+        timeErr.textContent = uiText('Start time not recognized (use e.g. 1:15 or 75).');
+        timeErr.hidden = false;
+        return false;
+      }
+      if (rawEnd.trim() && eSec === null) {
+        timeErr.textContent = uiText('End time not recognized (use e.g. 2:45 or 165).');
+        timeErr.hidden = false;
+        return false;
+      }
+      if (sSec !== null && eSec !== null && eSec <= sSec) {
+        timeErr.textContent = uiText('End time (') + formatSecondsHuman(eSec) + uiText(') must be after Start time (') + formatSecondsHuman(sSec) + ').';
+        timeErr.hidden = false;
+        return false;
+      }
+      timeErr.hidden = true;
+      if (sSec !== null || eSec !== null) {
+        segPreview.textContent = uiText('Effective clip: ') + (sSec !== null ? formatSecondsHuman(sSec) : '0:00') + ' – ' + (eSec !== null ? formatSecondsHuman(eSec) : uiText('end'));
+      } else {
+        segPreview.textContent = uiText('Plays full video from start to finish.');
+      }
+      return true;
+    }
+
+    var startField = fieldText(uiText('Start Time (e.g. 1:15)'), d.startSeconds !== null && d.startSeconds !== undefined ? formatSecondsHuman(d.startSeconds) : '', function (v) {
+      var endVal = endField.querySelector('input').value;
+      if (refreshVideoTimingMeta(v, endVal)) {
+        mutate(function () { d.startSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
+      }
+    });
+    var endField = fieldText(uiText('End Time (e.g. 2:45)'), d.endSeconds !== null && d.endSeconds !== undefined ? formatSecondsHuman(d.endSeconds) : '', function (v) {
+      var startVal = startField.querySelector('input').value;
+      if (refreshVideoTimingMeta(startVal, v)) {
+        mutate(function () { d.endSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
+      }
+    });
+    refreshVideoTimingMeta(startField.querySelector('input').value, endField.querySelector('input').value);
+    inspectorBodyEl.append(startField, endField, timeErr, segPreview);
+    locField(uiText('Collapsible Transcript / Summary'), 'transcript', true);
+  }
+
+  /* A picture: its layout, place, crop, file and text for screen readers. */
+  function buildImageInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField, setFigureMedia = ctx.setFigureMedia;
+    // UX-037: Warn when switching split -> full/framed if side text exists
+    var hasSideText = Model.SUPPORTED_LANGS.some(function (code) {
+      return !!((d.sideHeading || {})[code]?.trim() || (d.sideBody || {})[code]?.trim());
+    });
+    var wasSplit = d.layout === 'split-left' || d.layout === 'split-right';
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Layout'), d.layout || 'full', [
+      ['full', uiText('Full Width')],
+      ['framed', uiText('Framed Visual')],
+      ['split-left', uiText('Split: Image Left')],
+      ['split-right', uiText('Split: Image Right')],
+      ['freeform', uiText('Freeform (drag anywhere on slide)')],
+    ], function (v) {
+      mutate(function () {
+        if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
+        d.layout = v;
+        if (v === 'freeform') {
+          if (!Number.isFinite(Number(d.posX))) d.posX = 50;
+          if (!Number.isFinite(Number(d.posY))) d.posY = 50;
+          if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
+        }
+      }, { label: uiText('change image layout') });
+    }));
+    if (d.layout === 'freeform') {
+      var freeHint = document.createElement('p');
+      freeHint.className = 'el-inspector-hint';
+      freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
+      inspectorBodyEl.appendChild(freeHint);
+      [
+        ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
+        ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
+        ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
+      ].forEach(function (spec) {
+        var row = document.createElement('label');
+        row.className = 'el-field';
+        var cap = document.createElement('span');
+        cap.className = 'el-field-label';
+        var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
+        cap.textContent = spec[1] + ': ' + curVal + '%';
+        var rng = document.createElement('input');
+        rng.type = 'range';
+        rng.min = String(spec[2]);
+        rng.max = String(spec[3]);
+        rng.value = String(curVal);
+        Blocks.fillRange(rng);
+        // One undo step per drag or key press. The panel stays as it is, so the slider keeps the pointer and the keyboard.
+        var starting = false;
+        rng.addEventListener('pointerdown', function () { rng.focus(); starting = true; });
+        rng.addEventListener('keydown', function (event) { if (!event.repeat) starting = true; });
+        rng.addEventListener('input', function () {
+          var next = Number(rng.value);
+          cap.textContent = spec[1] + ': ' + next + '%';
+          if (starting) {
+            starting = false;
+            pushUndo(spec[5]);
+            lastEditingField = rng;
+          }
+          mutate(function () { d[spec[0]] = next; }, { recordUndo: false, rerender: false });
+        });
+        row.append(cap, rng);
+        inspectorBodyEl.appendChild(row);
+      });
+    }
+    if (!wasSplit && hasSideText) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
+        mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
+      }));
+    }
+
+    // S-06: Image Alignment & Focal Point Controls
+    if (!wasSplit) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Alignment'), d.align || 'center', [
+        ['left', uiText('Left aligned')],
+        ['center', uiText('Centered')],
+        ['right', uiText('Right aligned')],
+      ], function (v) { mutate(function () { d.align = v; }, { label: uiText('change image alignment') }); }));
+    }
+    if (academyUi) buildCropSettings(d, lang);
+    else {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
+        mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
+      }));
+    }
+    var focalCard = document.createElement('div');
+    focalCard.hidden = !d.crop || !!academyUi;
+    focalCard.className = 'el-insp-card';
+    var fcHead = document.createElement('div');
+    fcHead.className = 'el-insp-card-head';
+    fcHead.textContent = uiText('Focal Point (crop anchor)');
+    focalCard.appendChild(fcHead);
+    var fRow = document.createElement('div');
+    fRow.className = 'el-coord-row';
+    ['focalX', 'focalY'].forEach(function (axis) {
+      var fw = document.createElement('div');
+      fw.className = 'el-field';
+      var fl = document.createElement('label');
+      fl.textContent = axis === 'focalX' ? uiText('Horizontal %') : uiText('Vertical %');
+      var fi = document.createElement('input');
+      fl.htmlFor = fi.id = Model.uid('focal');
+      fi.type = 'number';
+      fi.min = '0';
+      fi.max = '100';
+      fi.value = String(d[axis] ?? 50);
+      fi.addEventListener('change', function () {
+        if (!fi.value || !fi.checkValidity()) { fi.reportValidity(); return; }
+        var nv = Number(fi.value);
+        mutate(function () { d[axis] = nv; }, { recordUndo: false });
+      });
+      fw.append(fl, fi);
+      fRow.appendChild(fw);
+    });
+    focalCard.appendChild(fRow);
+    inspectorBodyEl.appendChild(focalCard);
+
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
+    if (!d.decorative) locField(uiText('Alt Text (Accessibility)'), 'alt', false);
+    if (academyUi) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.decorative'), !!d.decorative, function (checked) {
+        mutate(function () { if (checked) d.decorative = true; else delete d.decorative; }, { label: uiText('builder.decorative') });
+      }));
+    }
+  }
+
+  /* A sound file and its transcript. */
+  function buildAudioInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, locField = ctx.locField;
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update audio') }); }, true));
+    locField(uiText('Collapsible Transcript'), 'transcript', true);
+  }
+
+  /* A story: the portrait and how it is framed. */
+  function buildStoryInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d;
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
+    if (d.media && d.media.kind !== 'none') {
+      var frame = document.createElement('fieldset');
+      frame.className = 'el-portrait-controls';
+      var portraitLegend = document.createElement('legend');
+      portraitLegend.textContent = uiText('Portrait framing');
+      frame.appendChild(portraitLegend);
+      [['portraitZoom', uiText('Zoom'), 50, 250, 100], ['portraitX', uiText('Horizontal position'), -75, 75, 0],
+        ['portraitY', uiText('Vertical position'), -75, 75, 0]].forEach(function (setting) {
+        var [key, name, min, max, fallback] = setting;
+        var label = document.createElement('label');
+        var range = document.createElement('input');
+        var value = document.createElement('output');
+        range.type = 'range';
+        range.id = Model.uid('portrait');
+        label.htmlFor = range.id;
+        label.textContent = name;
+        range.min = min;
+        range.max = max;
+        range.value = d[key] ?? fallback;
+        Blocks.fillRange(range);
+        value.value = range.value + '%';
+        range.addEventListener('input', function () {
+          value.value = range.value + '%';
+          mutate(function () { d[key] = Number(range.value); }, { rerender: false, recordUndo: false });
+        });
+        frame.append(label, value, range);
+      });
+      var reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'el-btn el-btn-sm';
+      reset.textContent = uiText('Reset framing');
+      reset.onclick = function () {
+        mutate(function () { d.portraitZoom = 100; d.portraitX = 0; d.portraitY = 0; }, {label: uiText('reset portrait framing')});
+      };
+      frame.appendChild(reset);
+      inspectorBodyEl.appendChild(frame);
+    }
+  }
+
+  /* A drawing, a percentage chart or a slot for a coding agent. */
+  function buildCustomVisualInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    var visualModes = [
+      ['percentage', uiText('Percentage chart')],
+      ['placeholder', uiText('Coding Agent Blueprint Slot')],
+      ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
+    ];
+    if (!academyUi || d.preset === 'breathing-circle') {
+      visualModes.push(['breathing-circle', uiText('Built-in: Calm Guided Breathing')]);
+    }
+    visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
+      function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
+    if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
+    if (d.preset === 'percentage') {
+      var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
+        if (number.value && number.validity.valid) {
+          mutate(function () { d.percentage = number.valueAsNumber; }, { recordUndo: false });
+        }
+      });
+      var number = percent.querySelector('input');
+      number.type = 'number';
+      number.min = '0';
+      number.max = '100';
+      number.step = 'any';
+      inspectorBodyEl.appendChild(percent);
+      locField(uiText('Chart label'), 'title');
+      locField(uiText('Caption'), 'caption', true);
+      locField(uiText('Source citation'), 'citation');
+      inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
+        mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
+      }, false, '', Model.LIMITS.url));
+      sourceHint();
+    } else {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
+        ['compact', uiText('Compact (180px)')],
+        ['medium', uiText('Medium (260px)')],
+        ['tall', uiText('Tall (360px)')],
+      ], function (v) { mutate(function () { d.height = v; }, { label: uiText('change visual height') }); }));
+      inspectorBodyEl.appendChild(fieldText(uiText('Slot ID (reference for coding agent)'), d.slotId || '', function (v) {
+        mutate(function () { d.slotId = v; }, { recordUndo: false });
+      }));
+      inspectorBodyEl.appendChild(fieldText(uiText('Coding Agent Design Brief'), d.agentBrief || '', function (v) {
+        mutate(function () { d.agentBrief = v; }, { recordUndo: false });
+      }, true, '', Model.LIMITS.blocks.custom_visual.agentBrief));
+      if (d.preset === 'custom-svg') {
+        var phone = document.createElement('details');
+        phone.className = 'el-svg-phone-preview';
+        var toggle = document.createElement('summary');
+        toggle.textContent = uiText('Phone preview');
+        var artWrap = document.createElement('div');
+        artWrap.className = 'el-svg-phone-art';
+        function refreshArt(value) {
+          artWrap.hidden = !value;
+          artWrap.textContent = '';
+          if (!value) return;
+          var altVal = Model.getLocalized(d.alt, lang, defLang);
+          var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
+          if (safeSvg) {
+            artWrap.appendChild(safeSvg);
+          } else {
+            var fallbackImg = document.createElement('img');
+            fallbackImg.alt = altVal;
+            fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
+            artWrap.appendChild(fallbackImg);
+          }
+        }
+        refreshArt(d.svgMarkup);
+        var zoom = document.createElement('button');
+        zoom.type = 'button';
+        zoom.className = 'el-btn el-btn-sm';
+        zoom.textContent = uiText('Enlarge phone preview');
+        zoom.addEventListener('click', function () {
+          var dialog = document.createElement('dialog');
+          dialog.className = 'el-dialog el-svg-enlarged';
+          dialog.setAttribute('aria-label', toggle.textContent);
+          var done = document.createElement('button');
+          done.type = 'button';
+          done.className = 'el-btn';
+          done.textContent = uiText('Close');
+          done.addEventListener('click', function () { dialog.close(); });
+          dialog.append(artWrap.cloneNode(true), done);
+          document.body.appendChild(dialog);
+          dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
+          dialog.showModal();
+        });
+        phone.append(toggle, artWrap, zoom);
+        if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+          try {
+            var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
+            var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
+              ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
+              : [];
+            if (textNodes.length) {
+              var svgTextsBox = document.createElement('details');
+              svgTextsBox.className = 'el-svg-text-editor';
+              var svgTextsSum = document.createElement('summary');
+              svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
+              svgTextsBox.appendChild(svgTextsSum);
+              textNodes.forEach(function (tn, idx) {
+                var initial = (tn.textContent || '').trim();
+                var label = uiText('Diagram text') + ' ' + (idx + 1);
+                svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
+                  var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
+                  var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
+                  if (!list[idx]) return;
+                  list[idx].textContent = nextVal;
+                  var serialized = new XMLSerializer().serializeToString(doc.documentElement);
+                  refreshArt(serialized);
+                  mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
+                }, false));
+              });
+              inspectorBodyEl.appendChild(svgTextsBox);
+            }
+          } catch (_svgErr) { /* ignore malformed draft SVG */ }
+        }
+        inspectorBodyEl.appendChild(fieldText(academyUi ? uiText('builder.svgWide') : 'Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
+          refreshArt(v);
+          if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
+          if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
+        }, true));
+        if (academyUi) {
+          var wideNotes = drawingNotes();
+          showNotes(wideNotes, d.svgMarkup, drawingShapes.wide);
+          inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
+            if (drawingFits(v)) mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+            showNotes(uprightNotes, v, drawingShapes.upright);
+          }, true));
+          var uprightNotes = drawingNotes();
+          showNotes(uprightNotes, d.svgMarkupMobile, drawingShapes.upright);
+        }
+        inspectorBodyEl.appendChild(phone);
+      }
+    }
+    locField(uiText('Accessible Alt Description'), 'alt', false);
+  }
 
   /* The theme tab: the palette of the whole course and its route map. */
   function buildThemePanel() {
