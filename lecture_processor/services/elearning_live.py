@@ -33,6 +33,8 @@ NEW_PARTICIPANTS_PER_ADDRESS = 2 * MAX_PARTICIPANTS_PER_ADDRESS
 _NEW_PARTICIPANT_WINDOW_SECONDS = 300
 # Different phones that can answer one question in a session; phones that left still count.
 MAX_ANSWERS_PER_QUESTION = 2 * MAX_PARTICIPANTS
+# Phones a session remembers having let in, so one that comes back is not counted as new.
+MAX_REMEMBERED_PHONES = 4 * MAX_PARTICIPANTS
 # The presenter sees the newest written answers of a question, each at most this long.
 MAX_REFLECTION_CARDS = 200
 MAX_REFLECTION_CHARS = 600
@@ -199,6 +201,8 @@ def _new_entry(session: dict, *, hydrated: bool) -> dict:
     return {
         'session': session,
         'participants': {},
+        # Every phone this session let in, with its number: a locked phone that comes back keeps both.
+        'seen': {},
         'nextNum': 1,
         'answers': {},
         # Answers change what the presenter shows, never what a phone shows.
@@ -396,7 +400,9 @@ def _touch_participant(runtime, entry: dict, key: str, address: str = '') -> dic
         if address and sum(1 for other in entry['participants'].values()
                            if other.get('address') == address) >= MAX_PARTICIPANTS_PER_ADDRESS:
             return None
-    if address:
+        returning = key in entry['seen']
+    # Only a phone this session never let in counts against the limit for new phones.
+    if address and not returning:
         allowed, _retry = limiter.check_rate_limit(
             key=f"elearning:live-join:{entry['session']['code']}:{address}", limit=NEW_PARTICIPANTS_PER_ADDRESS,
             window_seconds=_NEW_PARTICIPANT_WINDOW_SECONDS, runtime=runtime, local_only=True,
@@ -414,8 +420,14 @@ def _touch_participant(runtime, entry: dict, key: str, address: str = '') -> dic
         if address and sum(1 for other in entry['participants'].values()
                            if other.get('address') == address) >= MAX_PARTICIPANTS_PER_ADDRESS:
             return None
-        meta = {'num': entry['nextNum'], 'last_seen': now_ts, 'address': address}
-        entry['nextNum'] += 1
+        num = entry['seen'].get(key)
+        if num is None:
+            num = entry['nextNum']
+            entry['nextNum'] += 1
+            if len(entry['seen']) >= MAX_REMEMBERED_PHONES:
+                entry['seen'].pop(next(iter(entry['seen'])))
+            entry['seen'][key] = num
+        meta = {'num': num, 'last_seen': now_ts, 'address': address}
         entry['participants'][key] = meta
         return meta
 
@@ -983,7 +995,11 @@ def public_get_live_state(runtime, raw_code: str):
     is_spotlight_host = bool(spotlight_key and key and spotlight_key == key)
     spotlight_active = bool(spotlight_key)
 
-    etag = (f'"{session_doc["stateVersion"]}-{course["version"]}-{int(is_spotlight_host)}'
+    # Made of what a phone shows only: the clock, the group, a hidden card or how the beamer divides
+    # a slide change nothing on a phone, so they cost a room of phones no new download.
+    shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
+             int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
+    etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
             f'-{int(spotlight_active)}-{int(stores)}-{status}"')
     if request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)

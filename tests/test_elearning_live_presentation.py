@@ -1140,3 +1140,41 @@ def test_a_burst_of_stored_answers_reads_each_row_and_the_course_once(live_env, 
     db.put('elearning_expeditions/pres-course', course)
     elearning_live._LIVE_CACHE[code]['course']['checked'] = 0
     assert _answer(client, code, phones[0], value='fact', consent=True, collectionVersion='v1').json['stored'] is False
+
+
+def test_a_room_on_one_network_keeps_answering_after_phones_were_away(live_env, monkeypatch):
+    """Locked phones drop out after 45 seconds; when they come back they are the same participants."""
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    clock = [elearning_live._now()]
+    monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
+    phones = [f'sess_away_{n:04d}' for n in range(150)]
+    seats = None
+    for _round in range(3):
+        numbers = [client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['participantNum'] for sid in phones]
+        assert None not in numbers
+        # Each phone keeps the number it got when it first joined.
+        assert seats is None or numbers == seats
+        seats = numbers
+        assert {_answer(client, code, sid).status_code for sid in phones} == {200}
+        clock[0] += 50
+        _patch(client, code, resultsVisible=False)
+        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['participantCount'] == 0
+    assert sorted(seats) == list(range(1, 151))
+
+
+def test_changes_a_phone_does_not_show_cost_phones_no_new_download(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    url = f'/api/elearning/public/live/{code}?sid=sess_etag_phone1'
+    first = client.get(url)
+    for change in ({'slideParts': {'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}}, {'timer': 'pause'},
+                   {'timerTarget': 30}, {'toggleHideReflection': 'blk_ref:someone'}):
+        assert _patch(client, code, **change).status_code == 200
+        assert client.get(url, headers={'If-None-Match': first.headers['ETag']}).status_code == 304, change
+    # What a phone does show still reaches it.
+    _patch(client, code, votingLocked=True)
+    locked = client.get(url, headers={'If-None-Match': first.headers['ETag']})
+    assert locked.status_code == 200 and locked.json['votingLocked'] is True

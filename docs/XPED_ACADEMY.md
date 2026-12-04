@@ -26,7 +26,7 @@ The in-process rate limiter shares state across threads in one worker. Live pres
 
 Live answers are added to the course results only when the course collects responses. The join screen tells participants which applies before they join. Answers given under different collection settings are kept in separate result rows.
 
-A live session holds up to 500 phones, at most 150 of them from one network address, and closes on its own when the presenter has not changed anything for 12 hours. One network address adds at most 300 new phones to a session in five minutes, so a full room on one school network joins, and rejoins once, without waiting. A question keeps the answers of at most 1,000 different phones per session; phones that answered before can still change their answer. The presenter receives the newest 200 written answers of a question, each cut at 600 characters, together with the total count.
+A live session holds up to 500 phones, at most 150 of them from one network address, and closes on its own when the presenter has not changed anything for 12 hours. One network address adds at most 300 new phones to a session in five minutes, so a full room on one school network joins without waiting. A phone that was away, for example locked for a minute, comes back with its own number and does not count as new. A question keeps the answers of at most 1,000 different phones per session; phones that answered before can still change their answer. The presenter receives the newest 200 written answers of a question, each cut at 600 characters, together with the total count.
 
 Live answers that the course collects are checked against the course's collection settings at most two seconds earlier. The write itself reads only the participant's own result row, so their earlier answers stay in it.
 
@@ -46,7 +46,7 @@ The server remembers for 30 seconds that a signed-in presenter may present a cou
 
 ## Live phones
 
-A phone asks for the state of the session with an `ETag`. The server answers with `X-Poll-After`, the seconds to wait: 2 in a small room, rising with the number of phones to at most 6, so slide changes still reach every phone within a few seconds. Phones spread their questions at random around that time. After an error a phone waits a random time up to a doubling limit (at most 30 seconds) and respects `Retry-After`. A phone stops asking when the session no longer exists and shows its closing card; a server that restarts is waited for with "Verbinden…".
+A phone asks for the state of the session with an `ETag` made of what a phone shows, so the clock, the group, a hidden card or the division of a slide cost the room no new download. The server answers with `X-Poll-After`, the seconds to wait: 2 in a small room, rising with the number of phones to at most 6, so slide changes still reach every phone within a few seconds. Phones spread their questions at random around that time. After an error a phone waits a random time up to a doubling limit (at most 30 seconds) and respects `Retry-After`. A phone stops asking when the session no longer exists and shows its closing card; a server that restarts is waited for with "Verbinden…".
 
 Codes never contain 0, 1, I or O. The join page says so when someone types one, and tells a wrong code apart from a code without a session (400 and 404 from the server). Someone who opens the code of a finished session without having taken part sees that the session is over. A session whose course went to the trash shows phones only that it is over, without the course's title or slides.
 
