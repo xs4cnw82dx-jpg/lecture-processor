@@ -5,7 +5,7 @@
   <form class="el-dialog-body" id="academy-folder-pin-form">
     <p>{{ xped_t('library.pinHelp') }}</p>
     <div class="ac-pin-list" id="academy-folder-pin-list"></div>
-    <p id="academy-folder-pin-error" class="field-error" role="alert" hidden></p>
+    <p id="academy-folder-pin-error" class="ac-notice ac-notice-inline" data-tone="error" role="alert" hidden></p>
     <div class="el-dash-actions">
       <button type="button" class="btn" id="academy-folder-pin-cancel">{{ tr("Cancel") }}</button>
       <button type="submit" class="btn primary">{{ tr("Save") }}</button>
@@ -21,10 +21,10 @@
     </div>
     <div class="el-field" id="academy-folder-destination-field" hidden>
       <label for="academy-folder-destination">{{ tr("Destination folder") }}</label>
-      <select id="academy-folder-destination"></select>
+      <select id="academy-folder-destination" data-app-select></select>
     </div>
-    <p id="academy-folder-delete-note" hidden>{{ tr("Expeditions in this folder will move to Unfiled. Learner links and responses stay available.") }}</p>
-    <p id="academy-folder-error" class="field-error" role="alert" hidden></p>
+    <p id="academy-folder-delete-note" class="ac-notice" data-tone="info" hidden>{{ tr("Expeditions in this folder will move to Unfiled. Learner links and responses stay available.") }}</p>
+    <p id="academy-folder-error" class="ac-notice ac-notice-inline" data-tone="error" role="alert" hidden></p>
     <div class="el-dash-actions">
       <button type="button" class="btn" id="academy-folder-cancel">{{ tr("Cancel") }}</button>
       <button type="submit" class="btn primary" id="academy-folder-confirm">{{ tr("Save") }}</button>

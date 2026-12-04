@@ -25,7 +25,17 @@
     ['score', uiText('report.correct')],
     ['comments', uiText('report.comments')],
   ];
-  let state, selected = -1, sort = null, descending = false, callbacks = {};
+  // The table sort is kept in the address (sort=…&desc=1), so a reload keeps the same view.
+  const startView = new URLSearchParams(root.location.search);
+  let state, selected = -1, callbacks = {};
+  let sort = columns.some(entry => entry[0] === startView.get('sort')) ? startView.get('sort') : null;
+  let descending = sort ? startView.get('desc') === '1' : false;
+  function rememberSort() {
+    const url = new URL(root.location.href);
+    if (sort) url.searchParams.set('sort', sort); else url.searchParams.delete('sort');
+    if (sort && descending) url.searchParams.set('desc', '1'); else url.searchParams.delete('desc');
+    root.history.replaceState(root.history.state, '', url);
+  }
   const expanded = new Set();
 
   function button(text, action) {
@@ -260,6 +270,7 @@
       const trigger = button(label, () => {
         descending = sort === key ? !descending : !['name', 'time','estimatedMinutes'].includes(key);
         sort = key;
+        rememberSort();
         stations('sort-' + key);
       });
       trigger.setAttribute('aria-label',label);

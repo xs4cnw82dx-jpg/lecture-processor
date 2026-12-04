@@ -57,9 +57,17 @@
   function link(title, href, cls) {
     const a = node('a', title, cls); a.href = href; return a;
   }
-  function notice(text) { status.textContent = text; status.hidden = !text; }
+  // Messages are a styled notice (errors with their retry inside); loading stays a quiet line.
+  function notice(text, tone) {
+    el('status-text').textContent = text;
+    status.hidden = !text;
+    status.className = tone ? 'ac-notice' : 'ao-status-quiet';
+    if (tone) status.dataset.tone = tone; else delete status.dataset.tone;
+    status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    el('status-actions').hidden = el('retry').hidden;
+  }
   function hideContent(keepFilters) {
-    for (const id of ['library','new-course','welcome','start','stats','courses','feedback','archive','retry','signin','contact']) {
+    for (const id of ['library','new-course','welcome','start','stats','courses','feedback','archive','retry','signin','contact','kpis-note']) {
       // The period buttons, group menu and dates live in #ao-stats. Hiding it would drop keyboard focus.
       if (keepFilters && id === 'stats') continue;
       if (el(id)) el(id).hidden = true;
@@ -100,10 +108,13 @@
     const legend = node('div',null,'ao-split-counts');
     const openCount = current.sessions - current.completed;
     legend.append(node('span',uiText('overview.completedCount', { count: number(current.completed) })),
-      node('span',uiText('overview.openCount', { count: number(openCount) }) + (current.sessions ? ' · ' + percent(100 * openCount / current.sessions) : '')));
+      node('span',uiText('overview.openCount', { count: number(openCount) })));
     completion.replaceChildren();
     if (current.sessions) {
-      completion.append(node('div',percent(current.completion),'ao-metric-big'),
+      // Before anyone finishes, a sentence says so instead of a large dash.
+      const big = current.completed > 0 && current.completion != null
+        ? node('div',percent(current.completion),'ao-metric-big') : node('p',uiText('overview.noneCompleted'),'ao-metric-note');
+      completion.append(big,
         bar(current.completed,current.sessions,uiText('overview.completion')),legend,
         node('p',sample,'ao-caption'));
     } else {
@@ -125,16 +136,20 @@
       const delta = !previous.sessions || current[key] == null || previous[key] == null ? null : current[key] - previous[key];
       const change = delta == null ? null : (delta > 0 ? '+' : delta < 0 ? '−' : '') +
         (key === 'completion' ? number(Math.abs(delta),{maximumFractionDigits:1}) + ' pp' : metricValue(key,Math.abs(delta)));
-      const comparison = node('small',change == null ? uiText('overview.noComparison') :
-        uiText('overview.comparedToPrevious', { difference: change }));
-      if (key === 'completion' && delta) comparison.dataset.direction = delta > 0 ? 'up' : 'down';
-      b.append(node('span',label),node('strong',metricValue(key,current[key])),comparison);
+      b.append(node('span',label),node('strong',metricValue(key,current[key])));
+      // Without an earlier period the cards say nothing; one line below them explains it once.
+      if (change != null) {
+        const comparison = node('small',uiText('overview.comparedToPrevious', { difference: change }));
+        if (key === 'completion' && delta) comparison.dataset.direction = delta > 0 ? 'up' : 'down';
+        b.append(comparison);
+      }
       b.addEventListener('click',() => {
         metricFilter = metricFilter === key ? '' : key;
         drawStats(); drawTable(); el('courses').scrollIntoView({block:'nearest'}); el('kpis').querySelector('[data-metric="' + key + '"]').focus({preventScroll:true});
       });
       kpis.append(b);
     });
+    el('kpis-note').hidden = !!previous.sessions;
   }
 
   function filterControls() {
@@ -245,7 +260,10 @@
     const htmlHead = el('table-head'), tbody=el('rows');
     coverObserver.disconnect(); tbody.replaceChildren();
     const editorial = data.studioAdmin || data.canCreate || data.courses.some(c => c.role !== 'translate');
-    const columns = editorial ? headings : [
+    // The owner column only helps when someone else owns one of the expeditions.
+    const me = (user?.email || '').toLowerCase();
+    const otherOwners = data.courses.some(c => c.role !== 'owner' || (c.owner && c.owner.toLowerCase() !== me));
+    const columns = editorial ? headings.filter(([key]) => key !== 'owner' || otherOwners) : [
       ...headings.filter(([k]) => ['title','languages'].includes(k)),
       ['dueDate', uiText('overview.column.dueDate')], headings.find(([k]) => k === 'updatedAt'),
     ];
@@ -292,7 +310,7 @@
         node('td',duration(c.metrics?.medianSeconds, 'compact') + ' / ' + duration((c.estimate || 0) * 60)),
         node('td',c.drop ? lang(c.drop.title) + ' · ' + percent(c.drop.percent) : '—'));
       row.append(node('td',c.updatedAt ? date(c.updatedAt * 1000,{dateStyle:'medium'}) : '—'));
-      if (editorial) {
+      if (editorial && otherOwners) {
         const ownerTd = node('td');
         if (c.owner || c.ownerName) {
           const ownerDisplay = (c.ownerName || '').trim() || (c.owner || '').split('@')[0];
@@ -313,6 +331,12 @@
     });
     el('table-empty').hidden = !!rows.length;
   }
+  el('show-all').addEventListener('click', () => {
+    metricFilter = '';
+    drawStats(); drawTable();
+    el('courses-title').setAttribute('tabindex','-1');
+    el('courses-title').focus();
+  });
 
   function render() {
     notice(''); el('loading').hidden = true;
@@ -370,7 +394,7 @@
       if (request !== generation) return;
       const hadFocus = keepFilters && el('stats').contains(document.activeElement);
       hideContent(); el('loading').hidden=true; el('retry').hidden=false;
-      notice(uiText('overview.loadFailed'));
+      notice(uiText('overview.loadFailed'), 'error');
       if (hadFocus) el('retry').focus();
     } finally {
       clearTimeout(loadingTimer);
@@ -417,7 +441,7 @@
   });
   el('filters').addEventListener('submit',evt => {
     evt.preventDefault(); const start=el('from').value, end=el('to').value;
-    if (!start || !end || start>end) { notice(uiText('overview.invalidDates')); return; }
+    if (!start || !end || start>end) { notice(uiText('overview.invalidDates'), 'warning'); return; }
     docs.delete('days'); docs.set('from',start); docs.set('to',end); changePeriod();
   });
   el('route-toggle').addEventListener('click',() => { showRoutes=!showRoutes; el('route-toggle').setAttribute('aria-pressed',String(showRoutes)); drawTable(); });
@@ -441,7 +465,7 @@
       const result=await res.json();
       if (auth.currentUser?.uid===creatingAs) location.assign(courseUrl(result.expedition.id) + '/bewerken');
     } catch (_) {
-      if (auth.currentUser?.uid===creatingAs) notice(uiText('overview.createFailed'));
+      if (auth.currentUser?.uid===creatingAs) notice(uiText('overview.createFailed'), 'error');
     } finally { presets.forEach(other => {other.disabled=false;}); }
   }));
   try {
@@ -460,6 +484,6 @@
     });
   } catch (_) {
     hideContent(); el('loading').hidden=true;
-    notice(uiText('overview.authUnavailable'));
+    notice(uiText('overview.authUnavailable'), 'warning');
   }
 })();

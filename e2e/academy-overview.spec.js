@@ -41,7 +41,7 @@ test('dashboard filters, statistics and keyboard course links use one overview r
   });
   await page.goto(academyOrigin);
   await expect(page.locator('.ao-metric-big')).toHaveText('58%');
-  await expect(page.locator('.ao-split-counts')).toContainText('42%');
+  await expect(page.locator('.ao-split-counts')).toContainText('nog bezig');
   const cards = page.locator('#ao-kpis');
   await expect(cards.getByRole('button')).toHaveCount(4);
   await expect(cards.getByRole('button', {name:/Gestarte sessies/})).toContainText('+4 t.o.v. vorige periode');
@@ -52,7 +52,9 @@ test('dashboard filters, statistics and keyboard course links use one overview r
   await expect(page.locator('#ao-rows tr')).toHaveCount(2);
   expect(reads.map(q=>q.get('days'))).toEqual([null,'7']);
   await expect(cards.getByRole('button',{name:/Gestarte sessies/})).toContainText('+2 t.o.v. vorige periode');
-  await expect(cards.getByRole('button',{name:/Mediane actieve tijd/})).toContainText('Geen vergelijkingsgegevens');
+  // A figure without an earlier value has no comparison line instead of a repeated "no data" text.
+  await expect(cards.getByRole('button',{name:/Mediane actieve tijd/})).not.toContainText('t.o.v.');
+  await expect(page.getByText('Geen vergelijkingsgegevens')).toHaveCount(0);
   await page.getByRole('button',{name:'Routes tonen'}).click();
   await expect(page.locator('#ao-rows [role="img"]')).toHaveCount(2);
   const links=page.locator('#ao-rows .ao-course-link');

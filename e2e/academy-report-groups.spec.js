@@ -48,20 +48,19 @@ test('a meeting moves to another group and groups are merged and archived on the
   await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
   const groups = page.locator('#el-resp-groups');
   await expect(groups.getByRole('row').filter({ hasText: 'Beijum' })).toContainText('3');
-  await expect(page.locator('#ac-report-meetings tbody select')).not.toHaveCount(0);
-  await page.evaluate(() => {
-    const select = [...document.querySelectorAll('#ac-report-meetings select')].find(item => item.value === 'selwerd');
-    select.value = 'beijum';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  // The meeting's group is an Academy select, not the browser's own list.
+  const meetingGroup = page.locator('#ac-report-meetings tbody tr').filter({ has: page.locator('select option:checked', { hasText: 'Selwerd' }) }).locator('.app-select-button');
+  await expect(meetingGroup).toHaveCount(1);
+  await meetingGroup.click();
+  await page.getByRole('option', { name: 'Beijum', exact: true }).click();
   await expect(groups.getByRole('row').filter({ hasText: 'Beijum' })).toContainText('5');
   await page.getByRole('button', { name: 'Groepen beheren' }).click();
   const dialog = page.getByRole('dialog', { name: 'Groepen beheren' });
   await dialog.getByLabel('Nieuwe groep').fill('Oosterpark');
   await dialog.getByRole('button', { name: 'Toevoegen' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Naam van groep Oosterpark' })).toBeVisible();
-  await dialog.locator('.ac-group-row').filter({ has: page.getByRole('textbox', { name: 'Naam van groep Oosterpark' }) }).getByRole('button', { name: 'Verwijder' }).click();
+  await dialog.locator('.ac-group-row').filter({ has: page.getByRole('textbox', { name: 'Naam van groep Oosterpark' }) }).getByRole('button', { name: 'Verwijderen' }).click();
   await expect(dialog.getByRole('textbox', { name: 'Naam van groep Oosterpark' })).toHaveCount(0);
-  await dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Archiveer' }).click();
-  await expect(dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Zet terug' })).toBeVisible();
+  await dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Archiveren' }).click();
+  await expect(dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Terugzetten' })).toBeVisible();
 });

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  {% set learner_title = (academy_initial_course or {}).get('startPage', {}).get('title', {}).get(academy_locale) or (academy_initial_course or {}).get('title') or xped_copy('Expeditie', 'Expedition') %}
+  {% set learner_title = (academy_initial_course or {}).get('startPage', {}).get('title', {}).get(academy_locale) or (academy_initial_course or {}).get('title') or xped_t('workspace.course') %}
   <title>{{ learner_title }} · xPED Academy</title>
   <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet('player') }}">
   {% include 'academy/_fonts.html' %}

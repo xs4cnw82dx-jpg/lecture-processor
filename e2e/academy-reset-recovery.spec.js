@@ -56,6 +56,7 @@ test('a renamed course requires a new confirmation after refreshing the report',
   const dialog = page.getByRole('dialog', {name: 'Statistieken wissen?'});
   await expect(dialog).toContainText(title);
   await expect(dialog).toContainText('7 gedeelde sessies in de hele expeditie.');
+  await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', {name: 'Definitief wissen'}).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/De expeditie of de statistieken zijn intussen gewijzigd/)).toBeVisible();

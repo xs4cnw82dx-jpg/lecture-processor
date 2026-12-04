@@ -39,6 +39,24 @@
   function selectLabels() {
     return { hint:uiText('select.searchHint'), search:uiText('select.searchLabel'), empty:uiText('select.noMatches') };
   }
+  // Field messages in the Academy's own words, used by the shared form checks in ux-utils.js.
+  function validationMessage(kind, values) {
+    switch (kind) {
+      case 'required': return uiText('validation.required');
+      case 'tick': return uiText('validation.tick');
+      case 'choose': return uiText('validation.choose');
+      case 'email': return uiText('validation.email');
+      case 'url': return uiText('validation.url');
+      case 'format': return uiText('validation.format');
+      case 'tooLong': return uiText('validation.tooLong', values);
+      case 'tooShort': return uiText('validation.tooShort', values);
+      case 'rangeUnderflow': return uiText('validation.rangeUnderflow', values);
+      case 'rangeOverflow': return uiText('validation.rangeOverflow', values);
+      case 'dateMin': return uiText('validation.dateMin', values);
+      case 'dateMax': return uiText('validation.dateMax', values);
+      default: return uiText('validation.check');
+    }
+  }
   function courseStatus(course) {
     if (course.shareEnabled && course.collectResponses) return ['collecting', uiText('status.collecting')];
     if (course.shareEnabled) return ['live', uiText('status.live')];
@@ -117,5 +135,5 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, localizeCalendars, selectLabels, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
 })(window);

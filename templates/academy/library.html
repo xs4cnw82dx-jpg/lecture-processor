@@ -5,7 +5,7 @@
 {% from 'academy/_loading.html' import loading %}
 {% from 'academy/_shell_icons.html' import icon %}
 {% block body_attrs %} class="el-library-body academy-body"{% endblock %}
-{% block title %}{{ 'Expeditionen' if academy_locale == 'de' else 'Expedities' }} · xPED Academy{% endblock %}
+{% block title %}{{ tr("Expeditions") }} · xPED Academy{% endblock %}
 {% block body %}
   {% include '_academy_header.html' %}
     <main class="app-shell-page el-dash" id="main-content" tabindex="-1">
@@ -23,25 +23,14 @@
         </div>
       </header>
 
-      <div class="academy-folder-bar" id="academy-folder-bar" hidden>
-        <span class="ac-folder-label-group">
-          <span class="ac-folder-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>
-          </span>
-          <label for="academy-folder-filter">{{ tr("Folder") }}</label>
-        </span>
-        <select id="academy-folder-filter" class="xped-input"><option value="*">{{ tr("All expeditions") }}</option></select>
-        <div class="ac-folder-pins" id="academy-folder-pins" role="group" aria-label="{{ xped_t('library.pinnedFolders') }}"></div>
-        <div class="ac-folder-actions">
-          <button type="button" class="btn small ac-pin-btn" id="academy-folder-pin" aria-haspopup="dialog" title="{{ xped_t('library.pinTitle') }}">{{ icon('pin', 15) }}<span>{{ xped_t('library.pin') }}</span></button>
-          <button type="button" class="btn small" id="academy-folder-create">{{ tr("New folder") }}</button>
-          <button type="button" class="btn small ac-icon-btn" id="academy-folder-rename" aria-label="{{ tr("Rename folder") }}" title="{{ tr("Rename folder") }}" hidden>{{ icon('pencil', 16) }}</button>
-          <button type="button" class="btn small danger ac-icon-btn" id="academy-folder-delete" aria-label="{{ tr("Delete folder") }}" title="{{ tr("Delete folder") }}" hidden>{{ icon('trash', 16) }}</button>
+      {# One bar: the folder, its pins and folder actions, then kind, view and search. #}
+      <div class="el-dash-search-row ac-library-bar" id="ac-library-bar">
+        <div class="academy-folder-bar" id="academy-folder-bar" hidden>
+          <label class="sr-only" for="academy-folder-filter">{{ tr("Folder") }}</label>
+          <select id="academy-folder-filter" class="xped-input" data-app-select><option value="*">{{ xped_t('library.allFolders') }}</option></select>
+          <div class="ac-folder-pins" id="academy-folder-pins" role="group" aria-label="{{ xped_t('library.pinnedFolders') }}"></div>
+          <div class="ac-folder-actions" id="academy-folder-menu"></div>
         </div>
-      </div>
-
-      <div class="el-dash-search-row">
-        <div id="el-dash-status" class="el-exp-meta" role="status" aria-live="polite"></div>
         <div class="ac-library-filters" id="ac-library-filters" hidden>
           <select data-app-select id="ac-library-kind" aria-label="{{ xped_t('kind.label') }}">
             <option value="">{{ xped_t('kind.all') }}</option>
@@ -57,10 +46,13 @@
         </div>
         <input type="search" id="el-dash-search" class="xped-input el-dash-search-input" placeholder="{{ tr("Search expeditions…") }}" aria-label="{{ tr("Search expeditions") }}" hidden>
       </div>
-      <div id="ac-library-order" class="ac-library-order" hidden>
-        <label for="ac-library-sort">{{ xped_t('library.sortBy') }}</label>
-        <select id="ac-library-sort" class="xped-input"></select>
-        <button id="ac-library-direction" type="button" class="btn small"></button>
+      <div class="ac-library-meta">
+        <div id="el-dash-status" class="el-exp-meta" role="status" aria-live="polite"></div>
+        <div id="ac-library-order" class="ac-library-order" hidden>
+          <label for="ac-library-sort">{{ xped_t('library.sortBy') }}</label>
+          <select id="ac-library-sort" class="xped-input" data-app-select></select>
+          <button id="ac-library-direction" type="button" class="btn small"></button>
+        </div>
       </div>
       <a class="btn" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
       <button type="button" class="btn small" id="el-retry" hidden>{{ tr("Try again") }}</button>
@@ -69,8 +61,8 @@
       <details class="ac-trash" id="ac-trash" hidden>
         <summary><span id="ac-trash-title"></span></summary>
         <p class="ac-trash-help">{{ xped_t('trash.help') }}</p>
-        <p id="ac-trash-empty" hidden>{{ xped_t('library.trashEmpty') }}</p>
-        <ul id="ac-trash-list"></ul>
+        <div class="ac-empty" id="ac-trash-empty" hidden><p class="ac-empty-title">{{ xped_t('library.trashEmptyTitle') }}</p><p class="ac-empty-text">{{ xped_t('library.trashEmpty') }}</p></div>
+        <div id="ac-trash-list"></div>
       </details>
     </main>
 
@@ -97,7 +89,7 @@
         <input type="text" id="el-rename-input" maxlength="200" required autofocus>
       </div>
       <div class="el-dash-actions">
-        <p class="field-error" id="el-rename-error" role="alert" hidden></p>
+        <p class="ac-notice ac-notice-inline" data-tone="error" id="el-rename-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-rename-cancel">{{ tr("Cancel") }}</button>
         <button type="submit" class="btn primary" id="el-rename-confirm">{{ xped_t('Save') }}</button>
       </div>
@@ -121,7 +113,7 @@
           <span><strong>{{ xped_t('kind.hybrid') }}</strong><small>{{ xped_t('kind.hybridHelp') }}</small></span></label>
       </fieldset>
       <div class="el-dash-actions">
-        <p class="field-error" id="ac-kind-error" role="alert" hidden></p>
+        <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-kind-error" role="alert" hidden></p>
         <button type="button" class="btn" id="ac-kind-cancel">{{ tr("Cancel") }}</button>
         <button type="submit" class="btn primary">{{ xped_t('Save') }}</button>
       </div>
@@ -135,12 +127,12 @@
     </div>
     <form class="el-dialog-body" id="ac-erase-form">
       <p id="ac-erase-name" translate="no"></p>
-      <p id="ac-erase-effect" role="status"></p>
+      <p id="ac-erase-effect" class="ac-notice" data-tone="warning" role="status"></p>
       <label class="ac-erase-check"><input type="checkbox" id="ac-erase-agree" required> <span>{{ xped_t('trash.understand') }}</span></label>
       <div class="el-dash-actions">
-        <p class="field-error" id="ac-erase-error" role="alert" hidden></p>
+        <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-erase-error" role="alert" hidden></p>
         <button type="button" class="btn" id="ac-erase-cancel">{{ tr("Cancel") }}</button>
-        <button type="submit" class="btn danger" id="ac-erase-confirm">{{ xped_t('trash.erase') }}</button>
+        <button type="submit" class="btn danger" id="ac-erase-confirm" disabled>{{ xped_t('trash.erase') }}</button>
       </div>
     </form>
   </dialog>

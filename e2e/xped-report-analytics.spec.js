@@ -138,7 +138,12 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     data.weekly = [data.weekly[2]];
     await page.locator('#el-resp-period').selectOption('7',{force:true});
     await expect(trend.locator('svg')).toHaveCount(0);
-    await expect(trend).toContainText('Gestart 30');
+    // One week is a small two-bar chart, without the internal version number.
+    const single = trend.locator('.ac-trend-single .el-chart-row');
+    await expect(single).toHaveCount(2);
+    await expect(single.first()).toContainText('Gestart');
+    await expect(single.first()).toContainText('30');
+    await expect(trend).not.toContainText(/\bv\d/);
     await expect(page).toHaveURL(/days=7/);
     await expect(page).toHaveTitle('Resultaten · Course draft · xPED Academy');
     await tab('Verloop');

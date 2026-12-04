@@ -31,7 +31,7 @@
       <span class="academy-error-brand">{% include 'academy/_error_wordmark.html' %}</span>
       <h1>{{ title }}</h1>
       <p>{{ detail }}</p>
-      {% if status in (404, 410) %}<a href="https://xped.net/{{ locale }}/" referrerpolicy="no-referrer">{{ xped_t('learnerError.about') }}</a>{% endif %}
+      {% if status in (404, 410) %}<a class="xped-btn xped-btn-secondary" href="https://xped.net/{{ locale }}/" referrerpolicy="no-referrer">{{ xped_t('learnerError.about') }}</a>{% endif %}
       {% if status >= 500 %}<a href="" class="xped-btn xped-btn-primary">{{ xped_t('learnerError.retry') }}</a>{% endif %}
     </div>
     <div class="academy-error-art" aria-hidden="true"></div>

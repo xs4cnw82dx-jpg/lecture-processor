@@ -6,7 +6,8 @@
   var Blocks = window.XpedElearningBlocks;
   var RouteMap = window.XpedElearningRouteMap;
 
-  if (document.body.dataset.siteTitle === 'xPED Academy') {
+  var academyPlayer = document.body.dataset.siteTitle === 'xPED Academy';
+  if (academyPlayer) {
     var learnerScheme = window.matchMedia('(prefers-color-scheme: dark)');
     var updateLearnerScheme = function () {
       document.body.dataset.learnerAppearance = learnerScheme.matches ? 'dark' : 'light';
@@ -65,6 +66,11 @@
     stepComments: [],
     pilotSent: false,
     syncTimer: null,
+    // A save that failed is sent again with backoff; the full state makes a repeat harmless.
+    unsynced: false,
+    unsyncedCompleted: false,
+    retryTimer: null,
+    retryAttempt: 0,
   };
 
   // Active time per step. It is kept only for sessions whose consent included it.
@@ -139,6 +145,8 @@
         state.peerDisclosureTypes = Object.assign(Object.create(null), saved.peerDisclosureTypes);
         state.stepComments = Array.isArray(saved.stepComments) ? saved.stepComments : [];
         state.pilotSent = saved.pilotSent === true;
+        state.unsynced = saved.unsynced === true;
+        state.unsyncedCompleted = saved.unsyncedCompleted === true;
         if (stepTimer && grant.measuresTime === true) stepTimer.load(saved.sharedStepMs);
       }
       if (saved.answers && typeof saved.answers === 'object') state.answers = Object.assign(Object.create(null), saved.answers);
@@ -164,6 +172,8 @@
         answers: state.answers,
         peerDisclosureTypes: state.peerDisclosureTypes,
         pilotSent: state.pilotSent,
+        unsynced: state.unsynced || undefined,
+        unsyncedCompleted: state.unsyncedCompleted || undefined,
         navHistory: state.navHistory,
         visitedStepIds: state.visitedStepIds,
         completedModuleIds: state.completedModuleIds,
@@ -196,6 +206,10 @@
   function resetSharing() {
     resumeQueuedResponse();
     clearTimeout(state.syncTimer);
+    clearTimeout(state.retryTimer);
+    state.unsynced = false;
+    state.unsyncedCompleted = false;
+    state.retryAttempt = 0;
     state.consent = null;
     state.consentStored = false;
     state.sessionId = 'lrn_' + crypto.randomUUID();
@@ -252,12 +266,27 @@
         await new Promise(function (resolve) { state.resumeResponse = resolve; });
       }
       if (!grantIsCurrent(grant)) return { ok: false };
-      var response = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/responses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: body,
-        keepalive: !!keepalive,
-      });
+      var response;
+      try {
+        response = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/responses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: body,
+          keepalive: !!keepalive,
+        });
+      } catch (_err) {
+        // No connection: keep the answers and send them again later.
+        if (grantIsCurrent(grant)) markUnsynced(completed, null);
+        return { ok: false, status: 0 };
+      }
+      if (response.ok) {
+        if (grantIsCurrent(grant)) markSynced();
+        return response;
+      }
+      if (response.status === 429 || response.status >= 500) {
+        if (grantIsCurrent(grant)) markUnsynced(completed, response.headers.get('Retry-After'));
+        return response;
+      }
       if ((response.status === 403 || response.status === 409) && grantIsCurrent(grant)) {
         // A course owner changed the pilot settings while this learner had the course open.
         setConsent(null);
@@ -278,6 +307,52 @@
     clearTimeout(state.syncTimer);
     if (isSharing()) state.syncTimer = setTimeout(function () { sendResponse(completed); }, 350);
   }
+
+  // Seconds from a Retry-After header, which holds either seconds or an HTTP date.
+  function retryAfterSeconds(header) {
+    if (!header) return 0;
+    var seconds = Number(header);
+    if (Number.isFinite(seconds)) return Math.max(0, seconds);
+    var at = Date.parse(header);
+    return Number.isFinite(at) ? Math.max(0, (at - Date.now()) / 1000) : 0;
+  }
+
+  function markSynced() {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = null;
+    state.retryAttempt = 0;
+    if (!state.unsynced) return;
+    state.unsynced = false;
+    state.unsyncedCompleted = false;
+    saveLocalProgress();
+  }
+
+  function markUnsynced(completed, retryAfter) {
+    state.unsynced = true;
+    state.unsyncedCompleted = state.unsyncedCompleted || !!completed || state.view === 'summary';
+    saveLocalProgress();
+    // 2, 4, 8 … seconds up to two minutes, with jitter so a whole class does not retry at once.
+    var backoff = Math.min(120, 2 * Math.pow(2, state.retryAttempt)) * (0.75 + Math.random() * 0.5);
+    state.retryAttempt = Math.min(state.retryAttempt + 1, 8);
+    scheduleRetry(Math.max(retryAfterSeconds(retryAfter), backoff));
+  }
+
+  function scheduleRetry(seconds) {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(retryUnsynced, Math.round(seconds * 1000));
+  }
+
+  function retryUnsynced() {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = null;
+    if (!state.unsynced || !isSharing()) return;
+    if (navigator.onLine === false) return;
+    sendResponse(state.unsyncedCompleted);
+  }
+
+  window.addEventListener('online', function () {
+    if (state.unsynced) retryUnsynced();
+  });
 
   async function fetchAggregate(blockId) {
     try {
@@ -405,11 +480,13 @@
     var heading = document.createElement(expanded ? 'strong' : 'summary');
     heading.textContent = Model.ui(state.lang, 'answerPrivacy');
     var body = document.createElement('p');
-    var messages = [state.canSaveLocally ? 'deviceResume' : 'storageUnavailable'];
+    // The Academy names device storage once, on the start page; a step only repeats what applies to its own questions.
+    var messages = expanded || !academyPlayer ? [state.canSaveLocally ? 'deviceResume' : 'storageUnavailable'] : [];
     if (isSharing()) messages.unshift(measuringTime() ? 'authorAccessWithTime' : 'authorAccess');
     var shared = blocks.filter(sharesAnswer);
     if (shared.some(function (block) { return block.type !== 'wordcloud'; })) messages.push('sharedResults');
     if (shared.some(function (block) { return block.type === 'wordcloud'; })) messages.push('sharedWords');
+    if (!messages.length) return null;
     body.textContent = messages.map(function (key) { return Model.ui(state.lang, key); }).join(' ');
     notice.append(heading, body);
     if (expanded && state.exp.shareOptions && state.exp.shareOptions.collectResponses && state.consent) {
@@ -479,6 +556,25 @@
     });
   }
 
+  // A question whose title repeats the step title keeps it only for screen readers.
+  function hideRepeatedTitles(stack, stepTitle) {
+    var normal = function (text) { return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+    var title = normal(stepTitle);
+    if (!title) return;
+    stack.querySelectorAll('.xped-question-text').forEach(function (heading) {
+      if (normal(heading.textContent) === title) heading.classList.add('sr-only');
+    });
+  }
+
+  function notice(tone, text) {
+    var box = document.createElement('p');
+    box.className = 'ac-notice ac-notice-inline';
+    box.dataset.tone = tone;
+    box.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    box.textContent = text;
+    return box;
+  }
+
   function renderStep() {
     mainEl.classList.add('is-step-view');
     var exp = state.exp;
@@ -519,14 +615,16 @@
     var card = document.createElement('article');
     card.className = 'xped-card domain-accent-' + stepDomain + (state.navDir === 'prev' ? ' anim-prev' : ' anim-next');
 
-    // Clean quiet breadcrumb + segmented progress bar (hide awkward "Stap 1 van 1"!)
+    // Station name and segmented progress (no "Stap 1 van 1"). The Academy shows them under the step title.
     var kicker = document.createElement('div');
-    kicker.className = 'xped-step-kicker-row';
+    kicker.className = 'xped-step-kicker-row' + (academyPlayer ? ' is-below-title' : '');
     var crumb = document.createElement('span');
     crumb.className = 'xped-step-crumb';
-    var dot = document.createElement('span');
-    dot.className = 'xped-domain-dot domain-' + stepDomain;
-    crumb.appendChild(dot);
+    if (!academyPlayer) {
+      var dot = document.createElement('span');
+      dot.className = 'xped-domain-dot domain-' + stepDomain;
+      crumb.appendChild(dot);
+    }
     crumb.appendChild(document.createTextNode(Model.getLocalized(mod.title, lang, defLang) || ('Station ' + (state.modIdx + 1))));
     kicker.appendChild(crumb);
 
@@ -541,13 +639,13 @@
       });
       kicker.appendChild(segs);
     }
-    card.appendChild(kicker);
 
     var h1 = document.createElement('h1');
     h1.className = 'xped-step-title';
     var stTitle = Model.getLocalized(step.title, lang, defLang);
     h1.textContent = stTitle;
-    card.appendChild(h1);
+    if (academyPlayer) card.append(h1, kicker);
+    else card.append(kicker, h1);
 
     var interactiveTypes = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
     function hasAnyStepAnswer() {
@@ -590,9 +688,11 @@
     stack.appendChild(Blocks.renderStepSources(step.blocks, {
       lang: lang, defaultLang: defLang, interactive: true, stepHasAnswered: stepHasAnswered,
     }));
+    if (academyPlayer) hideRepeatedTitles(stack, stTitle);
     card.appendChild(stack);
     if ((step.blocks || []).some(function (block) { return interactiveTypes[block.type]; })) {
-      card.appendChild(responseDisclosure(step.blocks, false));
+      var stepDisclosure = responseDisclosure(step.blocks, false);
+      if (stepDisclosure) card.appendChild(stepDisclosure);
     }
 
     var nav = document.createElement('div');
@@ -647,6 +747,17 @@
       var revStat = document.createElement('span');
       revStat.className = 'xped-caption';
       revStat.setAttribute('role', 'status');
+      if (academyPlayer) {
+        revStat.className = 'ac-notice ac-notice-inline';
+        revStat.hidden = true;
+      }
+      var showCommentStatus = function (tone, text) {
+        revStat.textContent = text;
+        if (!academyPlayer) return;
+        revStat.dataset.tone = tone;
+        revStat.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+        revStat.hidden = false;
+      };
       revRow.appendChild(revSend);
       revRow.appendChild(revStat);
       revPanel.appendChild(revTitle);
@@ -680,11 +791,11 @@
           if (!result.ok) throw new Error('Comment unavailable');
           saveLocalProgress();
           revTa.value = '';
-          revStat.textContent = Model.ui(lang, 'stepCommentSent');
+          showCommentStatus('success', Model.ui(lang, 'stepCommentSent'));
         } catch (_err) {
           if (!grantIsCurrent(commentGrant)) return;
           state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
-          revStat.textContent = Model.ui(lang, 'feedbackFailed');
+          showCommentStatus('error', Model.ui(lang, 'feedbackFailed'));
         } finally {
           revSend.disabled = false;
           revTa.readOnly = false;
@@ -695,10 +806,15 @@
       mainEl.appendChild(revWrap);
     }
 
-    var saveNote = document.createElement('p');
-    saveNote.className = 'el-player-save-note';
-    saveNote.textContent = Model.ui(lang, state.canSaveLocally ? 'savedAutomatically' : 'storageUnavailable');
-    mainEl.appendChild(saveNote);
+    // The Academy names device storage on the start page and warns here only when the browser cannot store progress.
+    if (academyPlayer) {
+      if (!state.canSaveLocally) mainEl.appendChild(notice('warning', Model.ui(lang, 'storageUnavailable')));
+    } else {
+      var saveNote = document.createElement('p');
+      saveNote.className = 'el-player-save-note';
+      saveNote.textContent = Model.ui(lang, state.canSaveLocally ? 'savedAutomatically' : 'storageUnavailable');
+      mainEl.appendChild(saveNote);
+    }
   }
 
   function buildMilestoneCheckSvg() {
@@ -916,6 +1032,10 @@
         subBtn.textContent = Model.ui(lang, 'pilotSubmit');
         var submitError = document.createElement('p');
         submitError.setAttribute('role', 'alert');
+        if (academyPlayer) {
+          submitError.className = 'ac-notice ac-notice-inline';
+          submitError.dataset.tone = 'error';
+        }
         submitError.hidden = true;
         subBtn.addEventListener('click', async function () {
           var feedbackGrant = state.consent;
@@ -958,8 +1078,18 @@
     var thLbl = document.getElementById('el-comfort-theme-lbl');
     var wBtn = document.getElementById('el-theme-warm-btn');
     var cBtn = document.getElementById('el-theme-contrast-btn');
-    homeBtn.setAttribute('aria-label', Model.ui(state.lang, 'returnHome'));
-    comfortTrigger.setAttribute('aria-label', Model.ui(state.lang, 'readingComfort'));
+    // Accessible names start with the visible text, so voice control can use what people see.
+    if (academyPlayer) {
+      homeBtn.removeAttribute('aria-label');
+      var homeHint = homeBtn.querySelector('.el-player-home-hint');
+      if (!homeHint) {
+        homeHint = document.createElement('span');
+        homeHint.className = 'sr-only el-player-home-hint';
+        homeBtn.appendChild(homeHint);
+      }
+      homeHint.textContent = ', ' + Model.ui(state.lang, 'returnHome');
+    } else homeBtn.setAttribute('aria-label', Model.ui(state.lang, 'returnHome'));
+    comfortTrigger.setAttribute('aria-label', 'Aa, ' + Model.ui(state.lang, 'readingComfort'));
     langDD.trigger.setAttribute('aria-label', Model.ui(state.lang, 'language'));
     routeDialog.querySelector('form button').setAttribute('aria-label', Model.ui(state.lang, 'close'));
     var sizes = { sm: 'smallText', md: 'defaultText', lg: 'largeText' };
@@ -1158,6 +1288,7 @@
       document.title = (courseTitle || state.exp.title || 'xPEDitie Pijn') + ' · ' + (document.body.dataset.siteTitle || window.ElearningHost.siteTitle);
       if (phonePreview.open) phonePreview.open(state);
       render();
+      if (state.unsynced && isSharing()) scheduleRetry(1);
     } catch (_err) {
       mainEl.textContent = '';
       var fail = document.createElement('div');

@@ -65,7 +65,7 @@
         <div class="ac-pop-group"><span class="ac-pop-label" id="ac-pop-language">{{ xped_t('shell.language') }}</span><div class="ac-choice" role="group" aria-labelledby="ac-pop-language"><button type="button" data-academy-language="nl" lang="nl" aria-pressed="{{ 'false' if academy_locale|default('nl') == 'de' else 'true' }}">Nederlands</button><button type="button" data-academy-language="de" lang="de" aria-pressed="{{ 'true' if academy_locale|default('nl') == 'de' else 'false' }}">Deutsch</button></div></div>
         <div class="ac-pop-group"><span class="ac-pop-label" id="ac-pop-theme">{{ xped_t('shell.appearance') }}</span><div class="ac-choice" role="group" aria-labelledby="ac-pop-theme"><button type="button" data-academy-theme="light">{{ icon('sun',15) }}{{ xped_t('shell.light') }}</button><button type="button" data-academy-theme="dark">{{ icon('moon',15) }}{{ xped_t('shell.dark') }}</button><button type="button" data-academy-theme="system">{{ xped_t('shell.system') }}</button></div></div>
         {% if not public %}<div class="ac-pop-links"><a href="/instellingen">{{ icon('user',16) }}{{ xped_t('shell.account') }}</a><a href="/expedities?toon=archief">{{ icon('archive',16) }}{{ xped_t('shell.archive') }}</a><a href="/expedities?toon=prullenbak">{{ icon('trash',16) }}{{ xped_t('shell.trash') }}</a><a href="/inloggen" id="academy-verify-email" hidden>{{ xped_t('shell.verifyEmail') }}</a><button type="button" id="academy-signout" hidden>{{ icon('logout',16) }}{{ xped_t('shell.signOut') }}</button></div>{% endif %}
-        <a class="ac-privacy-link" href="/privacy">{{ icon('privacy',14) }}{{ xped_t('shell.privacy') }}</a>
+        <a class="ac-privacy-link" href="/privacy">{{ xped_t('shell.privacy') }}</a>
       </div>
     </div>
   </div>
@@ -73,10 +73,10 @@
 {% endif %}
 {% if not public %}
 <dialog id="ac-search" class="ac-search-dialog" aria-labelledby="ac-search-label">
-  <div class="ac-search-input">{{ icon('search') }}<label class="sr-only" for="ac-jump" id="ac-search-label">{{ xped_t('shell.search') }}</label><input id="ac-jump" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-finder-options" placeholder="{{ xped_t('shell.searchHint') }}" autocomplete="off"><button type="button" class="ac-icon" data-ac-close-search aria-label="{{ xped_t('shell.closeSearch') }}">{{ icon('close',18) }}</button></div>
+  <div class="ac-search-input">{{ icon('search') }}<label class="sr-only" for="ac-jump" id="ac-search-label">{{ xped_t('shell.search') }}</label><input id="ac-jump" type="text" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-finder-options" placeholder="{{ xped_t('shell.searchHint') }}" autocomplete="off"><button type="button" class="ac-icon" data-ac-close-search aria-label="{{ xped_t('shell.closeSearch') }}">{{ icon('close',18) }}</button></div>
   <div id="ac-finder-options" role="listbox" data-ac-pages class="ac-search-results" aria-label="{{ xped_t('shell.searchResults') }}">
     <div data-ac-recent hidden></div>
-    {% for href, glyph, label in sections + [('/instellingen','settings',xped_t('shell.settings'))] %}<a role="option" id="ac-page-choice-{{ loop.index }}" aria-selected="false" tabindex="-1" href="{{ href }}">{{ icon(glyph,18) }}<span>{{ label }}</span>{{ icon('arrow',15) }}</a>{% endfor %}
+    {% for href, glyph, label in sections + [('/instellingen','settings',xped_t('shell.settings'))] %}<a role="option" id="ac-page-choice-{{ loop.index }}" aria-selected="false" tabindex="-1" href="{{ href }}">{{ icon(glyph,18) }}<span>{{ label }}</span></a>{% endfor %}
     <div data-ac-matches></div>
   </div>
   <p hidden role="status" data-ac-no-results>{{ xped_t('shell.noPages') }}</p>

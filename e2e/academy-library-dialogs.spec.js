@@ -55,7 +55,7 @@ test('a pending deletion keeps its dialog open and shows a gateway failure in Du
   });
   await page.goto(academyOrigin + '/expedities');
   await page.locator('[data-expedition-row="a"]').getByRole('button', {name:/^Meer acties voor /}).click();
-  await page.getByRole('menuitem', {name:'Verwijderen', exact:true}).click();
+  await page.getByRole('menuitem', {name:'Naar prullenbak', exact:true}).click();
   const dialog = page.locator('#el-delete-dialog');
   const confirm = dialog.locator('#el-delete-confirm');
   await expect(confirm).toBeEnabled();

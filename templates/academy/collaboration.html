@@ -7,10 +7,15 @@
 {% include '_academy_header.html' %}
 <main class="xc-main" id="main-content" tabindex="-1">
   <div id="xc-content" aria-busy="true"></div>
-  <section id="xc-state" class="xc-state"><h1>{{ 'Team' if academy_view == 'team' else xped_t('workspace.course') }}</h1><p role="status">{{ xped_t('workspace.loading') }}</p>
-    <a id="xc-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.path) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
-    {% if legal_contact_email %}<a id="xc-contact" href="mailto:{{ legal_contact_email }}" hidden>{{ xped_t('workspace.contact') }}</a>{% endif %}
-    <button class="btn" id="xc-retry" type="button" hidden>{{ xped_t('workspace.retry') }}</button>
+  <section id="xc-state" class="xc-state"><h1>{{ 'Team' if academy_view == 'team' else xped_t('workspace.course') }}</h1>
+    <div id="xc-state-notice" class="xc-state-loading" role="status"><p class="ac-notice-text">{{ xped_t('workspace.loading') }}</p>
+      <div class="ac-notice-actions" id="xc-state-actions" hidden>
+        <a id="xc-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.path) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
+        {% if academy_view != 'team' %}<a id="xc-courses" class="btn primary" href="/expedities" hidden>{{ xped_t('workspace.toCourses') }}</a>{% endif %}
+        <button class="btn" id="xc-retry" type="button" hidden>{{ xped_t('workspace.retry') }}</button>
+        {% if legal_contact_email %}<a id="xc-contact" class="btn" href="mailto:{{ legal_contact_email }}" hidden>{{ xped_t('workspace.contact') }}</a>{% endif %}
+      </div>
+    </div>
   </section>
 </main>
 {% include '_academy_footer.html' %}

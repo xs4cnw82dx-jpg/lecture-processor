@@ -8,15 +8,15 @@
   <main class="ac-settings-page" id="main-content" tabindex="-1">
     <h1>{{ xped_t('settings.title') }}</h1>
     <section class="ac-setting-section" aria-labelledby="ac-preferences-title">
-      <div class="ac-section-heading"><span class="ac-section-icon">{{ icon('settings') }}</span><h2 id="ac-preferences-title">{{ xped_t('settings.preferences') }}</h2></div>
+      <div class="ac-section-heading"><h2 id="ac-preferences-title">{{ xped_t('settings.preferences') }}</h2></div>
       <div class="ac-setting-row"><span id="ac-set-lang">{{ xped_t('settings.language') }}</span><div class="ac-choice" role="group" aria-labelledby="ac-set-lang"><button type="button" data-academy-language="nl" lang="nl" aria-pressed="{{ 'true' if academy_locale == 'nl' else 'false' }}">Nederlands</button><button type="button" data-academy-language="de" lang="de" aria-pressed="{{ 'true' if academy_locale == 'de' else 'false' }}">Deutsch</button></div></div>
       <div class="ac-setting-row"><span id="ac-set-theme">{{ xped_t('settings.appearance') }}</span><div class="ac-choice" role="group" aria-labelledby="ac-set-theme"><button type="button" data-academy-theme="light">{{ icon('sun',16) }}{{ xped_t('settings.light') }}</button><button type="button" data-academy-theme="dark">{{ icon('moon',16) }}{{ xped_t('settings.dark') }}</button><button type="button" data-academy-theme="system">{{ xped_t('settings.system') }}</button></div></div>
     </section>
-    <p id="acct-status" role="status" aria-live="polite"></p>
+    <p id="acct-status" class="ac-notice" data-tone="info" role="status" aria-live="polite" hidden></p>
     <a class="btn" id="acct-signin" href="/inloggen?next=/instellingen" hidden>{{ xped_t('settings.signIn') }}</a>
     <div id="acct-controls" hidden>
       <section class="ac-setting-section" aria-labelledby="ac-account-title">
-        <div class="ac-section-heading"><span class="ac-section-icon">{{ icon('user') }}</span><h2 id="ac-account-title">{{ xped_t('settings.account') }}</h2></div>
+        <div class="ac-section-heading"><h2 id="ac-account-title">{{ xped_t('settings.account') }}</h2></div>
         <p id="acct-identity" translate="no"></p>
         <h3>{{ xped_t('settings.export') }}</h3>
         <p>{{ xped_t('settings.exportHelp') }}</p>

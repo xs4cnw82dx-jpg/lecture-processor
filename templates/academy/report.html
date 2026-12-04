@@ -9,14 +9,19 @@
   {% set shell_title = 'Responses & Pilot Analytics' %}
   {% include '_academy_header.html' %}
     <main class="app-shell-page el-dash xc-report-shell" id="main-content" tabindex="-1">
+      {# The same hero as the other course tabs, so the tab row stays where it is. #}
       <header class="xc-page-heading xc-course-heading xc-report-hero">
         <div class="xc-course-intro">
-          <h1 id="el-resp-title" class="page-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <h1 id="el-resp-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <div class="xc-route-summary"><span id="academy-report-status" class="xc-status" hidden></span><span id="academy-report-count"></span><span id="academy-report-strip"></span></div>
           <div class="xc-hero-actions" id="academy-report-actions" hidden>
             <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="btn xc-btn-edit">{{ xped_t('workspace.edit') }}</a>
-            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>
+            <a id="academy-report-present" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}" class="btn xc-btn-present is-secondary" hidden>{{ xped_t('workspace.present') }}</a>
+            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_t('workspace.preview') }}</a>
           </div>
         </div>
+        <div id="academy-report-cover" class="xc-course-cover is-empty" hidden><img id="academy-report-cover-image" alt="" decoding="async">
+          <a class="btn small xc-cover-edit-btn" id="academy-report-cover-edit" href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht" hidden>{{ xped_t('workspace.coverChange') }}</a></div>
       </header>
       <nav class="xc-tabs" id="academy-report-tabs" hidden aria-label="{{ xped_t('workspace.coursePages') }}">
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht">{{ xped_t('workspace.overview') }}</a>
@@ -83,8 +88,13 @@
       </div>
       <div class="ac-report-progress" aria-hidden="true"></div>
       <div id="el-resp-status" role="status"></div>
-      <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
-      <a class="btn" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+      <div class="ac-notice" id="el-resp-notice" data-tone="error" role="alert" hidden>
+        <p class="ac-notice-text" id="el-resp-notice-text"></p>
+        <div class="ac-notice-actions">
+          <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
+          <a class="btn small primary" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+        </div>
+      </div>
       <div class="xc-report-stack">
       {{ loading('report') }}
       <div id="el-response-report" hidden>
@@ -135,7 +145,8 @@
         <p id="academy-reset-count"></p>
       </div>
       <p id="academy-reset-description"></p>
-      <p class="field-error" id="academy-reset-error" role="alert" hidden></p>
+      <label class="ac-erase-check" id="academy-reset-check"><input type="checkbox" id="academy-reset-agree"> <span>{{ xped_t('report.eraseUnderstand') }}</span></label>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="academy-reset-error" role="alert" hidden></p>
       <footer class="ac-reset-dialog-footer">
         <button type="button" class="btn" id="academy-reset-cancel" autofocus>{{ tr('Cancel') }}</button>
         <button type="submit" class="btn danger" id="academy-reset-confirm"></button>
@@ -144,7 +155,7 @@
   </dialog>
 
   <dialog class="academy-step-details" id="academy-step-details" aria-labelledby="academy-step-title">
-    <header><span data-detail-parent></span><form method="dialog"><button class="btn" value="close">{{ tr('report.close') }}</button></form></header>
+    <header><span data-detail-parent></span><form method="dialog"><button class="xc-close" value="close" aria-label="{{ tr('report.close') }}">×</button></form></header>
     <h2 id="academy-step-title" tabindex="-1"></h2>
     <div data-detail-body></div>
     <footer>
@@ -162,7 +173,7 @@
       <p>{{ xped_t('report.manageHelp') }}</p>
       <div class="ac-groups-new"><label for="ac-groups-new">{{ xped_t('report.newGroup') }}</label>
         <input id="ac-groups-new" type="text" maxlength="48" autocomplete="off"><button class="btn primary" type="submit">{{ xped_t('report.addGroup') }}</button></div>
-      <p class="field-error" id="ac-groups-error" role="alert" hidden></p>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-groups-error" role="alert" hidden></p>
       <ul id="ac-groups-list"></ul>
     </form>
   </dialog>
@@ -173,10 +184,11 @@
     </div>
     <form class="el-dialog-body">
       <p id="ac-erase-meeting-text"></p>
-      <p class="field-error" id="ac-erase-meeting-error" role="alert" hidden></p>
+      <label class="ac-erase-check"><input type="checkbox" id="ac-erase-meeting-agree"> <span>{{ xped_t('report.eraseUnderstand') }}</span></label>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-erase-meeting-error" role="alert" hidden></p>
       <div class="el-dash-actions">
         <button type="button" class="btn" data-close-erase autofocus>{{ tr('Cancel') }}</button>
-        <button type="submit" class="btn danger">{{ xped_t('report.eraseMeetingConfirm') }}</button>
+        <button type="submit" class="btn danger" disabled>{{ xped_t('report.eraseMeetingConfirm') }}</button>
       </div>
     </form>
   </dialog>

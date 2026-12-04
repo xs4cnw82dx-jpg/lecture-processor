@@ -25,10 +25,10 @@
     }
     function drawPins() {
       pins.replaceChildren.apply(pins, folders.filter(function (folder) { return folder.pinned && !folder.deleting; }).slice(0, MAX_PINS).map(function (folder, index) {
+        // The full name shows on the pin itself (up to two lines), so no tooltip covers the bar on a phone.
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'ac-pin';
-        button.title = folder.name;
         var name = document.createElement('span');
         name.translate = false;
         name.textContent = folder.name;
@@ -41,7 +41,6 @@
         });
         return button;
       }));
-      byId('pin').hidden = !folders.some(function (folder) { return !folder.deleting; });
     }
     function openPins() {
       var list = byId('pin-list');
@@ -66,7 +65,6 @@
       var full = boxes.filter(function (box) { return box.checked; }).length >= MAX_PINS;
       boxes.forEach(function (box) { box.disabled = full && !box.checked; });
     }
-    byId('pin').addEventListener('click', openPins);
     byId('pin-list').addEventListener('change', limitPins);
     byId('pin-cancel').addEventListener('click', function () { pinDialog.close(); });
     byId('pin-form').addEventListener('submit', async function (event) {
@@ -97,20 +95,31 @@
       return option(label, folder.id, folder.id !== 'account-review');
     }
 
+    // All folder actions sit in one menu at the end of the folder controls.
+    var menu = window.XpedElearningIcons.createDropdown({
+      className: 'ac-folder-menu', leadingIcon: 'more', fixedLabel: '', showChevron: false, ariaLabel: uiText('library.folderActions'), align: 'right', items: [],
+    });
+    byId('menu').append(menu.el);
     function actions() {
       var selected = current(filter.value);
       var custom = selected && selected.id !== 'account-review';
-      byId('rename').hidden = !custom || selected.deleting;
-      byId('delete').hidden = !custom;
+      var items = [{ label: uiText('New folder'), onClick: function () { open('create'); } }];
+      if (folders.some(function (folder) { return !folder.deleting; })) items.push({ label: uiText('library.pinAction'), onClick: openPins });
+      if (custom && !selected.deleting) items.push({ label: uiText('Rename folder'), onClick: function () { open('rename'); } });
+      if (custom) items.push({ divider: true }, { label: uiText('Delete folder'), danger: true, onClick: function () { open('delete'); } });
+      menu.setItems(items);
       drawPins();
     }
+    function refresh(select) { window.Xped.ux.refreshEnhancedSelect(select); }
+    function focusSelect(select) { (select._appSelectInstance ? select._appSelectInstance.button : select).focus(); }
 
     function update(rows, show, selection) {
       var previous = selection === undefined ? filter.value : selection;
       folders = rows || [];
-      filter.replaceChildren(option(uiText('All expeditions'), '*'), option(uiText('Unfiled'), ''));
+      filter.replaceChildren(option(uiText('library.allFolders'), '*'), option(uiText('Unfiled'), ''));
       folders.forEach(function (folder) { filter.add(folderOption(folder)); });
       filter.value = previous === '' || current(previous) ? previous : '*';
+      refresh(filter);
       bar.hidden = !show;
       actions();
     }
@@ -146,15 +155,14 @@
           destination.add(folderOption(folder));
         });
         destination.value = current(course.folderId) && !current(course.folderId).deleting ? course.folderId : '';
+        refresh(destination);
       }
       dialog.showModal();
-      (naming ? name : action === 'move' ? destination : byId('cancel')).focus();
+      if (action === 'move') focusSelect(destination);
+      else (naming ? name : byId('cancel')).focus();
     }
 
     filter.addEventListener('change', function () { actions(); render(); });
-    ['create', 'rename', 'delete'].forEach(function (action) {
-      byId(action).addEventListener('click', function () { open(action); });
-    });
     byId('cancel').addEventListener('click', close);
     dialog.addEventListener('cancel', function (event) {
       if (confirm.disabled) {
@@ -171,6 +179,8 @@
       dialog.setAttribute('closedby', 'none');
       error.hidden = true;
       var action = operation.action;
+      var target = destination.value || '';
+      var previousFolder = operation.course ? operation.course.folderId || '' : '';
       var url = '/api/academy/folders';
       var options = { method: 'POST', body: JSON.stringify({ name: name.value.trim() }) };
       if (action === 'move') {
@@ -185,6 +195,7 @@
         if (editing !== operation) return;
         close();
         await reload(action === 'create' ? data.id : undefined);
+        if (action === 'move' && target !== previousFolder) moved(operation.course, target, previousFolder);
       } catch (err) {
         if (editing === operation && err.code !== 'auth/session-changed') {
           error.textContent = err.message;
@@ -199,8 +210,26 @@
       }
     });
 
+    function folderName(id) {
+      var folder = current(id);
+      return folder ? folderOption(folder).textContent : uiText('Unfiled');
+    }
+    // Moving says where the expedition went and offers the way back, like archiving and the trash.
+    function moved(course, target, previousFolder) {
+      window.Xped.ux.toast(uiText('library.movedTo', { folder: folderName(target) }), { type: 'success', action: {
+        label: uiText('trash.undo'),
+        onClick: async function () {
+          try {
+            await api('/api/academy/expeditions/' + encodeURIComponent(course.id) + '/folder', { method: 'PUT', body: JSON.stringify({ folderId: previousFolder }) });
+            await reload();
+          } catch (err) { if (err.code !== 'auth/session-changed') window.Xped.ux.toast(err.message, { type: 'error' }); }
+        },
+      } });
+    }
+
     return {
       update: update,
+      name: function (id) { return id && current(id) ? folderName(id) : ''; },
       reset: function () { close(); update([], false, '*'); },
       selected: function () { return filter.value !== '*'; },
       matches: function (course) {
@@ -215,6 +244,12 @@
         actions();
       },
       move: function (course) { open('move', course); },
+      showAll: function () {
+        filter.value = '*';
+        refresh(filter);
+        filter.dispatchEvent(new Event('change', { bubbles: true }));
+        focusSelect(filter);
+      },
     };
   };
 })();

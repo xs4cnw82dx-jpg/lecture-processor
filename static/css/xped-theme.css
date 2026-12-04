@@ -601,6 +601,8 @@ button.xped-journey-card:hover { border-color: var(--xped-blue); background: var
   align-items: center;
   gap: 8px;
 }
+/* The Academy shows the station under the step title instead of as a line above it. */
+.xped-step-kicker-row.is-below-title { padding-bottom: 0; border-bottom: 0; margin: -6px 0 22px; }
 
 .xped-step-title {
   font-size: clamp(1.5rem, 3vw, 1.95rem);

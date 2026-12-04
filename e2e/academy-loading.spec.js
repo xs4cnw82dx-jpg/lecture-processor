@@ -58,7 +58,8 @@ test('a report retains its results while a new filter is pending and exposes ret
   await expect(page.locator('.ac-report-progress')).toHaveCSS('height','2px');
   await (await pending).fulfill({status:503,json:{error:'Tijdelijk niet beschikbaar'}});
   await expect(page.locator('.ac-report-progress')).toBeHidden();
-  await expect(page.locator('#el-resp-status')).toContainText('Tijdelijk niet beschikbaar');
+  await expect(page.locator('#el-resp-notice')).toContainText('Tijdelijk niet beschikbaar');
+  await expect(page.locator('#el-resp-notice')).toContainText('De vorige resultaten blijven zichtbaar.');
   await expect(page.locator('#el-resp-retry')).toBeVisible();
   await expect(report).toHaveCSS('opacity','1');
   await expect(report).toContainText('12');

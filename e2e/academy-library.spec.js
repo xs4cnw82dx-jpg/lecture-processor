@@ -47,7 +47,7 @@ test('an author navigates the visible courses, opens permitted actions and reach
   await expect(table).toHaveCount(0);
   await search.fill('Tweede');
   await expect(table.locator('tbody tr')).toHaveCount(1);
-  await expect(second.getByRole('link',{name:/DE · Te controleren/})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de&filter=controleren');
+  await expect(second.getByRole('link',{name:/DE · te controleren/})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de&filter=controleren');
   await page.setViewportSize({width:390,height:844});
   await expect(second).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -77,7 +77,7 @@ test('a course goes to the trash first and comes back from there', async ({page,
   const row = page.locator('[data-expedition-row="a"]');
   const remove = async () => {
     await row.getByRole('button', {name:/^Meer acties voor /}).click();
-    await page.getByRole('menuitem',{name:'Verwijderen',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Naar prullenbak',exact:true}).click();
     const dialog = page.getByRole('dialog', {name:'Naar de prullenbak?'});
     await expect(dialog).toContainText('Je resultaten blijven bewaard');
     await dialog.getByRole('button', {name:'Naar prullenbak'}).click();
@@ -97,8 +97,12 @@ test('a course goes to the trash first and comes back from there', async ({page,
   const erase = page.getByRole('dialog', {name:'Definitief verwijderen?'});
   const effect = erase.locator('#ac-erase-effect');
   await expect(effect).toContainText('17 opgeslagen resultaten zijn na verwijdering niet meer toegankelijk');
-  // Nothing is erased before the owner ticks the box.
-  await erase.getByRole('button', {name:'Definitief verwijderen'}).click();
+  // Nothing can be erased before the owner ticks the box.
+  await expect(erase.getByRole('button', {name:'Definitief verwijderen'})).toBeDisabled();
+  await erase.getByRole('checkbox').check();
+  await expect(erase.getByRole('button', {name:'Definitief verwijderen'})).toBeEnabled();
+  await erase.getByRole('checkbox').uncheck();
+  await expect(erase.getByRole('button', {name:'Definitief verwijderen'})).toBeDisabled();
   expect(erased).toBe('');
   await erase.getByRole('button', {name:'Annuleren'}).click();
   await expect(erase).toBeHidden();

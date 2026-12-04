@@ -25,17 +25,17 @@ test('authors tell e-learnings and interactive presentations apart, and archive 
   await row('Zelf volgen').getByRole('button', { name: /Meer acties/ }).click();
   await page.getByRole('menuitem', { name: /Soort wijzigen/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Soort wijzigen' });
-  await expect(dialog.getByRole('radio', { name: /E-learning/ })).toBeChecked();
-  await dialog.getByRole('radio', { name: /Allebei/ }).check();
+  await expect(dialog.getByRole('radio', { name: /^E-learning Mensen/ })).toBeChecked();
+  await dialog.getByRole('radio', { name: /^E-learning én presentatie/ }).check();
   await dialog.getByRole('button', { name: 'Opslaan' }).click();
-  await expect(row('Zelf volgen').locator('.ac-kind-badge')).toHaveText('Allebei');
+  await expect(row('Zelf volgen').locator('.ac-kind-badge')).toHaveText('E-learning én presentatie');
 
   await row('Zelf volgen').getByRole('button', { name: /Meer acties/ }).click();
-  await page.getByRole('menuitem', { name: 'Archiveer' }).click();
+  await page.getByRole('menuitem', { name: 'Archiveren' }).click();
   await expect(row('Zelf volgen')).toHaveCount(0);
   await choose('#ac-library-archived', 'Gearchiveerde expedities');
   await row('Zelf volgen').getByRole('button', { name: /Meer acties/ }).click();
-  await page.getByRole('menuitem', { name: 'Zet terug in de lijst' }).click();
+  await page.getByRole('menuitem', { name: 'Terugzetten in de lijst' }).click();
   await expect(row('Zelf volgen')).toHaveCount(0);
   await choose('#ac-library-archived', 'Actieve expedities');
   await expect(row('Zelf volgen')).toBeVisible();
@@ -58,6 +58,9 @@ test('an erased meeting is gone from the results', async ({ academyPage: page, a
   await page.locator('#ac-report-meetings').getByRole('button', { name: /[Ww]issen|[Vv]erwijder/ }).click();
   const dialog = page.locator('#ac-erase-meeting');
   await expect(dialog).toContainText('1 deelnemer');
+  // Erasing answers needs the same deliberate tick as erasing a course.
+  await expect(dialog.locator('[type=submit]')).toBeDisabled();
+  await dialog.getByRole('checkbox').check();
   await dialog.locator('[type=submit]').click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('#ac-report-meetings tbody tr')).toHaveCount(0);
@@ -70,15 +73,15 @@ test('the course page changes the kind and archives; the account menu leads to t
   await page.locator('#xc-kind-button').click();
   await page.getByRole('option', { name: 'Interactieve presentatie' }).click();
   await expect(page.getByText('Soort opgeslagen.')).toBeVisible();
-  await page.getByRole('button', { name: 'Archiveer' }).click();
-  await expect(page.getByRole('button', { name: 'Zet terug in de lijst' })).toBeVisible();
+  await page.getByRole('button', { name: 'Archiveren' }).click();
+  await expect(page.getByRole('button', { name: 'Terugzetten in de lijst' })).toBeVisible();
   await page.locator('#ac-settings-toggle').click();
   await page.getByRole('link', { name: 'Archief' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Naar het archief' });
   await expect(row.locator('.ac-kind-badge')).toHaveText('Interactieve presentatie');
 
   await page.goto(academyOrigin + '/expedities/' + expedition.id);
-  await page.getByRole('link', { name: 'Expeditie verwijderen…' }).click();
+  await page.getByRole('link', { name: 'Naar prullenbak' }).click();
   await expect(page).toHaveURL(/#instellingen$/);
   await request.post(academyOrigin + '/api/academy/courses/' + expedition.id + '/trash', { headers: AUTH, data: {} });
   await page.locator('#ac-settings-toggle').click();
@@ -95,7 +98,8 @@ test('up to three folders are pinned in the bar and open with one click', async 
   await request.put(academyOrigin + '/api/academy/expeditions/' + expedition.id + '/folder', { headers: AUTH, data: { folderId: made['Pin Selwerd'] } });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(academyOrigin + '/expedities');
-  await page.getByRole('button', { name: 'Vastpinnen' }).click();
+  await page.getByRole('button', { name: 'Mapacties' }).click();
+  await page.getByRole('menuitem', { name: 'Mappen vastpinnen…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Mappen vastpinnen' });
   for (const name of ['Pin Beijum', 'Pin Selwerd', 'Pin Lewenborg']) await dialog.getByRole('checkbox', { name }).check();
   await expect(dialog.getByRole('checkbox', { name: 'Pin Paddepoel' })).toBeDisabled();

@@ -34,16 +34,41 @@
     },
     de: {
       points: 'Zum Merken', balance: 'Meine Balance', plan: 'Mein Schritt', plans: 'Meine Schritte', help: 'Wo finde ich Hilfe?', answers: 'Meine Antworten', sources: 'Quellen',
-      save: 'In deinen Fotos sichern', download: 'Bilder herunterladen', pdf: 'Als PDF sichern', making: 'Deine Karten werden erstellt…', pick: 'Wähle mindestens eine Karte.',
-      failed: 'Die Bilder konnten nicht erstellt werden. Sichere die PDF oder kopiere den Text.', saved: 'Fertig. Schau in deine Fotos.', downloaded: 'Heruntergeladen.',
-      cardOf: 'Karte {n} von {total}', keep: 'Karte {n} behalten', swipe: 'Wische, um alle Karten zu sehen.',
-      how: 'So geht es auf deinem iPhone', steps: ['Tippe auf „In deinen Fotos sichern“.', 'Wähle „Bild sichern“ (oder „{n} Bilder sichern“).', 'Du findest es in der App Fotos.'],
-      hold: 'Klappt es nicht? Halte eine Karte gedrückt und wähle „Zu Fotos hinzufügen“.',
-      inApp: 'Du bist gerade in einer anderen App. Halte eine Karte gedrückt, um sie zu sichern, oder öffne diese Seite in Safari.',
-      pdfHow: 'Tippe im Druckfenster auf die Teilen-Taste und wähle „In Dateien sichern“.',
+      save: 'In Ihren Fotos sichern', download: 'Bilder herunterladen', pdf: 'Als PDF sichern', making: 'Ihre Karten werden erstellt…', pick: 'Wählen Sie mindestens eine Karte.',
+      failed: 'Die Bilder konnten nicht erstellt werden. Sichern Sie die PDF oder kopieren Sie den Text.', saved: 'Fertig. Schauen Sie in Ihre Fotos.', downloaded: 'Heruntergeladen.',
+      cardOf: 'Karte {n} von {total}', keep: 'Karte {n} behalten', swipe: 'Wischen Sie, um alle Karten zu sehen.',
+      how: 'So geht es auf Ihrem iPhone', steps: ['Tippen Sie auf „In Ihren Fotos sichern“.', 'Wählen Sie „Bild sichern“ (oder „{n} Bilder sichern“).', 'Sie finden es in der App Fotos.'],
+      hold: 'Klappt es nicht? Halten Sie eine Karte gedrückt und wählen Sie „Zu Fotos hinzufügen“.',
+      inApp: 'Sie sind gerade in einer anderen App. Halten Sie eine Karte gedrückt, um sie zu sichern, oder öffnen Sie diese Seite in Safari.',
+      pdfHow: 'Tippen Sie im Druckfenster auf die Teilen-Taste und wählen Sie „In Dateien sichern“.',
     },
   };
-  function words(lang) { return WORDS[String(lang || 'nl').slice(0, 2)] || WORDS.nl; }
+  var catalogue;
+  // The Academy's catalogue holds these words for the page's own language (the player and the live phone);
+  // the built-in words cover another language, such as the editor's preview.
+  function catalogueWords() {
+    if (catalogue !== undefined) return catalogue;
+    var i18n = root.Xped && root.Xped.i18n;
+    catalogue = null;
+    if (!i18n || i18n.t('takeHome.points') === 'takeHome.points') return catalogue;
+    var uiText = i18n.t;
+    catalogue = { lang: i18n.language, words: {
+      points: uiText('takeHome.points'), balance: uiText('takeHome.balance'), plan: uiText('takeHome.plan'), plans: uiText('takeHome.plans'),
+      help: uiText('takeHome.help'), answers: uiText('takeHome.answers'), sources: uiText('takeHome.sources'),
+      save: uiText('takeHome.save'), download: uiText('takeHome.download'), pdf: uiText('takeHome.pdf'), making: uiText('takeHome.making'),
+      pick: uiText('takeHome.pick'), failed: uiText('takeHome.failed'), saved: uiText('takeHome.saved'), downloaded: uiText('takeHome.downloaded'),
+      cardOf: uiText('takeHome.cardOf'), keep: uiText('takeHome.keep'), swipe: uiText('takeHome.swipe'), how: uiText('takeHome.how'),
+      steps: [uiText('takeHome.step1'), uiText('takeHome.step2'), uiText('takeHome.step3')],
+      hold: uiText('takeHome.hold'), inApp: uiText('takeHome.inApp'), pdfHow: uiText('takeHome.pdfHow'),
+    } };
+    return catalogue;
+  }
+  function words(lang) {
+    var code = String(lang || 'nl').slice(0, 2);
+    var own = catalogueWords();
+    if (own && own.lang === code) return own.words;
+    return WORDS[code] || WORDS.nl;
+  }
   function fill(text, values) { return text.replace(/\{(\w+)\}/g, function (_, key) { return values[key]; }); }
   // The author's own title for a card, or the standard one.
   function titleOf(content, key) { return (content.titles && content.titles[key]) || words(content.lang)[key]; }

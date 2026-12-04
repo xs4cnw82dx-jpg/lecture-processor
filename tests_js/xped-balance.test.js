@@ -48,3 +48,19 @@ test('a group shows how many people chose each factor and hangs by the averages'
   assert.deepEqual(sides.resource.map(item => [item.label, item.people, item.level]), [['wandelen', 3, 1]]);
   assert.ok(Balance.tilt(sides) < 0);
 });
+
+test('the balance words come from the Academy catalogue in the page language, and from the built-in list otherwise', () => {
+  const vm = require('node:vm');
+  const { readFileSync } = require('node:fs');
+  const messages = { 'balance.load': 'Belasting (catalogus)', 'balance.hint': 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', 'balance.level1': 'een beetje' };
+  const context = { Xped: { i18n: { language: 'nl', t: key => messages[key] ?? key } } };
+  context.window = context;
+  vm.runInNewContext(readFileSync(new URL('../static/js/xped-balance.js', import.meta.url), 'utf8'), context);
+  const words = context.XpedBalance.words;
+  assert.equal(words('nl').load, 'Belasting (catalogus)');
+  assert.equal(words('nl').levels[1], 'een beetje');
+  assert.doesNotMatch(words('nl').hint, /zwaarder/);
+  // Another content language, such as a German preview in a Dutch Studio, keeps its own words.
+  assert.equal(words('de').load, 'Belastung');
+  assert.match(words('de').addLoad, /Sie/);
+});

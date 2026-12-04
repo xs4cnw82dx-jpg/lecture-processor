@@ -38,6 +38,9 @@
     error.className = 'el-consent-error';
     if (academy) {
       form.noValidate = true;
+      error.className = 'el-consent-error ac-notice ac-notice-inline';
+      error.dataset.tone = 'error';
+      error.hidden = true;
       error.id = Model.uid('sharing-choice');
       error.setAttribute('role', 'alert');
     } else {
@@ -71,6 +74,7 @@
       input.addEventListener('change', function () {
         next.disabled = false;
         error.textContent = '';
+        if (academy) error.hidden = true;
         choices.removeAttribute('aria-describedby');
         choices.querySelectorAll('[aria-invalid]').forEach(function (radio) { radio.removeAttribute('aria-invalid'); });
       });
@@ -81,6 +85,7 @@
       if (choice !== 'private' && choice !== 'share') {
         if (academy) {
           error.textContent = Model.ui(lang, 'consentChoiceRequired');
+          error.hidden = false;
           choices.setAttribute('aria-describedby', error.id);
           choices.querySelectorAll('input').forEach(function (radio) { radio.setAttribute('aria-invalid', 'true'); });
           choices.querySelector('input').focus();
@@ -137,8 +142,8 @@
 
     var eyText = Model.getLocalized(sp.eyebrow, lang, defLang);
     var isAcademy = document.documentElement.hasAttribute('data-academy-player') || document.documentElement.dataset.product === 'academy';
-    var genericEyebrow = /^(?:xpeditie pijn|xpedition pain|xpedition schmerz)$/i.test(eyText.trim());
-    if ((eyText || editable) && (!isAcademy || (eyText && !genericEyebrow))) {
+    // The Academy has no small line above a title; Lecture Processor keeps its kicker.
+    if ((eyText || editable) && !isAcademy) {
       var kicker = document.createElement('div');
       kicker.className = 'xped-hero-kicker';
       var eySpan = document.createElement('span');
