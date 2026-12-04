@@ -69,12 +69,17 @@
     if (!response.ok) {
       var error = new Error(data.error || 'request failed');
       error.status = response.status;
+      error.code = data.code || '';
+      error.data = data;
       throw error;
     }
     return data;
   }
   var library = {
-    list: function () { return request('drawings'); },
+    // The list leaves out the code of each drawing; a picture loads its code when it is shown, a drawing when it is opened.
+    list: function () { return request('drawings?light=1'); },
+    get: function (id) { return request('drawings/' + encodeURIComponent(id)).then(function (data) { return data.drawing; }); },
+    codes: function (ids) { return request('drawings?ids=' + ids.map(encodeURIComponent).join(',')).then(function (data) { return data.drawings; }); },
     create: function (fields) { return request('drawings', 'POST', fields); },
     update: function (id, fields) { return request('drawings/' + encodeURIComponent(id), 'PUT', fields); },
     remove: function (id) { return request('drawings/' + encodeURIComponent(id), 'DELETE'); },
@@ -84,13 +89,89 @@
     removeFolder: function (id) { return request('drawing-folders/' + encodeURIComponent(id), 'DELETE'); },
   };
 
+  /* ---- The code of a drawing, loaded once per version ---- */
+  var codes = {};
+  function versionOf(item) { return item.id + '@' + item.updatedAt; }
+  // Resolves with the drawing and its code. A drawing that already holds its code needs no request.
+  function full(item) {
+    if (typeof item.svgMarkup === 'string') return Promise.resolve(item);
+    var key = versionOf(item);
+    if (!codes[key]) {
+      codes[key] = library.get(item.id).catch(function (failure) { delete codes[key]; throw failure; });
+    }
+    return codes[key];
+  }
+  // Pictures of cards that scroll into view ask for their code together, at most 24 at a time.
+  var waiting = [];
+  var waitTimer = 0;
+  var watcher = null;
+  function paintCard(art, drawing) {
+    var svg = render(drawing.svgMarkup, '');
+    if (!svg) return;
+    svg.setAttribute('aria-hidden', 'true');
+    art.replaceChildren(svg);
+  }
+  function fetchWaiting() {
+    waitTimer = 0;
+    var batch = waiting.splice(0, 24);
+    if (waiting.length) waitTimer = setTimeout(fetchWaiting, 0);
+    if (!batch.length) return;
+    var asked = {};
+    batch.forEach(function (entry) {
+      var key = versionOf(entry.item);
+      if (!codes[key]) {
+        asked[entry.item.id] = asked[entry.item.id] || [];
+        asked[entry.item.id].push(entry);
+        return;
+      }
+      codes[key].then(function (drawing) { paintCard(entry.art, drawing); }, function () {});
+    });
+    var ids = Object.keys(asked);
+    if (!ids.length) return;
+    var answer = library.codes(ids);
+    ids.forEach(function (id) {
+      var item = asked[id][0].item;
+      codes[versionOf(item)] = answer.then(function (list) {
+        var found = list.find(function (drawing) { return drawing.id === id; });
+        if (!found) throw new Error('gone');
+        return found;
+      }).catch(function (failure) { delete codes[versionOf(item)]; throw failure; });
+      codes[versionOf(item)].then(function (drawing) {
+        asked[id].forEach(function (entry) { paintCard(entry.art, drawing); });
+      }, function () {});
+    });
+  }
+  function showWhenSeen(art, item) {
+    var queue = function () {
+      waiting.push({ art: art, item: item });
+      if (!waitTimer) waitTimer = setTimeout(fetchWaiting, 30);
+    };
+    if (typeof root.IntersectionObserver !== 'function') { queue(); return; }
+    if (!watcher) {
+      watcher = new root.IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          watcher.unobserve(entry.target);
+          var found = entry.target.xdItem;
+          delete entry.target.xdItem;
+          if (found && entry.target.isConnected) {
+            waiting.push({ art: entry.target, item: found });
+            if (!waitTimer) waitTimer = setTimeout(fetchWaiting, 30);
+          }
+        });
+      }, { rootMargin: '200px' });
+    }
+    art.xdItem = item;
+    watcher.observe(art);
+  }
+
   function blocks() { return root.XpedElearningBlocks; }
   function render(markup, alt) {
     return markup ? blocks().renderSafeInlineSvg(markup, alt || '') : null;
   }
+  // A colour by name, also one outside the xPED colours: the code itself only shows as a tip.
   function colourName(hex) {
-    var named = Colors.PALETTE.find(function (entry) { return entry.hex === hex; });
-    return named ? named[language()] : hex.toUpperCase();
+    return Colors.nameOf(hex, language()) || String(hex || '').toUpperCase();
   }
   function swatchDot(hex) {
     var dot = el('span', 'xd-dot');
@@ -182,6 +263,7 @@
       var name = detail ? colourName(value) : label;
       node.replaceChildren(swatchDot(value), el('span', 'xd-colour-name', name), el('span', 'xd-colour-code', detail || colourName(value)));
       node.setAttribute('aria-label', detail ? name + ', ' + detail : uiText('drawing.colourOf', { part: label }) + ': ' + colourName(value));
+      node.title = value.toUpperCase();
       node.dataset.value = value;
     }
     show(hex);
@@ -303,9 +385,11 @@
       el('div', 'xd-row', null), promptBox);
     step1.querySelector('.xd-row').append(copyPrompt);
 
-    // Step 2: the code, for the slide and for the phone.
-    var step2 = el('section', 'xd-step xd-step-open');
-    step2.append(el('h3', '', uiText('drawing.step2')), el('p', 'xd-help', uiText('drawing.step2Help')));
+    // Step 2: the code, for the slide and for the phone. A drawing that has code opens with its look, not its code.
+    var step2 = el('details', 'xd-step');
+    step2.open = !state.wide;
+    var step2Title = el('summary', '', uiText('drawing.step2'));
+    step2.append(step2Title, el('p', 'xd-help', uiText('drawing.step2Help')));
     var codeShape = 'wide';
     var code = el('textarea', 'xd-code');
     code.rows = 7;
@@ -480,20 +564,23 @@
       picked.append(row, done);
     }
     // The frame around the chosen part, without inline styles.
-    var boxSheet = new CSSStyleSheet();
-    doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat(boxSheet);
+    var boxSheet = frameSheet();
     var boxId = 'xd' + Math.random().toString(36).slice(2, 8);
     pickBox.dataset.frame = boxId;
     function placePickBox() {
       var parts = (pickBox.dataset.box || '0 0 0 0').split(' ');
       boxSheet.replaceSync('.xd-pick-box[data-frame="' + boxId + '"]{left:' + (parts[0] - 4) + 'px;top:' + (parts[1] - 4) + 'px;width:' + (+parts[2] + 8) + 'px;height:' + (+parts[3] + 8) + 'px}');
     }
+    // Every line of text in the drawing, in the order of the code. A line that was emptied keeps its place,
+    // so the next change still lands in the right line.
+    function textLines(source) {
+      return Array.prototype.filter.call(source.querySelectorAll('text, tspan'), function (node) { return !node.querySelector('tspan'); });
+    }
     function drawTexts() {
       texts.replaceChildren();
       var source = state[active()] && parse(state[active()]);
-      var lines = source ? Array.prototype.filter.call(source.querySelectorAll('text, tspan'), function (node) {
-        return !node.querySelector('tspan') && (node.textContent || '').trim();
-      }) : [];
+      var lines = source ? textLines(source) : [];
+      if (!lines.some(function (node) { return (node.textContent || '').trim(); })) lines = [];
       texts.hidden = !lines.length;
       if (!lines.length) return;
       texts.append(el('summary', '', uiText('drawing.texts') + ' (' + lines.length + ')'));
@@ -503,7 +590,7 @@
         input.value = node.textContent.trim();
         input.addEventListener('change', function () {
           var again = parse(state[active()]);
-          var all = Array.prototype.filter.call(again.querySelectorAll('text, tspan'), function (item) { return !item.querySelector('tspan') && (item.textContent || '').trim(); });
+          var all = again ? textLines(again) : [];
           if (!all[index]) return;
           all[index].textContent = input.value;
           var open = texts.open;
@@ -513,19 +600,32 @@
         texts.append(field(uiText('drawing.textLine', { number: index + 1 }), input));
       });
     }
-    root.addEventListener('resize', function () { if (state.picked !== null) drawPicked(stage.querySelector('svg')); });
+    function onResize() { if (state.picked !== null) drawPicked(stage.querySelector('svg')); }
+    root.addEventListener('resize', onResize);
 
     // Buttons.
-    var error = el('p', 'field-error');
+    var error = el('p', 'ac-notice ac-notice-inline xd-error');
+    error.dataset.tone = 'error';
     error.setAttribute('role', 'alert');
     error.hidden = true;
+    // Someone else saved this drawing after it was opened: their version stays, and the author can open it.
+    var conflict = el('div', 'ac-notice xd-conflict');
+    conflict.dataset.tone = 'warning';
+    conflict.setAttribute('role', 'alert');
+    conflict.hidden = true;
+    conflict.append(el('p', 'ac-notice-text', uiText('drawing.changedElsewhere')));
+    if (options.onReload) {
+      var conflictActions = el('div', 'ac-notice-actions');
+      conflictActions.append(button(uiText('drawing.openLatest'), 'small', function () { options.onReload(); }));
+      conflict.append(conflictActions);
+    }
     var actions = el('div', 'el-dash-actions xd-actions');
     var save = button(block ? uiText('drawing.apply') : uiText('drawing.save'), 'primary');
     save.type = 'submit';
     if (options.onRemove) actions.append(button(uiText('drawing.remove'), 'danger xd-remove', options.onRemove));
     if (options.onCopy) actions.append(button(uiText('drawing.copy'), '', function () { options.onCopy(fields()); }));
     actions.append(error, button(uiText('drawing.cancel'), '', function () { if (options.onCancel) options.onCancel(); }), save);
-    form.append(columns, actions);
+    form.append(columns, conflict, actions);
 
     // A drawing that is too long cannot be kept: saving stays off, with the reason next to it, until it is shorter.
     function showLength() {
@@ -548,16 +648,25 @@
       if (problem) {
         error.textContent = problem[0];
         error.hidden = false;
-        if (problem[1] === code && codeShape !== 'wide') codeTabs.querySelector('[data-value="wide"]').click();
+        if (problem[1] === code) {
+          step2.open = true;
+          if (codeShape !== 'wide') codeTabs.querySelector('[data-value="wide"]').click();
+        }
         problem[1].focus();
         return;
       }
       save.disabled = true;
+      conflict.hidden = true;
       try {
         await options.onSave(fields());
-      } catch (_) {
-        error.textContent = uiText('drawing.saveFailed');
-        error.hidden = false;
+      } catch (failure) {
+        if (failure && failure.code === 'drawing_changed') {
+          conflict.hidden = false;
+          conflict.querySelector('button')?.focus();
+        } else {
+          error.textContent = uiText('drawing.saveFailed');
+          error.hidden = false;
+        }
       } finally {
         save.disabled = false;
         showLength();
@@ -565,7 +674,20 @@
     });
     draw();
     showStatus();
-    return { node: form, focus: function () { (block ? code : title.value ? code : title).focus(); } };
+    return {
+      node: form,
+      // A new drawing starts with its code; one that exists starts with its name, or with the step that holds its code.
+      focus: function () { (!state.wide ? (block || title.value ? code : title) : block ? step2Title : title).focus(); },
+      destroy: function () { root.removeEventListener('resize', onResize); },
+    };
+  }
+  var sharedFrameSheet = null;
+  function frameSheet() {
+    if (!sharedFrameSheet) {
+      sharedFrameSheet = new CSSStyleSheet();
+      doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat(sharedFrameSheet);
+    }
+    return sharedFrameSheet;
   }
 
   /* ---- Dialogs ---- */
@@ -600,9 +722,11 @@
         onCancel: function () { view.box.close(); },
         onRemove: options.onRemove ? async function () { if (await options.onRemove()) view.box.close(); } : null,
         onCopy: options.onCopy ? async function (fields) { done = await options.onCopy(fields); view.box.close(); } : null,
+        // Closes the editor; the page opens the newest version of the drawing.
+        onReload: options.reloadable ? function () { done = { reload: true }; view.box.close(); } : null,
       }));
       view.body.append(made.node);
-      view.box.addEventListener('close', function () { resolve(done); });
+      view.box.addEventListener('close', function () { made.destroy(); resolve(done); });
       view.box.showModal();
       made.focus();
     });
@@ -613,8 +737,8 @@
     var open = el('button', 'xd-card-open');
     open.type = 'button';
     var art = el('span', 'xd-card-art');
-    var svg = render(drawing.svgMarkup, '');
-    if (svg) { svg.setAttribute('aria-hidden', 'true'); art.append(svg); }
+    if (typeof drawing.svgMarkup === 'string') paintCard(art, drawing);
+    else if (drawing.id) showWhenSeen(art, drawing);
     var text = el('span', 'xd-card-text');
     text.append(el('strong', '', drawing.title), el('small', '', folderName || uiText('drawing.noFolder')));
     open.append(art, text);
@@ -653,7 +777,14 @@
           return (folder === '*' || item.folder === folder || (folder === '' && !names[item.folder])) && (!words || item.title.toLowerCase().indexOf(words) !== -1);
         });
         grid.replaceChildren.apply(grid, list.map(function (item) {
-          return card(item, names[item.folder], function () { chosen = item; view.box.close(); });
+          return card(item, names[item.folder], function (picked) {
+            grid.setAttribute('aria-busy', 'true');
+            full(picked).then(function (drawing) { chosen = drawing; view.box.close(); }, function () {
+              grid.removeAttribute('aria-busy');
+              status.hidden = false;
+              status.textContent = uiText('drawing.loadFailed');
+            });
+          });
         }));
         status.hidden = Boolean(list.length);
         status.textContent = uiText('drawing.emptySearch');
@@ -690,5 +821,5 @@
   }
 
   root.XpedDrawingStudio = { editor: editor, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
-    closePopover: closePopover, library: library, colourName: colourName, render: render };
+    closePopover: closePopover, library: library, full: full, colourName: colourName, render: render };
 })(window);

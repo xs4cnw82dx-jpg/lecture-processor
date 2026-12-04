@@ -946,7 +946,7 @@
         if (!saved) return;
         var live = liveData();
         if (live && mutate(function () { live.libraryId = saved.id; }, { label: uiText('drawing.keep') })) showToast(uiText('drawing.kept'));
-      });
+      }).catch(function () { showToast(uiText('drawing.keepFailed'), 'error'); });
     });
     adjust.disabled = keep.disabled = !(d.preset === 'custom-svg' && d.svgMarkup);
     inspectorBodyEl.appendChild(row);

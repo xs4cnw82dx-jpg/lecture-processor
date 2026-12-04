@@ -88,8 +88,19 @@ test('a drawing copied with the copy button of ChatGPT is recognised', async ({ 
   // ChatGPT copies an answer outside a code block as markdown: backslashes everywhere, indents as &#x20;.
   const copied = ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6)
     .replace(/[<:.#]/g, sign => '\\' + sign).replace(/>\n?/g, '>\\\n&#x20; ');
+  // The button is pressed before the list of drawings has arrived: the editor still opens.
+  let release;
+  const arrived = new Promise(resolve => { release = resolve; });
+  let held = false;
+  await page.route(url => url.pathname === '/api/academy/drawings', async route => {
+    held = true;
+    await arrived;
+    await route.continue();
+  });
   await page.goto(academyOrigin + '/tekeningen');
   await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
+  expect(held).toBe(true);
+  release();
   await paste(page, copied);
   const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
   await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
@@ -146,4 +157,71 @@ test('a drawing from the library goes onto a slide, and a scale gets its own col
   const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '');
   await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: 2 } });
   await expect(page.locator('.xped-balance-figure text', { hasText: /^Belasting$/ })).toHaveAttribute('fill', '#ffd617');
+});
+
+test('an existing drawing opens with its look, its texts change line by line, and a colleague\'s change in the meantime is kept', async ({ academyPage: page, academyOrigin, request }) => {
+  const code = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><rect width="1120" height="500" fill="#E06B50"/>'
+    + '<text x="40" y="80" font-size="30" fill="#062940"><tspan x="40">Eerste regel</tspan><tspan x="40" dy="36">Tweede regel</tspan></text>'
+    + '<text x="40" y="300" font-size="30" fill="#062940">Los woord</text></svg>';
+  const title = 'Bewerkt ' + Date.now();
+  const { drawing } = await (await request.post(academyOrigin + '/api/academy/drawings', { headers: AUTH, data: { title, svgMarkup: code } })).json();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(academyOrigin + '/tekeningen');
+  await page.getByLabel('Zoek een tekening').fill(title);
+  await page.locator('.xd-card-open', { hasText: title }).click();
+  const editor = page.getByRole('dialog', { name: 'Tekening bewerken' });
+  // The code waits behind its step; the name has the keyboard.
+  await expect(editor.getByLabel('Titel')).toBeFocused();
+  await expect(editor.locator('details.xd-step', { hasText: '2. Plak de code' })).not.toHaveAttribute('open', '');
+  await expect(editor.locator('.xd-code')).toBeHidden();
+  // A colour outside the xPED colours carries a name, with its code as a tip.
+  const chip = editor.locator('.xd-palette-panel .xd-colour[data-value="#e06b50"]');
+  await expect(chip.locator('.xd-colour-name')).toHaveText('Koraal');
+  await expect(chip).toHaveAttribute('title', '#E06B50');
+
+  // Emptying a line and writing it again changes that line only, and the two lines of a label stay two lines.
+  await editor.locator('.xd-texts > summary').click();
+  const lines = editor.locator('.xd-texts input');
+  await expect(lines).toHaveCount(3);
+  await lines.nth(1).fill('');
+  await lines.nth(1).press('Tab');
+  await expect(lines).toHaveCount(3);
+  await lines.nth(1).fill('Nieuwe tweede');
+  await lines.nth(1).press('Tab');
+  await expect(editor.locator('.xd-stage svg text').first().locator('tspan')).toHaveText(['Eerste regel', 'Nieuwe tweede']);
+  await expect(editor.locator('.xd-stage svg text').nth(1)).toHaveText('Los woord');
+
+  // A colleague saves the drawing while it is open here.
+  await request.put(academyOrigin + '/api/academy/drawings/' + drawing.id, { headers: AUTH, data: { title: title + ' (collega)', svgMarkup: code } });
+  await editor.getByRole('button', { name: 'Opslaan' }).click();
+  const notice = editor.locator('.xd-conflict');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Iemand anders heeft deze tekening net aangepast');
+  await notice.getByRole('button', { name: 'Nieuwste versie openen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tekening bewerken' }).getByLabel('Titel')).toHaveValue(title + ' (collega)');
+  const saved = await (await request.get(academyOrigin + '/api/academy/drawings/' + drawing.id, { headers: AUTH })).json();
+  expect(saved.drawing.svgMarkup).toContain('Tweede regel');
+});
+
+test('an action on the drawings page that fails says so and changes nothing', async ({ academyPage: page, academyOrigin, request }) => {
+  const title = 'Weg ' + Date.now();
+  await request.post(academyOrigin + '/api/academy/drawings', { headers: AUTH, data: { title, svgMarkup: ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6) } });
+  await page.goto(academyOrigin + '/tekeningen');
+  await page.getByLabel('Zoek een tekening').fill(title);
+  let answer;
+  const answered = new Promise(resolve => { answer = resolve; });
+  await page.route('**/api/academy/drawings/*', async route => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    await answered;
+    return route.fulfill({ status: 503, json: { error: 'Unavailable' } });
+  });
+  await page.locator('.xd-card-open', { hasText: title }).click();
+  const editor = page.getByRole('dialog', { name: 'Tekening bewerken' });
+  await editor.getByRole('button', { name: 'Verwijderen' }).click();
+  await page.getByRole('dialog', { name: 'Tekening verwijderen' }).getByRole('button', { name: 'Verwijderen' }).click();
+  answer();
+  await expect(page.locator('.ac-toast[data-type="error"]')).toContainText('Dat lukte niet');
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(page.locator('.xd-card', { hasText: title })).toHaveCount(1);
 });

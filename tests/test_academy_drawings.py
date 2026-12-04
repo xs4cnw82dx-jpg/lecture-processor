@@ -132,6 +132,51 @@ def test_removing_a_folder_keeps_its_drawings_and_a_folder_can_be_renamed(librar
     assert next(item for item in state['drawings'] if item['id'] == made['id'])['folder'] == ''
 
 
+def test_the_light_list_leaves_out_the_code_which_a_page_asks_for_when_it_shows_a_drawing(library):
+    client, _ = library
+    full = listing(client)
+    light = client.get(API + '?light=1', headers=headers()).json
+    assert [item['id'] for item in light['drawings']] == [item['id'] for item in full['drawings']]
+    assert light['folders'] == full['folders']
+    assert all('svgMarkup' not in item and item['title'] and item['updatedAt'] for item in light['drawings'])
+    first, second = full['drawings'][:2]
+    asked = client.get(API + '?ids=' + ','.join([second['id'], first['id'], 'tek_weg']), headers=headers()).json['drawings']
+    assert [item['id'] for item in asked] == [second['id'], first['id']]
+    assert asked[1]['svgMarkup'] == first['svgMarkup'] and asked[0]['svgMarkupMobile'] == second['svgMarkupMobile']
+    assert client.get(API + '/' + first['id'], headers=headers()).json['drawing'] == first
+    assert client.get(API + '/tek_weg', headers=headers()).status_code == 404
+    assert client.get(API + '/' + first['id'], headers=headers('visitor')).status_code == 403
+
+
+def test_a_second_visit_reads_no_starter_files_and_writes_nothing(library, monkeypatch):
+    from lecture_processor.blueprints import academy_drawings
+    client, db = library
+    listing(client)
+    writes = []
+    monkeypatch.setattr(academy_drawings, '_starter_markup', lambda *_: pytest.fail('starter files were read again'))
+    monkeypatch.setattr(db, 'atomic', lambda operation: writes.append(operation))
+    assert len(client.get(API + '?light=1', headers=headers()).json['drawings']) == len(MANIFEST['drawings'])
+    assert writes == []
+
+
+def test_a_drawing_changed_by_someone_else_after_it_was_opened_is_not_overwritten(library):
+    client, db = library
+    made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
+    url = API + '/' + made['id']
+    mine = {'title': 'Mijn zon', 'svgMarkup': WIDE, 'baseUpdatedAt': made['updatedAt']}
+    theirs = client.put(url, json={'title': 'Hun zon', 'svgMarkup': WIDE, 'baseUpdatedAt': made['updatedAt']}, headers=headers('colleague'))
+    assert theirs.status_code == 200
+    refused = client.put(url, json=mine, headers=headers())
+    assert refused.status_code == 409 and refused.json['code'] == 'drawing_changed'
+    assert refused.json['drawing']['title'] == 'Hun zon' and 'svgMarkup' not in refused.json['drawing']
+    assert db.get('academy_drawings/' + made['id'])['title'] == 'Hun zon'
+    # Starting from the newest version works, and a page from before this check still saves.
+    latest = dict(mine, baseUpdatedAt=theirs.json['drawing']['updatedAt'])
+    assert client.put(url, json=latest, headers=headers()).json['drawing']['title'] == 'Mijn zon'
+    assert client.put(url, json={'title': 'Oud', 'svgMarkup': WIDE}, headers=headers()).status_code == 200
+    assert client.put(url, json=dict(mine, baseUpdatedAt='gisteren'), headers=headers()).status_code == 400
+
+
 def test_a_scale_keeps_the_colours_the_author_chose_and_a_drawing_knows_where_it_came_from():
     course = model.validate_authored_expedition({'title': 'Kleur', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'], 'modules': [{
         'id': 'mod_a', 'title': {'nl': 'Station'}, 'steps': [{'id': 's1', 'title': {'nl': 'Stap'}, 'blocks': [
