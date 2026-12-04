@@ -44,7 +44,11 @@
   var namedProblem = '';
   var allowLeave = false;
   var leaseRenewedAt = 0;
-  var structureSaving = false;
+  // What went out in a request that can outlive the page: the edit version of the course and the pending
+  // translations. A page that goes away sends only what did not go out yet.
+  var sentOnHide = -1;
+  var translationsSentOnHide = '';
+  var translationSaving = false;
   var writing = Promise.resolve();
 
   var urlParams = new URLSearchParams(window.location.search);
@@ -564,10 +568,11 @@
         editedLanguage: state.editLang,
         compactReply: true,
       }));
-      structureSaving = true;
+      var keepalive = !!(options && options.keepalive) && keepaliveFits(body);
+      if (keepalive) sentOnHide = version;
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId), {
-        method: 'PUT', body: body, keepalive: !!(options && options.keepalive) && keepaliveFits(body),
-      }).finally(function () { structureSaving = false; });
+        method: 'PUT', body: body, keepalive: keepalive,
+      });
       // When the server stored exactly what was sent it answers with the new revision only.
       var saved = res.unchanged
         ? Object.assign({}, acceptedCourse, JSON.parse(sentCourse), { revision: res.revision, updated_at: res.updatedAt })
@@ -593,6 +598,8 @@
       });
       showCourseSize(res);
     } catch (err) {
+      // What did not save may still go out when the page goes away.
+      sentOnHide = -1;
       if (err.status === 409) {
         // Someone else saved, or the editing turn ran out: take the turn again, merge and save once more.
         renewBeforeSave = true;
@@ -5225,9 +5232,12 @@
     var media = Object.assign({}, state.trPendingMedia);
     try {
       var body = JSON.stringify({ targetLanguage: target, textUpdates: texts, mediaUpdates: media });
+      var keepalive = !!(options && options.keepalive) && keepaliveFits(body);
+      if (keepalive) translationsSentOnHide = translationsMark(target, texts, media);
+      translationSaving = true;
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations', {
-        method: 'POST', body: body, keepalive: !!(options && options.keepalive) && keepaliveFits(body),
-      });
+        method: 'POST', body: body, keepalive: keepalive,
+      }).finally(function () { translationSaving = false; });
       acceptedCourse = clone(res.expedition);
       var receivedOtherEdits = res.expedition.revision !== previousRevision + 1;
       if (receivedOtherEdits) {
@@ -5267,6 +5277,7 @@
       }
       return true;
     } catch (err) {
+      translationsSentOnHide = '';
       translateAutosaveEl.textContent = uiText('Unsaved translation');
       translateAutosaveEl.className = 'el-status-inline is-warn';
       document.getElementById('el-tr-save-btn').textContent = uiText('Retry save');
@@ -7769,27 +7780,32 @@
     }
   });
   // A phone shows no question when the page goes away: send what is pending at once. A hidden tab may still
-  // run, so it saves through the queue and reads the answer. A page that goes away sends a request of its own
-  // that can outlive it (up to about 60 KB), with the current editing turn and revision; the server refuses it
-  // when another save came first. Coming back, the editing turn is renewed, since timers sleep in a hidden tab.
-  var sentOnHide = -1;
+  // run, so it saves through the queue, after any save under way, and reads the answer. A page that goes away
+  // sends what did not go out yet in a request of its own that can outlive it (up to about 60 KB), with the
+  // current editing turn and revision; the server refuses it when another save came first. Translations have no
+  // revision check, so they are not sent beside a translation save that is under way.
+  // Coming back, the editing turn is renewed, since timers sleep in a hidden tab.
+  function translationsMark(target, texts, media) { return JSON.stringify([target, texts, media]); }
   function sendPendingNow(goingAway) {
     if (leavingAccount || !state.exp) return;
     var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
     if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict && sentOnHide !== saveVersion) {
-      sentOnHide = saveVersion;
       clearTimeout(state.saveTimer);
-      if (goingAway || structureSaving) {
+      if (goingAway) {
+        sentOnHide = saveVersion;
         sendDirectly(base, 'PUT', Object.assign({}, state.exp, {
           lease_token: state.leaseToken, base_revision: state.exp.revision || 1, editedLanguage: state.editLang, compactReply: true,
         }));
       } else writing = writing.then(function () { return saveNow({ keepalive: true }); });
     }
-    if (hasPendingTranslations()) {
+    var mark = translationsMark(state.trTarget, state.trPendingTexts, state.trPendingMedia);
+    if (hasPendingTranslations() && translationsSentOnHide !== mark && !(goingAway && translationSaving)) {
       clearTimeout(state.trSaveTimer);
-      if (goingAway) {
+      if (!goingAway) writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
+      else {
+        translationsSentOnHide = mark;
         sendDirectly(base + '/translations', 'POST', { targetLanguage: state.trTarget, textUpdates: state.trPendingTexts, mediaUpdates: state.trPendingMedia });
-      } else writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
+      }
     }
   }
   function sendDirectly(url, method, payload) {
@@ -7804,13 +7820,15 @@
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted || !state.exp) return;
     sentOnHide = -1;
+    translationsSentOnHide = '';
     if (canEditStructure() && savedVersion !== saveVersion && !resolveConflict) queueStructureSave();
     if (hasPendingTranslations()) saveTranslationsNow();
   });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') { sendPendingNow(false); return; }
     sentOnHide = -1;
-    // Edits sent beside a save that was under way are saved again through the queue.
+    translationsSentOnHide = '';
+    // Anything still open is saved now: timers wait while a tab is hidden.
     if (state.exp && canEditStructure() && savedVersion !== saveVersion && !resolveConflict && !leavingAccount) queueStructureSave();
     if (!state.exp || leavingAccount || resolveConflict || !canEditStructure() || !state.leaseToken || Date.now() - leaseRenewedAt < 15000) return;
     writing = writing.then(function () { return acquireLease(false); });

@@ -240,6 +240,78 @@ test('a page that goes away while a save is under way sends its newest edits bes
   expect((await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ een twee$/);
 });
 
+test('a tab hidden while a save is under way saves its newest edits after that save', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Verborgen tijdens opslaan');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let first = true;
+  const answers = [];
+  await page.route('**/api/elearning/expeditions/' + course.id, async route => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    // The first save reaches the server; only its answer waits.
+    const response = await route.fetch();
+    answers.push(response.status());
+    if (first) { first = false; await held; }
+    return route.fulfill({ response });
+  });
+  await openStep(page, academyOrigin, course);
+  const title = page.locator('#el-canvas-card .xped-step-title');
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' een');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ een$/);
+  await page.keyboard.type(' twee');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  release();
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[0].steps[0].title.nl).toMatch(/ een twee$/);
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  expect(answers).toEqual([200, 200]);
+});
+
+test('translations go out once when a page is hidden and then goes away, and never beside a translation save', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.sentTranslations = [];
+    window.fetch = (url, options) => {
+      if (String(url).endsWith('/translations') && options && options.method === 'POST') window.sentTranslations.push(Boolean(options.keepalive));
+      return send(url, options);
+    };
+  });
+  const course = await createCourse(request, academyOrigin, 'Vertalen onderweg', [], draft => { draft.enabledLanguages = ['nl', 'de']; });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  let first = true;
+  await page.route('**/api/elearning/expeditions/' + course.id + '/translations', async route => {
+    if (first) { first = false; await held; }
+    return route.continue();
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?modus=vertalen&taal=de&filter=alle');
+  const field = page.locator('[data-field-key="startPage.title"] textarea');
+  await field.fill('Erste Fassung');
+  await expect.poll(() => page.evaluate(() => window.sentTranslations)).toEqual([false]);
+  // Going away while that save is under way sends nothing beside it: it could arrive after the newer text.
+  await field.fill('Zweite Fassung');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  release();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect.poll(() => page.evaluate(() => window.sentTranslations)).toEqual([false, false]);
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).startPage.title.de).toBe('Zweite Fassung');
+  // Hidden, then gone: the text goes out once, in a request that outlives the page.
+  await field.fill('Dritte Fassung');
+  // The browser fires the two events as separate tasks.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).startPage.title.de).toBe('Dritte Fassung');
+  expect(await page.evaluate(() => window.sentTranslations)).toEqual([false, false, true]);
+});
+
 test('Escape closes an open section, then lets go of the chosen block, and never leaves the editor', async ({ academyPage: page, academyOrigin, request }) => {
   const text = block('richtext');
   const course = await createCourse(request, academyOrigin, 'Escape-route', [text]);

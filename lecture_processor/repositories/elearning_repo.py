@@ -71,6 +71,7 @@ def _upper_size_bound(fields):
 
 
 # The document this request measured last and its size, so a save reports its size without measuring again.
+# The document itself is kept, not its id, so another document can never take its size.
 _last_measured = ContextVar('elearning_last_measured', default=(None, 0))
 
 
@@ -89,14 +90,14 @@ def document_fields(value):
     size = _measure(fields)
     if size > DOCUMENT_LIMIT:
         raise ElearningError('This expedition or response is too large to save. Shorten it and try again.', 413)
-    _last_measured.set((id(value), size))
+    _last_measured.set((value, size))
     return fields
 
 
 def document_size(value):
     """The bytes a document takes in storage. A document this request just stored is not measured again."""
     measured, size = _last_measured.get()
-    return size if measured == id(value) else _measure(encode(value))
+    return size if measured is value else _measure(encode(value))
 
 
 class ElearningStore:
