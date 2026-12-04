@@ -3672,190 +3672,10 @@
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
 
-    if (state.inspectorTab === 'theme') {
-      var h = document.createElement('div');
-      h.className = 'el-insp-section-title';
-      h.textContent = uiText('Expedition Visual Style');
-      inspectorBodyEl.appendChild(h);
-
-      // UX-113: Visual Palette Cards with Swatches & Live Mini Specimen
-      var currentPreset = (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand';
-      var palettes = [
-        { id: 'xped-warm-sand', name: uiText('xPED Warm Sand (Recommended)') },
-        { id: 'xped-clean', name: uiText('xPED Cool Light') },
-        { id: 'high-contrast', name: uiText('High Contrast (Accessibility)') },
-      ];
-      var palGrid = document.createElement('div');
-      palGrid.className = 'el-palette-cards';
-      palettes.forEach(function (pal) {
-        var cardBtn = document.createElement('button');
-        cardBtn.type = 'button';
-        cardBtn.className = 'el-palette-card' + (currentPreset === pal.id ? ' is-selected' : '');
-        cardBtn.setAttribute('aria-pressed', String(currentPreset === pal.id));
-        var dots = document.createElement('div');
-        dots.className = 'el-palette-dots';
-        dots.dataset.xpedTheme = pal.id;
-        ['canvas', 'surface', 'action', 'accent'].forEach(function (tone) {
-          var dEl = document.createElement('span');
-          dEl.className = 'el-palette-dot tone-' + tone;
-          dots.appendChild(dEl);
-        });
-        var nm = document.createElement('strong');
-        nm.textContent = pal.name;
-        cardBtn.dataset.palette = pal.id;
-        cardBtn.append(dots, nm);
-        cardBtn.addEventListener('click', function () {
-          spec.dataset.xpedTheme = pal.id;
-          palGrid.querySelectorAll('[data-palette]').forEach(function (button) {
-            var selected = button.dataset.palette === pal.id;
-            button.classList.toggle('is-selected', selected);
-            button.setAttribute('aria-pressed', String(selected));
-          });
-          applyPalette.disabled = pal.id === currentPreset;
-        });
-        palGrid.appendChild(cardBtn);
-      });
-      inspectorBodyEl.appendChild(palGrid);
-
-      var spec = document.createElement('div');
-      spec.className = 'el-palette-specimen xped-surface-scope';
-      spec.setAttribute('data-xped-theme', currentPreset);
-      var specCard = document.createElement('div');
-      specCard.className = 'el-palette-specimen-card';
-      var specT = document.createElement('strong');
-      specT.textContent = uiText('Your next step');
-      var specP = document.createElement('span');
-      specP.textContent = uiText('A moment to reflect on what you learned.');
-      var sampleAction = document.createElement('span');
-      sampleAction.className = 'el-specimen-action';
-      sampleAction.textContent = uiText('Continue →');
-      var sampleFeedback = document.createElement('span');
-      sampleFeedback.className = 'el-specimen-feedback';
-      sampleFeedback.textContent = uiText('✓ Answer saved');
-      specCard.append(specT, specP, sampleAction, sampleFeedback);
-      spec.appendChild(specCard);
-      inspectorBodyEl.appendChild(spec);
-      var applyPalette = document.createElement('button');
-      applyPalette.className = 'el-btn el-btn-sm';
-      applyPalette.type = 'button';
-      applyPalette.disabled = true;
-      applyPalette.textContent = uiText('Apply palette to expedition');
-      applyPalette.addEventListener('click', function () {
-        mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: uiText('change palette') });
-      });
-      inspectorBodyEl.appendChild(applyPalette);
-
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
-        mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
-      }));
-
-      return;
-    }
-
-    if (state.inspectorTab === 'languages') {
-      var lh = document.createElement('div');
-      lh.id = 'el-course-languages';
-      lh.tabIndex = -1;
-      lh.className = 'el-insp-section-title';
-      lh.textContent = uiText('Course Languages');
-      inspectorBodyEl.appendChild(lh);
-
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Default Fallback Language'), defLang, [
-        ['nl', 'Nederlands (NL)'],
-        ['en', 'English (EN)'],
-        ['de', 'Deutsch (DE)'],
-      ].filter(function (option) { return courseLanguages.includes(option[0]); }), function (v) {
-        mutate(function () {
-          state.exp.defaultLanguage = v;
-          if ((state.exp.enabledLanguages || []).indexOf(v) < 0) state.exp.enabledLanguages.unshift(v);
-        }, { label: uiText('change default language') });
-      }));
-
-      var enabledSet = state.exp.enabledLanguages || ['nl', 'en', 'de'];
-      courseLanguages.forEach(function (code) {
-        var isDefault = code === defLang;
-        inspectorBodyEl.appendChild(fieldCheck(
-          uiText('Enable ') + Model.LANG_LABELS[code] + (isDefault ? uiText(' (default)') : ''),
-          enabledSet.indexOf(code) >= 0,
-          function (on) {
-            mutate(function () {
-              var next = (state.exp.enabledLanguages || ['nl']).filter(function (c) { return c !== code; });
-              if (on) next.push(code);
-              if (!next.length) next = [defLang];
-              state.exp.enabledLanguages = next;
-            }, { label: uiText('toggle language') });
-          },
-          isDefault
-        ));
-      });
-      return;
-    }
-
-    if (state.selectedTarget.type === 'endCards') {
-      var about = document.createElement('div');
-      about.className = 'el-insp-section-title';
-      about.textContent = uiText('endCards.title');
-      var explain = document.createElement('p');
-      explain.className = 'xped-caption';
-      explain.textContent = uiText('endCards.inspector');
-      inspectorBodyEl.append(about, explain);
-      return;
-    }
-
-    if (state.selectedTarget.type === 'startPage') {
-      var sp = state.exp.startPage;
-      var spHead = document.createElement('div');
-      spHead.className = 'el-insp-section-title';
-      spHead.textContent = uiText('Start Page Properties');
-      inspectorBodyEl.appendChild(spHead);
-
-      var hint = document.createElement('p');
-      hint.className = 'xped-caption';
-      hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
-      inspectorBodyEl.appendChild(hint);
-
-      if (academyUi) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('kind.label'), state.exp.deliveryMode || 'elearning', [
-          ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
-        ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
-      }
-      inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
-        mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
-      }, false));
-
-      inspectorBodyEl.appendChild(fieldText(uiText('Optional Intro YouTube/Vimeo URL'), sp.heroVideoUrl, function (v) {
-        mutate(function () {
-          sp.heroVideoUrl = v;
-          var parsed = Model.parseVideoUrl(v);
-          sp.heroVideoEmbedUrl = parsed.embedUrl || '';
-        }, { recordUndo: false });
-      }, false, '', Model.LIMITS.startPage.heroVideoUrl));
-
-      var addHl = document.createElement('button');
-      addHl.type = 'button';
-      addHl.className = 'el-btn el-btn-sm';
-      addHl.appendChild(Icons.icon('plus', 14));
-      addHl.appendChild(document.createTextNode(uiText('Add Start Page Highlight')));
-      addHl.addEventListener('click', function () {
-        mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: uiText('add highlight') });
-      });
-      inspectorBodyEl.appendChild(addHl);
-      var completion = document.createElement('details');
-      completion.className = 'el-completion-settings';
-      var legend = document.createElement('summary');
-      legend.textContent = uiText('Completion page');
-      completion.appendChild(legend);
-      [['summaryTitle', uiText('Summary title')], ['summaryIntro', uiText('Introduction')], ['summaryPlanHeading', uiText('Mini-plan heading')],
-        ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
-        completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
-          mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
-        }, false, '', Model.textLimit('startPage', item[0])));
-      });
-      inspectorBodyEl.appendChild(completion);
-      if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-      else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
-      return;
-    }
+    if (state.inspectorTab === 'theme') return buildThemePanel();
+    if (state.inspectorTab === 'languages') return buildLanguagesPanel(defLang);
+    if (state.selectedTarget.type === 'endCards') return buildEndCardsPanel();
+    if (state.selectedTarget.type === 'startPage') return buildStartPagePanel(lang);
 
     var pair = currentModuleAndStep();
     if (!pair.mod || !pair.step) return;
@@ -5247,6 +5067,190 @@
       moreHost.appendChild(mvControls);
     }
     if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
+  }
+
+  /* The theme tab: the palette of the whole course and its route map. */
+  function buildThemePanel() {
+    var h = document.createElement('div');
+    h.className = 'el-insp-section-title';
+    h.textContent = uiText('Expedition Visual Style');
+    inspectorBodyEl.appendChild(h);
+
+    // UX-113: Visual Palette Cards with Swatches & Live Mini Specimen
+    var currentPreset = (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand';
+    var palettes = [
+      { id: 'xped-warm-sand', name: uiText('xPED Warm Sand (Recommended)') },
+      { id: 'xped-clean', name: uiText('xPED Cool Light') },
+      { id: 'high-contrast', name: uiText('High Contrast (Accessibility)') },
+    ];
+    var palGrid = document.createElement('div');
+    palGrid.className = 'el-palette-cards';
+    palettes.forEach(function (pal) {
+      var cardBtn = document.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.className = 'el-palette-card' + (currentPreset === pal.id ? ' is-selected' : '');
+      cardBtn.setAttribute('aria-pressed', String(currentPreset === pal.id));
+      var dots = document.createElement('div');
+      dots.className = 'el-palette-dots';
+      dots.dataset.xpedTheme = pal.id;
+      ['canvas', 'surface', 'action', 'accent'].forEach(function (tone) {
+        var dEl = document.createElement('span');
+        dEl.className = 'el-palette-dot tone-' + tone;
+        dots.appendChild(dEl);
+      });
+      var nm = document.createElement('strong');
+      nm.textContent = pal.name;
+      cardBtn.dataset.palette = pal.id;
+      cardBtn.append(dots, nm);
+      cardBtn.addEventListener('click', function () {
+        spec.dataset.xpedTheme = pal.id;
+        palGrid.querySelectorAll('[data-palette]').forEach(function (button) {
+          var selected = button.dataset.palette === pal.id;
+          button.classList.toggle('is-selected', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        });
+        applyPalette.disabled = pal.id === currentPreset;
+      });
+      palGrid.appendChild(cardBtn);
+    });
+    inspectorBodyEl.appendChild(palGrid);
+
+    var spec = document.createElement('div');
+    spec.className = 'el-palette-specimen xped-surface-scope';
+    spec.setAttribute('data-xped-theme', currentPreset);
+    var specCard = document.createElement('div');
+    specCard.className = 'el-palette-specimen-card';
+    var specT = document.createElement('strong');
+    specT.textContent = uiText('Your next step');
+    var specP = document.createElement('span');
+    specP.textContent = uiText('A moment to reflect on what you learned.');
+    var sampleAction = document.createElement('span');
+    sampleAction.className = 'el-specimen-action';
+    sampleAction.textContent = uiText('Continue →');
+    var sampleFeedback = document.createElement('span');
+    sampleFeedback.className = 'el-specimen-feedback';
+    sampleFeedback.textContent = uiText('✓ Answer saved');
+    specCard.append(specT, specP, sampleAction, sampleFeedback);
+    spec.appendChild(specCard);
+    inspectorBodyEl.appendChild(spec);
+    var applyPalette = document.createElement('button');
+    applyPalette.className = 'el-btn el-btn-sm';
+    applyPalette.type = 'button';
+    applyPalette.disabled = true;
+    applyPalette.textContent = uiText('Apply palette to expedition');
+    applyPalette.addEventListener('click', function () {
+      mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: uiText('change palette') });
+    });
+    inspectorBodyEl.appendChild(applyPalette);
+
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
+      mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
+    }));
+  }
+
+  /* The languages tab: the default language and the languages the course offers. */
+  function buildLanguagesPanel(defLang) {
+    var lh = document.createElement('div');
+    lh.id = 'el-course-languages';
+    lh.tabIndex = -1;
+    lh.className = 'el-insp-section-title';
+    lh.textContent = uiText('Course Languages');
+    inspectorBodyEl.appendChild(lh);
+
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Default Fallback Language'), defLang, [
+      ['nl', 'Nederlands (NL)'],
+      ['en', 'English (EN)'],
+      ['de', 'Deutsch (DE)'],
+    ].filter(function (option) { return courseLanguages.includes(option[0]); }), function (v) {
+      mutate(function () {
+        state.exp.defaultLanguage = v;
+        if ((state.exp.enabledLanguages || []).indexOf(v) < 0) state.exp.enabledLanguages.unshift(v);
+      }, { label: uiText('change default language') });
+    }));
+
+    var enabledSet = state.exp.enabledLanguages || ['nl', 'en', 'de'];
+    courseLanguages.forEach(function (code) {
+      var isDefault = code === defLang;
+      inspectorBodyEl.appendChild(fieldCheck(
+        uiText('Enable ') + Model.LANG_LABELS[code] + (isDefault ? uiText(' (default)') : ''),
+        enabledSet.indexOf(code) >= 0,
+        function (on) {
+          mutate(function () {
+            var next = (state.exp.enabledLanguages || ['nl']).filter(function (c) { return c !== code; });
+            if (on) next.push(code);
+            if (!next.length) next = [defLang];
+            state.exp.enabledLanguages = next;
+          }, { label: uiText('toggle language') });
+        },
+        isDefault
+      ));
+    });
+  }
+
+  /* The end cards are edited on the slide; the panel says so. */
+  function buildEndCardsPanel() {
+    var about = document.createElement('div');
+    about.className = 'el-insp-section-title';
+    about.textContent = uiText('endCards.title');
+    var explain = document.createElement('p');
+    explain.className = 'xped-caption';
+    explain.textContent = uiText('endCards.inspector');
+    inspectorBodyEl.append(about, explain);
+  }
+
+  /* The start page: its kind, illustration, intro video, highlights and completion page. */
+  function buildStartPagePanel(lang) {
+    var sp = state.exp.startPage;
+    var spHead = document.createElement('div');
+    spHead.className = 'el-insp-section-title';
+    spHead.textContent = uiText('Start Page Properties');
+    inspectorBodyEl.appendChild(spHead);
+
+    var hint = document.createElement('p');
+    hint.className = 'xped-caption';
+    hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
+    inspectorBodyEl.appendChild(hint);
+
+    if (academyUi) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('kind.label'), state.exp.deliveryMode || 'elearning', [
+        ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
+      ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
+    }
+    inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
+      mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
+    }, false));
+
+    inspectorBodyEl.appendChild(fieldText(uiText('Optional Intro YouTube/Vimeo URL'), sp.heroVideoUrl, function (v) {
+      mutate(function () {
+        sp.heroVideoUrl = v;
+        var parsed = Model.parseVideoUrl(v);
+        sp.heroVideoEmbedUrl = parsed.embedUrl || '';
+      }, { recordUndo: false });
+    }, false, '', Model.LIMITS.startPage.heroVideoUrl));
+
+    var addHl = document.createElement('button');
+    addHl.type = 'button';
+    addHl.className = 'el-btn el-btn-sm';
+    addHl.appendChild(Icons.icon('plus', 14));
+    addHl.appendChild(document.createTextNode(uiText('Add Start Page Highlight')));
+    addHl.addEventListener('click', function () {
+      mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: uiText('add highlight') });
+    });
+    inspectorBodyEl.appendChild(addHl);
+    var completion = document.createElement('details');
+    completion.className = 'el-completion-settings';
+    var legend = document.createElement('summary');
+    legend.textContent = uiText('Completion page');
+    completion.appendChild(legend);
+    [['summaryTitle', uiText('Summary title')], ['summaryIntro', uiText('Introduction')], ['summaryPlanHeading', uiText('Mini-plan heading')],
+      ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
+      completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
+        mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
+      }, false, '', Model.textLimit('startPage', item[0])));
+    });
+    inspectorBodyEl.appendChild(completion);
+    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
+    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
   }
 
   /* ---- Split-Screen German Translation Studio with Live Slide Preview & Autosave ---- */
