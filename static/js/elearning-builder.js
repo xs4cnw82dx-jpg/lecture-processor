@@ -886,6 +886,33 @@
     list.splice(at, 1);
     list.splice(at + delta, 0, entry);
   }
+  // Two entries of a list change places.
+  function swapEntries(list, a, b) {
+    var kept = list[a];
+    list[a] = list[b];
+    list[b] = kept;
+  }
+  /* Removes an entry of a block's list (data[key]). The undo in the toast puts it back at its place,
+     in the block as it is by then, unless it is already there. */
+  function removeWithUndo(blockId, data, key, entry, index, labels) {
+    var removed = clone(entry);
+    mutate(function () { data[key].splice(index, 1); }, { label: labels.remove });
+    showToast(labels.removed, function () {
+      var entries = findLiveBlock(blockId)?.data[key];
+      if (entries && !entries.some(function (other) { return other.id === removed.id; })) {
+        mutate(function () { entries.splice(Math.min(index, entries.length), 0, removed); }, { label: labels.restore });
+      }
+    });
+  }
+  // A switch for the group's answers after answering. Turning it on also lets the course collect and show them.
+  function peerToggle(blk, label, undoLabel) {
+    return fieldCheck(label, blk.settings.showPeerResults, function (v) {
+      mutate(function () { blk.settings.showPeerResults = v; }, { label: undoLabel });
+      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+      }
+    });
+  }
   function addButton(label, disabled, onClick) {
     var btn = document.createElement('button');
     btn.type = 'button';
@@ -1316,9 +1343,7 @@
         row.append(input, listRow(at, shown.length, function (delta) {
           mutate(function () {
             // Swap within this question; the other questions' options stay where they are.
-            var other = shown[at + delta], a = d.options.indexOf(option), b = d.options.indexOf(other);
-            d.options[a] = other;
-            d.options[b] = option;
+            swapEntries(d.options, d.options.indexOf(option), d.options.indexOf(shown[at + delta]));
           }, { label: uiText('builder.moveOption') });
         }, shown.length > 2 ? function () {
           // Its name stays in the results of people who already chose it.
@@ -1727,6 +1752,13 @@
     ['general', 'General (Neutral Navy)'],
   ];
 
+  // The domain colours as choices, in their usual order; `ids` picks some of them.
+  function domainChoices(ids) {
+    return DOMAIN_COLOR_CHOICES.filter(function (choice) { return !ids || ids.includes(choice[0]); }).map(function (choice) {
+      return [choice[0], uiText(choice[1])];
+    });
+  }
+
   function domainName(domain) {
     if (domain === 'inherit') return uiText('Same as station');
     var entry = DOMAIN_COLOR_CHOICES.find(function (choice) { return choice[0] === domain; }) || DOMAIN_COLOR_CHOICES[4];
@@ -1977,6 +2009,17 @@
     });
   }
 
+  // A new step at the end of the station, chosen, with its title ready to type.
+  function addStepTo(mod) {
+    state.focusStepTitleAfterRender = true;
+    mutate(function () {
+      var ns = Model.createStep('Stap ' + ((mod.steps || []).length + 1), 'Step ' + ((mod.steps || []).length + 1));
+      mod.steps.push(ns);
+      state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
+      state.selectedBlockId = '';
+    }, { label: uiText('add step') });
+  }
+
   function renderOutline(focusSelector) {
     renderedOutline = outlineSignature();
     outlineNames = {};
@@ -2189,12 +2232,7 @@
         mUp.appendChild(Icons.icon('chevronUp', 12));
         mUp.addEventListener('click', function (e) {
           e.stopPropagation();
-          mutate(function () {
-            var arr = state.exp.modules;
-            var t = arr[mIdx - 1];
-            arr[mIdx - 1] = arr[mIdx];
-            arr[mIdx] = t;
-          }, { label: uiText('move station up') });
+          mutate(function () { swapEntries(state.exp.modules, mIdx - 1, mIdx); }, { label: uiText('move station up') });
           restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
           announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
         });
@@ -2209,12 +2247,7 @@
         mDn.appendChild(Icons.icon('chevronDown', 12));
         mDn.addEventListener('click', function (e) {
           e.stopPropagation();
-          mutate(function () {
-            var arr = state.exp.modules;
-            var t = arr[mIdx + 1];
-            arr[mIdx + 1] = arr[mIdx];
-            arr[mIdx] = t;
-          }, { label: uiText('move station down') });
+          mutate(function () { swapEntries(state.exp.modules, mIdx + 1, mIdx); }, { label: uiText('move station down') });
           restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
           announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
         });
@@ -2335,11 +2368,7 @@
           sUp.appendChild(Icons.icon('chevronUp', 12));
           sUp.addEventListener('click', function (e) {
             e.stopPropagation();
-            mutate(function () {
-              var t = mod.steps[sIdx - 1];
-              mod.steps[sIdx - 1] = mod.steps[sIdx];
-              mod.steps[sIdx] = t;
-            }, { label: uiText('move step up') });
+            mutate(function () { swapEntries(mod.steps, sIdx - 1, sIdx); }, { label: uiText('move step up') });
             restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
             announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
           });
@@ -2354,11 +2383,7 @@
           sDn.appendChild(Icons.icon('chevronDown', 12));
           sDn.addEventListener('click', function (e) {
             e.stopPropagation();
-            mutate(function () {
-              var t = mod.steps[sIdx + 1];
-              mod.steps[sIdx + 1] = mod.steps[sIdx];
-              mod.steps[sIdx] = t;
-            }, { label: uiText('move step down') });
+            mutate(function () { swapEntries(mod.steps, sIdx + 1, sIdx); }, { label: uiText('move step down') });
             restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
             announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
           });
@@ -2413,15 +2438,7 @@
         addStepBtn.className = 'el-quiet-add-step';
         addStepBtn.appendChild(Icons.icon('plus', 13));
         addStepBtn.appendChild(document.createTextNode(uiText('Add step')));
-        addStepBtn.addEventListener('click', function () {
-          state.focusStepTitleAfterRender = true;
-          mutate(function () {
-            var ns = Model.createStep('Stap ' + ((mod.steps || []).length + 1), 'Step ' + ((mod.steps || []).length + 1));
-            mod.steps.push(ns);
-            state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
-            state.selectedBlockId = '';
-          }, { label: uiText('add step') });
-        });
+        addStepBtn.addEventListener('click', function () { addStepTo(mod); });
         stepList.appendChild(addStepBtn);
       }
 
@@ -2863,12 +2880,7 @@
         fn: function () {
           var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === state.selectedBlockId; });
           if (liveIdx <= 0) return;
-          mutate(function () {
-            var a = pair.step.blocks;
-            var t = a[liveIdx - 1];
-            a[liveIdx - 1] = a[liveIdx];
-            a[liveIdx] = t;
-          }, { label: uiText('move block up') });
+          mutate(function () { swapEntries(pair.step.blocks, liveIdx - 1, liveIdx); }, { label: uiText('move block up') });
         },
       },
       {
@@ -2878,12 +2890,7 @@
         fn: function () {
           var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === state.selectedBlockId; });
           if (liveIdx < 0 || liveIdx >= pair.step.blocks.length - 1) return;
-          mutate(function () {
-            var a = pair.step.blocks;
-            var t = a[liveIdx + 1];
-            a[liveIdx + 1] = a[liveIdx];
-            a[liveIdx] = t;
-          }, { label: uiText('move block down') });
+          mutate(function () { swapEntries(pair.step.blocks, liveIdx + 1, liveIdx); }, { label: uiText('move block down') });
         },
       },
       {
@@ -3929,12 +3936,7 @@
         ['immediate', uiText('Check immediately on each click')],
       ], function (v) { mutate(function () { d.checkMode = v; }, { label: uiText('change check timing') }); }));
     }
-    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer stats after answering'), blk.settings.showPeerResults, function (v) {
-      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer results') });
-      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-      }
-    }));
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer stats after answering'), uiText('toggle peer results')));
 
     (d.options || []).forEach(function (opt, idx) {
       var oCard = document.createElement('div');
@@ -4003,23 +4005,13 @@
     locField(uiText('Left Endpoint Label'), 'minLabel', false);
     locField(uiText('Right Endpoint Label'), 'maxLabel', false);
     locField(uiText('Helper Note'), 'feedback', true);
-    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer average'), blk.settings.showPeerResults, function (v) {
-      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer average') });
-      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-      }
-    }));
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer average'), uiText('toggle peer average')));
   }
 
   /* A word cloud: whether the group's words are shown. */
   function buildWordcloudInspector(ctx) {
     var blk = ctx.blk;
-    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer word cloud'), blk.settings.showPeerResults, function (v) {
-      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer word cloud') });
-      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-      }
-    }));
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer word cloud'), uiText('toggle peer word cloud')));
   }
 
   /* A ranking: its items. */
@@ -4107,7 +4099,7 @@
         pUp.title = uiText('Move pin earlier');
         pUp.disabled = idx === 0;
         pUp.addEventListener('click', function () {
-          mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
+          mutate(function () { swapEntries(d.pins, idx - 1, idx); }, { label: uiText('reorder pin') });
         });
         var pDn = document.createElement('button');
         pDn.type = 'button';
@@ -4116,7 +4108,7 @@
         pDn.title = uiText('Move pin later');
         pDn.disabled = idx === d.pins.length - 1;
         pDn.addEventListener('click', function () {
-          mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
+          mutate(function () { swapEntries(d.pins, idx + 1, idx); }, { label: uiText('reorder pin') });
         });
         pActs.append(pUp, pDn);
       }
@@ -4125,14 +4117,7 @@
       pDel.className = 'el-btn el-btn-danger el-btn-sm';
       pDel.textContent = uiText('Remove');
       pDel.addEventListener('click', function () {
-        var removedPin = clone(pin);
-        mutate(function () { d.pins.splice(idx, 1); }, { label: uiText('delete hotspot pin') });
-        showToast(uiText('Pin removed.'), function () {
-          var entries = findLiveBlock(blk.id)?.data.pins;
-          if (entries && !entries.some(function (entry) { return entry.id === removedPin.id; })) {
-            mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: uiText('restore pin') });
-          }
-        });
+        removeWithUndo(blk.id, d, 'pins', pin, idx, { remove: uiText('delete hotspot pin'), removed: uiText('Pin removed.'), restore: uiText('restore pin') });
       });
       pActs.appendChild(pDel);
       pHead.appendChild(pActs);
@@ -4201,13 +4186,7 @@
       mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
     }));
     balanceColours(d, lang, defLang);
-    var bpsFactorChoices = [
-      ['bio', uiText('Biologisch (Mint)')],
-      ['psycho', uiText('Psychologisch (Blue)')],
-      ['social', uiText('Sociaal (Yellow)')],
-      ['coral', uiText('Accent (Coral)')],
-      ['general', uiText('General (Neutral Navy)')],
-    ];
+    var bpsFactorChoices = domainChoices();
     (d.factors || []).forEach(function (f, idx) {
       var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
       var tools = listRow(idx, d.factors.length, function (delta) {
@@ -4314,12 +4293,7 @@
   /* A callout: its accent colour. */
   function buildCalloutInspector(ctx) {
     var d = ctx.d;
-    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [
-      ['tip', uiText('Navy')],
-      ['bio', uiText('Biologisch (Mint)')],
-      ['psycho', uiText('Psychologisch (Blue)')],
-      ['social', uiText('Sociaal (Yellow)')],
-    ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [['tip', uiText('Navy')]].concat(domainChoices(['bio', 'psycho', 'social'])), function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
   }
 
   /* A figure card: the number, the bar, the colour, the texts and the source. */
@@ -4333,12 +4307,7 @@
       var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
       mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
     }, false));
-    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
-      ['bio', uiText('Biologisch (Mint)')],
-      ['psycho', uiText('Psychologisch (Blue)')],
-      ['social', uiText('Sociaal (Yellow)')],
-      ['coral', uiText('Accent (Coral)')],
-    ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', domainChoices(['bio', 'psycho', 'social', 'coral']), function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
     locField(uiText('Headline'), 'headline', false);
     locField(uiText('Explanation'), 'caption', true);
     locField(uiText('Source label'), 'sourceLabel', false);
@@ -4365,14 +4334,7 @@
       rmSrc.textContent = uiText('Remove');
       rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
       rmSrc.addEventListener('click', function () {
-        var removed = clone(item);
-        mutate(function () { d.items.splice(idx, 1); }, { label: uiText('remove reference') });
-        showToast(uiText('Reference removed.'), function () {
-          var entries = findLiveBlock(blk.id)?.data.items;
-          if (entries && !entries.some(function (entry) { return entry.id === removed.id; })) {
-            mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: uiText('restore reference') });
-          }
-        });
+        removeWithUndo(blk.id, d, 'items', item, idx, { remove: uiText('remove reference'), removed: uiText('Reference removed.'), restore: uiText('restore reference') });
       });
       sHead.appendChild(rmSrc);
       sCard.appendChild(sHead);
@@ -5043,16 +5005,8 @@
     trigger.setAttribute('aria-expanded', 'false');
     var dot = document.createElement('span');
     dot.className = 'xped-domain-dot domain-' + effectiveDomain;
-    var nameMap = {
-      inherit: uiText('Same as station'),
-      bio: uiText('Biologisch (Mint)'),
-      psycho: uiText('Psychologisch (Blue)'),
-      social: uiText('Sociaal (Yellow)'),
-      coral: uiText('Accent (Coral)'),
-      general: uiText('General (Neutral Navy)'),
-    };
     var txt = document.createElement('span');
-    txt.textContent = nameMap[currentDomain] || nameMap.general;
+    txt.textContent = domainName(currentDomain);
     trigger.append(dot, txt, Icons.icon('chevronDown', 13));
     trigger.addEventListener('click', function (ev) {
       ev.stopPropagation();
@@ -5367,15 +5321,7 @@
       quickAdd.type = 'button';
       quickAdd.className = 'el-btn el-btn-sm';
       quickAdd.textContent = uiText('+ Add step');
-      quickAdd.addEventListener('click', function () {
-        state.focusStepTitleAfterRender = true;
-        mutate(function () {
-          var ns = Model.createStep('Stap ' + (mod.steps.length + 1), 'Step ' + (mod.steps.length + 1));
-          mod.steps.push(ns);
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
-          state.selectedBlockId = '';
-        }, { label: uiText('add step') });
-      });
+      quickAdd.addEventListener('click', function () { addStepTo(mod); });
       soleNote.appendChild(quickAdd);
       inspectorBodyEl.appendChild(soleNote);
     }
