@@ -3774,85 +3774,7 @@
 
     var inspector = INSPECTORS[blk.type];
     if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
-    else if (blk.type === 'callout') {
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [
-        ['tip', uiText('Navy')],
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
-    } else if (blk.type === 'stat_highlight') {
-      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
-        mutate(function () { d.value = v; }, { recordUndo: false });
-      }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
-      inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
-        var trimmed = v.trim();
-        var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
-        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
-      }, false));
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-        ['coral', uiText('Accent (Coral)')],
-      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
-      locField(uiText('Headline'), 'headline', false);
-      locField(uiText('Explanation'), 'caption', true);
-      locField(uiText('Source label'), 'sourceLabel', false);
-      inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
-        mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.url));
-      sourceHint();
-    } else if (blk.type === 'sources') {
-      // UX-041 & UX-042: Multiline auto-growing citation + DOI normalization preview + undoable Remove
-      locField(uiText('Drawer Heading (e.g. Bron)'), 'title', false);
-      (d.items || []).forEach(function (item, idx) {
-        var sCard = document.createElement('div');
-        sCard.className = 'el-insp-card';
-        var sHead = document.createElement('div');
-        sHead.className = 'el-insp-card-head';
-        sHead.appendChild(document.createTextNode(uiText('Reference ') + (idx + 1)));
-        var rmSrc = document.createElement('button');
-        rmSrc.type = 'button';
-        rmSrc.className = 'el-btn el-btn-danger el-btn-sm';
-        rmSrc.textContent = uiText('Remove');
-        rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
-        rmSrc.addEventListener('click', function () {
-          var removed = clone(item);
-          mutate(function () { d.items.splice(idx, 1); }, { label: uiText('remove reference') });
-          showToast(uiText('Reference removed.'), function () {
-            var entries = findLiveBlock(blk.id)?.data.items;
-            if (entries && !entries.some(function (entry) { return entry.id === removed.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: uiText('restore reference') });
-            }
-          });
-        });
-        sHead.appendChild(rmSrc);
-        sCard.appendChild(sHead);
-        sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
-          mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
-        }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
-        sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
-          mutate(function () { item.url = v; }, { recordUndo: false });
-        }, false, '', Model.LIMITS.url));
-        var normLink = Model.normalizeCitationLink(item.url);
-        if (normLink.url) {
-          var lPrev = document.createElement('span');
-          lPrev.className = 'xped-caption';
-          lPrev.textContent = uiText('Resolves to: ') + normLink.url;
-          sCard.appendChild(lPrev);
-        }
-        inspectorBodyEl.appendChild(sCard);
-      });
-      var addSrc = document.createElement('button');
-      addSrc.type = 'button';
-      addSrc.className = 'el-btn el-btn-sm';
-      addSrc.textContent = uiText('+ Add Reference');
-      addSrc.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
-      });
-      inspectorBodyEl.appendChild(addSrc);
-    } else if (blk.type === 'mcq') {
+    else if (blk.type === 'mcq') {
       // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
       var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
       inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
@@ -4203,10 +4125,6 @@
       }
       locField(uiText('Tip: High Load'), 'overloadTip', true);
       locField(uiText('Tip: Balanced'), 'balancedTip', true);
-    } else if (blk.type === 'bps_triad') {
-      locField(uiText('Bio Explanation'), 'bioBody', true);
-      locField(uiText('Psycho Explanation'), 'psychoBody', true);
-      locField(uiText('Social Explanation'), 'socialBody', true);
     } else if (blk.type === 'mini_plan') {
       (d.suggestions || []).forEach(function (sug, idx) {
         var sugName = uiText('Step Suggestion ') + (idx + 1);
@@ -4345,7 +4263,109 @@
     audio: buildAudioInspector,
     story: buildStoryInspector,
     custom_visual: buildCustomVisualInspector,
+    callout: buildCalloutInspector,
+    stat_highlight: buildStatInspector,
+    sources: buildSourcesInspector,
+    bps_triad: buildTriadInspector,
   };
+
+  /* A callout: its accent colour. */
+  function buildCalloutInspector(ctx) {
+    var d = ctx.d;
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [
+      ['tip', uiText('Navy')],
+      ['bio', uiText('Biologisch (Mint)')],
+      ['psycho', uiText('Psychologisch (Blue)')],
+      ['social', uiText('Sociaal (Yellow)')],
+    ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
+  }
+
+  /* A figure card: the number, the bar, the colour, the texts and the source. */
+  function buildStatInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
+      mutate(function () { d.value = v; }, { recordUndo: false });
+    }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
+    inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
+      var trimmed = v.trim();
+      var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
+      mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
+    }, false));
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
+      ['bio', uiText('Biologisch (Mint)')],
+      ['psycho', uiText('Psychologisch (Blue)')],
+      ['social', uiText('Sociaal (Yellow)')],
+      ['coral', uiText('Accent (Coral)')],
+    ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+    locField(uiText('Headline'), 'headline', false);
+    locField(uiText('Explanation'), 'caption', true);
+    locField(uiText('Source label'), 'sourceLabel', false);
+    inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
+      mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
+    }, false, '', Model.LIMITS.url));
+    sourceHint();
+  }
+
+  /* A list of sources: each reference with its link, removable with an undo. */
+  function buildSourcesInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField;
+    // UX-041 & UX-042: Multiline auto-growing citation + DOI normalization preview + undoable Remove
+    locField(uiText('Drawer Heading (e.g. Bron)'), 'title', false);
+    (d.items || []).forEach(function (item, idx) {
+      var sCard = document.createElement('div');
+      sCard.className = 'el-insp-card';
+      var sHead = document.createElement('div');
+      sHead.className = 'el-insp-card-head';
+      sHead.appendChild(document.createTextNode(uiText('Reference ') + (idx + 1)));
+      var rmSrc = document.createElement('button');
+      rmSrc.type = 'button';
+      rmSrc.className = 'el-btn el-btn-danger el-btn-sm';
+      rmSrc.textContent = uiText('Remove');
+      rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
+      rmSrc.addEventListener('click', function () {
+        var removed = clone(item);
+        mutate(function () { d.items.splice(idx, 1); }, { label: uiText('remove reference') });
+        showToast(uiText('Reference removed.'), function () {
+          var entries = findLiveBlock(blk.id)?.data.items;
+          if (entries && !entries.some(function (entry) { return entry.id === removed.id; })) {
+            mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: uiText('restore reference') });
+          }
+        });
+      });
+      sHead.appendChild(rmSrc);
+      sCard.appendChild(sHead);
+      sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
+        mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
+      }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
+      sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
+        mutate(function () { item.url = v; }, { recordUndo: false });
+      }, false, '', Model.LIMITS.url));
+      var normLink = Model.normalizeCitationLink(item.url);
+      if (normLink.url) {
+        var lPrev = document.createElement('span');
+        lPrev.className = 'xped-caption';
+        lPrev.textContent = uiText('Resolves to: ') + normLink.url;
+        sCard.appendChild(lPrev);
+      }
+      inspectorBodyEl.appendChild(sCard);
+    });
+    var addSrc = document.createElement('button');
+    addSrc.type = 'button';
+    addSrc.className = 'el-btn el-btn-sm';
+    addSrc.textContent = uiText('+ Add Reference');
+    addSrc.addEventListener('click', function () {
+      mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
+    });
+    inspectorBodyEl.appendChild(addSrc);
+  }
+
+  /* The biopsychosocial tabs: one explanation per domain. */
+  function buildTriadInspector(ctx) {
+    var locField = ctx.locField;
+    locField(uiText('Bio Explanation'), 'bioBody', true);
+    locField(uiText('Psycho Explanation'), 'psychoBody', true);
+    locField(uiText('Social Explanation'), 'socialBody', true);
+  }
 
   /* A video link with its start and end, and a transcript. */
   function buildVideoInspector(ctx) {
