@@ -79,6 +79,9 @@
           <button type="button" class="btn primary" id="xpn-restart">{{ xped_t('presenter.newSession') }}</button>
           <a class="btn" id="xpn-results-link" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" hidden>{{ xped_t('presenter.openResults') }}</a>
         </div>
+        <div id="xpn-start-problem" class="ac-notice" data-tone="error" role="alert" hidden>
+          <p class="ac-notice-text"></p>
+        </div>
       </div>
     </section>
 

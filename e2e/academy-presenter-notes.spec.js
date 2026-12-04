@@ -189,3 +189,28 @@ test('a presenter screen without a session asks the server rarely, and nothing a
   await settle();
   expect(asked).toEqual(before);
 });
+
+test('a next session that does not start gives the button back with a notice', async ({ academyPage: beamer, academyOrigin, request }) => {
+  const { expedition } = await presentation(request, academyOrigin);
+  const notes = await beamer.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.clock.install();
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await beamer.setViewportSize({ width: 1440, height: 900 });
+  await beamer.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(notes.getByRole('heading', { name: 'Presentatorscherm' })).toBeVisible({ timeout: 8000 });
+  await beamer.locator('#xp-btn-end').click();
+  await beamer.locator('#xp-end-confirm').click();
+  const ended = notes.getByRole('region', { name: 'Sessie afgerond' });
+  await expect(ended).toBeVisible();
+  // The beamer takes the request, and then cannot reach the server.
+  await beamer.route('**/live-sessions', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' }) : route.continue()));
+  const restart = ended.getByRole('button', { name: 'Nieuwe sessie starten' });
+  await restart.click();
+  await expect(restart).toBeDisabled();
+  await expect(beamer.getByRole('alert')).toContainText('De presentatie kon niet starten.');
+  await notes.clock.runFor(10_000);
+  await expect(ended.getByRole('alert')).toContainText('De presentatie kon niet starten.');
+  await expect(restart).toBeEnabled();
+});

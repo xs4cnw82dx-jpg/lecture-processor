@@ -25,6 +25,8 @@
   let beamerAt = 0;
   let polling = 0;
   let lastSearch = 0;
+  // While the beamer here starts the next session: the moment this screen stops waiting for it.
+  let restarting = 0;
   let nowKey = '';
   let nowNode;
   let nextKey = '';
@@ -160,7 +162,7 @@
     const results = $('xpn-results-link');
     results.hidden = !stored;
     results.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(session.meeting || '');
-    $('xpn-restart').disabled = false;
+    $('xpn-restart').disabled = !!restarting;
   }
 
   function render() {
@@ -174,10 +176,13 @@
     $('xpn-shell').classList.toggle('is-ended', ended);
     for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
     if (ended) {
+      if (!wasEnded) $('xpn-start-problem').hidden = true;
       showEnded();
       if (!wasEnded) $('xpn-restart').focus({ preventScroll: true });
       return;
     }
+    clearTimeout(restarting);
+    restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
     const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
@@ -327,9 +332,26 @@
     const patch = View.step(session, slides.length, nowNode, delta);
     if (patch) send(patch);
   }
+  function startFailed(text) {
+    clearTimeout(restarting);
+    restarting = 0;
+    $('xpn-restart').disabled = false;
+    $('xpn-start-problem').querySelector('.ac-notice-text').textContent = text || uiText('presenter.startFailed');
+    $('xpn-start-problem').hidden = false;
+  }
   async function startAgain() {
+    const before = session?.code;
     $('xpn-restart').disabled = true;
-    if (await askBeamer({ restart: true })) return;
+    $('xpn-start-problem').hidden = true;
+    if (await askBeamer({ restart: true })) {
+      // The beamer starts it and this screen follows. Without a new session in ten seconds the button comes back.
+      clearTimeout(restarting);
+      restarting = setTimeout(() => {
+        restarting = 0;
+        if (!session || session.code === before || session.status === 'ended') startFailed();
+      }, 10000);
+      return;
+    }
     // Without a beamer here this screen starts it, and the beamer takes it over when it starts again.
     try {
       const { data } = await request(courseApi + '/live-sessions', {
@@ -339,9 +361,8 @@
       render();
       poll();
     } catch (error) {
-      $('xpn-restart').disabled = false;
       if (error.status === 401 || error.status === 403) return signInAgain();
-      window.Xped.ux.toast(error.message, { type: 'error' });
+      startFailed(error.status >= 400 && error.status < 500 && error.status !== 429 ? error.message : '');
     }
   }
 
