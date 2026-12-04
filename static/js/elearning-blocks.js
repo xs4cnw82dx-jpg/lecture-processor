@@ -566,473 +566,17 @@
       }
     }
 
-    if (block.type === 'richtext') {
-      var h = Model.getLocalized(data.heading, lang, defLang);
-      var b = Model.getLocalized(data.body, lang, defLang);
-      if (h || editable) {
-        var hEl = styledField('heading', 'h2', 'xped-question-text', h);
-        field(hEl, data.heading);
-        makeEditable(hEl, uiText('Optional section heading…'), editable, function (v) { onEdit(block, 'heading', v); }, notifyFocus);
-        wrap.appendChild(hEl);
-      }
-      if (editable) {
-        var fmtBar = el('div', 'el-fmt-bar');
-        fmtBar.setAttribute('role', 'toolbar');
-        fmtBar.setAttribute('aria-label', uiText('Text formatting'));
-        var linkBox = el('div', 'el-fmt-link-popover');
-        linkBox.hidden = true;
-        var editor = renderFormattedBody(b);
-        editor.classList.add('xped-richtext-editor');
-        editor.contentEditable = 'true';
-        editor.spellcheck = true;
-        editor.setAttribute('role', 'textbox');
-        editor.setAttribute('aria-label', uiText('Paragraph text'));
-        editor.setAttribute('aria-multiline', 'true');
-        editor.setAttribute('data-placeholder', academyLook() ? uiText('builder.writeParagraph') : 'Write a paragraph…');
-        var selectionRange;
-        function rememberSelection() {
-          var selection = window.getSelection();
-          if (selection.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
-            selectionRange = selection.getRangeAt(0).cloneRange();
-          }
-        }
-        function restoreSelection() {
-          editor.focus();
-          var selection = window.getSelection();
-          if (!selectionRange || !editor.contains(selectionRange.commonAncestorContainer)) {
-            selectionRange = document.createRange();
-            selectionRange.selectNodeContents(editor);
-            selectionRange.collapse(false);
-          }
-          selection.removeAllRanges();
-          selection.addRange(selectionRange);
-        }
-        function persistBody() {
-          onEdit(block, 'body', richTextMarkdown(editor));
-          rememberSelection();
-        }
-        function format(command, value) {
-          restoreSelection();
-          if (command === 'formatBlock' && value === 'p') {
-            if (document.queryCommandState('insertUnorderedList')) document.execCommand('insertUnorderedList');
-            if (document.queryCommandState('insertOrderedList')) document.execCommand('insertOrderedList');
-          }
-          document.execCommand(command, false, value);
-          rememberSelection();
-        }
-        editor.addEventListener('input', persistBody);
-        editor.addEventListener('focusout', rememberSelection);
-        editor.addEventListener('pointerup', rememberSelection);
-        editor.addEventListener('keyup', rememberSelection);
-        editor.addEventListener('click', function (ev) { ev.stopPropagation(); notifyFocus(); });
-        editor.addEventListener('paste', function (ev) {
-          ev.preventDefault();
-          document.execCommand('insertText', false, ev.clipboardData.getData('text/plain'));
-        });
-        editor.addEventListener('drop', function (ev) { ev.preventDefault(); });
-
-        var linkTextInp = el('input', 'xped-input el-fmt-link-inp');
-        linkTextInp.type = 'text';
-        linkTextInp.placeholder = uiText('Link text (e.g. Read guideline)');
-        linkTextInp.setAttribute('aria-label', uiText('Link text'));
-        var linkUrlInp = el('input', 'xped-input el-fmt-link-inp');
-        linkUrlInp.type = 'url';
-        linkUrlInp.placeholder = 'https://… or DOI 10.xxxx/…';
-        linkUrlInp.setAttribute('aria-label', uiText('Link URL'));
-        var linkErr = el('span', 'el-fmt-link-err');
-        linkErr.setAttribute('role', 'alert');
-        var linkApply = el('button', 'el-btn el-btn-primary el-btn-sm', uiText('Insert link'));
-        linkApply.type = 'button';
-        var linkCancel = el('button', 'el-btn el-btn-sm', uiText('Cancel'));
-        linkCancel.type = 'button';
-
-        function closeLinkBox(restoreFocus) {
-          linkBox.hidden = true;
-          linkErr.textContent = '';
-          if (restoreFocus) restoreSelection();
-        }
-        linkApply.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          var norm = Model.normalizeCitationLink(linkUrlInp.value);
-          if (!norm.url) {
-            linkErr.textContent = uiText('Enter a valid https:// URL or DOI.');
-            linkUrlInp.focus();
-            return;
-          }
-          var label = linkTextInp.value.trim() || norm.label || norm.host;
-          var link = document.createElement('a');
-          link.href = norm.url;
-          link.textContent = label;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          closeLinkBox(true);
-          // Keep formatting on a selected label, including bold within the link.
-          if (window.getSelection().toString() === label) {
-            document.execCommand('createLink', false, norm.url);
-          } else {
-            document.execCommand('insertHTML', false, link.outerHTML);
-          }
-        });
-        linkCancel.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          closeLinkBox(true);
-        });
-        [linkTextInp, linkUrlInp].forEach(function (inpEl) {
-          inpEl.addEventListener('click', function (ev) { ev.stopPropagation(); });
-          inpEl.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter') { ev.preventDefault(); linkApply.click(); }
-            if (ev.key === 'Escape') { ev.preventDefault(); closeLinkBox(true); }
-          });
-        });
-        var linkRow = el('div', 'el-fmt-link-row');
-        linkRow.append(linkTextInp, linkUrlInp, linkApply, linkCancel);
-        linkBox.append(linkRow, linkErr);
-
-        [
-          { label: academyLook() ? styleName('p') : 'P', title: uiText('Paragraph (clear heading/list)'), fn: function () { format('formatBlock', 'p'); } },
-          { label: academyLook() ? styleName('h2') : 'H2', title: uiText('Section heading'), fn: function () { format('formatBlock', 'h2'); } },
-          { label: academyLook() ? styleName('h3') : 'H3', title: uiText('Subheading'), fn: function () { format('formatBlock', 'h3'); } },
-          { ico: 'bold', title: uiText('Bold text'), fn: function () { format('bold'); } },
-          { ico: 'list', title: uiText('Bullet list (toggle selected lines)'), fn: function () { format('insertUnorderedList'); } },
-          { label: '1.', title: uiText('Numbered list (toggle selected lines)'), fn: function () { format('insertOrderedList'); } },
-          { ico: 'link', title: uiText('Insert link'), fn: function () {
-            restoreSelection();
-            linkTextInp.value = window.getSelection().toString().trim();
-            linkUrlInp.value = '';
-            linkErr.textContent = '';
-            linkBox.hidden = false;
-            (linkTextInp.value ? linkUrlInp : linkTextInp).focus();
-          } },
-        ].forEach(function (tool) {
-          var tb = el('button', 'el-fmt-btn' + (tool.label && tool.label.length > 2 ? ' el-fmt-word' : ''));
-          tb.type = 'button';
-          tb.title = tool.title;
-          tb.setAttribute('aria-label', tool.title);
-          if (tool.ico && Icons) tb.appendChild(Icons.icon(tool.ico, 14));
-          else tb.textContent = tool.label;
-          tb.addEventListener('mousedown', function (ev) { rememberSelection(); ev.preventDefault(); });
-          tb.addEventListener('click', function (ev) { ev.stopPropagation(); notifyFocus(); tool.fn(); });
-          fmtBar.appendChild(tb);
-        });
-        wrap.appendChild(fmtBar);
-        wrap.appendChild(linkBox);
-        wrap.appendChild(editor);
-      } else {
-        wrap.appendChild(field(renderFormattedBody(b), data.body));
-      }
-      return wrap;
-    }
-
-    if (block.type === 'video') {
-      var embedSrc = Model.buildEmbedSrc(data, lang);
-      // UX-032: Omit empty optional video blocks in learner/preview mode
-      if (!editable && !embedSrc) {
-        return document.createDocumentFragment();
-      }
-      var vt = Model.getLocalized(data.title, lang, defLang);
-      if (vt || editable) {
-        var vth = styledField('title', 'h3', 'xped-question-text', vt);
-        field(vth, data.title);
-        makeEditable(vth, uiText('Optional video title…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
-        wrap.appendChild(vth);
-      }
-      if (embedSrc) {
-        var frame = el('div', 'xped-video-frame');
-        var iframe = document.createElement('iframe');
-        iframe.src = embedSrc;
-        iframe.title = vt || uiText('Educational video');
-        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
-        iframe.allowFullscreen = true;
-        iframe.loading = 'lazy';
-        frame.appendChild(iframe);
-        wrap.appendChild(frame);
-      } else {
-        var ph = el('div', 'el-dropzone el-video-dropzone');
-        if (Icons) ph.appendChild(Icons.icon('video', 24));
-        ph.appendChild(el('strong', '', uiText('Add a YouTube or Vimeo Video')));
-        // The example of a time stays on one line.
-        var linkHint = uiText('Paste any video link below (timestamps like ?t=1m20s are detected automatically).');
-        var timeAt = linkHint.indexOf('?t=1m20s');
-        var linkHintNode = el('span');
-        if (timeAt >= 0) linkHintNode.append(linkHint.slice(0, timeAt), el('span', 'el-nowrap', '?t=1m20s'), linkHint.slice(timeAt + 8));
-        else linkHintNode.textContent = linkHint;
-        ph.appendChild(linkHintNode);
-        var vRow = el('div', 'el-video-inline-row');
-        var vInp = document.createElement('input');
-        vInp.type = 'url';
-        vInp.className = 'xped-input';
-        vInp.placeholder = 'https://www.youtube.com/watch?v=…';
-        vInp.setAttribute('aria-label', uiText('Video URL'));
-        vInp.addEventListener('click', function (e) { e.stopPropagation(); notifyFocus(); });
-        var vBtn = el('button', 'el-btn el-btn-primary el-btn-sm', uiText('Embed Video'));
-        vBtn.type = 'button';
-        vBtn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          if (vInp.value.trim()) onEdit(block, 'videoUrl', vInp.value.trim());
-        });
-        vInp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (vInp.value.trim()) onEdit(block, 'videoUrl', vInp.value.trim());
-          }
-        });
-        vRow.appendChild(vInp);
-        vRow.appendChild(vBtn);
-        ph.appendChild(vRow);
-        wrap.appendChild(ph);
-      }
-      var cap = Model.getLocalized(data.caption, lang, defLang);
-      if (cap || editable) {
-        var capEl = styledField('caption', 'p', 'xped-caption', cap);
-        field(capEl, data.caption);
-        makeEditable(capEl, uiText('Optional caption…'), editable, function (v) { onEdit(block, 'caption', v); }, notifyFocus);
-        wrap.appendChild(capEl);
-      }
-      appendTranscript(wrap);
-      return wrap;
-    }
-
-    if (block.type === 'image') {
-      var layout = data.layout || 'full';
-      var align = data.align || 'center';
-      var imgWrap = el('div', 'xped-image-block layout-' + layout + ' align-' + align);
-      var url = Model.resolveMediaUrl(data.media, data.mediaOverrides, lang, assetUrl);
-      var fig = el('figure', 'xped-image-figure');
-      if (url) {
-        var img = document.createElement('img');
-        setMediaSource(img, url);
-        field(img, data.alt);
-        img.alt = Model.getLocalized(data.alt, lang, defLang) || '';
-        img.loading = 'lazy';
-        if (data.decorative) img.alt = '';
-        if (data.crop && data.cropRatio) fig.appendChild(cropFrame(img, data));
-        else {
-          if (data.crop) img.classList.add('is-cropped');
-          if (data.crop) setImageFocal(img, data.focalX, data.focalY);
-          fig.appendChild(img);
-        }
-      } else if (editable) {
-        fig.appendChild(createDropzone(
-          uiText('Drop an image here or click to upload'),
-          uiText('PNG, JPG or WebP — or pick an official xPED illustration on the right'),
-          'image/png,image/jpeg,image/webp',
-          onUploadFile ? function (file) { onUploadFile(block, file); } : null
-        ));
-      } else {
-        return document.createDocumentFragment();
-      }
-      var icap = Model.getLocalized(data.caption, lang, defLang);
-      if (icap || editable) {
-        var fcap = el('figcaption');
-        appendCopy(fcap, 'caption', 'xped-caption', uiText('Optional image caption…'));
-        fig.appendChild(fcap);
-      }
-      imgWrap.appendChild(fig);
-      if (layout === 'split-left' || layout === 'split-right' || data.sideTextBelow) {
-        var side = el('div');
-        var sh = Model.getLocalized(data.sideHeading, lang, defLang);
-        var sb = Model.getLocalized(data.sideBody, lang, defLang);
-        if (sh || editable) {
-          var shEl = styledField('sideHeading', 'h3', 'xped-question-text', sh);
-          field(shEl, data.sideHeading);
-          makeEditable(shEl, uiText('Heading…'), editable, function (v) { onEdit(block, 'sideHeading', v); }, notifyFocus);
-          side.appendChild(shEl);
-        }
-        var sbEl = styledField('sideBody', 'p', 'xped-richtext-body', sb);
-        field(sbEl, data.sideBody);
-        makeEditable(sbEl, uiText('Supporting explanation beside this visual…'), editable, function (v) { onEdit(block, 'sideBody', v); }, notifyFocus);
-        side.appendChild(sbEl);
-        imgWrap.appendChild(side);
-      }
-      wrap.appendChild(imgWrap);
-      if (layout === 'freeform') {
-        wrap.classList.add('is-freeform-image');
-        var fx = Number.isFinite(Number(data.posX)) ? Number(data.posX) : 50;
-        var fy = Number.isFinite(Number(data.posY)) ? Number(data.posY) : 50;
-        var fw = Number.isFinite(Number(data.widthPct)) ? Number(data.widthPct) : 38;
-        setImageFreeform(wrap, fx, fy, fw);
-        if (editable) {
-          var dragSurface = fig;
-          dragSurface.classList.add('is-freeform-draggable');
-          dragSurface.title = uiText('Drag to place freely on slide');
-          var resizeHandle = el('button', 'xped-freeform-resize');
-          resizeHandle.type = 'button';
-          resizeHandle.setAttribute('aria-label', uiText('Drag to resize image'));
-          fig.appendChild(resizeHandle);
-
-          dragSurface.addEventListener('pointerdown', function (ev) {
-            if (ev.target.closest('[contenteditable="true"], button, input, .xped-freeform-resize')) return;
-            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
-            if (!host) return;
-            ev.preventDefault();
-            ev.stopPropagation();
-            notifyFocus();
-            var rect = host.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            var startX = ev.clientX;
-            var startY = ev.clientY;
-            var curX = fx;
-            var curY = fy;
-            wrap.classList.add('is-dragging-freeform');
-            function onMove(mv) {
-              curX = Math.max(4, Math.min(96, Math.round(fx + ((mv.clientX - startX) / rect.width) * 100)));
-              curY = Math.max(6, Math.min(94, Math.round(fy + ((mv.clientY - startY) / rect.height) * 100)));
-              setImageFreeform(wrap, curX, curY, fw);
-            }
-            function onUp() {
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              wrap.classList.remove('is-dragging-freeform');
-              if (curX !== fx || curY !== fy) {
-                fx = curX;
-                fy = curY;
-                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
-              }
-            }
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-          });
-
-          resizeHandle.addEventListener('pointerdown', function (ev) {
-            var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
-            if (!host) return;
-            ev.preventDefault();
-            ev.stopPropagation();
-            notifyFocus();
-            var rect = host.getBoundingClientRect();
-            if (!rect.width) return;
-            var startX = ev.clientX;
-            var curW = fw;
-            wrap.classList.add('is-dragging-freeform');
-            function onMove(mv) {
-              curW = Math.max(15, Math.min(95, Math.round(fw + ((mv.clientX - startX) / rect.width) * 180)));
-              setImageFreeform(wrap, fx, fy, curW);
-            }
-            function onUp() {
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              wrap.classList.remove('is-dragging-freeform');
-              if (curW !== fw) {
-                fw = curW;
-                onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
-              }
-            }
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-          });
-        }
-      }
-      return wrap;
-    }
-
-    if (block.type === 'audio') {
-      var aUrl = Model.resolveMediaUrl(data.media, data.mediaOverrides, lang, assetUrl);
-      if (!editable && !aUrl && !Model.getLocalized(data.transcript, lang, defLang)) return document.createDocumentFragment();
-      var card = el('div', 'xped-audio-card');
-      var at = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(at, data.title);
-      makeEditable(at, uiText('Audio exercise title…'), editable, function (v) { onEdit(block, 'title', v); });
-      if (editable || at.textContent.trim()) card.appendChild(at);
-      var desc = Model.getLocalized(data.description, lang, defLang);
-      if (desc || editable) {
-        var ad = styledField('description', 'p', 'xped-caption', desc);
-        field(ad, data.description);
-        makeEditable(ad, uiText('Short instruction for the learner…'), editable, function (v) { onEdit(block, 'description', v); });
-        card.appendChild(ad);
-      }
-      if (aUrl) {
-        var audio = document.createElement('audio');
-        audio.controls = true;
-        setMediaSource(audio, aUrl);
-        card.appendChild(audio);
-      } else if (editable) {
-        card.appendChild(createDropzone(
-          uiText('Drop an audio clip here or click to upload'),
-          uiText('MP3, M4A or OGG (up to 15 MB)'),
-          'audio/*',
-          editable && onUploadFile ? function (file) { onUploadFile(block, file); } : null
-        ));
-      }
-      appendTranscript(card);
-      wrap.appendChild(card);
-      return wrap;
-    }
-
-    if (block.type === 'callout') {
-      var box = el('div', 'xped-callout tone-' + (data.tone || 'tip'));
-      var iconBox = el('div', 'xped-callout-icon');
-      if (Icons) iconBox.appendChild(Icons.icon(data.tone === 'bio' ? 'spark' : 'book', 17));
-      box.appendChild(iconBox);
-      var contentCol = el('div');
-      var ct = styledField('title', 'h3', 'xped-callout-title', Model.getLocalized(data.title, lang, defLang));
-      field(ct, data.title);
-      makeEditable(ct, uiText('Key takeaway title…'), editable, function (v) { onEdit(block, 'title', v); });
-      var cb = styledField('body', 'p', '', Model.getLocalized(data.body, lang, defLang));
-      field(cb, data.body);
-      makeEditable(cb, uiText('Write a concise takeaway message…'), editable, function (v) { onEdit(block, 'body', v); });
-      if (editable || ct.textContent.trim()) contentCol.appendChild(ct);
-      contentCol.appendChild(cb);
-      box.appendChild(contentCol);
-      wrap.appendChild(box);
-      return wrap;
-    }
-
-    if (block.type === 'story') {
-      var sc = el('div', 'xped-story-card');
-      var sUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
-      if (sUrl) {
-        var portrait = el('span', 'xped-story-avatar');
-        var av = document.createElement('img');
-        framePortrait(av, data);
-        setMediaSource(av, sUrl);
-        av.alt = data.speakerName || uiText('Speaker');
-        portrait.appendChild(av);
-        sc.appendChild(portrait);
-      }
-      var bodyCol = el('div');
-      var bq = el('blockquote', 'xped-story-quote');
-      appendCopy(bq, 'quote', '', uiText('Write a patient or clinician quote…'));
-      bodyCol.appendChild(bq);
-      var meta = el('div', 'xped-story-meta');
-      var spName = el('strong', '', data.speakerName || (editable ? '' : uiText('Naam')));
-      field(spName, data.speakerName);
-      makeEditable(spName, uiText('Speaker name'), editable, function (v) { onEdit(block, 'speakerName', v); });
-      meta.appendChild(spName);
-      var role = Model.getLocalized(data.speakerRole, lang, defLang);
-      if (role || editable) {
-        meta.appendChild(document.createTextNode(' · '));
-        var roleEl = el('span', '', role);
-        field(roleEl, data.speakerRole);
-        makeEditable(roleEl, uiText('Role (e.g. Ervaringsverhaal)'), editable, function (v) { onEdit(block, 'speakerRole', v); });
-        meta.appendChild(roleEl);
-      }
-      bodyCol.appendChild(meta);
-      sc.appendChild(bodyCol);
-      wrap.appendChild(sc);
-      return wrap;
-    }
-
-    if (block.type === 'sources') {
-      // The player, preview and stage show every source of a step in one box, see renderStepSources.
-      if (ctx.combineSources) return document.createDocumentFragment();
-      var validSources = (data.items || []).filter(function (item) {
-        return editable || Model.getLocalized(item.citation, lang, defLang).trim() || String(item.url || '').trim();
+    var renderer = RENDERERS[block.type];
+    if (renderer) {
+      return renderer({
+        block: block, ctx: ctx, Model: Model, Icons: Icons, lang: lang, defLang: defLang, interactive: interactive,
+        setMediaSource: setMediaSource, editable: editable, answers: answers, onAnswer: onAnswer, onEdit: onEdit,
+        onFocusBlock: onFocusBlock, onUploadFile: onUploadFile, fetchAggregate: fetchAggregate, assetUrl: assetUrl,
+        stepTitle: stepTitle, stepTitleLower: stepTitleLower, instanceId: instanceId, labelControl: labelControl,
+        stepHasAnswered: stepHasAnswered, highlightBlockId: highlightBlockId, data: data, field: field,
+        styledField: styledField, appendCopy: appendCopy, revealAfter: revealAfter, notifyFocus: notifyFocus,
+        wrap: wrap, appendTranscript: appendTranscript
       });
-      if (!editable && !validSources.length) {
-        return document.createDocumentFragment();
-      }
-      wrap.appendChild(renderSourcesBox(validSources.map(function (item) {
-        return { id: item.id, citation: item.citation, text: Model.getLocalized(item.citation, lang, defLang), url: item.url };
-      }), {
-        lang: lang,
-        title: Model.getLocalized(data.title, lang, defLang) || Model.ui(lang, 'sourcesBar'),
-        titleField: data.title,
-        field: field,
-        editCitation: !editable ? null : function (node, item) {
-          makeEditable(node, uiText('Add a scientific reference…'), true, function (v) { onEdit(block, 'citation:' + item.id, v); }, notifyFocus);
-        },
-      }));
-      return wrap;
     }
 
     if (block.type === 'mcq') {
@@ -2162,220 +1706,744 @@
       return wrap;
     }
 
-    if (block.type === 'custom_visual') {
-      // Placeholder briefs belong to the authoring canvas.
-      if (!editable && !['alarm-dial', 'breathing-circle', 'percentage'].includes(data.preset)
-          && !(data.preset === 'custom-svg' && data.svgMarkup)) {
-        return document.createDocumentFragment();
-      }
-      var cvt = Model.getLocalized(data.title, lang, defLang);
-      if (cvt || editable) {
-        var cvh = styledField('title', 'h3', 'xped-question-text', cvt);
-        field(cvh, data.title);
-        makeEditable(cvh, uiText('Visual / animation title…'), editable, function (v) { onEdit(block, 'title', v); });
-        wrap.appendChild(cvh);
-      }
+    return wrap;
+  }
 
-      var preset = data.preset || 'placeholder';
-      var heightCls = 'height-' + (data.height || 'medium');
-      var cvStage = el('div', 'xped-visual-stage ' + heightCls);
+  /* How each type of block is drawn. A renderer gets the scope renderBlock shares (the block, the context,
+     the language, the editing helpers and the wrapper with its reveal cue) and returns the wrapper. */
+  var RENDERERS = {
+    richtext: renderRichtextBlock,
+    video: renderVideoBlock,
+    image: renderImageBlock,
+    audio: renderAudioBlock,
+    callout: renderCalloutBlock,
+    story: renderStoryBlock,
+    sources: renderSourcesBlock,
+    stat_highlight: renderStatBlock,
+    custom_visual: renderCustomVisualBlock,
+  };
 
-      if (preset === 'percentage') {
-        var value = Math.min(100, Math.max(0, Number(data.percentage ?? 50)));
-        cvStage.className = 'xped-chart';
-        var label = el('strong', 'xped-chart-number', new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 }).format(value / 100));
-        var bar = el('progress', 'xped-summary-bar');
-        bar.max = 100;
-        bar.value = value;
-        bar.setAttribute('aria-label', Model.getLocalized(data.alt, lang, defLang) || cvt);
-        cvStage.append(label, bar);
-      } else if (preset === 'alarm-dial') {
-        var nsA = 'http://www.w3.org/2000/svg';
-        var sA = function (tag, attrs) {
-          var n = document.createElementNS(nsA, tag);
-          Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
-          return n;
-        };
-        var svgA = sA('svg', { viewBox: '0 0 360 180', class: 'xped-preset-svg', role: 'img', 'aria-label': Model.getLocalized(data.alt, lang, defLang) || uiText('Alarm sensitivity dial') });
-        svgA.appendChild(sA('path', { d: 'M 70 148 A 110 110 0 0 1 290 148', fill: 'none', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 18, 'stroke-linecap': 'round' }));
-        svgA.appendChild(sA('path', { d: 'M 70 148 A 110 110 0 0 1 180 38', fill: 'none', stroke: '#1fe4a9', 'stroke-width': 18, 'stroke-linecap': 'round' }));
-        svgA.appendChild(sA('path', { d: 'M 180 38 A 110 110 0 0 1 258 70', fill: 'none', stroke: '#ffd617', 'stroke-width': 18, 'stroke-linecap': 'round' }));
-        svgA.appendChild(sA('path', { d: 'M 258 70 A 110 110 0 0 1 290 148', fill: 'none', stroke: '#f27874', 'stroke-width': 18, 'stroke-linecap': 'round' }));
-        var needle = sA('g', { class: 'xped-alarm-needle' });
-        needle.appendChild(sA('line', { x1: 180, y1: 148, x2: 180, y2: 60, stroke: '#ffffff', 'stroke-width': 5, 'stroke-linecap': 'round' }));
-        needle.appendChild(sA('circle', { cx: 180, cy: 148, r: 11, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
-        svgA.appendChild(needle);
-        cvStage.classList.add('is-navy');
-        cvStage.appendChild(svgA);
-      } else if (preset === 'breathing-circle') {
-        var nsB = 'http://www.w3.org/2000/svg';
-        var sB = function (tag, attrs) {
-          var n = document.createElementNS(nsB, tag);
-          Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
-          return n;
-        };
-        var svgB = sB('svg', { viewBox: '0 0 220 220', class: 'xped-preset-svg', role: 'img', 'aria-label': Model.getLocalized(data.alt, lang, defLang) || uiText('Guided calm breathing circle') });
-        svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 86, fill: 'none', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 2 }));
-        svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 58, fill: 'rgba(31,228,169,0.22)', class: 'xped-breath-outer' }));
-        svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 34, fill: '#1fe4a9', class: 'xped-breath-inner' }));
-        cvStage.classList.add('is-navy');
-        cvStage.appendChild(svgB);
-      } else if (preset === 'custom-svg' && data.svgMarkup) {
-        var altText = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
-        var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
-        if (inlineArt) {
-          cvStage.appendChild(inlineArt);
-          // The upright version takes over on a phone. Only the visible one is announced.
-          var uprightArt = !editable && data.svgMarkupMobile && renderSafeInlineSvg(data.svgMarkupMobile, altText);
-          if (uprightArt) {
-            inlineArt.classList.add('is-wide');
-            uprightArt.classList.add('is-upright');
-            cvStage.appendChild(uprightArt);
-          }
-          if (interactive && !editable && !uprightArt) {
-            var enlarge = el('button', 'xped-enlarge', Model.ui(lang, 'enlargeDrawing'));
-            enlarge.type = 'button';
-            enlarge.addEventListener('click', function () { openDrawing(data.svgMarkup, altText, lang, enlarge); });
-          }
+  /* Text with an optional heading; editable with its own formatting bar. */
+  function renderRichtextBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      styledField = scope.styledField, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var h = Model.getLocalized(data.heading, lang, defLang);
+    var b = Model.getLocalized(data.body, lang, defLang);
+    if (h || editable) {
+      var hEl = styledField('heading', 'h2', 'xped-question-text', h);
+      field(hEl, data.heading);
+      makeEditable(hEl, uiText('Optional section heading…'), editable, function (v) { onEdit(block, 'heading', v); }, notifyFocus);
+      wrap.appendChild(hEl);
+    }
+    if (editable) {
+      var fmtBar = el('div', 'el-fmt-bar');
+      fmtBar.setAttribute('role', 'toolbar');
+      fmtBar.setAttribute('aria-label', uiText('Text formatting'));
+      var linkBox = el('div', 'el-fmt-link-popover');
+      linkBox.hidden = true;
+      var editor = renderFormattedBody(b);
+      editor.classList.add('xped-richtext-editor');
+      editor.contentEditable = 'true';
+      editor.spellcheck = true;
+      editor.setAttribute('role', 'textbox');
+      editor.setAttribute('aria-label', uiText('Paragraph text'));
+      editor.setAttribute('aria-multiline', 'true');
+      editor.setAttribute('data-placeholder', academyLook() ? uiText('builder.writeParagraph') : 'Write a paragraph…');
+      var selectionRange;
+      function rememberSelection() {
+        var selection = window.getSelection();
+        if (selection.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+          selectionRange = selection.getRangeAt(0).cloneRange();
+        }
+      }
+      function restoreSelection() {
+        editor.focus();
+        var selection = window.getSelection();
+        if (!selectionRange || !editor.contains(selectionRange.commonAncestorContainer)) {
+          selectionRange = document.createRange();
+          selectionRange.selectNodeContents(editor);
+          selectionRange.collapse(false);
+        }
+        selection.removeAllRanges();
+        selection.addRange(selectionRange);
+      }
+      function persistBody() {
+        onEdit(block, 'body', richTextMarkdown(editor));
+        rememberSelection();
+      }
+      function format(command, value) {
+        restoreSelection();
+        if (command === 'formatBlock' && value === 'p') {
+          if (document.queryCommandState('insertUnorderedList')) document.execCommand('insertUnorderedList');
+          if (document.queryCommandState('insertOrderedList')) document.execCommand('insertOrderedList');
+        }
+        document.execCommand(command, false, value);
+        rememberSelection();
+      }
+      editor.addEventListener('input', persistBody);
+      editor.addEventListener('focusout', rememberSelection);
+      editor.addEventListener('pointerup', rememberSelection);
+      editor.addEventListener('keyup', rememberSelection);
+      editor.addEventListener('click', function (ev) { ev.stopPropagation(); notifyFocus(); });
+      editor.addEventListener('paste', function (ev) {
+        ev.preventDefault();
+        document.execCommand('insertText', false, ev.clipboardData.getData('text/plain'));
+      });
+      editor.addEventListener('drop', function (ev) { ev.preventDefault(); });
+
+      var linkTextInp = el('input', 'xped-input el-fmt-link-inp');
+      linkTextInp.type = 'text';
+      linkTextInp.placeholder = uiText('Link text (e.g. Read guideline)');
+      linkTextInp.setAttribute('aria-label', uiText('Link text'));
+      var linkUrlInp = el('input', 'xped-input el-fmt-link-inp');
+      linkUrlInp.type = 'url';
+      linkUrlInp.placeholder = 'https://… or DOI 10.xxxx/…';
+      linkUrlInp.setAttribute('aria-label', uiText('Link URL'));
+      var linkErr = el('span', 'el-fmt-link-err');
+      linkErr.setAttribute('role', 'alert');
+      var linkApply = el('button', 'el-btn el-btn-primary el-btn-sm', uiText('Insert link'));
+      linkApply.type = 'button';
+      var linkCancel = el('button', 'el-btn el-btn-sm', uiText('Cancel'));
+      linkCancel.type = 'button';
+
+      function closeLinkBox(restoreFocus) {
+        linkBox.hidden = true;
+        linkErr.textContent = '';
+        if (restoreFocus) restoreSelection();
+      }
+      linkApply.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var norm = Model.normalizeCitationLink(linkUrlInp.value);
+        if (!norm.url) {
+          linkErr.textContent = uiText('Enter a valid https:// URL or DOI.');
+          linkUrlInp.focus();
+          return;
+        }
+        var label = linkTextInp.value.trim() || norm.label || norm.host;
+        var link = document.createElement('a');
+        link.href = norm.url;
+        link.textContent = label;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        closeLinkBox(true);
+        // Keep formatting on a selected label, including bold within the link.
+        if (window.getSelection().toString() === label) {
+          document.execCommand('createLink', false, norm.url);
         } else {
-          var illustration = el('img', 'xped-custom-svg-art');
-          illustration.alt = altText;
-          illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
-          cvStage.appendChild(illustration);
+          document.execCommand('insertHTML', false, link.outerHTML);
+        }
+      });
+      linkCancel.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        closeLinkBox(true);
+      });
+      [linkTextInp, linkUrlInp].forEach(function (inpEl) {
+        inpEl.addEventListener('click', function (ev) { ev.stopPropagation(); });
+        inpEl.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); linkApply.click(); }
+          if (ev.key === 'Escape') { ev.preventDefault(); closeLinkBox(true); }
+        });
+      });
+      var linkRow = el('div', 'el-fmt-link-row');
+      linkRow.append(linkTextInp, linkUrlInp, linkApply, linkCancel);
+      linkBox.append(linkRow, linkErr);
+
+      [
+        { label: academyLook() ? styleName('p') : 'P', title: uiText('Paragraph (clear heading/list)'), fn: function () { format('formatBlock', 'p'); } },
+        { label: academyLook() ? styleName('h2') : 'H2', title: uiText('Section heading'), fn: function () { format('formatBlock', 'h2'); } },
+        { label: academyLook() ? styleName('h3') : 'H3', title: uiText('Subheading'), fn: function () { format('formatBlock', 'h3'); } },
+        { ico: 'bold', title: uiText('Bold text'), fn: function () { format('bold'); } },
+        { ico: 'list', title: uiText('Bullet list (toggle selected lines)'), fn: function () { format('insertUnorderedList'); } },
+        { label: '1.', title: uiText('Numbered list (toggle selected lines)'), fn: function () { format('insertOrderedList'); } },
+        { ico: 'link', title: uiText('Insert link'), fn: function () {
+          restoreSelection();
+          linkTextInp.value = window.getSelection().toString().trim();
+          linkUrlInp.value = '';
+          linkErr.textContent = '';
+          linkBox.hidden = false;
+          (linkTextInp.value ? linkUrlInp : linkTextInp).focus();
+        } },
+      ].forEach(function (tool) {
+        var tb = el('button', 'el-fmt-btn' + (tool.label && tool.label.length > 2 ? ' el-fmt-word' : ''));
+        tb.type = 'button';
+        tb.title = tool.title;
+        tb.setAttribute('aria-label', tool.title);
+        if (tool.ico && Icons) tb.appendChild(Icons.icon(tool.ico, 14));
+        else tb.textContent = tool.label;
+        tb.addEventListener('mousedown', function (ev) { rememberSelection(); ev.preventDefault(); });
+        tb.addEventListener('click', function (ev) { ev.stopPropagation(); notifyFocus(); tool.fn(); });
+        fmtBar.appendChild(tb);
+      });
+      wrap.appendChild(fmtBar);
+      wrap.appendChild(linkBox);
+      wrap.appendChild(editor);
+    } else {
+      wrap.appendChild(field(renderFormattedBody(b), data.body));
+    }
+    return wrap;
+  }
+
+  /* A video with its title, link field (while editing), caption and transcript. */
+  function renderVideoBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      styledField = scope.styledField, notifyFocus = scope.notifyFocus, wrap = scope.wrap,
+      appendTranscript = scope.appendTranscript;
+    var embedSrc = Model.buildEmbedSrc(data, lang);
+    // UX-032: Omit empty optional video blocks in learner/preview mode
+    if (!editable && !embedSrc) {
+      return document.createDocumentFragment();
+    }
+    var vt = Model.getLocalized(data.title, lang, defLang);
+    if (vt || editable) {
+      var vth = styledField('title', 'h3', 'xped-question-text', vt);
+      field(vth, data.title);
+      makeEditable(vth, uiText('Optional video title…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+      wrap.appendChild(vth);
+    }
+    if (embedSrc) {
+      var frame = el('div', 'xped-video-frame');
+      var iframe = document.createElement('iframe');
+      iframe.src = embedSrc;
+      iframe.title = vt || uiText('Educational video');
+      iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      iframe.loading = 'lazy';
+      frame.appendChild(iframe);
+      wrap.appendChild(frame);
+    } else {
+      var ph = el('div', 'el-dropzone el-video-dropzone');
+      if (Icons) ph.appendChild(Icons.icon('video', 24));
+      ph.appendChild(el('strong', '', uiText('Add a YouTube or Vimeo Video')));
+      // The example of a time stays on one line.
+      var linkHint = uiText('Paste any video link below (timestamps like ?t=1m20s are detected automatically).');
+      var timeAt = linkHint.indexOf('?t=1m20s');
+      var linkHintNode = el('span');
+      if (timeAt >= 0) linkHintNode.append(linkHint.slice(0, timeAt), el('span', 'el-nowrap', '?t=1m20s'), linkHint.slice(timeAt + 8));
+      else linkHintNode.textContent = linkHint;
+      ph.appendChild(linkHintNode);
+      var vRow = el('div', 'el-video-inline-row');
+      var vInp = document.createElement('input');
+      vInp.type = 'url';
+      vInp.className = 'xped-input';
+      vInp.placeholder = 'https://www.youtube.com/watch?v=…';
+      vInp.setAttribute('aria-label', uiText('Video URL'));
+      vInp.addEventListener('click', function (e) { e.stopPropagation(); notifyFocus(); });
+      var vBtn = el('button', 'el-btn el-btn-primary el-btn-sm', uiText('Embed Video'));
+      vBtn.type = 'button';
+      vBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (vInp.value.trim()) onEdit(block, 'videoUrl', vInp.value.trim());
+      });
+      vInp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (vInp.value.trim()) onEdit(block, 'videoUrl', vInp.value.trim());
+        }
+      });
+      vRow.appendChild(vInp);
+      vRow.appendChild(vBtn);
+      ph.appendChild(vRow);
+      wrap.appendChild(ph);
+    }
+    var cap = Model.getLocalized(data.caption, lang, defLang);
+    if (cap || editable) {
+      var capEl = styledField('caption', 'p', 'xped-caption', cap);
+      field(capEl, data.caption);
+      makeEditable(capEl, uiText('Optional caption…'), editable, function (v) { onEdit(block, 'caption', v); }, notifyFocus);
+      wrap.appendChild(capEl);
+    }
+    appendTranscript(wrap);
+    return wrap;
+  }
+
+  /* A picture in its layout, with side text, caption and free placement while editing. */
+  function renderImageBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      setMediaSource = scope.setMediaSource, editable = scope.editable, onEdit = scope.onEdit,
+      onUploadFile = scope.onUploadFile, assetUrl = scope.assetUrl, data = scope.data, field = scope.field,
+      styledField = scope.styledField, appendCopy = scope.appendCopy, notifyFocus = scope.notifyFocus,
+      wrap = scope.wrap;
+    var layout = data.layout || 'full';
+    var align = data.align || 'center';
+    var imgWrap = el('div', 'xped-image-block layout-' + layout + ' align-' + align);
+    var url = Model.resolveMediaUrl(data.media, data.mediaOverrides, lang, assetUrl);
+    var fig = el('figure', 'xped-image-figure');
+    if (url) {
+      var img = document.createElement('img');
+      setMediaSource(img, url);
+      field(img, data.alt);
+      img.alt = Model.getLocalized(data.alt, lang, defLang) || '';
+      img.loading = 'lazy';
+      if (data.decorative) img.alt = '';
+      if (data.crop && data.cropRatio) fig.appendChild(cropFrame(img, data));
+      else {
+        if (data.crop) img.classList.add('is-cropped');
+        if (data.crop) setImageFocal(img, data.focalX, data.focalY);
+        fig.appendChild(img);
+      }
+    } else if (editable) {
+      fig.appendChild(createDropzone(
+        uiText('Drop an image here or click to upload'),
+        uiText('PNG, JPG or WebP — or pick an official xPED illustration on the right'),
+        'image/png,image/jpeg,image/webp',
+        onUploadFile ? function (file) { onUploadFile(block, file); } : null
+      ));
+    } else {
+      return document.createDocumentFragment();
+    }
+    var icap = Model.getLocalized(data.caption, lang, defLang);
+    if (icap || editable) {
+      var fcap = el('figcaption');
+      appendCopy(fcap, 'caption', 'xped-caption', uiText('Optional image caption…'));
+      fig.appendChild(fcap);
+    }
+    imgWrap.appendChild(fig);
+    if (layout === 'split-left' || layout === 'split-right' || data.sideTextBelow) {
+      var side = el('div');
+      var sh = Model.getLocalized(data.sideHeading, lang, defLang);
+      var sb = Model.getLocalized(data.sideBody, lang, defLang);
+      if (sh || editable) {
+        var shEl = styledField('sideHeading', 'h3', 'xped-question-text', sh);
+        field(shEl, data.sideHeading);
+        makeEditable(shEl, uiText('Heading…'), editable, function (v) { onEdit(block, 'sideHeading', v); }, notifyFocus);
+        side.appendChild(shEl);
+      }
+      var sbEl = styledField('sideBody', 'p', 'xped-richtext-body', sb);
+      field(sbEl, data.sideBody);
+      makeEditable(sbEl, uiText('Supporting explanation beside this visual…'), editable, function (v) { onEdit(block, 'sideBody', v); }, notifyFocus);
+      side.appendChild(sbEl);
+      imgWrap.appendChild(side);
+    }
+    wrap.appendChild(imgWrap);
+    if (layout === 'freeform') {
+      wrap.classList.add('is-freeform-image');
+      var fx = Number.isFinite(Number(data.posX)) ? Number(data.posX) : 50;
+      var fy = Number.isFinite(Number(data.posY)) ? Number(data.posY) : 50;
+      var fw = Number.isFinite(Number(data.widthPct)) ? Number(data.widthPct) : 38;
+      setImageFreeform(wrap, fx, fy, fw);
+      if (editable) {
+        var dragSurface = fig;
+        dragSurface.classList.add('is-freeform-draggable');
+        dragSurface.title = uiText('Drag to place freely on slide');
+        var resizeHandle = el('button', 'xped-freeform-resize');
+        resizeHandle.type = 'button';
+        resizeHandle.setAttribute('aria-label', uiText('Drag to resize image'));
+        fig.appendChild(resizeHandle);
+
+        dragSurface.addEventListener('pointerdown', function (ev) {
+          if (ev.target.closest('[contenteditable="true"], button, input, .xped-freeform-resize')) return;
+          var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+          if (!host) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          notifyFocus();
+          var rect = host.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          var startX = ev.clientX;
+          var startY = ev.clientY;
+          var curX = fx;
+          var curY = fy;
+          wrap.classList.add('is-dragging-freeform');
+          function onMove(mv) {
+            curX = Math.max(4, Math.min(96, Math.round(fx + ((mv.clientX - startX) / rect.width) * 100)));
+            curY = Math.max(6, Math.min(94, Math.round(fy + ((mv.clientY - startY) / rect.height) * 100)));
+            setImageFreeform(wrap, curX, curY, fw);
+          }
+          function onUp() {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            wrap.classList.remove('is-dragging-freeform');
+            if (curX !== fx || curY !== fy) {
+              fx = curX;
+              fy = curY;
+              onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+            }
+          }
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+
+        resizeHandle.addEventListener('pointerdown', function (ev) {
+          var host = wrap.closest('.el-canvas-card, .xped-step-card, .xp-slide-card') || wrap.parentElement;
+          if (!host) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          notifyFocus();
+          var rect = host.getBoundingClientRect();
+          if (!rect.width) return;
+          var startX = ev.clientX;
+          var curW = fw;
+          wrap.classList.add('is-dragging-freeform');
+          function onMove(mv) {
+            curW = Math.max(15, Math.min(95, Math.round(fw + ((mv.clientX - startX) / rect.width) * 180)));
+            setImageFreeform(wrap, fx, fy, curW);
+          }
+          function onUp() {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            wrap.classList.remove('is-dragging-freeform');
+            if (curW !== fw) {
+              fw = curW;
+              onEdit(block, 'freeform', { posX: fx, posY: fy, widthPct: fw });
+            }
+          }
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+      }
+    }
+    return wrap;
+  }
+
+  /* A sound file with its title, instruction and transcript. */
+  function renderAudioBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      setMediaSource = scope.setMediaSource, editable = scope.editable, onEdit = scope.onEdit,
+      onUploadFile = scope.onUploadFile, assetUrl = scope.assetUrl, data = scope.data, field = scope.field,
+      styledField = scope.styledField, wrap = scope.wrap, appendTranscript = scope.appendTranscript;
+    var aUrl = Model.resolveMediaUrl(data.media, data.mediaOverrides, lang, assetUrl);
+    if (!editable && !aUrl && !Model.getLocalized(data.transcript, lang, defLang)) return document.createDocumentFragment();
+    var card = el('div', 'xped-audio-card');
+    var at = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(at, data.title);
+    makeEditable(at, uiText('Audio exercise title…'), editable, function (v) { onEdit(block, 'title', v); });
+    if (editable || at.textContent.trim()) card.appendChild(at);
+    var desc = Model.getLocalized(data.description, lang, defLang);
+    if (desc || editable) {
+      var ad = styledField('description', 'p', 'xped-caption', desc);
+      field(ad, data.description);
+      makeEditable(ad, uiText('Short instruction for the learner…'), editable, function (v) { onEdit(block, 'description', v); });
+      card.appendChild(ad);
+    }
+    if (aUrl) {
+      var audio = document.createElement('audio');
+      audio.controls = true;
+      setMediaSource(audio, aUrl);
+      card.appendChild(audio);
+    } else if (editable) {
+      card.appendChild(createDropzone(
+        uiText('Drop an audio clip here or click to upload'),
+        uiText('MP3, M4A or OGG (up to 15 MB)'),
+        'audio/*',
+        editable && onUploadFile ? function (file) { onUploadFile(block, file); } : null
+      ));
+    }
+    appendTranscript(card);
+    wrap.appendChild(card);
+    return wrap;
+  }
+
+  /* A callout with a title and a message. */
+  function renderCalloutBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      styledField = scope.styledField, wrap = scope.wrap;
+    var box = el('div', 'xped-callout tone-' + (data.tone || 'tip'));
+    var iconBox = el('div', 'xped-callout-icon');
+    if (Icons) iconBox.appendChild(Icons.icon(data.tone === 'bio' ? 'spark' : 'book', 17));
+    box.appendChild(iconBox);
+    var contentCol = el('div');
+    var ct = styledField('title', 'h3', 'xped-callout-title', Model.getLocalized(data.title, lang, defLang));
+    field(ct, data.title);
+    makeEditable(ct, uiText('Key takeaway title…'), editable, function (v) { onEdit(block, 'title', v); });
+    var cb = styledField('body', 'p', '', Model.getLocalized(data.body, lang, defLang));
+    field(cb, data.body);
+    makeEditable(cb, uiText('Write a concise takeaway message…'), editable, function (v) { onEdit(block, 'body', v); });
+    if (editable || ct.textContent.trim()) contentCol.appendChild(ct);
+    contentCol.appendChild(cb);
+    box.appendChild(contentCol);
+    wrap.appendChild(box);
+    return wrap;
+  }
+
+  /* A story: a quote with the speaker's portrait, name and role. */
+  function renderStoryBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      setMediaSource = scope.setMediaSource, editable = scope.editable, onEdit = scope.onEdit,
+      assetUrl = scope.assetUrl, data = scope.data, field = scope.field, appendCopy = scope.appendCopy,
+      wrap = scope.wrap;
+    var sc = el('div', 'xped-story-card');
+    var sUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
+    if (sUrl) {
+      var portrait = el('span', 'xped-story-avatar');
+      var av = document.createElement('img');
+      framePortrait(av, data);
+      setMediaSource(av, sUrl);
+      av.alt = data.speakerName || uiText('Speaker');
+      portrait.appendChild(av);
+      sc.appendChild(portrait);
+    }
+    var bodyCol = el('div');
+    var bq = el('blockquote', 'xped-story-quote');
+    appendCopy(bq, 'quote', '', uiText('Write a patient or clinician quote…'));
+    bodyCol.appendChild(bq);
+    var meta = el('div', 'xped-story-meta');
+    var spName = el('strong', '', data.speakerName || (editable ? '' : uiText('Naam')));
+    field(spName, data.speakerName);
+    makeEditable(spName, uiText('Speaker name'), editable, function (v) { onEdit(block, 'speakerName', v); });
+    meta.appendChild(spName);
+    var role = Model.getLocalized(data.speakerRole, lang, defLang);
+    if (role || editable) {
+      meta.appendChild(document.createTextNode(' · '));
+      var roleEl = el('span', '', role);
+      field(roleEl, data.speakerRole);
+      makeEditable(roleEl, uiText('Role (e.g. Ervaringsverhaal)'), editable, function (v) { onEdit(block, 'speakerRole', v); });
+      meta.appendChild(roleEl);
+    }
+    bodyCol.appendChild(meta);
+    sc.appendChild(bodyCol);
+    wrap.appendChild(sc);
+    return wrap;
+  }
+
+  /* A list of sources; on the slide while editing, in the step's source box otherwise. */
+  function renderSourcesBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    // The player, preview and stage show every source of a step in one box, see renderStepSources.
+    if (ctx.combineSources) return document.createDocumentFragment();
+    var validSources = (data.items || []).filter(function (item) {
+      return editable || Model.getLocalized(item.citation, lang, defLang).trim() || String(item.url || '').trim();
+    });
+    if (!editable && !validSources.length) {
+      return document.createDocumentFragment();
+    }
+    wrap.appendChild(renderSourcesBox(validSources.map(function (item) {
+      return { id: item.id, citation: item.citation, text: Model.getLocalized(item.citation, lang, defLang), url: item.url };
+    }), {
+      lang: lang,
+      title: Model.getLocalized(data.title, lang, defLang) || Model.ui(lang, 'sourcesBar'),
+      titleField: data.title,
+      field: field,
+      editCitation: !editable ? null : function (node, item) {
+        makeEditable(node, uiText('Add a scientific reference…'), true, function (v) { onEdit(block, 'citation:' + item.id, v); }, notifyFocus);
+      },
+    }));
+    return wrap;
+  }
+
+  /* A figure card: the number, its bar, the headline, the explanation and the source. */
+  function renderStatBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      styledField = scope.styledField, wrap = scope.wrap;
+    var statTone = data.tone || 'bio';
+    var statBox = el('div', 'xped-stat-highlight tone-' + statTone);
+    // The number is plain text in every language; an earlier editor could leave a language bundle here.
+    var statText = typeof data.value === 'string' ? data.value : Model.getLocalized(data.value, lang, defLang);
+    var statVal = el('div', 'xped-stat-value', statText || '37%');
+    if (editable) {
+      makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v); });
+    }
+    var statBar = el('progress', 'xped-stat-bar');
+    statBar.max = 100;
+    statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
+    statBar.setAttribute('aria-hidden', 'true');
+    var statHead = styledField('headline', 'h3', 'xped-stat-headline', Model.getLocalized(data.headline, lang, defLang));
+    field(statHead, data.headline);
+    makeEditable(statHead, uiText('Kernboodschap bij dit cijfer…'), editable, function (v) { onEdit(block, 'headline', v); });
+    var statCap = styledField('caption', 'p', 'xped-stat-caption', Model.getLocalized(data.caption, lang, defLang));
+    field(statCap, data.caption);
+    makeEditable(statCap, uiText('Korte toelichting…'), editable, function (v) { onEdit(block, 'caption', v); });
+    statBox.append(statVal, statBar, statHead, statCap);
+    var srcText = Model.getLocalized(data.sourceLabel, lang, defLang);
+    var srcLink = Model.normalizeCitationLink(data.sourceUrl);
+    if ((srcText || srcLink.url || editable) && !ctx.combineSources) {
+      var srcNode = el(srcLink.url && !editable ? 'a' : 'small', 'xped-stat-source', srcText || srcLink.label);
+      if (srcLink.url && !editable) {
+        srcNode.href = srcLink.url;
+        srcNode.target = '_blank';
+        srcNode.rel = 'noopener noreferrer';
+      }
+      if (editable) {
+        field(srcNode, data.sourceLabel);
+        makeEditable(srcNode, uiText('Bronvermelding…'), true, function (v) { onEdit(block, 'sourceLabel', v); });
+      }
+      statBox.append(srcNode);
+    }
+    wrap.append(statBox);
+    return wrap;
+  }
+
+  /* A drawing, a built-in animation, a percentage chart or a slot for a coding agent. */
+  function renderCustomVisualBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, Icons = scope.Icons, lang = scope.lang,
+      defLang = scope.defLang, interactive = scope.interactive, editable = scope.editable, onEdit = scope.onEdit,
+      data = scope.data, field = scope.field, styledField = scope.styledField, wrap = scope.wrap;
+    // Placeholder briefs belong to the authoring canvas.
+    if (!editable && !['alarm-dial', 'breathing-circle', 'percentage'].includes(data.preset)
+        && !(data.preset === 'custom-svg' && data.svgMarkup)) {
+      return document.createDocumentFragment();
+    }
+    var cvt = Model.getLocalized(data.title, lang, defLang);
+    if (cvt || editable) {
+      var cvh = styledField('title', 'h3', 'xped-question-text', cvt);
+      field(cvh, data.title);
+      makeEditable(cvh, uiText('Visual / animation title…'), editable, function (v) { onEdit(block, 'title', v); });
+      wrap.appendChild(cvh);
+    }
+
+    var preset = data.preset || 'placeholder';
+    var heightCls = 'height-' + (data.height || 'medium');
+    var cvStage = el('div', 'xped-visual-stage ' + heightCls);
+
+    if (preset === 'percentage') {
+      var value = Math.min(100, Math.max(0, Number(data.percentage ?? 50)));
+      cvStage.className = 'xped-chart';
+      var label = el('strong', 'xped-chart-number', new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 2 }).format(value / 100));
+      var bar = el('progress', 'xped-summary-bar');
+      bar.max = 100;
+      bar.value = value;
+      bar.setAttribute('aria-label', Model.getLocalized(data.alt, lang, defLang) || cvt);
+      cvStage.append(label, bar);
+    } else if (preset === 'alarm-dial') {
+      var nsA = 'http://www.w3.org/2000/svg';
+      var sA = function (tag, attrs) {
+        var n = document.createElementNS(nsA, tag);
+        Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+        return n;
+      };
+      var svgA = sA('svg', { viewBox: '0 0 360 180', class: 'xped-preset-svg', role: 'img', 'aria-label': Model.getLocalized(data.alt, lang, defLang) || uiText('Alarm sensitivity dial') });
+      svgA.appendChild(sA('path', { d: 'M 70 148 A 110 110 0 0 1 290 148', fill: 'none', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 18, 'stroke-linecap': 'round' }));
+      svgA.appendChild(sA('path', { d: 'M 70 148 A 110 110 0 0 1 180 38', fill: 'none', stroke: '#1fe4a9', 'stroke-width': 18, 'stroke-linecap': 'round' }));
+      svgA.appendChild(sA('path', { d: 'M 180 38 A 110 110 0 0 1 258 70', fill: 'none', stroke: '#ffd617', 'stroke-width': 18, 'stroke-linecap': 'round' }));
+      svgA.appendChild(sA('path', { d: 'M 258 70 A 110 110 0 0 1 290 148', fill: 'none', stroke: '#f27874', 'stroke-width': 18, 'stroke-linecap': 'round' }));
+      var needle = sA('g', { class: 'xped-alarm-needle' });
+      needle.appendChild(sA('line', { x1: 180, y1: 148, x2: 180, y2: 60, stroke: '#ffffff', 'stroke-width': 5, 'stroke-linecap': 'round' }));
+      needle.appendChild(sA('circle', { cx: 180, cy: 148, r: 11, fill: '#ffd617', stroke: '#062940', 'stroke-width': 3 }));
+      svgA.appendChild(needle);
+      cvStage.classList.add('is-navy');
+      cvStage.appendChild(svgA);
+    } else if (preset === 'breathing-circle') {
+      var nsB = 'http://www.w3.org/2000/svg';
+      var sB = function (tag, attrs) {
+        var n = document.createElementNS(nsB, tag);
+        Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+        return n;
+      };
+      var svgB = sB('svg', { viewBox: '0 0 220 220', class: 'xped-preset-svg', role: 'img', 'aria-label': Model.getLocalized(data.alt, lang, defLang) || uiText('Guided calm breathing circle') });
+      svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 86, fill: 'none', stroke: 'rgba(255,255,255,0.16)', 'stroke-width': 2 }));
+      svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 58, fill: 'rgba(31,228,169,0.22)', class: 'xped-breath-outer' }));
+      svgB.appendChild(sB('circle', { cx: 110, cy: 110, r: 34, fill: '#1fe4a9', class: 'xped-breath-inner' }));
+      cvStage.classList.add('is-navy');
+      cvStage.appendChild(svgB);
+    } else if (preset === 'custom-svg' && data.svgMarkup) {
+      var altText = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
+      var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
+      if (inlineArt) {
+        cvStage.appendChild(inlineArt);
+        // The upright version takes over on a phone. Only the visible one is announced.
+        var uprightArt = !editable && data.svgMarkupMobile && renderSafeInlineSvg(data.svgMarkupMobile, altText);
+        if (uprightArt) {
+          inlineArt.classList.add('is-wide');
+          uprightArt.classList.add('is-upright');
+          cvStage.appendChild(uprightArt);
+        }
+        if (interactive && !editable && !uprightArt) {
+          var enlarge = el('button', 'xped-enlarge', Model.ui(lang, 'enlargeDrawing'));
+          enlarge.type = 'button';
+          enlarge.addEventListener('click', function () { openDrawing(data.svgMarkup, altText, lang, enlarge); });
         }
       } else {
-        cvStage.classList.add('is-blueprint');
-        var bpTop = el('div', 'xped-bp-head');
-        var tag = el('span', 'xped-bp-tag');
-        if (Icons) tag.appendChild(Icons.icon('wand', 14));
-        tag.appendChild(document.createTextNode(uiText('Custom SVG / Animation Slot · #') + (data.slotId || block.id)));
-        bpTop.appendChild(tag);
-        if (editable) {
-          var cpWrap = el('span', 'el-copy-wrap');
-          var cpBtn = el('button', 'el-btn el-btn-sm el-copy-btn');
-          cpBtn.type = 'button';
-          if (Icons) cpBtn.appendChild(Icons.icon('copy', 13));
-          cpBtn.appendChild(document.createTextNode(uiText('Copy Agent Brief')));
-          var cpStatus = el('span', 'el-copy-tip');
-          cpStatus.setAttribute('role', 'status');
-          var fallbackWrap = el('div', 'xped-bp-copy-fallback');
-          fallbackWrap.hidden = true;
-          cpBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var promptText = 'Build an accessible, prefers-reduced-motion-safe SVG animation for xPEDitie Pijn slot #'
-              + (data.slotId || block.id) + ' (height: ' + (data.height || 'medium') + ').\n'
-              + 'Brand colors: Navy #062940, Blue #007ACC, Mint #1FE4A9, Yellow #FFD617, Warm Sand #F6F1E9.\n'
-              + 'Brief: ' + (data.agentBrief || 'Calm pain education visual.');
-            function showFallback() {
-              cpBtn.removeAttribute('data-copied');
-              cpBtn.setAttribute('data-failed', '');
-              cpStatus.textContent = uiText('Clipboard blocked — copy manually below');
-              fallbackWrap.textContent = '';
-              var fbTa = el('textarea', 'xped-textarea');
-              fbTa.rows = 4;
-              fbTa.readOnly = true;
-              fbTa.value = promptText;
-              fbTa.setAttribute('aria-label', uiText('Agent brief text to copy'));
-              fbTa.addEventListener('click', function (ev) { ev.stopPropagation(); fbTa.select(); });
-              var closeFb = el('button', 'el-btn el-btn-sm', 'Hide');
-              closeFb.type = 'button';
-              closeFb.addEventListener('click', function (ev) { ev.stopPropagation(); fallbackWrap.hidden = true; });
-              fallbackWrap.append(el('p', 'xped-caption', 'Select and press Cmd/Ctrl+C to copy this brief:'), fbTa, closeFb);
-              fallbackWrap.hidden = false;
-              fbTa.focus();
-              fbTa.select();
-            }
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(promptText).then(function () {
-                fallbackWrap.hidden = true;
-                cpBtn.removeAttribute('data-failed');
-                cpBtn.setAttribute('data-copied', '');
-                cpStatus.textContent = uiText('Brief copied');
-                setTimeout(function () {
-                  cpBtn.removeAttribute('data-copied');
-                  cpStatus.textContent = '';
-                }, 2200);
-              }).catch(showFallback);
-            } else {
-              showFallback();
-            }
-          });
-          cpWrap.append(cpBtn, cpStatus);
-          bpTop.appendChild(cpWrap);
-        }
-        cvStage.appendChild(bpTop);
-        if (editable && fallbackWrap) cvStage.appendChild(fallbackWrap);
-        var briefP = el('p', 'xped-bp-brief', data.agentBrief || uiText('Describe the SVG or animation you want a coding agent to create here later…'));
-        if (editable) {
-          field(briefP, data.agentBrief);
-          makeEditable(briefP, uiText('Describe the SVG or animation for a coding agent…'), true, function (v) { onEdit(block, 'agentBrief', v); });
-        }
-        cvStage.appendChild(briefP);
-        if (editable) {
-          cvStage.appendChild(el('span', 'xped-bp-foot', uiText('Pick a built-in animation preset or paste finished SVG code in Settings →')));
-        }
+        var illustration = el('img', 'xped-custom-svg-art');
+        illustration.alt = altText;
+        illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
+        cvStage.appendChild(illustration);
       }
-
-      wrap.appendChild(cvStage);
-      if (enlarge) wrap.appendChild(enlarge);
-      var cvCap = Model.getLocalized(data.caption, lang, defLang);
-      if (cvCap || editable) {
-        var cvCapEl = styledField('caption', 'p', 'xped-caption', cvCap);
-        field(cvCapEl, data.caption);
-        makeEditable(cvCapEl, uiText('Optional visual caption…'), editable, function (v) { onEdit(block, 'caption', v); });
-        wrap.appendChild(cvCapEl);
-      }
-      if (preset === 'percentage' && !ctx.combineSources) {
-        var citationText = Model.getLocalized(data.citation, lang, defLang);
-        var source = Model.normalizeCitationLink(data.sourceUrl);
-        if (citationText || source.url) {
-          var credit = el(source.url ? 'a' : 'p', 'xped-caption', citationText || source.label);
-          if (source.url) { credit.href = source.url; credit.target = '_blank'; credit.rel = 'noopener noreferrer'; }
-          wrap.appendChild(credit);
-        }
-      }
-      return wrap;
-    }
-
-    if (block.type === 'stat_highlight') {
-      var statTone = data.tone || 'bio';
-      var statBox = el('div', 'xped-stat-highlight tone-' + statTone);
-      // The number is plain text in every language; an earlier editor could leave a language bundle here.
-      var statText = typeof data.value === 'string' ? data.value : Model.getLocalized(data.value, lang, defLang);
-      var statVal = el('div', 'xped-stat-value', statText || '37%');
+    } else {
+      cvStage.classList.add('is-blueprint');
+      var bpTop = el('div', 'xped-bp-head');
+      var tag = el('span', 'xped-bp-tag');
+      if (Icons) tag.appendChild(Icons.icon('wand', 14));
+      tag.appendChild(document.createTextNode(uiText('Custom SVG / Animation Slot · #') + (data.slotId || block.id)));
+      bpTop.appendChild(tag);
       if (editable) {
-        makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v); });
+        var cpWrap = el('span', 'el-copy-wrap');
+        var cpBtn = el('button', 'el-btn el-btn-sm el-copy-btn');
+        cpBtn.type = 'button';
+        if (Icons) cpBtn.appendChild(Icons.icon('copy', 13));
+        cpBtn.appendChild(document.createTextNode(uiText('Copy Agent Brief')));
+        var cpStatus = el('span', 'el-copy-tip');
+        cpStatus.setAttribute('role', 'status');
+        var fallbackWrap = el('div', 'xped-bp-copy-fallback');
+        fallbackWrap.hidden = true;
+        cpBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var promptText = 'Build an accessible, prefers-reduced-motion-safe SVG animation for xPEDitie Pijn slot #'
+            + (data.slotId || block.id) + ' (height: ' + (data.height || 'medium') + ').\n'
+            + 'Brand colors: Navy #062940, Blue #007ACC, Mint #1FE4A9, Yellow #FFD617, Warm Sand #F6F1E9.\n'
+            + 'Brief: ' + (data.agentBrief || 'Calm pain education visual.');
+          function showFallback() {
+            cpBtn.removeAttribute('data-copied');
+            cpBtn.setAttribute('data-failed', '');
+            cpStatus.textContent = uiText('Clipboard blocked — copy manually below');
+            fallbackWrap.textContent = '';
+            var fbTa = el('textarea', 'xped-textarea');
+            fbTa.rows = 4;
+            fbTa.readOnly = true;
+            fbTa.value = promptText;
+            fbTa.setAttribute('aria-label', uiText('Agent brief text to copy'));
+            fbTa.addEventListener('click', function (ev) { ev.stopPropagation(); fbTa.select(); });
+            var closeFb = el('button', 'el-btn el-btn-sm', 'Hide');
+            closeFb.type = 'button';
+            closeFb.addEventListener('click', function (ev) { ev.stopPropagation(); fallbackWrap.hidden = true; });
+            fallbackWrap.append(el('p', 'xped-caption', 'Select and press Cmd/Ctrl+C to copy this brief:'), fbTa, closeFb);
+            fallbackWrap.hidden = false;
+            fbTa.focus();
+            fbTa.select();
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(promptText).then(function () {
+              fallbackWrap.hidden = true;
+              cpBtn.removeAttribute('data-failed');
+              cpBtn.setAttribute('data-copied', '');
+              cpStatus.textContent = uiText('Brief copied');
+              setTimeout(function () {
+                cpBtn.removeAttribute('data-copied');
+                cpStatus.textContent = '';
+              }, 2200);
+            }).catch(showFallback);
+          } else {
+            showFallback();
+          }
+        });
+        cpWrap.append(cpBtn, cpStatus);
+        bpTop.appendChild(cpWrap);
       }
-      var statBar = el('progress', 'xped-stat-bar');
-      statBar.max = 100;
-      statBar.value = Math.max(0, Math.min(100, Number(data.percent) || 0));
-      statBar.setAttribute('aria-hidden', 'true');
-      var statHead = styledField('headline', 'h3', 'xped-stat-headline', Model.getLocalized(data.headline, lang, defLang));
-      field(statHead, data.headline);
-      makeEditable(statHead, uiText('Kernboodschap bij dit cijfer…'), editable, function (v) { onEdit(block, 'headline', v); });
-      var statCap = styledField('caption', 'p', 'xped-stat-caption', Model.getLocalized(data.caption, lang, defLang));
-      field(statCap, data.caption);
-      makeEditable(statCap, uiText('Korte toelichting…'), editable, function (v) { onEdit(block, 'caption', v); });
-      statBox.append(statVal, statBar, statHead, statCap);
-      var srcText = Model.getLocalized(data.sourceLabel, lang, defLang);
-      var srcLink = Model.normalizeCitationLink(data.sourceUrl);
-      if ((srcText || srcLink.url || editable) && !ctx.combineSources) {
-        var srcNode = el(srcLink.url && !editable ? 'a' : 'small', 'xped-stat-source', srcText || srcLink.label);
-        if (srcLink.url && !editable) {
-          srcNode.href = srcLink.url;
-          srcNode.target = '_blank';
-          srcNode.rel = 'noopener noreferrer';
-        }
-        if (editable) {
-          field(srcNode, data.sourceLabel);
-          makeEditable(srcNode, uiText('Bronvermelding…'), true, function (v) { onEdit(block, 'sourceLabel', v); });
-        }
-        statBox.append(srcNode);
+      cvStage.appendChild(bpTop);
+      if (editable && fallbackWrap) cvStage.appendChild(fallbackWrap);
+      var briefP = el('p', 'xped-bp-brief', data.agentBrief || uiText('Describe the SVG or animation you want a coding agent to create here later…'));
+      if (editable) {
+        field(briefP, data.agentBrief);
+        makeEditable(briefP, uiText('Describe the SVG or animation for a coding agent…'), true, function (v) { onEdit(block, 'agentBrief', v); });
       }
-      wrap.append(statBox);
-      return wrap;
+      cvStage.appendChild(briefP);
+      if (editable) {
+        cvStage.appendChild(el('span', 'xped-bp-foot', uiText('Pick a built-in animation preset or paste finished SVG code in Settings →')));
+      }
     }
 
+    wrap.appendChild(cvStage);
+    if (enlarge) wrap.appendChild(enlarge);
+    var cvCap = Model.getLocalized(data.caption, lang, defLang);
+    if (cvCap || editable) {
+      var cvCapEl = styledField('caption', 'p', 'xped-caption', cvCap);
+      field(cvCapEl, data.caption);
+      makeEditable(cvCapEl, uiText('Optional visual caption…'), editable, function (v) { onEdit(block, 'caption', v); });
+      wrap.appendChild(cvCapEl);
+    }
+    if (preset === 'percentage' && !ctx.combineSources) {
+      var citationText = Model.getLocalized(data.citation, lang, defLang);
+      var source = Model.normalizeCitationLink(data.sourceUrl);
+      if (citationText || source.url) {
+        var credit = el(source.url ? 'a' : 'p', 'xped-caption', citationText || source.label);
+        if (source.url) { credit.href = source.url; credit.target = '_blank'; credit.rel = 'noopener noreferrer'; }
+        wrap.appendChild(credit);
+      }
+    }
     return wrap;
   }
 
