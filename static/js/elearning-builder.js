@@ -1752,8 +1752,12 @@
 
   // The domain colours as choices, in their usual order; `ids` picks some of them.
   function domainChoices(ids) {
+    var names = {
+      bio: uiText('Biologisch (Mint)'), psycho: uiText('Psychologisch (Blue)'), social: uiText('Sociaal (Yellow)'),
+      coral: uiText('Accent (Coral)'), general: uiText('General (Neutral Navy)'),
+    };
     return DOMAIN_COLOR_CHOICES.filter(function (choice) { return !ids || ids.includes(choice[0]); }).map(function (choice) {
-      return [choice[0], uiText(choice[1])];
+      return [choice[0], names[choice[0]]];
     });
   }
 
