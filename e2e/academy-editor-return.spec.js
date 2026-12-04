@@ -1,7 +1,7 @@
 const { test, expect, signIn } = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
 
-test('a course tab opens the editor and Escape returns to that tab after a saved change', async ({ academyPage: page, academyOrigin, request }) => {
+test('a course tab opens the editor, Escape stays in it, and the back link returns to that tab after a saved change', async ({ academyPage: page, academyOrigin, request }) => {
   const title = 'Samen leren';
   const options = { headers: { Authorization: 'Bearer academy-preview-token' }, data: Model.createExpeditionPreset('blank', title, 'nl') };
   const created = await request.post(academyOrigin + '/api/elearning/expeditions', options);
@@ -37,9 +37,17 @@ test('a course tab opens the editor and Escape returns to that tab after a saved
   await expect(input).toBeFocused();
   await expect(status).toHaveText('Niet opgeslagen');
   await page.locator('[data-mode="edit"]').click();
-  const stay = page.waitForEvent('dialog').then(async dialog => { expect(dialog.type()).toBe('beforeunload'); await dialog.dismiss(); });
+  // Escape never leaves the editor; the back link asks in the Academy's own dialog while a save fails.
+  const browserDialogs = [];
+  page.on('dialog', dialog => { browserDialogs.push(dialog.type()); dialog.dismiss(); });
   await page.keyboard.press('Escape');
-  await stay;
+  await expect(page).toHaveURL(/\/bewerken/);
+  await back.click();
+  const confirm = page.getByRole('dialog', { name: 'Wijzigingen niet opgeslagen' });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page).toHaveURL(/\/bewerken/);
   await expect(input).toHaveValue('Samen leren onderweg');
   allowSave = true;
   await page.locator('#el-save-retry').click();
@@ -49,9 +57,12 @@ test('a course tab opens the editor and Escape returns to that tab after a saved
   await expect(page.getByRole('tooltip')).toContainText(/Laatst opgeslagen om \d{2}:\d{2}/);
   await page.locator('[data-mode="edit"]').focus();
   await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/bewerken/);
+  await back.click();
   await expect(page).toHaveURL(course + '#delen');
   await expect(page.locator('#xc-delen')).toBeVisible();
   await expect(page.locator('#xc-title')).toHaveText('Samen leren onderweg');
+  expect(browserDialogs).toEqual([]);
 });
 
 test('the content-language selector follows the saved fields of the active course', async ({academyPage: page, academyOrigin, request}) => {

@@ -108,17 +108,17 @@ test('a focused multiline canvas draft stays editable across validation, correct
   const accepted = [];
   const fixture = await editorFixture(page, { async saveStructure(route, body) {
     const value = body.startPage.subtitle.en;
-    if (value.length > 1000) return route.fulfill({ status: 400, json: { error: 'Use at most 1000 characters.' } });
+    if (value.startsWith('Refused')) return route.fulfill({ status: 400, json: { error: 'This draft is refused.' } });
     accepted.push(value);
     if (accepted.length === 1) await pending;
     return route.fulfill({ json: { expedition: { ...body, revision: body.base_revision + 1 } } });
   } });
   await page.goto('/physio/elearning/visual/edit');
   const subtitle = page.locator('#el-canvas-card .xped-hero-subtitle');
-  await subtitle.fill('x'.repeat(1001));
+  await subtitle.fill('Refused draft');
   expect(await exitWouldPrompt(page)).toBe(true);
   await expect(page.locator('#el-save-state')).toHaveText('Save paused');
-  await expect(subtitle).toHaveText('x'.repeat(1001));
+  await expect(subtitle).toHaveText('Refused draft');
   await expect(subtitle).toBeFocused();
   await subtitle.fill('First');
   await subtitle.press('End');
@@ -133,6 +133,12 @@ test('a focused multiline canvas draft stays editable across validation, correct
   await expect(subtitle).toBeFocused();
   expect(await exitWouldPrompt(page)).toBe(false);
   expect(fixture.writes.at(-1).body.base_revision).toBe(2);
+  // Text on the slide stops at the length the server keeps, so saving never stops over it.
+  await subtitle.fill('x'.repeat(1001));
+  await expect(subtitle).toHaveText('x'.repeat(1000));
+  await expect(page.locator('#el-toast')).toContainText('This text can have at most 1000 characters.');
+  await expect.poll(() => accepted.at(-1)).toBe('x'.repeat(1000));
+  await expect(page.locator('#el-save-state')).toHaveText('Saved');
 });
 
 test('step titles, block headings and rich text save while focused; visiting an untouched fallback keeps it untouched', async ({ page }) => {

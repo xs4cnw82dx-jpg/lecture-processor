@@ -176,34 +176,112 @@ def identifier(value: object, label: str = 'identifier') -> str:
 _size_policy = ContextVar('elearning_size_policy', default='read')
 
 
+# Drawing code the stored course already holds: it was cleaned when it was saved.
+_stored_drawings = ContextVar('elearning_stored_drawings', default=frozenset())
+
+
 class CourseSizeLimit(ElearningError):
-    """The course exceeds a current authoring size limit."""
+    """The course exceeds a current authoring size limit.
+
+    `field` names where the value stands in what was sent, as a list of keys and positions."""
+
+    def __init__(self, message, status=400, *, limit=0, length=0, source=None, kind='text'):
+        super().__init__(message, status, code='size_limit')
+        self.limit = limit
+        self.length = length
+        self.source = source
+        self.kind = kind
+        self.field = None
+
+
+def _path_to(raw, exc, skip=()):
+    """The keys and positions that lead from `raw` to the value that is too long."""
+    def visit(node, path, match, top):
+        if match(node):
+            return path
+        if isinstance(node, dict):
+            children = [(key, value) for key, value in node.items() if not (top and key in skip)]
+        elif isinstance(node, list):
+            children = list(enumerate(node))
+        else:
+            return None
+        for key, value in children:
+            found = visit(value, [*path, key], match, False)
+            if found is not None:
+                return found
+        return None
+
+    def as_long(node):
+        if exc.kind == 'items':
+            return isinstance(node, list) and len(node) == exc.length
+        return isinstance(node, str) and len(node.replace('\r\n', '\n').replace('\r', '\n')) == exc.length
+
+    found = None
+    if exc.source is not None and isinstance(exc.source, (str, list)):
+        found = visit(raw, [], lambda node: node is exc.source, False)
+    if found is None and exc.kind != 'drawing':
+        found = visit(raw, [], as_long, True)
+    return found or []
+
+
+def _within(prefix, raw, skip, normalize, *args):
+    """Run a normalizer and name, on a size error, the place of the long value from here on."""
+    try:
+        return normalize(*args)
+    except CourseSizeLimit as exc:
+        if exc.field is None:
+            exc.field = _path_to(raw, exc, skip)
+        exc.field = [*prefix, *exc.field]
+        raise
 
 
 def _normalize_with_size_policy(raw, policy):
     token = _size_policy.set(policy)
     try:
-        return normalize_expedition_payload(raw)
+        return _within([], raw, ('modules',), normalize_expedition_payload, raw)
     finally:
         _size_policy.reset(token)
 
 
-def validate_authored_expedition(raw: object) -> dict:
-    return _normalize_with_size_policy(raw, 'write')
+def drawing_markups(course: object) -> frozenset:
+    """Every drawing code a stored course holds."""
+    def items(node, key):
+        value = node.get(key) if isinstance(node, dict) else None
+        return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
+
+    found = set()
+    for module in items(course, 'modules'):
+        for step in items(module, 'steps'):
+            for block in items(step, 'blocks'):
+                data = block.get('data') if isinstance(block.get('data'), dict) else {}
+                codes = [data.get('svgMarkup'), data.get('svgMarkupMobile')]
+                codes += [option.get('svgMarkup') for option in items(data, 'options')]
+                found.update(code for code in codes if isinstance(code, str) and code)
+    return frozenset(found)
+
+
+def validate_authored_expedition(raw: object, stored: object = None) -> dict:
+    """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is."""
+    token = _stored_drawings.set(drawing_markups(stored))
+    try:
+        return _normalize_with_size_policy(raw, 'write')
+    finally:
+        _stored_drawings.reset(token)
 
 
 def normalize_stored_for_export(raw: object) -> dict:
     return _normalize_with_size_policy(raw, 'export')
 
 
-def _apply_size_limit(value, limit, message, *, truncate_on_read=True):
+def _apply_size_limit(value, limit, message, *, truncate_on_read=True, source=None, kind=None):
     if len(value) <= limit:
         return value
     policy = _size_policy.get()
     if policy == 'export':
         return value
     if policy == 'write' or not truncate_on_read:
-        raise CourseSizeLimit(message, 400)
+        raise CourseSizeLimit(message, 400, limit=limit, length=len(value), source=value if source is None else source,
+                              kind=kind or ('text' if isinstance(value, str) else 'items'))
     return value[:limit]
 
 
@@ -211,11 +289,16 @@ def _bounded_items(items: list, limit: int, label: str) -> list:
     return _apply_size_limit(items, limit, f'Use at most {limit} {label}.')
 
 
+# Half of a character outside the basic plane, which a browser can leave after cutting a text in two.
+# It cannot be stored or shown, so it is left out.
+_LONE_SURROGATE_RE = re.compile('[\ud800-\udfff]')
+
+
 def safe_text(value: object, max_len: int = 4000) -> str:
     if value is None:
         return ''
-    text = str(value).replace('\r\n', '\n').replace('\r', '\n')
-    return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.')
+    text = _LONE_SURROGATE_RE.sub('', str(value).replace('\r\n', '\n').replace('\r', '\n'))
+    return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.', source=value)
 
 
 def safe_email(value: object) -> str:
@@ -252,6 +335,16 @@ def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'n
     if review:
         result['_review'] = review
     return result
+
+
+def _plain_text(value: object, default_lang: str) -> object:
+    """A plain text field that arrived as a language bundle keeps the text of the course's language."""
+    if not isinstance(value, dict):
+        return value
+    for lang in (normalize_lang(default_lang), *SUPPORTED_LANGUAGES):
+        if isinstance(value.get(lang), str) and value[lang].strip():
+            return value[lang]
+    return ''
 
 
 def _authored_int(value, default):
@@ -352,6 +445,8 @@ _SVG_ATTRS = set(
 _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
+# The longest drawing code a course or the drawings library keeps, counted after cleaning.
+MAX_SVG_CHARS = 45000
 
 
 def course_unavailable(course) -> bool:
@@ -360,8 +455,20 @@ def course_unavailable(course) -> bool:
 
 
 def sanitize_svg_markup(raw: object) -> str:
-    """Rebuild standalone drawing elements and numeric animation tracks."""
-    text = safe_text(raw, 45000).strip()
+    """Rebuild standalone drawing elements and numeric animation tracks.
+
+    The limit applies to the cleaned code, which is what a course stores. Cleaning can add a few
+    characters, so pasted code may be somewhat longer, and stored code is never cut when it is read."""
+    if isinstance(raw, str) and raw in _stored_drawings.get():
+        return raw
+    text = _LONE_SURROGATE_RE.sub('', ('' if raw is None else str(raw)).replace('\r\n', '\n').replace('\r', '\n')).strip()
+    if len(text) > 2 * MAX_SVG_CHARS:
+        policy = _size_policy.get()
+        if policy == 'write':
+            raise CourseSizeLimit(f'This drawing has {len(text)} characters. A drawing can have at most {MAX_SVG_CHARS}.', 400,
+                                  limit=MAX_SVG_CHARS, length=len(text), source=raw, kind='drawing')
+        if policy == 'read':
+            return ''
     if not text or '<!' in text:
         return ''
     try:
@@ -402,7 +509,11 @@ def sanitize_svg_markup(raw: object) -> str:
 
     root = drawing(source, 0)
     root.set('xmlns', _SVG_NS[1:-1])
-    return ET.tostring(root, encoding='unicode')
+    clean = ET.tostring(root, encoding='unicode')
+    if len(clean) > MAX_SVG_CHARS and _size_policy.get() == 'write':
+        raise CourseSizeLimit(f'This drawing has {len(clean)} characters. A drawing can have at most {MAX_SVG_CHARS}.', 400,
+                              limit=MAX_SVG_CHARS, length=len(clean), source=raw, kind='drawing')
+    return clean
 
 
 def svg_removals(raw: object) -> list[str]:
@@ -756,7 +867,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         except (TypeError, ValueError, OverflowError):
             pct = 37.0
         norm_data = {
-            'value': safe_text(data.get('value', '37%'), 24).strip() or '37%',
+            'value': safe_text(_plain_text(data.get('value', '37%'), default_lang), 24).strip() or '37%',
             'percent': pct,
             'tone': tone,
             'headline': normalize_localized(data.get('headline'), 300, default_lang),
@@ -954,7 +1065,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     raw_blocks = raw.get('blocks') if isinstance(raw.get('blocks'), list) else []
     _apply_size_limit(raw_blocks, MAX_BLOCKS_PER_STEP, f'A step can hold at most {MAX_BLOCKS_PER_STEP} blocks.',
                       truncate_on_read=False)
-    blocks = [normalize_block(b, default_lang) for b in raw_blocks]
+    blocks = [_within(['blocks', index], b, (), normalize_block, b, default_lang) for index, b in enumerate(raw_blocks)]
 
     raw_branching = raw.get('branching') if isinstance(raw.get('branching'), list) else []
     branching = []
@@ -1016,7 +1127,7 @@ def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
     raw_steps = raw.get('steps') if isinstance(raw.get('steps'), list) else []
     _apply_size_limit(raw_steps, MAX_STEPS_PER_MODULE, f'A module can hold at most {MAX_STEPS_PER_MODULE} steps.',
                       truncate_on_read=False)
-    steps = [normalize_step(s, default_lang) for s in raw_steps]
+    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang) for index, s in enumerate(raw_steps)]
     return {
         'id': mid,
         'title': normalize_localized(raw.get('title'), 300, default_lang),
@@ -1091,7 +1202,8 @@ def normalize_expedition_payload(raw: object) -> dict:
     raw_modules = raw.get('modules') if isinstance(raw.get('modules'), list) else []
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
-    modules = [normalize_module(m, default_lang) for m in raw_modules]
+    modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
+               for index, m in enumerate(raw_modules)]
     sync_checkups(modules)
 
     title_raw = raw.get('title')

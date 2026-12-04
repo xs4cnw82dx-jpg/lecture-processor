@@ -199,3 +199,13 @@ test('the new expedition dialog describes each Academy starter as it is', () => 
     ], key);
   }
 });
+
+test('text limits name the most characters each field keeps, and nothing for a field without one', () => {
+  assert.equal(Model.textLimit('stat_highlight', 'value'), 24);
+  assert.equal(Model.textLimit('richtext', 'body'), 8000);
+  assert.equal(Model.textLimit('startPage', 'subtitle'), 1000);
+  assert.equal(Model.textLimit('entry', 'label'), 400);
+  assert.equal(Model.textLimit('richtext', 'colour'), 0);
+  assert.equal(Model.textLimit('no_such_block', 'title'), 0);
+  assert.equal(Model.textLimit('tableCell', 'value'), 0);
+});

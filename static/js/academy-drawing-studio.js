@@ -8,7 +8,7 @@
   var xped = root.Xped || {};
   var uiText = xped.i18n ? xped.i18n.t : function (key) { return key; };
   var language = function () { return xped.i18n && xped.i18n.language === 'de' ? 'de' : 'nl'; };
-  var SHAPES = { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
+  var SHAPES = Colors.SHAPES;
   var ANIMATIONS = { animate: true, animateTransform: true };
   var client = null;
 
@@ -202,13 +202,18 @@
   }
   var styled = {};
 
+  /* The most characters a drawing keeps, counted as the server stores it after cleaning. */
+  function maxLength() { return root.XpedElearningModel.LIMITS.drawing; }
+  function tooLong(markup) { return !!markup && blocks().drawingLength(markup) > maxLength(); }
+  function number(value) { return xped.i18n ? xped.i18n.number(value) : String(value); }
+
   /* ---- Notes about the code: not a drawing, too long, parts removed, letters too small ---- */
   function notes(markup, shape, raw) {
     var list = [];
     if (!markup) return list;
     var found = blocks().inspectDrawing(raw || markup, SHAPES[shape].width);
     if (!found.valid) return [uiText('drawing.invalid')];
-    if ((raw || markup).length > 45000) list.push(uiText('drawing.tooLong', { count: (raw || markup).length }));
+    if (tooLong(markup)) list.push(uiText('drawing.tooLong', { count: number(blocks().drawingLength(markup)), max: number(maxLength()) }));
     var removed = found.removed.concat(raw && styled[raw] && found.removed.indexOf('style') === -1 ? ['style'] : []);
     if (removed.length) list.push(uiText('drawing.codeRemoved', { parts: removed.join(', ') }));
     if (found.letters !== null && found.letters < SHAPES[shape].needed) {
@@ -401,6 +406,7 @@
       } else stage.append(el('p', 'xd-empty', uiText('drawing.previewEmpty')));
       if (active() === 'upright' && !state.upright && state.wide) stage.append(el('p', 'xd-help', uiText('drawing.noUpright')));
       noteList.replaceChildren.apply(noteList, notes(state[active()], active(), active() === 'wide' ? state.rawWide : state.rawUpright).map(function (line) { return el('li', '', line); }));
+      showLength();
       drawPalette();
       drawPicked(svg);
       drawTexts();
@@ -521,13 +527,24 @@
     actions.append(error, button(uiText('drawing.cancel'), '', function () { if (options.onCancel) options.onCancel(); }), save);
     form.append(columns, actions);
 
+    // A drawing that is too long cannot be kept: saving stays off, with the reason next to it, until it is shorter.
+    function showLength() {
+      var over = tooLong(state.wide) || tooLong(state.upright);
+      var reason = uiText('drawing.tooLongApply', { max: number(maxLength()) });
+      save.disabled = over;
+      if (over) {
+        error.textContent = reason;
+        error.hidden = false;
+      } else if (error.textContent === reason) error.hidden = true;
+    }
     function fields() {
       return { title: title.value.trim(), folder: folder.value, alt: alt.value.trim(), svgMarkup: state.wide, svgMarkupMobile: state.upright };
     }
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       error.hidden = true;
-      var problem = !block && !title.value.trim() ? [uiText('drawing.needTitle'), title] : !state.wide ? [uiText('drawing.needCode'), code] : null;
+      var problem = !block && !title.value.trim() ? [uiText('drawing.needTitle'), title] : !state.wide ? [uiText('drawing.needCode'), code]
+        : tooLong(state.wide) || tooLong(state.upright) ? [uiText('drawing.tooLongApply', { max: number(maxLength()) }), code] : null;
       if (problem) {
         error.textContent = problem[0];
         error.hidden = false;
@@ -543,6 +560,7 @@
         error.hidden = false;
       } finally {
         save.disabled = false;
+        showLength();
       }
     });
     draw();

@@ -114,6 +114,9 @@ def _svg(data, key, required):
     clean = model.sanitize_svg_markup(raw)
     if raw and not clean:
         raise model.ElearningError('This code is not a drawing. Paste code that starts with <svg and ends with </svg>.', 400)
+    if len(clean) > MAX_SVG:
+        # Cleaning can add a few characters; a course stores the cleaned code.
+        raise model.ElearningError(f'A drawing can have at most {MAX_SVG} characters.', 400)
     if required and not clean:
         raise model.ElearningError('Paste the code of a drawing.', 400)
     return clean, model.svg_removals(raw) if raw else []

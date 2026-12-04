@@ -10,6 +10,56 @@
     de: 'Deutsch (DE)',
   };
 
+  // The most characters the server keeps in each text, as in lecture_processor/domains/elearning/model.py.
+  // A save with a longer text is refused as a whole, so the editor stops typing and pasting at the same
+  // number. Block fields are listed per block type; `entry` holds the fields of list items (choices,
+  // pins, factors, sources, rows), `picture` those of picture choices and cards.
+  var LIMITS = {
+    course: { title: 200 },
+    startPage: { eyebrow: 120, title: 300, subtitle: 1000, ctaLabel: 120, highlight: 300, heroVideoUrl: 500,
+      summaryTitle: 1000, summaryIntro: 1000, summaryPlanHeading: 1000, summaryClosing: 1000 },
+    takeaway: { label: 400, detail: 300, contact: 160, note: 300 },
+    module: { title: 300, subtitle: 500, milestoneMessage: 600 },
+    step: { title: 300, authorNotes: 4000, presenterNotes: 4000, phoneText: 600, branchValue: 120 },
+    entry: { label: 400, feedback: 1200, detail: 1500, citation: 800, url: 600 },
+    picture: { label: 400, detail: 300, alt: 400 },
+    tableCell: 40,
+    url: 600,
+    drawing: 45000,
+    blocks: {
+      richtext: { heading: 300, body: 8000 },
+      video: { title: 300, url: 500, caption: 600, transcript: 6000 },
+      image: { alt: 400, caption: 600, sideHeading: 300, sideBody: 3000 },
+      audio: { title: 300, description: 1000, transcript: 6000 },
+      callout: { title: 300, body: 3000 },
+      story: { speakerName: 120, speakerRole: 200, quote: 2500 },
+      sources: { title: 200 },
+      stat_highlight: { value: 24, headline: 300, caption: 1000, sourceLabel: 200, sourceUrl: 600 },
+      mcq: { question: 600, subtitle: 600, explanation: 2000 },
+      myth_fact: { statement: 600, explanation: 2500, sourceLabel: 200, sourceUrl: 600 },
+      scale: { question: 600, minLabel: 200, maxLabel: 200, feedback: 1500 },
+      reflection: { prompt: 800, placeholder: 300, helperNote: 600 },
+      wordcloud: { question: 600, placeholder: 200 },
+      ranking: { question: 600 },
+      hotspot: { title: 400, instruction: 600, alt: 400 },
+      balance_scale: { title: 400, intro: 1000, loadLabel: 150, resourceLabel: 150, overloadTip: 1200, balancedTip: 1200 },
+      bps_triad: { title: 400, intro: 1000, bioTitle: 150, bioBody: 2000, psychoTitle: 150, psychoBody: 2000,
+        socialTitle: 150, socialBody: 2000 },
+      mini_plan: { title: 400, intro: 1000 },
+      image_choice: { question: 600, subtitle: 300, explanation: 2000 },
+      image_cards: { title: 600 },
+      profile_form: { title: 400, intro: 1000, alt: 400 },
+      data_table: { title: 400, caption: 600, sourceLabel: 400, sourceUrl: 600 },
+      custom_visual: { title: 300, caption: 600, alt: 400, agentBrief: 2500, citation: 600, sourceUrl: 600 },
+    },
+  };
+
+  /* The limit of one text: a block type or a group of LIMITS, and the field. 0 when there is none. */
+  function textLimit(group, key) {
+    var fields = LIMITS.blocks[group] || LIMITS[group];
+    return (fields && typeof fields === 'object' && fields[key]) || 0;
+  }
+
   var DOMAIN_LABELS = {
     bio: { nl: 'Biologisch', en: 'Biological', de: 'Biologisch' },
     psycho: { nl: 'Psychologisch', en: 'Psychological', de: 'Psychologisch' },
@@ -2015,6 +2065,8 @@
     coursePaths: function (id) { return host.coursePaths(id); },
     learnerPath: function (token) { return host.learnerPath(token); },
     mergeCourseEdits: mergeCourseEdits,
+    LIMITS: LIMITS,
+    textLimit: textLimit,
     SUPPORTED_LANGS: SUPPORTED_LANGS,
     LANG_LABELS: LANG_LABELS,
     DOMAIN_LABELS: DOMAIN_LABELS,

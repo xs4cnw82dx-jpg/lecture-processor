@@ -339,7 +339,7 @@ test('overlapping revisions preserve a downloadable local draft and require conf
   await expect(page.locator('#el-exp-title')).toBeEnabled();
   await page.locator('#el-exp-title').fill('Local unsaved title');
   server.title='Remote title'; server.revision++;
-  await page.locator('#el-save-retry').click();
+  // The refused save takes the editing turn again by itself and finds the overlap.
   await expect(page.locator('#el-lease-banner')).toContainText('Both tabs changed');
   const pending=page.waitForEvent('download');
   await page.getByRole('button',{name:'Download my draft'}).click();

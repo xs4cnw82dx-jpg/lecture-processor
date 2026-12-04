@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from lecture_processor.domains.elearning import model
 from lecture_processor.services import academy_limits, elearning_live
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, store_edit
 
@@ -158,10 +159,11 @@ def test_a_request_body_above_the_limit_is_refused_before_it_is_read(academy):
 
 def test_the_largest_drawing_and_a_large_course_still_save(academy):
     client = academy.client
-    shapes = '<rect x="1" y="1" width="2" height="2" fill="#123456"/>' * 808
+    shapes = '<rect x="1" y="1" width="2" height="2" fill="#123456"/>' * 800
     wide = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500">' + shapes + '</svg>'
     upright = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 900">' + shapes + '</svg>'
-    assert 44_000 < len(wide) <= 45_000
+    # The limit counts the code as it is stored, after cleaning.
+    assert 44_000 < len(model.sanitize_svg_markup(wide)) <= model.MAX_SVG_CHARS
     drawing = client.post('/api/academy/drawings', headers=ADMIN, json={
         'title': 'Groot', 'alt': 'Een grote tekening', 'svgMarkup': wide, 'svgMarkupMobile': upright})
     assert drawing.status_code == 201, drawing.json

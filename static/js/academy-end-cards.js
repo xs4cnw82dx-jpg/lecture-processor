@@ -12,13 +12,14 @@
     return node;
   }
 
-  /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline), change(edit, label) */
+  /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
   function render(host, options) {
     var Model = root.XpedElearningModel;
     var uiText = options.uiText;
     var lang = options.lang;
     var start = options.exp.startPage;
-    var data = start.takeaway || { points: [], help: [], note: Model.loc('', '', ''), titles: {} };
+    // The page works on a copy with empty lines to fill in. The course changes only when the author edits.
+    var data = start.takeaway ? JSON.parse(JSON.stringify(start.takeaway)) : { points: [], help: [], note: Model.loc('', '', ''), titles: {} };
     if (!data.titles) data.titles = {};
     var loc = function (value) { return Model.getLocalized(value, lang, options.exp.defaultLanguage); };
     var words = root.XpedSummaryCard.words(lang);
@@ -34,7 +35,7 @@
     function field(label, entry, key, multiline, placeholder) {
       var box = options.textField(label, (entry[key] && entry[key][lang]) || '', function (value) {
         change(function () { entry[key] = Model.setLocalized(entry[key], lang, value); });
-      }, multiline);
+      }, multiline, '', Model.textLimit('takeaway', key));
       var input = box.querySelector('input, textarea');
       input.disabled = !options.editable;
       if (placeholder) input.placeholder = placeholder;
@@ -129,7 +130,8 @@
     var help = data.help.map(function (entry, index) {
       var row = el('div', 'ec-row ec-help');
       row.append(field(uiText('endCards.helpName'), entry, 'label'), field(uiText('endCards.helpDetail'), entry, 'detail', true),
-        options.textField(uiText('endCards.helpContact'), entry.contact || '', function (value) { change(function () { entry.contact = value; }); }));
+        options.textField(uiText('endCards.helpContact'), entry.contact || '', function (value) { change(function () { entry.contact = value; }); },
+          false, '', Model.LIMITS.takeaway.contact));
       if (options.editable) row.append(listTools(data.help, entry, index));
       return row;
     });

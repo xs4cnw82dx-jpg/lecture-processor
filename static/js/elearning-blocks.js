@@ -2323,10 +2323,11 @@
     if (block.type === 'stat_highlight') {
       var statTone = data.tone || 'bio';
       var statBox = el('div', 'xped-stat-highlight tone-' + statTone);
-      var statVal = el('div', 'xped-stat-value', data.value || '37%');
+      // The number is plain text in every language; an earlier editor could leave a language bundle here.
+      var statText = typeof data.value === 'string' ? data.value : Model.getLocalized(data.value, lang, defLang);
+      var statVal = el('div', 'xped-stat-value', statText || '37%');
       if (editable) {
-        field(statVal, data.value);
-        makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v.slice(0, 24)); });
+        makeEditable(statVal, '37%', true, function (v) { onEdit(block, 'value', v); });
       }
       var statBar = el('progress', 'xped-stat-bar');
       statBar.max = 100;
@@ -2484,9 +2485,17 @@
     return svg ? new XMLSerializer().serializeToString(svg) : '';
   }
 
+  /* How many characters the server stores for this drawing code. It writes an empty part as <x />
+     where the browser writes <x/>; the limit counts what the server stores. 0 when it is no drawing. */
+  function drawingLength(markup) {
+    var clean = cleanDrawing(markup);
+    return clean ? clean.length + (clean.match(/\/>/g) || []).length : 0;
+  }
+
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
     cleanDrawing: cleanDrawing,
+    drawingLength: drawingLength,
     renderStepSources: renderStepSources,
     renderSafeInlineSvg: renderSafeInlineSvg,
     inspectDrawing: inspectDrawing,

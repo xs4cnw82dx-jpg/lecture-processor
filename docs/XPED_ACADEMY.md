@@ -58,6 +58,10 @@ The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures 
 
 A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step. A picture, or a drawing with an upright version for phones (`svgMarkupMobile`), keeps its caption under it on the phone, as on the big screen. A wide drawing without that version opens on request with “Bekijk de tekening”.
 
+## Saving in the editor
+
+The editor stops each text at the length the server keeps (`Model.LIMITS` in `static/js/elearning-model.js` mirrors `lecture_processor/domains/elearning/model.py`), and a refused save names the field with `field`, `limit` and `length`. Every save reply includes `documentBytes` and `documentLimit`, the stored size of the course and its limit of about 1 MB, and the editor shows a warning from 80%. When a save meets a conflict (409) because a colleague or translator saved or the editing turn ran out, the editor takes the turn again, merges the changes and saves once more by itself; a second conflict in a row waits for the author.
+
 ## Phone preview
 
 The editor's phone preview loads the participant's own pages, `/telefoonvoorbeeld/presentatie` and `/telefoonvoorbeeld/zelf`, in a frame with the size of a real phone. These pages are empty until the editor fills them with `GET /api/elearning/expeditions/<id>/participant-view`, the saved draft as participants would receive it. `static/js/academy-phone-frame.js` replaces `fetch` and `localStorage` inside the frame, so nothing is sent or kept. They are the only pages that may be shown in a frame, and only by the Academy itself.
