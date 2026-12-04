@@ -230,3 +230,143 @@ test('a drawing or picture on the phone keeps the sentence under it on the big s
     }
   } finally { await context.close(); }
 });
+
+// The question the phone asks the server for the state of the session, not an answer.
+const askingForState = url => /^\/api\/elearning\/public\/live\/[A-Za-z0-9]+$/.test(url.pathname);
+
+test('a code with letters that codes never have is explained, and an unknown code is told apart', async ({ academyOrigin, browser }) => {
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee');
+    const field = page.getByRole('textbox', { name: 'Sessiecode' });
+    const notice = page.locator('#xl-code-error');
+    await field.fill('AAA111');
+    await expect(notice).toHaveText('Deze code bestaat niet. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
+    await expect(notice).toHaveClass(/ac-notice/);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toHaveAttribute('aria-describedby', 'xl-code-error');
+    await field.fill('AAA22');
+    await expect(notice).toBeHidden();
+    await expect(field).not.toHaveAttribute('aria-invalid');
+    await page.getByRole('button', { name: 'Open sessie' }).tap();
+    await expect(notice).toHaveText('Vul een code van 6 tekens in.');
+    await field.fill('AAA222');
+    await page.getByRole('button', { name: 'Open sessie' }).tap();
+    await expect(page.locator('#xl-code-error')).toHaveText('Deze sessiecode is niet gevonden.');
+    // A code with those letters in the address gets the same explanation.
+    await page.goto(academyOrigin + '/doe-mee/AAA1O1');
+    await expect(page.locator('#xl-code-error')).toHaveText('Deze code bestaat niet. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
+  } finally { await context.close(); }
+});
+
+test('somebody who opens the code of a finished session hears that it is over', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ status: 'ended' });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await expect(page.getByRole('heading', { name: 'Deze sessie is afgelopen' })).toBeFocused();
+    await expect(page.getByText('Bedankt voor het meedoen!')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Wis mijn antwoorden van deze telefoon' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Andere code invullen' }).tap();
+    await expect(page.getByRole('textbox', { name: 'Sessiecode' })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('a server that restarts is waited for instead of called a wrong code', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  try {
+    let down = true;
+    await page.route(askingForState, route => (down ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' }) : route.continue()));
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await expect(page.getByRole('heading', { name: 'Verbinden…' })).toBeVisible();
+    await expect(page.getByText('Deze sessiecode is niet gevonden.')).toHaveCount(0);
+    down = false;
+    await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible({ timeout: 12_000 });
+  } finally { await context.close(); }
+});
+
+test('a phone stops asking once its session is gone and keeps its closing card', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  try {
+    await page.clock.install();
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await expect(page.getByRole('heading', { name: 'Je bent verbonden!' })).toBeVisible();
+    let asked = 0;
+    await page.route(askingForState, route => {
+      asked += 1;
+      return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'This live session was not found.' }) });
+    });
+    await page.clock.runFor(3000);
+    await expect(page.locator('.xl-ended-card')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
+    const before = asked;
+    await page.clock.runFor(120_000);
+    // One more trip to the server: a question asked during those two minutes would have arrived before it.
+    await page.evaluate(() => fetch('/healthz').then(response => response.status));
+    expect(asked).toBe(before);
+  } finally { await context.close(); }
+});
+
+test('a new question takes the focus and is read out', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_multi') });
+    await expect(page.getByRole('heading', { name: 'Wat geeft jou rust?' })).toBeFocused({ timeout: 8000 });
+    await expect(page.locator('#xl-announce')).toHaveText('Nieuwe vraag: Wat geeft jou rust?');
+    // A status that changes is read out from the same place.
+    await page.locator('[data-block-id="blk_multi"]').getByRole('checkbox', { name: 'Muziek' }).tap();
+    await expect(page.locator('#xl-announce')).toHaveText('Verstuurd · je kunt nog wijzigen');
+  } finally { await context.close(); }
+});
+
+test('quick taps keep the last choice, and a text is sent once', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    const radios = page.locator('[data-block-id="blk_9_1"]').getByRole('radio');
+    await expect(radios.first()).toBeVisible({ timeout: 8000 });
+    const sent = [];
+    let answer;
+    const held = new Promise(resolve => { answer = resolve; });
+    await page.route('**/answer', async route => {
+      sent.push(JSON.parse(route.request().postData()).value);
+      if (sent.length === 1) await held;
+      await route.continue();
+    });
+    const first = await radios.nth(0).getAttribute('data-option');
+    const second = await radios.nth(1).getAttribute('data-option');
+    await radios.nth(0).tap();
+    await expect.poll(() => sent.length).toBe(1);
+    await radios.nth(1).tap();
+    // Timers run in order: once this one has run, a second request would have been sent.
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(sent).toEqual([first]);
+    answer();
+    await expect.poll(() => sent).toEqual([first, second]);
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    await expect.poll(async () => (await live.patch({})).aggregates.blk_9_1.counts).toEqual({ [second]: 1 });
+
+    await live.patch({ currentSlideIndex: live.index('blk_open') });
+    await page.locator('.xl-textarea').fill('Meer bewegen');
+    let release;
+    const slow = new Promise(resolve => { release = resolve; });
+    await page.unroute('**/answer');
+    await page.route('**/answer', async route => { await slow; await route.continue(); });
+    const button = page.getByRole('button', { name: 'Verstuur antwoord' });
+    await button.tap();
+    await expect(button).toBeDisabled();
+    release();
+    await expect(button).toBeEnabled();
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+  } finally { await context.close(); }
+});

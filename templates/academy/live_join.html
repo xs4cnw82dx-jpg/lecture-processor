@@ -22,9 +22,11 @@
   <main id="xl-main" class="xl-live-main" tabindex="-1"></main>
 
   <div id="xl-status" class="xl-status" hidden>
-    <span id="xl-status-text" role="status"></span>
+    <span id="xl-status-text"></span>
     <button type="button" id="xl-status-retry" hidden>{{ xped_t('live.tryAgain') }}</button>
   </div>
+  {# Always on the page, so a screen reader hears a new question and every change of the status line. #}
+  <p id="xl-announce" class="sr-only" role="status"></p>
 
   <dialog id="xl-viewer" class="xl-viewer" aria-label="{{ xped_t('live.showDrawing') }}">
     <button type="button" id="xl-viewer-close" class="xl-secondary-btn">{{ xped_t('live.closeDrawing') }}</button>

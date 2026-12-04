@@ -428,25 +428,46 @@
 
     function reflectionPoll() {
       var grid = el('div', 'xp-reflection-grid');
+      // A card stays the same element while new answers arrive, so a focused button keeps its focus.
+      var cards = new Map();
+      function card(item) {
+        var known = cards.get(item.id);
+        if (!known) {
+          var note = el('article', 'xp-reflection-card');
+          var text = el('p');
+          note.append(text);
+          var hide = null;
+          if (options.onHideReflection) {
+            hide = el('button', 'xp-hide-reflection');
+            hide.type = 'button';
+            hide.addEventListener('click', function () { options.onHideReflection(item.id); });
+            note.append(hide);
+          }
+          known = { node: note, text: text, hide: hide };
+          cards.set(item.id, known);
+        }
+        known.node.classList.toggle('is-hidden', !!item.hidden);
+        if (known.text.textContent !== item.text) known.text.textContent = item.text;
+        if (known.hide) known.hide.textContent = item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard');
+        return known.node;
+      }
       return {
         node: grid,
         update: function (view, agg) {
           var items = view.session.resultsVisible ? (agg && agg.items) || [] : [];
           if (!items.length) {
+            cards.clear();
             grid.replaceChildren(el('p', 'xp-live-empty', view.session.resultsVisible ? uiText('presenter.waitingForAnswers') : uiText('presenter.votingOpen')));
             return;
           }
-          grid.replaceChildren.apply(grid, items.map(function (item) {
-            var note = el('article', 'xp-reflection-card' + (item.hidden ? ' is-hidden' : ''));
-            note.append(el('p', '', item.text));
-            if (options.onHideReflection) {
-              var hide = el('button', 'xp-hide-reflection', item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard'));
-              hide.type = 'button';
-              hide.addEventListener('click', function () { options.onHideReflection(item.id); });
-              note.append(hide);
-            }
-            return note;
-          }));
+          var wanted = items.map(card);
+          var ids = new Set(items.map(function (item) { return item.id; }));
+          cards.forEach(function (_, id) { if (!ids.has(id)) cards.delete(id); });
+          Array.from(grid.children).forEach(function (child) { if (wanted.indexOf(child) < 0) child.remove(); });
+          // Only cards that are out of place move; the others, and a focused button in them, stay put.
+          wanted.forEach(function (node, index) {
+            if (grid.children[index] !== node) grid.insertBefore(node, grid.children[index] || null);
+          });
         },
       };
     }
@@ -724,9 +745,32 @@
         showPart(part);
       }
 
+      /* Shows the division another screen decided on: the block each part starts with. A division that
+         does not fit these blocks, for example of an older version of the slide, leaves this one as it is. */
+      function useParts(starts) {
+        var list = Array.isArray(starts) ? starts : [];
+        var at = list.map(function (id) { return flow.findIndex(function (item) { return item.id === id; }); });
+        var valid = at.every(function (place, index) { return place >= 0 && (!index || place > at[index - 1]); });
+        if (!valid || (!at.length && flow.length)) return false;
+        if (list.join('|') === partStarts().join('|')) return true;
+        var given = at.length ? at.map(function (start, index) {
+          // Blocks before the first start belong to the first part.
+          return flow.slice(index ? start : 0, index + 1 < at.length ? at[index + 1] : flow.length);
+        }) : [flow];
+        // The text size of each part is chosen again when it is shown.
+        parts = given.map(function (items) { return { items: items, zoom: ZOOMS[0] }; });
+        showPart(part);
+        return true;
+      }
+      function partStarts() {
+        return parts.filter(function (entry) { return entry.items.length; }).map(function (entry) { return entry.items[0].id; });
+      }
+
       frame.layoutSlide = layoutSlide;
       frame.partCount = function () { return Math.max(1, parts.length); };
       frame.partIds = function () { return parts.map(function (entry) { return entry.items.map(function (item) { return item.id; }); }); };
+      frame.partStarts = partStarts;
+      frame.useParts = useParts;
       frame.currentPart = function () { return part; };
       frame.showPart = showPart;
       frame.refit = refit;

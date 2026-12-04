@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from datetime import date
 from pathlib import Path
 
@@ -18,8 +19,7 @@ def live_env(tmp_path, monkeypatch):
     db = MemoryStore()
     monkeypatch.setattr(studio, '_store', lambda _rt: db)
     monkeypatch.setattr(studio.lifecycle, 'ensure_account_allows_writes', lambda *_a, **_kw: (True, ''))
-    with elearning_live._LIVE_LOCK:
-        elearning_live._LIVE_CACHE.clear()
+    elearning_live.reset_memory()
     with academy_preview(tmp_path / 'firebase.json') as app:
         runtime = app.extensions['lecture_processor']['runtime']
 
@@ -37,8 +37,7 @@ def live_env(tmp_path, monkeypatch):
             email = uid + '@example.test'
             db.put(studio._author_key(email), {'email': email})
         yield app.test_client(), db
-    with elearning_live._LIVE_LOCK:
-        elearning_live._LIVE_CACHE.clear()
+    elearning_live.reset_memory()
 
 
 def _auth(uid='owner'):
@@ -378,7 +377,7 @@ def test_saved_answers_come_back_after_a_restart(live_env):
     code = _start(client)
     _answer(client, code, 'sess_restart_ok1', consent=True, collectionVersion='v1')
     _answer(client, code, 'sess_unsaved_ok2')
-    elearning_live._LIVE_CACHE.clear()
+    elearning_live.reset_memory()
 
     presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
     assert presenter['aggregates']['blk_mf']['counts'] == {'myth': 1}
@@ -597,7 +596,7 @@ def test_reopening_the_presenter_finds_the_running_session_among_many_old_ones(l
             'status': 'ended', 'updatedAt': elearning_live._now(),
         })
     running = _start(client)
-    elearning_live._LIVE_CACHE.clear()
+    elearning_live.reset_memory()
     resumed = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={})
     assert resumed.status_code == 200
     assert resumed.json['session']['code'] == running
@@ -649,24 +648,61 @@ def test_other_phones_answers_do_not_change_what_a_phone_downloads(live_env):
     assert seen.status_code == 200 and seen.json['aggregates']['blk_mf']['counts'] == {'myth': 1}
 
 
-def test_presenter_polls_only_read_a_small_part_of_the_course(live_env, monkeypatch):
+def test_presenter_polls_read_nothing_while_the_presenter_was_just_checked(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db)
     code = _start(client)
-    full_reads = []
+    # Starting the session checked the presenter; half a minute later that check is over.
+    clock = [elearning_live._now() + 31]
+    monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
+    runtime = client.application.extensions['lecture_processor']['runtime']
+    checks = []
+    real_verify = runtime.verify_firebase_token
+    monkeypatch.setattr(runtime, 'verify_firebase_token', lambda req: checks.append(1) or real_verify(req))
+    reads = []
+    for name in ('get', 'list'):
+        real = getattr(db, name)
+        monkeypatch.setattr(db, name, lambda *args, _real=real, **kw: reads.append((args[0], kw.get('fields'))) or _real(*args, **kw))
+    first = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    for _ in range(9):
+        clock[0] += 2
+        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers={
+            **_auth(), 'If-None-Match': first.headers['ETag']}).status_code == 304
+    # In these twenty seconds the sign-in and a few fields of the course were read once.
+    assert len(checks) == 1
+    assert sorted(path.split('/')[0] for path, _ in reads) == ['academy_authors', 'elearning_expeditions']
+    assert all('modules' not in fields for path, fields in reads if path.startswith('elearning_expeditions/'))
+    clock[0] += 14
+    client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert len(checks) == 2
+    # Somebody who may not present is checked every time.
+    for _ in range(2):
+        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth('translator')).status_code == 403
+    assert len(checks) == 4
+
+
+def test_a_course_edit_reaches_the_phones_and_an_unchanged_course_is_not_read_again(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    clock = [elearning_live._now()]
+    monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
+    client.get(f'/api/elearning/public/live/{code}?sid=sess_after_edit_1')
+    reads = []
     real_get = db.get
-    monkeypatch.setattr(db, 'get', lambda path, **kw: (
-        full_reads.append(path) if path.startswith('elearning_expeditions/') and not kw.get('fields') else None
-    ) or real_get(path, **kw))
-    for _ in range(10):
-        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).status_code == 200
-    assert full_reads == []
-    # A course edit is noticed by the presenter's next poll and reaches the phones at once.
-    course = db.get('elearning_expeditions/pres-course')
+    monkeypatch.setattr(db, 'get', lambda path, **kw: reads.append((path, kw.get('fields'))) or real_get(path, **kw))
+    built = []
+    real_flatten = elearning_live._flatten_slides
+    monkeypatch.setattr(elearning_live, '_flatten_slides', lambda *args: built.append(1) or real_flatten(*args))
+    clock[0] += 21
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_after_edit_1').status_code == 200
+    # Twenty seconds later a few fields show that nothing changed.
+    assert len(reads) == 1 and reads[0][1] and 'modules' not in reads[0][1] and built == []
+    course = real_get('elearning_expeditions/pres-course')
     course['modules'][0]['steps'][0]['title'] = {'nl': 'Aangepaste stelling'}
     course['revision'] = int(course.get('revision') or 1) + 1
     db.put('elearning_expeditions/pres-course', course)
-    client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    clock[0] += 21
     phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_after_edit_1').json
     assert phone['currentSlide']['title'] == {'nl': 'Aangepaste stelling'}
 
@@ -860,3 +896,302 @@ def test_a_group_is_added_without_touching_the_others(live_env):
 def test_a_report_period_starts_at_a_local_midnight(days, first):
     now = reporting.local_midnight(date(2026, 12, 2)) + 40_000
     assert reporting.period_bounds({'days': days}, now) == (reporting.local_midnight(date.fromisoformat(first)), None)
+
+
+def _patch(client, code, **body):
+    return client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=body)
+
+
+def test_the_beamer_decides_how_many_parts_a_slide_has(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    parts = {'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}
+    shared = _patch(client, code, slideParts=parts, slidePart=0).json['session']
+    assert shared['slideParts'] == parts
+    assert db.get(f'elearning_live_sessions/{code}')['slideParts'] == parts
+    # Another screen can never ask for a part the beamer does not have.
+    assert _patch(client, code, slidePart=5).json['session']['slidePart'] == 1
+    assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['session']['slideParts'] == parts
+    # Going back arrives at the last part as soon as the beamer has told how many there are.
+    moved = _patch(client, code, currentSlideIndex=2).json['session']
+    assert moved['slideParts'] is None and moved['slidePart'] == 0
+    assert _patch(client, code, currentSlideIndex=1, slidePart=99).json['session']['slidePart'] == 99
+    assert _patch(client, code, slideParts=parts).json['session']['slidePart'] == 1
+    # A division of another slide, or of blocks that are not there, changes nothing.
+    assert _patch(client, code, slideParts={'slide': 2, 'count': 1, 'starts': ['blk_bal']}).json['session']['slideParts'] == parts
+    assert _patch(client, code, slideParts={'slide': 1, 'count': 2, 'starts': ['blk_ref', 'blk_mf']}).json['session']['slideParts'] == parts
+    for wrong in ({'slide': 1, 'count': 0, 'starts': []}, {'slide': 'one', 'count': 1, 'starts': []},
+                  {'slide': 1, 'count': 1, 'starts': 'blk_mf'}, ['blk_mf']):
+        assert _patch(client, code, slideParts=wrong).status_code == 400
+
+
+def test_a_waiting_presenter_screen_reads_nothing_until_a_session_starts(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    for n in range(20):
+        db.put(f'elearning_live_sessions/OLDAA{"ABCDEFGHJKLMNPQRSTUVWXYZ"[n]}', {
+            'code': f'OLDAA{"ABCDEFGHJKLMNPQRSTUVWXYZ"[n]}', 'expedition_id': 'pres-course', 'ownerUid': 'owner',
+            'status': 'ended', 'updatedAt': elearning_live._now()})
+    running = '/api/elearning/expeditions/pres-course/live-sessions'
+    assert client.get(running, headers=_auth()).json == {'session': None}
+    reads = []
+    for name in ('get', 'list'):
+        real = getattr(db, name)
+        monkeypatch.setattr(db, name, lambda *args, _real=real, **kw: reads.append(args[0]) or _real(*args, **kw))
+    for _ in range(5):
+        assert client.get(running, headers=_auth()).json == {'session': None}
+    assert reads == []
+    code = client.post(running, headers=_auth(), json={}).json['session']['code']
+    reads.clear()
+    found = client.get(running, headers=_auth()).json
+    # Only the groups are read again, for a group that was just added.
+    assert found['session']['code'] == code and found['slides'] and reads == ['elearning_expeditions/pres-course']
+    _patch(client, code, status='ended')
+    assert client.get(running, headers=_auth()).json == {'session': None}
+    # A session that runs again is found again.
+    _patch(client, code, status='active')
+    assert client.get(running, headers=_auth()).json['session']['code'] == code
+
+
+def test_two_starts_at_the_same_moment_make_one_session(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    app = client.application
+    gate = threading.Barrier(6)
+    codes = []
+
+    def start():
+        with app.test_client() as own:
+            gate.wait()
+            codes.append(own.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code'])
+
+    threads = [threading.Thread(target=start) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(set(codes)) == 1
+    assert len([key for key in db.data if key.startswith('elearning_live_sessions/')]) == 1
+
+
+def test_a_full_room_of_phones_at_the_same_moment_is_counted_exactly(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    monkeypatch.setattr(elearning_live, 'MAX_PARTICIPANTS', 12)
+    code = _start(client)
+    app = client.application
+    phones = [f'sess_room_phone_{n:03d}' for n in range(20)]
+    gate = threading.Barrier(len(phones))
+    joined, answered = {}, {}
+
+    def phone(sid):
+        with app.test_client() as own:
+            gate.wait()
+            joined[sid] = own.get(f'/api/elearning/public/live/{code}?sid={sid}').json['participantNum']
+            version = own.get(f'/api/elearning/public/live/{code}?sid={sid}').json['collectionVersion']
+            answered[sid] = own.post(f'/api/elearning/public/live/{code}/answer', json={
+                'sessionId': sid, 'blockId': 'blk_mf', 'value': 'myth', 'consent': True, 'collectionVersion': version}).status_code
+
+    threads = [threading.Thread(target=phone, args=(sid,)) for sid in phones]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    seated = sorted(num for num in joined.values() if num is not None)
+    assert seated == list(range(1, 13))
+    assert sorted(answered.values()) == [200] * 12 + [409] * 8
+    presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
+    assert presenter['participantCount'] == 12
+    assert presenter['aggregates']['blk_mf']['counts'] == {'myth': 12}
+    assert len(_responses(db)) == 12
+
+
+def test_phones_are_told_to_wait_longer_in_a_larger_room(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    first = client.get(f'/api/elearning/public/live/{code}?sid=sess_wait_phone1')
+    assert first.headers['X-Poll-After'] == '2.0'
+    same = client.get(f'/api/elearning/public/live/{code}?sid=sess_wait_phone1', headers={'If-None-Match': first.headers['ETag']})
+    assert same.status_code == 304 and same.headers['X-Poll-After'] == '2.0'
+    for n in range(450):
+        address = f'198.51.100.{n % 4}'
+        client.get(f'/api/elearning/public/live/{code}?sid=sess_crowd_{n:04d}', environ_base={'REMOTE_ADDR': address})
+    crowded = client.get(f'/api/elearning/public/live/{code}?sid=sess_wait_phone1', headers={'If-None-Match': first.headers['ETag']})
+    assert float(crowded.headers['X-Poll-After']) == pytest.approx(1.5 + 451 / 150, abs=0.1)
+    assert float(crowded.headers['X-Poll-After']) <= elearning_live.POLL_AFTER_MAX
+
+
+def test_a_room_on_one_network_joins_while_new_phones_from_one_address_are_limited(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    room = [client.get(f'/api/elearning/public/live/{code}?sid=sess_school_{n:04d}').json['participantNum'] for n in range(150)]
+    assert None not in room
+    other = _start(client, force_new=True)
+    monkeypatch.setattr(elearning_live, 'NEW_PARTICIPANTS_PER_ADDRESS', 5)
+    seats = [client.get(f'/api/elearning/public/live/{other}?sid=sess_burst_{n:04d}').json['participantNum'] for n in range(8)]
+    assert seats[:5] == [1, 2, 3, 4, 5] and seats[5:] == [None] * 3
+    # A phone that is already counted keeps its place.
+    assert client.get(f'/api/elearning/public/live/{other}?sid=sess_burst_0000').json['participantNum'] == 1
+
+
+def test_answers_per_question_stop_growing_and_the_presenter_gets_the_newest_written_answers(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    monkeypatch.setattr(elearning_live, 'MAX_ANSWERS_PER_QUESTION', 4)
+    monkeypatch.setattr(elearning_live, 'MAX_REFLECTION_CARDS', 3)
+    code = _start(client)
+    for n in range(4):
+        assert _answer(client, code, f'sess_writer_{n:03d}', block='blk_ref', value=f'Antwoord {n} ' + 'x' * 900).status_code == 200
+    refused = _answer(client, code, 'sess_writer_009', block='blk_ref', value='Nog een')
+    assert refused.status_code == 409 and refused.json['error'] == 'This question has received the most answers it can take.'
+    # A phone that answered before can still change its answer, and that answer becomes the newest.
+    assert _answer(client, code, 'sess_writer_000', block='blk_ref', value='Aangepast').status_code == 200
+    _patch(client, code, resultsVisible=True)
+    reflections = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_ref']
+    assert reflections['count'] == 4
+    assert [item['text'][:10] for item in reflections['items']] == ['Antwoord 2', 'Antwoord 3', 'Aangepast']
+    assert max(len(item['text']) for item in reflections['items']) == elearning_live.MAX_REFLECTION_CHARS
+
+
+def test_a_course_in_the_trash_shows_phones_only_that_the_session_is_over(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_trash_phone').json['status'] == 'active'
+    assert client.post('/api/academy/courses/pres-course/trash', headers=_auth(), json={}).status_code == 200
+    # Also after a restart, when the session is read again from the database.
+    for restart in (False, True):
+        if restart:
+            elearning_live.reset_memory()
+        phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_trash_phone')
+        assert phone.json['status'] == 'ended' and phone.json['participantNum'] is None
+        for text in ('Live Pijnlezing', 'Welkom bij de lezing', 'Stelling'):
+            assert text not in phone.get_data(as_text=True)
+
+
+def test_phones_get_the_right_answer_only_when_the_room_sees_it(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    stored = db.get('elearning_expeditions/pres-course')
+    stored['modules'][0]['steps'][0]['blocks'].append({'id': 'blk_quiz', 'type': 'mcq', 'data': {
+        'question': {'nl': 'Welke is juist?'}, 'explanation': {'nl': 'Omdat B klopt.'},
+        'options': [{'id': 'opt_a', 'label': {'nl': 'A'}, 'isCorrect': False}, {'id': 'opt_b', 'label': {'nl': 'B'}, 'isCorrect': True}]}})
+    db.put('elearning_expeditions/pres-course', model.validate_authored_expedition(stored) | {
+        key: stored[key] for key in ('id', 'owner_uid', 'members', 'member_emails', 'share')})
+    code = _start(client)
+
+    def slide():
+        return client.get(f'/api/elearning/public/live/{code}?sid=sess_quiz_phone1').json['currentSlide']
+
+    hidden = json.dumps(slide())
+    for secret in ('isCorrect', 'correctAnswer', 'Omdat B klopt', 'Pijn is een alarmsignaal'):
+        assert secret not in hidden
+    assert [option['label'] for option in slide()['blocks'][2]['data']['options']] == [{'nl': 'A'}, {'nl': 'B'}]
+    _patch(client, code, resultsVisible=True)
+    assert 'isCorrect' not in json.dumps(slide())
+    _patch(client, code, revealCorrect=True)
+    shown = slide()['blocks']
+    assert shown[0]['data']['correctAnswer'] == 'myth' and shown[2]['data']['options'][1]['isCorrect'] is True
+    assert shown[2]['data']['explanation'] == {'nl': 'Omdat B klopt.'}
+    # The presenter's own screens always know the answer.
+    assert db.get('elearning_expeditions/pres-course')['modules'][0]['steps'][0]['blocks'][0]['data']['correctAnswer'] == 'myth'
+
+
+def test_a_code_with_letters_that_codes_never_use_is_a_typing_error_and_not_a_missing_session(live_env):
+    client, _db = live_env
+    for wrong in ('AAA111', 'AAAIOO', 'AAA22'):
+        response = client.get(f'/api/elearning/public/live/{wrong}?sid=sess_typing_phone')
+        assert response.status_code == 400 and response.json['error'] == 'Enter a valid 6-character session code.'
+    missing = client.get('/api/elearning/public/live/AAA222?sid=sess_typing_phone')
+    assert missing.status_code == 404 and missing.json['error'] == 'This live session was not found.'
+
+
+def test_an_ended_session_sends_phones_its_closing_card_without_slides(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    _patch(client, code, status='ended')
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_closing_phone').json
+    assert phone['status'] == 'ended' and phone['currentSlide'] is None
+    assert phone['title'] == 'Live Pijnlezing' and phone['startPage']['title'] == {'nl': 'Welkom bij de lezing'}
+
+
+def test_a_burst_of_stored_answers_reads_each_row_and_the_course_once(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    code = _start(client)
+    phones = [f'sess_burst_store_{n:02d}' for n in range(10)]
+    for sid in phones:
+        client.get(f'/api/elearning/public/live/{code}?sid={sid}')
+    reads = []
+    real_get = db.get
+    monkeypatch.setattr(db, 'get', lambda path, **kw: reads.append(path) or real_get(path, **kw))
+    for sid in phones:
+        assert _answer(client, code, sid, consent=True, collectionVersion='v1').json['stored'] is True
+    assert reads.count('elearning_expeditions/pres-course') == 1
+    assert len([path for path in reads if path.startswith('elearning_responses/')]) == 10
+    assert len(_responses(db)) == 10
+    # Collection that is switched off applies to the next answer once the session notices the change.
+    course = real_get('elearning_expeditions/pres-course')
+    course['share']['collectResponses'] = False
+    db.put('elearning_expeditions/pres-course', course)
+    elearning_live._LIVE_CACHE[code]['course']['checked'] = 0
+    assert _answer(client, code, phones[0], value='fact', consent=True, collectionVersion='v1').json['stored'] is False
+
+
+def test_a_room_on_one_network_keeps_answering_after_phones_were_away(live_env, monkeypatch):
+    """Locked phones drop out after 45 seconds; when they come back they are the same participants.
+
+    The requests pass the Academy's own request limits as well as the session's limits.
+    """
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    clock = [elearning_live._now()]
+    monkeypatch.setattr(elearning_live, '_now', lambda: clock[0])
+    phones = [f'sess_away_{n:04d}' for n in range(150)]
+    seats = None
+    for _round in range(3):
+        numbers = [client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['participantNum'] for sid in phones]
+        assert None not in numbers
+        # Each phone keeps the number it got when it first joined.
+        assert seats is None or numbers == seats
+        seats = numbers
+        assert {_answer(client, code, sid).status_code for sid in phones} == {200}
+        clock[0] += 50
+        _patch(client, code, resultsVisible=False)
+        assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['participantCount'] == 0
+    assert sorted(seats) == list(range(1, 151))
+
+
+def test_changes_a_phone_does_not_show_cost_phones_no_new_download(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    url = f'/api/elearning/public/live/{code}?sid=sess_etag_phone1'
+    first = client.get(url)
+    for change in ({'slideParts': {'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}}, {'timer': 'pause'},
+                   {'timerTarget': 30}, {'toggleHideReflection': 'blk_ref:someone'}):
+        assert _patch(client, code, **change).status_code == 200
+        assert client.get(url, headers={'If-None-Match': first.headers['ETag']}).status_code == 304, change
+    # What a phone does show still reaches it.
+    _patch(client, code, votingLocked=True)
+    locked = client.get(url, headers={'If-None-Match': first.headers['ETag']})
+    assert locked.status_code == 200 and locked.json['votingLocked'] is True
+
+
+def test_phones_on_one_ipv6_network_count_as_one_network_as_the_request_limits_do(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    monkeypatch.setattr(elearning_live, 'MAX_PARTICIPANTS_PER_ADDRESS', 2)
+    code = _start(client)
+
+    def seat(sid, address):
+        return client.get(f'/api/elearning/public/live/{code}?sid={sid}', environ_base={'REMOTE_ADDR': address}).json['participantNum']
+
+    same_network = [seat(f'sess_v6_phone_{n}', f'2001:db8:1:2::{n + 1}') for n in range(3)]
+    assert same_network[:2] == [1, 2] and same_network[2] is None
+    assert seat('sess_v6_other_1', '2001:db8:1:3::1') == 3

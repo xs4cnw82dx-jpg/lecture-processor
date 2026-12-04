@@ -3,6 +3,8 @@
   --xl-surface: #ffffff;
   --xl-soft: #f2eee6;
   --xl-line: #e2ddd2;
+  /* Fields and buttons stand out from their card at 3:1 or more; dividing lines stay light. */
+  --xl-control-line: #8f897d;
   --xl-navy: #062940;
   --xl-ink: #122d3f;
   --xl-muted: #526776;
@@ -127,7 +129,7 @@
   box-sizing: border-box;
   min-height: 54px;
   padding: 10px 16px;
-  border: 2px solid var(--xl-line);
+  border: 2px solid var(--xl-control-line);
   border-radius: var(--ac-radius-control);
   background: var(--xl-sand);
   color: var(--xl-navy);
@@ -142,7 +144,7 @@
   box-sizing: border-box;
   min-height: 50px;
   padding: 10px 14px;
-  border: 1px solid var(--xl-line);
+  border: 1px solid var(--xl-control-line);
   border-radius: var(--ac-radius-control);
   background: var(--xl-surface);
   color: var(--xl-ink);
@@ -164,12 +166,11 @@
   cursor: pointer;
 }
 .xl-cta-btn:disabled { opacity: .5; cursor: not-allowed; }
-.xl-error {
-  margin: 0;
-  color: var(--xl-coral);
-  font-size: 16px;
-  font-weight: 600;
-}
+/* The code form: the notice about a wrong code stands between the field and its button. */
+.xl-code-form .ac-notice[hidden] { display: none; }
+.xl-code-input[aria-invalid="true"] { border-color: var(--xl-coral); }
+/* A heading gets the focus by script when a new screen appears; it needs no ring of its own. */
+.xl-live-main :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 
 .xl-slide-wrap { display: grid; gap: 16px; }
 .xl-spotlight-host-banner {
@@ -200,7 +201,7 @@
   width: 100%;
   min-height: 56px;
   padding: 12px 16px;
-  border: 2px solid var(--xl-line);
+  border: 2px solid var(--xl-control-line);
   border-radius: var(--ac-radius-control);
   background: var(--xl-sand);
   color: var(--xl-navy);
@@ -256,7 +257,7 @@
 @media (orientation: landscape) { .xl-viewer-image { width: 100%; } }
 
 .xl-number-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
-.xl-number { min-height: 52px; border: 2px solid var(--xl-line); border-radius: var(--ac-radius-control); background: var(--xl-sand); color: var(--xl-navy); font: 700 19px/1 var(--xped-font-body, sans-serif); font-variant-numeric: tabular-nums; cursor: pointer; }
+.xl-number { min-height: 52px; border: 2px solid var(--xl-control-line); border-radius: var(--ac-radius-control); background: var(--xl-sand); color: var(--xl-navy); font: 700 19px/1 var(--xped-font-body, sans-serif); font-variant-numeric: tabular-nums; cursor: pointer; }
 .xl-number.is-selected { border-color: var(--xl-blue-ink); background: var(--xl-blue-ink); color: var(--xl-white); }
 .xl-scale-readout { font-size: 40px; font-weight: 700; color: var(--xl-navy); text-align: center; font-variant-numeric: tabular-nums; }
 /* A larger handle, to take hold of with a thumb. */
@@ -306,7 +307,7 @@
 .xl-rank-move {
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid var(--xl-line);
+  border: 1px solid var(--xl-control-line);
   border-radius: var(--ac-radius-control);
   background: var(--xl-surface);
   color: var(--xl-navy);
@@ -321,7 +322,7 @@
   gap: 3px;
   width: 100%;
   padding: 16px 18px;
-  border: 1.5px solid var(--xl-line);
+  border: 1.5px solid var(--xl-control-line);
   border-radius: var(--ac-radius-control);
   background: var(--xl-sand);
   color: var(--xl-navy);

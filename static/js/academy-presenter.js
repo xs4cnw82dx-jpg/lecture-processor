@@ -9,7 +9,11 @@
   var expeditionId = doc.body.dataset.expeditionId || '';
 
   var loadingEl = doc.getElementById('xp-presenter-loading');
+  var loadingText = loadingEl.querySelector('p');
   var signinEl = doc.getElementById('xp-presenter-signin');
+  var problemEl = doc.getElementById('xp-presenter-problem');
+  var retryEl = doc.getElementById('xp-presenter-retry');
+  var announcer = doc.getElementById('xp-announce');
   var shellEl = doc.getElementById('xp-stage-shell');
   var stageEl = doc.getElementById('xp-stage');
   var stationPillEl = doc.getElementById('xp-station-pill');
@@ -71,6 +75,8 @@
     busy: false,
     confirmed: null,
     slideDir: 'next',
+    // The division of the current slide that was last sent, so it is sent once.
+    sharedParts: '',
   };
 
   var View = window.XpedSlideView;
@@ -89,6 +95,16 @@
   var channel = typeof BroadcastChannel === 'function'
     ? new BroadcastChannel('xped-presenter-' + expeditionId)
     : null;
+  // With two beamers of this course open in one browser, only the first carries out what the
+  // presenter screen asks; the others only show. The browser hands the turn on when that tab closes.
+  var leader = !(navigator.locks && navigator.locks.request);
+  if (!leader) {
+    navigator.locks.request('xped-beamer-' + expeditionId, function () {
+      leader = true;
+      broadcastNotes();
+      return new Promise(function () {});
+    }).catch(function () { leader = true; });
+  }
 
   function el(tag, className, text) {
     var node = doc.createElement(tag);
@@ -120,7 +136,7 @@
 
   /* The second screen shows what this one shows, at once and without waiting for the server. */
   function broadcastNotes() {
-    if (!channel || !state.session) return;
+    if (!channel || !state.session || !leader) return;
     channel.postMessage({
       type: 'state',
       session: state.session,
@@ -135,11 +151,14 @@
   if (channel) {
     channel.addEventListener('message', function (event) {
       var msg = event.data || {};
-      if (!state.session) return;
+      if (!state.session || !leader) return;
       if (msg.type === 'hello') broadcastNotes();
       if (msg.type !== 'change') return;
       channel.postMessage({ type: 'ack', id: msg.id });
       if (msg.showQR) openQrModal();
+      else if (msg.restart) startAgain();
+      // This screen knows how its slide is divided, so it takes the step itself.
+      else if (msg.step) navigateSlide(msg.step);
       else {
         if ('currentSlideIndex' in msg.patch) state.slideDir = msg.patch.currentSlideIndex < state.session.currentSlideIndex ? 'prev' : 'next';
         patchSession(msg.patch);
@@ -155,6 +174,7 @@
       next.currentSlideIndex = patch.currentSlideIndex;
       next.resultsVisible = next.votingLocked = next.revealCorrect = false;
       next.slidePart = 0;
+      next.slideParts = null;
       next.spotlightSessionId = '';
       if (!('status' in patch)) next.status = patch.currentSlideIndex ? 'active' : 'lobby';
     }
@@ -163,8 +183,29 @@
     });
     if (patch.spotlightSessionId === '') next.spotlightSessionId = '';
     if ('slidePart' in patch) next.slidePart = patch.slidePart;
+    if ('slideParts' in patch) next.slideParts = patch.slideParts;
     if ('cohort' in patch) next.cohort = patch.cohort;
     return next;
+  }
+
+  /* This screen decides how the slide on it is divided. The presenter screen and the server
+     follow that division, so "Volgende" does the same everywhere. */
+  function partsToShare() {
+    var node = state.slideNode;
+    var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
+    if (!leader || !node || !node.partStarts || !idx || state.session.status === 'ended') return null;
+    var parts = { slide: idx, count: node.partCount(), starts: node.partStarts() };
+    var known = state.session.slideParts;
+    var key = JSON.stringify(parts);
+    if (known && JSON.stringify({ slide: known.slide, count: known.count, starts: known.starts }) === key) return null;
+    // Sent once: a server that does not keep it is not asked again and again.
+    if (state.sharedParts === key) return null;
+    state.sharedParts = key;
+    return parts;
+  }
+  function shareParts() {
+    var parts = partsToShare();
+    if (parts) patchSession({ slideParts: parts });
   }
 
   async function patchSession(patch) {
@@ -178,6 +219,11 @@
       state.spotlightAnswer = null;
     }
     renderAll();
+    var parts = partsToShare();
+    if (parts) {
+      patch = Object.assign({}, patch, { slideParts: parts });
+      state.session.slideParts = parts;
+    }
     broadcastNotes();
     if (state.busy) {
       // A hidden card toggles, so that change is never merged with another one.
@@ -187,7 +233,7 @@
     }
     state.busy = true;
     var next = patch;
-    while (next) {
+    while (next && state.session) {
       state.queued = null;
       await sendPatch(next);
       next = state.queued;
@@ -205,18 +251,23 @@
       });
       var data = {};
       try { data = await resp.json(); } catch (_) { data = {}; }
-      if (!resp.ok) throw new Error(data.error ? uiText(data.error) : uiText('presenter.updateFailed'));
+      if (resp.status === 401 || resp.status === 403) return signInAgain();
+      // A busy or unreachable server says so in English; this screen says it in the presenter's words.
+      if (!resp.ok) throw new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
       // A newer click is already on screen; its own answer follows.
       if (!state.queued) applyPresenterState(data, seq);
     } catch (err) {
       state.queued = null;
+      state.sharedParts = '';
       state.session = state.confirmed.session;
       state.aggregates = state.confirmed.aggregates;
       renderAll();
       broadcastNotes();
-      if (window.Xped && window.Xped.ux) {
+      // Telling the division of a slide is not something the presenter did, so it fails without a message.
+      var quiet = Object.keys(patch).every(function (key) { return key === 'slideParts'; });
+      if (!quiet && window.Xped && window.Xped.ux) {
         window.Xped.ux.toast(err.message, { type: 'error', action: { label: uiText('presenter.retry'), onClick: function () { patchSession(patch); } } });
       }
     }
@@ -235,6 +286,8 @@
     if (state.expedition && typeof data.storesAnswers === 'boolean') state.expedition.storesAnswers = data.storesAnswers;
     renderAll();
     broadcastNotes();
+    // A slide chosen on another device is divided here, and the others hear how.
+    if (!state.busy) shareParts();
   }
 
   async function pollState() {
@@ -249,7 +302,18 @@
         { headers: headers, cache: 'no-store' },
       );
       if (resp.status === 304) return true;
-      if (!resp.ok) return resp.status < 500;
+      if (resp.status === 401 || resp.status === 403) {
+        signInAgain();
+        return true;
+      }
+      if (resp.status === 404) {
+        // The session is gone, for example with its course: this screen shows that it is over.
+        state.session = Object.assign({}, state.session, { status: 'ended' });
+        renderAll();
+        broadcastNotes();
+        return true;
+      }
+      if (!resp.ok) return false;
       var nextEtag = resp.headers.get('ETag') || '';
       var data = await resp.json();
       // A click made meanwhile is newer than this answer.
@@ -300,7 +364,7 @@
   });
 
   function navigateSlide(delta) {
-    if (!state.session) return;
+    if (!state.session || state.session.status === 'ended') return;
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
@@ -324,22 +388,32 @@
     canvas.show(slides.renderLobby(state.expedition, state.session, state.participantCount));
   }
 
+  /* The room is thanked; the presenter starts the next session or opens what this one gave. */
   function renderEnded() {
     var wrap = el('section', 'xp-ended');
     wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
     wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
     var actions = el('div', 'xp-ended-actions');
-    var resultsLink = el('a', 'btn primary', uiText('presenter.openResults'));
-    resultsLink.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(state.session.meeting);
-    var restartBtn = el('button', 'btn', uiText('presenter.newSession'));
+    var restartBtn = el('button', 'btn primary', uiText('presenter.newSession'));
     restartBtn.type = 'button';
-    restartBtn.addEventListener('click', function () { initSession(true); });
-    // Live answers reach the course results only when the course collects responses.
-    if (state.expedition && state.expedition.storesAnswers) actions.append(resultsLink);
+    restartBtn.addEventListener('click', startAgain);
     actions.append(restartBtn);
+    // Live answers reach the course results only when the course collects responses.
+    if (state.expedition && state.expedition.storesAnswers) {
+      var resultsLink = el('a', 'btn', uiText('presenter.openResults'));
+      resultsLink.href = resultsUrl();
+      actions.append(resultsLink);
+    }
     wrap.append(actions);
     canvas.show(wrap);
+    // The end button that was pressed is gone; the next step is where the presenter continues.
+    restartBtn.focus({ preventScroll: true });
   }
+  function resultsUrl() {
+    return '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(state.session.meeting || '');
+  }
+  // A session that runs elsewhere already, for example started on the presenter's phone, is taken over.
+  function startAgain() { initSession(false); }
 
   function pollView() {
     return {
@@ -373,17 +447,24 @@
     var slide = currentSlide();
     var isEnded = state.session.status === 'ended';
 
-    stationPillEl.textContent = slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
-    stationPillEl.dataset.domain = slide ? (slide.domain || 'general') : 'general';
+    // After the end the header names the course, not the last slide.
+    stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
+    stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
     joinPillEl.hidden = idx === 0 || isEnded;
     joinCodeMiniEl.textContent = View.formatCode(state.session.code);
     // The start screen already counts the participants below the QR code.
     participantPillEl.hidden = idx === 0 || isEnded;
     participantPillEl.textContent = uiText('presenter.participantsShort', { count: state.participantCount });
+    slideCounterEl.hidden = isEnded;
     slideCounterEl.textContent = idx === 0 ? uiText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
 
     btnPrev.disabled = idx <= 0 || isEnded;
     btnNext.disabled = idx >= state.slides.length || isEnded;
+    btnPrev.hidden = btnNext.hidden = btnNotes.hidden = isEnded;
+    if (isEnded && !notesDrawer.hidden) {
+      notesDrawer.hidden = true;
+      btnNotes.setAttribute('aria-pressed', 'false');
+    }
 
     var can = View.controls(slide, state.session, state.participantCount);
     btnResults.hidden = !can.results;
@@ -471,6 +552,11 @@
   }
 
   // The course page reads this to offer a way back into a presentation that is still running.
+  function courseTitle() {
+    var expedition = state.expedition || {};
+    return loc(expedition.startPage && expedition.startPage.title) || expedition.title || uiText('presenter.brandTitle');
+  }
+
   function rememberPresenting(running) {
     try {
       var key = 'xped-presenting:' + expeditionId;
@@ -484,11 +570,15 @@
   function renderStage(slide, idx, isEnded) {
     var key = [isEnded ? 'ended' : 'open', idx, isEnded && state.expedition && state.expedition.storesAnswers ? 1 : 0].join('|');
     if (key !== state.stageKey) {
+      var announced = state.stageKey.split('|').slice(0, 2).join('|') !== key.split('|').slice(0, 2).join('|');
       state.stageKey = key;
       state.slideNode = null;
+      state.sharedParts = '';
       if (isEnded) renderEnded();
       else if (idx === 0 || !slide) renderLobby();
       else renderSlide(slide);
+      if (announced) announce(isEnded ? uiText('presenter.sessionEndedTitle') : idx === 0 || !slide ? uiText('presenter.lobbyLabel')
+        : uiText('presenter.slideAnnounce', { n: idx, total: state.slides.length, title: loc(slide.title) || loc(slide.moduleTitle) }));
       return;
     }
     var node = state.slideNode;
@@ -499,6 +589,12 @@
     }
     var lobby = stageEl.querySelector('.xp-lobby');
     if (lobby) lobby.updateCount(state.participantCount);
+  }
+
+  // Only a new slide is read out; answers that come in change the stage without a word.
+  function announce(text) {
+    announcer.textContent = '';
+    setTimeout(function () { announcer.textContent = text; }, 60);
   }
 
   function openQrModal() {
@@ -623,35 +719,72 @@
     }
   });
 
-  async function initSession(forceNew) {
+  // A slide is divided by measuring its text, so the letters it is drawn in have to be there first.
+  function fontsReady() {
+    if (!doc.fonts || !doc.fonts.ready) return Promise.resolve();
+    return Promise.race([doc.fonts.ready, new Promise(function (resolve) { setTimeout(resolve, 3000); })]);
+  }
+
+  function showProblem(text, canRetry) {
+    stopPolling();
     loadingEl.hidden = false;
     shellEl.hidden = true;
-    loadingEl.querySelector('p').textContent = uiText('presenter.starting');
+    loadingText.hidden = true;
+    problemEl.hidden = false;
+    problemEl.querySelector('.ac-notice-text').textContent = text;
+    retryEl.hidden = !canRetry;
+    signinEl.hidden = canRetry;
+    if (canRetry) retryEl.focus({ preventScroll: true });
+  }
+  function signInAgain() {
+    state.session = null;
+    showProblem(uiText('presenter.signInAgain'), false);
+  }
+
+  async function initSession(forceNew) {
+    if (state.starting) return;
+    state.starting = true;
+    stopPolling();
+    loadingEl.hidden = false;
+    shellEl.hidden = true;
+    loadingText.hidden = false;
+    problemEl.hidden = true;
+    loadingText.textContent = uiText('presenter.starting');
     try {
       var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ forceNew: !!forceNew }),
       });
-      var data = await resp.json();
-      if (!resp.ok) throw new Error(uiText(data.error || 'Could not start live presentation.'));
+      // A server that is restarting answers with a page, not with JSON.
+      var data = await resp.json().catch(function () { return {}; });
+      if (resp.status === 401) return signInAgain();
+      if (!resp.ok) {
+        throw Object.assign(new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.startFailed')), { shown: true });
+      }
+      await fontsReady();
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
       state.etag = '';
       state.stageKey = '';
+      state.sharedParts = '';
       state.slideDir = 'still';
       state.appliedSeq = ++state.requestSeq;
       loadingEl.hidden = true;
       shellEl.hidden = false;
       renderAll();
       broadcastNotes();
+      shareParts();
       startPolling();
       await pollState();
     } catch (err) {
-      loadingEl.querySelector('p').textContent = err.message;
+      showProblem(err && err.shown ? err.message : uiText('presenter.startFailed'), true);
+    } finally {
+      state.starting = false;
     }
   }
+  retryEl.addEventListener('click', function () { initSession(false); });
 
   try {
     var auth = window.Xped.bootstrap.getAuth();
@@ -661,13 +794,13 @@
         loadingEl.hidden = false;
         shellEl.hidden = true;
         signinEl.hidden = false;
-        loadingEl.querySelector('p').textContent = uiText('presenter.signInPrompt');
+        loadingText.textContent = uiText('presenter.signInPrompt');
         return;
       }
       signinEl.hidden = true;
       initSession(false);
     });
   } catch (_) {
-    loadingEl.querySelector('p').textContent = uiText('presenter.authUnavailable');
+    loadingText.textContent = uiText('presenter.authUnavailable');
   }
 })();
