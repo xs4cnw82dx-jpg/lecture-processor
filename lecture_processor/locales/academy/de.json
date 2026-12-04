@@ -917,6 +917,7 @@
     "trash.undo": "Rückgängig",
     "trash.restore": "Wiederherstellen",
     "trash.restored": "„{title}“ wurde wiederhergestellt.",
+    "trash.erasing": "Wird gelöscht",
     "trash.daysLeft": "{count, plural, =0 {Wird heute gelöscht} one {Noch 1 Tag} other {Noch # Tage}}",
     "trash.erase": "Endgültig löschen",
     "trash.eraseTitle": "Endgültig löschen?",

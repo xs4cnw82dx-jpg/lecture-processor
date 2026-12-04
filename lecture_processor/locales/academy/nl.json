@@ -917,6 +917,7 @@
     "trash.undo": "Ongedaan maken",
     "trash.restore": "Terugzetten",
     "trash.restored": "“{title}” is teruggezet.",
+    "trash.erasing": "Wordt verwijderd",
     "trash.daysLeft": "{count, plural, =0 {Wordt vandaag verwijderd} one {Nog 1 dag} other {Nog # dagen}}",
     "trash.erase": "Definitief verwijderen",
     "trash.eraseTitle": "Definitief verwijderen?",
