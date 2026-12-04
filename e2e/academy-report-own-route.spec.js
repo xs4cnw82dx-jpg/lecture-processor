@@ -59,7 +59,7 @@ test('a course whose removal has started shows that in the trash instead of a re
   await page.route('**/api/elearning/expeditions', route => route.fulfill({ json: { expeditions: [], canCreate: true, folders: [], trash } }));
   await page.goto(academyOrigin + '/expedities');
   await page.locator('#ac-trash summary').click();
-  const item = title => page.locator('#ac-trash-list li').filter({ hasText: title });
+  const item = title => page.locator('#ac-trash-list tbody tr').filter({ hasText: title });
   await expect(item('Nog terug te zetten').getByRole('button', { name: 'Terugzetten · Nog terug te zetten' })).toBeVisible();
   await expect(item('Wordt gewist')).toContainText('Wordt verwijderd');
   await expect(item('Wordt gewist').getByRole('button', { name: /^Terugzetten/ })).toHaveCount(0);
