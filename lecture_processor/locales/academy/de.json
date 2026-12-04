@@ -824,6 +824,7 @@
     "builder.optionNumber": "Auswahl {n}",
     "builder.optionLetter": "Option {letter}",
     "builder.optionOnSlide": "Noch leer. Geben Sie den Text auf der Folie ein.",
+    "builder.optionNotTranslated": "Noch nicht übersetzt: {text}",
     "builder.moveOption": "Auswahl verschieben",
     "builder.removeOption": "Auswahl entfernen",
     "builder.addOption": "+ Auswahl hinzufügen",

@@ -824,6 +824,7 @@
     "builder.optionNumber": "Keuze {n}",
     "builder.optionLetter": "Optie {letter}",
     "builder.optionOnSlide": "Nog leeg. Typ de tekst op de dia.",
+    "builder.optionNotTranslated": "Nog niet vertaald: {text}",
     "builder.moveOption": "keuze verplaatsen",
     "builder.removeOption": "keuze verwijderen",
     "builder.addOption": "+ Keuze toevoegen",

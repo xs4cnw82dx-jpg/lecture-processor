@@ -460,7 +460,7 @@
 
   function renderBlock(block, ctx) {
     var scope = blockScope(block, ctx);
-    var renderer = RENDERERS[block.type];
+    var renderer = Object.prototype.hasOwnProperty.call(RENDERERS, block.type) ? RENDERERS[block.type] : null;
     return renderer ? renderer(scope) : scope.wrap;
   }
 
@@ -1492,7 +1492,7 @@
       var lblSpan = field(el('span', 'xped-option-label', Model.getLocalized(opt.label, lang, defLang)), opt.label);
       if (editable) {
         makeEditable(lblSpan, uiText('Option ') + (idx + 1), true, function (v) { onEdit(block, 'option:' + opt.id, v); }, notifyFocus);
-        nameEditable(lblSpan, academyLook() ? uiText('builder.optionLetter', { letter: letter }) : 'Option ' + letter);
+        nameEditable(lblSpan, academyLook() ? uiText('builder.optionLetter', { letter: letter }) : uiText('Option ') + letter);
       }
       btn.appendChild(lblSpan);
       var stateMark = el('span', 'xped-option-state');

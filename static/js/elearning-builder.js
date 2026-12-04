@@ -968,11 +968,33 @@
   /* The text of a choice is typed on the slide. The settings show it only so the author sees which choice
      the settings below belong to. */
   function optionContext(label, lang) {
-    var shown = String(Model.getLocalized(label, lang, state.exp.defaultLanguage) || '');
+    var own = String((label && label[lang]) || '');
     var node = document.createElement('p');
-    node.className = 'el-option-context' + (shown.trim() ? '' : ' xped-caption');
-    node.textContent = shown.trim() ? shown : uiText('builder.optionOnSlide');
+    node.className = 'el-option-context';
+    if (own.trim()) {
+      node.textContent = own;
+      return node;
+    }
+    // A choice without text in this language: the text it shows until it is translated, or that it is empty.
+    var defLang = state.exp.defaultLanguage || 'nl';
+    var source = String(Model.getLocalized(label, defLang, defLang) || '').trim();
+    node.classList.add('xped-caption');
+    node.textContent = source ? uiText('builder.optionNotTranslated', { text: source }) : uiText('builder.optionOnSlide');
     return node;
+  }
+  /* A choice added in the settings gets its text on the slide: the keyboard goes there, on a phone to the slide pane. */
+  function focusChoiceOnSlide(blockId, optionId) {
+    var block = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blockId) + '"]');
+    var choice = block && block.querySelector('[data-option="' + CSS.escape(optionId) + '"]');
+    var field = choice && (choice.isContentEditable ? choice : choice.querySelector('[contenteditable]'));
+    if (!field) return;
+    selectPane('canvas');
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: 'nearest' });
+  }
+  // An entry of a registry by its name, never one that every object inherits (a type named "constructor").
+  function registryEntry(registry, name) {
+    return Object.prototype.hasOwnProperty.call(registry, name) ? registry[name] : null;
   }
   function localizedField(label, entry, key, lang, multi, limit) {
     return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
@@ -1302,10 +1324,11 @@
       }
     });
     addButton(uiText('builder.addPictureCard'), d.options.length >= 4, function () {
-      mutate(function () {
-        d.options.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), alt: Model.loc('', '', ''), isCorrect: false,
+      var id = Model.uid('opt');
+      if (mutate(function () {
+        d.options.push({ id: id, label: Model.loc('', '', ''), detail: Model.loc('', '', ''), alt: Model.loc('', '', ''), isCorrect: false,
           media: { kind: 'none', assetId: '', staticPath: '' }, svgMarkup: '' });
-      }, { label: uiText('builder.addPictureCard') });
+      }, { label: uiText('builder.addPictureCard') })) focusChoiceOnSlide(blk.id, id);
     });
   }
 
@@ -1359,10 +1382,11 @@
     });
     function addOption(question, after) {
       if (Model.profileOptions(d, question.id).length >= 12) return;
-      mutate(function () {
+      var id = Model.uid('opt');
+      if (mutate(function () {
         var at = d.options.indexOf(after);
-        d.options.splice(at < 0 ? d.options.length : at + 1, 0, { id: Model.uid('opt'), question: question.id, label: Model.loc('', '', '') });
-      }, { label: uiText('builder.addOption') });
+        d.options.splice(at < 0 ? d.options.length : at + 1, 0, { id: id, question: question.id, label: Model.loc('', '', '') });
+      }, { label: uiText('builder.addOption') })) focusChoiceOnSlide(blk.id, id);
     }
     addButton(uiText('builder.addQuestion'), d.questions.length >= 8, function () {
       mutate(function () {
@@ -2811,12 +2835,12 @@
   function handleBlockInlineEdit(blk, field, val) {
     var place = Blocks.inlineField(field);
     if (place.entry.action) {
-      INLINE_HANDLERS[place.name](blk, val, place.id);
+      registryEntry(INLINE_HANDLERS, place.name)(blk, val, place.id);
       return;
     }
     if (typeof val === 'string') val = keepWithin(val, Blocks.inlineLimit(blk.type, field));
     if (place.entry.checked) {
-      INLINE_HANDLERS[place.name](blk, val);
+      registryEntry(INLINE_HANDLERS, place.name)(blk, val);
       return;
     }
     var target = Blocks.inlineTarget(blk, field);
@@ -3716,7 +3740,7 @@
     };
     var editTip = document.createElement('p');
     editTip.className = 'xped-caption el-edit-tip';
-    editTip.textContent = helpByType[blk.type] || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
+    editTip.textContent = registryEntry(helpByType, blk.type) || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
     inspectorBodyEl.appendChild(editTip);
 
     // Options that few blocks need wait in a closed section at the end.
@@ -3757,7 +3781,7 @@
       }, {label: uiText('update image')});
     }
 
-    var inspector = INSPECTORS[blk.type];
+    var inspector = registryEntry(INSPECTORS, blk.type);
     if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
     buildMoveBlock(pair, blk, lang, defLang, moreHost);
     if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
