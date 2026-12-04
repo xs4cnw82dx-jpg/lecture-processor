@@ -3,9 +3,13 @@
 A course in the trash keeps its content, media and results, but nobody can open, share,
 present or answer it. `trashedAt` marks it; only its owner can restore or erase it.
 """
+import logging
+import threading
+
 from lecture_processor.domains.elearning import model
 from lecture_processor.services import elearning_live, elearning_service as studio, elearning_storage
 
+logger = logging.getLogger(__name__)
 TRASH_DAYS = 30
 # Undo right after the move also reopens the learner link. A later restore leaves it closed.
 UNDO_SECONDS = 120
@@ -73,13 +77,45 @@ def summary(course):
     return {'id': course.get('id') or course.get('_id'), 'title': course.get('title', ''),
             'stepCount': sum(len(m.get('steps') or []) for m in modules),
             'trashedAt': course['trashedAt'],
-            'daysLeft': max(0, TRASH_DAYS - int((studio.now() - course['trashedAt']) // 86400))}
+            'daysLeft': max(0, TRASH_DAYS - int((studio.now() - course['trashedAt']) // 86400)),
+            # Erasing started and did not finish; it resumes by itself.
+            'erasing': bool(course.get('deleted'))}
+
+
+_erasing = threading.Lock()
+_worker = None
+
+
+def _due(course):
+    return course.get('deleted') or studio.now() - course['trashedAt'] > TRASH_DAYS * 86400
 
 
 def erase_expired(db, uid, courses):
-    """Erase at most one expired course per library request, so opening the library stays quick."""
-    expired = next((c for c in courses if studio.now() - c['trashedAt'] > TRASH_DAYS * 86400), None)
-    if expired is None:
-        return courses
-    elearning_storage.delete_expedition(db, expired.get('id') or expired['_id'], uid)
-    return [c for c in courses if c is not expired]
+    """Start erasing one due course in the background; the library answers without waiting.
+
+    One course is erased at a time. A failure is logged and the course stays in the trash,
+    so a later library visit tries again where the last attempt stopped.
+    """
+    global _worker
+    due = next((course for course in courses if _due(course)), None)
+    if due is None or not _erasing.acquire(blocking=False):
+        return
+    eid = due.get('id') or due['_id']
+
+    def erase():
+        try:
+            elearning_storage.delete_expedition(db, eid, uid)
+        except Exception:
+            logger.warning('Erasing course %s from the trash did not finish; a later visit retries.', eid, exc_info=True)
+        finally:
+            _erasing.release()
+
+    _worker = threading.Thread(target=erase, name='academy-trash-erase', daemon=True)
+    _worker.start()
+
+
+def wait_for_erasing(timeout=10.0):
+    """Wait until a background erase has finished (tests and orderly shutdown)."""
+    worker = _worker
+    if worker is not None:
+        worker.join(timeout)

@@ -5,6 +5,8 @@ from lecture_processor.services import academy_trash, elearning_live, elearning_
 from tests.test_academy_server_audit import ADMIN, LIBRARY, PEER_BLOCKS, academy, make_course, who  # noqa: F401
 
 AUTHOR = who('author')
+# Each scenario also runs with every transaction run twice, as Firestore does after a conflict.
+pytestmark = pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)
 
 
 @pytest.fixture(autouse=True)
@@ -111,7 +113,10 @@ def test_a_course_is_erased_after_thirty_days_when_its_owner_opens_the_library(a
     assert len(_listed(client)[1]) == 2
     assert {c['daysLeft'] for c in client.get(LIBRARY, headers=ADMIN).json['trash']} == {1}
     monkeypatch.setattr(service, 'now', lambda: now + academy_trash.TRASH_DAYS * 86400 + 60)
-    # One per request keeps the library quick; the next request removes the next one.
+    # The library answers at once and erases one course at a time in the background.
+    assert len(_listed(client)[1]) == 2
+    academy_trash.wait_for_erasing()
     assert len(_listed(client)[1]) == 1
+    academy_trash.wait_for_erasing()
     assert len(_listed(client)[1]) == 0
     assert not [c for c in courses if store.get('elearning_expeditions/' + c['id'])]

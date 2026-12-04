@@ -2,6 +2,7 @@
 from flask import Blueprint, jsonify, request
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.elearning import model
 from lecture_processor.runtime.container import get_runtime
@@ -22,8 +23,8 @@ def _declined(error):
 
 
 @academy_folders_bp.errorhandler(GoogleAPICallError)
-def _unavailable(_error):
-    return jsonify(error='Cloud saving is temporarily unavailable. Please try again in a moment.'), 503
+def _unavailable(error):
+    return storage_error_response(error)
 
 
 def _author(unit, runtime, user):
@@ -148,8 +149,9 @@ def edit_folder(folder_id):
             if current and current.get('owner_uid') == user['uid'] and current.get('folder_id') == folder_id:
                 unit.update_fields(course_path, {}, remove=('folder_id',))
 
-        for course in db.list('elearning_expeditions', 'folder_id', folder_id, limit=None, fields=['owner_uid']):
-            if course.get('owner_uid') == user['uid']:
+        # Folder ids such as the default ones repeat across authors: look only in this author's library.
+        for course in db.list('elearning_expeditions', 'owner_uid', user['uid'], limit=None, fields=['folder_id']):
+            if course.get('folder_id') == folder_id:
                 course_path = studio._exp_path(course['_id'])
                 db.atomic(unfile)
         db.delete(path)

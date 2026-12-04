@@ -29,9 +29,12 @@ ADMIN = who('studio-owner')
 
 
 @pytest.fixture()
-def academy(tmp_path, monkeypatch):
+def academy(request, tmp_path, monkeypatch):
+    """The isolated Academy. Parametrize it with 'retried' to run every transaction twice, as Firestore may."""
+    service.clear_public_caches()
+    request.addfinalizer(service.clear_public_caches)
     with academy_preview(tmp_path / 'synthetic-academy.json') as app:
-        store = StrictTransactionStore()
+        store = StrictTransactionStore(retry_once=getattr(request, 'param', '') == 'retried')
         monkeypatch.setattr(service, '_store', lambda _runtime: store)
         storage = PrivateStorage()
         monkeypatch.setattr(service.book_storage, 'request',

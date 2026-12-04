@@ -5,7 +5,9 @@ import logging
 import os
 
 from flask import Blueprint, current_app, g, jsonify, render_template, request
-from google.api_core.exceptions import GoogleAPICallError
+from google.api_core.exceptions import (
+    Aborted, BadGateway, DeadlineExceeded, GoogleAPICallError, InternalServerError, ServiceUnavailable, TooManyRequests,
+)
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from lecture_processor.domains.books.model import BookError
@@ -13,7 +15,7 @@ from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.runtime.http_security import build_content_security_policy
-from lecture_processor.services import elearning_live, elearning_service as service
+from lecture_processor.services import academy_limits, elearning_live, elearning_service as service
 
 elearning_bp = Blueprint('elearning', __name__)
 logger = logging.getLogger(__name__)
@@ -59,7 +61,7 @@ def _guard_rate_limits():
         else:
             request.max_content_length = 2 * 1024 * 1024
         is_public = request.path.startswith('/api/elearning/public/')
-        address = request.remote_addr or 'unknown'
+        address = academy_limits.network(request.remote_addr)
         if request.endpoint == 'elearning.api_public_live_answer':
             # A room on one venue network shares an address, so live answers get their own
             # wider bucket here and the live service also limits each phone.
@@ -115,11 +117,26 @@ def _handle_elearning_error(error: ElearningError):
     return jsonify(details), error.status
 
 
+UNAVAILABLE_MESSAGE = 'Cloud saving is temporarily unavailable. Please try again in a moment.'
+# Database errors that pass by themselves. Anything else, such as a missing index or a refused
+# request, needs a fix: retrying cannot help, so it is a server error.
+PASSING_DATABASE_ERRORS = (Aborted, BadGateway, DeadlineExceeded, InternalServerError, ServiceUnavailable,
+                           TooManyRequests)
+
+
+def storage_error_response(error, message=UNAVAILABLE_MESSAGE):
+    """503 for an outage that passes, 500 for a fault; both logged with the reason."""
+    if isinstance(error, GoogleAPICallError) and not isinstance(error, PASSING_DATABASE_ERRORS):
+        logger.error('E-learning request failed: endpoint=%s', request.endpoint, exc_info=error)
+        return jsonify(error='The request could not be completed. Please try again.'), 500
+    logger.warning('E-learning storage unavailable: endpoint=%s', request.endpoint, exc_info=error)
+    return jsonify(error=message), 503
+
+
 @elearning_bp.errorhandler(GoogleAPICallError)
 @elearning_bp.errorhandler(RuntimeError)
 def _handle_unavailable(error):
-    logger.warning('E-learning storage unavailable: %s', type(error).__name__)
-    return jsonify(error='Cloud saving is temporarily unavailable. Please try again in a moment.'), 503
+    return storage_error_response(error)
 
 
 # --- Page Routes ---

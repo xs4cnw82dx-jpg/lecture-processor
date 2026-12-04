@@ -2,6 +2,7 @@
 import csv
 import io
 
+import pytest
 from google.api_core.exceptions import InvalidArgument, ResourceExhausted
 
 from lecture_processor.services import elearning_account_service, elearning_service as service
@@ -13,6 +14,8 @@ from tests.test_elearning_api import _create_sample, _post_pilot_response, auth_
 academy = academy_fixture
 authors = authors_fixture
 OWNER = auth_headers('owner')
+# Also run with every transaction run twice, as Firestore does after a conflicting write.
+both_attempts = pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)
 
 
 def paths(course):
@@ -28,6 +31,7 @@ def submit(client, public, session, group='pilot'):
     })
 
 
+@both_attempts
 def test_reset_excludes_old_results_across_surfaces_and_resumes_without_losing_new_sessions(academy, monkeypatch):
     client, store = academy
     monkeypatch.setattr(service, 'RESPONSE_RESET_PAGE', 1)
@@ -110,8 +114,10 @@ def test_only_the_current_owner_can_reset_or_continue_a_reset(authors, monkeypat
     report = client.get(course_url + '/responses', headers=AUTHOR).json
     confirmation = {'version':report['statisticsReset']['version'], 'confirmTitle':course['title']}
     reset = course_url + '/responses/reset'
-    for headers in (ADMIN, OTHER, {}):
+    for headers in (ADMIN, OTHER):
         assert client.post(reset, headers=headers, json=confirmation).status_code == 403
+    # Someone who is not signed in is turned away before the request body is read.
+    assert client.post(reset, json=confirmation).status_code == 401
     for body, status in (({},400), ({**confirmation,'version':'stale'},409), ({**confirmation, 'confirmTitle':'other'},409)):
         assert client.post(reset, headers=AUTHOR, json=body).status_code == status
     monkeypatch.setattr(service, 'RESPONSE_RESET_PAGE', 1)
@@ -124,6 +130,7 @@ def test_only_the_current_owner_can_reset_or_continue_a_reset(authors, monkeypat
     assert len(store.list('elearning_responses','expedition_id', course['id'])) == 1
 
 
+@both_attempts
 def test_reset_error_rolls_back_deletion_and_collection_token(academy, monkeypatch):
     client, store = academy
     course = _create_sample(client)

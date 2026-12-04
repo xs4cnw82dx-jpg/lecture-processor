@@ -392,10 +392,13 @@
       name.translate = false;
       const info = node('span');
       info.append(name, node('small', uiText('trash.daysLeft', { count: course.daysLeft })));
-      const restore = node('button', uiText('trash.restore'), 'btn small');
-      restore.type = 'button';
-      restore.setAttribute('aria-label', uiText('trash.restore') + ' · ' + course.title);
-      restore.addEventListener('click', async () => { restore.disabled = true; await putBack(course, api, reload); restore.disabled = false; });
+      // A course whose removal has started cannot come back.
+      const restore = course.erasing ? node('small', uiText('trash.erasing')) : node('button', uiText('trash.restore'), 'btn small');
+      if (!course.erasing) {
+        restore.type = 'button';
+        restore.setAttribute('aria-label', uiText('trash.restore') + ' · ' + course.title);
+        restore.addEventListener('click', async () => { restore.disabled = true; await putBack(course, api, reload); restore.disabled = false; });
+      }
       const erase = node('button', uiText('trash.erase'), 'btn small danger');
       erase.type = 'button';
       erase.setAttribute('aria-label', uiText('trash.erase') + ' · ' + course.title);

@@ -1,16 +1,22 @@
 """Permission-checked book APIs with revisioned saves and exclusive editor leases."""
 from __future__ import annotations
 
+import atexit
+from collections import Counter
 import hashlib
 import io
 import json
+import logging
 import re
 import secrets
+import threading
 import time
+import weakref
 import zipfile
 from datetime import datetime, timezone
 
 from flask import current_app, jsonify, request, send_file
+from google.api_core.exceptions import GoogleAPICallError
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from lecture_processor.domains.books import model
@@ -590,16 +596,192 @@ def release_asset_reservation(db, book_id, aid, size):
     db.atomic(remove)
 
 
-def reserve_transfer(db, size):
-    month = datetime.now(timezone.utc).strftime('%Y-%m')
+# Downloads are counted in memory and added to the month's document at most TRANSFER_FLUSH_SECONDS
+# after they happen (sooner after TRANSFER_FLUSH_BYTES, and when the process stops), instead of one
+# write to one shared document per download.
+TRANSFER_FLUSH_SECONDS = 45
+TRANSFER_FLUSH_BYTES = 64 * 1024 * 1024
+_transfer_log = logging.getLogger(__name__ + '.transfer')
 
-    def reserve(tx):
-        budget = tx.get('book_usage/transfer-' + month) or {'bytes': 0}
-        if budget['bytes'] + size > book_storage.MONTHLY_BYTES:
+
+class _TransferMeter:
+    """The month's media transfer of one database as this process sees it.
+
+    `stored` is the document's total at the last flush, `writing` is a flush on its way and
+    `pending` counts the downloads since. The budget check adds all three, so it is exact for
+    this process and takes in other processes' downloads at every flush.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.flushing = threading.Lock()
+        self.month = ''
+        self.read_at = None
+        self.stored, self.stored_courses = 0, {}
+        self.writing, self.writing_courses = 0, Counter()
+        self.pending, self.pending_courses = 0, Counter()
+        # The store to write pending counts to, and the timer that writes them after a quiet period.
+        self.store, self.timer = None, None
+
+    def used(self, course_id=None):
+        if course_id is None:
+            return self.stored + self.writing + self.pending
+        return (self.stored_courses.get(course_id, 0) + self.writing_courses[course_id]
+                + self.pending_courses[course_id])
+
+    def due(self, month):
+        if self.read_at is None or self.month != month:
+            return 'now'
+        if time.monotonic() - self.read_at >= TRANSFER_FLUSH_SECONDS or self.pending >= TRANSFER_FLUSH_BYTES:
+            return 'soon'
+        return ''
+
+
+_meters = weakref.WeakKeyDictionary()
+_meters_lock = threading.Lock()
+
+
+def _current_month():
+    return datetime.now(timezone.utc).strftime('%Y-%m')
+
+
+def _transfer_meter(db):
+    client = getattr(db, 'db', db)
+    with _meters_lock:
+        meter = _meters.get(client)
+        if meter is None:
+            meter = _meters[client] = _TransferMeter()
+        return meter
+
+
+def _add_transfer(db, month, size, courses):
+    """Add downloads to a month's document and return its totals. With nothing to add, only read."""
+    usage_path = 'book_usage/transfer-' + month
+
+    def add(tx):
+        usage = tx.get(usage_path) or {'bytes': 0}
+        if not size:
+            return usage
+        usage['bytes'] = usage.get('bytes', 0) + size
+        if courses:
+            totals = dict(usage.get('courses') or {})
+            for course_id, count in courses.items():
+                totals[course_id] = totals.get(course_id, 0) + count
+            usage['courses'] = totals
+        tx.put(usage_path, usage)
+        return usage
+    return db.atomic(add)
+
+
+def _flush_transfer(db, meter, month):
+    with meter.lock:
+        last_month = meter.month
+        meter.writing, meter.pending = meter.pending, 0
+        meter.writing_courses, meter.pending_courses = meter.pending_courses, Counter()
+        size, courses = meter.writing, dict(meter.writing_courses)
+    try:
+        if last_month and last_month != month:
+            # Downloads of last month stay in last month's document.
+            _add_transfer(db, last_month, size, courses)
+            with meter.lock:
+                meter.writing, meter.writing_courses = 0, Counter()
+            size, courses = 0, {}
+        totals = _add_transfer(db, month, size, courses)
+    except BaseException:
+        with meter.lock:
+            meter.pending += meter.writing
+            meter.pending_courses.update(meter.writing_courses)
+            meter.writing, meter.writing_courses = 0, Counter()
+        raise
+    with meter.lock:
+        meter.month, meter.read_at = month, time.monotonic()
+        meter.stored, meter.stored_courses = totals.get('bytes', 0), dict(totals.get('courses') or {})
+        meter.writing, meter.writing_courses = 0, Counter()
+        if not meter.pending:
+            meter.store = None
+
+
+def _refresh_transfer(db, meter, month):
+    """Flush when due. Without a current total the request waits for it; otherwise one request writes."""
+    with meter.lock:
+        due = meter.due(month)
+    if not due or not meter.flushing.acquire(blocking=due == 'now'):
+        return
+    try:
+        with meter.lock:
+            due = meter.due(month)
+        if due:
+            _flush_transfer(db, meter, month)
+    except (GoogleAPICallError, ValueError, RuntimeError):
+        if due == 'now':
+            raise
+        # The counts stay pending and the next flush writes them.
+        _transfer_log.warning('The media transfer count could not be saved; retrying later.', exc_info=True)
+    finally:
+        meter.flushing.release()
+
+
+def _write_pending(meter, *, wait=False):
+    """Write what this process counted and has not written yet. A failure keeps the counts pending."""
+    with meter.lock:
+        db = meter.store
+    if db is None or not meter.flushing.acquire(blocking=wait):
+        return
+    try:
+        with meter.lock:
+            if not meter.pending:
+                return
+        _flush_transfer(db, meter, _current_month())
+    except Exception:
+        _transfer_log.warning('The media transfer count could not be saved; retrying later.', exc_info=True)
+    finally:
+        meter.flushing.release()
+
+
+def _write_after_quiet_period(meter):
+    with meter.lock:
+        meter.timer = None
+    _write_pending(meter)
+
+
+def _schedule_write(db, meter):
+    """Write new counts TRANSFER_FLUSH_SECONDS later, also when no further download comes."""
+    with meter.lock:
+        meter.store = db
+        if meter.timer is not None:
+            return
+        timer = meter.timer = threading.Timer(TRANSFER_FLUSH_SECONDS, _write_after_quiet_period, args=(meter,))
+    timer.daemon = True
+    timer.start()
+
+
+@atexit.register
+def _write_pending_on_exit():
+    """A process that stops normally writes its last counts."""
+    with _meters_lock:
+        meters = list(_meters.values())
+    for meter in meters:
+        with meter.lock:
+            if meter.timer is not None:
+                meter.timer.cancel()
+                meter.timer = None
+        _write_pending(meter)
+
+
+def reserve_transfer(db, size, *, course_id=None, course_limit=None):
+    """Count a download against the month's media allowance and, with a course, its own share."""
+    meter = _transfer_meter(db)
+    _refresh_transfer(db, meter, _current_month())
+    with meter.lock:
+        if meter.used() + size > book_storage.MONTHLY_BYTES:
             raise model.BookError('This month’s image transfer allowance has been reached. Existing local images remain available.', 429)
-        budget['bytes'] += size
-        tx.put('book_usage/transfer-' + month, budget)
-    db.atomic(reserve)
+        if course_id and course_limit is not None and meter.used(course_id) + size > course_limit:
+            raise model.BookError('This course has used its media allowance for this month.', 429)
+        meter.pending += size
+        if course_id:
+            meter.pending_courses[course_id] += size
+    if size:
+        _schedule_write(db, meter)
 
 
 def get_asset(runtime, book_id, asset_id):

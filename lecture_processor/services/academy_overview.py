@@ -189,8 +189,9 @@ def dashboard(runtime, args):
             current.add(eid, row, visible)
             visited = set(row.get('visitedStepIds') or [])
             station_visits.update({station_for_step[sid] for sid in visited if sid in station_for_step})
-            # Compare the same sessions at both ends of each transition.
-            for idx, sid in enumerate(ids):
+            # Compare the same sessions at both ends of each transition. A live participant reaches
+            # only the slides they answered, so, as in the report, they never count as dropping off.
+            for idx, sid in enumerate(ids if not row.get('meeting') else ()):
                 if idx == 0 or ids[idx - 1] in visited:
                     incoming[sid] += 1
                     lost[sid] += sid not in visited

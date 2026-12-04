@@ -5,11 +5,12 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import re
 import secrets
 import time
 from collections import Counter, OrderedDict
-from itertools import chain
+from itertools import chain, count as numbering, islice
 from statistics import median
 from threading import Lock
 from urllib.parse import quote
@@ -17,7 +18,7 @@ from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from itsdangerous import BadData, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
@@ -25,20 +26,33 @@ from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import ElearningStore
-from lecture_processor.services import access_service, book_storage, elearning_storage
+from lecture_processor.services import academy_limits, access_service, book_storage, elearning_storage
+
+logger = logging.getLogger(__name__)
 
 # Cache only already-public totals. Access, share settings and visibility are
 # checked before looking up a value, including on a cache hit.
 _peer_cache = OrderedDict()
 _peer_lock = Lock()
 _peer_read_locks = [Lock() for _ in range(8)]
-PEER_RESULT_SECONDS = 20
-# A peer total reads every session of the course, so larger groups refresh it less often.
-PEER_RESULT_MAX_SECONDS = 120
+# Totals of a busy course are counted again at most this often.
+PEER_RESULT_SECONDS = 5
+# The shared answers of a course's sessions stay in memory this long. Answers saved by this
+# process are added at once, so neither a course edit nor a new answer needs a new scan.
+PEER_ROWS_SECONDS = 300
+_PEER_ROW_LIMIT = 20_000
+_peer_rows = OrderedDict()
+_peer_loading = {}
+_peer_versions = numbering(1)
 # One network may start this many learner sessions per ten minutes: several full
 # classrooms, but not an endless stream of made-up sessions.
 NEW_SESSIONS_PER_ADDRESS = 300
 NEW_SESSION_WINDOW_SECONDS = 600
+# More new sessions per hour for one course, from all networks together, is logged for a look.
+# Learners are never refused for it: the limit per network already stops a single source.
+NEW_SESSIONS_PER_COURSE = 3000
+# Reports and downloads hold every session of a course in memory at once.
+REPORT_ROW_LIMIT = 20_000
 _excel_export = Lock()
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
@@ -236,18 +250,37 @@ def _grant_role(grant):
     return str(grant.get('role') or 'translate')
 
 
+_ACCESS_FIELDS = ('owner_uid', 'members', 'copying', 'deleted', 'trashedAt')
+
+
+def _grant_claims():
+    """The signed translator token of this request, checked without reading the database."""
+    header = str(request.headers.get('X-Elearning-Access', '') or '').strip()
+    if not header:
+        return None
+    try:
+        claims = _grant_serializer().loads(header, max_age=86400 * 14)
+    except BadData:
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
 def access(runtime, expedition_id: str, required: str = 'translate', unit=None, *, course_fields=None):
+    """Authorize the caller for a course and return (store, course, role, who, translator language).
+
+    Only the fields that decide access are read first; the whole course follows once the caller
+    may open it, so an anonymous or unrelated request never loads course content.
+    """
     db = unit if unit is not None else _store(runtime)
     path = _exp_path(expedition_id)
-    if course_fields is None:
-        exp = db.get(path)
-    else:
-        # Always read every field used to authorize the caller, even on a projection.
-        exp = db.get(path, fields={'owner_uid', 'members', 'copying', 'deleted', 'trashedAt', *course_fields})
+    user = identity(runtime, required=False)
+    claims = _grant_claims()
+    if not user and claims is None:
+        raise model.ElearningError('You do not have access to this expedition.', 403)
+    exp = db.get(path, fields={*_ACCESS_FIELDS, *(course_fields or ())})
     if model.course_unavailable(exp):
         raise model.ElearningError('This expedition is unavailable.', 404)
 
-    user = identity(runtime, required=False)
     uid = user['uid'] if user else ''
     email = _verified_member_email(user)
     if unit and uid and current_app.config.get('XPED_ACADEMY'):
@@ -271,19 +304,13 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         if member_role in ('edit', 'translate'):
             role = member_role
 
-    grant_header = str(request.headers.get('X-Elearning-Access', '') or '').strip()
-    if grant_header:
+    if claims is not None:
+        # The signed token expires after 14 days; revoking the link stops it at once.
         try:
-            claims = _grant_serializer().loads(grant_header, max_age=86400 * 14)
             grant = db.get('elearning_grants/' + model.identifier(claims['grant'], 'grant'))
-        except (BadSignature, KeyError, ValueError, model.ElearningError):
+        except (KeyError, ValueError, model.ElearningError):
             grant = None
-        if (
-            grant
-            and grant.get('expedition_id') == expedition_id
-            and not grant.get('revoked')
-            and (not grant.get('expires_at') or grant['expires_at'] > now())
-        ):
+        if grant and grant.get('expedition_id') == expedition_id and not grant.get('revoked'):
             grant_role = _grant_role(grant)
             if _role_rank(grant_role) > _role_rank(role):
                 role = grant_role
@@ -302,6 +329,10 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         raise model.ElearningError('Translator access only allows editing translations.', 403)
     if required == 'translate' and role not in ('owner', 'edit', 'translate'):
         raise model.ElearningError('You do not have permission to view this expedition.', 403)
+    if course_fields is None:
+        exp = db.get(path)
+        if model.course_unavailable(exp):
+            raise model.ElearningError('This expedition is unavailable.', 404)
     return db, exp, role, who, grant_lang
 
 
@@ -325,6 +356,9 @@ def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
         if lease.get('expires_at', 0) > now()
         else None
     )
+    if role == 'translate' and view['editor']:
+        # A translator sees who is editing, never that person's account id.
+        view['editor'].pop('user_id')
     view['role'] = role
     if grant_lang:
         view['grantTargetLanguage'] = grant_lang
@@ -488,7 +522,8 @@ def accessible_expeditions(runtime, *, trash=None):
         backfills = SUMMARY_BACKFILLS if academy else 0
         for exp in chain(owned, shared):
             eid = exp.get('id') or exp.get('_id')
-            if trash is not None and exp.get('trashedAt') and not exp.get('deleted') and exp.get('owner_uid') == user['uid']:
+            # A course whose erasing was interrupted stays in the trash until it is gone.
+            if trash is not None and exp.get('trashedAt') and exp.get('owner_uid') == user['uid']:
                 trash.append(exp)
             if not eid or eid in seen or not role_for(exp):
                 continue
@@ -526,7 +561,7 @@ def list_expeditions(runtime):
     capabilities = {'canCreate': can_create} if academy else {}
     if academy and can_create and trashed:
         from lecture_processor.services import academy_trash
-        trashed = academy_trash.erase_expired(db, user['uid'], trashed)
+        academy_trash.erase_expired(db, user['uid'], trashed)
         capabilities['trash'] = sorted(map(academy_trash.summary, trashed), key=lambda c: c['trashedAt'], reverse=True)
     if academy and can_create:
         folders = db.list(f"academy_users/{user['uid']}/folders", limit=None)
@@ -1104,7 +1139,6 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 'token_hash': _digest(raw_token),
                 'revoked': False,
                 'created_at': now(),
-                'expires_at': 0,
             }
             unit.put('elearning_grants/' + gid, grant_doc)
             unit.put('elearning_grant_tokens/' + _digest(raw_token), {'grant_id': gid, 'expedition_id': expedition_id})
@@ -1337,7 +1371,7 @@ def _serve_asset(db: ElearningStore, expedition_id: str, asset_id: str, *, autho
             response.content_length = meta['size']
         return _cacheable_asset(response, meta, aid, author_metadata)
     try:
-        raw = elearning_storage.read_asset(db, meta)
+        raw = elearning_storage.serve_asset(db, meta)
     except BookError as err:
         raise model.ElearningError(str(err), err.status) from err
     response = send_file(io.BytesIO(raw), mimetype=meta.get('content_type', 'application/octet-stream'))
@@ -1368,11 +1402,10 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
     db = _store(runtime)
     aid = model.identifier(asset_id, 'asset id')
     key = 'elearning_assets/' + aid
-    body = payload()
 
     def claim(unit):
         _, course, _, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
-        _assert_lease(course, who, body)
+        _assert_lease(course, who, payload())
         meta = unit.get(key)
         if not meta or meta.get('expedition_id') != expedition_id:
             raise model.ElearningError('Asset not found.', 404)
@@ -1395,6 +1428,9 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
 
 
 def _remember_share(token, expedition_id):
+    guard = academy_limits.share_link_guard()
+    if guard:
+        guard.found(token)
     with _public_lock:
         _share_ids[token] = expedition_id
         _share_ids.move_to_end(token)
@@ -1408,12 +1444,14 @@ def _forget_share(token):
 
 
 def clear_public_caches():
-    """Drop every cached share link, public course and peer total in this process."""
+    """Drop every cached share link, public course, peer total and media file in this process."""
     with _public_lock:
         _share_ids.clear()
         _public_views.clear()
     with _peer_lock:
         _peer_cache.clear()
+        _peer_rows.clear()
+    elearning_storage.media_cache.clear()
 
 
 def _check_public_course(exp, token):
@@ -1451,15 +1489,30 @@ def _resolve_public_expedition(runtime, share_token: str, unit=None, *, fields=N
             _forget_share(safe_token)
             eid = exp = None
     if not eid:
-        idx = db.get('elearning_share_index/' + safe_token)
-        if not idx or not idx.get('expedition_id'):
-            raise model.ElearningError('This expedition link was not found.', 404)
-        eid = idx['expedition_id']
+        eid = _look_up_share(db, safe_token)
         exp = db.get(_exp_path(eid), fields=fields)
     _check_public_course(exp, safe_token)
     exp.setdefault('id', eid)
     _remember_share(safe_token, eid)
     return db, exp
+
+
+def _look_up_share(db, token):
+    """The course id behind a link that this process has not resolved yet.
+
+    In the Academy an unknown link is remembered for a minute, and an address that keeps
+    trying unknown links waits, so guessing links costs no database reads.
+    """
+    guard = academy_limits.share_link_guard()
+    refusal, _ = guard.refusal(token, academy_limits.address()) if guard else ('', 0)
+    if refusal == 'wait':
+        raise model.ElearningError('Please wait a moment before trying again.', 429)
+    idx = None if refusal == 'missing' else db.get('elearning_share_index/' + token)
+    if not idx or not idx.get('expedition_id'):
+        if guard and not refusal:
+            guard.missed(token, academy_limits.address())
+        raise model.ElearningError('This expedition link was not found.', 404)
+    return idx['expedition_id']
 
 
 def _public_stamp(exp):
@@ -1485,7 +1538,11 @@ def _public_view(db, exp, kind):
     value = _public_course(full) if kind == 'public' else model.sanitize_public_expedition(full)
     with _public_lock:
         stored = (kind, _public_stamp(full))
-        _public_views[stored] = (time.monotonic() + PUBLIC_VIEW_SECONDS, value)
+        moment = time.monotonic()
+        # Expired copies go at once instead of waiting until the cache is full.
+        for old in [old for old, (until, _) in _public_views.items() if until <= moment]:
+            del _public_views[old]
+        _public_views[stored] = (moment + PUBLIC_VIEW_SECONDS, value)
         _public_views.move_to_end(stored)
         while len(_public_views) > _PUBLIC_VIEW_ENTRIES:
             _public_views.popitem(last=False)
@@ -1496,6 +1553,10 @@ def _public_course(exp):
     public = model.sanitize_public_expedition(exp)
     if not current_app.config.get('XPED_ACADEMY'):
         return public
+    # Learners need the names of current groups only; archived and merged groups stay with the author.
+    options = public.get('shareOptions') or {}
+    options['groups'] = [{'slug': group['slug'], 'name': group['name']} for group in options.get('groups') or []
+                         if not group.get('archived') and not group.get('mergedInto')]
 
     # Hidden stations do not disqualify a translation of what participants actually see.
     coverage = model.compute_language_coverage(public, canonical_source=True)
@@ -1640,6 +1701,15 @@ def _comment_time(reported, started_at, ts):
     return int(min(max(reported, started_at), ts))
 
 
+def _note_busy_course(runtime, course_id):
+    """Log, at most once an hour, a course that gains more new sessions than NEW_SESSIONS_PER_COURSE."""
+    def within(key, limit):
+        return limiter.check_rate_limit(key=key + course_id, limit=limit, window_seconds=3600,
+                                        runtime=runtime, local_only=True)[0]
+    if not within('elearning:new-course-sessions:', NEW_SESSIONS_PER_COURSE) and within('elearning:busy-course-noted:', 1):
+        logger.warning('Course %s gained more than %s new learner sessions in an hour.', course_id, NEW_SESSIONS_PER_COURSE)
+
+
 def public_submit_response(runtime, share_token: str):
     body = payload()
     session_id = str(body.get('sessionId') or '').strip()
@@ -1651,11 +1721,13 @@ def public_submit_response(runtime, share_token: str):
     ts = now()
     new_session = {}
 
-    def may_start():
+    def may_start(course_id):
         allowed, _ = limiter.check_rate_limit(
-            key='elearning:new-sessions:' + (request.remote_addr or 'unknown'), limit=NEW_SESSIONS_PER_ADDRESS,
+            key='elearning:new-sessions:' + academy_limits.network(request.remote_addr), limit=NEW_SESSIONS_PER_ADDRESS,
             window_seconds=NEW_SESSION_WINDOW_SECONDS, runtime=runtime, local_only=True,
         )
+        if allowed:
+            _note_busy_course(runtime, course_id)
         return allowed
 
     def save(tx):
@@ -1690,6 +1762,11 @@ def public_submit_response(runtime, share_token: str):
                 block = blocks[bid]
                 kind = block['type']
                 answer = _learner_answer(block, value)
+                if answer == [] and kind in ('mcq', 'image_choice'):
+                    # Unticking every option takes the answer back.
+                    answers.pop(bid, None)
+                    peer_answers.pop(bid, None)
+                    continue
                 if answer is None or (bid in answers and answers[bid] == answer):
                     continue
                 # A full progress snapshot can include older answers. Only a new answer,
@@ -1722,7 +1799,7 @@ def public_submit_response(runtime, share_token: str):
                         'comment': model.safe_text(pilot.get('comment'), 2000)}
         comments = list(old.get('stepComments') or [])
         started_at = old.get('started_at', ts)
-        if not old and not _once(new_session, may_start):
+        if not old and not _once(new_session, lambda: may_start(exp['id'])):
             raise model.ElearningError('Please wait a moment before trying again.', 429)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
             # A comment that was already saved keeps its time when the learner sends it again.
@@ -1749,8 +1826,10 @@ def public_submit_response(runtime, share_token: str):
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
                       'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
+        return (exp['id'], (field, scope)), doc_id, peer_answers
 
-    _store(runtime).atomic(save)
+    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
+    _remember_peer_answers(course_key, doc_id, ts, peer_answers)
     return jsonify(saved=True, updatedAt=ts)
 
 
@@ -1849,42 +1928,85 @@ def _peer_blocks(course):
             if (block.get('settings') or {}).get('showPeerResults')]
 
 
+def _peer_answer_rows(db, course_key):
+    """{response id: (updated_at, shared answers)} for every session of a course, read at most every few minutes."""
+    with _peer_read_locks[hash(course_key) % len(_peer_read_locks)]:
+        with _peer_lock:
+            entry = _peer_rows.get(course_key)
+            if entry and entry['until'] > time.monotonic():
+                _peer_rows.move_to_end(course_key)
+                return entry
+            _peer_loading[course_key] = {}
+        try:
+            rows = db.list('elearning_responses', *course_key[1], limit=None, fields=['peerAnswers', 'updated_at'])
+        except BaseException:
+            with _peer_lock:
+                _peer_loading.pop(course_key, None)
+            raise
+        answers = {row['_id']: (row.get('updated_at') or 0, row.get('peerAnswers') or {}) for row in rows}
+        with _peer_lock:
+            # Answers saved while the scan ran are newer than what it found.
+            answers.update(_peer_loading.pop(course_key, {}))
+            entry = _peer_rows[course_key] = {'until': time.monotonic() + PEER_ROWS_SECONDS, 'rows': answers,
+                                              'version': next(_peer_versions)}
+            _peer_rows.move_to_end(course_key)
+            while len(_peer_rows) > 1 and sum(len(kept['rows']) for kept in _peer_rows.values()) > _PEER_ROW_LIMIT:
+                _peer_rows.popitem(last=False)
+        return entry
+
+
+def _remember_peer_answers(course_key, doc_id, ts, answers):
+    """Add an answer this process just saved to the kept rows, so totals include it without a scan."""
+    with _peer_lock:
+        if course_key in _peer_loading:
+            _peer_loading[course_key][doc_id] = (ts, answers)
+        entry = _peer_rows.get(course_key)
+        if entry is None or entry['rows'].get(doc_id, (0, None))[0] > ts:
+            return
+        # Readers keep the copy they hold, so a new answer makes a new copy.
+        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)},
+                                  'version': next(_peer_versions)}
+
+
+def _peer_totals(db, exp, course):
+    """Totals of every peer question of this course revision, counted from the kept rows."""
+    course_key = (exp['id'], reporting.response_scope(exp))
+    key = (exp['id'], exp.get('revision'), course_key[1])
+    rows = _peer_answer_rows(db, course_key)
+    blocks = _peer_blocks(course)
+    with _peer_lock:
+        cached = _peer_cache.get(key)
+        if (cached and (cached[1] == rows['version'] or cached[0] > time.monotonic())
+                and all(block['id'] in cached[2] for block in blocks)):
+            _peer_cache.move_to_end(key)
+            return cached[2]
+    totals = {}
+    for block in blocks:
+        kind = block['type']
+        values = [shared[block['id']][kind] for _, shared in rows['rows'].values()
+                  if kind in (shared.get(block['id']) or {})]
+        totals[block['id']] = _aggregate_block(block, values)
+    with _peer_lock:
+        _peer_cache[key] = (time.monotonic() + PEER_RESULT_SECONDS, rows['version'], totals)
+        _peer_cache.move_to_end(key)
+        if len(_peer_cache) > 128:
+            _peer_cache.popitem(last=False)
+    return totals
+
+
 def public_get_aggregates(runtime, share_token: str, block_id: str):
     db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
     if not model.response_collection_options(exp.get('share') or {})['showPeerResults']:
         raise model.ElearningError('Peer results are disabled for this expedition.', 403)
     bid = model.identifier(block_id, 'block id')
     course = _public_view(db, exp, 'sanitized')
-    blocks = _peer_blocks(course)
-    if bid not in {block['id'] for block in blocks}:
+    if bid not in {block['id'] for block in _peer_blocks(course)}:
         raise model.ElearningError('Peer results are not enabled for this question.', 403)
-    scope = reporting.response_scope(exp)
-    # One projected scan answers every peer question of this course revision.
-    key = (exp['id'], exp.get('revision'), scope)
-    with _peer_read_locks[hash(key) % len(_peer_read_locks)]:
-        with _peer_lock:
-            entry = _peer_cache.get(key)
-            # A save in between may have stored totals for a course without this question yet.
-            if entry and entry[0] > time.monotonic() and bid in entry[1]:
-                _peer_cache.move_to_end(key)
-                return jsonify(aggregate=entry[1][bid])
-        rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers'])
-        aggregates = {}
-        for block in blocks:
-            kind = block['type']
-            values = [row['peerAnswers'][block['id']][kind] for row in rows
-                      if kind in ((row.get('peerAnswers') or {}).get(block['id']) or {})]
-            aggregates[block['id']] = _aggregate_block(block, values)
-        with _peer_lock:
-            lifetime = min(PEER_RESULT_MAX_SECONDS, PEER_RESULT_SECONDS * (1 + len(rows) / 500))
-            _peer_cache[key] = (time.monotonic() + lifetime, aggregates)
-            _peer_cache.move_to_end(key)
-            if len(_peer_cache) > 128:
-                _peer_cache.popitem(last=False)
-    return jsonify(aggregate=aggregates[bid])
+    return jsonify(aggregate=_peer_totals(db, exp, course)[bid])
 
 
 def reset_statistics(runtime, expedition_id: str):
+    identity(runtime, required=True)
     body = payload()
     expected = body.get('version')
     if not isinstance(expected, str) or not expected or not isinstance(body.get('confirmTitle'), str):
@@ -1954,13 +2076,21 @@ REPORT_FIELDS = ['session_id', 'cohort', 'language', 'answers', 'visitedStepIds'
 
 
 def _report_rows(db, exp, args, stamp):
-    """Academy sessions for a report, with its period applied by the database query."""
+    """Academy sessions for a report, with its period applied by the database query.
+
+    A report holds at most REPORT_ROW_LIMIT sessions; a larger one asks for a shorter period.
+    """
     start, end = reporting.period_bounds(args, stamp)
     if start is None and end is None:
-        rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None, fields=REPORT_FIELDS)
+        rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=REPORT_ROW_LIMIT + 1,
+                       fields=REPORT_FIELDS)
     else:
         rows = db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
                                      REPORT_FIELDS, generation=reporting.response_generation(exp))
+    rows = list(islice(rows, REPORT_ROW_LIMIT + 1))
+    if len(rows) > REPORT_ROW_LIMIT:
+        raise model.ElearningError('This report has too many sessions to show at once. Choose a shorter period.',
+                                   422, code='report_too_large')
     return reporting.place_rows(exp, rows)
 
 
@@ -2005,14 +2135,15 @@ def get_responses(runtime, expedition_id: str):
     block_stats = {}
     for mod in exp.get('modules', []):
         for step in mod.get('steps', []):
-            reached = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
-            funnel.append({
-                'moduleId': mod['id'],
-                'moduleTitle': mod.get('title', {}),
-                'stepId': step['id'],
-                'stepTitle': step.get('title', {}),
-                'reached': reached,
-            })
+            # Learners cannot reach a hidden station, so it has no line in the route.
+            if not academy or mod.get('visibleToLearners', True):
+                funnel.append({
+                    'moduleId': mod['id'],
+                    'moduleTitle': mod.get('title', {}),
+                    'stepId': step['id'],
+                    'stepTitle': step.get('title', {}),
+                    'reached': sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or [])),
+                })
             for blk in step.get('blocks', []):
                 if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
@@ -2098,11 +2229,28 @@ def get_responses(runtime, expedition_id: str):
     )
 
 
+def _groups_with_results(db, course):
+    """Groups that sessions belong to. A merged group still carries answers of its own,
+    and a linked meeting counts for its group."""
+    rows = db.list('elearning_responses', *reporting.response_scope(course), limit=None,
+                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])
+    return {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
+
+
 def update_groups(runtime, expedition_id: str):
     """Rename, archive and merge groups and link meetings to them. Answers themselves never change."""
+    identity(runtime, required=True)
+    group_fields = ('id', 'share', '_statisticsReset')
+    db, course, _, _, _ = access(runtime, expedition_id, required='edit', course_fields=group_fields)
+    body = payload()
+    used = None
+    if 'add' not in body and 'groups' in body:
+        current = {group['slug'] for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups'))}
+        if current - {group['slug'] for group in model.normalize_cohort_groups(body['groups'], strict=True)}:
+            used = _groups_with_results(db, {**course, 'id': expedition_id})
+
     def change(unit):
-        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit)
-        body = payload()
+        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit, course_fields=group_fields)
         share = dict(exp.get('share') or {})
         groups = model.normalize_cohort_groups(share.get('groups'))
         if 'add' in body:
@@ -2110,25 +2258,22 @@ def update_groups(runtime, expedition_id: str):
             known = {group['slug'] for group in groups}
             groups = model.normalize_cohort_groups([*groups, {'name': body['add']}], strict=True)
             added = next(group for group in groups if group['slug'] not in known)
-            exp['share'] = {**share, 'groups': groups}
-            unit.put(_exp_path(expedition_id), exp)
+            unit.update_fields(_exp_path(expedition_id), {'share': {**share, 'groups': groups}})
             return jsonify(groups=groups, added=added)
         if 'groups' in body:
             updated = model.normalize_cohort_groups(body['groups'], strict=True)
             for slug in {group['slug'] for group in groups} - {group['slug'] for group in updated}:
+                if used is None:
+                    # Someone added a group after this page loaded its list.
+                    raise model.ElearningError('The statistics have changed. Open the report again.', 409)
                 if slug in used:
                     raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
             groups = updated
         share['groups'] = groups
         share['meetings'] = model.normalize_meetings(body['meetings'] if 'meetings' in body else share.get('meetings'), groups)
-        exp['share'] = share
-        unit.put(_exp_path(expedition_id), exp)
+        unit.update_fields(_exp_path(expedition_id), {'share': share})
         return jsonify(groups=groups, meetings=share['meetings'])
 
-    db, course, _, _, _ = access(runtime, expedition_id, required='edit')
-    # A merged group still carries answers of its own, and a linked meeting counts for its group.
-    rows = db.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])
-    used = {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
     return db.atomic(change)
 
 
@@ -2173,12 +2318,12 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     lang_filter = str(request.args.get('language') or '').strip().lower()
     if current_app.config.get('XPED_ACADEMY'):
         stamp = now()
-        scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
         # Building a workbook is the heaviest request; a second one waits its turn in the
-        # browser instead of taking another of the few request threads.
+        # browser instead of reading every session and taking another of the few request threads.
         if extension == 'xlsx' and not _excel_export.acquire(blocking=False):
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
+            scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
             buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, _chosen_filters(exp, request.args))
         finally:
             if extension == 'xlsx':

@@ -288,10 +288,11 @@ def build(course, rows, now, chosen, add_charts):
         widths = {}
         count = 0
         for count, line in enumerate(lines, start=1):
-            sheet.append([ILLEGAL_CHARACTERS_RE.sub('', cell) if isinstance(cell, str) else cell for cell in line])
+            line = [ILLEGAL_CHARACTERS_RE.sub('', cell) if isinstance(cell, str) else cell for cell in line]
+            sheet.append(line)
             for index, cell in enumerate(line, start=1):
-                if isinstance(cell, str) and cell[:1] in '=+-@':
-                    # What people typed is text, never a formula.
+                if isinstance(cell, str):
+                    # What people typed is text, never a formula, also after removing hidden characters.
                     sheet.cell(row=count, column=index).data_type = 's'
                 elif isinstance(cell, datetime):
                     sheet.cell(row=count, column=index).number_format = 'dd-mm-yyyy'
