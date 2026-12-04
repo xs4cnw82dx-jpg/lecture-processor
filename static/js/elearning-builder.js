@@ -3685,7 +3685,11 @@
       return;
     }
     if (state.inspectorTab === 'step' || !currentBlock()) return buildStationPanel(pair.mod, pair.step, lang, defLang);
+    buildBlockPanel(pair, lang, defLang);
+  }
 
+  /* The settings of the chosen block: what every block shares, then the settings of its type (INSPECTORS). */
+  function buildBlockPanel(pair, lang, defLang) {
     /* ---- Calm Contextual Block Settings (S-01, S-06, S-13) ---- */
     var blk = currentBlock();
     var d = blk.data;
@@ -3740,41 +3744,7 @@
     moreOptions.appendChild(moreSummary);
     var moreHost = academyUi ? moreOptions : inspectorBodyEl;
 
-    // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
-    if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
-      var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
-      var eligible = (pair.step.blocks || []).filter(function (b) { return b.id !== blk.id && !!interactiveSet[b.type] && !(b.settings && b.settings.revealAfterAnswer); });
-      var stepHasInteractive = eligible.length > 0;
-      var revOn = !!(blk.settings && blk.settings.revealAfterAnswer);
-      moreHost.appendChild(fieldCheck(
-        uiText('Reveal only after learner answers a question on this step'),
-        revOn,
-        function (v) {
-          mutate(function () {
-            blk.settings = blk.settings || {};
-            blk.settings.revealAfterAnswer = v;
-          }, { label: uiText('toggle progressive reveal') });
-        },
-        !stepHasInteractive && !revOn
-      ));
-      if (stepHasInteractive && revOn) {
-        var questionHint = document.createElement('p');
-        questionHint.className = 'xped-caption';
-        questionHint.textContent = uiText('Unlocks after an answer to ') + eligible.map(function (b) {
-          return Model.getLocalized(b.data.question || b.data.statement || b.data.prompt || b.data.title, lang, defLang) || Model.getBlockMeta(b.type).label;
-        }).join(', ') + '.';
-        moreHost.appendChild(questionHint);
-      }
-      if (!stepHasInteractive && revOn) moreOptions.open = true;
-      if (!stepHasInteractive) {
-        var revWarn = document.createElement('div');
-        revWarn.className = 'el-insp-warn';
-        revWarn.textContent = revOn
-          ? uiText('Warning: this step has no question block, so learners would never be able to unlock this block! Turn off reveal-after-answer or add a question block.')
-          : uiText('Add a question block (e.g. Myth vs. Fact or Poll) on this step to enable progressive reveal.');
-        moreHost.appendChild(revWarn);
-      }
-    }
+    buildRevealSetting(blk, pair, moreOptions, moreHost, lang, defLang);
 
     function locField(lbl, key, multi) {
       inspectorBodyEl.appendChild(fieldText(lbl, (d[key] && d[key][lang]) || '', function (v) {
@@ -3802,7 +3772,9 @@
       }, {label: uiText('update image')});
     }
 
-    if (blk.type === 'video') {
+    var inspector = INSPECTORS[blk.type];
+    if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
+    else if (blk.type === 'video') {
       // UX-038 & UX-039: Explicit trim preservation/reset on URL replacement + joint Start/End validation
       var urlWrap = document.createElement('div');
       urlWrap.className = 'el-field';
@@ -4533,12 +4505,6 @@
       inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
         mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
       }));
-    } else if (blk.type === 'image_choice' || blk.type === 'image_cards') {
-      buildPictureInspector(blk, d, lang, locField);
-    } else if (blk.type === 'profile_form') {
-      buildProfileInspector(blk, d, lang);
-    } else if (blk.type === 'data_table') {
-      buildTableInspector(d, lang, locField, sourceHint);
     } else if (blk.type === 'custom_visual') {
       var visualModes = [
         ['percentage', uiText('Percentage chart')],
@@ -4675,6 +4641,51 @@
       locField(uiText('Accessible Alt Description'), 'alt', false);
     }
 
+    buildMoveBlock(pair, blk, lang, defLang, moreHost);
+    if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
+  }
+
+  // Text, pictures and drawings can wait until the learner answered a question on the step.
+  function buildRevealSetting(blk, pair, moreOptions, moreHost, lang, defLang) {
+    // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
+    if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
+      var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
+      var eligible = (pair.step.blocks || []).filter(function (b) { return b.id !== blk.id && !!interactiveSet[b.type] && !(b.settings && b.settings.revealAfterAnswer); });
+      var stepHasInteractive = eligible.length > 0;
+      var revOn = !!(blk.settings && blk.settings.revealAfterAnswer);
+      moreHost.appendChild(fieldCheck(
+        uiText('Reveal only after learner answers a question on this step'),
+        revOn,
+        function (v) {
+          mutate(function () {
+            blk.settings = blk.settings || {};
+            blk.settings.revealAfterAnswer = v;
+          }, { label: uiText('toggle progressive reveal') });
+        },
+        !stepHasInteractive && !revOn
+      ));
+      if (stepHasInteractive && revOn) {
+        var questionHint = document.createElement('p');
+        questionHint.className = 'xped-caption';
+        questionHint.textContent = uiText('Unlocks after an answer to ') + eligible.map(function (b) {
+          return Model.getLocalized(b.data.question || b.data.statement || b.data.prompt || b.data.title, lang, defLang) || Model.getBlockMeta(b.type).label;
+        }).join(', ') + '.';
+        moreHost.appendChild(questionHint);
+      }
+      if (!stepHasInteractive && revOn) moreOptions.open = true;
+      if (!stepHasInteractive) {
+        var revWarn = document.createElement('div');
+        revWarn.className = 'el-insp-warn';
+        revWarn.textContent = revOn
+          ? uiText('Warning: this step has no question block, so learners would never be able to unlock this block! Turn off reveal-after-answer or add a question block.')
+          : uiText('Add a question block (e.g. Myth vs. Fact or Poll) on this step to enable progressive reveal.');
+        moreHost.appendChild(revWarn);
+      }
+    }
+  }
+
+  // Moving the block to another step, at a chosen place.
+  function buildMoveBlock(pair, blk, lang, defLang, moreHost) {
     // S-06: Move block to another step / station
     var allDestinations = [];
     (state.exp.modules || []).forEach(function (m, mi) {
@@ -4727,8 +4738,16 @@
       mvControls.append(posLabel, mvPosition, moveButton);
       moreHost.appendChild(mvControls);
     }
-    if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
   }
+
+  /* The settings of each kind of block. A builder gets the block (blk), its data (d), the languages, the station
+     and step (pair), and the panel's helpers locField, sourceHint and setFigureMedia. */
+  var INSPECTORS = {
+    image_choice: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
+    image_cards: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
+    profile_form: function (ctx) { buildProfileInspector(ctx.blk, ctx.d, ctx.lang); },
+    data_table: function (ctx) { buildTableInspector(ctx.d, ctx.lang, ctx.locField, ctx.sourceHint); },
+  };
 
   /* The theme tab: the palette of the whole course and its route map. */
   function buildThemePanel() {
