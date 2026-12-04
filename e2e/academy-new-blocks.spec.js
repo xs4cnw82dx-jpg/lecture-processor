@@ -151,7 +151,7 @@ test('a pasted drawing tells what is left out and when its letters are too small
   await page.locator('[data-insp=block]').click();
   const notes = page.locator('.el-drawing-notes');
   await expect(notes.first()).toBeEmpty();
-  const field = page.getByLabel(/SVG Markup/);
+  const field = page.getByLabel('Liggende tekening voor de dia (SVG)');
   await field.fill('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><image href="x.png"/><text x="10" y="40" font-size="10">Te klein</text></svg>');
   await expect(notes.first()).toContainText('image');
   await expect(notes.first()).toContainText('10 px op de beamer');

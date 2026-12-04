@@ -521,7 +521,7 @@
         saveRetryBtn.setAttribute('aria-label', retryName);
         saveRetryBtn.title = retryName;
       } else {
-        saveRetryBtn.textContent = showRetry && pendingCount ? (uiText('Retry save (') + pendingCount + ')') : uiText('Retry save');
+        saveRetryBtn.textContent = showRetry && pendingCount ? uiText('Retry save ({count})', { count: pendingCount }) : uiText('Retry save');
       }
     }
   }
@@ -2588,11 +2588,21 @@
     toNotes.className = 'el-btn el-btn-sm';
     toNotes.textContent = uiText('builder.openNotes');
     toNotes.addEventListener('click', function () {
+      // The dialog gives the keyboard back to its button when it closes; the notes take it after that.
+      function focusNotes() {
+        presenterNotesEl.scrollIntoView({ block: 'center', behavior: ux.prefersReducedMotion() ? 'auto' : 'smooth' });
+        presenterNotesEl.focus({ preventScroll: true });
+      }
+      stepDialog.addEventListener('close', function () {
+        selectPane('canvas');
+        notesDrawer.open = true;
+        // While the dialog fades out the page behind it cannot take the keyboard yet.
+        var fading = typeof stepDialog.getAnimations === 'function' ? stepDialog.getAnimations() : [];
+        Promise.allSettled(fading.map(function (animation) { return animation.finished; })).then(function () {
+          requestAnimationFrame(focusNotes);
+        });
+      }, { once: true });
       stepDialog.close();
-      notesDrawer.open = true;
-      selectPane('canvas');
-      presenterNotesEl.scrollIntoView({ block: 'center', behavior: ux.prefersReducedMotion() ? 'auto' : 'smooth' });
-      presenterNotesEl.focus({ preventScroll: true });
     });
     notes.append(notesHelp, toNotes);
     var phone = section(uiText('builder.phoneText'));
@@ -3062,8 +3072,9 @@
     var card = document.createElement('div');
     card.className = 'xped-card domain-accent-' + effDomain;
 
+    // The Academy shows the station under the step title, as participants see it.
     var kicker = document.createElement('div');
-    kicker.className = 'xped-step-kicker-row';
+    kicker.className = 'xped-step-kicker-row' + (academyUi ? ' is-below-title' : '');
     var crumb = document.createElement('span');
     crumb.className = 'xped-step-crumb';
     if (canEditStructure()) {
@@ -3105,7 +3116,7 @@
     if (canEditStructure()) stationName.setAttribute('role', 'textbox');
     crumb.appendChild(stationName);
     kicker.appendChild(crumb);
-    card.appendChild(kicker);
+    if (!academyUi) card.appendChild(kicker);
 
     // Direct-editable Step Title
     var stepTitle = document.createElement('h1');
@@ -3118,6 +3129,7 @@
       refreshOutline();
     });
     card.appendChild(stepTitle);
+    if (academyUi) card.appendChild(kicker);
 
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';

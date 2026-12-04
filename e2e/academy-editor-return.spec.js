@@ -79,6 +79,8 @@ test('the content-language selector follows the saved fields of the active cours
     return new Intl.NumberFormat('nl-NL', {style:'percent'}).format((counts.translated-counts.needsReview)/counts.total);
   }
   const before = await germanCoverage();
+  // From this width the selector names the content language in full.
+  await page.setViewportSize({width:1440, height:900});
   await page.goto(url + '/bewerken');
   await expect(page.locator('#el-exp-title')).toBeEnabled();
   const lang = page.getByRole('button', {name:/^Inhoudstaal:/});
@@ -143,6 +145,7 @@ test('an editor can find a destination station by typing in a long course', asyn
   const step = expedition.modules[0].steps[0].id;
   await page.setViewportSize({width:1440,height:900});
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + expedition.modules[0].id + '&step=' + step);
+  await page.locator('[data-insp=step]').click();
   const picker = page.getByRole('button',{name:/Naar station verplaatsen|Verplaatsen naar station/});
   await picker.click();
   const search = page.getByRole('combobox',{name:'Opties doorzoeken'});

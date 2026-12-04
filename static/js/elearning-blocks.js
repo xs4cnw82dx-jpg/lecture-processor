@@ -1448,7 +1448,8 @@
       addBtn.disabled = !interactive;
       var countLine = el('p', 'xped-caption xped-limit-meta');
       countLine.setAttribute('aria-live', 'polite');
-      var tagsBox = el('div', 'xped-word-tags');
+      // Room for a row of words is kept from the start, so adding one does not push the next question down.
+      var tagsBox = el('div', 'xped-word-tags' + (interactive ? ' has-room' : ''));
       var peerBoxW = el('div');
 
       function updateWordCount(limitHit) {

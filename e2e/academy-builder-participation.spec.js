@@ -16,8 +16,10 @@ test('participant settings are named in Dutch and can be switched on from the bl
   await expect(page.locator('#el-exp-title')).toBeEnabled();
   await page.locator('.el-step-row').first().click();
   const inspector = page.locator('#el-inspector');
+  // Settings for the whole course are on the course page, not in the panel of a step.
+  await page.locator('[data-insp=step]').click();
   for (const name of ['Antwoorden verzamelen', 'Groepsresultaten tonen', 'Feedback na afloop vragen', 'Opmerkingen bij stappen toestaan']) {
-    await expect(inspector.getByRole('checkbox', {name, exact:true})).not.toBeChecked();
+    await expect(inspector.getByText(name, {exact:true})).toHaveCount(0);
   }
 
   const picker = page.getByRole('dialog', {name:'Blok toevoegen'});
@@ -29,8 +31,6 @@ test('participant settings are named in Dutch and can be switched on from the bl
   await expect(enable).toHaveText('Inschakelen: Feedback na afloop vragen');
   await enable.click();
   await expect(picker).toBeHidden();
-  await expect(inspector.getByRole('checkbox', {name:'Feedback na afloop vragen', exact:true})).toBeChecked();
-  await expect(inspector.getByRole('checkbox', {name:'Antwoorden verzamelen', exact:true})).toBeChecked();
   const saved = await request.get(academyOrigin + '/api/elearning/expeditions/' + course.id + '/sharing', {
     headers: { Authorization: 'Bearer academy-preview-token' },
   });
@@ -49,7 +49,7 @@ test('translation mode names itself in the interface language', async ({academyP
   await expect(page.locator('.ac-editor-view')).toHaveText('Vertalen');
 });
 
-test('typing in a block field leaves the outline in place, a new station name redraws it', async ({academyPage: page, academyOrigin, request}) => {
+test('typing in a block field or a station name leaves the outline in place and updates the name', async ({academyPage: page, academyOrigin, request}) => {
   await page.setViewportSize({width:1440, height:900});
   const course = await createCourse(request, academyOrigin, 'Schrijfroute', 'showcase');
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
@@ -69,5 +69,5 @@ test('typing in a block field leaves the outline in place, a new station name re
   await page.locator('[data-insp=step]').click();
   await page.locator('#el-inspector').getByRole('textbox', {name:'Naam van het station (NL)'}).fill('Eerste kennismaking');
   await expect(page.locator('.el-module-title-btn').first()).toHaveText('Eerste kennismaking');
-  expect(await outlineRow.evaluate(node => node.isConnected)).toBe(false);
+  expect(await outlineRow.evaluate(node => node.isConnected)).toBe(true);
 });

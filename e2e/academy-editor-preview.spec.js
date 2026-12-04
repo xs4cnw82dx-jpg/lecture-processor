@@ -22,11 +22,13 @@ test('the settings of a step are one click away, and the beamer layout is saved'
   await dialog.getByRole('button', { name: 'In het midden' }).click();
   await expect(dialog.getByRole('button', { name: 'In het midden' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByRole('button', { name: 'In het midden' })).toBeFocused();
-  await dialog.getByRole('textbox', { name: 'Spreeknotities' }).fill('Eerst even stil zijn.');
   await dialog.getByRole('textbox', { name: 'Tekst op de telefoon' }).fill('Luister even mee.');
-  await dialog.getByRole('checkbox', { name: 'Opmerkingen bij stappen toestaan' }).check();
-  await dialog.getByRole('button', { name: 'Klaar' }).click();
-  await expect(page.locator('#el-presenter-notes')).toHaveValue('Eerst even stil zijn.');
+  // Settings for the whole course are on the course page; speaker notes have their one place below the slide.
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Naar de spreeknotities' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#el-presenter-notes')).toBeFocused();
+  await page.locator('#el-presenter-notes').fill('Eerst even stil zijn.');
   await expect.poll(async () => {
     const step = await savedStep();
     return [step.titleAlign, step.presenterNotes, step.phoneText?.nl];
@@ -35,7 +37,7 @@ test('the settings of a step are one click away, and the beamer layout is saved'
 
 test('the phone preview is the page of a participant at the width of a real phone', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition, order } = await open(page, request, academyOrigin, 'stp_1');
-  await page.getByRole('button', { name: 'Voorbeeld', exact: true }).click();
+  await page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
   await page.locator('#el-pv-mobile').click();
   const frame = page.frameLocator('.ac-phone-device iframe');
   // This course is a presentation, so the preview starts with the phone in the room.
@@ -53,6 +55,23 @@ test('the phone preview is the page of a participant at the width of a real phon
   // Trying it out leaves nothing behind: no session, no answers and nothing in this browser.
   expect((await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH })).json()).session).toBeNull();
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('xped-live:') || key.startsWith('xped_el_progress')))).toEqual([]);
+});
+
+test('the phone preview behaves as a participant who shares answers', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true, allowStepComments: true },
+  });
+  const order = starter.modules.flatMap(module => module.steps.map(step => step.id));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('.el-step-row').nth(order.indexOf('stp_2')).click();
+  await page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
+  await page.locator('#el-pv-mobile').click();
+  await page.getByRole('button', { name: 'Zelf volgen' }).click();
+  // A participant who shares answers can leave a comment on a step; the preview shows that too.
+  await expect(page.frameLocator('.ac-phone-device iframe').locator('.el-review-wrap')).toBeVisible();
 });
 
 test('only the Academy itself can show the phone page in a frame', async ({ academyOrigin, request }) => {
@@ -114,7 +133,7 @@ test('the sharing page reminds of pictures without a description, and a decorati
   await expect(page.locator('#xc-undescribed')).toContainText('1 afbeelding heeft nog geen beschrijving');
   await page.getByRole('link', { name: 'Laat de eerste zien' }).click();
   await picture();
-  await settings.getByRole('checkbox', { name: /Alleen versiering/ }).check();
+  await settings.getByRole('switch', { name: /Alleen versiering/ }).check();
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
   await page.goto(sharing);
   await expect(page.locator('#xc-learner-link')).not.toBeEmpty();

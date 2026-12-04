@@ -450,7 +450,7 @@
     "Responses & Analytics": "Antwoorden en statistieken",
     "Retry": "Opnieuw proberen",
     "Retry save": "Opnieuw opslaan",
-    "Retry save (": "Opslaan opnieuw proberen (",
+    "Retry save ({count})": "Opslaan opnieuw proberen ({count})",
     "Reveal only after learner answers a question on this step": "Pas tonen nadat de deelnemer een vraag in deze stap beantwoordt",
     "Review": "Te beoordelen",
     "Revoke \"": "Herroep \"",

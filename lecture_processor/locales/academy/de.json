@@ -450,7 +450,7 @@
     "Responses & Analytics": "Antworten und Statistik",
     "Retry": "Wiederholen",
     "Retry save": "Erneut speichern",
-    "Retry save (": "Speichern erneut versuchen (",
+    "Retry save ({count})": "Speichern erneut versuchen ({count})",
     "Reveal only after learner answers a question on this step": "Erst anzeigen, nachdem eine Frage in diesem Schritt beantwortet wurde",
     "Review": "Zur Prüfung",
     "Revoke \"": "Widerrufen",

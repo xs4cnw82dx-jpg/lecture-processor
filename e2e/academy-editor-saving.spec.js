@@ -358,7 +358,7 @@ test('steps and stations with answers ask first, the last station stays, and foc
   const inspector = page.locator('#el-inspector');
   await page.locator('[data-insp=step]').click();
 
-  const visible = inspector.getByRole('checkbox', { name: 'Zichtbaar via de deelnemerslink' });
+  const visible = inspector.getByRole('switch', { name: 'Zichtbaar via de deelnemerslink' });
   await visible.focus();
   await page.keyboard.press('Space');
   await expect(visible).not.toBeChecked();
