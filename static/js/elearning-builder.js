@@ -3774,384 +3774,6 @@
 
     var inspector = INSPECTORS[blk.type];
     if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
-    else if (blk.type === 'mcq') {
-      // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
-      var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
-        ['poll', uiText('Poll / Opinion (no right or wrong)')],
-        ['graded', uiText('Knowledge Check (graded answer key)')],
-      ], function (v) {
-        mutate(function () {
-          d.graded = v === 'graded';
-          if (d.graded && blk.settings.allowMultiple) d.checkMode = 'submit';
-        }, { label: uiText('change question mode') });
-      }));
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow multiple selections'), blk.settings.allowMultiple, function (v) {
-        mutate(function () {
-          blk.settings.allowMultiple = v;
-          if (v && d.graded) d.checkMode = 'submit';
-        }, { label: uiText('toggle multi-select') });
-      }));
-      if (blk.settings.allowMultiple && isGraded) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Feedback Timing'), d.checkMode || 'submit', [
-          ['submit', uiText('Wait for "Check answers" button (recommended)')],
-          ['immediate', uiText('Check immediately on each click')],
-        ], function (v) { mutate(function () { d.checkMode = v; }, { label: uiText('change check timing') }); }));
-      }
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer stats after answering'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer results') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-
-      (d.options || []).forEach(function (opt, idx) {
-        var oCard = document.createElement('div');
-        oCard.className = 'el-insp-card';
-        var oHead = document.createElement('div');
-        oHead.className = 'el-insp-card-head';
-        oHead.appendChild(document.createTextNode(uiText('Option ') + String.fromCharCode(65 + idx)));
-        if ((d.options || []).length > 2) {
-          var rmO = document.createElement('button');
-          rmO.type = 'button';
-          rmO.className = 'el-btn el-btn-danger el-btn-sm';
-          rmO.textContent = uiText('Remove');
-          rmO.addEventListener('click', function () {
-            mutate(function () { d.options.splice(idx, 1); }, { label: uiText('remove option') });
-          });
-          oHead.appendChild(rmO);
-        }
-        oCard.appendChild(oHead);
-        oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
-          mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
-        if (isGraded) {
-          oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
-            mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });
-          }));
-        }
-        oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
-          mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.feedback));
-        inspectorBodyEl.appendChild(oCard);
-      });
-      locField(uiText('General Explanation (after answer)'), 'explanation', true);
-    } else if (blk.type === 'myth_fact') {
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Correct Answer'), d.correctAnswer || 'myth', [
-        ['myth', uiText('Fabel / Myth')],
-        ['fact', uiText('Feit / Fact')],
-      ], function (v) { mutate(function () { d.correctAnswer = v; }, { label: uiText('change correct answer') }); }));
-      locField(uiText('Explanation Reveal (shown after click)'), 'explanation', true);
-      inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
-        mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-      }, false, '', Model.LIMITS.url));
-      sourceHint();
-    } else if (blk.type === 'scale') {
-      // UX-051: One-click Scale Anchor Presets
-      var presetOpts = [['', uiText('Apply anchor preset…')]].concat(
-        (Model.SCALE_ANCHOR_PRESETS || []).map(function (pr) { return [pr.id, pr.label]; })
-      );
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Quick Anchor Preset'), '', presetOpts, function (pid) {
-        var preset = (Model.SCALE_ANCHOR_PRESETS || []).find(function (p) { return p.id === pid; });
-        if (!preset) return;
-        mutate(function () {
-          d.min = preset.min;
-          d.max = preset.max;
-          d.minLabel = Object.assign({}, preset.minLabel);
-          d.maxLabel = Object.assign({}, preset.maxLabel);
-        }, { label: uiText('apply scale preset') });
-      }));
-      locField(uiText('Left Endpoint Label'), 'minLabel', false);
-      locField(uiText('Right Endpoint Label'), 'maxLabel', false);
-      locField(uiText('Helper Note'), 'feedback', true);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer average'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer average') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-    } else if (blk.type === 'wordcloud') {
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer word cloud'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer word cloud') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-    } else if (blk.type === 'ranking') {
-      (d.items || []).forEach(function (it, idx) {
-        inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
-          mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
-      });
-      var addRank = document.createElement('button');
-      addRank.type = 'button';
-      addRank.className = 'el-btn el-btn-sm';
-      addRank.textContent = uiText('+ Add Item');
-      addRank.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add ranking item') });
-      });
-      inspectorBodyEl.appendChild(addRank);
-    } else if (blk.type === 'hotspot') {
-      var selectedPin = (d.pins || []).find(function (p) { return p.id === state.selectedPinId; }) || (d.pins || [])[0];
-      if (selectedPin) {
-        var preview = document.createElement('figure');
-        preview.className = 'xped-inspector-pin';
-        var imgUrl = Model.resolveMediaUrl(d.media, null, lang, assetUrl);
-        if (imgUrl) {
-          var thumb = document.createElement('div');
-          thumb.className = 'xped-inspector-pin-image';
-          var previewImage = document.createElement('img');
-          previewImage.alt = '';
-          setMediaSource(previewImage, imgUrl);
-          var markers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          markers.classList.add('xped-hotspot-overlay');
-          markers.setAttribute('aria-hidden', 'true');
-          markers.appendChild(Blocks.pinMarker(selectedPin, d.pins.indexOf(selectedPin) + 1));
-          thumb.append(previewImage, markers);
-          preview.appendChild(thumb);
-        }
-        var previewCaption = document.createElement('figcaption');
-        previewCaption.textContent = Model.getLocalized(pair.step.title, lang, defLang) + ' · ' + (Model.getLocalized(selectedPin.label, lang, defLang) || uiText('Pin ') + (d.pins.indexOf(selectedPin) + 1));
-        preview.appendChild(previewCaption);
-        inspectorBodyEl.appendChild(preview);
-        if (d.pins.length > 1) {
-          var selector = fieldSelect(uiText('Selected point'), selectedPin.id, d.pins.map(function (pin, index) {
-            return [pin.id, (index + 1) + '. ' + (Model.getLocalized(pin.label, lang, defLang) || uiText('Untitled point'))];
-          }), function (id) {
-            state.selectedPinId = id;
-            renderInspector();
-            renderCanvas();
-            inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
-          });
-          selector.classList.add('xped-phone-pin-selector');
-          inspectorBodyEl.appendChild(selector);
-        }
-      }
-      (d.pins || []).forEach(function (pin, idx) {
-        var pCard = document.createElement('div');
-        pCard.className = 'el-insp-card';
-        pCard.dataset.pinId = pin.id;
-        pCard.classList.toggle('is-selected-pin', pin === selectedPin);
-        var pHead = document.createElement('div');
-        pHead.className = 'el-insp-card-head';
-        var pinHeading = document.createElement('button');
-        pinHeading.type = 'button';
-        pinHeading.className = 'el-btn el-btn-sm';
-        pinHeading.textContent = uiText('Pin ') + (idx + 1);
-        pinHeading.setAttribute('aria-pressed', String(pin === selectedPin));
-        pinHeading.onclick = function () {
-          state.selectedPinId = pin.id;
-          renderInspector();
-          renderCanvas();
-          inspectorBodyEl.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] input')?.focus({ preventScroll:true });
-        };
-        pHead.appendChild(pinHeading);
-        var pActs = document.createElement('div');
-        pActs.className = 'el-btn-row';
-        if ((d.pins || []).length > 1) {
-          var pUp = document.createElement('button');
-          pUp.type = 'button';
-          pUp.className = 'el-btn el-btn-sm';
-          pUp.textContent = '↑';
-          pUp.title = uiText('Move pin earlier');
-          pUp.disabled = idx === 0;
-          pUp.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
-          });
-          var pDn = document.createElement('button');
-          pDn.type = 'button';
-          pDn.className = 'el-btn el-btn-sm';
-          pDn.textContent = '↓';
-          pDn.title = uiText('Move pin later');
-          pDn.disabled = idx === d.pins.length - 1;
-          pDn.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
-          });
-          pActs.append(pUp, pDn);
-        }
-        var pDel = document.createElement('button');
-        pDel.type = 'button';
-        pDel.className = 'el-btn el-btn-danger el-btn-sm';
-        pDel.textContent = uiText('Remove');
-        pDel.addEventListener('click', function () {
-          var removedPin = clone(pin);
-          mutate(function () { d.pins.splice(idx, 1); }, { label: uiText('delete hotspot pin') });
-          showToast(uiText('Pin removed.'), function () {
-            var entries = findLiveBlock(blk.id)?.data.pins;
-            if (entries && !entries.some(function (entry) { return entry.id === removedPin.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: uiText('restore pin') });
-            }
-          });
-        });
-        pActs.appendChild(pDel);
-        pHead.appendChild(pActs);
-        pCard.appendChild(pHead);
-
-        pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
-          mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
-        pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
-          mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
-        }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
-
-        // Pin colors
-        var swRow = document.createElement('div');
-        swRow.className = 'el-swatch-row';
-        (Model.HOTSPOT_PIN_COLORS || []).forEach(function (col) {
-          var swBtn = document.createElement('button');
-          swBtn.type = 'button';
-          swBtn.className = 'el-swatch-btn' + ((pin.color || '#0072CE').toUpperCase() === col.hex ? ' is-active' : '');
-          swBtn.appendChild(Blocks.colorSwatch(col.hex));
-          swBtn.title = col.label;
-          swBtn.setAttribute('aria-pressed', String((pin.color || '#0072CE').toUpperCase() === col.hex));
-          swBtn.setAttribute('aria-label', uiText('Pin ') + (idx + 1) + uiText(' color: ') + col.label);
-          swBtn.addEventListener('click', function () {
-            mutate(function () { pin.color = col.hex; }, { label: uiText('change pin color') });
-          });
-          swRow.appendChild(swBtn);
-        });
-        pCard.appendChild(swRow);
-
-        // X/Y coordinate inputs
-        var coordRow = document.createElement('div');
-        coordRow.className = 'el-coord-row';
-        ['x', 'y'].forEach(function (axis) {
-          var cw = document.createElement('div');
-          cw.className = 'el-field';
-          var cl = document.createElement('label');
-          cl.textContent = axis.toUpperCase() + ' %';
-          var ci = document.createElement('input');
-          cl.htmlFor = ci.id = Model.uid('pin-coordinate');
-          ci.type = 'number';
-          ci.min = '0';
-          ci.max = '100';
-          ci.value = String(Math.round(pin[axis] ?? 50));
-          ci.addEventListener('change', function () {
-            if (!ci.value || !ci.checkValidity()) { ci.reportValidity(); return; }
-            var nv = Number(ci.value);
-            mutate(function () { pin[axis] = nv; }, { recordUndo: false });
-          });
-          cw.append(cl, ci);
-          coordRow.appendChild(cw);
-        });
-        pCard.appendChild(coordRow);
-        inspectorBodyEl.appendChild(pCard);
-      });
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
-      locField(uiText('Image Alt Description'), 'alt', false);
-    } else if (blk.type === 'balance_scale') {
-      locField(uiText('Left Label (Load)'), 'loadLabel', false);
-      locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
-        mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
-      }));
-      balanceColours(d, lang, defLang);
-      var bpsFactorChoices = [
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-        ['coral', uiText('Accent (Coral)')],
-        ['general', uiText('General (Neutral Navy)')],
-      ];
-      (d.factors || []).forEach(function (f, idx) {
-        var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
-        var tools = listRow(idx, d.factors.length, function (delta) {
-          mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
-        }, d.factors.length > 2 ? function () {
-          mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
-        } : null, factorName);
-        var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
-        fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
-          mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
-        fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
-          mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
-        }));
-        fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
-          ['load', uiText('Load (Draaglast)')],
-          ['resource', uiText('Resource (Draagkracht)')],
-        ], function (v) {
-          mutate(function () { f.category = v; }, { label: uiText('change factor side') });
-        }));
-        var domSwRow = document.createElement('div');
-        domSwRow.className = 'el-bps-swatch-row';
-        var curDom = f.domain || 'general';
-        bpsFactorChoices.forEach(function (entry) {
-          var sw = document.createElement('button');
-          sw.type = 'button';
-          sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
-          sw.title = entry[1];
-          sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
-          sw.setAttribute('aria-pressed', String(curDom === entry[0]));
-          var dot = document.createElement('span');
-          dot.className = 'xped-domain-dot domain-' + entry[0];
-          sw.appendChild(dot);
-          sw.addEventListener('click', function () {
-            mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
-          });
-          domSwRow.appendChild(sw);
-        });
-        fCard.appendChild(domSwRow);
-        fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
-          ['1', '1×'],
-          ['2', '2×'],
-          ['3', '3×'],
-          ['4', '4×'],
-          ['5', '5×'],
-        ], function (v) {
-          mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
-        }));
-        inspectorBodyEl.appendChild(fCard);
-      });
-      var full = d.factors.length >= Model.MAX_FACTORS;
-      addButton(uiText('+ Add Factor'), full, function () {
-        mutate(function () {
-          d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
-        }, { label: uiText('add balance factor') });
-      });
-      var missing = Model.balanceFactors().filter(function (factor) {
-        return !d.factors.some(function (other) { return other.id === factor.id; });
-      }).slice(0, Model.MAX_FACTORS - d.factors.length);
-      if (missing.length && d.factors.some(function (factor) { return /^std_/.test(factor.id); })) {
-        addButton(uiText('builder.restoreFactors', { count: missing.length }), false, function () {
-          mutate(function () { d.factors = d.factors.concat(missing); }, { label: uiText('builder.restoreFactors', { count: missing.length }) });
-        });
-      }
-      if (full) {
-        var limit = document.createElement('p');
-        limit.className = 'xped-caption';
-        limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
-        inspectorBodyEl.appendChild(limit);
-      }
-      locField(uiText('Tip: High Load'), 'overloadTip', true);
-      locField(uiText('Tip: Balanced'), 'balancedTip', true);
-    } else if (blk.type === 'mini_plan') {
-      (d.suggestions || []).forEach(function (sug, idx) {
-        var sugName = uiText('Step Suggestion ') + (idx + 1);
-        var sugRow = document.createElement('div');
-        sugRow.className = 'el-option-row';
-        sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
-          mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
-          mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
-        }, d.suggestions.length > 1 ? function () {
-          mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
-        } : null, sugName));
-        inspectorBodyEl.appendChild(sugRow);
-      });
-      var addSug = document.createElement('button');
-      addSug.type = 'button';
-      addSug.className = 'el-btn el-btn-sm';
-      addSug.textContent = uiText('+ Add Suggestion');
-      addSug.addEventListener('click', function () {
-        mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
-      });
-      inspectorBodyEl.appendChild(addSug);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
-        mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
-      }));
-    }
-
     buildMoveBlock(pair, blk, lang, defLang, moreHost);
     if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
   }
@@ -4254,20 +3876,440 @@
   /* The settings of each kind of block. A builder gets the block (blk), its data (d), the languages, the station
      and step (pair), and the panel's helpers locField, sourceHint and setFigureMedia. */
   var INSPECTORS = {
+    // Questions
+    mcq: buildMcqInspector,
+    myth_fact: buildMythFactInspector,
+    scale: buildScaleInspector,
+    wordcloud: buildWordcloudInspector,
+    ranking: buildRankingInspector,
+    hotspot: buildHotspotInspector,
+    balance_scale: buildBalanceInspector,
+    mini_plan: buildMiniPlanInspector,
     image_choice: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
     image_cards: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
     profile_form: function (ctx) { buildProfileInspector(ctx.blk, ctx.d, ctx.lang); },
+    // Text and figures
+    callout: buildCalloutInspector,
+    stat_highlight: buildStatInspector,
+    sources: buildSourcesInspector,
+    bps_triad: buildTriadInspector,
     data_table: function (ctx) { buildTableInspector(ctx.d, ctx.lang, ctx.locField, ctx.sourceHint); },
+    // Media
     video: buildVideoInspector,
     image: buildImageInspector,
     audio: buildAudioInspector,
     story: buildStoryInspector,
     custom_visual: buildCustomVisualInspector,
-    callout: buildCalloutInspector,
-    stat_highlight: buildStatInspector,
-    sources: buildSourcesInspector,
-    bps_triad: buildTriadInspector,
   };
+
+  /* A question with options: poll or knowledge check, several answers, group results, and per option
+     whether it is right and its feedback. */
+  function buildMcqInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField;
+    // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
+    var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
+      ['poll', uiText('Poll / Opinion (no right or wrong)')],
+      ['graded', uiText('Knowledge Check (graded answer key)')],
+    ], function (v) {
+      mutate(function () {
+        d.graded = v === 'graded';
+        if (d.graded && blk.settings.allowMultiple) d.checkMode = 'submit';
+      }, { label: uiText('change question mode') });
+    }));
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Allow multiple selections'), blk.settings.allowMultiple, function (v) {
+      mutate(function () {
+        blk.settings.allowMultiple = v;
+        if (v && d.graded) d.checkMode = 'submit';
+      }, { label: uiText('toggle multi-select') });
+    }));
+    if (blk.settings.allowMultiple && isGraded) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Feedback Timing'), d.checkMode || 'submit', [
+        ['submit', uiText('Wait for "Check answers" button (recommended)')],
+        ['immediate', uiText('Check immediately on each click')],
+      ], function (v) { mutate(function () { d.checkMode = v; }, { label: uiText('change check timing') }); }));
+    }
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer stats after answering'), blk.settings.showPeerResults, function (v) {
+      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer results') });
+      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+      }
+    }));
+
+    (d.options || []).forEach(function (opt, idx) {
+      var oCard = document.createElement('div');
+      oCard.className = 'el-insp-card';
+      var oHead = document.createElement('div');
+      oHead.className = 'el-insp-card-head';
+      oHead.appendChild(document.createTextNode(uiText('Option ') + String.fromCharCode(65 + idx)));
+      if ((d.options || []).length > 2) {
+        var rmO = document.createElement('button');
+        rmO.type = 'button';
+        rmO.className = 'el-btn el-btn-danger el-btn-sm';
+        rmO.textContent = uiText('Remove');
+        rmO.addEventListener('click', function () {
+          mutate(function () { d.options.splice(idx, 1); }, { label: uiText('remove option') });
+        });
+        oHead.appendChild(rmO);
+      }
+      oCard.appendChild(oHead);
+      oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
+        mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label));
+      if (isGraded) {
+        oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
+          mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });
+        }));
+      }
+      oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
+        mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.feedback));
+      inspectorBodyEl.appendChild(oCard);
+    });
+    locField(uiText('General Explanation (after answer)'), 'explanation', true);
+  }
+
+  /* Myth or fact: the right answer, its explanation and source. */
+  function buildMythFactInspector(ctx) {
+    var d = ctx.d, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Correct Answer'), d.correctAnswer || 'myth', [
+      ['myth', uiText('Fabel / Myth')],
+      ['fact', uiText('Feit / Fact')],
+    ], function (v) { mutate(function () { d.correctAnswer = v; }, { label: uiText('change correct answer') }); }));
+    locField(uiText('Explanation Reveal (shown after click)'), 'explanation', true);
+    inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
+      mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
+    }, false, '', Model.LIMITS.url));
+    sourceHint();
+  }
+
+  /* A scale: anchor presets, end labels, a helper note and the group average. */
+  function buildScaleInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, locField = ctx.locField;
+    // UX-051: One-click Scale Anchor Presets
+    var presetOpts = [['', uiText('Apply anchor preset…')]].concat(
+      (Model.SCALE_ANCHOR_PRESETS || []).map(function (pr) { return [pr.id, pr.label]; })
+    );
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Quick Anchor Preset'), '', presetOpts, function (pid) {
+      var preset = (Model.SCALE_ANCHOR_PRESETS || []).find(function (p) { return p.id === pid; });
+      if (!preset) return;
+      mutate(function () {
+        d.min = preset.min;
+        d.max = preset.max;
+        d.minLabel = Object.assign({}, preset.minLabel);
+        d.maxLabel = Object.assign({}, preset.maxLabel);
+      }, { label: uiText('apply scale preset') });
+    }));
+    locField(uiText('Left Endpoint Label'), 'minLabel', false);
+    locField(uiText('Right Endpoint Label'), 'maxLabel', false);
+    locField(uiText('Helper Note'), 'feedback', true);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer average'), blk.settings.showPeerResults, function (v) {
+      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer average') });
+      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+      }
+    }));
+  }
+
+  /* A word cloud: whether the group's words are shown. */
+  function buildWordcloudInspector(ctx) {
+    var blk = ctx.blk;
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer word cloud'), blk.settings.showPeerResults, function (v) {
+      mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer word cloud') });
+      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+      }
+    }));
+  }
+
+  /* A ranking: its items. */
+  function buildRankingInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang;
+    (d.items || []).forEach(function (it, idx) {
+      inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
+        mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label));
+    });
+    var addRank = document.createElement('button');
+    addRank.type = 'button';
+    addRank.className = 'el-btn el-btn-sm';
+    addRank.textContent = uiText('+ Add Item');
+    addRank.addEventListener('click', function () {
+      mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add ranking item') });
+    });
+    inspectorBodyEl.appendChild(addRank);
+  }
+
+  /* A picture with points: the chosen point, then each point's texts, colour and place. */
+  function buildHotspotInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, pair = ctx.pair, locField = ctx.locField, setFigureMedia = ctx.setFigureMedia;
+    var selectedPin = (d.pins || []).find(function (p) { return p.id === state.selectedPinId; }) || (d.pins || [])[0];
+    if (selectedPin) {
+      var preview = document.createElement('figure');
+      preview.className = 'xped-inspector-pin';
+      var imgUrl = Model.resolveMediaUrl(d.media, null, lang, assetUrl);
+      if (imgUrl) {
+        var thumb = document.createElement('div');
+        thumb.className = 'xped-inspector-pin-image';
+        var previewImage = document.createElement('img');
+        previewImage.alt = '';
+        setMediaSource(previewImage, imgUrl);
+        var markers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        markers.classList.add('xped-hotspot-overlay');
+        markers.setAttribute('aria-hidden', 'true');
+        markers.appendChild(Blocks.pinMarker(selectedPin, d.pins.indexOf(selectedPin) + 1));
+        thumb.append(previewImage, markers);
+        preview.appendChild(thumb);
+      }
+      var previewCaption = document.createElement('figcaption');
+      previewCaption.textContent = Model.getLocalized(pair.step.title, lang, defLang) + ' · ' + (Model.getLocalized(selectedPin.label, lang, defLang) || uiText('Pin ') + (d.pins.indexOf(selectedPin) + 1));
+      preview.appendChild(previewCaption);
+      inspectorBodyEl.appendChild(preview);
+      if (d.pins.length > 1) {
+        var selector = fieldSelect(uiText('Selected point'), selectedPin.id, d.pins.map(function (pin, index) {
+          return [pin.id, (index + 1) + '. ' + (Model.getLocalized(pin.label, lang, defLang) || uiText('Untitled point'))];
+        }), function (id) {
+          state.selectedPinId = id;
+          renderInspector();
+          renderCanvas();
+          inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
+        });
+        selector.classList.add('xped-phone-pin-selector');
+        inspectorBodyEl.appendChild(selector);
+      }
+    }
+    (d.pins || []).forEach(function (pin, idx) {
+      var pCard = document.createElement('div');
+      pCard.className = 'el-insp-card';
+      pCard.dataset.pinId = pin.id;
+      pCard.classList.toggle('is-selected-pin', pin === selectedPin);
+      var pHead = document.createElement('div');
+      pHead.className = 'el-insp-card-head';
+      var pinHeading = document.createElement('button');
+      pinHeading.type = 'button';
+      pinHeading.className = 'el-btn el-btn-sm';
+      pinHeading.textContent = uiText('Pin ') + (idx + 1);
+      pinHeading.setAttribute('aria-pressed', String(pin === selectedPin));
+      pinHeading.onclick = function () {
+        state.selectedPinId = pin.id;
+        renderInspector();
+        renderCanvas();
+        inspectorBodyEl.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] input')?.focus({ preventScroll:true });
+      };
+      pHead.appendChild(pinHeading);
+      var pActs = document.createElement('div');
+      pActs.className = 'el-btn-row';
+      if ((d.pins || []).length > 1) {
+        var pUp = document.createElement('button');
+        pUp.type = 'button';
+        pUp.className = 'el-btn el-btn-sm';
+        pUp.textContent = '↑';
+        pUp.title = uiText('Move pin earlier');
+        pUp.disabled = idx === 0;
+        pUp.addEventListener('click', function () {
+          mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
+        });
+        var pDn = document.createElement('button');
+        pDn.type = 'button';
+        pDn.className = 'el-btn el-btn-sm';
+        pDn.textContent = '↓';
+        pDn.title = uiText('Move pin later');
+        pDn.disabled = idx === d.pins.length - 1;
+        pDn.addEventListener('click', function () {
+          mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
+        });
+        pActs.append(pUp, pDn);
+      }
+      var pDel = document.createElement('button');
+      pDel.type = 'button';
+      pDel.className = 'el-btn el-btn-danger el-btn-sm';
+      pDel.textContent = uiText('Remove');
+      pDel.addEventListener('click', function () {
+        var removedPin = clone(pin);
+        mutate(function () { d.pins.splice(idx, 1); }, { label: uiText('delete hotspot pin') });
+        showToast(uiText('Pin removed.'), function () {
+          var entries = findLiveBlock(blk.id)?.data.pins;
+          if (entries && !entries.some(function (entry) { return entry.id === removedPin.id; })) {
+            mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: uiText('restore pin') });
+          }
+        });
+      });
+      pActs.appendChild(pDel);
+      pHead.appendChild(pActs);
+      pCard.appendChild(pHead);
+
+      pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
+        mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
+      pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
+        mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
+      }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
+
+      // Pin colors
+      var swRow = document.createElement('div');
+      swRow.className = 'el-swatch-row';
+      (Model.HOTSPOT_PIN_COLORS || []).forEach(function (col) {
+        var swBtn = document.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = 'el-swatch-btn' + ((pin.color || '#0072CE').toUpperCase() === col.hex ? ' is-active' : '');
+        swBtn.appendChild(Blocks.colorSwatch(col.hex));
+        swBtn.title = col.label;
+        swBtn.setAttribute('aria-pressed', String((pin.color || '#0072CE').toUpperCase() === col.hex));
+        swBtn.setAttribute('aria-label', uiText('Pin ') + (idx + 1) + uiText(' color: ') + col.label);
+        swBtn.addEventListener('click', function () {
+          mutate(function () { pin.color = col.hex; }, { label: uiText('change pin color') });
+        });
+        swRow.appendChild(swBtn);
+      });
+      pCard.appendChild(swRow);
+
+      // X/Y coordinate inputs
+      var coordRow = document.createElement('div');
+      coordRow.className = 'el-coord-row';
+      ['x', 'y'].forEach(function (axis) {
+        var cw = document.createElement('div');
+        cw.className = 'el-field';
+        var cl = document.createElement('label');
+        cl.textContent = axis.toUpperCase() + ' %';
+        var ci = document.createElement('input');
+        cl.htmlFor = ci.id = Model.uid('pin-coordinate');
+        ci.type = 'number';
+        ci.min = '0';
+        ci.max = '100';
+        ci.value = String(Math.round(pin[axis] ?? 50));
+        ci.addEventListener('change', function () {
+          if (!ci.value || !ci.checkValidity()) { ci.reportValidity(); return; }
+          var nv = Number(ci.value);
+          mutate(function () { pin[axis] = nv; }, { recordUndo: false });
+        });
+        cw.append(cl, ci);
+        coordRow.appendChild(cw);
+      });
+      pCard.appendChild(coordRow);
+      inspectorBodyEl.appendChild(pCard);
+    });
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
+    locField(uiText('Image Alt Description'), 'alt', false);
+  }
+
+  /* A balance scale: its labels, colours, factors and tips. */
+  function buildBalanceInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
+    locField(uiText('Left Label (Load)'), 'loadLabel', false);
+    locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
+      mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
+    }));
+    balanceColours(d, lang, defLang);
+    var bpsFactorChoices = [
+      ['bio', uiText('Biologisch (Mint)')],
+      ['psycho', uiText('Psychologisch (Blue)')],
+      ['social', uiText('Sociaal (Yellow)')],
+      ['coral', uiText('Accent (Coral)')],
+      ['general', uiText('General (Neutral Navy)')],
+    ];
+    (d.factors || []).forEach(function (f, idx) {
+      var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
+      var tools = listRow(idx, d.factors.length, function (delta) {
+        mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
+      }, d.factors.length > 2 ? function () {
+        mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
+      } : null, factorName);
+      var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
+      fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
+        mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
+      fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
+        mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
+      }));
+      fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
+        ['load', uiText('Load (Draaglast)')],
+        ['resource', uiText('Resource (Draagkracht)')],
+      ], function (v) {
+        mutate(function () { f.category = v; }, { label: uiText('change factor side') });
+      }));
+      var domSwRow = document.createElement('div');
+      domSwRow.className = 'el-bps-swatch-row';
+      var curDom = f.domain || 'general';
+      bpsFactorChoices.forEach(function (entry) {
+        var sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
+        sw.title = entry[1];
+        sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
+        sw.setAttribute('aria-pressed', String(curDom === entry[0]));
+        var dot = document.createElement('span');
+        dot.className = 'xped-domain-dot domain-' + entry[0];
+        sw.appendChild(dot);
+        sw.addEventListener('click', function () {
+          mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
+        });
+        domSwRow.appendChild(sw);
+      });
+      fCard.appendChild(domSwRow);
+      fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
+        ['1', '1×'],
+        ['2', '2×'],
+        ['3', '3×'],
+        ['4', '4×'],
+        ['5', '5×'],
+      ], function (v) {
+        mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
+      }));
+      inspectorBodyEl.appendChild(fCard);
+    });
+    var full = d.factors.length >= Model.MAX_FACTORS;
+    addButton(uiText('+ Add Factor'), full, function () {
+      mutate(function () {
+        d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
+      }, { label: uiText('add balance factor') });
+    });
+    var missing = Model.balanceFactors().filter(function (factor) {
+      return !d.factors.some(function (other) { return other.id === factor.id; });
+    }).slice(0, Model.MAX_FACTORS - d.factors.length);
+    if (missing.length && d.factors.some(function (factor) { return /^std_/.test(factor.id); })) {
+      addButton(uiText('builder.restoreFactors', { count: missing.length }), false, function () {
+        mutate(function () { d.factors = d.factors.concat(missing); }, { label: uiText('builder.restoreFactors', { count: missing.length }) });
+      });
+    }
+    if (full) {
+      var limit = document.createElement('p');
+      limit.className = 'xped-caption';
+      limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
+      inspectorBodyEl.appendChild(limit);
+    }
+    locField(uiText('Tip: High Load'), 'overloadTip', true);
+    locField(uiText('Tip: Balanced'), 'balancedTip', true);
+  }
+
+  /* A mini plan: the suggested steps and whether learners add their own. */
+  function buildMiniPlanInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang;
+    (d.suggestions || []).forEach(function (sug, idx) {
+      var sugName = uiText('Step Suggestion ') + (idx + 1);
+      var sugRow = document.createElement('div');
+      sugRow.className = 'el-option-row';
+      sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
+        mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
+        mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
+      }, d.suggestions.length > 1 ? function () {
+        mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
+      } : null, sugName));
+      inspectorBodyEl.appendChild(sugRow);
+    });
+    var addSug = document.createElement('button');
+    addSug.type = 'button';
+    addSug.className = 'el-btn el-btn-sm';
+    addSug.textContent = uiText('+ Add Suggestion');
+    addSug.addEventListener('click', function () {
+      mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
+    });
+    inspectorBodyEl.appendChild(addSug);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
+      mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
+    }));
+  }
 
   /* A callout: its accent colour. */
   function buildCalloutInspector(ctx) {
