@@ -21,6 +21,15 @@ def no_live_sessions():
     elearning_live._LIVE_CACHE.clear()
 
 
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch):
+    """The limits count in fixed windows. A test's requests share one window, also when a real window would end
+    halfway: the clock stands still at the start of a minute and of ten minutes."""
+    now = [1_200_000.0]
+    monkeypatch.setattr(academy_limits, '_clock', lambda: now[0])
+    return now
+
+
 def _course_with_pictures(env, count):
     client, store, storage = env.client, env.store, env.storage
     course = make_course(client, enabled=True)

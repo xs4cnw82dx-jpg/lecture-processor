@@ -886,6 +886,33 @@
     list.splice(at, 1);
     list.splice(at + delta, 0, entry);
   }
+  // Two entries of a list change places.
+  function swapEntries(list, a, b) {
+    var kept = list[a];
+    list[a] = list[b];
+    list[b] = kept;
+  }
+  /* Removes an entry of a block's list (data[key]). The undo in the toast puts it back at its place,
+     in the block as it is by then, unless it is already there. */
+  function removeWithUndo(blockId, data, key, entry, index, labels) {
+    var removed = clone(entry);
+    mutate(function () { data[key].splice(index, 1); }, { label: labels.remove });
+    showToast(labels.removed, function () {
+      var entries = findLiveBlock(blockId)?.data[key];
+      if (entries && !entries.some(function (other) { return other.id === removed.id; })) {
+        mutate(function () { entries.splice(Math.min(index, entries.length), 0, removed); }, { label: labels.restore });
+      }
+    });
+  }
+  // A switch for the group's answers after answering. Turning it on also lets the course collect and show them.
+  function peerToggle(blk, label, undoLabel) {
+    return fieldCheck(label, blk.settings.showPeerResults, function (v) {
+      mutate(function () { blk.settings.showPeerResults = v; }, { label: undoLabel });
+      if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
+        updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
+      }
+    });
+  }
   function addButton(label, disabled, onClick) {
     var btn = document.createElement('button');
     btn.type = 'button';
@@ -937,6 +964,37 @@
     card.appendChild(head);
     inspectorBodyEl.appendChild(card);
     return card;
+  }
+  /* The text of a choice is typed on the slide. The settings show it only so the author sees which choice
+     the settings below belong to. */
+  function optionContext(label, lang) {
+    var own = String((label && label[lang]) || '');
+    var node = document.createElement('p');
+    node.className = 'el-option-context';
+    if (own.trim()) {
+      node.textContent = own;
+      return node;
+    }
+    // A choice without text in this language: the text it shows until it is translated, or that it is empty.
+    var defLang = state.exp.defaultLanguage || 'nl';
+    var source = String(Model.getLocalized(label, defLang, defLang) || '').trim();
+    node.classList.add('xped-caption');
+    node.textContent = source ? uiText('builder.optionNotTranslated', { text: source }) : uiText('builder.optionOnSlide');
+    return node;
+  }
+  /* A choice added in the settings gets its text on the slide: the keyboard goes there, on a phone to the slide pane. */
+  function focusChoiceOnSlide(blockId, optionId) {
+    var block = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blockId) + '"]');
+    var choice = block && block.querySelector('[data-option="' + CSS.escape(optionId) + '"]');
+    var field = choice && (choice.isContentEditable ? choice : choice.querySelector('[contenteditable]'));
+    if (!field) return;
+    selectPane('canvas');
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: 'nearest' });
+  }
+  // An entry of a registry by its name, never one that every object inherits (a type named "constructor").
+  function registryEntry(registry, name) {
+    return Object.prototype.hasOwnProperty.call(registry, name) ? registry[name] : null;
   }
   function localizedField(label, entry, key, lang, multi, limit) {
     return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
@@ -1242,7 +1300,7 @@
       }, d.options.length > 2 ? function () {
         mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
       } : null, title));
-      card.append(localizedField(uiText('Label'), option, 'label', lang), localizedField(uiText('builder.pictureDetail'), option, 'detail', lang, false, Model.LIMITS.picture.detail));
+      card.appendChild(optionContext(option.label, lang));
       card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, function (ref, asset) {
         mutate(function () {
           option.media = ref;
@@ -1266,10 +1324,11 @@
       }
     });
     addButton(uiText('builder.addPictureCard'), d.options.length >= 4, function () {
-      mutate(function () {
-        d.options.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), alt: Model.loc('', '', ''), isCorrect: false,
+      var id = Model.uid('opt');
+      if (mutate(function () {
+        d.options.push({ id: id, label: Model.loc('', '', ''), detail: Model.loc('', '', ''), alt: Model.loc('', '', ''), isCorrect: false,
           media: { kind: 'none', assetId: '', staticPath: '' }, svgMarkup: '' });
-      }, { label: uiText('builder.addPictureCard') });
+      }, { label: uiText('builder.addPictureCard') })) focusChoiceOnSlide(blk.id, id);
     });
   }
 
@@ -1302,23 +1361,10 @@
         var row = document.createElement('div');
         row.className = 'el-option-row';
         var optionName = uiText('builder.optionNumber', { n: at + 1 });
-        var input = document.createElement('input');
-        input.type = 'text';
-        input.value = (option.label && option.label[lang]) || '';
-        input.maxLength = Model.LIMITS.entry.label;
-        input.setAttribute('aria-label', optionName);
-        input.addEventListener('input', function () {
-          mutate(function () { option.label = Model.setLocalized(option.label, lang, input.value); }, { recordUndo: false });
-        });
-        input.addEventListener('keydown', function (event) {
-          if (event.key === 'Enter') { event.preventDefault(); addOption(question, option); }
-        });
-        row.append(input, listRow(at, shown.length, function (delta) {
+        row.append(optionContext(option.label, lang), listRow(at, shown.length, function (delta) {
           mutate(function () {
             // Swap within this question; the other questions' options stay where they are.
-            var other = shown[at + delta], a = d.options.indexOf(option), b = d.options.indexOf(other);
-            d.options[a] = other;
-            d.options[b] = option;
+            swapEntries(d.options, d.options.indexOf(option), d.options.indexOf(shown[at + delta]));
           }, { label: uiText('builder.moveOption') });
         }, shown.length > 2 ? function () {
           // Its name stays in the results of people who already chose it.
@@ -1336,10 +1382,11 @@
     });
     function addOption(question, after) {
       if (Model.profileOptions(d, question.id).length >= 12) return;
-      mutate(function () {
+      var id = Model.uid('opt');
+      if (mutate(function () {
         var at = d.options.indexOf(after);
-        d.options.splice(at < 0 ? d.options.length : at + 1, 0, { id: Model.uid('opt'), question: question.id, label: Model.loc('', '', '') });
-      }, { label: uiText('builder.addOption') });
+        d.options.splice(at < 0 ? d.options.length : at + 1, 0, { id: id, question: question.id, label: Model.loc('', '', '') });
+      }, { label: uiText('builder.addOption') })) focusChoiceOnSlide(blk.id, id);
     }
     addButton(uiText('builder.addQuestion'), d.questions.length >= 8, function () {
       mutate(function () {
@@ -1727,6 +1774,17 @@
     ['general', 'General (Neutral Navy)'],
   ];
 
+  // The domain colours as choices, in their usual order; `ids` picks some of them.
+  function domainChoices(ids) {
+    var names = {
+      bio: uiText('Biologisch (Mint)'), psycho: uiText('Psychologisch (Blue)'), social: uiText('Sociaal (Yellow)'),
+      coral: uiText('Accent (Coral)'), general: uiText('General (Neutral Navy)'),
+    };
+    return DOMAIN_COLOR_CHOICES.filter(function (choice) { return !ids || ids.includes(choice[0]); }).map(function (choice) {
+      return [choice[0], names[choice[0]]];
+    });
+  }
+
   function domainName(domain) {
     if (domain === 'inherit') return uiText('Same as station');
     var entry = DOMAIN_COLOR_CHOICES.find(function (choice) { return choice[0] === domain; }) || DOMAIN_COLOR_CHOICES[4];
@@ -1977,6 +2035,17 @@
     });
   }
 
+  // A new step at the end of the station, chosen, with its title ready to type.
+  function addStepTo(mod) {
+    state.focusStepTitleAfterRender = true;
+    mutate(function () {
+      var ns = Model.createStep('Stap ' + ((mod.steps || []).length + 1), 'Step ' + ((mod.steps || []).length + 1));
+      mod.steps.push(ns);
+      state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
+      state.selectedBlockId = '';
+    }, { label: uiText('add step') });
+  }
+
   function renderOutline(focusSelector) {
     renderedOutline = outlineSignature();
     outlineNames = {};
@@ -1987,424 +2056,18 @@
 
     (state.exp.modules || []).forEach(function (mod, mIdx) {
       var isCollapsed = !!state.collapsedModules[mod.id];
-      var modTitle = outlineModuleTitle(mod, mIdx);
-      var stepTotal = (mod.steps || []).length;
       var group = document.createElement('div');
       group.className = 'el-module-group' + (mod.visibleToLearners === false ? ' is-hidden-learner' : '') + (isCollapsed ? ' is-collapsed' : '');
       group.setAttribute('data-mod-id', mod.id);
-      if (canEditStructure()) {
-        group.draggable = true;
-        group.addEventListener('dragstart', function (e) {
-          if (e.target.closest('.el-step-line')) return;
-          state.dragPayload = { kind: 'module', index: mIdx, modId: mod.id };
-          e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/plain', mod.id); } catch (_e) {}
-          requestAnimationFrame(function () { group.classList.add('is-dragging'); });
-        });
-        group.addEventListener('dragend', function () {
-          state.dragPayload = null;
-          clearDragClasses(outlineModulesEl);
-        });
-        group.addEventListener('dragover', function (e) {
-          if (!state.dragPayload) return;
-          if (state.dragPayload.kind === 'module') {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            var rect = group.getBoundingClientRect();
-            var after = (e.clientY - rect.top) > rect.height / 2;
-            clearDragClasses(outlineModulesEl);
-            group.classList.toggle('is-dragover-before', !after);
-            group.classList.toggle('is-dragover-after', after);
-            state.dragPayload.insertAfter = after;
-            state.dragPayload.targetModIdx = mIdx;
-          } else if (state.dragPayload.kind === 'step') {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
-            var listEl = group.querySelector('.el-step-list');
-            if (!listEl) return;
-            outlineModulesEl.querySelectorAll('.el-drop-indicator').forEach(function (n) {
-              if (n.parentElement !== listEl) n.remove();
-            });
-            var lines = Array.from(listEl.querySelectorAll(':scope > .el-step-line'));
-            var insertIdx = lines.length;
-            for (var li = 0; li < lines.length; li += 1) {
-              var lRect = lines[li].getBoundingClientRect();
-              if (e.clientY < lRect.top + lRect.height / 2) {
-                insertIdx = li;
-                break;
-              }
-            }
-            var ind = ensureDropIndicator(listEl, 'is-step');
-            if (insertIdx < lines.length) listEl.insertBefore(ind, lines[insertIdx]);
-            else {
-              var addBtnNode = listEl.querySelector(':scope > .el-quiet-add-step');
-              if (addBtnNode) listEl.insertBefore(ind, addBtnNode);
-              else listEl.appendChild(ind);
-            }
-            state.dragPayload.targetModId = mod.id;
-            state.dragPayload.targetIdx = insertIdx;
-          }
-        });
-        group.addEventListener('drop', function (e) {
-          if (!state.dragPayload) return;
-          e.preventDefault();
-          e.stopPropagation();
-          var dp = state.dragPayload;
-          state.dragPayload = null;
-          clearDragClasses(outlineModulesEl);
-          if (dp.kind === 'module') {
-            var from = dp.index;
-            var targetIdx = dp.insertAfter ? mIdx + 1 : mIdx;
-            if (from < targetIdx) targetIdx -= 1;
-            if (from === targetIdx) return;
-            animateReorder(outlineModulesEl, '[data-mod-id]', 'data-mod-id', function () {
-              mutate(function () {
-                var moved = state.exp.modules.splice(from, 1)[0];
-                state.exp.modules.splice(targetIdx, 0, moved);
-              }, { label: uiText('reorder station') });
-            });
-            announceOutline(uiText('Moved {title} to station {position} of {total}', { title: modTitle, position: targetIdx + 1, total: state.exp.modules.length }));
-          } else if (dp.kind === 'step') {
-            var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
-            var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
-            if (!srcMod || !destMod) return;
-            if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
-              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled station');
-              showToast(uiText('Each station must keep at least one step. Add another step to "{station}" first.', { station: srcTitle }));
-              return;
-            }
-            var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
-            if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
-            if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
-            var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || modTitle;
-            animateReorder(outlineModulesEl, '[data-line-step-id]', 'data-line-step-id', function () {
-              mutate(function () {
-                var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
-                destMod.steps.splice(destIdx, 0, moved);
-                state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
-              }, { label: uiText('move step') });
-            });
-            announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
-          }
-        });
-      }
-
-      var head = document.createElement('div');
-      head.className = 'el-module-head';
-      if (canEditStructure()) {
-        var grip = document.createElement('span');
-        grip.className = 'el-drag-grip';
-        grip.setAttribute('aria-hidden', 'true');
-        grip.appendChild(Icons.icon('grip', 14));
-        head.appendChild(grip);
-      }
-
-      var toggleBtn = document.createElement('button');
-      toggleBtn.type = 'button';
-      toggleBtn.className = 'el-module-toggle';
-      toggleBtn.setAttribute('data-toggle-mod', mod.id);
-      toggleBtn.setAttribute('aria-controls', 'steps-' + mod.id);
-      toggleBtn.title = isCollapsed ? uiText('Expand station') : uiText('Collapse station');
-      var stepCount = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
-      toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: modTitle, steps: stepCount })
-        : uiText('Collapse {title} ({steps})', { title: modTitle, steps: stepCount }));
-      toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-      toggleBtn.appendChild(Icons.icon('chevronDown', 14));
-      toggleBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        state.collapsedModules[mod.id] = !state.collapsedModules[mod.id];
-        renderOutline('[data-toggle-mod="' + CSS.escape(mod.id) + '"]');
-      });
-      head.appendChild(toggleBtn);
-
-      if (canEditStructure()) {
-        var dotBtn = document.createElement('button');
-        dotBtn.type = 'button';
-        dotBtn.className = 'el-dot-trigger';
-        dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
-        dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
-        dotBtn.setAttribute('aria-haspopup', 'menu');
-        dotBtn.setAttribute('aria-expanded', 'false');
-        var dotInner = document.createElement('span');
-        dotInner.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
-        dotBtn.appendChild(dotInner);
-        dotBtn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          openDomainColorMenu(dotBtn, mod.domain || 'general', false, function (val) {
-            mutate(function () { mod.domain = val; }, { label: uiText('change station theme') });
-          });
-        });
-        head.appendChild(dotBtn);
-      }
-
-      var headBtn = document.createElement('button');
-      headBtn.type = 'button';
-      headBtn.className = 'el-module-title-btn';
-      if (!canEditStructure()) {
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
-        if (mod.domain && mod.domain !== 'general') {
-          dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social'), coral: uiText('Accent (Coral)') }[mod.domain] || mod.domain;
-          dot.setAttribute('aria-label', dot.title);
-          dot.setAttribute('role', 'img');
-        }
-        headBtn.appendChild(dot);
-      }
-      var label = document.createElement('span');
-      label.setAttribute('translate', 'no');
-      label.className = 'el-outline-item-text';
-      label.dataset.outlineTitle = mod.id;
-      label.textContent = modTitle;
-      headBtn.title = modTitle;
-      headBtn.appendChild(label);
-      headBtn.addEventListener('click', function () {
-        state.collapsedModules[mod.id] = false;
-        if (mod.steps && mod.steps[0]) {
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[0].id };
-          state.selectedBlockId = '';
-          state.inspectorTab = 'step';
-          renderAll();
-        }
-      });
-      head.appendChild(headBtn);
-      if (isCollapsed && stepTotal) {
-        var cntBadge = document.createElement('span');
-        cntBadge.className = 'el-module-count';
-        cntBadge.setAttribute('aria-hidden', 'true');
-        cntBadge.textContent = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
-        head.appendChild(cntBadge);
-      }
-      if (canEditStructure() && (state.exp.modules || []).length > 1) {
-        var modMove = document.createElement('div');
-        modMove.className = 'el-rail-move';
-        var mUp = document.createElement('button');
-        mUp.type = 'button';
-        mUp.className = 'el-rail-move-btn';
-        mUp.setAttribute('data-move-mod', mod.id);
-        mUp.setAttribute('data-dir', 'up');
-        mUp.title = uiText('Move "{title}" up', { title: modTitle });
-        mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: modTitle }));
-        mUp.disabled = mIdx === 0;
-        mUp.appendChild(Icons.icon('chevronUp', 12));
-        mUp.addEventListener('click', function (e) {
-          e.stopPropagation();
-          mutate(function () {
-            var arr = state.exp.modules;
-            var t = arr[mIdx - 1];
-            arr[mIdx - 1] = arr[mIdx];
-            arr[mIdx] = t;
-          }, { label: uiText('move station up') });
-          restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
-          announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
-        });
-        var mDn = document.createElement('button');
-        mDn.type = 'button';
-        mDn.className = 'el-rail-move-btn';
-        mDn.setAttribute('data-move-mod', mod.id);
-        mDn.setAttribute('data-dir', 'down');
-        mDn.title = uiText('Move "{title}" down', { title: modTitle });
-        mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: modTitle }));
-        mDn.disabled = mIdx === state.exp.modules.length - 1;
-        mDn.appendChild(Icons.icon('chevronDown', 12));
-        mDn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          mutate(function () {
-            var arr = state.exp.modules;
-            var t = arr[mIdx + 1];
-            arr[mIdx + 1] = arr[mIdx];
-            arr[mIdx] = t;
-          }, { label: uiText('move station down') });
-          restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
-          announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
-        });
-        modMove.appendChild(mUp);
-        modMove.appendChild(mDn);
-        head.appendChild(modMove);
-      }
-      group.appendChild(head);
-      outlineNames[mod.id] = function (title) {
-        if (title === modTitle) return;
-        modTitle = title;
-        label.textContent = headBtn.title = title;
-        toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: title, steps: stepCount })
-          : uiText('Collapse {title} ({steps})', { title: title, steps: stepCount }));
-        if (dotBtn) dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + title);
-        if (mUp) {
-          mUp.title = uiText('Move "{title}" up', { title: title });
-          mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: title }));
-          mDn.title = uiText('Move "{title}" down', { title: title });
-          mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: title }));
-        }
-      };
+      var head = renderStationHead(mod, mIdx, isCollapsed);
+      if (canEditStructure()) wireOutlineDnD(group, mod, mIdx, head.title);
+      group.appendChild(head.node);
 
       var stepList = document.createElement('div');
       stepList.className = 'el-step-list';
       stepList.id = 'steps-' + mod.id;
       (mod.steps || []).forEach(function (step, sIdx) {
-        var active = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === step.id;
-        var cleanStepTitle = outlineStepTitle(step);
-        var stepLine = document.createElement('div');
-        stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
-        stepLine.dataset.lineStepId = step.id;
-        var sbtn = document.createElement('button');
-        stepLine.appendChild(sbtn);
-        sbtn.dataset.stepId = step.id;
-        if (active) sbtn.setAttribute('aria-current', 'step');
-        sbtn.type = 'button';
-        sbtn.className = 'el-step-row' + (active ? ' is-active' : '');
-        if (canEditStructure()) {
-          stepLine.draggable = true;
-          stepLine.addEventListener('dragstart', function (e) {
-            e.stopPropagation();
-            state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx, stepId: step.id };
-            e.dataTransfer.effectAllowed = 'move';
-            try { e.dataTransfer.setData('text/plain', step.id); } catch (_e) {}
-            requestAnimationFrame(function () { stepLine.classList.add('is-dragging'); });
-          });
-          stepLine.addEventListener('dragend', function () {
-            state.dragPayload = null;
-            clearDragClasses(outlineModulesEl);
-          });
-        }
-
-        if (canEditStructure()) {
-          var sGrip = document.createElement('span');
-          sGrip.className = 'el-step-grip';
-          sGrip.setAttribute('aria-hidden', 'true');
-          sGrip.title = uiText('Drag to reorder step');
-          sGrip.appendChild(Icons.icon('grip', 12));
-          sbtn.appendChild(sGrip);
-
-          var stepDotBtn = document.createElement('button');
-          stepDotBtn.type = 'button';
-          stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
-          stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
-          stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
-          stepDotBtn.setAttribute('aria-haspopup', 'menu');
-          stepDotBtn.setAttribute('aria-expanded', 'false');
-          var stepDotInner = document.createElement('span');
-          stepDotInner.className = 'xped-domain-dot domain-' + Model.effectiveStepDomain(mod, step);
-          stepDotBtn.appendChild(stepDotInner);
-          stepDotBtn.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            openDomainColorMenu(stepDotBtn, step.domain || 'inherit', true, function (val) {
-              mutate(function () {
-                if (val === 'inherit') delete step.domain;
-                else step.domain = val;
-              }, { label: uiText('change step theme') });
-            });
-          });
-          stepLine.insertBefore(stepDotBtn, sbtn);
-        }
-
-        var titleSpan = document.createElement('span');
-        titleSpan.className = 'el-outline-item-text';
-        titleSpan.setAttribute('translate', 'no');
-        var titleText = document.createElement('span');
-        titleText.className = 'el-step-title';
-        titleText.dataset.outlineTitle = step.id;
-        titleText.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
-        titleSpan.appendChild(titleText);
-        var derivedStatus = Model.deriveStepContentState(step);
-        sbtn.title = (sIdx + 1) + '. ' + cleanStepTitle + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
-        if (outlineMetricsOn() && outlineResults?.totalSessions) {
-          var metric = outlineResults.steps[step.id];
-          if (metric) {
-            var caption = document.createElement('small');
-            caption.className = 'academy-builder-metric';
-            var amount = metric.time ? academyUi.duration(metric.time.median, 'compact') + ' · ' : '';
-            var percent = academyUi.percent(100 * metric.reached / outlineResults.totalSessions);
-            caption.textContent = amount + uiText('builder.reached', { percent: percent });
-            titleSpan.appendChild(caption);
-          }
-        }
-        sbtn.appendChild(titleSpan);
-
-        if (canEditStructure() && (mod.steps || []).length > 1) {
-          var stepMove = document.createElement('span');
-          stepMove.className = 'el-rail-move';
-          var sUp = document.createElement('button');
-          sUp.type = 'button';
-          sUp.className = 'el-rail-move-btn';
-          sUp.setAttribute('data-move-step', step.id);
-          sUp.setAttribute('data-dir', 'up');
-          sUp.title = uiText('Move "{title}" up', { title: cleanStepTitle });
-          sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: cleanStepTitle }));
-          sUp.disabled = sIdx === 0;
-          sUp.appendChild(Icons.icon('chevronUp', 12));
-          sUp.addEventListener('click', function (e) {
-            e.stopPropagation();
-            mutate(function () {
-              var t = mod.steps[sIdx - 1];
-              mod.steps[sIdx - 1] = mod.steps[sIdx];
-              mod.steps[sIdx] = t;
-            }, { label: uiText('move step up') });
-            restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
-            announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
-          });
-          var sDn = document.createElement('button');
-          sDn.type = 'button';
-          sDn.className = 'el-rail-move-btn';
-          sDn.setAttribute('data-move-step', step.id);
-          sDn.setAttribute('data-dir', 'down');
-          sDn.title = uiText('Move "{title}" down', { title: cleanStepTitle });
-          sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: cleanStepTitle }));
-          sDn.disabled = sIdx === mod.steps.length - 1;
-          sDn.appendChild(Icons.icon('chevronDown', 12));
-          sDn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            mutate(function () {
-              var t = mod.steps[sIdx + 1];
-              mod.steps[sIdx + 1] = mod.steps[sIdx];
-              mod.steps[sIdx] = t;
-            }, { label: uiText('move step down') });
-            restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
-            announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
-          });
-          stepMove.appendChild(sUp);
-          stepMove.appendChild(sDn);
-          stepLine.appendChild(stepMove);
-        }
-
-        if (step.authorNotes && step.authorNotes.trim()) {
-          var noteIco = Icons.icon('note', 13);
-          noteIco.classList.add('el-note-icon');
-          sbtn.appendChild(noteIco);
-        }
-        var stDot = document.createElement('span');
-        stDot.className = 'el-status-dot status-' + derivedStatus;
-        stDot.title = uiText('Status: {status}', { status: statusName(derivedStatus) });
-        stDot.setAttribute('role', 'img');
-        stDot.setAttribute('aria-label', stDot.title);
-        sbtn.appendChild(stDot);
-        if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
-          var broken = Icons.icon('alertCircle', 14);
-          broken.setAttribute('aria-hidden', 'false');
-          broken.setAttribute('role', 'img');
-          broken.setAttribute('aria-label', uiText('Jump destination missing'));
-          sbtn.appendChild(broken);
-        }
-
-        outlineNames[step.id] = function (title) {
-          if (title === cleanStepTitle) return;
-          cleanStepTitle = title;
-          titleText.textContent = (sIdx + 1) + '. ' + title;
-          sbtn.title = titleText.textContent + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
-          if (stepDotBtn) stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + title);
-          if (sUp) {
-            sUp.title = uiText('Move "{title}" up', { title: title });
-            sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: title }));
-            sDn.title = uiText('Move "{title}" down', { title: title });
-            sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: title }));
-          }
-        };
-        sbtn.addEventListener('click', function () {
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
-          state.selectedBlockId = (step.blocks && step.blocks[0]) ? step.blocks[0].id : '';
-          renderAll();
-        });
-        stepList.appendChild(stepLine);
+        stepList.appendChild(renderStepLine(mod, step, sIdx));
       });
 
       if (canEditStructure()) {
@@ -2413,15 +2076,7 @@
         addStepBtn.className = 'el-quiet-add-step';
         addStepBtn.appendChild(Icons.icon('plus', 13));
         addStepBtn.appendChild(document.createTextNode(uiText('Add step')));
-        addStepBtn.addEventListener('click', function () {
-          state.focusStepTitleAfterRender = true;
-          mutate(function () {
-            var ns = Model.createStep('Stap ' + ((mod.steps || []).length + 1), 'Step ' + ((mod.steps || []).length + 1));
-            mod.steps.push(ns);
-            state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
-            state.selectedBlockId = '';
-          }, { label: uiText('add step') });
-        });
+        addStepBtn.addEventListener('click', function () { addStepTo(mod); });
         stepList.appendChild(addStepBtn);
       }
 
@@ -2429,6 +2084,408 @@
       outlineModulesEl.appendChild(group);
     });
     if (focusSelector) restoreOutlineFocus(focusSelector);
+  }
+
+  /* The head of a station in the outline: fold, colour, name, step count and move buttons.
+     It registers how its names follow a new title, and tells the current title. */
+  function renderStationHead(mod, mIdx, isCollapsed) {
+    var modTitle = outlineModuleTitle(mod, mIdx);
+    var stepTotal = (mod.steps || []).length;
+    var head = document.createElement('div');
+    head.className = 'el-module-head';
+    if (canEditStructure()) {
+      var grip = document.createElement('span');
+      grip.className = 'el-drag-grip';
+      grip.setAttribute('aria-hidden', 'true');
+      grip.appendChild(Icons.icon('grip', 14));
+      head.appendChild(grip);
+    }
+
+    var toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'el-module-toggle';
+    toggleBtn.setAttribute('data-toggle-mod', mod.id);
+    toggleBtn.setAttribute('aria-controls', 'steps-' + mod.id);
+    toggleBtn.title = isCollapsed ? uiText('Expand station') : uiText('Collapse station');
+    var stepCount = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
+    toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: modTitle, steps: stepCount })
+      : uiText('Collapse {title} ({steps})', { title: modTitle, steps: stepCount }));
+    toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    toggleBtn.appendChild(Icons.icon('chevronDown', 14));
+    toggleBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      state.collapsedModules[mod.id] = !state.collapsedModules[mod.id];
+      renderOutline('[data-toggle-mod="' + CSS.escape(mod.id) + '"]');
+    });
+    head.appendChild(toggleBtn);
+
+    if (canEditStructure()) {
+      var dotBtn = document.createElement('button');
+      dotBtn.type = 'button';
+      dotBtn.className = 'el-dot-trigger';
+      dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
+      dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
+      dotBtn.setAttribute('aria-haspopup', 'menu');
+      dotBtn.setAttribute('aria-expanded', 'false');
+      var dotInner = document.createElement('span');
+      dotInner.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+      dotBtn.appendChild(dotInner);
+      dotBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openDomainColorMenu(dotBtn, mod.domain || 'general', false, function (val) {
+          mutate(function () { mod.domain = val; }, { label: uiText('change station theme') });
+        });
+      });
+      head.appendChild(dotBtn);
+    }
+
+    var headBtn = document.createElement('button');
+    headBtn.type = 'button';
+    headBtn.className = 'el-module-title-btn';
+    if (!canEditStructure()) {
+      var dot = document.createElement('span');
+      dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+      if (mod.domain && mod.domain !== 'general') {
+        dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social'), coral: uiText('Accent (Coral)') }[mod.domain] || mod.domain;
+        dot.setAttribute('aria-label', dot.title);
+        dot.setAttribute('role', 'img');
+      }
+      headBtn.appendChild(dot);
+    }
+    var label = document.createElement('span');
+    label.setAttribute('translate', 'no');
+    label.className = 'el-outline-item-text';
+    label.dataset.outlineTitle = mod.id;
+    label.textContent = modTitle;
+    headBtn.title = modTitle;
+    headBtn.appendChild(label);
+    headBtn.addEventListener('click', function () {
+      state.collapsedModules[mod.id] = false;
+      if (mod.steps && mod.steps[0]) {
+        state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[0].id };
+        state.selectedBlockId = '';
+        state.inspectorTab = 'step';
+        renderAll();
+      }
+    });
+    head.appendChild(headBtn);
+    if (isCollapsed && stepTotal) {
+      var cntBadge = document.createElement('span');
+      cntBadge.className = 'el-module-count';
+      cntBadge.setAttribute('aria-hidden', 'true');
+      cntBadge.textContent = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
+      head.appendChild(cntBadge);
+    }
+    if (canEditStructure() && (state.exp.modules || []).length > 1) {
+      var modMove = document.createElement('div');
+      modMove.className = 'el-rail-move';
+      var mUp = document.createElement('button');
+      mUp.type = 'button';
+      mUp.className = 'el-rail-move-btn';
+      mUp.setAttribute('data-move-mod', mod.id);
+      mUp.setAttribute('data-dir', 'up');
+      mUp.title = uiText('Move "{title}" up', { title: modTitle });
+      mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: modTitle }));
+      mUp.disabled = mIdx === 0;
+      mUp.appendChild(Icons.icon('chevronUp', 12));
+      mUp.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(state.exp.modules, mIdx - 1, mIdx); }, { label: uiText('move station up') });
+        restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
+        announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
+      });
+      var mDn = document.createElement('button');
+      mDn.type = 'button';
+      mDn.className = 'el-rail-move-btn';
+      mDn.setAttribute('data-move-mod', mod.id);
+      mDn.setAttribute('data-dir', 'down');
+      mDn.title = uiText('Move "{title}" down', { title: modTitle });
+      mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: modTitle }));
+      mDn.disabled = mIdx === state.exp.modules.length - 1;
+      mDn.appendChild(Icons.icon('chevronDown', 12));
+      mDn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(state.exp.modules, mIdx + 1, mIdx); }, { label: uiText('move station down') });
+        restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
+        announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
+      });
+      modMove.appendChild(mUp);
+      modMove.appendChild(mDn);
+      head.appendChild(modMove);
+    }
+    outlineNames[mod.id] = function (title) {
+      if (title === modTitle) return;
+      modTitle = title;
+      label.textContent = headBtn.title = title;
+      toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: title, steps: stepCount })
+        : uiText('Collapse {title} ({steps})', { title: title, steps: stepCount }));
+      if (dotBtn) dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + title);
+      if (mUp) {
+        mUp.title = uiText('Move "{title}" up', { title: title });
+        mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: title }));
+        mDn.title = uiText('Move "{title}" down', { title: title });
+        mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: title }));
+      }
+    };
+    return { node: head, title: function () { return modTitle; } };
+  }
+
+  /* Dragging a station to another place, and a step to another place or station. */
+  function wireOutlineDnD(group, mod, mIdx, titleOf) {
+    group.draggable = true;
+    group.addEventListener('dragstart', function (e) {
+      if (e.target.closest('.el-step-line')) return;
+      state.dragPayload = { kind: 'module', index: mIdx, modId: mod.id };
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', mod.id); } catch (_e) {}
+      requestAnimationFrame(function () { group.classList.add('is-dragging'); });
+    });
+    group.addEventListener('dragend', function () {
+      state.dragPayload = null;
+      clearDragClasses(outlineModulesEl);
+    });
+    group.addEventListener('dragover', function (e) {
+      if (!state.dragPayload) return;
+      if (state.dragPayload.kind === 'module') {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        var rect = group.getBoundingClientRect();
+        var after = (e.clientY - rect.top) > rect.height / 2;
+        clearDragClasses(outlineModulesEl);
+        group.classList.toggle('is-dragover-before', !after);
+        group.classList.toggle('is-dragover-after', after);
+        state.dragPayload.insertAfter = after;
+        state.dragPayload.targetModIdx = mIdx;
+      } else if (state.dragPayload.kind === 'step') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        var listEl = group.querySelector('.el-step-list');
+        if (!listEl) return;
+        outlineModulesEl.querySelectorAll('.el-drop-indicator').forEach(function (n) {
+          if (n.parentElement !== listEl) n.remove();
+        });
+        var lines = Array.from(listEl.querySelectorAll(':scope > .el-step-line'));
+        var insertIdx = lines.length;
+        for (var li = 0; li < lines.length; li += 1) {
+          var lRect = lines[li].getBoundingClientRect();
+          if (e.clientY < lRect.top + lRect.height / 2) {
+            insertIdx = li;
+            break;
+          }
+        }
+        var ind = ensureDropIndicator(listEl, 'is-step');
+        if (insertIdx < lines.length) listEl.insertBefore(ind, lines[insertIdx]);
+        else {
+          var addBtnNode = listEl.querySelector(':scope > .el-quiet-add-step');
+          if (addBtnNode) listEl.insertBefore(ind, addBtnNode);
+          else listEl.appendChild(ind);
+        }
+        state.dragPayload.targetModId = mod.id;
+        state.dragPayload.targetIdx = insertIdx;
+      }
+    });
+    group.addEventListener('drop', function (e) {
+      if (!state.dragPayload) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var dp = state.dragPayload;
+      state.dragPayload = null;
+      clearDragClasses(outlineModulesEl);
+      if (dp.kind === 'module') {
+        var from = dp.index;
+        var targetIdx = dp.insertAfter ? mIdx + 1 : mIdx;
+        if (from < targetIdx) targetIdx -= 1;
+        if (from === targetIdx) return;
+        animateReorder(outlineModulesEl, '[data-mod-id]', 'data-mod-id', function () {
+          mutate(function () {
+            var moved = state.exp.modules.splice(from, 1)[0];
+            state.exp.modules.splice(targetIdx, 0, moved);
+          }, { label: uiText('reorder station') });
+        });
+        announceOutline(uiText('Moved {title} to station {position} of {total}', { title: titleOf(), position: targetIdx + 1, total: state.exp.modules.length }));
+      } else if (dp.kind === 'step') {
+        var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
+        var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
+        if (!srcMod || !destMod) return;
+        if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
+          var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled station');
+          showToast(uiText('Each station must keep at least one step. Add another step to "{station}" first.', { station: srcTitle }));
+          return;
+        }
+        var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
+        if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
+        if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
+        var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || titleOf();
+        animateReorder(outlineModulesEl, '[data-line-step-id]', 'data-line-step-id', function () {
+          mutate(function () {
+            var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
+            destMod.steps.splice(destIdx, 0, moved);
+            state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
+          }, { label: uiText('move step') });
+        });
+        announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
+      }
+    });
+  }
+
+  /* One step in the outline: its colour, title, status, results and move buttons. */
+  function renderStepLine(mod, step, sIdx) {
+    var active = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === step.id;
+    var cleanStepTitle = outlineStepTitle(step);
+    var stepLine = document.createElement('div');
+    stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
+    stepLine.dataset.lineStepId = step.id;
+    var sbtn = document.createElement('button');
+    stepLine.appendChild(sbtn);
+    sbtn.dataset.stepId = step.id;
+    if (active) sbtn.setAttribute('aria-current', 'step');
+    sbtn.type = 'button';
+    sbtn.className = 'el-step-row' + (active ? ' is-active' : '');
+    if (canEditStructure()) {
+      stepLine.draggable = true;
+      stepLine.addEventListener('dragstart', function (e) {
+        e.stopPropagation();
+        state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx, stepId: step.id };
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', step.id); } catch (_e) {}
+        requestAnimationFrame(function () { stepLine.classList.add('is-dragging'); });
+      });
+      stepLine.addEventListener('dragend', function () {
+        state.dragPayload = null;
+        clearDragClasses(outlineModulesEl);
+      });
+    }
+
+    if (canEditStructure()) {
+      var sGrip = document.createElement('span');
+      sGrip.className = 'el-step-grip';
+      sGrip.setAttribute('aria-hidden', 'true');
+      sGrip.title = uiText('Drag to reorder step');
+      sGrip.appendChild(Icons.icon('grip', 12));
+      sbtn.appendChild(sGrip);
+
+      var stepDotBtn = document.createElement('button');
+      stepDotBtn.type = 'button';
+      stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
+      stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
+      stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
+      stepDotBtn.setAttribute('aria-haspopup', 'menu');
+      stepDotBtn.setAttribute('aria-expanded', 'false');
+      var stepDotInner = document.createElement('span');
+      stepDotInner.className = 'xped-domain-dot domain-' + Model.effectiveStepDomain(mod, step);
+      stepDotBtn.appendChild(stepDotInner);
+      stepDotBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openDomainColorMenu(stepDotBtn, step.domain || 'inherit', true, function (val) {
+          mutate(function () {
+            if (val === 'inherit') delete step.domain;
+            else step.domain = val;
+          }, { label: uiText('change step theme') });
+        });
+      });
+      stepLine.insertBefore(stepDotBtn, sbtn);
+    }
+
+    var titleSpan = document.createElement('span');
+    titleSpan.className = 'el-outline-item-text';
+    titleSpan.setAttribute('translate', 'no');
+    var titleText = document.createElement('span');
+    titleText.className = 'el-step-title';
+    titleText.dataset.outlineTitle = step.id;
+    titleText.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
+    titleSpan.appendChild(titleText);
+    var derivedStatus = Model.deriveStepContentState(step);
+    sbtn.title = (sIdx + 1) + '. ' + cleanStepTitle + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+    if (outlineMetricsOn() && outlineResults?.totalSessions) {
+      var metric = outlineResults.steps[step.id];
+      if (metric) {
+        var caption = document.createElement('small');
+        caption.className = 'academy-builder-metric';
+        var amount = metric.time ? academyUi.duration(metric.time.median, 'compact') + ' · ' : '';
+        var percent = academyUi.percent(100 * metric.reached / outlineResults.totalSessions);
+        caption.textContent = amount + uiText('builder.reached', { percent: percent });
+        titleSpan.appendChild(caption);
+      }
+    }
+    sbtn.appendChild(titleSpan);
+
+    if (canEditStructure() && (mod.steps || []).length > 1) {
+      var stepMove = document.createElement('span');
+      stepMove.className = 'el-rail-move';
+      var sUp = document.createElement('button');
+      sUp.type = 'button';
+      sUp.className = 'el-rail-move-btn';
+      sUp.setAttribute('data-move-step', step.id);
+      sUp.setAttribute('data-dir', 'up');
+      sUp.title = uiText('Move "{title}" up', { title: cleanStepTitle });
+      sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: cleanStepTitle }));
+      sUp.disabled = sIdx === 0;
+      sUp.appendChild(Icons.icon('chevronUp', 12));
+      sUp.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(mod.steps, sIdx - 1, sIdx); }, { label: uiText('move step up') });
+        restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
+        announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
+      });
+      var sDn = document.createElement('button');
+      sDn.type = 'button';
+      sDn.className = 'el-rail-move-btn';
+      sDn.setAttribute('data-move-step', step.id);
+      sDn.setAttribute('data-dir', 'down');
+      sDn.title = uiText('Move "{title}" down', { title: cleanStepTitle });
+      sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: cleanStepTitle }));
+      sDn.disabled = sIdx === mod.steps.length - 1;
+      sDn.appendChild(Icons.icon('chevronDown', 12));
+      sDn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(mod.steps, sIdx + 1, sIdx); }, { label: uiText('move step down') });
+        restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
+        announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
+      });
+      stepMove.appendChild(sUp);
+      stepMove.appendChild(sDn);
+      stepLine.appendChild(stepMove);
+    }
+
+    if (step.authorNotes && step.authorNotes.trim()) {
+      var noteIco = Icons.icon('note', 13);
+      noteIco.classList.add('el-note-icon');
+      sbtn.appendChild(noteIco);
+    }
+    var stDot = document.createElement('span');
+    stDot.className = 'el-status-dot status-' + derivedStatus;
+    stDot.title = uiText('Status: {status}', { status: statusName(derivedStatus) });
+    stDot.setAttribute('role', 'img');
+    stDot.setAttribute('aria-label', stDot.title);
+    sbtn.appendChild(stDot);
+    if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
+      var broken = Icons.icon('alertCircle', 14);
+      broken.setAttribute('aria-hidden', 'false');
+      broken.setAttribute('role', 'img');
+      broken.setAttribute('aria-label', uiText('Jump destination missing'));
+      sbtn.appendChild(broken);
+    }
+
+    outlineNames[step.id] = function (title) {
+      if (title === cleanStepTitle) return;
+      cleanStepTitle = title;
+      titleText.textContent = (sIdx + 1) + '. ' + title;
+      sbtn.title = titleText.textContent + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+      if (stepDotBtn) stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + title);
+      if (sUp) {
+        sUp.title = uiText('Move "{title}" up', { title: title });
+        sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: title }));
+        sDn.title = uiText('Move "{title}" down', { title: title });
+        sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: title }));
+      }
+    };
+    sbtn.addEventListener('click', function () {
+      state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
+      state.selectedBlockId = (step.blocks && step.blocks[0]) ? step.blocks[0].id : '';
+      renderAll();
+    });
+    return stepLine;
   }
 
   /* ---- Live reading estimate ---- */
@@ -2690,15 +2747,15 @@
     return node;
   }
 
-  function handleBlockInlineEdit(blk, field, val) {
-    var lang = state.editLang;
-    if (field === 'addOption') {
+  /* What the editor does for the actions a slide reports, and for a video link, which it checks before keeping
+     it. Blocks.INLINE_EDIT names every field a slide reports and how each text is kept. */
+  var INLINE_HANDLERS = {
+    addOption: function (blk) {
       mutate(function () {
         blk.data.options.push({ id: Model.uid('opt'), label: Model.loc('Nieuwe optie', 'New option', 'Neue Option'), isCorrect: false, feedback: Model.loc('', '', '') });
       }, { label: uiText('add option') });
-      return;
-    }
-    if (field === 'addPin') {
+    },
+    addPin: function (blk, val) {
       var palette = Model.HOTSPOT_PIN_COLORS || [{ hex: '#0072CE' }];
       var nextColor = palette[(blk.data.pins || []).length % palette.length].hex;
       var newPinId = Model.uid('opt');
@@ -2714,17 +2771,17 @@
         state.selectedPinId = newPinId;
       }, { label: uiText('add hotspot pin') });
       showToast(uiText('Hotspot pin placed — edit its title, color, and explanation in Settings.'));
-      return;
-    }
-    if (field === 'freeform' && val) {
+    },
+    freeform: function (blk, val) {
+      if (!val) return;
       mutate(function () {
         blk.data.posX = Math.max(4, Math.min(96, Number(val.posX) || 50));
         blk.data.posY = Math.max(6, Math.min(94, Number(val.posY) || 50));
         blk.data.widthPct = Math.max(15, Math.min(95, Number(val.widthPct) || 38));
       }, { label: uiText('move image'), skipCanvas: true });
-      return;
-    }
-    if (field === 'movePin' && val && val.id) {
+    },
+    movePin: function (blk, val) {
+      if (!val || !val.id) return;
       var targetPin = (blk.data.pins || []).find(function (p) { return p.id === val.id; });
       if (targetPin) {
         mutate(function () {
@@ -2734,77 +2791,28 @@
         }, { label: uiText('move hotspot pin') });
         if (val.keyboard) canvasCardEl.querySelector('[data-pin-id="' + CSS.escape(val.id) + '"]')?.focus({preventScroll:true});
       }
-      return;
-    }
-    if (field === 'selectPin') {
+    },
+    selectPin: function (blk, val) {
       state.selectedPinId = val || '';
       if (state.selectedBlockId === blk.id && state.inspectorTab === 'block') {
         renderInspector();
       }
-      return;
-    }
-    if (field.startsWith('style:')) {
-      var styleKey = field.slice(6);
+    },
+    'style:': function (blk, val, styleKey) {
       mutate(function () {
         blk.settings.textStyles = Object.assign({}, blk.settings.textStyles, { [styleKey]: val });
       }, { label: uiText('change text style') });
       canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] [data-format-field="' + CSS.escape(styleKey) + '"]')?.focus();
-      return;
-    }
-    var factorProp = field.match(/^(factorDomain|factorWeight):(.+)$/);
-    if (factorProp) {
-      var targetF = (blk.data.factors || []).find(function (entry) { return entry.id === factorProp[2]; });
-      if (targetF) {
-        if (factorProp[1] === 'factorDomain') {
-          mutate(function () { targetF.domain = val; }, { label: uiText('change factor color') });
-        } else {
-          mutate(function () { targetF.weight = Math.max(1, Math.min(5, parseInt(val, 10) || 1)); }, { label: uiText('change factor weight') });
-        }
-      }
-      return;
-    }
-    if (typeof val === 'string') val = keepWithin(val, inlineLimit(blk, field));
-    // The big number of a figure card is the same in every language.
-    if (field === 'value' && blk.type === 'stat_highlight') {
-      mutate(function () { blk.data.value = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    var nestedField = field.match(/^(citation|factorLabel|pinLabel|pinDetail):(.+)$/);
-    if (nestedField) {
-      var isCitation = nestedField[1] === 'citation';
-      var isFactor = nestedField[1] === 'factorLabel';
-      var items = isCitation ? blk.data.items : (isFactor ? blk.data.factors : blk.data.pins);
-      var item = items.find(function (entry) { return entry.id === nestedField[2]; });
-      var key = isCitation ? 'citation' : (isFactor || nestedField[1] === 'pinLabel' ? 'label' : 'detail');
-      if (item) {
-        mutate(function () { item[key] = Model.setLocalized(item[key], lang, val); }, { recordUndo: false, rerender: false });
-        syncInspectorField(field, val);
-      }
-      return;
-    }
-    var pictureField = field.match(/^(optionDetail|profileQuestion):(.+)$/);
-    if (pictureField) {
-      var detailOf = pictureField[1] === 'optionDetail';
-      var entryFor = ((detailOf ? blk.data.options : blk.data.questions) || []).find(function (entry) { return entry.id === pictureField[2]; });
-      var entryKey = detailOf ? 'detail' : 'label';
-      if (entryFor) mutate(function () { entryFor[entryKey] = Model.setLocalized(entryFor[entryKey], lang, val); }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field.indexOf('option:') === 0) {
-      var oid = field.slice(7);
-      var opt = (blk.data.options || []).find(function (o) { return o.id === oid; });
-      if (opt) mutate(function () { opt.label = Model.setLocalized(opt.label, lang, val); }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'speakerName') {
-      mutate(function () { blk.data.speakerName = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'agentBrief') {
-      mutate(function () { blk.data.agentBrief = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'videoUrl') {
+    },
+    'factorDomain:': function (blk, val, id) {
+      var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
+      if (factor) mutate(function () { factor.domain = val; }, { label: uiText('change factor color') });
+    },
+    'factorWeight:': function (blk, val, id) {
+      var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
+      if (factor) mutate(function () { factor.weight = Math.max(1, Math.min(5, parseInt(val, 10) || 1)); }, { label: uiText('change factor weight') });
+    },
+    videoUrl: function (blk, val) {
       var parsedV = Model.parseVideoUrl(val);
       if (!parsedV.embedUrl) {
         var videoInput = academyUi && canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] .el-video-inline-row input');
@@ -2819,15 +2827,32 @@
         blk.data.embedUrl = parsedV.embedUrl || '';
         if (parsedV.startSeconds !== null && !blk.data.startSeconds) blk.data.startSeconds = parsedV.startSeconds;
       }, { label: uiText('embed video') });
+    },
+  };
+
+  /* A change made on the slide. Texts are kept where Blocks.inlineTarget says, cut at the length the server
+     keeps; typing a text of the block itself turns an empty step into a draft. */
+  function handleBlockInlineEdit(blk, field, val) {
+    var place = Blocks.inlineField(field);
+    if (place.entry.action) {
+      registryEntry(INLINE_HANDLERS, place.name)(blk, val, place.id);
       return;
     }
+    if (typeof val === 'string') val = keepWithin(val, Blocks.inlineLimit(blk.type, field));
+    if (place.entry.checked) {
+      registryEntry(INLINE_HANDLERS, place.name)(blk, val);
+      return;
+    }
+    var target = Blocks.inlineTarget(blk, field);
+    if (!target) return;
     mutate(function () {
-      blk.data[field] = Model.setLocalized(blk.data[field], lang, val);
-      var pair = currentModuleAndStep();
-      if (pair.step && pair.step.status === 'empty' && String(val || '').trim()) {
+      Blocks.writeInlineText(target, val, state.editLang);
+      var pair = target.own && currentModuleAndStep();
+      if (pair && pair.step && pair.step.status === 'empty' && String(val || '').trim()) {
         pair.step.status = 'draft';
       }
     }, { recordUndo: false, rerender: false });
+    if (target.sync) syncInspectorField(field, val);
   }
 
   function buildBlockToolbar(pair, blk, bIdx) {
@@ -2863,12 +2888,7 @@
         fn: function () {
           var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === state.selectedBlockId; });
           if (liveIdx <= 0) return;
-          mutate(function () {
-            var a = pair.step.blocks;
-            var t = a[liveIdx - 1];
-            a[liveIdx - 1] = a[liveIdx];
-            a[liveIdx] = t;
-          }, { label: uiText('move block up') });
+          mutate(function () { swapEntries(pair.step.blocks, liveIdx - 1, liveIdx); }, { label: uiText('move block up') });
         },
       },
       {
@@ -2878,12 +2898,7 @@
         fn: function () {
           var liveIdx = (pair.step.blocks || []).findIndex(function (b) { return b.id === state.selectedBlockId; });
           if (liveIdx < 0 || liveIdx >= pair.step.blocks.length - 1) return;
-          mutate(function () {
-            var a = pair.step.blocks;
-            var t = a[liveIdx + 1];
-            a[liveIdx + 1] = a[liveIdx];
-            a[liveIdx] = t;
-          }, { label: uiText('move block down') });
+          mutate(function () { swapEntries(pair.step.blocks, liveIdx + 1, liveIdx); }, { label: uiText('move block down') });
         },
       },
       {
@@ -3328,12 +3343,6 @@
     return kept;
   }
 
-  function inlineLimit(blk, field) {
-    var nested = field.match(/^(citation|factorLabel|pinLabel|pinDetail|optionDetail|profileQuestion|option):/);
-    if (nested) return { citation: Model.LIMITS.entry.citation, pinDetail: Model.LIMITS.entry.detail, optionDetail: Model.LIMITS.picture.detail }[nested[1]] || Model.LIMITS.entry.label;
-    return Model.textLimit(blk.type, field === 'videoUrl' ? 'url' : field);
-  }
-
   /* A problem with what was typed, said under the field in the shared inline notice. It goes once the author types again. */
   function fieldProblem(input, text) {
     if (!input.id) input.id = Model.uid('field');
@@ -3672,190 +3681,10 @@
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
 
-    if (state.inspectorTab === 'theme') {
-      var h = document.createElement('div');
-      h.className = 'el-insp-section-title';
-      h.textContent = uiText('Expedition Visual Style');
-      inspectorBodyEl.appendChild(h);
-
-      // UX-113: Visual Palette Cards with Swatches & Live Mini Specimen
-      var currentPreset = (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand';
-      var palettes = [
-        { id: 'xped-warm-sand', name: uiText('xPED Warm Sand (Recommended)') },
-        { id: 'xped-clean', name: uiText('xPED Cool Light') },
-        { id: 'high-contrast', name: uiText('High Contrast (Accessibility)') },
-      ];
-      var palGrid = document.createElement('div');
-      palGrid.className = 'el-palette-cards';
-      palettes.forEach(function (pal) {
-        var cardBtn = document.createElement('button');
-        cardBtn.type = 'button';
-        cardBtn.className = 'el-palette-card' + (currentPreset === pal.id ? ' is-selected' : '');
-        cardBtn.setAttribute('aria-pressed', String(currentPreset === pal.id));
-        var dots = document.createElement('div');
-        dots.className = 'el-palette-dots';
-        dots.dataset.xpedTheme = pal.id;
-        ['canvas', 'surface', 'action', 'accent'].forEach(function (tone) {
-          var dEl = document.createElement('span');
-          dEl.className = 'el-palette-dot tone-' + tone;
-          dots.appendChild(dEl);
-        });
-        var nm = document.createElement('strong');
-        nm.textContent = pal.name;
-        cardBtn.dataset.palette = pal.id;
-        cardBtn.append(dots, nm);
-        cardBtn.addEventListener('click', function () {
-          spec.dataset.xpedTheme = pal.id;
-          palGrid.querySelectorAll('[data-palette]').forEach(function (button) {
-            var selected = button.dataset.palette === pal.id;
-            button.classList.toggle('is-selected', selected);
-            button.setAttribute('aria-pressed', String(selected));
-          });
-          applyPalette.disabled = pal.id === currentPreset;
-        });
-        palGrid.appendChild(cardBtn);
-      });
-      inspectorBodyEl.appendChild(palGrid);
-
-      var spec = document.createElement('div');
-      spec.className = 'el-palette-specimen xped-surface-scope';
-      spec.setAttribute('data-xped-theme', currentPreset);
-      var specCard = document.createElement('div');
-      specCard.className = 'el-palette-specimen-card';
-      var specT = document.createElement('strong');
-      specT.textContent = uiText('Your next step');
-      var specP = document.createElement('span');
-      specP.textContent = uiText('A moment to reflect on what you learned.');
-      var sampleAction = document.createElement('span');
-      sampleAction.className = 'el-specimen-action';
-      sampleAction.textContent = uiText('Continue →');
-      var sampleFeedback = document.createElement('span');
-      sampleFeedback.className = 'el-specimen-feedback';
-      sampleFeedback.textContent = uiText('✓ Answer saved');
-      specCard.append(specT, specP, sampleAction, sampleFeedback);
-      spec.appendChild(specCard);
-      inspectorBodyEl.appendChild(spec);
-      var applyPalette = document.createElement('button');
-      applyPalette.className = 'el-btn el-btn-sm';
-      applyPalette.type = 'button';
-      applyPalette.disabled = true;
-      applyPalette.textContent = uiText('Apply palette to expedition');
-      applyPalette.addEventListener('click', function () {
-        mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: uiText('change palette') });
-      });
-      inspectorBodyEl.appendChild(applyPalette);
-
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
-        mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
-      }));
-
-      return;
-    }
-
-    if (state.inspectorTab === 'languages') {
-      var lh = document.createElement('div');
-      lh.id = 'el-course-languages';
-      lh.tabIndex = -1;
-      lh.className = 'el-insp-section-title';
-      lh.textContent = uiText('Course Languages');
-      inspectorBodyEl.appendChild(lh);
-
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Default Fallback Language'), defLang, [
-        ['nl', 'Nederlands (NL)'],
-        ['en', 'English (EN)'],
-        ['de', 'Deutsch (DE)'],
-      ].filter(function (option) { return courseLanguages.includes(option[0]); }), function (v) {
-        mutate(function () {
-          state.exp.defaultLanguage = v;
-          if ((state.exp.enabledLanguages || []).indexOf(v) < 0) state.exp.enabledLanguages.unshift(v);
-        }, { label: uiText('change default language') });
-      }));
-
-      var enabledSet = state.exp.enabledLanguages || ['nl', 'en', 'de'];
-      courseLanguages.forEach(function (code) {
-        var isDefault = code === defLang;
-        inspectorBodyEl.appendChild(fieldCheck(
-          uiText('Enable ') + Model.LANG_LABELS[code] + (isDefault ? uiText(' (default)') : ''),
-          enabledSet.indexOf(code) >= 0,
-          function (on) {
-            mutate(function () {
-              var next = (state.exp.enabledLanguages || ['nl']).filter(function (c) { return c !== code; });
-              if (on) next.push(code);
-              if (!next.length) next = [defLang];
-              state.exp.enabledLanguages = next;
-            }, { label: uiText('toggle language') });
-          },
-          isDefault
-        ));
-      });
-      return;
-    }
-
-    if (state.selectedTarget.type === 'endCards') {
-      var about = document.createElement('div');
-      about.className = 'el-insp-section-title';
-      about.textContent = uiText('endCards.title');
-      var explain = document.createElement('p');
-      explain.className = 'xped-caption';
-      explain.textContent = uiText('endCards.inspector');
-      inspectorBodyEl.append(about, explain);
-      return;
-    }
-
-    if (state.selectedTarget.type === 'startPage') {
-      var sp = state.exp.startPage;
-      var spHead = document.createElement('div');
-      spHead.className = 'el-insp-section-title';
-      spHead.textContent = uiText('Start Page Properties');
-      inspectorBodyEl.appendChild(spHead);
-
-      var hint = document.createElement('p');
-      hint.className = 'xped-caption';
-      hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
-      inspectorBodyEl.appendChild(hint);
-
-      if (academyUi) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('kind.label'), state.exp.deliveryMode || 'elearning', [
-          ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
-        ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
-      }
-      inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
-        mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
-      }, false));
-
-      inspectorBodyEl.appendChild(fieldText(uiText('Optional Intro YouTube/Vimeo URL'), sp.heroVideoUrl, function (v) {
-        mutate(function () {
-          sp.heroVideoUrl = v;
-          var parsed = Model.parseVideoUrl(v);
-          sp.heroVideoEmbedUrl = parsed.embedUrl || '';
-        }, { recordUndo: false });
-      }, false, '', Model.LIMITS.startPage.heroVideoUrl));
-
-      var addHl = document.createElement('button');
-      addHl.type = 'button';
-      addHl.className = 'el-btn el-btn-sm';
-      addHl.appendChild(Icons.icon('plus', 14));
-      addHl.appendChild(document.createTextNode(uiText('Add Start Page Highlight')));
-      addHl.addEventListener('click', function () {
-        mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: uiText('add highlight') });
-      });
-      inspectorBodyEl.appendChild(addHl);
-      var completion = document.createElement('details');
-      completion.className = 'el-completion-settings';
-      var legend = document.createElement('summary');
-      legend.textContent = uiText('Completion page');
-      completion.appendChild(legend);
-      [['summaryTitle', uiText('Summary title')], ['summaryIntro', uiText('Introduction')], ['summaryPlanHeading', uiText('Mini-plan heading')],
-        ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
-        completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
-          mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
-        }, false, '', Model.textLimit('startPage', item[0])));
-      });
-      inspectorBodyEl.appendChild(completion);
-      if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-      else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
-      return;
-    }
+    if (state.inspectorTab === 'theme') return buildThemePanel();
+    if (state.inspectorTab === 'languages') return buildLanguagesPanel(defLang);
+    if (state.selectedTarget.type === 'endCards') return buildEndCardsPanel();
+    if (state.selectedTarget.type === 'startPage') return buildStartPagePanel(lang);
 
     var pair = currentModuleAndStep();
     if (!pair.mod || !pair.step) return;
@@ -3864,347 +3693,12 @@
       inspectorBodyEl.appendChild(chooseBlockState(pair.step));
       return;
     }
-    if (state.inspectorTab === 'step' || !currentBlock()) {
-      var mod = pair.mod;
-      var step = pair.step;
-      var mh = document.createElement('div');
-      mh.className = 'el-insp-section-title';
-      mh.textContent = uiText('Station Settings');
-      inspectorBodyEl.appendChild(mh);
+    if (state.inspectorTab === 'step' || !currentBlock()) return buildStationPanel(pair.mod, pair.step, lang, defLang);
+    buildBlockPanel(pair, lang, defLang);
+  }
 
-      inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
-        mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
-      }, false, 'stationName', Model.LIMITS.module.title));
-
-      function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
-        var row = document.createElement('div');
-        row.className = 'el-insp-color-row';
-        var lbl = document.createElement('span');
-        lbl.className = 'el-insp-color-label';
-        lbl.textContent = labelText;
-        var trigger = document.createElement('button');
-        trigger.type = 'button';
-        trigger.className = 'el-color-pill-trigger';
-        trigger.setAttribute('aria-haspopup', 'menu');
-        trigger.setAttribute('aria-expanded', 'false');
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + effectiveDomain;
-        var nameMap = {
-          inherit: uiText('Same as station'),
-          bio: uiText('Biologisch (Mint)'),
-          psycho: uiText('Psychologisch (Blue)'),
-          social: uiText('Sociaal (Yellow)'),
-          coral: uiText('Accent (Coral)'),
-          general: uiText('General (Neutral Navy)'),
-        };
-        var txt = document.createElement('span');
-        txt.textContent = nameMap[currentDomain] || nameMap.general;
-        trigger.append(dot, txt, Icons.icon('chevronDown', 13));
-        trigger.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          openDomainColorMenu(trigger, currentDomain, allowInherit, onPick);
-        });
-        row.append(lbl, trigger);
-        return row;
-      }
-
-      inspectorBodyEl.appendChild(buildColorRow(
-        uiText('Biopsychosocial Color Theme'),
-        mod.domain || 'general',
-        mod.domain || 'general',
-        false,
-        function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
-      ));
-
-      // UX-108: Validated numeric duration input labeled as author estimate
-      var minWrap = document.createElement('div');
-      minWrap.className = 'el-field';
-      var minLab = document.createElement('label');
-      minLab.textContent = uiText('Estimated Minutes (author estimate, 1–120)');
-      var minInp = document.createElement('input');
-      minInp.type = 'text';
-      minInp.inputMode = 'numeric';
-      minInp.pattern = '[0-9]+';
-      minInp.value = String(mod.estimatedMinutes || 5);
-      minLab.htmlFor = minInp.id = Model.uid('mins');
-      var minErr = document.createElement('p');
-      minErr.className = 'el-insp-error';
-      minErr.hidden = true;
-      minErr.id = minInp.id + '-error';
-      minInp.setAttribute('aria-describedby', minErr.id);
-      minInp.addEventListener('input', function () {
-        var n = Number(minInp.value);
-        if (!/^\d+$/.test(minInp.value) || !Number.isInteger(n) || n < 1 || n > 120) {
-          minInp.setAttribute('aria-invalid', 'true');
-          minErr.textContent = uiText('Enter a whole number between 1 and 120 minutes.');
-          minErr.hidden = false;
-        } else {
-          minErr.hidden = true;
-          minInp.removeAttribute('aria-invalid');
-          mutate(function () { mod.estimatedMinutes = n; }, { recordUndo: false });
-        }
-      });
-      minWrap.append(minLab, minInp);
-      inspectorBodyEl.append(minWrap, minErr);
-
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Visible in Public Test Link'), mod.visibleToLearners !== false, function (v) {
-        mutate(function () { mod.visibleToLearners = v; }, { label: uiText('toggle station visibility') });
-      }));
-      inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
-        mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
-      }, true, '', Model.LIMITS.module.milestoneMessage));
-
-      var sh = document.createElement('div');
-      sh.className = 'el-insp-section-title';
-      sh.textContent = academyUi ? uiText('builder.thisStep') : uiText('Step Readiness & Flow');
-      inspectorBodyEl.appendChild(sh);
-
-      inspectorBodyEl.appendChild(buildColorRow(
-        uiText('Step Color Theme'),
-        step.domain || 'inherit',
-        Model.effectiveStepDomain(mod, step),
-        true,
-        function (v) {
-          mutate(function () {
-            if (v === 'inherit') delete step.domain;
-            else step.domain = v;
-          }, { label: uiText('change step theme') });
-        }
-      ));
-
-      inspectorBodyEl.appendChild(stepStatusField(step));
-
-      if (beamerSlides) {
-        var beamerTitle = document.createElement('div');
-        beamerTitle.className = 'el-insp-section-title';
-        beamerTitle.textContent = uiText('builder.beamerSettings');
-        inspectorBodyEl.append(beamerTitle, buildBeamerSettings(step));
-      }
-
-      // UX-073, UX-074, UX-075: Complete Visual Branching Rule Builder
-      var qBlocks = (step.blocks || []).filter(function (b) { return b.type === 'mcq' || b.type === 'myth_fact' || b.type === 'scale'; });
-      var rules = step.branching || [];
-      (rules.length ? rules : [null]).forEach(function (curRule, ruleIndex) {
-        if (curRule && (!mod.steps.some(function (s) { return s.id === curRule.targetStepId; }) || !qBlocks.some(function (b) { return b.id === curRule.blockId; }))) {
-          var brokenWarn = document.createElement('div');
-          brokenWarn.className = 'el-insp-warn';
-          brokenWarn.textContent = uiText('This jump has a missing question or destination. Choose a replacement or clear the rule.');
-          var clrBtn = document.createElement('button');
-          clrBtn.type = 'button';
-          clrBtn.className = 'el-btn el-btn-sm';
-          clrBtn.textContent = uiText('Clear broken rule');
-          clrBtn.addEventListener('click', function () {
-            mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: uiText('clear broken jump rule') });
-          });
-          brokenWarn.appendChild(document.createElement('br'));
-          brokenWarn.appendChild(clrBtn);
-          inspectorBodyEl.appendChild(brokenWarn);
-        }
-
-        if (qBlocks.length && mod.steps.length > 1) {
-          var brCard = document.createElement('div');
-          brCard.className = 'el-insp-card';
-          var brHead = document.createElement('div');
-          brHead.className = 'el-insp-card-head';
-          brHead.textContent = rules.length > 1 ? uiText('Conditional jump ') + (ruleIndex + 1) : uiText('Conditional jump');
-          brCard.appendChild(brHead);
-
-          var targetOpts = [['', uiText('Continue to next step (no jump)')]].concat(
-            mod.steps.filter(function (s) { return s.id !== step.id; }).map(function (s, i) {
-              return [s.id, uiText('Jump to: ') + (Model.getLocalized(s.title, lang, defLang) || (uiText('Step ') + (i + 1)))];
-            })
-          );
-          brCard.appendChild(fieldSelect(uiText('When answered…'), curRule ? curRule.targetStepId : '', targetOpts, function (tid) {
-            mutate(function () {
-              if (!tid) { if (curRule) step.branching.splice(ruleIndex, 1); return; }
-              if (curRule) { curRule.targetStepId = tid; return; }
-              var firstQ = qBlocks[0];
-              var defVal = firstQ.type === 'myth_fact' ? 'myth' : (firstQ.type === 'mcq' ? ((firstQ.data.options && firstQ.data.options[0] && firstQ.data.options[0].id) || '') : '5');
-              step.branching = [{ blockId: firstQ.id, operator: firstQ.type === 'scale' ? 'lte' : 'equals', value: defVal, targetStepId: tid }];
-            }, { label: uiText('update jump rule') });
-          }));
-
-          if (curRule) {
-            var srcBlock = qBlocks.find(function (b) { return b.id === curRule.blockId; }) || qBlocks[0];
-            if (qBlocks.length > 1 || !qBlocks.some(function (b) { return b.id === curRule.blockId; })) {
-              var qOpts = qBlocks.map(function (qb, qi) {
-                var qTxt = Model.getLocalized(qb.data.question || qb.data.statement, lang, defLang) || (Model.getBlockMeta(qb.type).label + ' #' + (qi + 1));
-                return [qb.id, qTxt];
-              });
-              brCard.appendChild(fieldSelect(uiText('Source question'), curRule.blockId, qOpts, function (bid) {
-                var pickedB = qBlocks.find(function (b) { return b.id === bid; }) || qBlocks[0];
-                mutate(function () {
-                  curRule.blockId = pickedB.id;
-                  curRule.operator = pickedB.type === 'scale' ? 'lte' : 'equals';
-                  curRule.value = pickedB.type === 'myth_fact' ? 'myth' : (pickedB.type === 'mcq' ? ((pickedB.data.options && pickedB.data.options[0] && pickedB.data.options[0].id) || '') : '5');
-                }, { label: uiText('change jump source') });
-              }));
-            }
-
-            if (srcBlock.type === 'myth_fact') {
-              brCard.appendChild(fieldSelect(uiText('If learner chooses'), curRule.value || 'myth', [
-                ['myth', uiText('Fabel / Myth')],
-                ['fact', uiText('Feit / Fact')],
-              ], function (val) {
-                mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump answer') });
-              }));
-            } else if (srcBlock.type === 'mcq') {
-              var optChoices = (srcBlock.data.options || []).map(function (o, oi) {
-                return [o.id, Model.getLocalized(o.label, lang, defLang) || (uiText('Option ') + (oi + 1))];
-              });
-              brCard.appendChild(fieldSelect(uiText('If learner chooses option'), curRule.value || (optChoices[0] && optChoices[0][0]) || '', optChoices, function (val) {
-                mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump option') });
-              }));
-            } else if (srcBlock.type === 'scale') {
-              brCard.appendChild(fieldSelect(uiText('Condition'), curRule.operator || 'lte', [
-                ['lte', uiText('Score is at most (≤)')],
-                ['gte', uiText('Score is at least (≥)')],
-                ['equals', uiText('Score equals (=)')],
-              ], function (op) {
-                mutate(function () { curRule.operator = op; }, { label: uiText('update jump operator') });
-              }));
-              brCard.appendChild(fieldText(uiText('Threshold (') + (srcBlock.data.min ?? 0) + '–' + (srcBlock.data.max ?? 10) + ')', curRule.value || '5', function (v) {
-                mutate(function () { curRule.value = v; }, { recordUndo: false });
-              }, false, '', Model.LIMITS.step.branchValue));
-            }
-          }
-          inspectorBodyEl.appendChild(brCard);
-        }
-
-      });
-
-      var otherStations = state.exp.modules.filter(function (other) { return other.id !== mod.id; });
-      if (otherStations.length) {
-        var moveLabel = document.createElement('div');
-        moveLabel.className = 'el-insp-section-title';
-        moveLabel.textContent = uiText('Move step');
-        inspectorBodyEl.appendChild(moveLabel);
-        if (mod.steps.length > 1) {
-          var destinations = otherStations.map(function (other) {
-            return [other.id, Model.getLocalized(other.title, lang, defLang) || uiText('Untitled station')];
-          });
-          inspectorBodyEl.appendChild(fieldSelect(uiText('Move to station'), '', [['', uiText('Choose a station…')]].concat(destinations), function (id) {
-            var destination = otherStations.find(function (other) { return other.id === id; });
-            if (!destination) return;
-            mutate(function () {
-              mod.steps.splice(mod.steps.indexOf(step), 1);
-              destination.steps.push(step);
-              state.selectedTarget = { type: 'step', moduleId: destination.id, stepId: step.id };
-            }, { label: uiText('move step to station') });
-            announceOutline(uiText('Moved step to ') + Model.getLocalized(destination.title, lang, defLang));
-          }));
-        } else {
-          var reason = document.createElement('p');
-          reason.className = 'xped-caption';
-          reason.textContent = uiText('Add another step to this station before moving its only step elsewhere.');
-          inspectorBodyEl.appendChild(reason);
-        }
-      }
-
-      // UX-019: Explain & disable Delete Step when station has only 1 step + offer quick Add step
-      var dangerRow = document.createElement('div');
-      dangerRow.className = 'el-btn-row el-danger-row';
-      var delStep = document.createElement('button');
-      delStep.type = 'button';
-      delStep.className = 'el-btn el-btn-danger el-btn-sm';
-      delStep.textContent = uiText('Delete Step');
-      var soleStep = (mod.steps || []).length <= 1;
-      delStep.disabled = soleStep;
-      delStep.addEventListener('click', async function () {
-        if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
-        // The course as it is now: a colleague's save may have arrived during the question.
-        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-        var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
-        if (!liveStep || liveMod.steps.length <= 1) return;
-        var removedIdx = liveMod.steps.indexOf(liveStep);
-        var removedStep = clone(liveStep);
-        var targetModId = liveMod.id;
-        if (!mutate(function () {
-          liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
-          // Keep incoming rules repairable. A scoped undo immediately restores their destination.
-          state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
-        }, { label: uiText('delete step') })) return;
-        focusOutlineSelection();
-        var affected = liveMod.steps.filter(function (other) {
-          return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
-        }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
-        showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
-          var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
-          if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
-          mutate(function () {
-            m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
-            state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
-          }, { label: uiText('restore step') });
-        });
-      });
-
-      var delMod = document.createElement('button');
-      delMod.type = 'button';
-      delMod.className = 'el-btn el-btn-danger el-btn-sm';
-      delMod.textContent = uiText('Delete Station');
-      // A course keeps at least one station.
-      var soleStation = academyUi && state.exp.modules.length <= 1;
-      delMod.disabled = soleStation;
-      delMod.addEventListener('click', async function () {
-        var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
-        if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
-        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-        if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
-        var removedModIdx = state.exp.modules.indexOf(liveMod);
-        var removedMod = clone(liveMod);
-        if (!mutate(function () {
-          state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
-          state.selectedTarget = { type: 'startPage' };
-        }, { label: uiText('delete station') })) return;
-        document.getElementById('el-nav-start-page').focus();
-        showToast(uiText('Station deleted.'), function () {
-          if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
-          mutate(function () {
-            state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
-            state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
-          }, { label: uiText('restore station') });
-        });
-      });
-      dangerRow.appendChild(delStep);
-      dangerRow.appendChild(delMod);
-      inspectorBodyEl.appendChild(dangerRow);
-      if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
-
-      if (soleStation) {
-        var stationNote = document.createElement('div');
-        stationNote.className = 'ac-notice';
-        stationNote.dataset.tone = 'info';
-        stationNote.id = Model.uid('sole-station');
-        var stationText = document.createElement('p');
-        stationText.className = 'ac-notice-text';
-        stationText.textContent = uiText('builder.soleStation');
-        stationNote.appendChild(stationText);
-        delMod.setAttribute('aria-describedby', stationNote.id);
-        inspectorBodyEl.appendChild(stationNote);
-      }
-      if (soleStep) {
-        var soleNote = document.createElement('div');
-        soleNote.className = 'el-insp-warn';
-        soleNote.textContent = uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ');
-        var quickAdd = document.createElement('button');
-        quickAdd.type = 'button';
-        quickAdd.className = 'el-btn el-btn-sm';
-        quickAdd.textContent = uiText('+ Add step');
-        quickAdd.addEventListener('click', function () {
-          state.focusStepTitleAfterRender = true;
-          mutate(function () {
-            var ns = Model.createStep('Stap ' + (mod.steps.length + 1), 'Step ' + (mod.steps.length + 1));
-            mod.steps.push(ns);
-            state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
-            state.selectedBlockId = '';
-          }, { label: uiText('add step') });
-        });
-        soleNote.appendChild(quickAdd);
-        inspectorBodyEl.appendChild(soleNote);
-      }
-      return;
-    }
-
+  /* The settings of the chosen block: what every block shares, then the settings of its type (INSPECTORS). */
+  function buildBlockPanel(pair, lang, defLang) {
     /* ---- Calm Contextual Block Settings (S-01, S-06, S-13) ---- */
     var blk = currentBlock();
     var d = blk.data;
@@ -4246,7 +3740,7 @@
     };
     var editTip = document.createElement('p');
     editTip.className = 'xped-caption el-edit-tip';
-    editTip.textContent = helpByType[blk.type] || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
+    editTip.textContent = registryEntry(helpByType, blk.type) || uiText('Edit visible headings and wording directly on the slide canvas; adjust behavior and extras here.');
     inspectorBodyEl.appendChild(editTip);
 
     // Options that few blocks need wait in a closed section at the end.
@@ -4259,6 +3753,42 @@
     moreOptions.appendChild(moreSummary);
     var moreHost = academyUi ? moreOptions : inspectorBodyEl;
 
+    buildRevealSetting(blk, pair, moreOptions, moreHost, lang, defLang);
+
+    function locField(lbl, key, multi) {
+      inspectorBodyEl.appendChild(fieldText(lbl, (d[key] && d[key][lang]) || '', function (v) {
+        mutate(function () { d[key] = Model.setLocalized(d[key], lang, v); }, { recordUndo: false });
+      }, multi, key, Model.textLimit(blk.type, key)));
+    }
+
+    // Learners and the audience find these in the one source list at the end of the step.
+    function sourceHint() {
+      var hint = document.createElement('p');
+      hint.className = 'xped-caption el-source-hint';
+      hint.textContent = uiText('builder.sourceShownBelow');
+      inspectorBodyEl.appendChild(hint);
+    }
+
+    function setFigureMedia(ref, asset) {
+      mutate(function () {
+        var previous = Model.XPED_ASSETS.find(function (a) { return a.path === d.media?.staticPath; });
+        var alt = Object.assign({}, d.alt);
+        Model.SUPPORTED_LANGS.forEach(function (code) {
+          if (!alt[code] || (alt[code] === previous?.alt?.[code] || alt[code] === previous?.previousAlt?.[code])) alt[code] = asset?.alt?.[code] || '';
+        });
+        d.media = ref;
+        d.alt = alt;
+      }, {label: uiText('update image')});
+    }
+
+    var inspector = registryEntry(INSPECTORS, blk.type);
+    if (inspector) inspector({ blk: blk, d: d, lang: lang, defLang: defLang, pair: pair, locField: locField, sourceHint: sourceHint, setFigureMedia: setFigureMedia });
+    buildMoveBlock(pair, blk, lang, defLang, moreHost);
+    if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
+  }
+
+  // Text, pictures and drawings can wait until the learner answered a question on the step.
+  function buildRevealSetting(blk, pair, moreOptions, moreHost, lang, defLang) {
     // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
     if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
       var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
@@ -4294,906 +3824,10 @@
         moreHost.appendChild(revWarn);
       }
     }
+  }
 
-    function locField(lbl, key, multi) {
-      inspectorBodyEl.appendChild(fieldText(lbl, (d[key] && d[key][lang]) || '', function (v) {
-        mutate(function () { d[key] = Model.setLocalized(d[key], lang, v); }, { recordUndo: false });
-      }, multi, key, Model.textLimit(blk.type, key)));
-    }
-
-    // Learners and the audience find these in the one source list at the end of the step.
-    function sourceHint() {
-      var hint = document.createElement('p');
-      hint.className = 'xped-caption el-source-hint';
-      hint.textContent = uiText('builder.sourceShownBelow');
-      inspectorBodyEl.appendChild(hint);
-    }
-
-    function setFigureMedia(ref, asset) {
-      mutate(function () {
-        var previous = Model.XPED_ASSETS.find(function (a) { return a.path === d.media?.staticPath; });
-        var alt = Object.assign({}, d.alt);
-        Model.SUPPORTED_LANGS.forEach(function (code) {
-          if (!alt[code] || (alt[code] === previous?.alt?.[code] || alt[code] === previous?.previousAlt?.[code])) alt[code] = asset?.alt?.[code] || '';
-        });
-        d.media = ref;
-        d.alt = alt;
-      }, {label: uiText('update image')});
-    }
-
-    if (blk.type === 'video') {
-      // UX-038 & UX-039: Explicit trim preservation/reset on URL replacement + joint Start/End validation
-      var urlWrap = document.createElement('div');
-      urlWrap.className = 'el-field';
-      var urlLab = document.createElement('label');
-      urlLab.textContent = uiText('YouTube or Vimeo URL');
-      var urlInp = document.createElement('input');
-      urlInp.type = 'url';
-      urlInp.value = d.url || '';
-      urlLab.htmlFor = urlInp.id = Model.uid('vidurl');
-      var trimPrompt = document.createElement('div');
-      trimPrompt.className = 'el-insp-warn';
-      trimPrompt.hidden = true;
-      urlInp.addEventListener('change', function () {
-        var v = urlInp.value.trim();
-        var oldId = d.videoId || '';
-        var p = Model.parseVideoUrl(v);
-        var hadManualTrim = d.startSeconds != null || d.endSeconds != null;
-        if (v && !p.embedUrl) {
-          if (academyUi) {
-            trimPrompt.hidden = true;
-            fieldProblem(urlInp, uiText('builder.videoLinkInvalid'));
-            return;
-          }
-          trimPrompt.textContent = p.error || uiText('Use a YouTube or Vimeo link.');
-          trimPrompt.hidden = false;
-          return;
-        }
-        function applyVideo(keepTrim) {
-          mutate(function () {
-            d.url = v;
-            d.provider = p.provider || '';
-            d.videoId = p.videoId || '';
-            d.embedUrl = p.embedUrl || '';
-            if (!keepTrim) { d.startSeconds = p.startSeconds; d.endSeconds = null; }
-          }, { label: uiText('update video link') });
-        }
-        if (!v || !oldId || !hadManualTrim || (oldId === p.videoId && p.startSeconds == null)) {
-          applyVideo(!!v && oldId === p.videoId && hadManualTrim);
-          return;
-        }
-        trimPrompt.replaceChildren();
-        var promptCopy = document.createElement('p');
-        var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? uiText('end') : formatSecondsHuman(d.endSeconds));
-        promptCopy.textContent = uiText('This video has a different start point. Choose which trim to use.');
-        var fromLink = document.createElement('button');
-        fromLink.type = 'button';
-        fromLink.className = 'el-btn el-btn-primary el-btn-sm';
-        fromLink.textContent = uiText('Use link time (') + formatSecondsHuman(p.startSeconds || 0) + ')';
-        fromLink.onclick = function () { applyVideo(false); };
-        var keep = document.createElement('button');
-        keep.type = 'button';
-        keep.className = 'el-btn el-btn-sm';
-        keep.textContent = uiText('Keep ') + previousTrim;
-        keep.onclick = function () { applyVideo(true); };
-        trimPrompt.append(promptCopy, fromLink, keep);
-        trimPrompt.hidden = false;
-
-      });
-      urlWrap.append(urlLab, urlInp);
-      inspectorBodyEl.append(urlWrap, trimPrompt);
-
-      var timeErr = document.createElement('p');
-      timeErr.className = 'el-insp-error';
-      timeErr.hidden = true;
-      var segPreview = document.createElement('p');
-      segPreview.className = 'xped-caption';
-
-      function refreshVideoTimingMeta(rawStart, rawEnd) {
-        var sSec = Model.parseTimestampSeconds(rawStart);
-        var eSec = Model.parseTimestampSeconds(rawEnd);
-        if (rawStart.trim() && sSec === null) {
-          timeErr.textContent = uiText('Start time not recognized (use e.g. 1:15 or 75).');
-          timeErr.hidden = false;
-          return false;
-        }
-        if (rawEnd.trim() && eSec === null) {
-          timeErr.textContent = uiText('End time not recognized (use e.g. 2:45 or 165).');
-          timeErr.hidden = false;
-          return false;
-        }
-        if (sSec !== null && eSec !== null && eSec <= sSec) {
-          timeErr.textContent = uiText('End time (') + formatSecondsHuman(eSec) + uiText(') must be after Start time (') + formatSecondsHuman(sSec) + ').';
-          timeErr.hidden = false;
-          return false;
-        }
-        timeErr.hidden = true;
-        if (sSec !== null || eSec !== null) {
-          segPreview.textContent = uiText('Effective clip: ') + (sSec !== null ? formatSecondsHuman(sSec) : '0:00') + ' – ' + (eSec !== null ? formatSecondsHuman(eSec) : uiText('end'));
-        } else {
-          segPreview.textContent = uiText('Plays full video from start to finish.');
-        }
-        return true;
-      }
-
-      var startField = fieldText(uiText('Start Time (e.g. 1:15)'), d.startSeconds !== null && d.startSeconds !== undefined ? formatSecondsHuman(d.startSeconds) : '', function (v) {
-        var endVal = endField.querySelector('input').value;
-        if (refreshVideoTimingMeta(v, endVal)) {
-          mutate(function () { d.startSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
-        }
-      });
-      var endField = fieldText(uiText('End Time (e.g. 2:45)'), d.endSeconds !== null && d.endSeconds !== undefined ? formatSecondsHuman(d.endSeconds) : '', function (v) {
-        var startVal = startField.querySelector('input').value;
-        if (refreshVideoTimingMeta(startVal, v)) {
-          mutate(function () { d.endSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
-        }
-      });
-      refreshVideoTimingMeta(startField.querySelector('input').value, endField.querySelector('input').value);
-      inspectorBodyEl.append(startField, endField, timeErr, segPreview);
-      locField(uiText('Collapsible Transcript / Summary'), 'transcript', true);
-    } else if (blk.type === 'image') {
-      // UX-037: Warn when switching split -> full/framed if side text exists
-      var hasSideText = Model.SUPPORTED_LANGS.some(function (code) {
-        return !!((d.sideHeading || {})[code]?.trim() || (d.sideBody || {})[code]?.trim());
-      });
-      var wasSplit = d.layout === 'split-left' || d.layout === 'split-right';
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Layout'), d.layout || 'full', [
-        ['full', uiText('Full Width')],
-        ['framed', uiText('Framed Visual')],
-        ['split-left', uiText('Split: Image Left')],
-        ['split-right', uiText('Split: Image Right')],
-        ['freeform', uiText('Freeform (drag anywhere on slide)')],
-      ], function (v) {
-        mutate(function () {
-          if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
-          d.layout = v;
-          if (v === 'freeform') {
-            if (!Number.isFinite(Number(d.posX))) d.posX = 50;
-            if (!Number.isFinite(Number(d.posY))) d.posY = 50;
-            if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
-          }
-        }, { label: uiText('change image layout') });
-      }));
-      if (d.layout === 'freeform') {
-        var freeHint = document.createElement('p');
-        freeHint.className = 'el-inspector-hint';
-        freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
-        inspectorBodyEl.appendChild(freeHint);
-        [
-          ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
-          ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
-          ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
-        ].forEach(function (spec) {
-          var row = document.createElement('label');
-          row.className = 'el-field';
-          var cap = document.createElement('span');
-          cap.className = 'el-field-label';
-          var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
-          cap.textContent = spec[1] + ': ' + curVal + '%';
-          var rng = document.createElement('input');
-          rng.type = 'range';
-          rng.min = String(spec[2]);
-          rng.max = String(spec[3]);
-          rng.value = String(curVal);
-          Blocks.fillRange(rng);
-          // One undo step per drag or key press. The panel stays as it is, so the slider keeps the pointer and the keyboard.
-          var starting = false;
-          rng.addEventListener('pointerdown', function () { rng.focus(); starting = true; });
-          rng.addEventListener('keydown', function (event) { if (!event.repeat) starting = true; });
-          rng.addEventListener('input', function () {
-            var next = Number(rng.value);
-            cap.textContent = spec[1] + ': ' + next + '%';
-            if (starting) {
-              starting = false;
-              pushUndo(spec[5]);
-              lastEditingField = rng;
-            }
-            mutate(function () { d[spec[0]] = next; }, { recordUndo: false, rerender: false });
-          });
-          row.append(cap, rng);
-          inspectorBodyEl.appendChild(row);
-        });
-      }
-      if (!wasSplit && hasSideText) {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
-          mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
-        }));
-      }
-
-      // S-06: Image Alignment & Focal Point Controls
-      if (!wasSplit) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Alignment'), d.align || 'center', [
-          ['left', uiText('Left aligned')],
-          ['center', uiText('Centered')],
-          ['right', uiText('Right aligned')],
-        ], function (v) { mutate(function () { d.align = v; }, { label: uiText('change image alignment') }); }));
-      }
-      if (academyUi) buildCropSettings(d, lang);
-      else {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
-          mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
-        }));
-      }
-      var focalCard = document.createElement('div');
-      focalCard.hidden = !d.crop || !!academyUi;
-      focalCard.className = 'el-insp-card';
-      var fcHead = document.createElement('div');
-      fcHead.className = 'el-insp-card-head';
-      fcHead.textContent = uiText('Focal Point (crop anchor)');
-      focalCard.appendChild(fcHead);
-      var fRow = document.createElement('div');
-      fRow.className = 'el-coord-row';
-      ['focalX', 'focalY'].forEach(function (axis) {
-        var fw = document.createElement('div');
-        fw.className = 'el-field';
-        var fl = document.createElement('label');
-        fl.textContent = axis === 'focalX' ? uiText('Horizontal %') : uiText('Vertical %');
-        var fi = document.createElement('input');
-        fl.htmlFor = fi.id = Model.uid('focal');
-        fi.type = 'number';
-        fi.min = '0';
-        fi.max = '100';
-        fi.value = String(d[axis] ?? 50);
-        fi.addEventListener('change', function () {
-          if (!fi.value || !fi.checkValidity()) { fi.reportValidity(); return; }
-          var nv = Number(fi.value);
-          mutate(function () { d[axis] = nv; }, { recordUndo: false });
-        });
-        fw.append(fl, fi);
-        fRow.appendChild(fw);
-      });
-      focalCard.appendChild(fRow);
-      inspectorBodyEl.appendChild(focalCard);
-
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
-      if (!d.decorative) locField(uiText('Alt Text (Accessibility)'), 'alt', false);
-      if (academyUi) {
-        inspectorBodyEl.appendChild(fieldCheck(uiText('builder.decorative'), !!d.decorative, function (checked) {
-          mutate(function () { if (checked) d.decorative = true; else delete d.decorative; }, { label: uiText('builder.decorative') });
-        }));
-      }
-    } else if (blk.type === 'audio') {
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update audio') }); }, true));
-      locField(uiText('Collapsible Transcript'), 'transcript', true);
-    } else if (blk.type === 'callout') {
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [
-        ['tip', uiText('Navy')],
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
-    } else if (blk.type === 'stat_highlight') {
-      inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
-        mutate(function () { d.value = v; }, { recordUndo: false });
-      }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
-      inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
-        var trimmed = v.trim();
-        var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
-        mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
-      }, false));
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', [
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-        ['coral', uiText('Accent (Coral)')],
-      ], function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
-      locField(uiText('Headline'), 'headline', false);
-      locField(uiText('Explanation'), 'caption', true);
-      locField(uiText('Source label'), 'sourceLabel', false);
-      inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
-        mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.url));
-      sourceHint();
-    } else if (blk.type === 'story') {
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
-      if (d.media && d.media.kind !== 'none') {
-        var frame = document.createElement('fieldset');
-        frame.className = 'el-portrait-controls';
-        var portraitLegend = document.createElement('legend');
-        portraitLegend.textContent = uiText('Portrait framing');
-        frame.appendChild(portraitLegend);
-        [['portraitZoom', uiText('Zoom'), 50, 250, 100], ['portraitX', uiText('Horizontal position'), -75, 75, 0],
-          ['portraitY', uiText('Vertical position'), -75, 75, 0]].forEach(function (setting) {
-          var [key, name, min, max, fallback] = setting;
-          var label = document.createElement('label');
-          var range = document.createElement('input');
-          var value = document.createElement('output');
-          range.type = 'range';
-          range.id = Model.uid('portrait');
-          label.htmlFor = range.id;
-          label.textContent = name;
-          range.min = min;
-          range.max = max;
-          range.value = d[key] ?? fallback;
-          Blocks.fillRange(range);
-          value.value = range.value + '%';
-          range.addEventListener('input', function () {
-            value.value = range.value + '%';
-            mutate(function () { d[key] = Number(range.value); }, { rerender: false, recordUndo: false });
-          });
-          frame.append(label, value, range);
-        });
-        var reset = document.createElement('button');
-        reset.type = 'button';
-        reset.className = 'el-btn el-btn-sm';
-        reset.textContent = uiText('Reset framing');
-        reset.onclick = function () {
-          mutate(function () { d.portraitZoom = 100; d.portraitX = 0; d.portraitY = 0; }, {label: uiText('reset portrait framing')});
-        };
-        frame.appendChild(reset);
-        inspectorBodyEl.appendChild(frame);
-      }
-    } else if (blk.type === 'sources') {
-      // UX-041 & UX-042: Multiline auto-growing citation + DOI normalization preview + undoable Remove
-      locField(uiText('Drawer Heading (e.g. Bron)'), 'title', false);
-      (d.items || []).forEach(function (item, idx) {
-        var sCard = document.createElement('div');
-        sCard.className = 'el-insp-card';
-        var sHead = document.createElement('div');
-        sHead.className = 'el-insp-card-head';
-        sHead.appendChild(document.createTextNode(uiText('Reference ') + (idx + 1)));
-        var rmSrc = document.createElement('button');
-        rmSrc.type = 'button';
-        rmSrc.className = 'el-btn el-btn-danger el-btn-sm';
-        rmSrc.textContent = uiText('Remove');
-        rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
-        rmSrc.addEventListener('click', function () {
-          var removed = clone(item);
-          mutate(function () { d.items.splice(idx, 1); }, { label: uiText('remove reference') });
-          showToast(uiText('Reference removed.'), function () {
-            var entries = findLiveBlock(blk.id)?.data.items;
-            if (entries && !entries.some(function (entry) { return entry.id === removed.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removed); }, { label: uiText('restore reference') });
-            }
-          });
-        });
-        sHead.appendChild(rmSrc);
-        sCard.appendChild(sHead);
-        sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
-          mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
-        }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
-        sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
-          mutate(function () { item.url = v; }, { recordUndo: false });
-        }, false, '', Model.LIMITS.url));
-        var normLink = Model.normalizeCitationLink(item.url);
-        if (normLink.url) {
-          var lPrev = document.createElement('span');
-          lPrev.className = 'xped-caption';
-          lPrev.textContent = uiText('Resolves to: ') + normLink.url;
-          sCard.appendChild(lPrev);
-        }
-        inspectorBodyEl.appendChild(sCard);
-      });
-      var addSrc = document.createElement('button');
-      addSrc.type = 'button';
-      addSrc.className = 'el-btn el-btn-sm';
-      addSrc.textContent = uiText('+ Add Reference');
-      addSrc.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
-      });
-      inspectorBodyEl.appendChild(addSrc);
-    } else if (blk.type === 'mcq') {
-      // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
-      var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
-        ['poll', uiText('Poll / Opinion (no right or wrong)')],
-        ['graded', uiText('Knowledge Check (graded answer key)')],
-      ], function (v) {
-        mutate(function () {
-          d.graded = v === 'graded';
-          if (d.graded && blk.settings.allowMultiple) d.checkMode = 'submit';
-        }, { label: uiText('change question mode') });
-      }));
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow multiple selections'), blk.settings.allowMultiple, function (v) {
-        mutate(function () {
-          blk.settings.allowMultiple = v;
-          if (v && d.graded) d.checkMode = 'submit';
-        }, { label: uiText('toggle multi-select') });
-      }));
-      if (blk.settings.allowMultiple && isGraded) {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Feedback Timing'), d.checkMode || 'submit', [
-          ['submit', uiText('Wait for "Check answers" button (recommended)')],
-          ['immediate', uiText('Check immediately on each click')],
-        ], function (v) { mutate(function () { d.checkMode = v; }, { label: uiText('change check timing') }); }));
-      }
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer stats after answering'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer results') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-
-      (d.options || []).forEach(function (opt, idx) {
-        var oCard = document.createElement('div');
-        oCard.className = 'el-insp-card';
-        var oHead = document.createElement('div');
-        oHead.className = 'el-insp-card-head';
-        oHead.appendChild(document.createTextNode(uiText('Option ') + String.fromCharCode(65 + idx)));
-        if ((d.options || []).length > 2) {
-          var rmO = document.createElement('button');
-          rmO.type = 'button';
-          rmO.className = 'el-btn el-btn-danger el-btn-sm';
-          rmO.textContent = uiText('Remove');
-          rmO.addEventListener('click', function () {
-            mutate(function () { d.options.splice(idx, 1); }, { label: uiText('remove option') });
-          });
-          oHead.appendChild(rmO);
-        }
-        oCard.appendChild(oHead);
-        oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
-          mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
-        if (isGraded) {
-          oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
-            mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });
-          }));
-        }
-        oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
-          mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.feedback));
-        inspectorBodyEl.appendChild(oCard);
-      });
-      locField(uiText('General Explanation (after answer)'), 'explanation', true);
-    } else if (blk.type === 'myth_fact') {
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Correct Answer'), d.correctAnswer || 'myth', [
-        ['myth', uiText('Fabel / Myth')],
-        ['fact', uiText('Feit / Fact')],
-      ], function (v) { mutate(function () { d.correctAnswer = v; }, { label: uiText('change correct answer') }); }));
-      locField(uiText('Explanation Reveal (shown after click)'), 'explanation', true);
-      inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
-        mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-      }, false, '', Model.LIMITS.url));
-      sourceHint();
-    } else if (blk.type === 'scale') {
-      // UX-051: One-click Scale Anchor Presets
-      var presetOpts = [['', uiText('Apply anchor preset…')]].concat(
-        (Model.SCALE_ANCHOR_PRESETS || []).map(function (pr) { return [pr.id, pr.label]; })
-      );
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Quick Anchor Preset'), '', presetOpts, function (pid) {
-        var preset = (Model.SCALE_ANCHOR_PRESETS || []).find(function (p) { return p.id === pid; });
-        if (!preset) return;
-        mutate(function () {
-          d.min = preset.min;
-          d.max = preset.max;
-          d.minLabel = Object.assign({}, preset.minLabel);
-          d.maxLabel = Object.assign({}, preset.maxLabel);
-        }, { label: uiText('apply scale preset') });
-      }));
-      locField(uiText('Left Endpoint Label'), 'minLabel', false);
-      locField(uiText('Right Endpoint Label'), 'maxLabel', false);
-      locField(uiText('Helper Note'), 'feedback', true);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer average'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer average') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-    } else if (blk.type === 'wordcloud') {
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Show anonymous peer word cloud'), blk.settings.showPeerResults, function (v) {
-        mutate(function () { blk.settings.showPeerResults = v; }, { label: uiText('toggle peer word cloud') });
-        if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
-          updateBuilderShareFlags({ collectResponses: true, showPeerResults: true }, uiText('Group results enabled for this expedition.'));
-        }
-      }));
-    } else if (blk.type === 'ranking') {
-      (d.items || []).forEach(function (it, idx) {
-        inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
-          mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label));
-      });
-      var addRank = document.createElement('button');
-      addRank.type = 'button';
-      addRank.className = 'el-btn el-btn-sm';
-      addRank.textContent = uiText('+ Add Item');
-      addRank.addEventListener('click', function () {
-        mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add ranking item') });
-      });
-      inspectorBodyEl.appendChild(addRank);
-    } else if (blk.type === 'hotspot') {
-      var selectedPin = (d.pins || []).find(function (p) { return p.id === state.selectedPinId; }) || (d.pins || [])[0];
-      if (selectedPin) {
-        var preview = document.createElement('figure');
-        preview.className = 'xped-inspector-pin';
-        var imgUrl = Model.resolveMediaUrl(d.media, null, lang, assetUrl);
-        if (imgUrl) {
-          var thumb = document.createElement('div');
-          thumb.className = 'xped-inspector-pin-image';
-          var previewImage = document.createElement('img');
-          previewImage.alt = '';
-          setMediaSource(previewImage, imgUrl);
-          var markers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          markers.classList.add('xped-hotspot-overlay');
-          markers.setAttribute('aria-hidden', 'true');
-          markers.appendChild(Blocks.pinMarker(selectedPin, d.pins.indexOf(selectedPin) + 1));
-          thumb.append(previewImage, markers);
-          preview.appendChild(thumb);
-        }
-        var previewCaption = document.createElement('figcaption');
-        previewCaption.textContent = Model.getLocalized(pair.step.title, lang, defLang) + ' · ' + (Model.getLocalized(selectedPin.label, lang, defLang) || uiText('Pin ') + (d.pins.indexOf(selectedPin) + 1));
-        preview.appendChild(previewCaption);
-        inspectorBodyEl.appendChild(preview);
-        if (d.pins.length > 1) {
-          var selector = fieldSelect(uiText('Selected point'), selectedPin.id, d.pins.map(function (pin, index) {
-            return [pin.id, (index + 1) + '. ' + (Model.getLocalized(pin.label, lang, defLang) || uiText('Untitled point'))];
-          }), function (id) {
-            state.selectedPinId = id;
-            renderInspector();
-            renderCanvas();
-            inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
-          });
-          selector.classList.add('xped-phone-pin-selector');
-          inspectorBodyEl.appendChild(selector);
-        }
-      }
-      (d.pins || []).forEach(function (pin, idx) {
-        var pCard = document.createElement('div');
-        pCard.className = 'el-insp-card';
-        pCard.dataset.pinId = pin.id;
-        pCard.classList.toggle('is-selected-pin', pin === selectedPin);
-        var pHead = document.createElement('div');
-        pHead.className = 'el-insp-card-head';
-        var pinHeading = document.createElement('button');
-        pinHeading.type = 'button';
-        pinHeading.className = 'el-btn el-btn-sm';
-        pinHeading.textContent = uiText('Pin ') + (idx + 1);
-        pinHeading.setAttribute('aria-pressed', String(pin === selectedPin));
-        pinHeading.onclick = function () {
-          state.selectedPinId = pin.id;
-          renderInspector();
-          renderCanvas();
-          inspectorBodyEl.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] input')?.focus({ preventScroll:true });
-        };
-        pHead.appendChild(pinHeading);
-        var pActs = document.createElement('div');
-        pActs.className = 'el-btn-row';
-        if ((d.pins || []).length > 1) {
-          var pUp = document.createElement('button');
-          pUp.type = 'button';
-          pUp.className = 'el-btn el-btn-sm';
-          pUp.textContent = '↑';
-          pUp.title = uiText('Move pin earlier');
-          pUp.disabled = idx === 0;
-          pUp.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx - 1]; d.pins[idx - 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
-          });
-          var pDn = document.createElement('button');
-          pDn.type = 'button';
-          pDn.className = 'el-btn el-btn-sm';
-          pDn.textContent = '↓';
-          pDn.title = uiText('Move pin later');
-          pDn.disabled = idx === d.pins.length - 1;
-          pDn.addEventListener('click', function () {
-            mutate(function () { var t = d.pins[idx + 1]; d.pins[idx + 1] = d.pins[idx]; d.pins[idx] = t; }, { label: uiText('reorder pin') });
-          });
-          pActs.append(pUp, pDn);
-        }
-        var pDel = document.createElement('button');
-        pDel.type = 'button';
-        pDel.className = 'el-btn el-btn-danger el-btn-sm';
-        pDel.textContent = uiText('Remove');
-        pDel.addEventListener('click', function () {
-          var removedPin = clone(pin);
-          mutate(function () { d.pins.splice(idx, 1); }, { label: uiText('delete hotspot pin') });
-          showToast(uiText('Pin removed.'), function () {
-            var entries = findLiveBlock(blk.id)?.data.pins;
-            if (entries && !entries.some(function (entry) { return entry.id === removedPin.id; })) {
-              mutate(function () { entries.splice(Math.min(idx, entries.length), 0, removedPin); }, { label: uiText('restore pin') });
-            }
-          });
-        });
-        pActs.appendChild(pDel);
-        pHead.appendChild(pActs);
-        pCard.appendChild(pHead);
-
-        pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
-          mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
-        pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
-          mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
-        }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
-
-        // Pin colors
-        var swRow = document.createElement('div');
-        swRow.className = 'el-swatch-row';
-        (Model.HOTSPOT_PIN_COLORS || []).forEach(function (col) {
-          var swBtn = document.createElement('button');
-          swBtn.type = 'button';
-          swBtn.className = 'el-swatch-btn' + ((pin.color || '#0072CE').toUpperCase() === col.hex ? ' is-active' : '');
-          swBtn.appendChild(Blocks.colorSwatch(col.hex));
-          swBtn.title = col.label;
-          swBtn.setAttribute('aria-pressed', String((pin.color || '#0072CE').toUpperCase() === col.hex));
-          swBtn.setAttribute('aria-label', uiText('Pin ') + (idx + 1) + uiText(' color: ') + col.label);
-          swBtn.addEventListener('click', function () {
-            mutate(function () { pin.color = col.hex; }, { label: uiText('change pin color') });
-          });
-          swRow.appendChild(swBtn);
-        });
-        pCard.appendChild(swRow);
-
-        // X/Y coordinate inputs
-        var coordRow = document.createElement('div');
-        coordRow.className = 'el-coord-row';
-        ['x', 'y'].forEach(function (axis) {
-          var cw = document.createElement('div');
-          cw.className = 'el-field';
-          var cl = document.createElement('label');
-          cl.textContent = axis.toUpperCase() + ' %';
-          var ci = document.createElement('input');
-          cl.htmlFor = ci.id = Model.uid('pin-coordinate');
-          ci.type = 'number';
-          ci.min = '0';
-          ci.max = '100';
-          ci.value = String(Math.round(pin[axis] ?? 50));
-          ci.addEventListener('change', function () {
-            if (!ci.value || !ci.checkValidity()) { ci.reportValidity(); return; }
-            var nv = Number(ci.value);
-            mutate(function () { pin[axis] = nv; }, { recordUndo: false });
-          });
-          cw.append(cl, ci);
-          coordRow.appendChild(cw);
-        });
-        pCard.appendChild(coordRow);
-        inspectorBodyEl.appendChild(pCard);
-      });
-      inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
-      locField(uiText('Image Alt Description'), 'alt', false);
-    } else if (blk.type === 'balance_scale') {
-      locField(uiText('Left Label (Load)'), 'loadLabel', false);
-      locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
-        mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
-      }));
-      balanceColours(d, lang, defLang);
-      var bpsFactorChoices = [
-        ['bio', uiText('Biologisch (Mint)')],
-        ['psycho', uiText('Psychologisch (Blue)')],
-        ['social', uiText('Sociaal (Yellow)')],
-        ['coral', uiText('Accent (Coral)')],
-        ['general', uiText('General (Neutral Navy)')],
-      ];
-      (d.factors || []).forEach(function (f, idx) {
-        var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
-        var tools = listRow(idx, d.factors.length, function (delta) {
-          mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
-        }, d.factors.length > 2 ? function () {
-          mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
-        } : null, factorName);
-        var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
-        fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
-          mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
-        fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
-          mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
-        }));
-        fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
-          ['load', uiText('Load (Draaglast)')],
-          ['resource', uiText('Resource (Draagkracht)')],
-        ], function (v) {
-          mutate(function () { f.category = v; }, { label: uiText('change factor side') });
-        }));
-        var domSwRow = document.createElement('div');
-        domSwRow.className = 'el-bps-swatch-row';
-        var curDom = f.domain || 'general';
-        bpsFactorChoices.forEach(function (entry) {
-          var sw = document.createElement('button');
-          sw.type = 'button';
-          sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
-          sw.title = entry[1];
-          sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
-          sw.setAttribute('aria-pressed', String(curDom === entry[0]));
-          var dot = document.createElement('span');
-          dot.className = 'xped-domain-dot domain-' + entry[0];
-          sw.appendChild(dot);
-          sw.addEventListener('click', function () {
-            mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
-          });
-          domSwRow.appendChild(sw);
-        });
-        fCard.appendChild(domSwRow);
-        fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
-          ['1', '1×'],
-          ['2', '2×'],
-          ['3', '3×'],
-          ['4', '4×'],
-          ['5', '5×'],
-        ], function (v) {
-          mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
-        }));
-        inspectorBodyEl.appendChild(fCard);
-      });
-      var full = d.factors.length >= Model.MAX_FACTORS;
-      addButton(uiText('+ Add Factor'), full, function () {
-        mutate(function () {
-          d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
-        }, { label: uiText('add balance factor') });
-      });
-      var missing = Model.balanceFactors().filter(function (factor) {
-        return !d.factors.some(function (other) { return other.id === factor.id; });
-      }).slice(0, Model.MAX_FACTORS - d.factors.length);
-      if (missing.length && d.factors.some(function (factor) { return /^std_/.test(factor.id); })) {
-        addButton(uiText('builder.restoreFactors', { count: missing.length }), false, function () {
-          mutate(function () { d.factors = d.factors.concat(missing); }, { label: uiText('builder.restoreFactors', { count: missing.length }) });
-        });
-      }
-      if (full) {
-        var limit = document.createElement('p');
-        limit.className = 'xped-caption';
-        limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
-        inspectorBodyEl.appendChild(limit);
-      }
-      locField(uiText('Tip: High Load'), 'overloadTip', true);
-      locField(uiText('Tip: Balanced'), 'balancedTip', true);
-    } else if (blk.type === 'bps_triad') {
-      locField(uiText('Bio Explanation'), 'bioBody', true);
-      locField(uiText('Psycho Explanation'), 'psychoBody', true);
-      locField(uiText('Social Explanation'), 'socialBody', true);
-    } else if (blk.type === 'mini_plan') {
-      (d.suggestions || []).forEach(function (sug, idx) {
-        var sugName = uiText('Step Suggestion ') + (idx + 1);
-        var sugRow = document.createElement('div');
-        sugRow.className = 'el-option-row';
-        sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
-          mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
-        }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
-          mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
-        }, d.suggestions.length > 1 ? function () {
-          mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
-        } : null, sugName));
-        inspectorBodyEl.appendChild(sugRow);
-      });
-      var addSug = document.createElement('button');
-      addSug.type = 'button';
-      addSug.className = 'el-btn el-btn-sm';
-      addSug.textContent = uiText('+ Add Suggestion');
-      addSug.addEventListener('click', function () {
-        mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
-      });
-      inspectorBodyEl.appendChild(addSug);
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
-        mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
-      }));
-    } else if (blk.type === 'image_choice' || blk.type === 'image_cards') {
-      buildPictureInspector(blk, d, lang, locField);
-    } else if (blk.type === 'profile_form') {
-      buildProfileInspector(blk, d, lang);
-    } else if (blk.type === 'data_table') {
-      buildTableInspector(d, lang, locField, sourceHint);
-    } else if (blk.type === 'custom_visual') {
-      var visualModes = [
-        ['percentage', uiText('Percentage chart')],
-        ['placeholder', uiText('Coding Agent Blueprint Slot')],
-        ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
-      ];
-      if (!academyUi || d.preset === 'breathing-circle') {
-        visualModes.push(['breathing-circle', uiText('Built-in: Calm Guided Breathing')]);
-      }
-      visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
-      inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
-        function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
-      if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
-      if (d.preset === 'percentage') {
-        var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
-          if (number.value && number.validity.valid) {
-            mutate(function () { d.percentage = number.valueAsNumber; }, { recordUndo: false });
-          }
-        });
-        var number = percent.querySelector('input');
-        number.type = 'number';
-        number.min = '0';
-        number.max = '100';
-        number.step = 'any';
-        inspectorBodyEl.appendChild(percent);
-        locField(uiText('Chart label'), 'title');
-        locField(uiText('Caption'), 'caption', true);
-        locField(uiText('Source citation'), 'citation');
-        inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
-          mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
-        }, false, '', Model.LIMITS.url));
-        sourceHint();
-      } else {
-        inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
-          ['compact', uiText('Compact (180px)')],
-          ['medium', uiText('Medium (260px)')],
-          ['tall', uiText('Tall (360px)')],
-        ], function (v) { mutate(function () { d.height = v; }, { label: uiText('change visual height') }); }));
-        inspectorBodyEl.appendChild(fieldText(uiText('Slot ID (reference for coding agent)'), d.slotId || '', function (v) {
-          mutate(function () { d.slotId = v; }, { recordUndo: false });
-        }));
-        inspectorBodyEl.appendChild(fieldText(uiText('Coding Agent Design Brief'), d.agentBrief || '', function (v) {
-          mutate(function () { d.agentBrief = v; }, { recordUndo: false });
-        }, true, '', Model.LIMITS.blocks.custom_visual.agentBrief));
-        if (d.preset === 'custom-svg') {
-          var phone = document.createElement('details');
-          phone.className = 'el-svg-phone-preview';
-          var toggle = document.createElement('summary');
-          toggle.textContent = uiText('Phone preview');
-          var artWrap = document.createElement('div');
-          artWrap.className = 'el-svg-phone-art';
-          function refreshArt(value) {
-            artWrap.hidden = !value;
-            artWrap.textContent = '';
-            if (!value) return;
-            var altVal = Model.getLocalized(d.alt, lang, defLang);
-            var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
-            if (safeSvg) {
-              artWrap.appendChild(safeSvg);
-            } else {
-              var fallbackImg = document.createElement('img');
-              fallbackImg.alt = altVal;
-              fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
-              artWrap.appendChild(fallbackImg);
-            }
-          }
-          refreshArt(d.svgMarkup);
-          var zoom = document.createElement('button');
-          zoom.type = 'button';
-          zoom.className = 'el-btn el-btn-sm';
-          zoom.textContent = uiText('Enlarge phone preview');
-          zoom.addEventListener('click', function () {
-            var dialog = document.createElement('dialog');
-            dialog.className = 'el-dialog el-svg-enlarged';
-            dialog.setAttribute('aria-label', toggle.textContent);
-            var done = document.createElement('button');
-            done.type = 'button';
-            done.className = 'el-btn';
-            done.textContent = uiText('Close');
-            done.addEventListener('click', function () { dialog.close(); });
-            dialog.append(artWrap.cloneNode(true), done);
-            document.body.appendChild(dialog);
-            dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
-            dialog.showModal();
-          });
-          phone.append(toggle, artWrap, zoom);
-          if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
-            try {
-              var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
-              var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
-                ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
-                : [];
-              if (textNodes.length) {
-                var svgTextsBox = document.createElement('details');
-                svgTextsBox.className = 'el-svg-text-editor';
-                var svgTextsSum = document.createElement('summary');
-                svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
-                svgTextsBox.appendChild(svgTextsSum);
-                textNodes.forEach(function (tn, idx) {
-                  var initial = (tn.textContent || '').trim();
-                  var label = uiText('Diagram text') + ' ' + (idx + 1);
-                  svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
-                    var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
-                    var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
-                    if (!list[idx]) return;
-                    list[idx].textContent = nextVal;
-                    var serialized = new XMLSerializer().serializeToString(doc.documentElement);
-                    refreshArt(serialized);
-                    mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
-                  }, false));
-                });
-                inspectorBodyEl.appendChild(svgTextsBox);
-              }
-            } catch (_svgErr) { /* ignore malformed draft SVG */ }
-          }
-          inspectorBodyEl.appendChild(fieldText(academyUi ? uiText('builder.svgWide') : 'Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
-            refreshArt(v);
-            if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
-            if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
-          }, true));
-          if (academyUi) {
-            var wideNotes = drawingNotes();
-            showNotes(wideNotes, d.svgMarkup, drawingShapes.wide);
-            inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
-              if (drawingFits(v)) mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
-              showNotes(uprightNotes, v, drawingShapes.upright);
-            }, true));
-            var uprightNotes = drawingNotes();
-            showNotes(uprightNotes, d.svgMarkupMobile, drawingShapes.upright);
-          }
-          inspectorBodyEl.appendChild(phone);
-        }
-      }
-      locField(uiText('Accessible Alt Description'), 'alt', false);
-    }
-
+  // Moving the block to another step, at a chosen place.
+  function buildMoveBlock(pair, blk, lang, defLang, moreHost) {
     // S-06: Move block to another step / station
     var allDestinations = [];
     (state.exp.modules || []).forEach(function (m, mi) {
@@ -5246,7 +3880,1456 @@
       mvControls.append(posLabel, mvPosition, moveButton);
       moreHost.appendChild(mvControls);
     }
-    if (academyUi && moreOptions.childElementCount > 1) inspectorBodyEl.appendChild(moreOptions);
+  }
+
+  /* The settings of each kind of block. A builder gets the block (blk), its data (d), the languages, the station
+     and step (pair), and the panel's helpers locField, sourceHint and setFigureMedia. */
+  var INSPECTORS = {
+    // Questions
+    mcq: buildMcqInspector,
+    myth_fact: buildMythFactInspector,
+    scale: buildScaleInspector,
+    wordcloud: buildWordcloudInspector,
+    ranking: buildRankingInspector,
+    hotspot: buildHotspotInspector,
+    balance_scale: buildBalanceInspector,
+    mini_plan: buildMiniPlanInspector,
+    image_choice: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
+    image_cards: function (ctx) { buildPictureInspector(ctx.blk, ctx.d, ctx.lang, ctx.locField); },
+    profile_form: function (ctx) { buildProfileInspector(ctx.blk, ctx.d, ctx.lang); },
+    // Text and figures
+    callout: buildCalloutInspector,
+    stat_highlight: buildStatInspector,
+    sources: buildSourcesInspector,
+    bps_triad: buildTriadInspector,
+    data_table: function (ctx) { buildTableInspector(ctx.d, ctx.lang, ctx.locField, ctx.sourceHint); },
+    // Media
+    video: buildVideoInspector,
+    image: buildImageInspector,
+    audio: buildAudioInspector,
+    story: buildStoryInspector,
+    custom_visual: buildCustomVisualInspector,
+  };
+
+  /* A question with options: poll or knowledge check, several answers, group results, and per option
+     whether it is right and its feedback. */
+  function buildMcqInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField;
+    // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
+    var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
+      ['poll', uiText('Poll / Opinion (no right or wrong)')],
+      ['graded', uiText('Knowledge Check (graded answer key)')],
+    ], function (v) {
+      mutate(function () {
+        d.graded = v === 'graded';
+        if (d.graded && blk.settings.allowMultiple) d.checkMode = 'submit';
+      }, { label: uiText('change question mode') });
+    }));
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Allow multiple selections'), blk.settings.allowMultiple, function (v) {
+      mutate(function () {
+        blk.settings.allowMultiple = v;
+        if (v && d.graded) d.checkMode = 'submit';
+      }, { label: uiText('toggle multi-select') });
+    }));
+    if (blk.settings.allowMultiple && isGraded) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Feedback Timing'), d.checkMode || 'submit', [
+        ['submit', uiText('Wait for "Check answers" button (recommended)')],
+        ['immediate', uiText('Check immediately on each click')],
+      ], function (v) { mutate(function () { d.checkMode = v; }, { label: uiText('change check timing') }); }));
+    }
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer stats after answering'), uiText('toggle peer results')));
+
+    (d.options || []).forEach(function (opt, idx) {
+      var oCard = document.createElement('div');
+      oCard.className = 'el-insp-card';
+      var oHead = document.createElement('div');
+      oHead.className = 'el-insp-card-head';
+      oHead.appendChild(document.createTextNode(uiText('Option ') + String.fromCharCode(65 + idx)));
+      if ((d.options || []).length > 2) {
+        var rmO = document.createElement('button');
+        rmO.type = 'button';
+        rmO.className = 'el-btn el-btn-danger el-btn-sm';
+        rmO.textContent = uiText('Remove');
+        rmO.addEventListener('click', function () {
+          mutate(function () { d.options.splice(idx, 1); }, { label: uiText('remove option') });
+        });
+        oHead.appendChild(rmO);
+      }
+      oCard.appendChild(oHead);
+      if (academyUi) oCard.appendChild(optionContext(opt.label, lang));
+      else {
+        oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
+          mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
+        }, false, '', Model.LIMITS.entry.label));
+      }
+      if (isGraded) {
+        oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
+          mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });
+        }));
+      }
+      oCard.appendChild(fieldText(uiText('Option-specific feedback (optional)'), (opt.feedback && opt.feedback[lang]) || '', function (v) {
+        mutate(function () { opt.feedback = Model.setLocalized(opt.feedback, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.feedback));
+      inspectorBodyEl.appendChild(oCard);
+    });
+    locField(uiText('General Explanation (after answer)'), 'explanation', true);
+  }
+
+  /* Myth or fact: the right answer, its explanation and source. */
+  function buildMythFactInspector(ctx) {
+    var d = ctx.d, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Correct Answer'), d.correctAnswer || 'myth', [
+      ['myth', uiText('Fabel / Myth')],
+      ['fact', uiText('Feit / Fact')],
+    ], function (v) { mutate(function () { d.correctAnswer = v; }, { label: uiText('change correct answer') }); }));
+    locField(uiText('Explanation Reveal (shown after click)'), 'explanation', true);
+    inspectorBodyEl.appendChild(fieldText(uiText('Optional Source Link or DOI'), d.sourceUrl || '', function (v) {
+      mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
+    }, false, '', Model.LIMITS.url));
+    sourceHint();
+  }
+
+  /* A scale: anchor presets, end labels, a helper note and the group average. */
+  function buildScaleInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, locField = ctx.locField;
+    // UX-051: One-click Scale Anchor Presets
+    var presetOpts = [['', uiText('Apply anchor preset…')]].concat(
+      (Model.SCALE_ANCHOR_PRESETS || []).map(function (pr) { return [pr.id, pr.label]; })
+    );
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Quick Anchor Preset'), '', presetOpts, function (pid) {
+      var preset = (Model.SCALE_ANCHOR_PRESETS || []).find(function (p) { return p.id === pid; });
+      if (!preset) return;
+      mutate(function () {
+        d.min = preset.min;
+        d.max = preset.max;
+        d.minLabel = Object.assign({}, preset.minLabel);
+        d.maxLabel = Object.assign({}, preset.maxLabel);
+      }, { label: uiText('apply scale preset') });
+    }));
+    locField(uiText('Left Endpoint Label'), 'minLabel', false);
+    locField(uiText('Right Endpoint Label'), 'maxLabel', false);
+    locField(uiText('Helper Note'), 'feedback', true);
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer average'), uiText('toggle peer average')));
+  }
+
+  /* A word cloud: whether the group's words are shown. */
+  function buildWordcloudInspector(ctx) {
+    var blk = ctx.blk;
+    inspectorBodyEl.appendChild(peerToggle(blk, uiText('Show anonymous peer word cloud'), uiText('toggle peer word cloud')));
+  }
+
+  /* A ranking: its items. */
+  function buildRankingInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang;
+    (d.items || []).forEach(function (it, idx) {
+      inspectorBodyEl.appendChild(fieldText(uiText('Item ') + (idx + 1), it.label[lang], function (v) {
+        mutate(function () { it.label = Model.setLocalized(it.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label));
+    });
+    var addRank = document.createElement('button');
+    addRank.type = 'button';
+    addRank.className = 'el-btn el-btn-sm';
+    addRank.textContent = uiText('+ Add Item');
+    addRank.addEventListener('click', function () {
+      mutate(function () { d.items.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add ranking item') });
+    });
+    inspectorBodyEl.appendChild(addRank);
+  }
+
+  /* A picture with points: the chosen point, then each point's texts, colour and place. */
+  function buildHotspotInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, pair = ctx.pair, locField = ctx.locField, setFigureMedia = ctx.setFigureMedia;
+    var selectedPin = (d.pins || []).find(function (p) { return p.id === state.selectedPinId; }) || (d.pins || [])[0];
+    if (selectedPin) {
+      var preview = document.createElement('figure');
+      preview.className = 'xped-inspector-pin';
+      var imgUrl = Model.resolveMediaUrl(d.media, null, lang, assetUrl);
+      if (imgUrl) {
+        var thumb = document.createElement('div');
+        thumb.className = 'xped-inspector-pin-image';
+        var previewImage = document.createElement('img');
+        previewImage.alt = '';
+        setMediaSource(previewImage, imgUrl);
+        var markers = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        markers.classList.add('xped-hotspot-overlay');
+        markers.setAttribute('aria-hidden', 'true');
+        markers.appendChild(Blocks.pinMarker(selectedPin, d.pins.indexOf(selectedPin) + 1));
+        thumb.append(previewImage, markers);
+        preview.appendChild(thumb);
+      }
+      var previewCaption = document.createElement('figcaption');
+      previewCaption.textContent = Model.getLocalized(pair.step.title, lang, defLang) + ' · ' + (Model.getLocalized(selectedPin.label, lang, defLang) || uiText('Pin ') + (d.pins.indexOf(selectedPin) + 1));
+      preview.appendChild(previewCaption);
+      inspectorBodyEl.appendChild(preview);
+      if (d.pins.length > 1) {
+        var selector = fieldSelect(uiText('Selected point'), selectedPin.id, d.pins.map(function (pin, index) {
+          return [pin.id, (index + 1) + '. ' + (Model.getLocalized(pin.label, lang, defLang) || uiText('Untitled point'))];
+        }), function (id) {
+          state.selectedPinId = id;
+          renderInspector();
+          renderCanvas();
+          inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
+        });
+        selector.classList.add('xped-phone-pin-selector');
+        inspectorBodyEl.appendChild(selector);
+      }
+    }
+    (d.pins || []).forEach(function (pin, idx) {
+      var pCard = document.createElement('div');
+      pCard.className = 'el-insp-card';
+      pCard.dataset.pinId = pin.id;
+      pCard.classList.toggle('is-selected-pin', pin === selectedPin);
+      var pHead = document.createElement('div');
+      pHead.className = 'el-insp-card-head';
+      var pinHeading = document.createElement('button');
+      pinHeading.type = 'button';
+      pinHeading.className = 'el-btn el-btn-sm';
+      pinHeading.textContent = uiText('Pin ') + (idx + 1);
+      pinHeading.setAttribute('aria-pressed', String(pin === selectedPin));
+      pinHeading.onclick = function () {
+        state.selectedPinId = pin.id;
+        renderInspector();
+        renderCanvas();
+        inspectorBodyEl.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] input')?.focus({ preventScroll:true });
+      };
+      pHead.appendChild(pinHeading);
+      var pActs = document.createElement('div');
+      pActs.className = 'el-btn-row';
+      if ((d.pins || []).length > 1) {
+        var pUp = document.createElement('button');
+        pUp.type = 'button';
+        pUp.className = 'el-btn el-btn-sm';
+        pUp.textContent = '↑';
+        pUp.title = uiText('Move pin earlier');
+        pUp.disabled = idx === 0;
+        pUp.addEventListener('click', function () {
+          mutate(function () { swapEntries(d.pins, idx - 1, idx); }, { label: uiText('reorder pin') });
+        });
+        var pDn = document.createElement('button');
+        pDn.type = 'button';
+        pDn.className = 'el-btn el-btn-sm';
+        pDn.textContent = '↓';
+        pDn.title = uiText('Move pin later');
+        pDn.disabled = idx === d.pins.length - 1;
+        pDn.addEventListener('click', function () {
+          mutate(function () { swapEntries(d.pins, idx + 1, idx); }, { label: uiText('reorder pin') });
+        });
+        pActs.append(pUp, pDn);
+      }
+      var pDel = document.createElement('button');
+      pDel.type = 'button';
+      pDel.className = 'el-btn el-btn-danger el-btn-sm';
+      pDel.textContent = uiText('Remove');
+      pDel.addEventListener('click', function () {
+        removeWithUndo(blk.id, d, 'pins', pin, idx, { remove: uiText('delete hotspot pin'), removed: uiText('Pin removed.'), restore: uiText('restore pin') });
+      });
+      pActs.appendChild(pDel);
+      pHead.appendChild(pActs);
+      pCard.appendChild(pHead);
+
+      pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
+        mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
+      pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
+        mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
+      }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
+
+      // Pin colors
+      var swRow = document.createElement('div');
+      swRow.className = 'el-swatch-row';
+      (Model.HOTSPOT_PIN_COLORS || []).forEach(function (col) {
+        var swBtn = document.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = 'el-swatch-btn' + ((pin.color || '#0072CE').toUpperCase() === col.hex ? ' is-active' : '');
+        swBtn.appendChild(Blocks.colorSwatch(col.hex));
+        swBtn.title = col.label;
+        swBtn.setAttribute('aria-pressed', String((pin.color || '#0072CE').toUpperCase() === col.hex));
+        swBtn.setAttribute('aria-label', uiText('Pin ') + (idx + 1) + uiText(' color: ') + col.label);
+        swBtn.addEventListener('click', function () {
+          mutate(function () { pin.color = col.hex; }, { label: uiText('change pin color') });
+        });
+        swRow.appendChild(swBtn);
+      });
+      pCard.appendChild(swRow);
+
+      // X/Y coordinate inputs
+      var coordRow = document.createElement('div');
+      coordRow.className = 'el-coord-row';
+      ['x', 'y'].forEach(function (axis) {
+        var cw = document.createElement('div');
+        cw.className = 'el-field';
+        var cl = document.createElement('label');
+        cl.textContent = axis.toUpperCase() + ' %';
+        var ci = document.createElement('input');
+        cl.htmlFor = ci.id = Model.uid('pin-coordinate');
+        ci.type = 'number';
+        ci.min = '0';
+        ci.max = '100';
+        ci.value = String(Math.round(pin[axis] ?? 50));
+        ci.addEventListener('change', function () {
+          if (!ci.value || !ci.checkValidity()) { ci.reportValidity(); return; }
+          var nv = Number(ci.value);
+          mutate(function () { pin[axis] = nv; }, { recordUndo: false });
+        });
+        cw.append(cl, ci);
+        coordRow.appendChild(cw);
+      });
+      pCard.appendChild(coordRow);
+      inspectorBodyEl.appendChild(pCard);
+    });
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
+    locField(uiText('Image Alt Description'), 'alt', false);
+  }
+
+  /* A balance scale: its labels, colours, factors and tips. */
+  function buildBalanceInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
+    locField(uiText('Left Label (Load)'), 'loadLabel', false);
+    locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
+      mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
+    }));
+    balanceColours(d, lang, defLang);
+    var bpsFactorChoices = domainChoices();
+    (d.factors || []).forEach(function (f, idx) {
+      var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
+      var tools = listRow(idx, d.factors.length, function (delta) {
+        mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
+      }, d.factors.length > 2 ? function () {
+        mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
+      } : null, factorName);
+      var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
+      fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
+        mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
+      fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
+        mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
+      }));
+      fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
+        ['load', uiText('Load (Draaglast)')],
+        ['resource', uiText('Resource (Draagkracht)')],
+      ], function (v) {
+        mutate(function () { f.category = v; }, { label: uiText('change factor side') });
+      }));
+      var domSwRow = document.createElement('div');
+      domSwRow.className = 'el-bps-swatch-row';
+      var curDom = f.domain || 'general';
+      bpsFactorChoices.forEach(function (entry) {
+        var sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
+        sw.title = entry[1];
+        sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
+        sw.setAttribute('aria-pressed', String(curDom === entry[0]));
+        var dot = document.createElement('span');
+        dot.className = 'xped-domain-dot domain-' + entry[0];
+        sw.appendChild(dot);
+        sw.addEventListener('click', function () {
+          mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
+        });
+        domSwRow.appendChild(sw);
+      });
+      fCard.appendChild(domSwRow);
+      fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
+        ['1', '1×'],
+        ['2', '2×'],
+        ['3', '3×'],
+        ['4', '4×'],
+        ['5', '5×'],
+      ], function (v) {
+        mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
+      }));
+      inspectorBodyEl.appendChild(fCard);
+    });
+    var full = d.factors.length >= Model.MAX_FACTORS;
+    addButton(uiText('+ Add Factor'), full, function () {
+      mutate(function () {
+        d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
+      }, { label: uiText('add balance factor') });
+    });
+    var missing = Model.balanceFactors().filter(function (factor) {
+      return !d.factors.some(function (other) { return other.id === factor.id; });
+    }).slice(0, Model.MAX_FACTORS - d.factors.length);
+    if (missing.length && d.factors.some(function (factor) { return /^std_/.test(factor.id); })) {
+      addButton(uiText('builder.restoreFactors', { count: missing.length }), false, function () {
+        mutate(function () { d.factors = d.factors.concat(missing); }, { label: uiText('builder.restoreFactors', { count: missing.length }) });
+      });
+    }
+    if (full) {
+      var limit = document.createElement('p');
+      limit.className = 'xped-caption';
+      limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
+      inspectorBodyEl.appendChild(limit);
+    }
+    locField(uiText('Tip: High Load'), 'overloadTip', true);
+    locField(uiText('Tip: Balanced'), 'balancedTip', true);
+  }
+
+  /* A mini plan: the suggested steps and whether learners add their own. */
+  function buildMiniPlanInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang;
+    (d.suggestions || []).forEach(function (sug, idx) {
+      var sugName = uiText('Step Suggestion ') + (idx + 1);
+      var sugRow = document.createElement('div');
+      sugRow.className = 'el-option-row';
+      sugRow.append(fieldText(sugName, sug.label[lang], function (v) {
+        mutate(function () { sug.label = Model.setLocalized(sug.label, lang, v); }, { recordUndo: false });
+      }, false, '', Model.LIMITS.entry.label), listRow(idx, d.suggestions.length, function (delta) {
+        mutate(function () { moveEntry(d.suggestions, sug, delta); }, { label: uiText('builder.moveOption') });
+      }, d.suggestions.length > 1 ? function () {
+        mutate(function () { d.suggestions.splice(idx, 1); }, { label: uiText('builder.removeOption') });
+      } : null, sugName));
+      inspectorBodyEl.appendChild(sugRow);
+    });
+    var addSug = document.createElement('button');
+    addSug.type = 'button';
+    addSug.className = 'el-btn el-btn-sm';
+    addSug.textContent = uiText('+ Add Suggestion');
+    addSug.addEventListener('click', function () {
+      mutate(function () { d.suggestions.push({ id: Model.uid('opt'), label: Model.loc('', '', '') }); }, { label: uiText('add suggestion') });
+    });
+    inspectorBodyEl.appendChild(addSug);
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Allow learner custom step'), d.allowCustom !== false, function (v) {
+      mutate(function () { d.allowCustom = v; }, { label: uiText('toggle custom goal') });
+    }));
+  }
+
+  /* A callout: its accent colour. */
+  function buildCalloutInspector(ctx) {
+    var d = ctx.d;
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'tip', [['tip', uiText('Navy')]].concat(domainChoices(['bio', 'psycho', 'social'])), function (v) { mutate(function () { d.tone = v; }, { label: uiText('change callout color') }); }));
+  }
+
+  /* A figure card: the number, the bar, the colour, the texts and the source. */
+  function buildStatInspector(ctx) {
+    var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    inspectorBodyEl.appendChild(fieldText(uiText('Stat value'), typeof d.value === 'string' ? d.value : Model.getLocalized(d.value, lang, defLang), function (v) {
+      mutate(function () { d.value = v; }, { recordUndo: false });
+    }, false, 'value', Model.LIMITS.blocks.stat_highlight.value));
+    inspectorBodyEl.appendChild(fieldText(uiText('Bar percentage (0-100)'), d.percent == null ? '' : String(d.percent), function (v) {
+      var trimmed = v.trim();
+      var n = trimmed === '' ? null : Math.max(0, Math.min(100, Number(trimmed)));
+      mutate(function () { d.percent = Number.isFinite(n) ? n : null; }, { recordUndo: false });
+    }, false));
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Accent Color'), d.tone || 'bio', domainChoices(['bio', 'psycho', 'social', 'coral']), function (v) { mutate(function () { d.tone = v; }, { label: uiText('edit stat card') }); }));
+    locField(uiText('Headline'), 'headline', false);
+    locField(uiText('Explanation'), 'caption', true);
+    locField(uiText('Source label'), 'sourceLabel', false);
+    inspectorBodyEl.appendChild(fieldText(uiText('Source link (optional)'), d.sourceUrl || '', function (v) {
+      mutate(function () { d.sourceUrl = v.trim(); }, { recordUndo: false });
+    }, false, '', Model.LIMITS.url));
+    sourceHint();
+  }
+
+  /* A list of sources: each reference with its link, removable with an undo. */
+  function buildSourcesInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField;
+    // UX-041 & UX-042: Multiline auto-growing citation + DOI normalization preview + undoable Remove
+    locField(uiText('Drawer Heading (e.g. Bron)'), 'title', false);
+    (d.items || []).forEach(function (item, idx) {
+      var sCard = document.createElement('div');
+      sCard.className = 'el-insp-card';
+      var sHead = document.createElement('div');
+      sHead.className = 'el-insp-card-head';
+      sHead.appendChild(document.createTextNode(uiText('Reference ') + (idx + 1)));
+      var rmSrc = document.createElement('button');
+      rmSrc.type = 'button';
+      rmSrc.className = 'el-btn el-btn-danger el-btn-sm';
+      rmSrc.textContent = uiText('Remove');
+      rmSrc.setAttribute('aria-label', uiText('Remove reference ') + (idx + 1));
+      rmSrc.addEventListener('click', function () {
+        removeWithUndo(blk.id, d, 'items', item, idx, { remove: uiText('remove reference'), removed: uiText('Reference removed.'), restore: uiText('restore reference') });
+      });
+      sHead.appendChild(rmSrc);
+      sCard.appendChild(sHead);
+      sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
+        mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
+      }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
+      sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
+        mutate(function () { item.url = v; }, { recordUndo: false });
+      }, false, '', Model.LIMITS.url));
+      var normLink = Model.normalizeCitationLink(item.url);
+      if (normLink.url) {
+        var lPrev = document.createElement('span');
+        lPrev.className = 'xped-caption';
+        lPrev.textContent = uiText('Resolves to: ') + normLink.url;
+        sCard.appendChild(lPrev);
+      }
+      inspectorBodyEl.appendChild(sCard);
+    });
+    var addSrc = document.createElement('button');
+    addSrc.type = 'button';
+    addSrc.className = 'el-btn el-btn-sm';
+    addSrc.textContent = uiText('+ Add Reference');
+    addSrc.addEventListener('click', function () {
+      mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
+    });
+    inspectorBodyEl.appendChild(addSrc);
+  }
+
+  /* The biopsychosocial tabs: one explanation per domain. */
+  function buildTriadInspector(ctx) {
+    var locField = ctx.locField;
+    locField(uiText('Bio Explanation'), 'bioBody', true);
+    locField(uiText('Psycho Explanation'), 'psychoBody', true);
+    locField(uiText('Social Explanation'), 'socialBody', true);
+  }
+
+  /* A video link with its start and end, and a transcript. */
+  function buildVideoInspector(ctx) {
+    var d = ctx.d, locField = ctx.locField;
+    // UX-038 & UX-039: Explicit trim preservation/reset on URL replacement + joint Start/End validation
+    var urlWrap = document.createElement('div');
+    urlWrap.className = 'el-field';
+    var urlLab = document.createElement('label');
+    urlLab.textContent = uiText('YouTube or Vimeo URL');
+    var urlInp = document.createElement('input');
+    urlInp.type = 'url';
+    urlInp.value = d.url || '';
+    urlLab.htmlFor = urlInp.id = Model.uid('vidurl');
+    var trimPrompt = document.createElement('div');
+    trimPrompt.className = 'el-insp-warn';
+    trimPrompt.hidden = true;
+    urlInp.addEventListener('change', function () {
+      var v = urlInp.value.trim();
+      var oldId = d.videoId || '';
+      var p = Model.parseVideoUrl(v);
+      var hadManualTrim = d.startSeconds != null || d.endSeconds != null;
+      if (v && !p.embedUrl) {
+        if (academyUi) {
+          trimPrompt.hidden = true;
+          fieldProblem(urlInp, uiText('builder.videoLinkInvalid'));
+          return;
+        }
+        trimPrompt.textContent = p.error || uiText('Use a YouTube or Vimeo link.');
+        trimPrompt.hidden = false;
+        return;
+      }
+      function applyVideo(keepTrim) {
+        mutate(function () {
+          d.url = v;
+          d.provider = p.provider || '';
+          d.videoId = p.videoId || '';
+          d.embedUrl = p.embedUrl || '';
+          if (!keepTrim) { d.startSeconds = p.startSeconds; d.endSeconds = null; }
+        }, { label: uiText('update video link') });
+      }
+      if (!v || !oldId || !hadManualTrim || (oldId === p.videoId && p.startSeconds == null)) {
+        applyVideo(!!v && oldId === p.videoId && hadManualTrim);
+        return;
+      }
+      trimPrompt.replaceChildren();
+      var promptCopy = document.createElement('p');
+      var previousTrim = formatSecondsHuman(d.startSeconds || 0) + ' – ' + (d.endSeconds == null ? uiText('end') : formatSecondsHuman(d.endSeconds));
+      promptCopy.textContent = uiText('This video has a different start point. Choose which trim to use.');
+      var fromLink = document.createElement('button');
+      fromLink.type = 'button';
+      fromLink.className = 'el-btn el-btn-primary el-btn-sm';
+      fromLink.textContent = uiText('Use link time (') + formatSecondsHuman(p.startSeconds || 0) + ')';
+      fromLink.onclick = function () { applyVideo(false); };
+      var keep = document.createElement('button');
+      keep.type = 'button';
+      keep.className = 'el-btn el-btn-sm';
+      keep.textContent = uiText('Keep ') + previousTrim;
+      keep.onclick = function () { applyVideo(true); };
+      trimPrompt.append(promptCopy, fromLink, keep);
+      trimPrompt.hidden = false;
+
+    });
+    urlWrap.append(urlLab, urlInp);
+    inspectorBodyEl.append(urlWrap, trimPrompt);
+
+    var timeErr = document.createElement('p');
+    timeErr.className = 'el-insp-error';
+    timeErr.hidden = true;
+    var segPreview = document.createElement('p');
+    segPreview.className = 'xped-caption';
+
+    function refreshVideoTimingMeta(rawStart, rawEnd) {
+      var sSec = Model.parseTimestampSeconds(rawStart);
+      var eSec = Model.parseTimestampSeconds(rawEnd);
+      if (rawStart.trim() && sSec === null) {
+        timeErr.textContent = uiText('Start time not recognized (use e.g. 1:15 or 75).');
+        timeErr.hidden = false;
+        return false;
+      }
+      if (rawEnd.trim() && eSec === null) {
+        timeErr.textContent = uiText('End time not recognized (use e.g. 2:45 or 165).');
+        timeErr.hidden = false;
+        return false;
+      }
+      if (sSec !== null && eSec !== null && eSec <= sSec) {
+        timeErr.textContent = uiText('End time (') + formatSecondsHuman(eSec) + uiText(') must be after Start time (') + formatSecondsHuman(sSec) + ').';
+        timeErr.hidden = false;
+        return false;
+      }
+      timeErr.hidden = true;
+      if (sSec !== null || eSec !== null) {
+        segPreview.textContent = uiText('Effective clip: ') + (sSec !== null ? formatSecondsHuman(sSec) : '0:00') + ' – ' + (eSec !== null ? formatSecondsHuman(eSec) : uiText('end'));
+      } else {
+        segPreview.textContent = uiText('Plays full video from start to finish.');
+      }
+      return true;
+    }
+
+    var startField = fieldText(uiText('Start Time (e.g. 1:15)'), d.startSeconds !== null && d.startSeconds !== undefined ? formatSecondsHuman(d.startSeconds) : '', function (v) {
+      var endVal = endField.querySelector('input').value;
+      if (refreshVideoTimingMeta(v, endVal)) {
+        mutate(function () { d.startSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
+      }
+    });
+    var endField = fieldText(uiText('End Time (e.g. 2:45)'), d.endSeconds !== null && d.endSeconds !== undefined ? formatSecondsHuman(d.endSeconds) : '', function (v) {
+      var startVal = startField.querySelector('input').value;
+      if (refreshVideoTimingMeta(startVal, v)) {
+        mutate(function () { d.endSeconds = Model.parseTimestampSeconds(v); }, { recordUndo: false });
+      }
+    });
+    refreshVideoTimingMeta(startField.querySelector('input').value, endField.querySelector('input').value);
+    inspectorBodyEl.append(startField, endField, timeErr, segPreview);
+    locField(uiText('Collapsible Transcript / Summary'), 'transcript', true);
+  }
+
+  /* A picture: its layout, place, crop, file and text for screen readers. */
+  function buildImageInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField, setFigureMedia = ctx.setFigureMedia;
+    // UX-037: Warn when switching split -> full/framed if side text exists
+    var hasSideText = Model.SUPPORTED_LANGS.some(function (code) {
+      return !!((d.sideHeading || {})[code]?.trim() || (d.sideBody || {})[code]?.trim());
+    });
+    var wasSplit = d.layout === 'split-left' || d.layout === 'split-right';
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Layout'), d.layout || 'full', [
+      ['full', uiText('Full Width')],
+      ['framed', uiText('Framed Visual')],
+      ['split-left', uiText('Split: Image Left')],
+      ['split-right', uiText('Split: Image Right')],
+      ['freeform', uiText('Freeform (drag anywhere on slide)')],
+    ], function (v) {
+      mutate(function () {
+        if (wasSplit && hasSideText && (v === 'full' || v === 'framed' || v === 'freeform')) d.sideTextBelow = true;
+        d.layout = v;
+        if (v === 'freeform') {
+          if (!Number.isFinite(Number(d.posX))) d.posX = 50;
+          if (!Number.isFinite(Number(d.posY))) d.posY = 50;
+          if (!Number.isFinite(Number(d.widthPct))) d.widthPct = 38;
+        }
+      }, { label: uiText('change image layout') });
+    }));
+    if (d.layout === 'freeform') {
+      var freeHint = document.createElement('p');
+      freeHint.className = 'el-inspector-hint';
+      freeHint.textContent = uiText('Drag the image directly on the slide or adjust position and width below.');
+      inspectorBodyEl.appendChild(freeHint);
+      [
+        ['posX', uiText('Horizontal (%)'), 4, 96, 50, uiText('move image')],
+        ['posY', uiText('Vertical (%)'), 6, 94, 50, uiText('move image')],
+        ['widthPct', uiText('Width (%)'), 15, 95, 38, uiText('resize image')],
+      ].forEach(function (spec) {
+        var row = document.createElement('label');
+        row.className = 'el-field';
+        var cap = document.createElement('span');
+        cap.className = 'el-field-label';
+        var curVal = Math.round(Number(d[spec[0]] ?? spec[4]));
+        cap.textContent = spec[1] + ': ' + curVal + '%';
+        var rng = document.createElement('input');
+        rng.type = 'range';
+        rng.min = String(spec[2]);
+        rng.max = String(spec[3]);
+        rng.value = String(curVal);
+        Blocks.fillRange(rng);
+        // One undo step per drag or key press. The panel stays as it is, so the slider keeps the pointer and the keyboard.
+        var starting = false;
+        rng.addEventListener('pointerdown', function () { rng.focus(); starting = true; });
+        rng.addEventListener('keydown', function (event) { if (!event.repeat) starting = true; });
+        rng.addEventListener('input', function () {
+          var next = Number(rng.value);
+          cap.textContent = spec[1] + ': ' + next + '%';
+          if (starting) {
+            starting = false;
+            pushUndo(spec[5]);
+            lastEditingField = rng;
+          }
+          mutate(function () { d[spec[0]] = next; }, { recordUndo: false, rerender: false });
+        });
+        row.append(cap, rng);
+        inspectorBodyEl.appendChild(row);
+      });
+    }
+    if (!wasSplit && hasSideText) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Show the saved side text below this image'), !!d.sideTextBelow, function (checked) {
+        mutate(function () { d.sideTextBelow = checked; }, {label:uiText('show or hide image text')});
+      }));
+    }
+
+    // S-06: Image Alignment & Focal Point Controls
+    if (!wasSplit) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Alignment'), d.align || 'center', [
+        ['left', uiText('Left aligned')],
+        ['center', uiText('Centered')],
+        ['right', uiText('Right aligned')],
+      ], function (v) { mutate(function () { d.align = v; }, { label: uiText('change image alignment') }); }));
+    }
+    if (academyUi) buildCropSettings(d, lang);
+    else {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Crop to a landscape frame'), !!d.crop, function (checked) {
+        mutate(function () { d.crop = checked; }, {label: uiText('change image crop')});
+      }));
+    }
+    var focalCard = document.createElement('div');
+    focalCard.hidden = !d.crop || !!academyUi;
+    focalCard.className = 'el-insp-card';
+    var fcHead = document.createElement('div');
+    fcHead.className = 'el-insp-card-head';
+    fcHead.textContent = uiText('Focal Point (crop anchor)');
+    focalCard.appendChild(fcHead);
+    var fRow = document.createElement('div');
+    fRow.className = 'el-coord-row';
+    ['focalX', 'focalY'].forEach(function (axis) {
+      var fw = document.createElement('div');
+      fw.className = 'el-field';
+      var fl = document.createElement('label');
+      fl.textContent = axis === 'focalX' ? uiText('Horizontal %') : uiText('Vertical %');
+      var fi = document.createElement('input');
+      fl.htmlFor = fi.id = Model.uid('focal');
+      fi.type = 'number';
+      fi.min = '0';
+      fi.max = '100';
+      fi.value = String(d[axis] ?? 50);
+      fi.addEventListener('change', function () {
+        if (!fi.value || !fi.checkValidity()) { fi.reportValidity(); return; }
+        var nv = Number(fi.value);
+        mutate(function () { d[axis] = nv; }, { recordUndo: false });
+      });
+      fw.append(fl, fi);
+      fRow.appendChild(fw);
+    });
+    focalCard.appendChild(fRow);
+    inspectorBodyEl.appendChild(focalCard);
+
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, setFigureMedia, false));
+    if (!d.decorative) locField(uiText('Alt Text (Accessibility)'), 'alt', false);
+    if (academyUi) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('builder.decorative'), !!d.decorative, function (checked) {
+        mutate(function () { if (checked) d.decorative = true; else delete d.decorative; }, { label: uiText('builder.decorative') });
+      }));
+    }
+  }
+
+  /* A sound file and its transcript. */
+  function buildAudioInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, locField = ctx.locField;
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update audio') }); }, true));
+    locField(uiText('Collapsible Transcript'), 'transcript', true);
+  }
+
+  /* A story: the portrait and how it is framed. */
+  function buildStoryInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d;
+    inspectorBodyEl.appendChild(buildVisualPicker(d.media, blk, function (ref) { mutate(function () { d.media = ref; }, { label: uiText('update portrait') }); }, false));
+    if (d.media && d.media.kind !== 'none') {
+      var frame = document.createElement('fieldset');
+      frame.className = 'el-portrait-controls';
+      var portraitLegend = document.createElement('legend');
+      portraitLegend.textContent = uiText('Portrait framing');
+      frame.appendChild(portraitLegend);
+      [['portraitZoom', uiText('Zoom'), 50, 250, 100], ['portraitX', uiText('Horizontal position'), -75, 75, 0],
+        ['portraitY', uiText('Vertical position'), -75, 75, 0]].forEach(function (setting) {
+        var [key, name, min, max, fallback] = setting;
+        var label = document.createElement('label');
+        var range = document.createElement('input');
+        var value = document.createElement('output');
+        range.type = 'range';
+        range.id = Model.uid('portrait');
+        label.htmlFor = range.id;
+        label.textContent = name;
+        range.min = min;
+        range.max = max;
+        range.value = d[key] ?? fallback;
+        Blocks.fillRange(range);
+        value.value = range.value + '%';
+        range.addEventListener('input', function () {
+          value.value = range.value + '%';
+          mutate(function () { d[key] = Number(range.value); }, { rerender: false, recordUndo: false });
+        });
+        frame.append(label, value, range);
+      });
+      var reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'el-btn el-btn-sm';
+      reset.textContent = uiText('Reset framing');
+      reset.onclick = function () {
+        mutate(function () { d.portraitZoom = 100; d.portraitX = 0; d.portraitY = 0; }, {label: uiText('reset portrait framing')});
+      };
+      frame.appendChild(reset);
+      inspectorBodyEl.appendChild(frame);
+    }
+  }
+
+  /* A drawing, a percentage chart or a slot for a coding agent. */
+  function buildCustomVisualInspector(ctx) {
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField, sourceHint = ctx.sourceHint;
+    var visualModes = [
+      ['percentage', uiText('Percentage chart')],
+      ['placeholder', uiText('Coding Agent Blueprint Slot')],
+      ['alarm-dial', uiText('Built-in: Pain Alarm Volume Dial')],
+    ];
+    if (!academyUi || d.preset === 'breathing-circle') {
+      visualModes.push(['breathing-circle', uiText('Built-in: Calm Guided Breathing')]);
+    }
+    visualModes.push(['custom-svg', uiText('Pasted Custom SVG Artwork')]);
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Visual Mode'), d.preset || 'placeholder', visualModes,
+      function (v) { mutate(function () { d.preset = v; }, { label: uiText('change visual preset') }); }));
+    if (d.preset !== 'percentage') drawingTools(d, lang, defLang, blk.id);
+    if (d.preset === 'percentage') {
+      var percent = fieldText(uiText('Percentage (0–100)'), String(d.percentage ?? 50), function () {
+        if (number.value && number.validity.valid) {
+          mutate(function () { d.percentage = number.valueAsNumber; }, { recordUndo: false });
+        }
+      });
+      var number = percent.querySelector('input');
+      number.type = 'number';
+      number.min = '0';
+      number.max = '100';
+      number.step = 'any';
+      inspectorBodyEl.appendChild(percent);
+      locField(uiText('Chart label'), 'title');
+      locField(uiText('Caption'), 'caption', true);
+      locField(uiText('Source citation'), 'citation');
+      inspectorBodyEl.appendChild(fieldText(uiText('Source URL or DOI'), d.sourceUrl, function (v) {
+        mutate(function () { d.sourceUrl = v; }, { recordUndo: false });
+      }, false, '', Model.LIMITS.url));
+      sourceHint();
+    } else {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('Stage Height'), d.height || 'medium', [
+        ['compact', uiText('Compact (180px)')],
+        ['medium', uiText('Medium (260px)')],
+        ['tall', uiText('Tall (360px)')],
+      ], function (v) { mutate(function () { d.height = v; }, { label: uiText('change visual height') }); }));
+      inspectorBodyEl.appendChild(fieldText(uiText('Slot ID (reference for coding agent)'), d.slotId || '', function (v) {
+        mutate(function () { d.slotId = v; }, { recordUndo: false });
+      }));
+      inspectorBodyEl.appendChild(fieldText(uiText('Coding Agent Design Brief'), d.agentBrief || '', function (v) {
+        mutate(function () { d.agentBrief = v; }, { recordUndo: false });
+      }, true, '', Model.LIMITS.blocks.custom_visual.agentBrief));
+      if (d.preset === 'custom-svg') {
+        var phone = document.createElement('details');
+        phone.className = 'el-svg-phone-preview';
+        var toggle = document.createElement('summary');
+        toggle.textContent = uiText('Phone preview');
+        var artWrap = document.createElement('div');
+        artWrap.className = 'el-svg-phone-art';
+        function refreshArt(value) {
+          artWrap.hidden = !value;
+          artWrap.textContent = '';
+          if (!value) return;
+          var altVal = Model.getLocalized(d.alt, lang, defLang);
+          var safeSvg = Blocks && Blocks.renderSafeInlineSvg ? Blocks.renderSafeInlineSvg(value, altVal) : null;
+          if (safeSvg) {
+            artWrap.appendChild(safeSvg);
+          } else {
+            var fallbackImg = document.createElement('img');
+            fallbackImg.alt = altVal;
+            fallbackImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value);
+            artWrap.appendChild(fallbackImg);
+          }
+        }
+        refreshArt(d.svgMarkup);
+        var zoom = document.createElement('button');
+        zoom.type = 'button';
+        zoom.className = 'el-btn el-btn-sm';
+        zoom.textContent = uiText('Enlarge phone preview');
+        zoom.addEventListener('click', function () {
+          var dialog = document.createElement('dialog');
+          dialog.className = 'el-dialog el-svg-enlarged';
+          dialog.setAttribute('aria-label', toggle.textContent);
+          var done = document.createElement('button');
+          done.type = 'button';
+          done.className = 'el-btn';
+          done.textContent = uiText('Close');
+          done.addEventListener('click', function () { dialog.close(); });
+          dialog.append(artWrap.cloneNode(true), done);
+          document.body.appendChild(dialog);
+          dialog.addEventListener('close', function () { dialog.remove(); zoom.focus(); }, { once: true });
+          dialog.showModal();
+        });
+        phone.append(toggle, artWrap, zoom);
+        if (d.svgMarkup && typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+          try {
+            var parsedSvg = new DOMParser().parseFromString(d.svgMarkup, 'image/svg+xml');
+            var textNodes = parsedSvg && !parsedSvg.getElementsByTagName('parsererror').length
+              ? Array.from(parsedSvg.querySelectorAll('text')).filter(function (tn) { return (tn.textContent || '').trim().length > 0; })
+              : [];
+            if (textNodes.length) {
+              var svgTextsBox = document.createElement('details');
+              svgTextsBox.className = 'el-svg-text-editor';
+              var svgTextsSum = document.createElement('summary');
+              svgTextsSum.textContent = uiText('Edit text inside diagram') + ' (' + textNodes.length + ')';
+              svgTextsBox.appendChild(svgTextsSum);
+              textNodes.forEach(function (tn, idx) {
+                var initial = (tn.textContent || '').trim();
+                var label = uiText('Diagram text') + ' ' + (idx + 1);
+                svgTextsBox.appendChild(fieldText(label, initial, function (nextVal) {
+                  var doc = new DOMParser().parseFromString(d.svgMarkup || '', 'image/svg+xml');
+                  var list = Array.from(doc.querySelectorAll('text')).filter(function (n) { return (n.textContent || '').trim().length > 0; });
+                  if (!list[idx]) return;
+                  list[idx].textContent = nextVal;
+                  var serialized = new XMLSerializer().serializeToString(doc.documentElement);
+                  refreshArt(serialized);
+                  mutate(function () { d.svgMarkup = serialized; }, { recordUndo: false });
+                }, false));
+              });
+              inspectorBodyEl.appendChild(svgTextsBox);
+            }
+          } catch (_svgErr) { /* ignore malformed draft SVG */ }
+        }
+        inspectorBodyEl.appendChild(fieldText(academyUi ? uiText('builder.svgWide') : 'Sanitized SVG Markup (<svg>…</svg>)', d.svgMarkup || '', function (v) {
+          refreshArt(v);
+          if (drawingFits(v)) mutate(function () { d.svgMarkup = v; }, { recordUndo: false });
+          if (academyUi) showNotes(wideNotes, v, drawingShapes.wide);
+        }, true));
+        if (academyUi) {
+          var wideNotes = drawingNotes();
+          showNotes(wideNotes, d.svgMarkup, drawingShapes.wide);
+          inspectorBodyEl.appendChild(fieldText(uiText('builder.svgMobile'), d.svgMarkupMobile || '', function (v) {
+            if (drawingFits(v)) mutate(function () { d.svgMarkupMobile = v; }, { recordUndo: false });
+            showNotes(uprightNotes, v, drawingShapes.upright);
+          }, true));
+          var uprightNotes = drawingNotes();
+          showNotes(uprightNotes, d.svgMarkupMobile, drawingShapes.upright);
+        }
+        inspectorBodyEl.appendChild(phone);
+      }
+    }
+    locField(uiText('Accessible Alt Description'), 'alt', false);
+  }
+
+  /* The theme tab: the palette of the whole course and its route map. */
+  function buildThemePanel() {
+    var h = document.createElement('div');
+    h.className = 'el-insp-section-title';
+    h.textContent = uiText('Expedition Visual Style');
+    inspectorBodyEl.appendChild(h);
+
+    // UX-113: Visual Palette Cards with Swatches & Live Mini Specimen
+    var currentPreset = (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand';
+    var palettes = [
+      { id: 'xped-warm-sand', name: uiText('xPED Warm Sand (Recommended)') },
+      { id: 'xped-clean', name: uiText('xPED Cool Light') },
+      { id: 'high-contrast', name: uiText('High Contrast (Accessibility)') },
+    ];
+    var palGrid = document.createElement('div');
+    palGrid.className = 'el-palette-cards';
+    palettes.forEach(function (pal) {
+      var cardBtn = document.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.className = 'el-palette-card' + (currentPreset === pal.id ? ' is-selected' : '');
+      cardBtn.setAttribute('aria-pressed', String(currentPreset === pal.id));
+      var dots = document.createElement('div');
+      dots.className = 'el-palette-dots';
+      dots.dataset.xpedTheme = pal.id;
+      ['canvas', 'surface', 'action', 'accent'].forEach(function (tone) {
+        var dEl = document.createElement('span');
+        dEl.className = 'el-palette-dot tone-' + tone;
+        dots.appendChild(dEl);
+      });
+      var nm = document.createElement('strong');
+      nm.textContent = pal.name;
+      cardBtn.dataset.palette = pal.id;
+      cardBtn.append(dots, nm);
+      cardBtn.addEventListener('click', function () {
+        spec.dataset.xpedTheme = pal.id;
+        palGrid.querySelectorAll('[data-palette]').forEach(function (button) {
+          var selected = button.dataset.palette === pal.id;
+          button.classList.toggle('is-selected', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        });
+        applyPalette.disabled = pal.id === currentPreset;
+      });
+      palGrid.appendChild(cardBtn);
+    });
+    inspectorBodyEl.appendChild(palGrid);
+
+    var spec = document.createElement('div');
+    spec.className = 'el-palette-specimen xped-surface-scope';
+    spec.setAttribute('data-xped-theme', currentPreset);
+    var specCard = document.createElement('div');
+    specCard.className = 'el-palette-specimen-card';
+    var specT = document.createElement('strong');
+    specT.textContent = uiText('Your next step');
+    var specP = document.createElement('span');
+    specP.textContent = uiText('A moment to reflect on what you learned.');
+    var sampleAction = document.createElement('span');
+    sampleAction.className = 'el-specimen-action';
+    sampleAction.textContent = uiText('Continue →');
+    var sampleFeedback = document.createElement('span');
+    sampleFeedback.className = 'el-specimen-feedback';
+    sampleFeedback.textContent = uiText('✓ Answer saved');
+    specCard.append(specT, specP, sampleAction, sampleFeedback);
+    spec.appendChild(specCard);
+    inspectorBodyEl.appendChild(spec);
+    var applyPalette = document.createElement('button');
+    applyPalette.className = 'el-btn el-btn-sm';
+    applyPalette.type = 'button';
+    applyPalette.disabled = true;
+    applyPalette.textContent = uiText('Apply palette to expedition');
+    applyPalette.addEventListener('click', function () {
+      mutate(function () { state.exp.theme.preset = spec.dataset.xpedTheme; }, { label: uiText('change palette') });
+    });
+    inspectorBodyEl.appendChild(applyPalette);
+
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
+      mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
+    }));
+  }
+
+  /* The languages tab: the default language and the languages the course offers. */
+  function buildLanguagesPanel(defLang) {
+    var lh = document.createElement('div');
+    lh.id = 'el-course-languages';
+    lh.tabIndex = -1;
+    lh.className = 'el-insp-section-title';
+    lh.textContent = uiText('Course Languages');
+    inspectorBodyEl.appendChild(lh);
+
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Default Fallback Language'), defLang, [
+      ['nl', 'Nederlands (NL)'],
+      ['en', 'English (EN)'],
+      ['de', 'Deutsch (DE)'],
+    ].filter(function (option) { return courseLanguages.includes(option[0]); }), function (v) {
+      mutate(function () {
+        state.exp.defaultLanguage = v;
+        if ((state.exp.enabledLanguages || []).indexOf(v) < 0) state.exp.enabledLanguages.unshift(v);
+      }, { label: uiText('change default language') });
+    }));
+
+    var enabledSet = state.exp.enabledLanguages || ['nl', 'en', 'de'];
+    courseLanguages.forEach(function (code) {
+      var isDefault = code === defLang;
+      inspectorBodyEl.appendChild(fieldCheck(
+        uiText('Enable ') + Model.LANG_LABELS[code] + (isDefault ? uiText(' (default)') : ''),
+        enabledSet.indexOf(code) >= 0,
+        function (on) {
+          mutate(function () {
+            var next = (state.exp.enabledLanguages || ['nl']).filter(function (c) { return c !== code; });
+            if (on) next.push(code);
+            if (!next.length) next = [defLang];
+            state.exp.enabledLanguages = next;
+          }, { label: uiText('toggle language') });
+        },
+        isDefault
+      ));
+    });
+  }
+
+  /* The end cards are edited on the slide; the panel says so. */
+  function buildEndCardsPanel() {
+    var about = document.createElement('div');
+    about.className = 'el-insp-section-title';
+    about.textContent = uiText('endCards.title');
+    var explain = document.createElement('p');
+    explain.className = 'xped-caption';
+    explain.textContent = uiText('endCards.inspector');
+    inspectorBodyEl.append(about, explain);
+  }
+
+  /* The start page: its kind, illustration, intro video, highlights and completion page. */
+  function buildStartPagePanel(lang) {
+    var sp = state.exp.startPage;
+    var spHead = document.createElement('div');
+    spHead.className = 'el-insp-section-title';
+    spHead.textContent = uiText('Start Page Properties');
+    inspectorBodyEl.appendChild(spHead);
+
+    var hint = document.createElement('p');
+    hint.className = 'xped-caption';
+    hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
+    inspectorBodyEl.appendChild(hint);
+
+    if (academyUi) {
+      inspectorBodyEl.appendChild(fieldSelect(uiText('kind.label'), state.exp.deliveryMode || 'elearning', [
+        ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
+      ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
+    }
+    inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
+      mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
+    }, false));
+
+    inspectorBodyEl.appendChild(fieldText(uiText('Optional Intro YouTube/Vimeo URL'), sp.heroVideoUrl, function (v) {
+      mutate(function () {
+        sp.heroVideoUrl = v;
+        var parsed = Model.parseVideoUrl(v);
+        sp.heroVideoEmbedUrl = parsed.embedUrl || '';
+      }, { recordUndo: false });
+    }, false, '', Model.LIMITS.startPage.heroVideoUrl));
+
+    var addHl = document.createElement('button');
+    addHl.type = 'button';
+    addHl.className = 'el-btn el-btn-sm';
+    addHl.appendChild(Icons.icon('plus', 14));
+    addHl.appendChild(document.createTextNode(uiText('Add Start Page Highlight')));
+    addHl.addEventListener('click', function () {
+      mutate(function () { sp.highlights.push({ id: Model.uid('hl'), text: Model.loc('Nieuw voordeel', 'New highlight', '') }); }, { label: uiText('add highlight') });
+    });
+    inspectorBodyEl.appendChild(addHl);
+    var completion = document.createElement('details');
+    completion.className = 'el-completion-settings';
+    var legend = document.createElement('summary');
+    legend.textContent = uiText('Completion page');
+    completion.appendChild(legend);
+    [['summaryTitle', uiText('Summary title')], ['summaryIntro', uiText('Introduction')], ['summaryPlanHeading', uiText('Mini-plan heading')],
+      ['summaryClosing', uiText('Closing text')]].forEach(function (item) {
+      completion.appendChild(fieldText(item[1] + ' (' + lang.toUpperCase() + ')', sp[item[0]]?.[lang], function (v) {
+        mutate(function () { sp[item[0]] = Model.setLocalized(sp[item[0]], lang, v); }, { recordUndo: false });
+      }, false, '', Model.textLimit('startPage', item[0])));
+    });
+    inspectorBodyEl.appendChild(completion);
+    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
+    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+  }
+
+  /* The station and step tab: the settings of the station, then those of this step. */
+  function buildStationPanel(mod, step, lang, defLang) {
+    buildStationSettings(mod, lang);
+    buildStepSettings(mod, step);
+    buildJumpRules(mod, step, lang, defLang);
+    buildMoveStep(mod, step, lang, defLang);
+    buildStepDangerRow(mod, step, lang, defLang);
+  }
+
+  /* A colour choice that opens the menu of domain colours. */
+  function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
+    var row = document.createElement('div');
+    row.className = 'el-insp-color-row';
+    var lbl = document.createElement('span');
+    lbl.className = 'el-insp-color-label';
+    lbl.textContent = labelText;
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'el-color-pill-trigger';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    var dot = document.createElement('span');
+    dot.className = 'xped-domain-dot domain-' + effectiveDomain;
+    var txt = document.createElement('span');
+    txt.textContent = domainName(currentDomain);
+    trigger.append(dot, txt, Icons.icon('chevronDown', 13));
+    trigger.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openDomainColorMenu(trigger, currentDomain, allowInherit, onPick);
+    });
+    row.append(lbl, trigger);
+    return row;
+  }
+
+  /* The station: its name, colour, minutes, visibility and milestone note. */
+  function buildStationSettings(mod, lang) {
+    var mh = document.createElement('div');
+    mh.className = 'el-insp-section-title';
+    mh.textContent = uiText('Station Settings');
+    inspectorBodyEl.appendChild(mh);
+
+    inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
+      mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
+    }, false, 'stationName', Model.LIMITS.module.title));
+
+    inspectorBodyEl.appendChild(buildColorRow(
+      uiText('Biopsychosocial Color Theme'),
+      mod.domain || 'general',
+      mod.domain || 'general',
+      false,
+      function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
+    ));
+
+    // UX-108: Validated numeric duration input labeled as author estimate
+    var minWrap = document.createElement('div');
+    minWrap.className = 'el-field';
+    var minLab = document.createElement('label');
+    minLab.textContent = uiText('Estimated Minutes (author estimate, 1–120)');
+    var minInp = document.createElement('input');
+    minInp.type = 'text';
+    minInp.inputMode = 'numeric';
+    minInp.pattern = '[0-9]+';
+    minInp.value = String(mod.estimatedMinutes || 5);
+    minLab.htmlFor = minInp.id = Model.uid('mins');
+    var minErr = document.createElement('p');
+    minErr.className = 'el-insp-error';
+    minErr.hidden = true;
+    minErr.id = minInp.id + '-error';
+    minInp.setAttribute('aria-describedby', minErr.id);
+    minInp.addEventListener('input', function () {
+      var n = Number(minInp.value);
+      if (!/^\d+$/.test(minInp.value) || !Number.isInteger(n) || n < 1 || n > 120) {
+        minInp.setAttribute('aria-invalid', 'true');
+        minErr.textContent = uiText('Enter a whole number between 1 and 120 minutes.');
+        minErr.hidden = false;
+      } else {
+        minErr.hidden = true;
+        minInp.removeAttribute('aria-invalid');
+        mutate(function () { mod.estimatedMinutes = n; }, { recordUndo: false });
+      }
+    });
+    minWrap.append(minLab, minInp);
+    inspectorBodyEl.append(minWrap, minErr);
+
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Visible in Public Test Link'), mod.visibleToLearners !== false, function (v) {
+      mutate(function () { mod.visibleToLearners = v; }, { label: uiText('toggle station visibility') });
+    }));
+    inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
+      mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
+    }, true, '', Model.LIMITS.module.milestoneMessage));
+  }
+
+  /* This step: its colour, status and, for presentations, its beamer settings. */
+  function buildStepSettings(mod, step) {
+    var sh = document.createElement('div');
+    sh.className = 'el-insp-section-title';
+    sh.textContent = academyUi ? uiText('builder.thisStep') : uiText('Step Readiness & Flow');
+    inspectorBodyEl.appendChild(sh);
+
+    inspectorBodyEl.appendChild(buildColorRow(
+      uiText('Step Color Theme'),
+      step.domain || 'inherit',
+      Model.effectiveStepDomain(mod, step),
+      true,
+      function (v) {
+        mutate(function () {
+          if (v === 'inherit') delete step.domain;
+          else step.domain = v;
+        }, { label: uiText('change step theme') });
+      }
+    ));
+
+    inspectorBodyEl.appendChild(stepStatusField(step));
+
+    if (beamerSlides) {
+      var beamerTitle = document.createElement('div');
+      beamerTitle.className = 'el-insp-section-title';
+      beamerTitle.textContent = uiText('builder.beamerSettings');
+      inspectorBodyEl.append(beamerTitle, buildBeamerSettings(step));
+    }
+  }
+
+  /* Jumps to another step of the station after an answer on this step. */
+  function buildJumpRules(mod, step, lang, defLang) {
+    // UX-073, UX-074, UX-075: Complete Visual Branching Rule Builder
+    var qBlocks = (step.blocks || []).filter(function (b) { return b.type === 'mcq' || b.type === 'myth_fact' || b.type === 'scale'; });
+    var rules = step.branching || [];
+    (rules.length ? rules : [null]).forEach(function (curRule, ruleIndex) {
+      if (curRule && (!mod.steps.some(function (s) { return s.id === curRule.targetStepId; }) || !qBlocks.some(function (b) { return b.id === curRule.blockId; }))) {
+        var brokenWarn = document.createElement('div');
+        brokenWarn.className = 'el-insp-warn';
+        brokenWarn.textContent = uiText('This jump has a missing question or destination. Choose a replacement or clear the rule.');
+        var clrBtn = document.createElement('button');
+        clrBtn.type = 'button';
+        clrBtn.className = 'el-btn el-btn-sm';
+        clrBtn.textContent = uiText('Clear broken rule');
+        clrBtn.addEventListener('click', function () {
+          mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: uiText('clear broken jump rule') });
+        });
+        brokenWarn.appendChild(document.createElement('br'));
+        brokenWarn.appendChild(clrBtn);
+        inspectorBodyEl.appendChild(brokenWarn);
+      }
+
+      if (qBlocks.length && mod.steps.length > 1) {
+        var brCard = document.createElement('div');
+        brCard.className = 'el-insp-card';
+        var brHead = document.createElement('div');
+        brHead.className = 'el-insp-card-head';
+        brHead.textContent = rules.length > 1 ? uiText('Conditional jump ') + (ruleIndex + 1) : uiText('Conditional jump');
+        brCard.appendChild(brHead);
+
+        var targetOpts = [['', uiText('Continue to next step (no jump)')]].concat(
+          mod.steps.filter(function (s) { return s.id !== step.id; }).map(function (s, i) {
+            return [s.id, uiText('Jump to: ') + (Model.getLocalized(s.title, lang, defLang) || (uiText('Step ') + (i + 1)))];
+          })
+        );
+        brCard.appendChild(fieldSelect(uiText('When answered…'), curRule ? curRule.targetStepId : '', targetOpts, function (tid) {
+          mutate(function () {
+            if (!tid) { if (curRule) step.branching.splice(ruleIndex, 1); return; }
+            if (curRule) { curRule.targetStepId = tid; return; }
+            var firstQ = qBlocks[0];
+            var defVal = firstQ.type === 'myth_fact' ? 'myth' : (firstQ.type === 'mcq' ? ((firstQ.data.options && firstQ.data.options[0] && firstQ.data.options[0].id) || '') : '5');
+            step.branching = [{ blockId: firstQ.id, operator: firstQ.type === 'scale' ? 'lte' : 'equals', value: defVal, targetStepId: tid }];
+          }, { label: uiText('update jump rule') });
+        }));
+
+        if (curRule) {
+          var srcBlock = qBlocks.find(function (b) { return b.id === curRule.blockId; }) || qBlocks[0];
+          if (qBlocks.length > 1 || !qBlocks.some(function (b) { return b.id === curRule.blockId; })) {
+            var qOpts = qBlocks.map(function (qb, qi) {
+              var qTxt = Model.getLocalized(qb.data.question || qb.data.statement, lang, defLang) || (Model.getBlockMeta(qb.type).label + ' #' + (qi + 1));
+              return [qb.id, qTxt];
+            });
+            brCard.appendChild(fieldSelect(uiText('Source question'), curRule.blockId, qOpts, function (bid) {
+              var pickedB = qBlocks.find(function (b) { return b.id === bid; }) || qBlocks[0];
+              mutate(function () {
+                curRule.blockId = pickedB.id;
+                curRule.operator = pickedB.type === 'scale' ? 'lte' : 'equals';
+                curRule.value = pickedB.type === 'myth_fact' ? 'myth' : (pickedB.type === 'mcq' ? ((pickedB.data.options && pickedB.data.options[0] && pickedB.data.options[0].id) || '') : '5');
+              }, { label: uiText('change jump source') });
+            }));
+          }
+
+          if (srcBlock.type === 'myth_fact') {
+            brCard.appendChild(fieldSelect(uiText('If learner chooses'), curRule.value || 'myth', [
+              ['myth', uiText('Fabel / Myth')],
+              ['fact', uiText('Feit / Fact')],
+            ], function (val) {
+              mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump answer') });
+            }));
+          } else if (srcBlock.type === 'mcq') {
+            var optChoices = (srcBlock.data.options || []).map(function (o, oi) {
+              return [o.id, Model.getLocalized(o.label, lang, defLang) || (uiText('Option ') + (oi + 1))];
+            });
+            brCard.appendChild(fieldSelect(uiText('If learner chooses option'), curRule.value || (optChoices[0] && optChoices[0][0]) || '', optChoices, function (val) {
+              mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump option') });
+            }));
+          } else if (srcBlock.type === 'scale') {
+            brCard.appendChild(fieldSelect(uiText('Condition'), curRule.operator || 'lte', [
+              ['lte', uiText('Score is at most (≤)')],
+              ['gte', uiText('Score is at least (≥)')],
+              ['equals', uiText('Score equals (=)')],
+            ], function (op) {
+              mutate(function () { curRule.operator = op; }, { label: uiText('update jump operator') });
+            }));
+            brCard.appendChild(fieldText(uiText('Threshold (') + (srcBlock.data.min ?? 0) + '–' + (srcBlock.data.max ?? 10) + ')', curRule.value || '5', function (v) {
+              mutate(function () { curRule.value = v; }, { recordUndo: false });
+            }, false, '', Model.LIMITS.step.branchValue));
+          }
+        }
+        inspectorBodyEl.appendChild(brCard);
+      }
+
+    });
+  }
+
+  /* Moving this step to another station. */
+  function buildMoveStep(mod, step, lang, defLang) {
+    var otherStations = state.exp.modules.filter(function (other) { return other.id !== mod.id; });
+    if (otherStations.length) {
+      var moveLabel = document.createElement('div');
+      moveLabel.className = 'el-insp-section-title';
+      moveLabel.textContent = uiText('Move step');
+      inspectorBodyEl.appendChild(moveLabel);
+      if (mod.steps.length > 1) {
+        var destinations = otherStations.map(function (other) {
+          return [other.id, Model.getLocalized(other.title, lang, defLang) || uiText('Untitled station')];
+        });
+        inspectorBodyEl.appendChild(fieldSelect(uiText('Move to station'), '', [['', uiText('Choose a station…')]].concat(destinations), function (id) {
+          var destination = otherStations.find(function (other) { return other.id === id; });
+          if (!destination) return;
+          mutate(function () {
+            mod.steps.splice(mod.steps.indexOf(step), 1);
+            destination.steps.push(step);
+            state.selectedTarget = { type: 'step', moduleId: destination.id, stepId: step.id };
+          }, { label: uiText('move step to station') });
+          announceOutline(uiText('Moved step to ') + Model.getLocalized(destination.title, lang, defLang));
+        }));
+      } else {
+        var reason = document.createElement('p');
+        reason.className = 'xped-caption';
+        reason.textContent = uiText('Add another step to this station before moving its only step elsewhere.');
+        inspectorBodyEl.appendChild(reason);
+      }
+    }
+  }
+
+  /* Deleting this step or its station, each with an undo, and why a button is off. */
+  function buildStepDangerRow(mod, step, lang, defLang) {
+    // UX-019: Explain & disable Delete Step when station has only 1 step + offer quick Add step
+    var dangerRow = document.createElement('div');
+    dangerRow.className = 'el-btn-row el-danger-row';
+    var delStep = document.createElement('button');
+    delStep.type = 'button';
+    delStep.className = 'el-btn el-btn-danger el-btn-sm';
+    delStep.textContent = uiText('Delete Step');
+    var soleStep = (mod.steps || []).length <= 1;
+    delStep.disabled = soleStep;
+    delStep.addEventListener('click', async function () {
+      if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
+      // The course as it is now: a colleague's save may have arrived during the question.
+      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+      var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
+      if (!liveStep || liveMod.steps.length <= 1) return;
+      var removedIdx = liveMod.steps.indexOf(liveStep);
+      var removedStep = clone(liveStep);
+      var targetModId = liveMod.id;
+      if (!mutate(function () {
+        liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
+        // Keep incoming rules repairable. A scoped undo immediately restores their destination.
+        state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
+      }, { label: uiText('delete step') })) return;
+      focusOutlineSelection();
+      var affected = liveMod.steps.filter(function (other) {
+        return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
+      }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
+      showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
+        var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
+        if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
+        mutate(function () {
+          m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
+          state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
+        }, { label: uiText('restore step') });
+      });
+    });
+
+    var delMod = document.createElement('button');
+    delMod.type = 'button';
+    delMod.className = 'el-btn el-btn-danger el-btn-sm';
+    delMod.textContent = uiText('Delete Station');
+    // A course keeps at least one station.
+    var soleStation = academyUi && state.exp.modules.length <= 1;
+    delMod.disabled = soleStation;
+    delMod.addEventListener('click', async function () {
+      var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
+      if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
+      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+      if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
+      var removedModIdx = state.exp.modules.indexOf(liveMod);
+      var removedMod = clone(liveMod);
+      if (!mutate(function () {
+        state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
+        state.selectedTarget = { type: 'startPage' };
+      }, { label: uiText('delete station') })) return;
+      document.getElementById('el-nav-start-page').focus();
+      showToast(uiText('Station deleted.'), function () {
+        if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
+        mutate(function () {
+          state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
+          state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
+        }, { label: uiText('restore station') });
+      });
+    });
+    dangerRow.appendChild(delStep);
+    dangerRow.appendChild(delMod);
+    inspectorBodyEl.appendChild(dangerRow);
+    if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+
+    if (soleStation) {
+      var stationNote = document.createElement('div');
+      stationNote.className = 'ac-notice';
+      stationNote.dataset.tone = 'info';
+      stationNote.id = Model.uid('sole-station');
+      var stationText = document.createElement('p');
+      stationText.className = 'ac-notice-text';
+      stationText.textContent = uiText('builder.soleStation');
+      stationNote.appendChild(stationText);
+      delMod.setAttribute('aria-describedby', stationNote.id);
+      inspectorBodyEl.appendChild(stationNote);
+    }
+    if (soleStep) {
+      var soleNote = document.createElement('div');
+      soleNote.className = 'el-insp-warn';
+      soleNote.textContent = uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ');
+      var quickAdd = document.createElement('button');
+      quickAdd.type = 'button';
+      quickAdd.className = 'el-btn el-btn-sm';
+      quickAdd.textContent = uiText('+ Add step');
+      quickAdd.addEventListener('click', function () { addStepTo(mod); });
+      soleNote.appendChild(quickAdd);
+      inspectorBodyEl.appendChild(soleNote);
+    }
   }
 
   /* ---- Split-Screen German Translation Studio with Live Slide Preview & Autosave ---- */
