@@ -32,7 +32,7 @@
         <button type="button" class="el-btn el-btn-sm" id="el-title-done">{{ tr("Done") }}</button>
         <span id="el-share-visibility" hidden></span>
         <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>
-        <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden>{{ tr("Retry save") }}</button>
+        <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden><span class="el-save-retry-label">{{ xped_t('builder.retryShort') }}</span></button>
       </div>
     </div>
 
@@ -71,10 +71,13 @@
     <a id="el-return-responses-link" href="{{ url_for('academy.library') }}" class="el-btn el-btn-sm">{{ tr("Back to Responses") }}</a>
   </div>
 
-  <div id="ac-small-screen" class="el-return-bar" hidden>
-    <span>{{ xped_t('builder.smallScreen') }}</span>
-    <button type="button" class="el-btn el-btn-sm" id="ac-small-preview">{{ xped_t('builder.stepPreview') }}</button>
-    <button type="button" class="el-btn el-btn-sm" id="ac-small-go">{{ xped_t('builder.smallGo') }}</button>
+  {# Shown once per session on a phone; it joins the notice about the editing turn when both apply. #}
+  <div id="ac-small-screen" class="ac-notice ac-editor-notice" data-tone="info" role="status" hidden>
+    <p class="ac-notice-text">{{ xped_t('builder.smallScreen') }}</p>
+    <div class="ac-notice-actions">
+      <button type="button" class="btn small" id="ac-small-preview">{{ xped_t('builder.stepPreview') }}</button>
+      <button type="button" class="btn small" id="ac-small-go">{{ xped_t('builder.smallGo') }}</button>
+    </div>
   </div>
 
   {% include 'academy/builder_workspace.html' %}

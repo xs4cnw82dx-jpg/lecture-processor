@@ -1,3 +1,15 @@
+{% if academy_mode %}
+  {# Who is editing, in the shared notice component. On a phone the tip about a laptop joins it. #}
+  <div id="el-lease-banner" class="ac-notice ac-editor-notice" data-tone="warning" role="status" hidden>
+    <p class="ac-notice-text" id="el-lease-message">{{ tr("Another collaborator is currently editing.") }}</p>
+    <p class="ac-notice-text" id="el-lease-small" hidden>{{ xped_t('builder.smallScreen') }}</p>
+    <div class="ac-notice-actions">
+      <button type="button" class="btn small" id="el-conflict-download" hidden>{{ tr("Download my draft") }}</button>
+      <button type="button" class="btn small" id="el-lease-preview" hidden>{{ xped_t('builder.stepPreview') }}</button>
+      <button type="button" class="btn small primary" id="el-takeover-btn">{{ tr("Take Over Editing") }}</button>
+    </div>
+  </div>
+{% else %}
 <div id="el-lease-banner" class="el-translate-welcome" hidden>
     <div>
       <strong id="el-lease-message">{{ tr("Another collaborator is currently editing.") }}</strong>
@@ -5,6 +17,7 @@
     <button type="button" class="el-btn el-btn-sm" id="el-conflict-download" hidden>{{ tr("Download my draft") }}</button>
     <button type="button" class="el-btn el-btn-sun el-btn-sm" id="el-takeover-btn">{{ tr("Take Over Editing") }}</button>
   </div>
+{% endif %}
 
   <div id="el-outline-live" class="sr-only" aria-live="polite"></div>
 
@@ -37,7 +50,6 @@
         {% if academy_mode %}
         <div class="ac-step-tools" id="ac-step-tools" hidden>
           <button type="button" class="el-btn el-btn-sm" id="ac-step-settings" aria-haspopup="dialog">{{ xped_t('builder.stepSettings') }}</button>
-          <button type="button" class="el-btn el-btn-sm" id="ac-step-preview">{{ xped_t('builder.stepPreview') }}</button>
         </div>
         {% endif %}
         <div class="el-vp-switch" role="group" aria-label="{{ tr("Canvas width") }}">

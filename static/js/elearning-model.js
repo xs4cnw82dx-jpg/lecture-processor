@@ -1533,7 +1533,7 @@
         title: loc('Interactieve visualisatie', 'Interactive visual', 'Interaktive Visualisierung'),
         caption: loc('', '', ''),
         alt: loc('Aangepaste educatieve animatie', 'Custom educational animation', ''),
-        agentBrief: 'Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.',
+        agentBrief: uiText('Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.'),
         slotId: 'visual_' + Math.random().toString(36).slice(2, 7),
         height: 'medium',
         preset: 'placeholder',

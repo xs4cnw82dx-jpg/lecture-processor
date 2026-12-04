@@ -155,7 +155,10 @@
         if (item.href) { btn.href = item.href; btn.target = '_blank'; btn.rel = 'noopener'; }
         else btn.type = 'button';
         btn.className = 'el-dd-item' + (item.danger ? ' is-danger' : '') + (item.value !== undefined && item.value === currentValue ? ' is-selected' : '');
-        btn.setAttribute('role', itemRole);
+        // An item that is on or off, such as a view preference, says which.
+        var toggles = !asSelect && typeof item.checked === 'boolean';
+        btn.setAttribute('role', toggles ? 'menuitemcheckbox' : itemRole);
+        if (toggles) btn.setAttribute('aria-checked', String(item.checked));
         if (asSelect) btn.setAttribute('aria-selected', String(item.value !== undefined && item.value === currentValue));
         if (item.icon) btn.appendChild(icon(item.icon, 15));
         var txt = document.createElement('span');
@@ -174,6 +177,10 @@
           var chk = icon('check', 14);
           chk.classList.add('el-dd-check');
           btn.appendChild(chk);
+        } else if (toggles && item.checked) {
+          var on = icon('check', 14);
+          on.classList.add('el-dd-check');
+          btn.appendChild(on);
         }
         btn.addEventListener('click', function () {
           trigger.focus();
@@ -187,12 +194,13 @@
       else if (activeLabel) labelSpan.textContent = activeLabel;
     }
 
+    var itemQuery = '[role="' + itemRole + '"], [role="menuitemcheckbox"]';
     trigger.addEventListener('click', function () {
       setOpen(!isOpen);
-      if (isOpen) (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role="' + itemRole + '"]'))?.focus();
+      if (isOpen) (menu.querySelector('[aria-selected="true"]') || menu.querySelector(itemQuery))?.focus();
     });
     wrap.addEventListener('keydown', function (event) {
-      var items = Array.from(menu.querySelectorAll('[role="' + itemRole + '"]'));
+      var items = Array.from(menu.querySelectorAll(itemQuery));
       if (!items.length) return;
       if (event.key === 'Escape' && isOpen) {
         event.preventDefault();

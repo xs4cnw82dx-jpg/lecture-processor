@@ -55,6 +55,7 @@
     </div>
   </dialog>
 
+  {% block share_dialog %}
   <!-- Share, QR Code & Collaborator / German Translator Dialog -->
   <dialog class="el-dialog" id="el-share-dialog" closedby="any" aria-labelledby="el-share-title">
     <div class="el-dialog-header">
@@ -162,6 +163,7 @@
       </div>
     </div>
   </dialog>
+  {% endblock %}
 
   <dialog class="el-dialog" id="el-tr-preview-dialog" closedby="any" aria-labelledby="el-tr-sheet-title">
     <div class="el-dialog-header">

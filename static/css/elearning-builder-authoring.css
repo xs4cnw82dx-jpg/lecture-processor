@@ -296,9 +296,6 @@
 [data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; background: transparent; font: 700 16px/1.3 var(--ac-font); }
 [data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { color: var(--theme-accent-ink); }
 [data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
-#ac-small-screen { flex-wrap: wrap; justify-content: flex-start; }
-#ac-small-screen:not([hidden]) > :first-child { flex: 1 0 100%; }
-#ac-small-screen .el-btn { min-height: 40px; padding-inline: 14px; white-space: nowrap; }
 /* A phone has no room for this button next to the title; the course page has it too. */
 @media (max-width: 480px) { #el-present-btn { display: none; } }
 [data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
@@ -307,3 +304,75 @@
 .el-save-notices { display: grid; gap: 8px; padding: 10px 18px 0; }
 .el-save-notices:empty { display: none; }
 .el-inspector .ac-notice { margin-block: 12px 0; }
+
+/* ---- Academy editor: layout, notices and labels ------------------------------------------- */
+/* Notices under the top bar: the save notices, the tip for a phone and who is editing, one compact column. */
+[data-product="academy"] .ac-editor-notice { margin: 10px 18px 0; }
+[data-product="academy"] .ac-editor-notice + .ac-editor-notice { margin-top: 8px; }
+
+/* The outline: a name may take two lines; the whole name is in the tip of its row. */
+[data-product="academy"] .el-outline-rail :is(.el-step-row, .el-module-title-btn) .el-outline-item-text { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+[data-product="academy"] .el-outline-rail .el-step-title,
+[data-product="academy"] .el-outline-rail .el-module-title-btn .el-outline-item-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.35;
+}
+[data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
+
+/* The tabs of the settings panel fit, "Talen" included, from a laptop up. */
+[data-product="academy"] .el-inspector .el-insp-tabs { gap: 0; padding-inline: 4px; }
+[data-product="academy"] .el-inspector .el-insp-tab { padding-inline: 4px; }
+
+/* A choice in the settings reads from the left, on one line. */
+[data-product="academy"] .el-inspector .el-dd-trigger.is-full { justify-content: space-between; text-align: start; }
+[data-product="academy"] .el-inspector .el-dd-trigger.is-full .el-dd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+
+/* Buttons in the editor have the standard height of a control. */
+[data-product="academy"] body.el-studio-body :is(.el-inspector, .el-stage, #ac-step-dialog) .el-btn { min-height: var(--ac-control-h-md, 36px); }
+[data-product="academy"] .el-choose-block { margin-top: 4px; }
+
+/* One height for everything in the top bar. */
+@media (min-width: 721px) {
+  [data-product="academy"] .el-topbar :is(.el-btn, .el-icon-btn, .el-dd-trigger) { box-sizing: border-box; height: var(--ac-control-h-md, 36px); min-height: var(--ac-control-h-md, 36px); border-radius: var(--ac-radius-control); }
+  [data-product="academy"] .el-topbar .el-mode-tabs { box-sizing: border-box; height: var(--ac-control-h-md, 36px); align-items: stretch; }
+  [data-product="academy"] .el-topbar .el-mode-tab { min-height: 0; }
+}
+/* Saving again is a short button that never wraps; its name and tip say how many changes wait. */
+[data-product="academy"] .el-topbar .el-save-retry { display: inline-flex; flex: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; }
+[data-product="academy"] .el-topbar .el-save-retry[hidden] { display: none; }
+/* The visibility of the course and its save state read as one line: Privé · Opgeslagen. */
+[data-product="academy"] #el-share-visibility:not([hidden]) + .el-save-chip::before { content: "·"; margin-inline-end: 5px; color: var(--theme-muted); }
+[data-product="academy"] .el-save-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 720px) {
+  [data-product="academy"] .el-topbar .el-save-retry { width: 36px; padding: 0; justify-content: center; }
+  [data-product="academy"] .el-topbar .el-save-retry .el-save-retry-label { display: none; }
+  /* A phone: the name on the first line, ending in "…", and privacy and saving on the second. */
+  [data-product="academy"] .el-topbar .el-title-wrap:not(.is-writing-title) { grid-template-columns: auto auto minmax(0, 1fr); }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-save-chip { max-width: 100%; }
+  [data-product="academy"] .ac-editor-notice { margin-inline: 10px; }
+}
+
+/* The undo message stands above the canvas, never over the settings on the right. */
+@media (min-width: 921px) {
+  [data-product="academy"] body.el-studio-body:has(#el-mode-edit:not([hidden])) > .ac-toast-stack { inset-inline-end: calc(clamp(244px, 21vw, 310px) + 24px); }
+}
+
+/* Words instead of P, H2 and H3 for text styles. */
+.el-fmt-btn.el-fmt-word { width: auto; min-width: 0; padding-inline: 8px; white-space: nowrap; }
+.el-nowrap { white-space: nowrap; }
+
+/* Picture blocks while editing: a compact upload tile inside the picture box, so cards never run into each other. */
+#el-mode-edit .xped-picture-art { overflow: hidden; }
+#el-mode-edit .xped-picture-art > .el-upload-control { display: grid; width: 100%; height: 100%; min-height: 0; }
+#el-mode-edit .xped-picture-art .el-dropzone { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; padding: 8px; gap: 4px; }
+#el-mode-edit .xped-picture-art .el-dropzone > span { display: none; }
+#el-mode-edit .xped-picture-art .el-dropzone > strong { font-size: .8rem; line-height: 1.25; }
+@container xped-blocks (max-width: 560px) {
+  #el-mode-edit .xped-picture-art .el-dropzone > strong { display: none; }
+}
