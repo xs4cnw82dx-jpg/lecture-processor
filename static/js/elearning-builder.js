@@ -200,7 +200,7 @@
     if (editLangDD.trigger.getAttribute('aria-expanded') === 'true') return;
     // The name of the expedition and the save state need the room on a tablet.
     var contentLabel = uiText('builder.contentLanguage');
-    var roomy = window.matchMedia('(min-width: 1100px)').matches;
+    var roomy = window.matchMedia('(min-width: 1360px)').matches;
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
@@ -212,7 +212,7 @@
     editLangDD.trigger.setAttribute('aria-label', items.find(item => item.value === state.editLang).fullLabel);
   }
   if (academyUi) {
-    window.matchMedia('(min-width: 1100px)').addEventListener('change', refreshEditLanguages);
+    window.matchMedia('(min-width: 1360px)').addEventListener('change', refreshEditLanguages);
     editLangDD.trigger.addEventListener('click', refreshEditLanguages, true);
     editLangDD.trigger.addEventListener('keydown', function (event) {
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) refreshEditLanguages();
