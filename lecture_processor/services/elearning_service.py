@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import re
 import secrets
 import time
@@ -27,6 +28,8 @@ from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.services import academy_limits, access_service, book_storage, elearning_storage
 
+logger = logging.getLogger(__name__)
+
 # Cache only already-public totals. Access, share settings and visibility are
 # checked before looking up a value, including on a cache hit.
 _peer_cache = OrderedDict()
@@ -45,7 +48,8 @@ _peer_versions = numbering(1)
 # classrooms, but not an endless stream of made-up sessions.
 NEW_SESSIONS_PER_ADDRESS = 300
 NEW_SESSION_WINDOW_SECONDS = 600
-# One course may gain this many sessions per hour, from all networks together.
+# More new sessions per hour for one course, from all networks together, is logged for a look.
+# Learners are never refused for it: the limit per network already stops a single source.
 NEW_SESSIONS_PER_COURSE = 3000
 # Reports and downloads hold every session of a course in memory at once.
 REPORT_ROW_LIMIT = 20_000
@@ -1697,6 +1701,15 @@ def _comment_time(reported, started_at, ts):
     return int(min(max(reported, started_at), ts))
 
 
+def _note_busy_course(runtime, course_id):
+    """Log, at most once an hour, a course that gains more new sessions than NEW_SESSIONS_PER_COURSE."""
+    def within(key, limit):
+        return limiter.check_rate_limit(key=key + course_id, limit=limit, window_seconds=3600,
+                                        runtime=runtime, local_only=True)[0]
+    if not within('elearning:new-course-sessions:', NEW_SESSIONS_PER_COURSE) and within('elearning:busy-course-noted:', 1):
+        logger.warning('Course %s gained more than %s new learner sessions in an hour.', course_id, NEW_SESSIONS_PER_COURSE)
+
+
 def public_submit_response(runtime, share_token: str):
     body = payload()
     session_id = str(body.get('sessionId') or '').strip()
@@ -1710,14 +1723,11 @@ def public_submit_response(runtime, share_token: str):
 
     def may_start(course_id):
         allowed, _ = limiter.check_rate_limit(
-            key='elearning:new-sessions:' + (request.remote_addr or 'unknown'), limit=NEW_SESSIONS_PER_ADDRESS,
+            key='elearning:new-sessions:' + academy_limits.network(request.remote_addr), limit=NEW_SESSIONS_PER_ADDRESS,
             window_seconds=NEW_SESSION_WINDOW_SECONDS, runtime=runtime, local_only=True,
         )
         if allowed:
-            allowed, _ = limiter.check_rate_limit(
-                key='elearning:new-course-sessions:' + course_id, limit=NEW_SESSIONS_PER_COURSE,
-                window_seconds=3600, runtime=runtime, local_only=True,
-            )
+            _note_busy_course(runtime, course_id)
         return allowed
 
     def save(tx):

@@ -7,6 +7,7 @@ like the Academy's other limits; the Academy runs one worker.
 from __future__ import annotations
 
 from collections import OrderedDict
+import ipaddress
 import re
 import threading
 import time
@@ -186,8 +187,25 @@ def share_link_guard():
     return limits.share_links if limits else None
 
 
+def network(remote_addr):
+    """The address a limit counts: an IPv4 address, or the /64 network of an IPv6 address.
+
+    One IPv6 connection usually holds a whole /64, so counting single addresses would let one
+    device use a new address for every request.
+    """
+    try:
+        ip = ipaddress.ip_address(remote_addr or '')
+    except ValueError:
+        return remote_addr or 'unknown'
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped is not None:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network(f'{ip}/64', strict=False))
+
+
 def address():
-    return request.remote_addr or 'unknown'
+    return network(request.remote_addr)
 
 
 def _too_many(retry):

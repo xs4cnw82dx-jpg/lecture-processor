@@ -1,4 +1,5 @@
 """Request limits of the Academy: a full class on one network works, floods and guessing do not."""
+import io
 import json
 from pathlib import Path
 
@@ -174,3 +175,26 @@ def test_the_largest_drawing_and_a_large_course_still_save(academy):
     assert len(json.dumps(body)) > 300_000
     saved = client.put(f"{LIBRARY}/{course['id']}", headers=ADMIN, json=body)
     assert saved.status_code == 200, saved.json
+
+
+def test_one_ipv6_network_shares_one_count_and_ipv4_addresses_count_alone(academy, monkeypatch):
+    client = academy.client
+    course = make_course(client, enabled=True)
+    public = '/api/elearning/public/' + course['share']['token']
+    monkeypatch.setitem(academy_limits.GET_LIMITS, 'public', 2)
+    for host in ('1', 'abcd:1'):
+        assert client.get(public, headers={'X-Forwarded-For': f'2001:db8:7:9::{host}'}).status_code == 200
+    assert client.get(public, headers={'X-Forwarded-For': '2001:db8:7:9:ffff::2'}).status_code == 429
+    assert client.get(public, headers={'X-Forwarded-For': '2001:db8:7:a::1'}).status_code == 200
+    for address in ('198.51.100.60', '198.51.100.60', '198.51.100.61'):
+        assert client.get(public, headers={'X-Forwarded-For': address}).status_code == 200
+
+
+def test_a_media_upload_of_several_megabytes_still_arrives(academy):
+    course = make_course(academy.client)
+    narration = b'ID3' + b'\x00' * (5 * 1024 * 1024)
+    uploaded = academy.client.post(f"{LIBRARY}/{course['id']}/assets", headers=ADMIN, content_type='multipart/form-data',
+                                   data={'file': (io.BytesIO(narration), 'uitleg.mp3', 'audio/mpeg')})
+    assert uploaded.status_code == 201, uploaded.json
+    meta = academy.store.get('elearning_assets/' + uploaded.json['asset']['id'])
+    assert meta['size'] == len(narration) and academy.storage.data[meta['path']] == narration

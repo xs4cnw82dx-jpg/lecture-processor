@@ -15,7 +15,7 @@ from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.runtime.http_security import build_content_security_policy
-from lecture_processor.services import elearning_live, elearning_service as service
+from lecture_processor.services import academy_limits, elearning_live, elearning_service as service
 
 elearning_bp = Blueprint('elearning', __name__)
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def _guard_rate_limits():
         else:
             request.max_content_length = 2 * 1024 * 1024
         is_public = request.path.startswith('/api/elearning/public/')
-        address = request.remote_addr or 'unknown'
+        address = academy_limits.network(request.remote_addr)
         if request.endpoint == 'elearning.api_public_live_answer':
             # A room on one venue network shares an address, so live answers get their own
             # wider bucket here and the live service also limits each phone.
