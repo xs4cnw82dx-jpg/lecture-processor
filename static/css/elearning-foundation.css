@@ -424,6 +424,8 @@
 /* A value in a menu button or select reads left-aligned on one line, shortened when it does not fit. */
 [data-product="academy"] :is(.el-dd-trigger .el-dd-label, .app-select-label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 [data-product="academy"] .app-select-button { text-align: start; }
+/* The editor's top bar shares its row with the mode tabs, so its language button may still wrap. */
+[data-product="academy"] .el-topbar .el-dd-trigger .el-dd-label { white-space: normal; }
 [data-product="academy"] .el-dd-trigger svg:last-child { transition: transform var(--ac-motion-medium) var(--ac-ease); }
 [data-product="academy"] .el-dd.is-open > .el-dd-trigger svg:last-child,
 [data-product="academy"] .el-dd-trigger[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
