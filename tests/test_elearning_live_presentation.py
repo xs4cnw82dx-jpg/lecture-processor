@@ -1143,7 +1143,10 @@ def test_a_burst_of_stored_answers_reads_each_row_and_the_course_once(live_env, 
 
 
 def test_a_room_on_one_network_keeps_answering_after_phones_were_away(live_env, monkeypatch):
-    """Locked phones drop out after 45 seconds; when they come back they are the same participants."""
+    """Locked phones drop out after 45 seconds; when they come back they are the same participants.
+
+    The requests pass the Academy's own request limits as well as the session's limits.
+    """
     client, db = live_env
     _seed_presentation_course(db)
     code = _start(client)
@@ -1178,3 +1181,17 @@ def test_changes_a_phone_does_not_show_cost_phones_no_new_download(live_env):
     _patch(client, code, votingLocked=True)
     locked = client.get(url, headers={'If-None-Match': first.headers['ETag']})
     assert locked.status_code == 200 and locked.json['votingLocked'] is True
+
+
+def test_phones_on_one_ipv6_network_count_as_one_network_as_the_request_limits_do(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    monkeypatch.setattr(elearning_live, 'MAX_PARTICIPANTS_PER_ADDRESS', 2)
+    code = _start(client)
+
+    def seat(sid, address):
+        return client.get(f'/api/elearning/public/live/{code}?sid={sid}', environ_base={'REMOTE_ADDR': address}).json['participantNum']
+
+    same_network = [seat(f'sess_v6_phone_{n}', f'2001:db8:1:2::{n + 1}') for n in range(3)]
+    assert same_network[:2] == [1, 2] and same_network[2] is None
+    assert seat('sess_v6_other_1', '2001:db8:1:3::1') == 3

@@ -18,7 +18,7 @@ from flask import g, jsonify, make_response, request
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.rate_limit import limiter
-from lecture_processor.services import elearning_service as studio
+from lecture_processor.services import academy_limits, elearning_service as studio
 
 _CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 # Codes never use 0, 1, I or O, which people read as each other.
@@ -382,6 +382,11 @@ def _active_participants(entry: dict) -> list[dict]:
             [{'id': key, 'num': meta['num']} for key, meta in entry['participants'].items()],
             key=lambda p: p['num'],
         )
+
+
+def _network() -> str:
+    """The network a phone counts for: as the Academy's request limits count it, so the two agree."""
+    return academy_limits.network(request.remote_addr) if request.remote_addr else ''
 
 
 def _touch_participant(runtime, entry: dict, key: str, address: str = '') -> dict | None:
@@ -979,7 +984,7 @@ def public_get_live_state(runtime, raw_code: str):
         return _closed_reply(code)
     sid = str(request.args.get('sid') or '').strip()
     key = participant_key(code, sid) if model.valid_session_id(sid) else ''
-    participant_meta = _touch_participant(runtime, entry, key, request.remote_addr or '')
+    participant_meta = _touch_participant(runtime, entry, key, _network())
     try:
         course = _course(db, entry)
     except model.ElearningError:
@@ -1131,7 +1136,7 @@ def public_submit_live_answer(runtime, raw_code: str):
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')
     if spotlight_key and key != spotlight_key:
         raise model.ElearningError('Another participant is currently presenting on the screen.', 409)
-    if _touch_participant(runtime, entry, key, request.remote_addr or '') is None:
+    if _touch_participant(runtime, entry, key, _network()) is None:
         raise model.ElearningError('This live session is full.', 409)
 
     course = _course(db, entry)
