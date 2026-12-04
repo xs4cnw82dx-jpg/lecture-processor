@@ -175,9 +175,9 @@ test('an existing breathing block keeps its selected mode while new Academy bloc
   const step = station.steps[0];
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + station.id + '&step=' + step.id);
   await page.locator('[data-insp=block]').click();
-  const mode = page.getByRole('button', {name:'Weergave', exact:true}).filter({hasText:'Ingebouwd: rustig ademhalen'});
+  const mode = page.getByRole('button', {name:'Weergave', exact:true}).filter({hasText:'Ingebouwd: langzaam ademhalen'});
   await mode.click();
-  await expect(page.getByRole('option', {name:'Ingebouwd: rustig ademhalen'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('option', {name:'Ingebouwd: langzaam ademhalen'})).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
   await page.getByRole('button', {name:'Blok aan het einde toevoegen'}).click();
   const picker = page.locator('#el-block-picker-dialog');

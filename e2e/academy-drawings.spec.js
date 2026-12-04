@@ -98,6 +98,8 @@ test('a drawing copied with the copy button of ChatGPT is recognised', async ({ 
     await route.continue();
   });
   await page.goto(academyOrigin + '/tekeningen');
+  // The button opens the editor once the library has loaded.
+  await expect(page.locator('#xd-grid')).toBeVisible();
   await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
   expect(held).toBe(true);
   release();
