@@ -2721,15 +2721,15 @@
     return node;
   }
 
-  function handleBlockInlineEdit(blk, field, val) {
-    var lang = state.editLang;
-    if (field === 'addOption') {
+  /* What the editor does for the actions a slide reports, and for a video link, which it checks before keeping
+     it. Blocks.INLINE_EDIT names every field a slide reports and how each text is kept. */
+  var INLINE_HANDLERS = {
+    addOption: function (blk) {
       mutate(function () {
         blk.data.options.push({ id: Model.uid('opt'), label: Model.loc('Nieuwe optie', 'New option', 'Neue Option'), isCorrect: false, feedback: Model.loc('', '', '') });
       }, { label: uiText('add option') });
-      return;
-    }
-    if (field === 'addPin') {
+    },
+    addPin: function (blk, val) {
       var palette = Model.HOTSPOT_PIN_COLORS || [{ hex: '#0072CE' }];
       var nextColor = palette[(blk.data.pins || []).length % palette.length].hex;
       var newPinId = Model.uid('opt');
@@ -2745,17 +2745,17 @@
         state.selectedPinId = newPinId;
       }, { label: uiText('add hotspot pin') });
       showToast(uiText('Hotspot pin placed — edit its title, color, and explanation in Settings.'));
-      return;
-    }
-    if (field === 'freeform' && val) {
+    },
+    freeform: function (blk, val) {
+      if (!val) return;
       mutate(function () {
         blk.data.posX = Math.max(4, Math.min(96, Number(val.posX) || 50));
         blk.data.posY = Math.max(6, Math.min(94, Number(val.posY) || 50));
         blk.data.widthPct = Math.max(15, Math.min(95, Number(val.widthPct) || 38));
       }, { label: uiText('move image'), skipCanvas: true });
-      return;
-    }
-    if (field === 'movePin' && val && val.id) {
+    },
+    movePin: function (blk, val) {
+      if (!val || !val.id) return;
       var targetPin = (blk.data.pins || []).find(function (p) { return p.id === val.id; });
       if (targetPin) {
         mutate(function () {
@@ -2765,77 +2765,28 @@
         }, { label: uiText('move hotspot pin') });
         if (val.keyboard) canvasCardEl.querySelector('[data-pin-id="' + CSS.escape(val.id) + '"]')?.focus({preventScroll:true});
       }
-      return;
-    }
-    if (field === 'selectPin') {
+    },
+    selectPin: function (blk, val) {
       state.selectedPinId = val || '';
       if (state.selectedBlockId === blk.id && state.inspectorTab === 'block') {
         renderInspector();
       }
-      return;
-    }
-    if (field.startsWith('style:')) {
-      var styleKey = field.slice(6);
+    },
+    'style:': function (blk, val, styleKey) {
       mutate(function () {
         blk.settings.textStyles = Object.assign({}, blk.settings.textStyles, { [styleKey]: val });
       }, { label: uiText('change text style') });
       canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] [data-format-field="' + CSS.escape(styleKey) + '"]')?.focus();
-      return;
-    }
-    var factorProp = field.match(/^(factorDomain|factorWeight):(.+)$/);
-    if (factorProp) {
-      var targetF = (blk.data.factors || []).find(function (entry) { return entry.id === factorProp[2]; });
-      if (targetF) {
-        if (factorProp[1] === 'factorDomain') {
-          mutate(function () { targetF.domain = val; }, { label: uiText('change factor color') });
-        } else {
-          mutate(function () { targetF.weight = Math.max(1, Math.min(5, parseInt(val, 10) || 1)); }, { label: uiText('change factor weight') });
-        }
-      }
-      return;
-    }
-    if (typeof val === 'string') val = keepWithin(val, inlineLimit(blk, field));
-    // The big number of a figure card is the same in every language.
-    if (field === 'value' && blk.type === 'stat_highlight') {
-      mutate(function () { blk.data.value = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    var nestedField = field.match(/^(citation|factorLabel|pinLabel|pinDetail):(.+)$/);
-    if (nestedField) {
-      var isCitation = nestedField[1] === 'citation';
-      var isFactor = nestedField[1] === 'factorLabel';
-      var items = isCitation ? blk.data.items : (isFactor ? blk.data.factors : blk.data.pins);
-      var item = items.find(function (entry) { return entry.id === nestedField[2]; });
-      var key = isCitation ? 'citation' : (isFactor || nestedField[1] === 'pinLabel' ? 'label' : 'detail');
-      if (item) {
-        mutate(function () { item[key] = Model.setLocalized(item[key], lang, val); }, { recordUndo: false, rerender: false });
-        syncInspectorField(field, val);
-      }
-      return;
-    }
-    var pictureField = field.match(/^(optionDetail|profileQuestion):(.+)$/);
-    if (pictureField) {
-      var detailOf = pictureField[1] === 'optionDetail';
-      var entryFor = ((detailOf ? blk.data.options : blk.data.questions) || []).find(function (entry) { return entry.id === pictureField[2]; });
-      var entryKey = detailOf ? 'detail' : 'label';
-      if (entryFor) mutate(function () { entryFor[entryKey] = Model.setLocalized(entryFor[entryKey], lang, val); }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field.indexOf('option:') === 0) {
-      var oid = field.slice(7);
-      var opt = (blk.data.options || []).find(function (o) { return o.id === oid; });
-      if (opt) mutate(function () { opt.label = Model.setLocalized(opt.label, lang, val); }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'speakerName') {
-      mutate(function () { blk.data.speakerName = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'agentBrief') {
-      mutate(function () { blk.data.agentBrief = val; }, { recordUndo: false, rerender: false });
-      return;
-    }
-    if (field === 'videoUrl') {
+    },
+    'factorDomain:': function (blk, val, id) {
+      var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
+      if (factor) mutate(function () { factor.domain = val; }, { label: uiText('change factor color') });
+    },
+    'factorWeight:': function (blk, val, id) {
+      var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
+      if (factor) mutate(function () { factor.weight = Math.max(1, Math.min(5, parseInt(val, 10) || 1)); }, { label: uiText('change factor weight') });
+    },
+    videoUrl: function (blk, val) {
       var parsedV = Model.parseVideoUrl(val);
       if (!parsedV.embedUrl) {
         var videoInput = academyUi && canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blk.id) + '"] .el-video-inline-row input');
@@ -2850,15 +2801,32 @@
         blk.data.embedUrl = parsedV.embedUrl || '';
         if (parsedV.startSeconds !== null && !blk.data.startSeconds) blk.data.startSeconds = parsedV.startSeconds;
       }, { label: uiText('embed video') });
+    },
+  };
+
+  /* A change made on the slide. Texts are kept where Blocks.inlineTarget says, cut at the length the server
+     keeps; typing a text of the block itself turns an empty step into a draft. */
+  function handleBlockInlineEdit(blk, field, val) {
+    var place = Blocks.inlineField(field);
+    if (place.entry.action) {
+      INLINE_HANDLERS[place.name](blk, val, place.id);
       return;
     }
+    if (typeof val === 'string') val = keepWithin(val, Blocks.inlineLimit(blk.type, field));
+    if (place.entry.checked) {
+      INLINE_HANDLERS[place.name](blk, val);
+      return;
+    }
+    var target = Blocks.inlineTarget(blk, field);
+    if (!target) return;
     mutate(function () {
-      blk.data[field] = Model.setLocalized(blk.data[field], lang, val);
-      var pair = currentModuleAndStep();
-      if (pair.step && pair.step.status === 'empty' && String(val || '').trim()) {
+      Blocks.writeInlineText(target, val, state.editLang);
+      var pair = target.own && currentModuleAndStep();
+      if (pair && pair.step && pair.step.status === 'empty' && String(val || '').trim()) {
         pair.step.status = 'draft';
       }
     }, { recordUndo: false, rerender: false });
+    if (target.sync) syncInspectorField(field, val);
   }
 
   function buildBlockToolbar(pair, blk, bIdx) {
@@ -3347,12 +3315,6 @@
     }
     tellLimit(limit);
     return kept;
-  }
-
-  function inlineLimit(blk, field) {
-    var nested = field.match(/^(citation|factorLabel|pinLabel|pinDetail|optionDetail|profileQuestion|option):/);
-    if (nested) return { citation: Model.LIMITS.entry.citation, pinDetail: Model.LIMITS.entry.detail, optionDetail: Model.LIMITS.picture.detail }[nested[1]] || Model.LIMITS.entry.label;
-    return Model.textLimit(blk.type, field === 'videoUrl' ? 'url' : field);
   }
 
   /* A problem with what was typed, said under the field in the shared inline notice. It goes once the author types again. */

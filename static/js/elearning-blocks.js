@@ -2509,6 +2509,75 @@
     return clean ? clean.length + (clean.match(/\/>/g) || []).length : 0;
   }
 
+  /* The fields a slide reports through ctx.onEdit(block, field, value), by name or, for `prefix:id`, by prefix.
+     An action is carried out by the editor; a checked text is checked by the editor before it keeps it.
+     A text says whether it is kept per language. A text of an entry in a list names the list, the entry's key,
+     its limit (a group and key of Model.LIMITS; else entry.label) and whether the settings panel shows it too
+     (sync). A field that is not here is a text of the block's own data, kept per language. */
+  var INLINE_EDIT = {
+    addOption: { action: true },
+    addPin: { action: true },
+    freeform: { action: true },
+    movePin: { action: true },
+    selectPin: { action: true },
+    'style:': { action: true },
+    'factorDomain:': { action: true },
+    'factorWeight:': { action: true },
+    // The big number of a figure card is the same in every language.
+    value: { perLanguage: false },
+    speakerName: { perLanguage: false },
+    agentBrief: { perLanguage: false },
+    videoUrl: { perLanguage: false, checked: true, limitKey: 'url' },
+    'citation:': { perLanguage: true, list: 'items', key: 'citation', limit: ['entry', 'citation'], sync: true },
+    'factorLabel:': { perLanguage: true, list: 'factors', key: 'label', sync: true },
+    'pinLabel:': { perLanguage: true, list: 'pins', key: 'label', sync: true },
+    'pinDetail:': { perLanguage: true, list: 'pins', key: 'detail', limit: ['entry', 'detail'], sync: true },
+    'optionDetail:': { perLanguage: true, list: 'options', key: 'detail', limit: ['picture', 'detail'] },
+    'profileQuestion:': { perLanguage: true, list: 'questions', key: 'label' },
+    'option:': { perLanguage: true, list: 'options', key: 'label' },
+  };
+  var OWN_TEXT = { perLanguage: true, own: true };
+
+  /* A reported field: its entry in INLINE_EDIT (OWN_TEXT when it has none), its name or prefix, and the id after a prefix. */
+  function inlineField(field) {
+    var text = String(field);
+    var colon = text.indexOf(':');
+    var name = colon < 0 ? text : text.slice(0, colon + 1);
+    var entry = Object.prototype.hasOwnProperty.call(INLINE_EDIT, name) ? INLINE_EDIT[name] : OWN_TEXT;
+    return { field: text, name: name, id: colon < 0 ? '' : text.slice(colon + 1), entry: entry };
+  }
+
+  /* The most characters a text typed on the slide keeps, as the server stores it. */
+  function inlineLimit(blockType, field) {
+    var Model = root.XpedElearningModel;
+    var place = inlineField(field);
+    if (place.entry.list) {
+      var limit = place.entry.limit || ['entry', 'label'];
+      return Model.LIMITS[limit[0]][limit[1]];
+    }
+    return Model.textLimit(blockType, place.entry.limitKey || place.field);
+  }
+
+  /* Where a text typed on the slide is kept: the object, its key, whether it is kept per language, whether it
+     is the block's own text (own) and whether the settings show it too (sync). Null for an action or a checked
+     text, and for an entry of a list that is no longer there. */
+  function inlineTarget(block, field) {
+    var place = inlineField(field);
+    var entry = place.entry;
+    if (entry.action || entry.checked) return null;
+    if (entry.list) {
+      var item = (block.data[entry.list] || []).find(function (other) { return other.id === place.id; });
+      return item ? { owner: item, key: entry.key, perLanguage: entry.perLanguage, own: false, sync: !!entry.sync } : null;
+    }
+    return { owner: block.data, key: place.field, perLanguage: entry.perLanguage, own: !!entry.own, sync: false };
+  }
+
+  /* Keeps a text where inlineTarget says: in the language being edited, or as it is. */
+  function writeInlineText(target, text, lang) {
+    var Model = root.XpedElearningModel;
+    target.owner[target.key] = target.perLanguage ? Model.setLocalized(target.owner[target.key], lang, text) : text;
+  }
+
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
     cleanDrawing: cleanDrawing,
@@ -2521,5 +2590,10 @@
     createDropzone: createDropzone,
     cropFrame: cropFrame,
     fillRange: fillRange,
+    INLINE_EDIT: INLINE_EDIT,
+    inlineField: inlineField,
+    inlineLimit: inlineLimit,
+    inlineTarget: inlineTarget,
+    writeInlineText: writeInlineText,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
