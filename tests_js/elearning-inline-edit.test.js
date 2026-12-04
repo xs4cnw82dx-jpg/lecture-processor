@@ -68,7 +68,7 @@ test('a text of one entry of a list goes to that entry only, in the language bei
   assert.deepEqual(form.data.questions[0].label, bundle('Leeftijd', 'Alter'));
 });
 
-test('sources, factors and points that the settings also show follow there', () => {
+test('sources, factors, points and option texts that the settings also show follow there', () => {
   const sources = { type: 'sources', data: { items: [{ id: 's1', citation: bundle(''), url: '' }] } };
   assert.equal(type(sources, 'citation:s1', 'Moseley 2015', 'nl').sync, true);
   assert.deepEqual(sources.data.items[0].citation, bundle('Moseley 2015'));
@@ -84,7 +84,10 @@ test('sources, factors and points that the settings also show follow there', () 
   assert.deepEqual(points.data.pins[0].detail, bundle('Het gewricht'));
 
   const question = { type: 'mcq', data: { options: [{ id: 'o1', label: bundle('Ja') }] } };
-  assert.equal(Blocks.inlineTarget(question, 'option:o1').sync, false);
+  assert.equal(Blocks.inlineTarget(question, 'option:o1').sync, true);
+
+  const pictures = { type: 'image_cards', data: { options: [{ id: 'p1', label: bundle('Rug'), detail: bundle('') }] } };
+  assert.equal(Blocks.inlineTarget(pictures, 'optionDetail:p1').sync, false);
 });
 
 test('an entry that is gone and an action have no place for a text', () => {

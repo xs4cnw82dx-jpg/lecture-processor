@@ -965,6 +965,15 @@
     inspectorBodyEl.appendChild(card);
     return card;
   }
+  /* The text of a choice is typed on the slide. The settings show it only so the author sees which choice
+     the settings below belong to. */
+  function optionContext(label, lang) {
+    var shown = String(Model.getLocalized(label, lang, state.exp.defaultLanguage) || '');
+    var node = document.createElement('p');
+    node.className = 'el-option-context' + (shown.trim() ? '' : ' xped-caption');
+    node.textContent = shown.trim() ? shown : uiText('builder.optionOnSlide');
+    return node;
+  }
   function localizedField(label, entry, key, lang, multi, limit) {
     return fieldText(label, (entry[key] && entry[key][lang]) || '', function (v) {
       mutate(function () { entry[key] = Model.setLocalized(entry[key], lang, v); }, { recordUndo: false });
@@ -1269,7 +1278,7 @@
       }, d.options.length > 2 ? function () {
         mutate(function () { d.options.splice(index, 1); }, { label: uiText('builder.removePicture') });
       } : null, title));
-      card.append(localizedField(uiText('Label'), option, 'label', lang), localizedField(uiText('builder.pictureDetail'), option, 'detail', lang, false, Model.LIMITS.picture.detail));
+      card.appendChild(optionContext(option.label, lang));
       card.appendChild(buildVisualPicker(option.media, { id: blk.id, optionId: option.id }, function (ref, asset) {
         mutate(function () {
           option.media = ref;
@@ -1329,18 +1338,7 @@
         var row = document.createElement('div');
         row.className = 'el-option-row';
         var optionName = uiText('builder.optionNumber', { n: at + 1 });
-        var input = document.createElement('input');
-        input.type = 'text';
-        input.value = (option.label && option.label[lang]) || '';
-        input.maxLength = Model.LIMITS.entry.label;
-        input.setAttribute('aria-label', optionName);
-        input.addEventListener('input', function () {
-          mutate(function () { option.label = Model.setLocalized(option.label, lang, input.value); }, { recordUndo: false });
-        });
-        input.addEventListener('keydown', function (event) {
-          if (event.key === 'Enter') { event.preventDefault(); addOption(question, option); }
-        });
-        row.append(input, listRow(at, shown.length, function (delta) {
+        row.append(optionContext(option.label, lang), listRow(at, shown.length, function (delta) {
           mutate(function () {
             // Swap within this question; the other questions' options stay where they are.
             swapEntries(d.options, d.options.indexOf(option), d.options.indexOf(shown[at + delta]));
@@ -3931,9 +3929,12 @@
         oHead.appendChild(rmO);
       }
       oCard.appendChild(oHead);
-      oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
-        mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.label));
+      if (academyUi) oCard.appendChild(optionContext(opt.label, lang));
+      else {
+        oCard.appendChild(fieldText(uiText('Label'), (opt.label && opt.label[lang]) || '', function (v) {
+          mutate(function () { opt.label = Model.setLocalized(opt.label, lang, v); }, { recordUndo: false });
+        }, false, '', Model.LIMITS.entry.label));
+      }
       if (isGraded) {
         oCard.appendChild(fieldCheck(uiText('Mark as correct answer'), !!opt.isCorrect, function (v) {
           mutate(function () { opt.isCorrect = v; }, { label: uiText('toggle correct option') });

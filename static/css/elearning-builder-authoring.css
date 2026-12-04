@@ -206,6 +206,9 @@
 .el-option-row { display: flex; align-items: flex-end; gap: 4px; margin-bottom: 8px; }
 .el-option-row > :first-child { flex: 1; min-width: 0; margin: 0; }
 .el-option-row > input { box-sizing: border-box; min-height: 36px; padding: 7px 10px; border: 1px solid var(--theme-control-border); border-radius: 6px; background: var(--theme-surface); color: var(--theme-ink); font: inherit; }
+/* The text of a choice is typed on the slide; its settings only show it. */
+.el-option-context { margin: 0; overflow-wrap: anywhere; }
+.el-option-row > .el-option-context { align-self: center; }
 .el-list-tools { display: inline-flex; flex: none; gap: 2px; margin-inline-start: auto; }
 .el-list-tool { display: grid; place-items: center; width: 30px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--theme-ink-soft); cursor: pointer; }
 .el-list-tool:hover:not(:disabled) { background: var(--theme-accent-soft); color: var(--theme-accent-ink); }

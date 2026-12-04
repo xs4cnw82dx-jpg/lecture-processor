@@ -137,6 +137,13 @@
     imageProperty(image, 'portrait-y', integer(data.portraitY, -75, 75, 0), '%');
   }
 
+  // A text written on the slide is a text field with a name for screen readers.
+  function nameEditable(node, name) {
+    node.setAttribute('role', 'textbox');
+    node.setAttribute('aria-label', name);
+    return node;
+  }
+
   function makeEditable(node, placeholder, editable, onCommit, onFocus) {
     if (!editable) return node;
     root.XpedElearningModel.bindEditableText(node, placeholder, true, onCommit);
@@ -1359,7 +1366,7 @@
     var needsSubmit = interactive && allowMulti && hasGradedKey && data.checkMode !== 'immediate';
     var isChecked = !needsSubmit ? selectedList.length > 0 : (Array.isArray(current) && current.length > 0);
     var grid = el('div', 'xped-options-grid');
-    grid.setAttribute('role', allowMulti ? 'group' : 'radiogroup');
+    grid.setAttribute('role', allowMulti || editable ? 'group' : 'radiogroup');
     labelControl(grid, qh);
     var checkRow = el('div', 'xped-mcq-check-row');
     var feedbackHost = el('div');
@@ -1393,7 +1400,7 @@
           cls += ' is-selected is-chosen';
         }
         child.className = cls;
-        child.setAttribute('aria-checked', s ? 'true' : 'false');
+        if (!editable) child.setAttribute('aria-checked', s ? 'true' : 'false');
         if (interactive && !allowMulti) child.tabIndex = s || (!sel.length && i === 0) ? 0 : -1;
         var oldKey = child.querySelector('.xped-option-key');
         if (oldKey) oldKey.remove();
@@ -1473,14 +1480,19 @@
     }
 
     (data.options || []).forEach(function (opt, idx) {
-      var btn = el('button', 'xped-option-btn');
-      btn.type = 'button';
-      btn.setAttribute('role', allowMulti ? 'checkbox' : 'radio');
-      btn.setAttribute('aria-checked', selectedList.indexOf(opt.id) >= 0 ? 'true' : 'false');
-      btn.appendChild(el('span', 'xped-option-letter', letters[idx] || String(idx + 1)));
+      // While editing, the option is no button: its text is a field of its own that the keyboard reaches.
+      var btn = el(editable ? 'div' : 'button', 'xped-option-btn');
+      var letter = letters[idx] || String(idx + 1);
+      if (!editable) {
+        btn.type = 'button';
+        btn.setAttribute('role', allowMulti ? 'checkbox' : 'radio');
+        btn.setAttribute('aria-checked', selectedList.indexOf(opt.id) >= 0 ? 'true' : 'false');
+      }
+      btn.appendChild(el('span', 'xped-option-letter', letter));
       var lblSpan = field(el('span', 'xped-option-label', Model.getLocalized(opt.label, lang, defLang)), opt.label);
       if (editable) {
         makeEditable(lblSpan, uiText('Option ') + (idx + 1), true, function (v) { onEdit(block, 'option:' + opt.id, v); }, notifyFocus);
+        nameEditable(lblSpan, academyLook() ? uiText('builder.optionLetter', { letter: letter }) : 'Option ' + letter);
       }
       btn.appendChild(lblSpan);
       var stateMark = el('span', 'xped-option-state');
@@ -2344,14 +2356,14 @@
     var pictureGrid = el('div', 'xped-picture-grid');
     pictureGrid.dataset.count = String((data.options || []).length);
     if (isQuestion) {
-      pictureGrid.setAttribute('role', manyPictures ? 'group' : 'radiogroup');
+      pictureGrid.setAttribute('role', manyPictures || editable ? 'group' : 'radiogroup');
       labelControl(pictureGrid, pictureTitle);
     }
     var pictureFeedback = el('div');
     pictureFeedback.setAttribute('aria-live', 'polite');
     // A check-up repeats an earlier question, so its cards are edited there.
     var ownCards = editable && !data.checkupOf;
-    (data.options || []).forEach(function (option) {
+    (data.options || []).forEach(function (option, index) {
       var card = el(isQuestion && !editable ? 'button' : 'article', 'xped-picture-card');
       card.dataset.option = option.id;
       if (isQuestion && !editable) {
@@ -2383,12 +2395,14 @@
       var label = el('strong', 'xped-picture-label', Model.getLocalized(option.label, lang, defLang));
       field(label, option.label);
       makeEditable(label, uiText('Label'), ownCards, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+      if (ownCards) nameEditable(label, uiText('builder.pictureNumber', { n: index + 1 }));
       copy.appendChild(label);
       var detail = Model.getLocalized(option.detail, lang, defLang);
       if (detail || ownCards) {
         var detailNode = el('span', 'xped-picture-detail', detail);
         field(detailNode, option.detail);
         makeEditable(detailNode, uiText('builder.pictureDetail'), ownCards, function (v) { onEdit(block, 'optionDetail:' + option.id, v); }, notifyFocus);
+        if (ownCards) nameEditable(detailNode, uiText('builder.pictureDetailOf', { n: index + 1 }));
         copy.appendChild(detailNode);
       }
       card.appendChild(copy);
@@ -2452,15 +2466,17 @@
       group.appendChild(heading);
       if (question.multiple) group.appendChild(el('span', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
       var row = el('div', 'xped-profile-options');
-      row.setAttribute('role', question.multiple ? 'group' : 'radiogroup');
+      row.setAttribute('role', question.multiple || editable ? 'group' : 'radiogroup');
       row.setAttribute('aria-labelledby', heading.id);
       row.profilePicked = function (id) { return profileAnswers[id] || []; };
-      Model.profileOptions(data, question.id).forEach(function (option) {
+      Model.profileOptions(data, question.id).forEach(function (option, at) {
         var choice = el(editable ? 'span' : 'button', 'xped-profile-option', Model.getLocalized(option.label, lang, defLang));
         choice.dataset.option = option.id;
         field(choice, option.label);
-        if (editable) makeEditable(choice, uiText('Label'), true, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
-        else {
+        if (editable) {
+          makeEditable(choice, uiText('Label'), true, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+          nameEditable(choice, uiText('builder.optionNumber', { n: at + 1 }));
+        } else {
           choice.type = 'button';
           choice.setAttribute('role', question.multiple ? 'checkbox' : 'radio');
         }
@@ -2686,7 +2702,7 @@
     'pinDetail:': { perLanguage: true, list: 'pins', key: 'detail', limit: ['entry', 'detail'], sync: true },
     'optionDetail:': { perLanguage: true, list: 'options', key: 'detail', limit: ['picture', 'detail'] },
     'profileQuestion:': { perLanguage: true, list: 'questions', key: 'label' },
-    'option:': { perLanguage: true, list: 'options', key: 'label' },
+    'option:': { perLanguage: true, list: 'options', key: 'label', sync: true },
   };
   var OWN_TEXT = { perLanguage: true, own: true };
 
