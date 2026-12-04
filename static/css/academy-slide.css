@@ -98,7 +98,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
   margin: 0;
   text-align: center;
   /* The letter gap after the last character is part of the right padding. */
-  padding: .62em calc(.8em - var(--code-gap)) .62em .8em;
+  padding: .62em calc(.8em - var(--code-gap, 0px)) .62em .8em;
   border-radius: var(--ac-radius-control);
   background: var(--xp-navy);
   color: var(--xp-white);

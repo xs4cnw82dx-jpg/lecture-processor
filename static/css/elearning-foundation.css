@@ -23,8 +23,9 @@
   --theme-muted: #58656f;
   --theme-line-soft: #eeece7;
   --theme-line: #e4e1db;
-  --theme-control-border: #b9b4aa;
-  --control-border: #b9b4aa;
+  /* Field and control edges reach 3:1 against every surface (tests/test_academy_design_tokens.py). */
+  --theme-control-border: #8f897d;
+  --control-border: #8f897d;
   --theme-accent-ink: #00669f;
   --theme-accent-strong: #004d78;
   --theme-accent-soft: #e9f3fa;
@@ -39,6 +40,7 @@
   --theme-danger-ink: #a3241b;
   --theme-danger-soft: #fcecea;
   --theme-danger-line: #efc2bc;
+  /* One accent for every selection: checkboxes, radios, switches and chosen cards. */
   --ac-checkbox-on: #0070b8;
   --ac-danger-solid: #b83a2f;
   --ac-danger-solid-hover: #9c2d24;
@@ -50,6 +52,12 @@
   --ac-yellow: #ffd617;
   --ac-on-navy: #ffffff;
   --ac-on-navy-muted: rgb(255 255 255 / 70%);
+  --ac-sunflower: #ffda45;
+  /* Selected rows, tabs and menu items, and the edge of Studio panels */
+  --ac-coast: #d8e2d9;
+  --ac-pine: #185e4e;
+  --ac-selected: #e2f3e8;
+  --ac-selected-ink: #124c3f;
 
   /* Shape, depth and motion */
   --ac-radius-control: 6px;
@@ -62,13 +70,7 @@
   --ac-ring: 0 0 0 3px rgb(0 112 184 / 18%);
   --ac-ease: cubic-bezier(.2, .8, .2, 1);
 
-  /* Type */
-  --ac-type-caption: 12px;
-  --ac-type-label: 13px;
-  --ac-type-control: 14px;
-  --ac-type-body: 16px;
-  --ac-type-section: 20px;
-  --ac-type-title: 24px;
+  /* Type (the size scale is in academy-base.css) */
   --ac-display-tracking: -.01em;
   --ac-heading-tracking: -.011em;
   --ac-page-gutter: var(--ac-space-8);
@@ -78,8 +80,8 @@
   --ac-font-display: "Nohemi", "General Sans", system-ui, sans-serif;
 
   /* Shared button recipe (static/css/shared-ui.css) */
-  --control-height: 36px;
-  --control-height-small: 32px;
+  --control-height: var(--ac-control-h-md);
+  --control-height-small: var(--ac-control-h-sm);
   --btn-radius: var(--ac-radius-control);
   --btn-small-radius: var(--ac-radius-control);
   --btn-font-size: 14px;
@@ -87,10 +89,12 @@
   --btn-font-weight: 500;
   --btn-padding: 0 14px;
   --btn-small-padding: 0 11px;
-  --btn-border: var(--theme-control-border);
+  /* A button is known by its label, so its edge stays lighter than a field's. */
+  --btn-border: #c3beb4;
   --btn-ink: var(--theme-ink);
   --btn-hover-ink: var(--theme-ink);
-  --btn-hover-border: #9c978c;
+  --btn-hover-border: #8f897d;
+  --ac-field-hover-border: #6b665c;
   --btn-shadow: var(--ac-shadow-raised);
   --btn-hover-shadow: var(--ac-shadow-raised);
   --btn-hover-lift: 0px;
@@ -104,8 +108,9 @@
   /* Studio tokens that xped-theme.css derives from the page theme */
   --xped-font-body: var(--ac-font);
 }
+/* The live phone page keeps its own light palette, so the Studio's dark palette leaves it alone. */
 @media screen {
-  :root[data-product="academy"][data-theme="dark"] {
+  :root[data-product="academy"][data-theme="dark"]:not([data-academy-player]) {
     color-scheme: dark;
     --focus-ring: #62b6ea;
     --theme-canvas: #0a1219;
@@ -117,8 +122,8 @@
     --theme-muted: #95a3ad;
     --theme-line-soft: #18252e;
     --theme-line: #22313c;
-    --theme-control-border: #3a4a56;
-    --control-border: #3a4a56;
+    --theme-control-border: #5b6d7a;
+    --control-border: #5b6d7a;
     --theme-accent-ink: #62b6ea;
     --theme-accent-strong: #93cdf3;
     --theme-accent-soft: #0e2636;
@@ -133,7 +138,11 @@
     --theme-danger-ink: #ff8c83;
     --theme-danger-soft: #321918;
     --theme-danger-line: #692c2a;
-    --ac-checkbox-on: #0070b8;
+    --ac-checkbox-on: #2f8fd0;
+    --ac-coast: #314841;
+    --ac-pine: #97d9b8;
+    --ac-selected: #203c35;
+    --ac-selected-ink: #a9e7c7;
     --ac-danger-solid: #c8473b;
     --ac-danger-solid-hover: #b83a2f;
     --ac-shadow-raised: 0 1px 0 rgb(255 255 255 / 3%) inset;
@@ -141,7 +150,9 @@
     --ac-shadow-dialog: 0 0 0 1px rgb(0 0 0 / 30%), 0 28px 72px -16px rgb(0 0 0 / 70%);
     --ac-scrim: rgb(2 8 12 / 64%);
     --ac-ring: 0 0 0 3px rgb(98 182 234 / 22%);
-    --btn-hover-border: #51626f;
+    --btn-border: #3a4a56;
+    --btn-hover-border: #5b6d7a;
+    --ac-field-hover-border: #7d8f9b;
     --btn-primary-start: #e9eef2;
     --btn-primary-end: #e9eef2;
     --btn-primary-hover-start: #ffffff;
@@ -171,7 +182,7 @@
 [data-product="academy"] .academy-document h1 {
   margin: 0;
   font-family: var(--ac-font-display);
-  font-size: 30px;
+  font-size: var(--ac-type-title);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: var(--ac-display-tracking);
@@ -184,38 +195,55 @@
 [data-product="academy"] .btn.danger { box-shadow: none; border-color: var(--theme-danger-line); color: var(--theme-danger-ink); }
 [data-product="academy"] .btn.danger:hover:not(:disabled) { border-color: var(--theme-danger-ink); background: var(--theme-danger-soft); }
 /* The button that really deletes or ends something, inside its own question, is filled. */
-[data-product="academy"] dialog .btn.danger { border-color: var(--ac-danger-solid); background: var(--ac-danger-solid); color: var(--journey-white); }
-[data-product="academy"] dialog .btn.danger:hover:not(:disabled) { border-color: var(--ac-danger-solid-hover); background: var(--ac-danger-solid-hover); color: var(--journey-white); }
+[data-product="academy"] dialog :is(.btn.danger, .el-btn.el-btn-danger) { border-color: var(--ac-danger-solid); background: var(--ac-danger-solid); color: var(--journey-white); box-shadow: none; }
+[data-product="academy"] dialog :is(.btn.danger, .el-btn.el-btn-danger):hover:not(:disabled) { border-color: var(--ac-danger-solid-hover); background: var(--ac-danger-solid-hover); color: var(--journey-white); }
 
-/* Plain checkboxes. Switches bring their own, more specific rules. */
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)) {
+/* One switch for the editor (.el-field-check) and the course page (.xc-switch-row):
+   a grey track when off, the selection accent when on, and a white knob in both themes. */
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"]) {
   appearance: none;
-  display: inline-grid;
-  place-content: center;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-block;
   flex: none;
-  width: 20px;
+  box-sizing: border-box;
+  width: 36px;
   height: 20px;
   margin: 0;
-  border: 1.5px solid var(--theme-muted);
-  border-radius: var(--ac-radius-control);
-  background: var(--theme-surface);
+  padding: 0;
+  border: 1px solid var(--theme-control-border);
+  border-radius: var(--ac-radius-round);
+  background: var(--theme-control-border);
+  box-shadow: none;
   cursor: pointer;
   transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease;
 }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked)::before {
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"])::before {
   content: '';
-  width: 12px;
-  height: 10px;
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--ac-radius-round);
   background: var(--journey-white);
-  clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%);
+  box-shadow: 0 1px 2px rgb(6 41 64 / 30%);
+  transform: none;
+  transition: transform var(--ac-motion-medium) var(--ac-ease);
 }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:hover) { border-color: var(--theme-accent-ink); }
-:where([data-product="academy"]) :where(input[type="checkbox"]:not([role="switch"], .sr-only, .el-field-check *)):where(:checked) { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"])::after { content: none; }
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"]):checked { border-color: var(--ac-checkbox-on); background: var(--ac-checkbox-on); }
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"]):checked::before { background: var(--journey-white); transform: translateX(16px); }
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"]):disabled { opacity: .5; cursor: not-allowed; }
+[data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"]):focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: var(--ac-focus-offset); }
+@media (prefers-reduced-motion: reduce) {
+  [data-product="academy"] :is(.el-field-check input[type="checkbox"], input[type="checkbox"][role="switch"])::before { transition: none; }
+}
 
 /* Inputs share one recipe. */
 [data-product="academy"] :is(.xped-input, .el-field :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea), .academy-auth input) {
   box-sizing: border-box;
-  min-height: 36px;
+  min-height: var(--ac-control-h-md);
   padding: 7px 11px;
   border: 1px solid var(--theme-control-border);
   border-radius: var(--ac-radius-control);
@@ -227,24 +255,14 @@
   box-shadow: var(--ac-shadow-raised);
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease;
 }
-[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input)::placeholder { color: var(--theme-muted); opacity: .8; }
-[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):hover { border-color: var(--btn-hover-border); }
+[data-product="academy"] :is(.xped-input, .el-field :is(input, select, textarea), .academy-auth input)::placeholder { color: var(--theme-muted); opacity: 1; }
+[data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):hover { border-color: var(--ac-field-hover-border); }
 [data-product="academy"] :is(.xped-input, .el-field :is(input:where(:not([type=range])), select, textarea), .academy-auth input):focus:not(:focus-visible) {
   outline: none;
   border-color: var(--focus-ring);
   box-shadow: var(--ac-ring);
 }
 [data-product="academy"] textarea:is(.xped-input, .el-field textarea) { min-height: 72px; }
-/* elearning-admin.css styles these by id, so the recipe repeats at that weight. */
-[data-product="academy"] #el-admin-dialog .xped-input {
-  min-height: 36px;
-  padding: 7px 11px;
-  border-color: var(--theme-control-border);
-  border-radius: var(--ac-radius-control);
-  font-size: 14px;
-  box-shadow: var(--ac-shadow-raised);
-}
-[data-product="academy"] #el-admin-dialog select.xped-input { padding-inline-end: 32px; }
 [data-product="academy"] .el-field input[type="search"].xped-input,
 [data-product="academy"] .el-dash-search-row input.xped-input.el-dash-search-input {
   padding-inline-start: 34px;
@@ -256,7 +274,6 @@
 /* Field labels are quieter than the values they describe. */
 [data-product="academy"] .el-field { gap: 6px; margin-bottom: 16px; }
 [data-product="academy"] .el-field label,
-[data-product="academy"] #el-admin-dialog :is(.el-admin-course, .el-admin-form label),
 [data-product="academy"] #academy-auth-form label {
   font-size: 13px;
   font-weight: 500;
@@ -268,7 +285,7 @@
 [data-product="academy"] .app-select .app-select-button {
   appearance: none;
   -webkit-appearance: none;
-  min-height: 36px;
+  min-height: var(--ac-control-h-md);
   padding: 0 10px 0 12px;
   border: 1px solid var(--theme-control-border);
   border-radius: var(--ac-radius-control);
@@ -280,7 +297,7 @@
 }
 [data-product="academy"] .app-select .app-select-button svg { width: 14px; height: 14px; color: var(--theme-muted); transition: transform var(--ac-motion-medium) var(--ac-ease); }
 [data-product="academy"] .app-select .app-select-button.open svg { transform: rotate(180deg); color: var(--theme-ink); }
-[data-product="academy"] .app-select .app-select-button:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
+[data-product="academy"] .app-select .app-select-button:hover:not(:disabled) { border-color: var(--ac-field-hover-border); background: var(--theme-surface-soft); }
 [data-product="academy"] .app-select .app-select-button.open { border-color: var(--focus-ring); box-shadow: var(--ac-ring); background: var(--theme-surface); }
 [data-product="academy"] .app-select .app-select-menu {
   top: calc(100% + 6px);
@@ -332,8 +349,7 @@
 [data-product="academy"] .app-select .app-select-item.active:hover { background: var(--ac-selected); }
 
 /* Native selects that are not enhanced still match the input recipe. */
-[data-product="academy"] select:is(.xped-input, .el-field select):not(.app-select-native),
-[data-product="academy"] .academy-preferences-panel select {
+[data-product="academy"] select:is(.xped-input, .el-field select) {
   appearance: none;
   -webkit-appearance: none;
   padding-inline-end: 32px;
@@ -342,6 +358,24 @@
   background-position: right 10px center;
   cursor: pointer;
 }
+
+/* Any other native select still has the field recipe, never the browser's grey box. */
+:where([data-product="academy"]) select:not([multiple], [size]) {
+  box-sizing: border-box;
+  min-height: var(--ac-control-h-md);
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--theme-control-border);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2358656f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--theme-ink);
+  font: inherit;
+  font-size: var(--ac-type-control);
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: var(--ac-shadow-raised);
+  cursor: pointer;
+}
+:where([data-product="academy"]) select:not([multiple], [size]):hover { border-color: var(--ac-field-hover-border); }
 
 /* Checkboxes and radios (enhanced by ux-utils.js) */
 [data-product="academy"] input.app-checkbox-field {
@@ -375,7 +409,24 @@
 [data-product="academy"] .app-disclosure-chevron { width: 14px; height: 14px; stroke: var(--theme-muted); }
 [data-product="academy"] details.app-disclosure[open] > summary > .app-disclosure-chevron { stroke: var(--theme-ink); }
 
-/* Menus (row actions, language pickers) */
+/* Menus (row actions, language pickers). A menu button in the Studio chrome looks like a select;
+   inside the course canvas it keeps the course's look. */
+[data-product="academy"] .el-dd-trigger:not(:where(.xped-surface-scope .el-dd-trigger)) {
+  min-height: var(--ac-control-h-md);
+  border-color: var(--theme-control-border);
+  border-radius: var(--ac-radius-control);
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  font-size: var(--ac-type-control);
+  font-weight: 500;
+}
+[data-product="academy"] .el-dd-trigger:not(:where(.xped-surface-scope .el-dd-trigger)):hover { border-color: var(--ac-field-hover-border); background: var(--theme-surface-soft); }
+/* A value in a menu button or select reads left-aligned on one line, shortened when it does not fit. */
+[data-product="academy"] :is(.el-dd-trigger .el-dd-label, .app-select-label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+[data-product="academy"] .app-select-button { text-align: start; }
+/* The editor's top bar shares its row with the mode tabs, so its language button may still wrap. */
+[data-product="academy"] .el-topbar .el-dd-trigger { font-size: var(--ac-type-label); line-height: 1.2; }
+[data-product="academy"] .el-topbar .el-dd-trigger .el-dd-label { white-space: normal; }
 [data-product="academy"] .el-dd-trigger svg:last-child { transition: transform var(--ac-motion-medium) var(--ac-ease); }
 [data-product="academy"] .el-dd.is-open > .el-dd-trigger svg:last-child,
 [data-product="academy"] .el-dd-trigger[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
@@ -442,15 +493,25 @@
   line-height: 1.35;
   color: var(--theme-ink);
 }
-[data-product="academy"] .el-dialog-header .el-icon-btn {
-  width: 32px;
-  height: 32px;
+/* One close control for every dialog: an x icon at the top right. The icon is drawn here,
+   so a glyph or icon inside the button (elearning-icons.js adds one) stays hidden. */
+[data-product="academy"] :is(.el-dialog-header .el-icon-btn, .xc-close) {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ac-control-h-sm);
+  height: var(--ac-control-h-sm);
   margin: -6px -8px 0 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--ac-radius-control);
+  background: transparent;
   color: var(--theme-muted);
   font-size: 0;
+  line-height: 0;
 }
-[data-product="academy"] .el-dialog-header .el-icon-btn::before {
+[data-product="academy"] :is(.el-dialog-header .el-icon-btn, .xc-close) > :not(.sr-only) { display: none; }
+[data-product="academy"] :is(.el-dialog-header .el-icon-btn, .xc-close)::before {
   content: "";
   width: 14px;
   height: 14px;
@@ -458,7 +519,14 @@
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 3 8 8M11 3l-8 8' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 3 8 8M11 3l-8 8' stroke='%23000' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-[data-product="academy"] .el-dialog-header .el-icon-btn:hover { background: var(--theme-surface-soft); color: var(--theme-ink); }
+[data-product="academy"] :is(.el-dialog-header .el-icon-btn, .xc-close):hover { background: var(--theme-surface-soft); color: var(--theme-ink); }
+/* The course page's dialogs (.xc-dialog) share the .el-dialog look: title, spacing and footer. */
+[data-product="academy"] .xc-dialog { border-color: var(--theme-line); background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-dialog); }
+[data-product="academy"] .xc-dialog header { padding-bottom: 0; border-bottom: 0; }
+[data-product="academy"] .xc-dialog header h2 { margin: 0; font: 600 var(--ac-type-body)/1.35 var(--ac-font); color: var(--theme-ink); }
+[data-product="academy"] .xc-dialog footer { gap: 8px; margin-top: 20px; padding-top: 16px; border-top-color: var(--theme-line-soft); }
+/* The search dialog has its own close button, so the field's own clear button stays hidden. */
+[data-product="academy"] .ac-search-input input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 [data-product="academy"] .el-dialog-body { padding: var(--ac-space-4) var(--ac-space-5) var(--ac-space-5); }
 [data-product="academy"] dialog.el-dialog .el-dash-actions {
   justify-content: flex-end;
@@ -468,6 +536,15 @@
   border-top: 1px solid var(--theme-line-soft);
 }
 [data-product="academy"] dialog.el-dialog .el-dash-actions .field-error { order: -1; margin: 0 auto 0 0; flex-basis: auto; }
+/* The main action of a long dialog stays in view while its body scrolls. */
+[data-product="academy"] dialog.el-dialog .el-dialog-body > .el-dash-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--theme-surface);
+  /* Covers the body's bottom padding, so nothing scrolls through below the buttons. */
+  box-shadow: 0 var(--ac-space-5) 0 0 var(--theme-surface);
+}
 [data-product="academy"] #el-create-confirm { min-inline-size: 0; }
 [data-product="academy"] .el-template-preview {
   margin: 4px 0 0;
@@ -483,71 +560,10 @@
 [data-product="academy"] .el-template-preview p { margin: 2px 0 0; color: var(--theme-muted-strong); }
 [data-product="academy"] .el-template-preview ul { color: var(--theme-muted); }
 
-/* 4. Academy header ------------------------------------------------------------ */
-[data-product="academy"] .academy-header {
-  background: var(--ac-navy);
-  border-bottom: 1px solid rgb(255 255 255 / 6%);
-}
-[data-product="academy"] .academy-nav { min-height: 56px; padding-block: 0; }
-[data-product="academy"] .academy-brand { min-height: 40px; gap: 12px; }
-[data-product="academy"] .academy-brand img { width: 34px; }
-[data-product="academy"] .academy-brand-name {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-inline-start: 12px;
-  border-inline-start-color: rgb(255 255 255 / 22%);
-  font-family: var(--ac-font);
-}
-[data-product="academy"] .academy-brand-name span { font: 400 15px/1 var(--ac-font); color: var(--ac-on-navy-muted); }
-[data-product="academy"] .academy-brand-name strong { font: 600 15px/1 var(--ac-font); color: var(--ac-on-navy); }
-[data-product="academy"] .academy-brand:hover strong { text-decoration: none; }
-[data-product="academy"] .academy-nav-actions { gap: 4px; }
-[data-product="academy"] .academy-header .academy-nav details.academy-preferences > summary,
-[data-product="academy"] .academy-header .btn {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--ac-radius-control);
-  background: transparent;
-  box-shadow: none;
-  color: var(--ac-on-navy-muted);
-  font-size: 14px;
-  font-weight: 500;
-  transition: background var(--ac-motion-fast) ease, color var(--ac-motion-fast) ease;
-}
-[data-product="academy"] .academy-header .academy-nav details.academy-preferences > summary:hover,
-[data-product="academy"] .academy-header .academy-nav details.academy-preferences[open] > summary,
-[data-product="academy"] .academy-header .btn:hover {
-  background: rgb(255 255 255 / 9%);
-  color: var(--ac-on-navy);
-  border-color: transparent;
-}
-[data-product="academy"] .academy-header :is(summary, .btn, a):focus-visible { outline-color: var(--ac-sunflower); }
-[data-product="academy"] .academy-preferences-panel {
-  top: calc(100% + 8px);
-  min-width: 232px;
-  gap: 6px;
-  padding: 14px;
-  border-radius: var(--ac-radius-surface);
-  box-shadow: var(--ac-shadow-popover);
-}
-[data-product="academy"] .academy-preferences-panel label { font-size: 13px; font-weight: 500; color: var(--theme-ink-soft); }
-[data-product="academy"] .academy-preferences-panel label:not(:first-child) { margin-top: 8px; }
-[data-product="academy"] .academy-preferences-panel select {
-  min-height: 34px;
-  padding: 0 32px 0 10px;
-  border: 1px solid var(--theme-control-border);
-  border-radius: var(--ac-radius-control);
-  background-color: var(--theme-surface);
-  font-size: 14px;
-}
+/* 4. Footer ------------------------------------------------------------------- */
 [data-product="academy"] .academy-footer { padding-block: 20px 28px; font-size: 13px; }
 [data-product="academy"] .academy-footer a { color: var(--theme-muted); text-decoration: none; }
 [data-product="academy"] .academy-footer a:hover { color: var(--theme-ink); text-decoration: underline; }
-@media (max-width: 479px) {
-  [data-product="academy"] .academy-brand-name span { display: none; }
-}
 
 /* 5. Library ------------------------------------------------------------------- */
 [data-product="academy"] .el-library-body { background: var(--theme-canvas); }
@@ -638,8 +654,6 @@
   background: var(--ac-mint);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac-mint) 22%, transparent);
 }
-[data-product="academy"] .el-status-inline.is-warn { color: var(--theme-warning-ink); }
-[data-product="academy"] .el-status-inline.is-warn::before { border: 0; background: var(--ac-yellow); }
 
 /* Language coverage: compact, neutral unless something needs attention. */
 [data-product="academy"] .el-lang-cov-row { gap: 4px; margin-top: 8px; }
@@ -662,10 +676,10 @@
 
 /* Row actions: one quiet button, a text action and the menu. */
 [data-product="academy"] .el-exp-card-actions { gap: 4px; }
-[data-product="academy"] .el-library-body .el-exp-card-actions .btn { min-height: 32px; font-weight: 500; font-size: 13px; padding: 0 12px; }
+[data-product="academy"] .el-library-body .el-exp-card-actions .btn { min-height: var(--ac-control-h-sm); font-weight: 500; font-size: 13px; padding: 0 12px; }
 [data-product="academy"] .el-library-body .el-exp-card-actions .el-action-link,
 [data-product="academy"] .el-action-link {
-  min-height: 32px;
+  min-height: var(--ac-control-h-sm);
   padding: 0 10px;
   border-radius: var(--ac-radius-control);
   color: var(--theme-ink-soft);
@@ -678,7 +692,7 @@
 [data-product="academy"] .el-exp-card-actions .el-dd-trigger {
   width: 32px;
   height: 32px;
-  min-height: 32px;
+  min-height: var(--ac-control-h-sm);
   border: 1px solid transparent;
   border-radius: var(--ac-radius-control);
   background: transparent;
@@ -709,76 +723,6 @@
 [data-product="academy"] .el-dash-empty p { margin: 6px auto 0; max-width: 46ch; font-size: 14px; }
 [data-product="academy"] .el-dash-empty .btn { margin-top: 18px; }
 
-/* 6. Administration ------------------------------------------------------------ */
-[data-product="academy"] #el-admin-dialog {
-  width: min(680px, calc(100vw - 32px));
-  max-width: min(680px, calc(100vw - 32px));
-}
-/* A fixed frame: switching tabs never moves or resizes the dialog. */
-[data-product="academy"] #el-admin-dialog[open] { height: min(720px, calc(100dvh - min(10vh, 88px) - 24px)); }
-[data-product="academy"] #el-admin-dialog > .el-dialog-body { flex: 1; padding: 20px; }
-[data-product="academy"] .el-admin-nav,
-[data-product="academy"] .academy-body .el-admin-nav {
-  flex-wrap: nowrap;
-  gap: 2px;
-  margin: 14px 20px 0;
-  border-bottom-color: var(--theme-line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-[data-product="academy"] .el-admin-nav .btn,
-[data-product="academy"] .el-admin-nav .btn:hover {
-  flex: none;
-  min-height: 36px;
-  margin-bottom: -1px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--theme-muted);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-[data-product="academy"] .el-admin-nav .btn:hover { color: var(--theme-ink); }
-[data-product="academy"] .el-admin-nav .btn[aria-pressed=true] { border-bottom-color: var(--theme-ink); color: var(--theme-ink); }
-[data-product="academy"] #el-admin-dialog p { color: var(--theme-muted-strong); font-size: var(--ac-type-control); line-height: 1.55; }
-[data-product="academy"] #el-admin-dialog details {
-  margin-top: 12px;
-  overflow: hidden;
-  border-color: var(--theme-line);
-  border-radius: var(--ac-radius-surface);
-  background: var(--theme-surface);
-}
-[data-product="academy"] #el-admin-dialog details[open] > summary { border-bottom: 1px solid var(--theme-line-soft); }
-[data-product="academy"] .el-admin-section { padding: 14px 14px 16px; }
-[data-product="academy"] #el-admin-dialog .el-admin-reset { margin-top: 12px; border: 0; border-radius: 0; }
-[data-product="academy"] #el-admin-dialog .el-admin-reset > summary,
-[data-product="academy"] #el-admin-dialog .el-admin-reset > summary:hover {
-  min-height: 32px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--theme-muted-strong);
-  font-size: 13px;
-  font-weight: 500;
-}
-[data-product="academy"] .el-admin-form { gap: 8px; }
-[data-product="academy"] .el-admin-form .btn { min-height: 36px; }
-[data-product="academy"] .el-admin-list li { padding-block: 10px; border-bottom-color: var(--theme-line-soft); }
-[data-product="academy"] .el-admin-list strong { font-size: 14px; font-weight: 500; color: var(--theme-ink); }
-[data-product="academy"] .el-admin-list small { font-size: var(--ac-type-label); color: var(--theme-muted); }
-[data-product="academy"] .el-admin-row-actions { gap: 4px; }
-[data-product="academy"] .el-admin-row-actions .btn { --btn-shadow: none; }
-[data-product="academy"] #el-admin-dialog .el-admin-check { align-items: center; gap: 10px; font-size: 14px; color: var(--theme-ink); }
-[data-product="academy"] #el-admin-dialog .el-admin-check input { accent-color: var(--ac-navy); }
-[data-product="academy"] #el-admin-dialog #el-admin-extra { padding-left: 26px; }
-[data-product="academy"] #el-admin-stats h3,
-[data-product="academy"] #el-admin-authors h3 { font-size: 15px; font-weight: 600; }
-[data-product="academy"] #el-admin-dialog .el-action-link { padding-inline: 8px; color: var(--theme-accent-ink); }
-
 /* 7. Builder chrome -------------------------------------------------------------- */
 [data-product="academy"] body.el-studio-body { background: var(--theme-canvas); font-size: 14px; }
 [data-product="academy"] .el-topbar { background: var(--theme-surface); border-bottom-color: var(--theme-line); }
@@ -799,6 +743,10 @@
 [data-product="academy"] .el-title-input { font-size: 15px; font-weight: 600; letter-spacing: -.005em; color: var(--theme-ink); }
 [data-product="academy"] .el-title-input:hover { background: var(--theme-surface-soft); }
 [data-product="academy"] .el-title-input:focus { border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
+/* The editor's chrome uses the type scale only. */
+[data-product="academy"] :is(#el-share-visibility, #el-share-status) { font-size: var(--ac-type-label); }
+[data-product="academy"] .ac-editor-crumbs #el-back-link { font-size: var(--ac-type-label); }
+[data-product="academy"] .el-chart-note { font-size: var(--ac-type-label); }
 /* Save state reads as quiet text, not a badge. */
 [data-product="academy"] .el-save-chip,
 [data-product="academy"] .el-save-chip.is-live {
@@ -819,7 +767,7 @@
   background: var(--theme-surface-soft);
 }
 [data-product="academy"] :is(.el-mode-tab, .el-vp-btn) {
-  min-height: 28px;
+  min-height: 30px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--ac-radius-control);
@@ -843,7 +791,7 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 6px 12px 0;
+  padding: 6px 8px 0;
   border-block-end: 1px solid var(--theme-line);
   border-radius: 0;
   background: var(--theme-surface);
@@ -851,9 +799,9 @@
 [data-product="academy"] .el-insp-tab {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--ac-control-h-lg);
   white-space: nowrap;
-  padding: 0 6px;
+  padding: 0 4px;
   border: 0;
   border-block-end: 2px solid transparent;
   border-radius: 0;
@@ -877,15 +825,15 @@
 [data-product="academy"] #el-inspector-body > .el-insp-section-title:first-child,
 [data-product="academy"] #el-inspector-body > .el-insp-mobile-preview + .el-insp-section-title { margin-top: 0; padding-top: 2px; border: 0; }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field label, .el-choice-label, .el-insp-color-label) { color: var(--theme-ink); font: 600 14px/1.35 var(--ac-font); }
-[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field :is(input:not([type=checkbox], [type=range]), textarea), .el-dd-trigger.is-full, .app-select-button, .el-color-pill-trigger) { min-height: 40px; font: 400 15px/1.4 var(--ac-font); }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.el-field :is(input:not([type=checkbox], [type=range]), textarea), .el-dd-trigger.is-full, .app-select-button, .el-color-pill-trigger) { min-height: var(--ac-control-h-lg); font: 400 15px/1.4 var(--ac-font); }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.xped-caption, .el-inspector-hint) { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
+[data-product="academy"] :is(.el-inspector, #ac-step-dialog) :is(.xped-caption, .el-inspector-hint) code { white-space: nowrap; }
 [data-product="academy"] .el-field-check input { margin-inline: 0; }
 [data-product="academy"] #ac-step-dialog .el-field label.xped-caption { color: var(--theme-muted-strong); font: 400 13px/1.5 var(--ac-font); }
 [data-product="academy"] :is(.el-inspector, #ac-step-dialog) .el-field-check { margin-bottom: 14px; font: 400 14px/1.4 var(--ac-font); }
 [data-product="academy"] .el-inspector .el-insp-color-row { gap: 6px; margin-bottom: 16px; }
 [data-product="academy"] .el-inspector .el-insp-card { gap: 12px; padding: 14px; border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
 [data-product="academy"] .el-inspector .el-insp-card-head { font: 600 15px/1.3 var(--ac-font); }
-[data-product="academy"] .el-inspector .el-btn { font-size: 14px; }
 [data-product="academy"] .el-insp-tab[aria-selected="true"] {
   color: var(--theme-ink);
   font-weight: 600;
@@ -932,7 +880,7 @@
 [data-product="academy"] .el-stage-crumb { min-width: 0; margin-inline-end: auto; font-size: 13px; font-weight: 500; color: var(--theme-muted-strong); }
 .ac-step-tools { display: flex; gap: 8px; flex: none; }
 .ac-step-tools[hidden] { display: none; }
-[data-product="academy"] .ac-step-tools .el-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; font-size: 14px; }
+[data-product="academy"] .ac-step-tools .el-btn { display: inline-flex; align-items: center; }
 #ac-step-settings.has-comments::after { content: ''; width: 8px; height: 8px; border-radius: var(--ac-radius-round); background: var(--ac-pine); }
 #ac-step-dialog-name { margin: 0 0 4px; color: var(--theme-muted-strong); font-size: 15px; }
 #ac-step-dialog-body > section { padding: 18px 0 6px; border-block-start: 1px solid var(--theme-line); }
@@ -961,35 +909,41 @@
   [data-product="academy"] .xped-hero-highlights li:is(:hover, :focus-within) > .xped-hl-tools { opacity: 1; pointer-events: auto; }
 }
 
-/* Studio buttons inside the builder share the shared recipe's look. */
+/* Studio buttons inside the builder follow the .btn recipe (academy-base.css): the same heights,
+   type, hover and disabled look. .el-btn-sm is .btn.small. */
 [data-product="academy"] .el-btn {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--theme-control-border);
+  min-height: var(--ac-control-h-md);
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--btn-border);
   border-radius: var(--ac-radius-control);
   background: var(--theme-surface);
   color: var(--theme-ink);
-  font-size: 13px;
+  font-size: var(--ac-type-control);
   font-weight: 500;
+  line-height: 1.2;
   box-shadow: var(--ac-shadow-raised);
+  transition: background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease, color var(--ac-motion-fast) ease, opacity var(--ac-motion-fast) ease;
 }
-[data-product="academy"] .el-btn:hover:not([disabled]) { border-color: var(--btn-hover-border); background: var(--theme-surface); }
+[data-product="academy"] .el-btn:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); color: var(--theme-ink); }
 [data-product="academy"] .el-btn-primary,
-[data-product="academy"] .el-btn-primary:hover:not([disabled]) {
+[data-product="academy"] .el-btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--btn-primary-start);
   background: var(--btn-primary-start);
   color: var(--btn-primary-ink);
   box-shadow: var(--btn-primary-shadow);
 }
-[data-product="academy"] .el-btn-primary:hover:not([disabled]) { background: var(--btn-primary-hover-start); }
+[data-product="academy"] .el-btn-primary:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--btn-primary-hover-start); background: var(--btn-primary-hover-start); }
 [data-product="academy"] .el-btn-danger { color: var(--theme-danger-ink); border-color: var(--theme-danger-line); }
-[data-product="academy"] .el-btn-sm { min-height: 28px; padding: 0 10px; font-size: var(--ac-type-label); }
+[data-product="academy"] .el-btn-danger:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--theme-danger-ink); background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+[data-product="academy"] .el-btn-sm { min-height: var(--ac-control-h-sm); gap: 6px; padding: 0 10px; font-size: var(--ac-type-label); }
+[data-product="academy"] .el-btn:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) { opacity: .45; box-shadow: none; cursor: not-allowed; transform: none; }
 [data-product="academy"] .el-add-block-btn {
   --ac-add-bg: #f8f1d4;
   --ac-add-border: #d9cb96;
   --ac-add-hover: #f3e7b8;
   --ac-add-ink: var(--theme-ink);
-  min-height: 36px;
+  min-height: var(--ac-control-h-md);
   padding: 0 16px;
   background: var(--ac-add-bg);
   border-color: var(--ac-add-border);
@@ -1057,7 +1011,7 @@
   color: var(--ac-selected-ink);
 }
 [data-product="academy"] .el-translate-toolbar :is(.el-btn, .app-select-button, .el-tr-transfer > summary) {
-  min-height: 34px;
+  min-height: var(--ac-control-h-md);
   border-radius: var(--ac-radius-control);
 }
 [data-product="academy"] .el-tr-transfer::details-content {
@@ -1192,8 +1146,6 @@
   :root[data-product="academy"] {
     --ac-row-height: 56px;
     --btn-font-size: 15px;
-    --control-height: 44px;
-    --control-height-small: 40px;
   }
   [data-product="academy"] :is(.xped-input, .el-field :is(input, select), .academy-auth input, .app-select .app-select-button) { min-height: 44px; }
 }
@@ -1267,7 +1219,7 @@
   outline: var(--ac-focus-width) solid var(--focus-ring);
   outline-offset: var(--ac-focus-offset);
 }
-[data-product="academy"] :is(.academy-header, .ac-rail, .el-player-header) :is(a, button, summary, [tabindex]):focus-visible { outline-color: var(--ac-sunflower); }
+[data-product="academy"] .ac-rail :is(a, button, summary, [tabindex]):focus-visible { outline-color: var(--ac-sunflower); }
 /* Keep the full outline inside the horizontally scrolling tab rows. */
 [data-product="academy"] :is(.el-mode-tabs, .el-insp-tabs) > :focus-visible { outline-offset: calc(-1 * var(--ac-focus-width)); }
 
@@ -1283,7 +1235,7 @@
 }
 
 /* Item 34: option descriptions in value pickers. */
-[data-product="academy"] .el-dd-item .el-dd-item-desc { display: block; flex-basis: 100%; margin-top: 2px; color: var(--theme-muted); font-size: 12.5px; line-height: 1.4; white-space: normal; }
+[data-product="academy"] .el-dd-item .el-dd-item-desc { display: block; flex-basis: 100%; margin-top: 2px; color: var(--theme-muted); font-size: var(--ac-type-caption); line-height: 1.4; white-space: normal; }
 [data-product="academy"] .el-dd-menu[role="listbox"] .el-dd-item { flex-wrap: wrap; }
 [data-product="academy"] .el-dd-menu[role="listbox"] { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
 /* A value picker shows its value as text, not as a button label. */
@@ -1336,7 +1288,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--ac-control-h-md);
   padding: 6px 10px;
   border: 1px solid var(--theme-control-border);
   border-radius: var(--ac-radius-control);
@@ -1380,7 +1332,7 @@
   box-shadow: var(--ac-shadow-popover);
   display: grid;
   gap: 2px;
-  z-index: var(--z-dropdown, 80);
+  z-index: var(--z-dropdown);
 }
 @supports (position-area: block-end) {
   [data-product="academy"] .el-color-popover {

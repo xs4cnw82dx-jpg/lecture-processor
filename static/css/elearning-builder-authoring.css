@@ -253,8 +253,8 @@
 /* The participant's own page in a frame with the size of a real phone */
 #el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
 .ac-phone-preview { display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
-.ac-phone-device { padding: 14px 10px 18px; border-radius: 40px; background: #062940; }
-.ac-phone-device iframe { display: block; border: 0; border-radius: 26px; background: #faf8f4; }
+.ac-phone-device { padding: 14px 10px 18px; border-radius: 40px; background: var(--xped-navy-ink); }
+.ac-phone-device iframe { display: block; border: 0; border-radius: 26px; background: var(--xped-card-paper); }
 .ac-phone-panel { display: grid; gap: 18px; padding-top: 12px; color: var(--theme-ink); }
 .ac-phone-panel .el-field { margin: 0; }
 .ac-phone-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
