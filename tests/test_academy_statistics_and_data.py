@@ -85,9 +85,14 @@ def test_drop_off_counts_only_people_on_their_own_route_through_stations_they_ca
     assert (funnel['s1']['reached'], funnel['s2']['reached'], funnel['s3']['reached']) == (6, 2, 1)
     assert (funnel['s2']['previousReached'], funnel['s2']['lostFromPrevious']) == (3, 1)
     assert (funnel['s3']['previousReached'], funnel['s3']['lostFromPrevious']) == (2, 1)
+    # Continuing and stopping at a step count the people on their own route; the step window shows
+    # "continued / ownReached".
+    assert [(funnel[sid]['continued'], funnel[sid]['ownReached'], funnel[sid]['lost']) for sid in ('s1', 's2', 's3')] == [
+        (2, 3, 1), (1, 2, 1), (1, 1, 0)]
     stations = {station['moduleId']: station for station in report['stations']}
     assert list(stations) == ['mod_a', 'mod_b']
-    assert (stations['mod_a']['reached'], stations['mod_a']['continued'], stations['mod_a']['lost']) == (6, 1, 2)
+    assert (stations['mod_a']['reached'], stations['mod_a']['ownReached'], stations['mod_a']['continued'],
+            stations['mod_a']['lost']) == (6, 3, 1, 2)
     # Answers keep counting for everyone, also on the hidden station.
     assert report['blockStats']['mf']['count'] == 6 and report['blockStats']['mf']['gradedAnswers'] == 6
     assert report['blockStats']['mf']['correctAnswers'] == 3
@@ -100,6 +105,19 @@ def test_drop_off_counts_only_people_on_their_own_route_through_stations_they_ca
     book = load_workbook(io.BytesIO(client.get(f'{LIBRARY}/{eid}/responses/export.xlsx', headers=ADMIN).data))
     steps = [row[0] for row in book['Grafieken & Overzicht'].iter_rows(min_col=1, max_col=1, values_only=True)]
     assert 'Oud' not in steps and {'Vraag', 'Uitleg', 'Plan'} <= set(steps)
+
+
+def test_live_participants_who_visit_every_slide_never_count_as_stopping(academy):
+    client, store = academy.client, academy.store
+    course = _mixed_course(client)
+    eid = course['id']
+    for name in ('live_a', 'live_b', 'live_c'):
+        _row(store, eid, name, visitedStepIds=['s1', 's2', 's3'], meeting='live-20261202-abc234', liveSessionCode='ABC234')
+    _row(store, eid, 'alone_done', visitedStepIds=['s1', 's2', 's3'], completed=True)
+    _row(store, eid, 'alone_stopped', visitedStepIds=['s1'])
+    funnel = _report(client, eid)['funnel']
+    assert [line['reached'] for line in funnel] == [5, 4, 4]
+    assert [(line['lost'], line['continued'], line['ownReached']) for line in funnel] == [(1, 1, 2), (0, 1, 1), (0, 1, 1)]
 
 
 def test_unticking_every_option_takes_the_answer_back_and_an_empty_choice_is_never_graded(academy):
@@ -163,21 +181,36 @@ def test_a_second_workbook_waits_before_reading_any_session(academy, monkeypatch
     assert client.get(f"{LIBRARY}/{course['id']}/responses/export.xlsx", headers=ADMIN).status_code == 200
 
 
-def test_a_course_gains_a_bounded_number_of_new_sessions_per_hour(academy, monkeypatch):
-    client = academy.client
-    busy, other = make_course(client, enabled=True, collectResponses=True), make_course(client, enabled=True, collectResponses=True)
-    monkeypatch.setattr(service, 'NEW_SESSIONS_PER_COURSE', 2)
+def _start(client, course, session, network):
+    options = client.get(PUBLIC + course['share']['token']).json['expedition']['shareOptions']
+    return client.post(f"{PUBLIC}{course['share']['token']}/responses", headers={'X-Forwarded-For': network}, json={
+        'sessionId': session, 'consent': True, 'collectionVersion': options['collectionVersion']})
 
-    def start(course, session, network):
-        options = client.get(PUBLIC + course['share']['token']).json['expedition']['shareOptions']
-        return client.post(f"{PUBLIC}{course['share']['token']}/responses", headers={'X-Forwarded-For': network}, json={
-            'sessionId': session, 'consent': True, 'collectionVersion': options['collectionVersion']})
-    assert start(busy, 'learner_one_1', '198.51.100.1').status_code == 200
-    assert start(busy, 'learner_two_2', '198.51.100.2').status_code == 200
-    assert start(busy, 'learner_three', '198.51.100.3').status_code == 429
-    # Who already started continues, and other courses are not affected.
-    assert start(busy, 'learner_one_1', '198.51.100.1').status_code == 200
-    assert start(other, 'learner_three', '198.51.100.3').status_code == 200
+
+def test_a_very_busy_course_is_logged_once_and_its_learners_are_never_refused(academy, monkeypatch, caplog):
+    client = academy.client
+    busy = make_course(client, enabled=True, collectResponses=True)
+    monkeypatch.setattr(service, 'NEW_SESSIONS_PER_COURSE', 2)
+    with caplog.at_level(logging.WARNING):
+        for n in range(5):
+            assert _start(client, busy, f'learner_{n:06d}', f'198.51.100.{n + 1}').status_code == 200
+    notes = [record for record in caplog.records if 'new learner sessions in an hour' in record.getMessage()]
+    assert len(notes) == 1 and busy['id'] in notes[0].getMessage()
+
+
+def test_new_sessions_from_one_ipv6_network_share_one_limit(academy, monkeypatch):
+    client = academy.client
+    course = make_course(client, enabled=True, collectResponses=True)
+    monkeypatch.setattr(service, 'NEW_SESSIONS_PER_ADDRESS', 2)
+    # One connection holds a whole /64; a new address per request is still the same network.
+    for n in (1, 2):
+        assert _start(client, course, f'learner_v6_{n:04d}', f'2001:db8:5:7::{n}').status_code == 200
+    assert _start(client, course, 'learner_v6_0003', '2001:db8:5:7:ffff::3').status_code == 429
+    assert _start(client, course, 'learner_v6_0004', '2001:db8:5:8::4').status_code == 200
+    # IPv4 still counts each address on its own.
+    for n in (1, 2):
+        assert _start(client, course, f'learner_v4_{n:04d}', '198.51.100.40').status_code == 200
+    assert _start(client, course, 'learner_v4_0003', '198.51.100.41').status_code == 200
 
 
 def test_learners_receive_only_the_names_of_current_groups(academy):

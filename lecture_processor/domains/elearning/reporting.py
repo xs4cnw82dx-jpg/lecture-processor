@@ -278,7 +278,10 @@ def course_metrics(course, rows, funnel, block_stats):
             continue
         measured = [value[sid] for value in times if sid in value]
         bins = Counter(seconds // 30 * 30 for seconds in measured)
-        line.update(continued=len(continued[sid]), previousReached=len(previous) if previous is not None else None,
+        # `lost` and `ownReached` are the people on their own route; `reached` counts everyone.
+        line.update(continued=len(continued[sid]), lost=len(own_visitors[sid] - continued[sid]),
+                    ownReached=len(own_visitors[sid]),
+                    previousReached=len(previous) if previous is not None else None,
                     lostFromPrevious=len(previous - own_visitors[sid]) if previous is not None else None,
                     comments=comments[sid], correctAnswers=scores[sid], gradedAnswers=graded[sid],
                     time=quartiles(measured),
@@ -292,7 +295,7 @@ def course_metrics(course, rows, funnel, block_stats):
         totals = [sum(value.get(sid, 0) for sid in ids) for value in times]
         own_reached = set().union(*(own_visitors[sid] for sid in ids))
         stations.append(dict(activeSecondsTotal=sum(totals), moduleId=module['id'], moduleTitle=module.get('title', {}), reached=len(reached),
-                             continued=len(advanced), lost=len(own_reached - advanced),
+                             continued=len(advanced), lost=len(own_reached - advanced), ownReached=len(own_reached),
                              comments=sum(comments[sid] for sid in ids), correctAnswers=sum(scores[sid] for sid in ids),
                              gradedAnswers=sum(graded[sid] for sid in ids), estimatedMinutes=module.get('estimatedMinutes'),
                              time=quartiles(totals)))

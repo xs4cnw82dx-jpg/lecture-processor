@@ -116,7 +116,7 @@
     const add = (k, v) => { metrics.append(el('dt', k), el('dd', v)); };
     add(uiText('report.reached'), num(current.reached) + ' / ' + num(state.summary.totalSessions) + ' (' + pct(current.reached, state.summary.totalSessions) + ')');
     if (current.previousReached != null) add(dropLabel, drop(current));
-    add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.reached));
+    add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.ownReached ?? current.reached));
     add(uiText('Median active time'), current.time ? duration(current.time.median) + ' · P25–P75 ' + duration(current.time.p25) + '–' + duration(current.time.p75) + ' · n = ' + num(current.time.count) : '—');
     add(uiText('report.correct'), num(current.correctAnswers) + ' / ' + num(current.gradedAnswers));
     body.append(metrics, timeDistribution(current));
