@@ -7167,9 +7167,12 @@
     moreMenuDD.setItems(items);
   }
 
+  var titleShown = document.getElementById('el-title-shown');
+  function showTitle() { if (titleShown) titleShown.textContent = titleInput.value; }
   function renderAll() {
     if (!state.exp) return;
     titleInput.value = state.exp.title || '';
+    showTitle();
     titleInput.disabled = !canEditStructure() || !state.leaseToken;
     workspace.inert = !state.leaseToken;
     document.getElementById('el-share-btn').hidden = !canEditStructure();
@@ -7255,6 +7258,7 @@
   titleInput.addEventListener('input', function () {
     if (titleInput.value.includes('\n')) titleInput.value = titleInput.value.replace(/\n+/g, ' ');
     fitTitle();
+    showTitle();
     mutate(function () { state.exp.title = titleInput.value; }, { recordUndo: false, rerender: false });
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();

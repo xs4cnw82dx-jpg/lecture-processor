@@ -29,6 +29,8 @@
       </nav>
       <div class="el-title-wrap">
         <textarea rows="1" class="el-title-input" id="el-exp-title" aria-label="{{ tr("Expedition title") }}" maxlength="200"></textarea>
+        {# On a phone the name shows here, ending in "…" when it is longer than the bar; tapping it edits the field below. #}
+        <span class="el-title-shown" id="el-title-shown" aria-hidden="true"></span>
         <button type="button" class="el-btn el-btn-sm" id="el-title-done">{{ tr("Done") }}</button>
         <span id="el-share-visibility" hidden></span>
         <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>

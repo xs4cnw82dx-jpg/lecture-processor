@@ -337,10 +337,11 @@
 
 /* One height for everything in the top bar. */
 @media (min-width: 721px) {
-  [data-product="academy"] .el-topbar :is(.el-btn, .el-icon-btn, .el-dd-trigger) { box-sizing: border-box; height: var(--ac-control-h-md, 36px); min-height: var(--ac-control-h-md, 36px); border-radius: var(--ac-radius-control); }
+  [data-product="academy"] .el-topbar :is(.el-btn, .el-icon-btn, .el-dd-trigger) { box-sizing: border-box; white-space: nowrap; height: var(--ac-control-h-md, 36px); min-height: var(--ac-control-h-md, 36px); border-radius: var(--ac-radius-control); }
   [data-product="academy"] .el-topbar .el-mode-tabs { box-sizing: border-box; height: var(--ac-control-h-md, 36px); align-items: stretch; }
   [data-product="academy"] .el-topbar .el-mode-tab { min-height: 0; }
 }
+.el-title-shown { display: none; }
 /* Saving again is a short button that never wraps; its name and tip say how many changes wait. */
 [data-product="academy"] .el-topbar .el-save-retry { display: inline-flex; flex: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; }
 [data-product="academy"] .el-topbar .el-save-retry[hidden] { display: none; }
@@ -351,9 +352,14 @@
 @media (max-width: 720px) {
   [data-product="academy"] .el-topbar .el-save-retry { width: 36px; padding: 0; justify-content: center; }
   [data-product="academy"] .el-topbar .el-save-retry .el-save-retry-label { display: none; }
-  /* A phone: the name on the first line, ending in "…", and privacy and saving on the second. */
+  /* A phone: the name on the first line, ending in "…", and privacy and saving on the second. A text field
+     cannot end in "…", so the name stands over it until the author taps it to write. */
   [data-product="academy"] .el-topbar .el-title-wrap:not(.is-writing-title) { grid-template-columns: auto auto minmax(0, 1fr); }
-  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { grid-row: 1; color: transparent; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-shown {
+    display: block; grid-row: 1; grid-column: 1 / -1; align-self: center; min-width: 0; padding: 4px 5px;
+    overflow: hidden; color: var(--theme-ink); font: 600 15px/1.35 var(--ac-font); text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
   [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-save-chip { max-width: 100%; }
   [data-product="academy"] .ac-editor-notice { margin-inline: 10px; }
 }
