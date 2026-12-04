@@ -212,3 +212,8 @@
   [data-product="academy"] .el-dd-menu.is-sheet .el-dd-item { min-height: 48px; }
 }
 .ac-library-order label { white-space: nowrap; }
+@media (max-width: 600px) {
+  /* The pins share their row with the folder menu, and search takes the full width. */
+  .ac-library-bar .ac-folder-pins { flex: 1 1 0; width: auto; min-width: 0; }
+  .ac-library-bar .el-dash-search-input { flex: 1 1 100%; max-width: none; }
+}
