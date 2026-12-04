@@ -2030,406 +2030,18 @@
 
     (state.exp.modules || []).forEach(function (mod, mIdx) {
       var isCollapsed = !!state.collapsedModules[mod.id];
-      var modTitle = outlineModuleTitle(mod, mIdx);
-      var stepTotal = (mod.steps || []).length;
       var group = document.createElement('div');
       group.className = 'el-module-group' + (mod.visibleToLearners === false ? ' is-hidden-learner' : '') + (isCollapsed ? ' is-collapsed' : '');
       group.setAttribute('data-mod-id', mod.id);
-      if (canEditStructure()) {
-        group.draggable = true;
-        group.addEventListener('dragstart', function (e) {
-          if (e.target.closest('.el-step-line')) return;
-          state.dragPayload = { kind: 'module', index: mIdx, modId: mod.id };
-          e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/plain', mod.id); } catch (_e) {}
-          requestAnimationFrame(function () { group.classList.add('is-dragging'); });
-        });
-        group.addEventListener('dragend', function () {
-          state.dragPayload = null;
-          clearDragClasses(outlineModulesEl);
-        });
-        group.addEventListener('dragover', function (e) {
-          if (!state.dragPayload) return;
-          if (state.dragPayload.kind === 'module') {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            var rect = group.getBoundingClientRect();
-            var after = (e.clientY - rect.top) > rect.height / 2;
-            clearDragClasses(outlineModulesEl);
-            group.classList.toggle('is-dragover-before', !after);
-            group.classList.toggle('is-dragover-after', after);
-            state.dragPayload.insertAfter = after;
-            state.dragPayload.targetModIdx = mIdx;
-          } else if (state.dragPayload.kind === 'step') {
-            e.preventDefault();
-            e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
-            var listEl = group.querySelector('.el-step-list');
-            if (!listEl) return;
-            outlineModulesEl.querySelectorAll('.el-drop-indicator').forEach(function (n) {
-              if (n.parentElement !== listEl) n.remove();
-            });
-            var lines = Array.from(listEl.querySelectorAll(':scope > .el-step-line'));
-            var insertIdx = lines.length;
-            for (var li = 0; li < lines.length; li += 1) {
-              var lRect = lines[li].getBoundingClientRect();
-              if (e.clientY < lRect.top + lRect.height / 2) {
-                insertIdx = li;
-                break;
-              }
-            }
-            var ind = ensureDropIndicator(listEl, 'is-step');
-            if (insertIdx < lines.length) listEl.insertBefore(ind, lines[insertIdx]);
-            else {
-              var addBtnNode = listEl.querySelector(':scope > .el-quiet-add-step');
-              if (addBtnNode) listEl.insertBefore(ind, addBtnNode);
-              else listEl.appendChild(ind);
-            }
-            state.dragPayload.targetModId = mod.id;
-            state.dragPayload.targetIdx = insertIdx;
-          }
-        });
-        group.addEventListener('drop', function (e) {
-          if (!state.dragPayload) return;
-          e.preventDefault();
-          e.stopPropagation();
-          var dp = state.dragPayload;
-          state.dragPayload = null;
-          clearDragClasses(outlineModulesEl);
-          if (dp.kind === 'module') {
-            var from = dp.index;
-            var targetIdx = dp.insertAfter ? mIdx + 1 : mIdx;
-            if (from < targetIdx) targetIdx -= 1;
-            if (from === targetIdx) return;
-            animateReorder(outlineModulesEl, '[data-mod-id]', 'data-mod-id', function () {
-              mutate(function () {
-                var moved = state.exp.modules.splice(from, 1)[0];
-                state.exp.modules.splice(targetIdx, 0, moved);
-              }, { label: uiText('reorder station') });
-            });
-            announceOutline(uiText('Moved {title} to station {position} of {total}', { title: modTitle, position: targetIdx + 1, total: state.exp.modules.length }));
-          } else if (dp.kind === 'step') {
-            var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
-            var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
-            if (!srcMod || !destMod) return;
-            if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
-              var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled station');
-              showToast(uiText('Each station must keep at least one step. Add another step to "{station}" first.', { station: srcTitle }));
-              return;
-            }
-            var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
-            if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
-            if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
-            var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || modTitle;
-            animateReorder(outlineModulesEl, '[data-line-step-id]', 'data-line-step-id', function () {
-              mutate(function () {
-                var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
-                destMod.steps.splice(destIdx, 0, moved);
-                state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
-              }, { label: uiText('move step') });
-            });
-            announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
-          }
-        });
-      }
-
-      var head = document.createElement('div');
-      head.className = 'el-module-head';
-      if (canEditStructure()) {
-        var grip = document.createElement('span');
-        grip.className = 'el-drag-grip';
-        grip.setAttribute('aria-hidden', 'true');
-        grip.appendChild(Icons.icon('grip', 14));
-        head.appendChild(grip);
-      }
-
-      var toggleBtn = document.createElement('button');
-      toggleBtn.type = 'button';
-      toggleBtn.className = 'el-module-toggle';
-      toggleBtn.setAttribute('data-toggle-mod', mod.id);
-      toggleBtn.setAttribute('aria-controls', 'steps-' + mod.id);
-      toggleBtn.title = isCollapsed ? uiText('Expand station') : uiText('Collapse station');
-      var stepCount = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
-      toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: modTitle, steps: stepCount })
-        : uiText('Collapse {title} ({steps})', { title: modTitle, steps: stepCount }));
-      toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-      toggleBtn.appendChild(Icons.icon('chevronDown', 14));
-      toggleBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        state.collapsedModules[mod.id] = !state.collapsedModules[mod.id];
-        renderOutline('[data-toggle-mod="' + CSS.escape(mod.id) + '"]');
-      });
-      head.appendChild(toggleBtn);
-
-      if (canEditStructure()) {
-        var dotBtn = document.createElement('button');
-        dotBtn.type = 'button';
-        dotBtn.className = 'el-dot-trigger';
-        dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
-        dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
-        dotBtn.setAttribute('aria-haspopup', 'menu');
-        dotBtn.setAttribute('aria-expanded', 'false');
-        var dotInner = document.createElement('span');
-        dotInner.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
-        dotBtn.appendChild(dotInner);
-        dotBtn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          openDomainColorMenu(dotBtn, mod.domain || 'general', false, function (val) {
-            mutate(function () { mod.domain = val; }, { label: uiText('change station theme') });
-          });
-        });
-        head.appendChild(dotBtn);
-      }
-
-      var headBtn = document.createElement('button');
-      headBtn.type = 'button';
-      headBtn.className = 'el-module-title-btn';
-      if (!canEditStructure()) {
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
-        if (mod.domain && mod.domain !== 'general') {
-          dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social'), coral: uiText('Accent (Coral)') }[mod.domain] || mod.domain;
-          dot.setAttribute('aria-label', dot.title);
-          dot.setAttribute('role', 'img');
-        }
-        headBtn.appendChild(dot);
-      }
-      var label = document.createElement('span');
-      label.setAttribute('translate', 'no');
-      label.className = 'el-outline-item-text';
-      label.dataset.outlineTitle = mod.id;
-      label.textContent = modTitle;
-      headBtn.title = modTitle;
-      headBtn.appendChild(label);
-      headBtn.addEventListener('click', function () {
-        state.collapsedModules[mod.id] = false;
-        if (mod.steps && mod.steps[0]) {
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[0].id };
-          state.selectedBlockId = '';
-          state.inspectorTab = 'step';
-          renderAll();
-        }
-      });
-      head.appendChild(headBtn);
-      if (isCollapsed && stepTotal) {
-        var cntBadge = document.createElement('span');
-        cntBadge.className = 'el-module-count';
-        cntBadge.setAttribute('aria-hidden', 'true');
-        cntBadge.textContent = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
-        head.appendChild(cntBadge);
-      }
-      if (canEditStructure() && (state.exp.modules || []).length > 1) {
-        var modMove = document.createElement('div');
-        modMove.className = 'el-rail-move';
-        var mUp = document.createElement('button');
-        mUp.type = 'button';
-        mUp.className = 'el-rail-move-btn';
-        mUp.setAttribute('data-move-mod', mod.id);
-        mUp.setAttribute('data-dir', 'up');
-        mUp.title = uiText('Move "{title}" up', { title: modTitle });
-        mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: modTitle }));
-        mUp.disabled = mIdx === 0;
-        mUp.appendChild(Icons.icon('chevronUp', 12));
-        mUp.addEventListener('click', function (e) {
-          e.stopPropagation();
-          mutate(function () { swapEntries(state.exp.modules, mIdx - 1, mIdx); }, { label: uiText('move station up') });
-          restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
-          announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
-        });
-        var mDn = document.createElement('button');
-        mDn.type = 'button';
-        mDn.className = 'el-rail-move-btn';
-        mDn.setAttribute('data-move-mod', mod.id);
-        mDn.setAttribute('data-dir', 'down');
-        mDn.title = uiText('Move "{title}" down', { title: modTitle });
-        mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: modTitle }));
-        mDn.disabled = mIdx === state.exp.modules.length - 1;
-        mDn.appendChild(Icons.icon('chevronDown', 12));
-        mDn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          mutate(function () { swapEntries(state.exp.modules, mIdx + 1, mIdx); }, { label: uiText('move station down') });
-          restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
-          announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
-        });
-        modMove.appendChild(mUp);
-        modMove.appendChild(mDn);
-        head.appendChild(modMove);
-      }
-      group.appendChild(head);
-      outlineNames[mod.id] = function (title) {
-        if (title === modTitle) return;
-        modTitle = title;
-        label.textContent = headBtn.title = title;
-        toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: title, steps: stepCount })
-          : uiText('Collapse {title} ({steps})', { title: title, steps: stepCount }));
-        if (dotBtn) dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + title);
-        if (mUp) {
-          mUp.title = uiText('Move "{title}" up', { title: title });
-          mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: title }));
-          mDn.title = uiText('Move "{title}" down', { title: title });
-          mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: title }));
-        }
-      };
+      var head = renderStationHead(mod, mIdx, isCollapsed);
+      if (canEditStructure()) wireOutlineDnD(group, mod, mIdx, head.title);
+      group.appendChild(head.node);
 
       var stepList = document.createElement('div');
       stepList.className = 'el-step-list';
       stepList.id = 'steps-' + mod.id;
       (mod.steps || []).forEach(function (step, sIdx) {
-        var active = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === step.id;
-        var cleanStepTitle = outlineStepTitle(step);
-        var stepLine = document.createElement('div');
-        stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
-        stepLine.dataset.lineStepId = step.id;
-        var sbtn = document.createElement('button');
-        stepLine.appendChild(sbtn);
-        sbtn.dataset.stepId = step.id;
-        if (active) sbtn.setAttribute('aria-current', 'step');
-        sbtn.type = 'button';
-        sbtn.className = 'el-step-row' + (active ? ' is-active' : '');
-        if (canEditStructure()) {
-          stepLine.draggable = true;
-          stepLine.addEventListener('dragstart', function (e) {
-            e.stopPropagation();
-            state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx, stepId: step.id };
-            e.dataTransfer.effectAllowed = 'move';
-            try { e.dataTransfer.setData('text/plain', step.id); } catch (_e) {}
-            requestAnimationFrame(function () { stepLine.classList.add('is-dragging'); });
-          });
-          stepLine.addEventListener('dragend', function () {
-            state.dragPayload = null;
-            clearDragClasses(outlineModulesEl);
-          });
-        }
-
-        if (canEditStructure()) {
-          var sGrip = document.createElement('span');
-          sGrip.className = 'el-step-grip';
-          sGrip.setAttribute('aria-hidden', 'true');
-          sGrip.title = uiText('Drag to reorder step');
-          sGrip.appendChild(Icons.icon('grip', 12));
-          sbtn.appendChild(sGrip);
-
-          var stepDotBtn = document.createElement('button');
-          stepDotBtn.type = 'button';
-          stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
-          stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
-          stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
-          stepDotBtn.setAttribute('aria-haspopup', 'menu');
-          stepDotBtn.setAttribute('aria-expanded', 'false');
-          var stepDotInner = document.createElement('span');
-          stepDotInner.className = 'xped-domain-dot domain-' + Model.effectiveStepDomain(mod, step);
-          stepDotBtn.appendChild(stepDotInner);
-          stepDotBtn.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            openDomainColorMenu(stepDotBtn, step.domain || 'inherit', true, function (val) {
-              mutate(function () {
-                if (val === 'inherit') delete step.domain;
-                else step.domain = val;
-              }, { label: uiText('change step theme') });
-            });
-          });
-          stepLine.insertBefore(stepDotBtn, sbtn);
-        }
-
-        var titleSpan = document.createElement('span');
-        titleSpan.className = 'el-outline-item-text';
-        titleSpan.setAttribute('translate', 'no');
-        var titleText = document.createElement('span');
-        titleText.className = 'el-step-title';
-        titleText.dataset.outlineTitle = step.id;
-        titleText.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
-        titleSpan.appendChild(titleText);
-        var derivedStatus = Model.deriveStepContentState(step);
-        sbtn.title = (sIdx + 1) + '. ' + cleanStepTitle + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
-        if (outlineMetricsOn() && outlineResults?.totalSessions) {
-          var metric = outlineResults.steps[step.id];
-          if (metric) {
-            var caption = document.createElement('small');
-            caption.className = 'academy-builder-metric';
-            var amount = metric.time ? academyUi.duration(metric.time.median, 'compact') + ' · ' : '';
-            var percent = academyUi.percent(100 * metric.reached / outlineResults.totalSessions);
-            caption.textContent = amount + uiText('builder.reached', { percent: percent });
-            titleSpan.appendChild(caption);
-          }
-        }
-        sbtn.appendChild(titleSpan);
-
-        if (canEditStructure() && (mod.steps || []).length > 1) {
-          var stepMove = document.createElement('span');
-          stepMove.className = 'el-rail-move';
-          var sUp = document.createElement('button');
-          sUp.type = 'button';
-          sUp.className = 'el-rail-move-btn';
-          sUp.setAttribute('data-move-step', step.id);
-          sUp.setAttribute('data-dir', 'up');
-          sUp.title = uiText('Move "{title}" up', { title: cleanStepTitle });
-          sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: cleanStepTitle }));
-          sUp.disabled = sIdx === 0;
-          sUp.appendChild(Icons.icon('chevronUp', 12));
-          sUp.addEventListener('click', function (e) {
-            e.stopPropagation();
-            mutate(function () { swapEntries(mod.steps, sIdx - 1, sIdx); }, { label: uiText('move step up') });
-            restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
-            announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
-          });
-          var sDn = document.createElement('button');
-          sDn.type = 'button';
-          sDn.className = 'el-rail-move-btn';
-          sDn.setAttribute('data-move-step', step.id);
-          sDn.setAttribute('data-dir', 'down');
-          sDn.title = uiText('Move "{title}" down', { title: cleanStepTitle });
-          sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: cleanStepTitle }));
-          sDn.disabled = sIdx === mod.steps.length - 1;
-          sDn.appendChild(Icons.icon('chevronDown', 12));
-          sDn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            mutate(function () { swapEntries(mod.steps, sIdx + 1, sIdx); }, { label: uiText('move step down') });
-            restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
-            announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
-          });
-          stepMove.appendChild(sUp);
-          stepMove.appendChild(sDn);
-          stepLine.appendChild(stepMove);
-        }
-
-        if (step.authorNotes && step.authorNotes.trim()) {
-          var noteIco = Icons.icon('note', 13);
-          noteIco.classList.add('el-note-icon');
-          sbtn.appendChild(noteIco);
-        }
-        var stDot = document.createElement('span');
-        stDot.className = 'el-status-dot status-' + derivedStatus;
-        stDot.title = uiText('Status: {status}', { status: statusName(derivedStatus) });
-        stDot.setAttribute('role', 'img');
-        stDot.setAttribute('aria-label', stDot.title);
-        sbtn.appendChild(stDot);
-        if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
-          var broken = Icons.icon('alertCircle', 14);
-          broken.setAttribute('aria-hidden', 'false');
-          broken.setAttribute('role', 'img');
-          broken.setAttribute('aria-label', uiText('Jump destination missing'));
-          sbtn.appendChild(broken);
-        }
-
-        outlineNames[step.id] = function (title) {
-          if (title === cleanStepTitle) return;
-          cleanStepTitle = title;
-          titleText.textContent = (sIdx + 1) + '. ' + title;
-          sbtn.title = titleText.textContent + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
-          if (stepDotBtn) stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + title);
-          if (sUp) {
-            sUp.title = uiText('Move "{title}" up', { title: title });
-            sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: title }));
-            sDn.title = uiText('Move "{title}" down', { title: title });
-            sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: title }));
-          }
-        };
-        sbtn.addEventListener('click', function () {
-          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
-          state.selectedBlockId = (step.blocks && step.blocks[0]) ? step.blocks[0].id : '';
-          renderAll();
-        });
-        stepList.appendChild(stepLine);
+        stepList.appendChild(renderStepLine(mod, step, sIdx));
       });
 
       if (canEditStructure()) {
@@ -2446,6 +2058,408 @@
       outlineModulesEl.appendChild(group);
     });
     if (focusSelector) restoreOutlineFocus(focusSelector);
+  }
+
+  /* The head of a station in the outline: fold, colour, name, step count and move buttons.
+     It registers how its names follow a new title, and tells the current title. */
+  function renderStationHead(mod, mIdx, isCollapsed) {
+    var modTitle = outlineModuleTitle(mod, mIdx);
+    var stepTotal = (mod.steps || []).length;
+    var head = document.createElement('div');
+    head.className = 'el-module-head';
+    if (canEditStructure()) {
+      var grip = document.createElement('span');
+      grip.className = 'el-drag-grip';
+      grip.setAttribute('aria-hidden', 'true');
+      grip.appendChild(Icons.icon('grip', 14));
+      head.appendChild(grip);
+    }
+
+    var toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'el-module-toggle';
+    toggleBtn.setAttribute('data-toggle-mod', mod.id);
+    toggleBtn.setAttribute('aria-controls', 'steps-' + mod.id);
+    toggleBtn.title = isCollapsed ? uiText('Expand station') : uiText('Collapse station');
+    var stepCount = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
+    toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: modTitle, steps: stepCount })
+      : uiText('Collapse {title} ({steps})', { title: modTitle, steps: stepCount }));
+    toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    toggleBtn.appendChild(Icons.icon('chevronDown', 14));
+    toggleBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      state.collapsedModules[mod.id] = !state.collapsedModules[mod.id];
+      renderOutline('[data-toggle-mod="' + CSS.escape(mod.id) + '"]');
+    });
+    head.appendChild(toggleBtn);
+
+    if (canEditStructure()) {
+      var dotBtn = document.createElement('button');
+      dotBtn.type = 'button';
+      dotBtn.className = 'el-dot-trigger';
+      dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
+      dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
+      dotBtn.setAttribute('aria-haspopup', 'menu');
+      dotBtn.setAttribute('aria-expanded', 'false');
+      var dotInner = document.createElement('span');
+      dotInner.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+      dotBtn.appendChild(dotInner);
+      dotBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openDomainColorMenu(dotBtn, mod.domain || 'general', false, function (val) {
+          mutate(function () { mod.domain = val; }, { label: uiText('change station theme') });
+        });
+      });
+      head.appendChild(dotBtn);
+    }
+
+    var headBtn = document.createElement('button');
+    headBtn.type = 'button';
+    headBtn.className = 'el-module-title-btn';
+    if (!canEditStructure()) {
+      var dot = document.createElement('span');
+      dot.className = 'xped-domain-dot domain-' + (mod.domain || 'general');
+      if (mod.domain && mod.domain !== 'general') {
+        dot.title = { bio: uiText('Biological'), psycho: uiText('Psychological'), social: uiText('Social'), coral: uiText('Accent (Coral)') }[mod.domain] || mod.domain;
+        dot.setAttribute('aria-label', dot.title);
+        dot.setAttribute('role', 'img');
+      }
+      headBtn.appendChild(dot);
+    }
+    var label = document.createElement('span');
+    label.setAttribute('translate', 'no');
+    label.className = 'el-outline-item-text';
+    label.dataset.outlineTitle = mod.id;
+    label.textContent = modTitle;
+    headBtn.title = modTitle;
+    headBtn.appendChild(label);
+    headBtn.addEventListener('click', function () {
+      state.collapsedModules[mod.id] = false;
+      if (mod.steps && mod.steps[0]) {
+        state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: mod.steps[0].id };
+        state.selectedBlockId = '';
+        state.inspectorTab = 'step';
+        renderAll();
+      }
+    });
+    head.appendChild(headBtn);
+    if (isCollapsed && stepTotal) {
+      var cntBadge = document.createElement('span');
+      cntBadge.className = 'el-module-count';
+      cntBadge.setAttribute('aria-hidden', 'true');
+      cntBadge.textContent = stepTotal + (stepTotal === 1 ? uiText(' step') : uiText(' steps'));
+      head.appendChild(cntBadge);
+    }
+    if (canEditStructure() && (state.exp.modules || []).length > 1) {
+      var modMove = document.createElement('div');
+      modMove.className = 'el-rail-move';
+      var mUp = document.createElement('button');
+      mUp.type = 'button';
+      mUp.className = 'el-rail-move-btn';
+      mUp.setAttribute('data-move-mod', mod.id);
+      mUp.setAttribute('data-dir', 'up');
+      mUp.title = uiText('Move "{title}" up', { title: modTitle });
+      mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: modTitle }));
+      mUp.disabled = mIdx === 0;
+      mUp.appendChild(Icons.icon('chevronUp', 12));
+      mUp.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(state.exp.modules, mIdx - 1, mIdx); }, { label: uiText('move station up') });
+        restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="up"]');
+        announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx, total: state.exp.modules.length}));
+      });
+      var mDn = document.createElement('button');
+      mDn.type = 'button';
+      mDn.className = 'el-rail-move-btn';
+      mDn.setAttribute('data-move-mod', mod.id);
+      mDn.setAttribute('data-dir', 'down');
+      mDn.title = uiText('Move "{title}" down', { title: modTitle });
+      mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: modTitle }));
+      mDn.disabled = mIdx === state.exp.modules.length - 1;
+      mDn.appendChild(Icons.icon('chevronDown', 12));
+      mDn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(state.exp.modules, mIdx + 1, mIdx); }, { label: uiText('move station down') });
+        restoreOutlineFocus('[data-move-mod="' + CSS.escape(mod.id) + '"][data-dir="down"]');
+        announceOutline(uiText('Moved {title} to station {position} of {total}', {title: modTitle, position: mIdx + 2, total: state.exp.modules.length}));
+      });
+      modMove.appendChild(mUp);
+      modMove.appendChild(mDn);
+      head.appendChild(modMove);
+    }
+    outlineNames[mod.id] = function (title) {
+      if (title === modTitle) return;
+      modTitle = title;
+      label.textContent = headBtn.title = title;
+      toggleBtn.setAttribute('aria-label', isCollapsed ? uiText('Expand {title} ({steps})', { title: title, steps: stepCount })
+        : uiText('Collapse {title} ({steps})', { title: title, steps: stepCount }));
+      if (dotBtn) dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + title);
+      if (mUp) {
+        mUp.title = uiText('Move "{title}" up', { title: title });
+        mUp.setAttribute('aria-label', uiText('Move station {title} up', { title: title }));
+        mDn.title = uiText('Move "{title}" down', { title: title });
+        mDn.setAttribute('aria-label', uiText('Move station {title} down', { title: title }));
+      }
+    };
+    return { node: head, title: function () { return modTitle; } };
+  }
+
+  /* Dragging a station to another place, and a step to another place or station. */
+  function wireOutlineDnD(group, mod, mIdx, titleOf) {
+    group.draggable = true;
+    group.addEventListener('dragstart', function (e) {
+      if (e.target.closest('.el-step-line')) return;
+      state.dragPayload = { kind: 'module', index: mIdx, modId: mod.id };
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', mod.id); } catch (_e) {}
+      requestAnimationFrame(function () { group.classList.add('is-dragging'); });
+    });
+    group.addEventListener('dragend', function () {
+      state.dragPayload = null;
+      clearDragClasses(outlineModulesEl);
+    });
+    group.addEventListener('dragover', function (e) {
+      if (!state.dragPayload) return;
+      if (state.dragPayload.kind === 'module') {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        var rect = group.getBoundingClientRect();
+        var after = (e.clientY - rect.top) > rect.height / 2;
+        clearDragClasses(outlineModulesEl);
+        group.classList.toggle('is-dragover-before', !after);
+        group.classList.toggle('is-dragover-after', after);
+        state.dragPayload.insertAfter = after;
+        state.dragPayload.targetModIdx = mIdx;
+      } else if (state.dragPayload.kind === 'step') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        var listEl = group.querySelector('.el-step-list');
+        if (!listEl) return;
+        outlineModulesEl.querySelectorAll('.el-drop-indicator').forEach(function (n) {
+          if (n.parentElement !== listEl) n.remove();
+        });
+        var lines = Array.from(listEl.querySelectorAll(':scope > .el-step-line'));
+        var insertIdx = lines.length;
+        for (var li = 0; li < lines.length; li += 1) {
+          var lRect = lines[li].getBoundingClientRect();
+          if (e.clientY < lRect.top + lRect.height / 2) {
+            insertIdx = li;
+            break;
+          }
+        }
+        var ind = ensureDropIndicator(listEl, 'is-step');
+        if (insertIdx < lines.length) listEl.insertBefore(ind, lines[insertIdx]);
+        else {
+          var addBtnNode = listEl.querySelector(':scope > .el-quiet-add-step');
+          if (addBtnNode) listEl.insertBefore(ind, addBtnNode);
+          else listEl.appendChild(ind);
+        }
+        state.dragPayload.targetModId = mod.id;
+        state.dragPayload.targetIdx = insertIdx;
+      }
+    });
+    group.addEventListener('drop', function (e) {
+      if (!state.dragPayload) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var dp = state.dragPayload;
+      state.dragPayload = null;
+      clearDragClasses(outlineModulesEl);
+      if (dp.kind === 'module') {
+        var from = dp.index;
+        var targetIdx = dp.insertAfter ? mIdx + 1 : mIdx;
+        if (from < targetIdx) targetIdx -= 1;
+        if (from === targetIdx) return;
+        animateReorder(outlineModulesEl, '[data-mod-id]', 'data-mod-id', function () {
+          mutate(function () {
+            var moved = state.exp.modules.splice(from, 1)[0];
+            state.exp.modules.splice(targetIdx, 0, moved);
+          }, { label: uiText('reorder station') });
+        });
+        announceOutline(uiText('Moved {title} to station {position} of {total}', { title: titleOf(), position: targetIdx + 1, total: state.exp.modules.length }));
+      } else if (dp.kind === 'step') {
+        var srcMod = state.exp.modules.find(function (m) { return m.id === dp.fromModId; });
+        var destMod = state.exp.modules.find(function (m) { return m.id === (dp.targetModId || mod.id); });
+        if (!srcMod || !destMod) return;
+        if (srcMod.id !== destMod.id && srcMod.steps.length <= 1) {
+          var srcTitle = Model.getLocalized(srcMod.title, state.editLang, state.exp.defaultLanguage) || uiText('Untitled station');
+          showToast(uiText('Each station must keep at least one step. Add another step to "{station}" first.', { station: srcTitle }));
+          return;
+        }
+        var destIdx = typeof dp.targetIdx === 'number' ? dp.targetIdx : destMod.steps.length;
+        if (srcMod.id === destMod.id && dp.fromIdx < destIdx) destIdx -= 1;
+        if (srcMod.id === destMod.id && dp.fromIdx === destIdx) return;
+        var destTitle = Model.getLocalized(destMod.title, state.editLang, state.exp.defaultLanguage) || titleOf();
+        animateReorder(outlineModulesEl, '[data-line-step-id]', 'data-line-step-id', function () {
+          mutate(function () {
+            var moved = srcMod.steps.splice(dp.fromIdx, 1)[0];
+            destMod.steps.splice(destIdx, 0, moved);
+            state.selectedTarget = { type: 'step', moduleId: destMod.id, stepId: moved.id };
+          }, { label: uiText('move step') });
+        });
+        announceOutline(uiText('Moved step to position {position} in {station}', { position: destIdx + 1, station: destTitle }));
+      }
+    });
+  }
+
+  /* One step in the outline: its colour, title, status, results and move buttons. */
+  function renderStepLine(mod, step, sIdx) {
+    var active = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === step.id;
+    var cleanStepTitle = outlineStepTitle(step);
+    var stepLine = document.createElement('div');
+    stepLine.className = 'el-step-line' + (active ? ' is-active' : '');
+    stepLine.dataset.lineStepId = step.id;
+    var sbtn = document.createElement('button');
+    stepLine.appendChild(sbtn);
+    sbtn.dataset.stepId = step.id;
+    if (active) sbtn.setAttribute('aria-current', 'step');
+    sbtn.type = 'button';
+    sbtn.className = 'el-step-row' + (active ? ' is-active' : '');
+    if (canEditStructure()) {
+      stepLine.draggable = true;
+      stepLine.addEventListener('dragstart', function (e) {
+        e.stopPropagation();
+        state.dragPayload = { kind: 'step', fromModId: mod.id, fromIdx: sIdx, stepId: step.id };
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', step.id); } catch (_e) {}
+        requestAnimationFrame(function () { stepLine.classList.add('is-dragging'); });
+      });
+      stepLine.addEventListener('dragend', function () {
+        state.dragPayload = null;
+        clearDragClasses(outlineModulesEl);
+      });
+    }
+
+    if (canEditStructure()) {
+      var sGrip = document.createElement('span');
+      sGrip.className = 'el-step-grip';
+      sGrip.setAttribute('aria-hidden', 'true');
+      sGrip.title = uiText('Drag to reorder step');
+      sGrip.appendChild(Icons.icon('grip', 12));
+      sbtn.appendChild(sGrip);
+
+      var stepDotBtn = document.createElement('button');
+      stepDotBtn.type = 'button';
+      stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
+      stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
+      stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
+      stepDotBtn.setAttribute('aria-haspopup', 'menu');
+      stepDotBtn.setAttribute('aria-expanded', 'false');
+      var stepDotInner = document.createElement('span');
+      stepDotInner.className = 'xped-domain-dot domain-' + Model.effectiveStepDomain(mod, step);
+      stepDotBtn.appendChild(stepDotInner);
+      stepDotBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        openDomainColorMenu(stepDotBtn, step.domain || 'inherit', true, function (val) {
+          mutate(function () {
+            if (val === 'inherit') delete step.domain;
+            else step.domain = val;
+          }, { label: uiText('change step theme') });
+        });
+      });
+      stepLine.insertBefore(stepDotBtn, sbtn);
+    }
+
+    var titleSpan = document.createElement('span');
+    titleSpan.className = 'el-outline-item-text';
+    titleSpan.setAttribute('translate', 'no');
+    var titleText = document.createElement('span');
+    titleText.className = 'el-step-title';
+    titleText.dataset.outlineTitle = step.id;
+    titleText.textContent = (sIdx + 1) + '. ' + cleanStepTitle;
+    titleSpan.appendChild(titleText);
+    var derivedStatus = Model.deriveStepContentState(step);
+    sbtn.title = (sIdx + 1) + '. ' + cleanStepTitle + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+    if (outlineMetricsOn() && outlineResults?.totalSessions) {
+      var metric = outlineResults.steps[step.id];
+      if (metric) {
+        var caption = document.createElement('small');
+        caption.className = 'academy-builder-metric';
+        var amount = metric.time ? academyUi.duration(metric.time.median, 'compact') + ' · ' : '';
+        var percent = academyUi.percent(100 * metric.reached / outlineResults.totalSessions);
+        caption.textContent = amount + uiText('builder.reached', { percent: percent });
+        titleSpan.appendChild(caption);
+      }
+    }
+    sbtn.appendChild(titleSpan);
+
+    if (canEditStructure() && (mod.steps || []).length > 1) {
+      var stepMove = document.createElement('span');
+      stepMove.className = 'el-rail-move';
+      var sUp = document.createElement('button');
+      sUp.type = 'button';
+      sUp.className = 'el-rail-move-btn';
+      sUp.setAttribute('data-move-step', step.id);
+      sUp.setAttribute('data-dir', 'up');
+      sUp.title = uiText('Move "{title}" up', { title: cleanStepTitle });
+      sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: cleanStepTitle }));
+      sUp.disabled = sIdx === 0;
+      sUp.appendChild(Icons.icon('chevronUp', 12));
+      sUp.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(mod.steps, sIdx - 1, sIdx); }, { label: uiText('move step up') });
+        restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="up"]');
+        announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx, total: mod.steps.length}));
+      });
+      var sDn = document.createElement('button');
+      sDn.type = 'button';
+      sDn.className = 'el-rail-move-btn';
+      sDn.setAttribute('data-move-step', step.id);
+      sDn.setAttribute('data-dir', 'down');
+      sDn.title = uiText('Move "{title}" down', { title: cleanStepTitle });
+      sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: cleanStepTitle }));
+      sDn.disabled = sIdx === mod.steps.length - 1;
+      sDn.appendChild(Icons.icon('chevronDown', 12));
+      sDn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        mutate(function () { swapEntries(mod.steps, sIdx + 1, sIdx); }, { label: uiText('move step down') });
+        restoreOutlineFocus('[data-move-step="' + CSS.escape(step.id) + '"][data-dir="down"]');
+        announceOutline(uiText('Moved {title} to step {position} of {total}', {title: cleanStepTitle, position: sIdx + 2, total: mod.steps.length}));
+      });
+      stepMove.appendChild(sUp);
+      stepMove.appendChild(sDn);
+      stepLine.appendChild(stepMove);
+    }
+
+    if (step.authorNotes && step.authorNotes.trim()) {
+      var noteIco = Icons.icon('note', 13);
+      noteIco.classList.add('el-note-icon');
+      sbtn.appendChild(noteIco);
+    }
+    var stDot = document.createElement('span');
+    stDot.className = 'el-status-dot status-' + derivedStatus;
+    stDot.title = uiText('Status: {status}', { status: statusName(derivedStatus) });
+    stDot.setAttribute('role', 'img');
+    stDot.setAttribute('aria-label', stDot.title);
+    sbtn.appendChild(stDot);
+    if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
+      var broken = Icons.icon('alertCircle', 14);
+      broken.setAttribute('aria-hidden', 'false');
+      broken.setAttribute('role', 'img');
+      broken.setAttribute('aria-label', uiText('Jump destination missing'));
+      sbtn.appendChild(broken);
+    }
+
+    outlineNames[step.id] = function (title) {
+      if (title === cleanStepTitle) return;
+      cleanStepTitle = title;
+      titleText.textContent = (sIdx + 1) + '. ' + title;
+      sbtn.title = titleText.textContent + '\n' + uiText('Status: {status}', { status: statusName(derivedStatus) });
+      if (stepDotBtn) stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + title);
+      if (sUp) {
+        sUp.title = uiText('Move "{title}" up', { title: title });
+        sUp.setAttribute('aria-label', uiText('Move step {title} up', { title: title }));
+        sDn.title = uiText('Move "{title}" down', { title: title });
+        sDn.setAttribute('aria-label', uiText('Move step {title} down', { title: title }));
+      }
+    };
+    sbtn.addEventListener('click', function () {
+      state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: step.id };
+      state.selectedBlockId = (step.blocks && step.blocks[0]) ? step.blocks[0].id : '';
+      renderAll();
+    });
+    return stepLine;
   }
 
   /* ---- Live reading estimate ---- */
