@@ -3684,346 +3684,7 @@
       inspectorBodyEl.appendChild(chooseBlockState(pair.step));
       return;
     }
-    if (state.inspectorTab === 'step' || !currentBlock()) {
-      var mod = pair.mod;
-      var step = pair.step;
-      var mh = document.createElement('div');
-      mh.className = 'el-insp-section-title';
-      mh.textContent = uiText('Station Settings');
-      inspectorBodyEl.appendChild(mh);
-
-      inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
-        mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
-      }, false, 'stationName', Model.LIMITS.module.title));
-
-      function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
-        var row = document.createElement('div');
-        row.className = 'el-insp-color-row';
-        var lbl = document.createElement('span');
-        lbl.className = 'el-insp-color-label';
-        lbl.textContent = labelText;
-        var trigger = document.createElement('button');
-        trigger.type = 'button';
-        trigger.className = 'el-color-pill-trigger';
-        trigger.setAttribute('aria-haspopup', 'menu');
-        trigger.setAttribute('aria-expanded', 'false');
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + effectiveDomain;
-        var nameMap = {
-          inherit: uiText('Same as station'),
-          bio: uiText('Biologisch (Mint)'),
-          psycho: uiText('Psychologisch (Blue)'),
-          social: uiText('Sociaal (Yellow)'),
-          coral: uiText('Accent (Coral)'),
-          general: uiText('General (Neutral Navy)'),
-        };
-        var txt = document.createElement('span');
-        txt.textContent = nameMap[currentDomain] || nameMap.general;
-        trigger.append(dot, txt, Icons.icon('chevronDown', 13));
-        trigger.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          openDomainColorMenu(trigger, currentDomain, allowInherit, onPick);
-        });
-        row.append(lbl, trigger);
-        return row;
-      }
-
-      inspectorBodyEl.appendChild(buildColorRow(
-        uiText('Biopsychosocial Color Theme'),
-        mod.domain || 'general',
-        mod.domain || 'general',
-        false,
-        function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
-      ));
-
-      // UX-108: Validated numeric duration input labeled as author estimate
-      var minWrap = document.createElement('div');
-      minWrap.className = 'el-field';
-      var minLab = document.createElement('label');
-      minLab.textContent = uiText('Estimated Minutes (author estimate, 1–120)');
-      var minInp = document.createElement('input');
-      minInp.type = 'text';
-      minInp.inputMode = 'numeric';
-      minInp.pattern = '[0-9]+';
-      minInp.value = String(mod.estimatedMinutes || 5);
-      minLab.htmlFor = minInp.id = Model.uid('mins');
-      var minErr = document.createElement('p');
-      minErr.className = 'el-insp-error';
-      minErr.hidden = true;
-      minErr.id = minInp.id + '-error';
-      minInp.setAttribute('aria-describedby', minErr.id);
-      minInp.addEventListener('input', function () {
-        var n = Number(minInp.value);
-        if (!/^\d+$/.test(minInp.value) || !Number.isInteger(n) || n < 1 || n > 120) {
-          minInp.setAttribute('aria-invalid', 'true');
-          minErr.textContent = uiText('Enter a whole number between 1 and 120 minutes.');
-          minErr.hidden = false;
-        } else {
-          minErr.hidden = true;
-          minInp.removeAttribute('aria-invalid');
-          mutate(function () { mod.estimatedMinutes = n; }, { recordUndo: false });
-        }
-      });
-      minWrap.append(minLab, minInp);
-      inspectorBodyEl.append(minWrap, minErr);
-
-      inspectorBodyEl.appendChild(fieldCheck(uiText('Visible in Public Test Link'), mod.visibleToLearners !== false, function (v) {
-        mutate(function () { mod.visibleToLearners = v; }, { label: uiText('toggle station visibility') });
-      }));
-      inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
-        mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
-      }, true, '', Model.LIMITS.module.milestoneMessage));
-
-      var sh = document.createElement('div');
-      sh.className = 'el-insp-section-title';
-      sh.textContent = academyUi ? uiText('builder.thisStep') : uiText('Step Readiness & Flow');
-      inspectorBodyEl.appendChild(sh);
-
-      inspectorBodyEl.appendChild(buildColorRow(
-        uiText('Step Color Theme'),
-        step.domain || 'inherit',
-        Model.effectiveStepDomain(mod, step),
-        true,
-        function (v) {
-          mutate(function () {
-            if (v === 'inherit') delete step.domain;
-            else step.domain = v;
-          }, { label: uiText('change step theme') });
-        }
-      ));
-
-      inspectorBodyEl.appendChild(stepStatusField(step));
-
-      if (beamerSlides) {
-        var beamerTitle = document.createElement('div');
-        beamerTitle.className = 'el-insp-section-title';
-        beamerTitle.textContent = uiText('builder.beamerSettings');
-        inspectorBodyEl.append(beamerTitle, buildBeamerSettings(step));
-      }
-
-      // UX-073, UX-074, UX-075: Complete Visual Branching Rule Builder
-      var qBlocks = (step.blocks || []).filter(function (b) { return b.type === 'mcq' || b.type === 'myth_fact' || b.type === 'scale'; });
-      var rules = step.branching || [];
-      (rules.length ? rules : [null]).forEach(function (curRule, ruleIndex) {
-        if (curRule && (!mod.steps.some(function (s) { return s.id === curRule.targetStepId; }) || !qBlocks.some(function (b) { return b.id === curRule.blockId; }))) {
-          var brokenWarn = document.createElement('div');
-          brokenWarn.className = 'el-insp-warn';
-          brokenWarn.textContent = uiText('This jump has a missing question or destination. Choose a replacement or clear the rule.');
-          var clrBtn = document.createElement('button');
-          clrBtn.type = 'button';
-          clrBtn.className = 'el-btn el-btn-sm';
-          clrBtn.textContent = uiText('Clear broken rule');
-          clrBtn.addEventListener('click', function () {
-            mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: uiText('clear broken jump rule') });
-          });
-          brokenWarn.appendChild(document.createElement('br'));
-          brokenWarn.appendChild(clrBtn);
-          inspectorBodyEl.appendChild(brokenWarn);
-        }
-
-        if (qBlocks.length && mod.steps.length > 1) {
-          var brCard = document.createElement('div');
-          brCard.className = 'el-insp-card';
-          var brHead = document.createElement('div');
-          brHead.className = 'el-insp-card-head';
-          brHead.textContent = rules.length > 1 ? uiText('Conditional jump ') + (ruleIndex + 1) : uiText('Conditional jump');
-          brCard.appendChild(brHead);
-
-          var targetOpts = [['', uiText('Continue to next step (no jump)')]].concat(
-            mod.steps.filter(function (s) { return s.id !== step.id; }).map(function (s, i) {
-              return [s.id, uiText('Jump to: ') + (Model.getLocalized(s.title, lang, defLang) || (uiText('Step ') + (i + 1)))];
-            })
-          );
-          brCard.appendChild(fieldSelect(uiText('When answered…'), curRule ? curRule.targetStepId : '', targetOpts, function (tid) {
-            mutate(function () {
-              if (!tid) { if (curRule) step.branching.splice(ruleIndex, 1); return; }
-              if (curRule) { curRule.targetStepId = tid; return; }
-              var firstQ = qBlocks[0];
-              var defVal = firstQ.type === 'myth_fact' ? 'myth' : (firstQ.type === 'mcq' ? ((firstQ.data.options && firstQ.data.options[0] && firstQ.data.options[0].id) || '') : '5');
-              step.branching = [{ blockId: firstQ.id, operator: firstQ.type === 'scale' ? 'lte' : 'equals', value: defVal, targetStepId: tid }];
-            }, { label: uiText('update jump rule') });
-          }));
-
-          if (curRule) {
-            var srcBlock = qBlocks.find(function (b) { return b.id === curRule.blockId; }) || qBlocks[0];
-            if (qBlocks.length > 1 || !qBlocks.some(function (b) { return b.id === curRule.blockId; })) {
-              var qOpts = qBlocks.map(function (qb, qi) {
-                var qTxt = Model.getLocalized(qb.data.question || qb.data.statement, lang, defLang) || (Model.getBlockMeta(qb.type).label + ' #' + (qi + 1));
-                return [qb.id, qTxt];
-              });
-              brCard.appendChild(fieldSelect(uiText('Source question'), curRule.blockId, qOpts, function (bid) {
-                var pickedB = qBlocks.find(function (b) { return b.id === bid; }) || qBlocks[0];
-                mutate(function () {
-                  curRule.blockId = pickedB.id;
-                  curRule.operator = pickedB.type === 'scale' ? 'lte' : 'equals';
-                  curRule.value = pickedB.type === 'myth_fact' ? 'myth' : (pickedB.type === 'mcq' ? ((pickedB.data.options && pickedB.data.options[0] && pickedB.data.options[0].id) || '') : '5');
-                }, { label: uiText('change jump source') });
-              }));
-            }
-
-            if (srcBlock.type === 'myth_fact') {
-              brCard.appendChild(fieldSelect(uiText('If learner chooses'), curRule.value || 'myth', [
-                ['myth', uiText('Fabel / Myth')],
-                ['fact', uiText('Feit / Fact')],
-              ], function (val) {
-                mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump answer') });
-              }));
-            } else if (srcBlock.type === 'mcq') {
-              var optChoices = (srcBlock.data.options || []).map(function (o, oi) {
-                return [o.id, Model.getLocalized(o.label, lang, defLang) || (uiText('Option ') + (oi + 1))];
-              });
-              brCard.appendChild(fieldSelect(uiText('If learner chooses option'), curRule.value || (optChoices[0] && optChoices[0][0]) || '', optChoices, function (val) {
-                mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump option') });
-              }));
-            } else if (srcBlock.type === 'scale') {
-              brCard.appendChild(fieldSelect(uiText('Condition'), curRule.operator || 'lte', [
-                ['lte', uiText('Score is at most (≤)')],
-                ['gte', uiText('Score is at least (≥)')],
-                ['equals', uiText('Score equals (=)')],
-              ], function (op) {
-                mutate(function () { curRule.operator = op; }, { label: uiText('update jump operator') });
-              }));
-              brCard.appendChild(fieldText(uiText('Threshold (') + (srcBlock.data.min ?? 0) + '–' + (srcBlock.data.max ?? 10) + ')', curRule.value || '5', function (v) {
-                mutate(function () { curRule.value = v; }, { recordUndo: false });
-              }, false, '', Model.LIMITS.step.branchValue));
-            }
-          }
-          inspectorBodyEl.appendChild(brCard);
-        }
-
-      });
-
-      var otherStations = state.exp.modules.filter(function (other) { return other.id !== mod.id; });
-      if (otherStations.length) {
-        var moveLabel = document.createElement('div');
-        moveLabel.className = 'el-insp-section-title';
-        moveLabel.textContent = uiText('Move step');
-        inspectorBodyEl.appendChild(moveLabel);
-        if (mod.steps.length > 1) {
-          var destinations = otherStations.map(function (other) {
-            return [other.id, Model.getLocalized(other.title, lang, defLang) || uiText('Untitled station')];
-          });
-          inspectorBodyEl.appendChild(fieldSelect(uiText('Move to station'), '', [['', uiText('Choose a station…')]].concat(destinations), function (id) {
-            var destination = otherStations.find(function (other) { return other.id === id; });
-            if (!destination) return;
-            mutate(function () {
-              mod.steps.splice(mod.steps.indexOf(step), 1);
-              destination.steps.push(step);
-              state.selectedTarget = { type: 'step', moduleId: destination.id, stepId: step.id };
-            }, { label: uiText('move step to station') });
-            announceOutline(uiText('Moved step to ') + Model.getLocalized(destination.title, lang, defLang));
-          }));
-        } else {
-          var reason = document.createElement('p');
-          reason.className = 'xped-caption';
-          reason.textContent = uiText('Add another step to this station before moving its only step elsewhere.');
-          inspectorBodyEl.appendChild(reason);
-        }
-      }
-
-      // UX-019: Explain & disable Delete Step when station has only 1 step + offer quick Add step
-      var dangerRow = document.createElement('div');
-      dangerRow.className = 'el-btn-row el-danger-row';
-      var delStep = document.createElement('button');
-      delStep.type = 'button';
-      delStep.className = 'el-btn el-btn-danger el-btn-sm';
-      delStep.textContent = uiText('Delete Step');
-      var soleStep = (mod.steps || []).length <= 1;
-      delStep.disabled = soleStep;
-      delStep.addEventListener('click', async function () {
-        if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
-        // The course as it is now: a colleague's save may have arrived during the question.
-        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-        var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
-        if (!liveStep || liveMod.steps.length <= 1) return;
-        var removedIdx = liveMod.steps.indexOf(liveStep);
-        var removedStep = clone(liveStep);
-        var targetModId = liveMod.id;
-        if (!mutate(function () {
-          liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
-          // Keep incoming rules repairable. A scoped undo immediately restores their destination.
-          state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
-        }, { label: uiText('delete step') })) return;
-        focusOutlineSelection();
-        var affected = liveMod.steps.filter(function (other) {
-          return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
-        }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
-        showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
-          var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
-          if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
-          mutate(function () {
-            m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
-            state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
-          }, { label: uiText('restore step') });
-        });
-      });
-
-      var delMod = document.createElement('button');
-      delMod.type = 'button';
-      delMod.className = 'el-btn el-btn-danger el-btn-sm';
-      delMod.textContent = uiText('Delete Station');
-      // A course keeps at least one station.
-      var soleStation = academyUi && state.exp.modules.length <= 1;
-      delMod.disabled = soleStation;
-      delMod.addEventListener('click', async function () {
-        var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
-        if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
-        var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-        if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
-        var removedModIdx = state.exp.modules.indexOf(liveMod);
-        var removedMod = clone(liveMod);
-        if (!mutate(function () {
-          state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
-          state.selectedTarget = { type: 'startPage' };
-        }, { label: uiText('delete station') })) return;
-        document.getElementById('el-nav-start-page').focus();
-        showToast(uiText('Station deleted.'), function () {
-          if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
-          mutate(function () {
-            state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
-            state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
-          }, { label: uiText('restore station') });
-        });
-      });
-      dangerRow.appendChild(delStep);
-      dangerRow.appendChild(delMod);
-      inspectorBodyEl.appendChild(dangerRow);
-      if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
-
-      if (soleStation) {
-        var stationNote = document.createElement('div');
-        stationNote.className = 'ac-notice';
-        stationNote.dataset.tone = 'info';
-        stationNote.id = Model.uid('sole-station');
-        var stationText = document.createElement('p');
-        stationText.className = 'ac-notice-text';
-        stationText.textContent = uiText('builder.soleStation');
-        stationNote.appendChild(stationText);
-        delMod.setAttribute('aria-describedby', stationNote.id);
-        inspectorBodyEl.appendChild(stationNote);
-      }
-      if (soleStep) {
-        var soleNote = document.createElement('div');
-        soleNote.className = 'el-insp-warn';
-        soleNote.textContent = uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ');
-        var quickAdd = document.createElement('button');
-        quickAdd.type = 'button';
-        quickAdd.className = 'el-btn el-btn-sm';
-        quickAdd.textContent = uiText('+ Add step');
-        quickAdd.addEventListener('click', function () {
-          state.focusStepTitleAfterRender = true;
-          mutate(function () {
-            var ns = Model.createStep('Stap ' + (mod.steps.length + 1), 'Step ' + (mod.steps.length + 1));
-            mod.steps.push(ns);
-            state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
-            state.selectedBlockId = '';
-          }, { label: uiText('add step') });
-        });
-        soleNote.appendChild(quickAdd);
-        inspectorBodyEl.appendChild(soleNote);
-      }
-      return;
-    }
+    if (state.inspectorTab === 'step' || !currentBlock()) return buildStationPanel(pair.mod, pair.step, lang, defLang);
 
     /* ---- Calm Contextual Block Settings (S-01, S-06, S-13) ---- */
     var blk = currentBlock();
@@ -5251,6 +4912,367 @@
     inspectorBodyEl.appendChild(completion);
     if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
     else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+  }
+
+  /* The station and step tab: the settings of the station, then those of this step. */
+  function buildStationPanel(mod, step, lang, defLang) {
+    buildStationSettings(mod, lang);
+    buildStepSettings(mod, step);
+    buildJumpRules(mod, step, lang, defLang);
+    buildMoveStep(mod, step, lang, defLang);
+    buildStepDangerRow(mod, step, lang, defLang);
+  }
+
+  /* A colour choice that opens the menu of domain colours. */
+  function buildColorRow(labelText, currentDomain, effectiveDomain, allowInherit, onPick) {
+    var row = document.createElement('div');
+    row.className = 'el-insp-color-row';
+    var lbl = document.createElement('span');
+    lbl.className = 'el-insp-color-label';
+    lbl.textContent = labelText;
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'el-color-pill-trigger';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    var dot = document.createElement('span');
+    dot.className = 'xped-domain-dot domain-' + effectiveDomain;
+    var nameMap = {
+      inherit: uiText('Same as station'),
+      bio: uiText('Biologisch (Mint)'),
+      psycho: uiText('Psychologisch (Blue)'),
+      social: uiText('Sociaal (Yellow)'),
+      coral: uiText('Accent (Coral)'),
+      general: uiText('General (Neutral Navy)'),
+    };
+    var txt = document.createElement('span');
+    txt.textContent = nameMap[currentDomain] || nameMap.general;
+    trigger.append(dot, txt, Icons.icon('chevronDown', 13));
+    trigger.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openDomainColorMenu(trigger, currentDomain, allowInherit, onPick);
+    });
+    row.append(lbl, trigger);
+    return row;
+  }
+
+  /* The station: its name, colour, minutes, visibility and milestone note. */
+  function buildStationSettings(mod, lang) {
+    var mh = document.createElement('div');
+    mh.className = 'el-insp-section-title';
+    mh.textContent = uiText('Station Settings');
+    inspectorBodyEl.appendChild(mh);
+
+    inspectorBodyEl.appendChild(fieldText(uiText('Station Name (') + lang.toUpperCase() + ')', mod.title[lang], function (v) {
+      mutate(function () { mod.title = Model.setLocalized(mod.title, lang, v); }, { recordUndo: false });
+    }, false, 'stationName', Model.LIMITS.module.title));
+
+    inspectorBodyEl.appendChild(buildColorRow(
+      uiText('Biopsychosocial Color Theme'),
+      mod.domain || 'general',
+      mod.domain || 'general',
+      false,
+      function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
+    ));
+
+    // UX-108: Validated numeric duration input labeled as author estimate
+    var minWrap = document.createElement('div');
+    minWrap.className = 'el-field';
+    var minLab = document.createElement('label');
+    minLab.textContent = uiText('Estimated Minutes (author estimate, 1–120)');
+    var minInp = document.createElement('input');
+    minInp.type = 'text';
+    minInp.inputMode = 'numeric';
+    minInp.pattern = '[0-9]+';
+    minInp.value = String(mod.estimatedMinutes || 5);
+    minLab.htmlFor = minInp.id = Model.uid('mins');
+    var minErr = document.createElement('p');
+    minErr.className = 'el-insp-error';
+    minErr.hidden = true;
+    minErr.id = minInp.id + '-error';
+    minInp.setAttribute('aria-describedby', minErr.id);
+    minInp.addEventListener('input', function () {
+      var n = Number(minInp.value);
+      if (!/^\d+$/.test(minInp.value) || !Number.isInteger(n) || n < 1 || n > 120) {
+        minInp.setAttribute('aria-invalid', 'true');
+        minErr.textContent = uiText('Enter a whole number between 1 and 120 minutes.');
+        minErr.hidden = false;
+      } else {
+        minErr.hidden = true;
+        minInp.removeAttribute('aria-invalid');
+        mutate(function () { mod.estimatedMinutes = n; }, { recordUndo: false });
+      }
+    });
+    minWrap.append(minLab, minInp);
+    inspectorBodyEl.append(minWrap, minErr);
+
+    inspectorBodyEl.appendChild(fieldCheck(uiText('Visible in Public Test Link'), mod.visibleToLearners !== false, function (v) {
+      mutate(function () { mod.visibleToLearners = v; }, { label: uiText('toggle station visibility') });
+    }));
+    inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
+      mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
+    }, true, '', Model.LIMITS.module.milestoneMessage));
+  }
+
+  /* This step: its colour, status and, for presentations, its beamer settings. */
+  function buildStepSettings(mod, step) {
+    var sh = document.createElement('div');
+    sh.className = 'el-insp-section-title';
+    sh.textContent = academyUi ? uiText('builder.thisStep') : uiText('Step Readiness & Flow');
+    inspectorBodyEl.appendChild(sh);
+
+    inspectorBodyEl.appendChild(buildColorRow(
+      uiText('Step Color Theme'),
+      step.domain || 'inherit',
+      Model.effectiveStepDomain(mod, step),
+      true,
+      function (v) {
+        mutate(function () {
+          if (v === 'inherit') delete step.domain;
+          else step.domain = v;
+        }, { label: uiText('change step theme') });
+      }
+    ));
+
+    inspectorBodyEl.appendChild(stepStatusField(step));
+
+    if (beamerSlides) {
+      var beamerTitle = document.createElement('div');
+      beamerTitle.className = 'el-insp-section-title';
+      beamerTitle.textContent = uiText('builder.beamerSettings');
+      inspectorBodyEl.append(beamerTitle, buildBeamerSettings(step));
+    }
+  }
+
+  /* Jumps to another step of the station after an answer on this step. */
+  function buildJumpRules(mod, step, lang, defLang) {
+    // UX-073, UX-074, UX-075: Complete Visual Branching Rule Builder
+    var qBlocks = (step.blocks || []).filter(function (b) { return b.type === 'mcq' || b.type === 'myth_fact' || b.type === 'scale'; });
+    var rules = step.branching || [];
+    (rules.length ? rules : [null]).forEach(function (curRule, ruleIndex) {
+      if (curRule && (!mod.steps.some(function (s) { return s.id === curRule.targetStepId; }) || !qBlocks.some(function (b) { return b.id === curRule.blockId; }))) {
+        var brokenWarn = document.createElement('div');
+        brokenWarn.className = 'el-insp-warn';
+        brokenWarn.textContent = uiText('This jump has a missing question or destination. Choose a replacement or clear the rule.');
+        var clrBtn = document.createElement('button');
+        clrBtn.type = 'button';
+        clrBtn.className = 'el-btn el-btn-sm';
+        clrBtn.textContent = uiText('Clear broken rule');
+        clrBtn.addEventListener('click', function () {
+          mutate(function () { step.branching.splice(ruleIndex, 1); }, { label: uiText('clear broken jump rule') });
+        });
+        brokenWarn.appendChild(document.createElement('br'));
+        brokenWarn.appendChild(clrBtn);
+        inspectorBodyEl.appendChild(brokenWarn);
+      }
+
+      if (qBlocks.length && mod.steps.length > 1) {
+        var brCard = document.createElement('div');
+        brCard.className = 'el-insp-card';
+        var brHead = document.createElement('div');
+        brHead.className = 'el-insp-card-head';
+        brHead.textContent = rules.length > 1 ? uiText('Conditional jump ') + (ruleIndex + 1) : uiText('Conditional jump');
+        brCard.appendChild(brHead);
+
+        var targetOpts = [['', uiText('Continue to next step (no jump)')]].concat(
+          mod.steps.filter(function (s) { return s.id !== step.id; }).map(function (s, i) {
+            return [s.id, uiText('Jump to: ') + (Model.getLocalized(s.title, lang, defLang) || (uiText('Step ') + (i + 1)))];
+          })
+        );
+        brCard.appendChild(fieldSelect(uiText('When answered…'), curRule ? curRule.targetStepId : '', targetOpts, function (tid) {
+          mutate(function () {
+            if (!tid) { if (curRule) step.branching.splice(ruleIndex, 1); return; }
+            if (curRule) { curRule.targetStepId = tid; return; }
+            var firstQ = qBlocks[0];
+            var defVal = firstQ.type === 'myth_fact' ? 'myth' : (firstQ.type === 'mcq' ? ((firstQ.data.options && firstQ.data.options[0] && firstQ.data.options[0].id) || '') : '5');
+            step.branching = [{ blockId: firstQ.id, operator: firstQ.type === 'scale' ? 'lte' : 'equals', value: defVal, targetStepId: tid }];
+          }, { label: uiText('update jump rule') });
+        }));
+
+        if (curRule) {
+          var srcBlock = qBlocks.find(function (b) { return b.id === curRule.blockId; }) || qBlocks[0];
+          if (qBlocks.length > 1 || !qBlocks.some(function (b) { return b.id === curRule.blockId; })) {
+            var qOpts = qBlocks.map(function (qb, qi) {
+              var qTxt = Model.getLocalized(qb.data.question || qb.data.statement, lang, defLang) || (Model.getBlockMeta(qb.type).label + ' #' + (qi + 1));
+              return [qb.id, qTxt];
+            });
+            brCard.appendChild(fieldSelect(uiText('Source question'), curRule.blockId, qOpts, function (bid) {
+              var pickedB = qBlocks.find(function (b) { return b.id === bid; }) || qBlocks[0];
+              mutate(function () {
+                curRule.blockId = pickedB.id;
+                curRule.operator = pickedB.type === 'scale' ? 'lte' : 'equals';
+                curRule.value = pickedB.type === 'myth_fact' ? 'myth' : (pickedB.type === 'mcq' ? ((pickedB.data.options && pickedB.data.options[0] && pickedB.data.options[0].id) || '') : '5');
+              }, { label: uiText('change jump source') });
+            }));
+          }
+
+          if (srcBlock.type === 'myth_fact') {
+            brCard.appendChild(fieldSelect(uiText('If learner chooses'), curRule.value || 'myth', [
+              ['myth', uiText('Fabel / Myth')],
+              ['fact', uiText('Feit / Fact')],
+            ], function (val) {
+              mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump answer') });
+            }));
+          } else if (srcBlock.type === 'mcq') {
+            var optChoices = (srcBlock.data.options || []).map(function (o, oi) {
+              return [o.id, Model.getLocalized(o.label, lang, defLang) || (uiText('Option ') + (oi + 1))];
+            });
+            brCard.appendChild(fieldSelect(uiText('If learner chooses option'), curRule.value || (optChoices[0] && optChoices[0][0]) || '', optChoices, function (val) {
+              mutate(function () { curRule.operator = 'equals'; curRule.value = val; }, { label: uiText('update jump option') });
+            }));
+          } else if (srcBlock.type === 'scale') {
+            brCard.appendChild(fieldSelect(uiText('Condition'), curRule.operator || 'lte', [
+              ['lte', uiText('Score is at most (≤)')],
+              ['gte', uiText('Score is at least (≥)')],
+              ['equals', uiText('Score equals (=)')],
+            ], function (op) {
+              mutate(function () { curRule.operator = op; }, { label: uiText('update jump operator') });
+            }));
+            brCard.appendChild(fieldText(uiText('Threshold (') + (srcBlock.data.min ?? 0) + '–' + (srcBlock.data.max ?? 10) + ')', curRule.value || '5', function (v) {
+              mutate(function () { curRule.value = v; }, { recordUndo: false });
+            }, false, '', Model.LIMITS.step.branchValue));
+          }
+        }
+        inspectorBodyEl.appendChild(brCard);
+      }
+
+    });
+  }
+
+  /* Moving this step to another station. */
+  function buildMoveStep(mod, step, lang, defLang) {
+    var otherStations = state.exp.modules.filter(function (other) { return other.id !== mod.id; });
+    if (otherStations.length) {
+      var moveLabel = document.createElement('div');
+      moveLabel.className = 'el-insp-section-title';
+      moveLabel.textContent = uiText('Move step');
+      inspectorBodyEl.appendChild(moveLabel);
+      if (mod.steps.length > 1) {
+        var destinations = otherStations.map(function (other) {
+          return [other.id, Model.getLocalized(other.title, lang, defLang) || uiText('Untitled station')];
+        });
+        inspectorBodyEl.appendChild(fieldSelect(uiText('Move to station'), '', [['', uiText('Choose a station…')]].concat(destinations), function (id) {
+          var destination = otherStations.find(function (other) { return other.id === id; });
+          if (!destination) return;
+          mutate(function () {
+            mod.steps.splice(mod.steps.indexOf(step), 1);
+            destination.steps.push(step);
+            state.selectedTarget = { type: 'step', moduleId: destination.id, stepId: step.id };
+          }, { label: uiText('move step to station') });
+          announceOutline(uiText('Moved step to ') + Model.getLocalized(destination.title, lang, defLang));
+        }));
+      } else {
+        var reason = document.createElement('p');
+        reason.className = 'xped-caption';
+        reason.textContent = uiText('Add another step to this station before moving its only step elsewhere.');
+        inspectorBodyEl.appendChild(reason);
+      }
+    }
+  }
+
+  /* Deleting this step or its station, each with an undo, and why a button is off. */
+  function buildStepDangerRow(mod, step, lang, defLang) {
+    // UX-019: Explain & disable Delete Step when station has only 1 step + offer quick Add step
+    var dangerRow = document.createElement('div');
+    dangerRow.className = 'el-btn-row el-danger-row';
+    var delStep = document.createElement('button');
+    delStep.type = 'button';
+    delStep.className = 'el-btn el-btn-danger el-btn-sm';
+    delStep.textContent = uiText('Delete Step');
+    var soleStep = (mod.steps || []).length <= 1;
+    delStep.disabled = soleStep;
+    delStep.addEventListener('click', async function () {
+      if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
+      // The course as it is now: a colleague's save may have arrived during the question.
+      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+      var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
+      if (!liveStep || liveMod.steps.length <= 1) return;
+      var removedIdx = liveMod.steps.indexOf(liveStep);
+      var removedStep = clone(liveStep);
+      var targetModId = liveMod.id;
+      if (!mutate(function () {
+        liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
+        // Keep incoming rules repairable. A scoped undo immediately restores their destination.
+        state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
+      }, { label: uiText('delete step') })) return;
+      focusOutlineSelection();
+      var affected = liveMod.steps.filter(function (other) {
+        return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
+      }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
+      showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
+        var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
+        if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
+        mutate(function () {
+          m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
+          state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
+        }, { label: uiText('restore step') });
+      });
+    });
+
+    var delMod = document.createElement('button');
+    delMod.type = 'button';
+    delMod.className = 'el-btn el-btn-danger el-btn-sm';
+    delMod.textContent = uiText('Delete Station');
+    // A course keeps at least one station.
+    var soleStation = academyUi && state.exp.modules.length <= 1;
+    delMod.disabled = soleStation;
+    delMod.addEventListener('click', async function () {
+      var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
+      if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
+      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
+      if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
+      var removedModIdx = state.exp.modules.indexOf(liveMod);
+      var removedMod = clone(liveMod);
+      if (!mutate(function () {
+        state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
+        state.selectedTarget = { type: 'startPage' };
+      }, { label: uiText('delete station') })) return;
+      document.getElementById('el-nav-start-page').focus();
+      showToast(uiText('Station deleted.'), function () {
+        if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
+        mutate(function () {
+          state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
+          state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
+        }, { label: uiText('restore station') });
+      });
+    });
+    dangerRow.appendChild(delStep);
+    dangerRow.appendChild(delMod);
+    inspectorBodyEl.appendChild(dangerRow);
+    if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+
+    if (soleStation) {
+      var stationNote = document.createElement('div');
+      stationNote.className = 'ac-notice';
+      stationNote.dataset.tone = 'info';
+      stationNote.id = Model.uid('sole-station');
+      var stationText = document.createElement('p');
+      stationText.className = 'ac-notice-text';
+      stationText.textContent = uiText('builder.soleStation');
+      stationNote.appendChild(stationText);
+      delMod.setAttribute('aria-describedby', stationNote.id);
+      inspectorBodyEl.appendChild(stationNote);
+    }
+    if (soleStep) {
+      var soleNote = document.createElement('div');
+      soleNote.className = 'el-insp-warn';
+      soleNote.textContent = uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ');
+      var quickAdd = document.createElement('button');
+      quickAdd.type = 'button';
+      quickAdd.className = 'el-btn el-btn-sm';
+      quickAdd.textContent = uiText('+ Add step');
+      quickAdd.addEventListener('click', function () {
+        state.focusStepTitleAfterRender = true;
+        mutate(function () {
+          var ns = Model.createStep('Stap ' + (mod.steps.length + 1), 'Step ' + (mod.steps.length + 1));
+          mod.steps.push(ns);
+          state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: ns.id };
+          state.selectedBlockId = '';
+        }, { label: uiText('add step') });
+      });
+      soleNote.appendChild(quickAdd);
+      inspectorBodyEl.appendChild(soleNote);
+    }
   }
 
   /* ---- Split-Screen German Translation Studio with Live Slide Preview & Autosave ---- */
