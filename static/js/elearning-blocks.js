@@ -579,574 +579,6 @@
       });
     }
 
-    if (block.type === 'hotspot') {
-      var ht = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(ht, data.title);
-      makeEditable(ht, uiText('Interactive visual title…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
-      if (editable || ht.textContent.trim()) wrap.appendChild(ht);
-      var inst = Model.getLocalized(data.instruction, lang, defLang);
-      if (inst || editable) {
-        wrap.appendChild(field(el('p', 'xped-caption', editable ? uiText('Tip: click the image to add a pin, or drag any pin to reposition it.') : inst), data.instruction));
-      }
-      var hUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
-      var rawPins = data.pins || [];
-      // UX-043: Omit blank/unlabelled pins in learner/preview mode
-      var pins = editable ? rawPins : rawPins.filter(function (p) {
-        return Model.getLocalized(p.label, lang, defLang).trim() && Model.getLocalized(p.detail, lang, defLang).trim();
-      });
-      if (!editable && !pins.length) return document.createDocumentFragment();
-      // UX-044: Start unanswered hotspots in neutral state (restore saved choice on return)
-      var savedPinId = answers[block.id] || '';
-      var activePinId = pins.some(function (p) { return p.id === savedPinId; })
-        ? savedPinId
-        : (editable ? ((ctx.selectedPinId && pins.some(function (p) { return p.id === ctx.selectedPinId; }) ? ctx.selectedPinId : (pins[0] && pins[0].id)) || '') : '');
-      var detailBox = el('div');
-
-      function drawPinDetail(pid) {
-        detailBox.textContent = '';
-        var pin = pins.find(function (p) { return p.id === pid; });
-        if (!pin) {
-          if (pins.length) {
-            detailBox.appendChild(el('p', 'xped-caption xped-hotspot-prompt', Model.ui(lang, 'hotspotUnselected')));
-          }
-          return;
-        }
-        var box = el('div', 'xped-feedback-box is-neutral');
-        var lblTxt = Model.getLocalized(pin.label, lang, defLang);
-        var pinTitle = field(el('strong', 'xped-pin-title', lblTxt), pin.label);
-        var pinBody = field(el('p', 'xped-pin-detail', Model.getLocalized(pin.detail, lang, defLang)), pin.detail);
-        makeEditable(pinTitle, uiText('Name this point…'), editable, function (v) {
-          onEdit(block, 'pinLabel:' + pin.id, v);
-          var chipLabel = fbBar.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] .xped-pin-label');
-          if (chipLabel) chipLabel.textContent = v;
-        }, notifyFocus);
-        makeEditable(pinBody, uiText('Explain this point…'), editable, function (v) { onEdit(block, 'pinDetail:' + pin.id, v); }, notifyFocus);
-        box.append(pinTitle, pinBody);
-        detailBox.appendChild(box);
-      }
-
-      function selectPin(pin) {
-        activePinId = pin.id;
-        if (interactive) onAnswer(block.id, pin.id);
-        if (editable) onEdit(block, 'selectPin', pin.id);
-        wrap.querySelectorAll('.xped-hotspot-pin').forEach(function (point, index) {
-          point.classList.toggle('is-active', pins[index] && pins[index].id === pin.id);
-        });
-        fbBar.querySelectorAll('button').forEach(function (button, index) {
-          button.setAttribute('aria-pressed', String(pins[index] && pins[index].id === pin.id));
-        });
-        drawPinDetail(pin.id);
-      }
-
-      if (hUrl) {
-        var stage = el('div', 'xped-hotspot-stage' + (editable ? ' is-placeable' : ''));
-        var himg = document.createElement('img');
-        setMediaSource(himg, hUrl);
-        field(himg, data.alt);
-        himg.alt = Model.getLocalized(data.alt, lang, defLang) || '';
-        stage.appendChild(himg);
-        var draggedPin = false;
-        if (editable) {
-          stage.addEventListener('click', function (e) {
-            if (draggedPin) { draggedPin = false; return; }
-            if (e.target.closest('.xped-hotspot-pin')) return;
-            e.stopPropagation();
-            notifyFocus();
-            var rect = stage.getBoundingClientRect();
-            var x = Math.max(2, Math.min(98, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-            var y = Math.max(2, Math.min(98, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
-            onEdit(block, 'addPin', { x: x, y: y });
-          });
-        }
-        var ns = 'http://www.w3.org/2000/svg';
-        var overlay = document.createElementNS(ns, 'svg');
-        overlay.classList.add('xped-hotspot-overlay');
-        overlay.setAttribute('aria-hidden', 'true');
-        pins.forEach(function (pin, idx) {
-          var point = pinMarker(pin, idx + 1);
-          point.classList.toggle('is-active', pin.id === activePinId);
-          var circle = point.querySelector('circle');
-
-          if (editable) {
-            var dragging = false;
-            var moved = false;
-            var curX = pin.x ?? 50;
-            var curY = pin.y ?? 50;
-            circle.addEventListener('pointerdown', function (ev) {
-              ev.stopPropagation();
-              notifyFocus();
-              dragging = true;
-              moved = false;
-              if (circle.setPointerCapture) {
-                try { circle.setPointerCapture(ev.pointerId); } catch (_e) {}
-              }
-            });
-            circle.addEventListener('pointermove', function (ev) {
-              if (!dragging) return;
-              var rect = stage.getBoundingClientRect();
-              if (!rect.width || !rect.height) return;
-              curX = Math.max(2, Math.min(98, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
-              curY = Math.max(2, Math.min(98, Math.round(((ev.clientY - rect.top) / rect.height) * 100)));
-              point.setAttribute('x', curX + '%');
-              point.setAttribute('y', curY + '%');
-              moved = true;
-            });
-            circle.addEventListener('pointerup', function (ev) {
-              if (!dragging) return;
-              dragging = false;
-              ev.stopPropagation();
-              if (moved) {
-                draggedPin = true;
-                onEdit(block, 'movePin', { id: pin.id, x: curX, y: curY });
-              } else {
-                selectPin(pin);
-              }
-            });
-            circle.addEventListener('pointercancel', function () {
-              dragging = false;
-              point.setAttribute('x', (pin.x ?? 50) + '%');
-              point.setAttribute('y', (pin.y ?? 50) + '%');
-            });
-          } else {
-            point.addEventListener('click', function (event) {
-              event.stopPropagation();
-              selectPin(pin);
-            });
-          }
-          overlay.appendChild(point);
-        });
-        stage.appendChild(overlay);
-        wrap.appendChild(stage);
-      }
-      var fbBar = el('div', 'xped-hotspot-fallback');
-      pins.forEach(function (pin, idx) {
-        var chip = el('button', 'xped-btn xped-btn-secondary');
-        chip.type = 'button';
-        if (pin.color) {
-          var swatch = colorSwatch(pin.color);
-          swatch.classList.add('xped-pin-chip-dot');
-          chip.appendChild(swatch);
-        }
-        chip.append(document.createTextNode((idx + 1) + '. '), field(el('span', 'xped-pin-label', Model.getLocalized(pin.label, lang, defLang) || uiText('Point')), pin.label));
-        chip.dataset.pinId = pin.id;
-        chip.setAttribute('aria-pressed', String(pin.id === activePinId));
-        chip.addEventListener('click', function (e) { e.stopPropagation(); selectPin(pin); });
-        if (editable) {
-          chip.addEventListener('keydown', function (e) {
-            var step = e.shiftKey ? 5 : 1;
-            var dx = e.key === 'ArrowRight' ? step : (e.key === 'ArrowLeft' ? -step : 0);
-            var dy = e.key === 'ArrowDown' ? step : (e.key === 'ArrowUp' ? -step : 0);
-            if (!dx && !dy) return;
-            e.preventDefault();
-            e.stopPropagation();
-            var nx = Math.max(2, Math.min(98, Math.round((pin.x ?? 50) + dx)));
-            var ny = Math.max(2, Math.min(98, Math.round((pin.y ?? 50) + dy)));
-            onEdit(block, 'movePin', { id: pin.id, x: nx, y: ny, keyboard: true });
-          });
-        }
-        fbBar.appendChild(chip);
-      });
-      wrap.appendChild(fbBar);
-      wrap.appendChild(detailBox);
-      drawPinDetail(activePinId);
-      return wrap;
-    }
-
-    if (block.type === 'balance_scale') {
-      // Avoid unnatural title doubling if Step Title already names the scale
-      var bTitle = Model.getLocalized(data.title, lang, defLang);
-      if ((bTitle && bTitle.toLowerCase() !== stepTitleLower && !stepTitleLower.includes('weegschaal') && !stepTitleLower.includes('balance') && !stepTitleLower.includes('waage')) || editable) {
-        var bth = styledField('title', 'h3', 'xped-question-text', bTitle);
-        field(bth, data.title);
-        makeEditable(bth, uiText('Optional balance scale subtitle…'), editable, function (v) { onEdit(block, 'title', v); });
-        wrap.appendChild(bth);
-      }
-      var bintro = Model.getLocalized(data.intro, lang, defLang);
-      if (bintro || editable) {
-        var bi = styledField('intro', 'p', 'xped-caption', bintro);
-        field(bi, data.intro);
-        makeEditable(bi, uiText('Short friendly instruction…'), editable, function (v) { onEdit(block, 'intro', v); });
-        wrap.appendChild(bi);
-      }
-      var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
-      var balanceDomains = ['bio', 'psycho', 'social', 'general'];
-      var tipWrap = el('div', 'xped-balance-tip-wrap');
-      function drawTip(value) {
-        var sides = window.XpedBalance.sidesOf(data, value, balanceLoc);
-        var heavier = sides.loadPoints > sides.resourcePoints;
-        var tipKey = heavier ? 'overloadTip' : 'balancedTip';
-        tipWrap.textContent = '';
-        if (!editable && !(sides.loadPoints + sides.resourcePoints && balanceLoc(data[tipKey]))) return;
-        (editable ? ['overloadTip', 'balancedTip'] : [tipKey]).forEach(function (key) {
-          var tip = field(el('div', 'xped-feedback-box ' + (key === 'overloadTip' ? 'is-gentle' : 'is-correct'), balanceLoc(data[key])), data[key]);
-          tipWrap.appendChild(makeEditable(tip, uiText('Balance feedback'), editable, function (v) { onEdit(block, key, v); }));
-        });
-      }
-      var balance = window.XpedBalance.picker({
-        data: data, value: answers[block.id], lang: lang, loc: balanceLoc, disabled: !interactive, editable: editable,
-        own: data.allowLearnerPersonalize !== false,
-        onChange: function (value) {
-          onAnswer(block.id, value);
-          drawTip(value);
-        },
-        decorate: function (label, factor, mark, chip) {
-          chip.classList.toggle('is-hidden', !!factor.hidden);
-          field(label, factor.label);
-          makeEditable(label, uiText('Factor name'), true, function (v) { onEdit(block, 'factorLabel:' + factor.id, v); });
-          mark.addEventListener('click', function (event) {
-            event.stopPropagation();
-            onEdit(block, 'factorDomain:' + factor.id, balanceDomains[(balanceDomains.indexOf(factor.domain || 'general') + 1) % balanceDomains.length]);
-          });
-        },
-      });
-      ['load', 'resource'].forEach(function (side) {
-        var key = side + 'Label';
-        field(balance.headings[side], data[key]);
-        makeEditable(balance.headings[side], uiText('Column title'), editable, function (v) { onEdit(block, key, v); });
-      });
-      wrap.append(balance, tipWrap);
-      drawTip(answers[block.id]);
-      return wrap;
-    }
-
-    if (block.type === 'bps_triad') {
-      var bpt = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(bpt, data.title);
-      makeEditable(bpt, uiText('Biopsychosocial heading…'), editable, function (v) { onEdit(block, 'title', v); });
-      if (editable || bpt.textContent.trim()) wrap.appendChild(bpt);
-      appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
-      var tabs = el('div', 'xped-bps-tabs');
-      tabs.setAttribute('role', 'tablist');
-      var panel = el('div', 'xped-bps-panel');
-      var activeKey = 'bio';
-      var defs = [
-        { key: 'bio', title: Model.getLocalized(data.bioTitle, lang, defLang) || Model.ui(lang, 'bio'), body: Model.getLocalized(data.bioBody, lang, defLang) },
-        { key: 'psycho', title: Model.getLocalized(data.psychoTitle, lang, defLang) || Model.ui(lang, 'psycho'), body: Model.getLocalized(data.psychoBody, lang, defLang) },
-        { key: 'social', title: Model.getLocalized(data.socialTitle, lang, defLang) || Model.ui(lang, 'social'), body: Model.getLocalized(data.socialBody, lang, defLang) },
-      ];
-      function showTab(key) {
-        activeKey = key;
-        Array.prototype.forEach.call(tabs.children, function (btn, i) {
-          var on = defs[i].key === activeKey;
-          btn.classList.toggle('is-active', on);
-          btn.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        var item = defs.find(function (d) { return d.key === activeKey; });
-        field(panel, data[key + uiText('Body')]);
-        panel.textContent = (item && item.body) || (editable ? uiText('Add an explanation in properties.') : '');
-      }
-      defs.forEach(function (d) {
-        var tb = field(el('button', 'xped-bps-tab', d.title), data[d.key + uiText('Title')]);
-        tb.type = 'button';
-        tb.setAttribute('role', 'tab');
-        tb.setAttribute('data-bps', d.key);
-        tb.addEventListener('click', function () { showTab(d.key); });
-        tabs.appendChild(tb);
-      });
-      wrap.appendChild(tabs);
-      wrap.appendChild(panel);
-      showTab('bio');
-      return wrap;
-    }
-
-    if (block.type === 'mini_plan') {
-      var mpt = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(mpt, data.title);
-      makeEditable(mpt, uiText('Mini-plan heading…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
-      if (editable || mpt.textContent.trim()) wrap.appendChild(mpt);
-      appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
-      var maxSel = data.maxSelect || 3;
-      var planState = Model.normalizeMiniPlanAnswer(answers[block.id], data.suggestions, lang, defLang);
-      var planCount = el('p', 'xped-caption xped-limit-meta');
-      planCount.setAttribute('aria-live', 'polite');
-      var chips = el('div', 'xped-plan-chips');
-
-      function totalSelected() {
-        return planState.ids.length + planState.custom.length;
-      }
-
-      function updatePlanMeta(limitHit) {
-        if (limitHit) {
-          planCount.textContent = Model.ui(lang, 'goalsLimitReached', { max: maxSel });
-          planCount.classList.add('is-warn');
-        } else {
-          planCount.textContent = Model.ui(lang, 'goalsSelectedCount', { n: totalSelected(), max: maxSel });
-          planCount.classList.remove('is-warn');
-        }
-      }
-
-      function commitPlan() {
-        onAnswer(block.id, { ids: planState.ids.slice(), custom: planState.custom.slice() });
-      }
-
-      function drawChips() {
-        chips.textContent = '';
-        (data.suggestions || []).forEach(function (sug) {
-          var txt = Model.getLocalized(sug.label, lang, defLang);
-          var isOn = planState.ids.indexOf(sug.id) >= 0;
-          var btn = el('button', 'xped-plan-chip' + (isOn ? ' is-selected' : ''));
-          btn.type = 'button';
-          btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-          if (Icons) btn.appendChild(Icons.icon(isOn ? 'check' : 'plus', 14));
-          btn.appendChild(field(el('span', '', txt), sug.label));
-          if (interactive) {
-            btn.addEventListener('click', function () {
-              if (planState.ids.indexOf(sug.id) >= 0) {
-                planState.ids = planState.ids.filter(function (c) { return c !== sug.id; });
-                commitPlan();
-                drawChips();
-              } else if (totalSelected() < maxSel) {
-                planState.ids.push(sug.id);
-                commitPlan();
-                drawChips();
-              } else {
-                updatePlanMeta(true);
-              }
-            });
-          }
-          chips.appendChild(btn);
-        });
-        planState.custom.forEach(function (customItem) {
-          var cbtn = el('button', 'xped-plan-chip is-selected');
-          cbtn.type = 'button';
-          cbtn.setAttribute('aria-pressed', 'true');
-          if (Icons) cbtn.appendChild(Icons.icon('check', 14));
-          cbtn.appendChild(document.createTextNode(customItem));
-          if (interactive) {
-            cbtn.addEventListener('click', function () {
-              planState.custom = planState.custom.filter(function (c) { return c !== customItem; });
-              commitPlan();
-              drawChips();
-            });
-          }
-          chips.appendChild(cbtn);
-        });
-        updatePlanMeta(false);
-      }
-      drawChips();
-      wrap.appendChild(planCount);
-      wrap.appendChild(chips);
-      if (data.allowCustom !== false) {
-        var customRow = el('div', 'xped-input-actions');
-        var cinp = document.createElement('input');
-        cinp.type = 'text';
-        cinp.className = 'xped-input';
-        cinp.placeholder = Model.ui(lang, 'customGoalPlaceholder');
-        cinp.setAttribute('aria-label', cinp.placeholder);
-        var cadd = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addGoal'));
-        cadd.type = 'button';
-        cinp.disabled = cadd.disabled = !interactive;
-        function addCustomGoal() {
-          var v = cinp.value.trim();
-          if (!v) return;
-          if (totalSelected() >= maxSel) {
-            updatePlanMeta(true);
-            return;
-          }
-          if (planState.custom.indexOf(v) < 0) planState.custom.push(v);
-          cinp.value = '';
-          commitPlan();
-          drawChips();
-        }
-        cadd.addEventListener('click', addCustomGoal);
-        cinp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addCustomGoal(); } });
-        customRow.appendChild(cinp);
-        customRow.appendChild(cadd);
-        wrap.appendChild(customRow);
-      }
-      return wrap;
-    }
-
-    if (block.type === 'image_choice' || block.type === 'image_cards') {
-      // Cards with one picture each. As a question each card is a button, with a small box at the top.
-      var isQuestion = block.type === 'image_choice';
-      var pictureTitle = styledField(isQuestion ? 'question' : 'title', 'h3', 'xped-question-text', Model.getLocalized(isQuestion ? data.question : data.title, lang, defLang));
-      field(pictureTitle, isQuestion ? data.question : data.title);
-      makeEditable(pictureTitle, isQuestion ? uiText('Click to write your question…') : uiText('Optional section heading…'), editable,
-        function (v) { onEdit(block, isQuestion ? 'question' : 'title', v); }, notifyFocus);
-      if (editable || pictureTitle.textContent.trim()) wrap.appendChild(pictureTitle);
-      var manyPictures = isQuestion && !!(block.settings && block.settings.allowMultiple);
-      if (manyPictures) wrap.appendChild(el('p', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
-      var chosenPictures = [].concat(answers[block.id] || []);
-      var pictureGrid = el('div', 'xped-picture-grid');
-      pictureGrid.dataset.count = String((data.options || []).length);
-      if (isQuestion) {
-        pictureGrid.setAttribute('role', manyPictures ? 'group' : 'radiogroup');
-        labelControl(pictureGrid, pictureTitle);
-      }
-      var pictureFeedback = el('div');
-      pictureFeedback.setAttribute('aria-live', 'polite');
-      // A check-up repeats an earlier question, so its cards are edited there.
-      var ownCards = editable && !data.checkupOf;
-      (data.options || []).forEach(function (option) {
-        var card = el(isQuestion && !editable ? 'button' : 'article', 'xped-picture-card');
-        card.dataset.option = option.id;
-        if (isQuestion && !editable) {
-          card.type = 'button';
-          card.setAttribute('role', manyPictures ? 'checkbox' : 'radio');
-        }
-        if (isQuestion) {
-          var mark = el('span', 'xped-picture-mark' + (manyPictures ? ' is-box' : ''));
-          mark.setAttribute('aria-hidden', 'true');
-          card.appendChild(mark);
-        }
-        var art = el('span', 'xped-picture-art');
-        var optionUrl = Model.resolveMediaUrl(option.media, null, lang, assetUrl);
-        var drawing = option.svgMarkup && renderSafeInlineSvg(option.svgMarkup, Model.getLocalized(option.alt, lang, defLang));
-        if (drawing) art.appendChild(drawing);
-        else if (optionUrl) {
-          var optionImage = document.createElement('img');
-          optionImage.alt = Model.getLocalized(option.alt, lang, defLang);
-          optionImage.loading = 'lazy';
-          setMediaSource(optionImage, optionUrl);
-          field(optionImage, option.alt);
-          art.appendChild(optionImage);
-        } else if (ownCards) {
-          art.appendChild(createDropzone(uiText('builder.addPicture'), uiText('builder.addPictureHint'), 'image/png,image/jpeg,image/webp',
-            onUploadFile ? function (file) { onUploadFile({ id: block.id, optionId: option.id }, file); } : null));
-        }
-        card.appendChild(art);
-        var copy = el('span', 'xped-picture-copy');
-        var label = el('strong', 'xped-picture-label', Model.getLocalized(option.label, lang, defLang));
-        field(label, option.label);
-        makeEditable(label, uiText('Label'), ownCards, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
-        copy.appendChild(label);
-        var detail = Model.getLocalized(option.detail, lang, defLang);
-        if (detail || ownCards) {
-          var detailNode = el('span', 'xped-picture-detail', detail);
-          field(detailNode, option.detail);
-          makeEditable(detailNode, uiText('builder.pictureDetail'), ownCards, function (v) { onEdit(block, 'optionDetail:' + option.id, v); }, notifyFocus);
-          copy.appendChild(detailNode);
-        }
-        card.appendChild(copy);
-        if (isQuestion && interactive) {
-          card.addEventListener('click', function () {
-            if (!manyPictures) chosenPictures = [option.id];
-            else chosenPictures = chosenPictures.includes(option.id) ? chosenPictures.filter(function (id) { return id !== option.id; }) : chosenPictures.concat(option.id);
-            drawPictures();
-            onAnswer(block.id, manyPictures ? chosenPictures.slice() : option.id);
-          });
-        }
-        pictureGrid.appendChild(card);
-      });
-      var drawPictures = function () {
-        pictureGrid.querySelectorAll('.xped-picture-card').forEach(function (card) {
-          var on = chosenPictures.includes(card.dataset.option);
-          card.classList.toggle('is-selected', on);
-          if (isQuestion && !editable) card.setAttribute('aria-checked', String(on));
-        });
-        pictureFeedback.textContent = '';
-        var explanation = Model.getLocalized(data.explanation, lang, defLang);
-        if (interactive && data.graded && chosenPictures.length && explanation) {
-          pictureFeedback.appendChild(el('p', 'xped-feedback-box is-gentle', explanation));
-        }
-      };
-      drawPictures();
-      wrap.append(pictureGrid, pictureFeedback);
-      return wrap;
-    }
-
-    if (block.type === 'profile_form') {
-      var profileTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(profileTitle, data.title);
-      makeEditable(profileTitle, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
-      var profileHead = el('div', 'xped-profile-head');
-      var profileCopy = el('div');
-      if (editable || profileTitle.textContent.trim()) profileCopy.appendChild(profileTitle);
-      appendCopy(profileCopy, 'intro', 'xped-profile-intro', uiText('Optional helper subtitle…'));
-      profileHead.appendChild(profileCopy);
-      var profileUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
-      if (profileUrl) {
-        var profileImage = el('img', 'xped-profile-art');
-        profileImage.alt = Model.getLocalized(data.alt, lang, defLang);
-        setMediaSource(profileImage, profileUrl);
-        profileHead.appendChild(profileImage);
-      }
-      wrap.appendChild(profileHead);
-      var profileAnswers = answers[block.id] && typeof answers[block.id] === 'object' ? Object.assign({}, answers[block.id]) : {};
-      (data.questions || []).forEach(function (question) {
-        var group = el('div', 'xped-profile-question');
-        var heading = el('strong', '', Model.getLocalized(question.label, lang, defLang));
-        heading.id = 'profile-' + instanceId + '-' + question.id;
-        field(heading, question.label);
-        makeEditable(heading, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'profileQuestion:' + question.id, v); }, notifyFocus);
-        group.appendChild(heading);
-        if (question.multiple) group.appendChild(el('span', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
-        var row = el('div', 'xped-profile-options');
-        row.setAttribute('role', question.multiple ? 'group' : 'radiogroup');
-        row.setAttribute('aria-labelledby', heading.id);
-        row.profilePicked = function (id) { return profileAnswers[id] || []; };
-        Model.profileOptions(data, question.id).forEach(function (option) {
-          var choice = el(editable ? 'span' : 'button', 'xped-profile-option', Model.getLocalized(option.label, lang, defLang));
-          choice.dataset.option = option.id;
-          field(choice, option.label);
-          if (editable) makeEditable(choice, uiText('Label'), true, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
-          else {
-            choice.type = 'button';
-            choice.setAttribute('role', question.multiple ? 'checkbox' : 'radio');
-          }
-          if (interactive) {
-            choice.addEventListener('click', function () {
-              var picked = profileAnswers[question.id] || [];
-              if (!question.multiple) profileAnswers[question.id] = [option.id];
-              else profileAnswers[question.id] = picked.includes(option.id) ? picked.filter(function (id) { return id !== option.id; }) : picked.concat(option.id);
-              drawProfile(row, question.id);
-              onAnswer(block.id, Object.assign({}, profileAnswers));
-            });
-          }
-          row.appendChild(choice);
-        });
-        group.appendChild(row);
-        wrap.appendChild(group);
-        drawProfile(row, question.id);
-      });
-      return wrap;
-    }
-
-    if (block.type === 'data_table') {
-      var tableTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
-      field(tableTitle, data.title);
-      makeEditable(tableTitle, uiText('builder.tableTitle'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
-      if (editable || tableTitle.textContent.trim()) wrap.appendChild(tableTitle);
-      var tableBox = el('div', 'xped-table-box');
-      var table = el('table', 'xped-table');
-      if (tableTitle.textContent.trim()) {
-        tableTitle.id = 'table-' + instanceId;
-        table.setAttribute('aria-labelledby', tableTitle.id);
-      }
-      var headRow = table.createTHead().insertRow();
-      headRow.appendChild(el('td'));
-      (data.columns || []).forEach(function (column) {
-        var th = field(el('th', '', Model.getLocalized(column.label, lang, defLang)), column.label);
-        th.scope = 'col';
-        headRow.appendChild(th);
-      });
-      var tableBody = table.createTBody();
-      (data.rows || []).forEach(function (row) {
-        var tr = tableBody.insertRow();
-        var th = field(el('th', '', Model.getLocalized(row.label, lang, defLang)), row.label);
-        th.scope = 'row';
-        tr.appendChild(th);
-        (row.values || []).forEach(function (value, index) {
-          var cell = tr.insertCell();
-          cell.dataset.column = Model.getLocalized(((data.columns || [])[index] || {}).label, lang, defLang);
-          cell.appendChild(el('span', 'xped-table-value', value));
-          var percent = data.bars !== false && /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(value);
-          if (percent) {
-            var bar = el('progress', 'xped-table-bar');
-            bar.max = 100;
-            bar.value = Number(percent[1].replace(',', '.'));
-            bar.setAttribute('aria-hidden', 'true');
-            cell.appendChild(bar);
-          }
-        });
-      });
-      tableBox.appendChild(table);
-      wrap.appendChild(tableBox);
-      appendCopy(wrap, 'caption', 'xped-caption', uiText('Optional visual caption…'));
-      return wrap;
-    }
-
     return wrap;
   }
 
@@ -1168,6 +600,14 @@
     reflection: renderReflectionBlock,
     wordcloud: renderWordcloudBlock,
     ranking: renderRankingBlock,
+    hotspot: renderHotspotBlock,
+    balance_scale: renderBalanceBlock,
+    bps_triad: renderTriadBlock,
+    mini_plan: renderMiniPlanBlock,
+    image_choice: renderPicturesBlock,
+    image_cards: renderPicturesBlock,
+    profile_form: renderProfileBlock,
+    data_table: renderTableBlock,
   };
 
   /* Text with an optional heading; editable with its own formatting bar. */
@@ -2483,6 +1923,611 @@
     drawRank();
     wrap.appendChild(liveRank);
     wrap.appendChild(listEl);
+    return wrap;
+  }
+
+  /* A picture with points to open; while editing, points are placed and moved on it. */
+  function renderHotspotBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, setMediaSource = scope.setMediaSource, editable = scope.editable,
+      answers = scope.answers, onAnswer = scope.onAnswer, onEdit = scope.onEdit, assetUrl = scope.assetUrl,
+      data = scope.data, field = scope.field, styledField = scope.styledField, notifyFocus = scope.notifyFocus,
+      wrap = scope.wrap;
+    var ht = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(ht, data.title);
+    makeEditable(ht, uiText('Interactive visual title…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+    if (editable || ht.textContent.trim()) wrap.appendChild(ht);
+    var inst = Model.getLocalized(data.instruction, lang, defLang);
+    if (inst || editable) {
+      wrap.appendChild(field(el('p', 'xped-caption', editable ? uiText('Tip: click the image to add a pin, or drag any pin to reposition it.') : inst), data.instruction));
+    }
+    var hUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
+    var rawPins = data.pins || [];
+    // UX-043: Omit blank/unlabelled pins in learner/preview mode
+    var pins = editable ? rawPins : rawPins.filter(function (p) {
+      return Model.getLocalized(p.label, lang, defLang).trim() && Model.getLocalized(p.detail, lang, defLang).trim();
+    });
+    if (!editable && !pins.length) return document.createDocumentFragment();
+    // UX-044: Start unanswered hotspots in neutral state (restore saved choice on return)
+    var savedPinId = answers[block.id] || '';
+    var activePinId = pins.some(function (p) { return p.id === savedPinId; })
+      ? savedPinId
+      : (editable ? ((ctx.selectedPinId && pins.some(function (p) { return p.id === ctx.selectedPinId; }) ? ctx.selectedPinId : (pins[0] && pins[0].id)) || '') : '');
+    var detailBox = el('div');
+
+    function drawPinDetail(pid) {
+      detailBox.textContent = '';
+      var pin = pins.find(function (p) { return p.id === pid; });
+      if (!pin) {
+        if (pins.length) {
+          detailBox.appendChild(el('p', 'xped-caption xped-hotspot-prompt', Model.ui(lang, 'hotspotUnselected')));
+        }
+        return;
+      }
+      var box = el('div', 'xped-feedback-box is-neutral');
+      var lblTxt = Model.getLocalized(pin.label, lang, defLang);
+      var pinTitle = field(el('strong', 'xped-pin-title', lblTxt), pin.label);
+      var pinBody = field(el('p', 'xped-pin-detail', Model.getLocalized(pin.detail, lang, defLang)), pin.detail);
+      makeEditable(pinTitle, uiText('Name this point…'), editable, function (v) {
+        onEdit(block, 'pinLabel:' + pin.id, v);
+        var chipLabel = fbBar.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] .xped-pin-label');
+        if (chipLabel) chipLabel.textContent = v;
+      }, notifyFocus);
+      makeEditable(pinBody, uiText('Explain this point…'), editable, function (v) { onEdit(block, 'pinDetail:' + pin.id, v); }, notifyFocus);
+      box.append(pinTitle, pinBody);
+      detailBox.appendChild(box);
+    }
+
+    function selectPin(pin) {
+      activePinId = pin.id;
+      if (interactive) onAnswer(block.id, pin.id);
+      if (editable) onEdit(block, 'selectPin', pin.id);
+      wrap.querySelectorAll('.xped-hotspot-pin').forEach(function (point, index) {
+        point.classList.toggle('is-active', pins[index] && pins[index].id === pin.id);
+      });
+      fbBar.querySelectorAll('button').forEach(function (button, index) {
+        button.setAttribute('aria-pressed', String(pins[index] && pins[index].id === pin.id));
+      });
+      drawPinDetail(pin.id);
+    }
+
+    if (hUrl) {
+      var stage = el('div', 'xped-hotspot-stage' + (editable ? ' is-placeable' : ''));
+      var himg = document.createElement('img');
+      setMediaSource(himg, hUrl);
+      field(himg, data.alt);
+      himg.alt = Model.getLocalized(data.alt, lang, defLang) || '';
+      stage.appendChild(himg);
+      var draggedPin = false;
+      if (editable) {
+        stage.addEventListener('click', function (e) {
+          if (draggedPin) { draggedPin = false; return; }
+          if (e.target.closest('.xped-hotspot-pin')) return;
+          e.stopPropagation();
+          notifyFocus();
+          var rect = stage.getBoundingClientRect();
+          var x = Math.max(2, Math.min(98, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+          var y = Math.max(2, Math.min(98, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+          onEdit(block, 'addPin', { x: x, y: y });
+        });
+      }
+      var ns = 'http://www.w3.org/2000/svg';
+      var overlay = document.createElementNS(ns, 'svg');
+      overlay.classList.add('xped-hotspot-overlay');
+      overlay.setAttribute('aria-hidden', 'true');
+      pins.forEach(function (pin, idx) {
+        var point = pinMarker(pin, idx + 1);
+        point.classList.toggle('is-active', pin.id === activePinId);
+        var circle = point.querySelector('circle');
+
+        if (editable) {
+          var dragging = false;
+          var moved = false;
+          var curX = pin.x ?? 50;
+          var curY = pin.y ?? 50;
+          circle.addEventListener('pointerdown', function (ev) {
+            ev.stopPropagation();
+            notifyFocus();
+            dragging = true;
+            moved = false;
+            if (circle.setPointerCapture) {
+              try { circle.setPointerCapture(ev.pointerId); } catch (_e) {}
+            }
+          });
+          circle.addEventListener('pointermove', function (ev) {
+            if (!dragging) return;
+            var rect = stage.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            curX = Math.max(2, Math.min(98, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
+            curY = Math.max(2, Math.min(98, Math.round(((ev.clientY - rect.top) / rect.height) * 100)));
+            point.setAttribute('x', curX + '%');
+            point.setAttribute('y', curY + '%');
+            moved = true;
+          });
+          circle.addEventListener('pointerup', function (ev) {
+            if (!dragging) return;
+            dragging = false;
+            ev.stopPropagation();
+            if (moved) {
+              draggedPin = true;
+              onEdit(block, 'movePin', { id: pin.id, x: curX, y: curY });
+            } else {
+              selectPin(pin);
+            }
+          });
+          circle.addEventListener('pointercancel', function () {
+            dragging = false;
+            point.setAttribute('x', (pin.x ?? 50) + '%');
+            point.setAttribute('y', (pin.y ?? 50) + '%');
+          });
+        } else {
+          point.addEventListener('click', function (event) {
+            event.stopPropagation();
+            selectPin(pin);
+          });
+        }
+        overlay.appendChild(point);
+      });
+      stage.appendChild(overlay);
+      wrap.appendChild(stage);
+    }
+    var fbBar = el('div', 'xped-hotspot-fallback');
+    pins.forEach(function (pin, idx) {
+      var chip = el('button', 'xped-btn xped-btn-secondary');
+      chip.type = 'button';
+      if (pin.color) {
+        var swatch = colorSwatch(pin.color);
+        swatch.classList.add('xped-pin-chip-dot');
+        chip.appendChild(swatch);
+      }
+      chip.append(document.createTextNode((idx + 1) + '. '), field(el('span', 'xped-pin-label', Model.getLocalized(pin.label, lang, defLang) || uiText('Point')), pin.label));
+      chip.dataset.pinId = pin.id;
+      chip.setAttribute('aria-pressed', String(pin.id === activePinId));
+      chip.addEventListener('click', function (e) { e.stopPropagation(); selectPin(pin); });
+      if (editable) {
+        chip.addEventListener('keydown', function (e) {
+          var step = e.shiftKey ? 5 : 1;
+          var dx = e.key === 'ArrowRight' ? step : (e.key === 'ArrowLeft' ? -step : 0);
+          var dy = e.key === 'ArrowDown' ? step : (e.key === 'ArrowUp' ? -step : 0);
+          if (!dx && !dy) return;
+          e.preventDefault();
+          e.stopPropagation();
+          var nx = Math.max(2, Math.min(98, Math.round((pin.x ?? 50) + dx)));
+          var ny = Math.max(2, Math.min(98, Math.round((pin.y ?? 50) + dy)));
+          onEdit(block, 'movePin', { id: pin.id, x: nx, y: ny, keyboard: true });
+        });
+      }
+      fbBar.appendChild(chip);
+    });
+    wrap.appendChild(fbBar);
+    wrap.appendChild(detailBox);
+    drawPinDetail(activePinId);
+    return wrap;
+  }
+
+  /* A balance scale of load and resources, with factors learners can choose and weigh. */
+  function renderBalanceBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, stepTitleLower = scope.stepTitleLower, data = scope.data, field = scope.field,
+      styledField = scope.styledField, wrap = scope.wrap;
+    // Avoid unnatural title doubling if Step Title already names the scale
+    var bTitle = Model.getLocalized(data.title, lang, defLang);
+    if ((bTitle && bTitle.toLowerCase() !== stepTitleLower && !stepTitleLower.includes('weegschaal') && !stepTitleLower.includes('balance') && !stepTitleLower.includes('waage')) || editable) {
+      var bth = styledField('title', 'h3', 'xped-question-text', bTitle);
+      field(bth, data.title);
+      makeEditable(bth, uiText('Optional balance scale subtitle…'), editable, function (v) { onEdit(block, 'title', v); });
+      wrap.appendChild(bth);
+    }
+    var bintro = Model.getLocalized(data.intro, lang, defLang);
+    if (bintro || editable) {
+      var bi = styledField('intro', 'p', 'xped-caption', bintro);
+      field(bi, data.intro);
+      makeEditable(bi, uiText('Short friendly instruction…'), editable, function (v) { onEdit(block, 'intro', v); });
+      wrap.appendChild(bi);
+    }
+    var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
+    var balanceDomains = ['bio', 'psycho', 'social', 'general'];
+    var tipWrap = el('div', 'xped-balance-tip-wrap');
+    function drawTip(value) {
+      var sides = window.XpedBalance.sidesOf(data, value, balanceLoc);
+      var heavier = sides.loadPoints > sides.resourcePoints;
+      var tipKey = heavier ? 'overloadTip' : 'balancedTip';
+      tipWrap.textContent = '';
+      if (!editable && !(sides.loadPoints + sides.resourcePoints && balanceLoc(data[tipKey]))) return;
+      (editable ? ['overloadTip', 'balancedTip'] : [tipKey]).forEach(function (key) {
+        var tip = field(el('div', 'xped-feedback-box ' + (key === 'overloadTip' ? 'is-gentle' : 'is-correct'), balanceLoc(data[key])), data[key]);
+        tipWrap.appendChild(makeEditable(tip, uiText('Balance feedback'), editable, function (v) { onEdit(block, key, v); }));
+      });
+    }
+    var balance = window.XpedBalance.picker({
+      data: data, value: answers[block.id], lang: lang, loc: balanceLoc, disabled: !interactive, editable: editable,
+      own: data.allowLearnerPersonalize !== false,
+      onChange: function (value) {
+        onAnswer(block.id, value);
+        drawTip(value);
+      },
+      decorate: function (label, factor, mark, chip) {
+        chip.classList.toggle('is-hidden', !!factor.hidden);
+        field(label, factor.label);
+        makeEditable(label, uiText('Factor name'), true, function (v) { onEdit(block, 'factorLabel:' + factor.id, v); });
+        mark.addEventListener('click', function (event) {
+          event.stopPropagation();
+          onEdit(block, 'factorDomain:' + factor.id, balanceDomains[(balanceDomains.indexOf(factor.domain || 'general') + 1) % balanceDomains.length]);
+        });
+      },
+    });
+    ['load', 'resource'].forEach(function (side) {
+      var key = side + 'Label';
+      field(balance.headings[side], data[key]);
+      makeEditable(balance.headings[side], uiText('Column title'), editable, function (v) { onEdit(block, key, v); });
+    });
+    wrap.append(balance, tipWrap);
+    drawTip(answers[block.id]);
+    return wrap;
+  }
+
+  /* The biopsychosocial tabs, one explanation per domain. */
+  function renderTriadBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
+      styledField = scope.styledField, appendCopy = scope.appendCopy, wrap = scope.wrap;
+    var bpt = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(bpt, data.title);
+    makeEditable(bpt, uiText('Biopsychosocial heading…'), editable, function (v) { onEdit(block, 'title', v); });
+    if (editable || bpt.textContent.trim()) wrap.appendChild(bpt);
+    appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
+    var tabs = el('div', 'xped-bps-tabs');
+    tabs.setAttribute('role', 'tablist');
+    var panel = el('div', 'xped-bps-panel');
+    var activeKey = 'bio';
+    var defs = [
+      { key: 'bio', title: Model.getLocalized(data.bioTitle, lang, defLang) || Model.ui(lang, 'bio'), body: Model.getLocalized(data.bioBody, lang, defLang) },
+      { key: 'psycho', title: Model.getLocalized(data.psychoTitle, lang, defLang) || Model.ui(lang, 'psycho'), body: Model.getLocalized(data.psychoBody, lang, defLang) },
+      { key: 'social', title: Model.getLocalized(data.socialTitle, lang, defLang) || Model.ui(lang, 'social'), body: Model.getLocalized(data.socialBody, lang, defLang) },
+    ];
+    function showTab(key) {
+      activeKey = key;
+      Array.prototype.forEach.call(tabs.children, function (btn, i) {
+        var on = defs[i].key === activeKey;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      var item = defs.find(function (d) { return d.key === activeKey; });
+      field(panel, data[key + uiText('Body')]);
+      panel.textContent = (item && item.body) || (editable ? uiText('Add an explanation in properties.') : '');
+    }
+    defs.forEach(function (d) {
+      var tb = field(el('button', 'xped-bps-tab', d.title), data[d.key + uiText('Title')]);
+      tb.type = 'button';
+      tb.setAttribute('role', 'tab');
+      tb.setAttribute('data-bps', d.key);
+      tb.addEventListener('click', function () { showTab(d.key); });
+      tabs.appendChild(tb);
+    });
+    wrap.appendChild(tabs);
+    wrap.appendChild(panel);
+    showTab('bio');
+    return wrap;
+  }
+
+  /* A mini plan: suggested steps to choose and an own step. */
+  function renderMiniPlanBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, data = scope.data, field = scope.field, styledField = scope.styledField,
+      appendCopy = scope.appendCopy, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var mpt = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(mpt, data.title);
+    makeEditable(mpt, uiText('Mini-plan heading…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+    if (editable || mpt.textContent.trim()) wrap.appendChild(mpt);
+    appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
+    var maxSel = data.maxSelect || 3;
+    var planState = Model.normalizeMiniPlanAnswer(answers[block.id], data.suggestions, lang, defLang);
+    var planCount = el('p', 'xped-caption xped-limit-meta');
+    planCount.setAttribute('aria-live', 'polite');
+    var chips = el('div', 'xped-plan-chips');
+
+    function totalSelected() {
+      return planState.ids.length + planState.custom.length;
+    }
+
+    function updatePlanMeta(limitHit) {
+      if (limitHit) {
+        planCount.textContent = Model.ui(lang, 'goalsLimitReached', { max: maxSel });
+        planCount.classList.add('is-warn');
+      } else {
+        planCount.textContent = Model.ui(lang, 'goalsSelectedCount', { n: totalSelected(), max: maxSel });
+        planCount.classList.remove('is-warn');
+      }
+    }
+
+    function commitPlan() {
+      onAnswer(block.id, { ids: planState.ids.slice(), custom: planState.custom.slice() });
+    }
+
+    function drawChips() {
+      chips.textContent = '';
+      (data.suggestions || []).forEach(function (sug) {
+        var txt = Model.getLocalized(sug.label, lang, defLang);
+        var isOn = planState.ids.indexOf(sug.id) >= 0;
+        var btn = el('button', 'xped-plan-chip' + (isOn ? ' is-selected' : ''));
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        if (Icons) btn.appendChild(Icons.icon(isOn ? 'check' : 'plus', 14));
+        btn.appendChild(field(el('span', '', txt), sug.label));
+        if (interactive) {
+          btn.addEventListener('click', function () {
+            if (planState.ids.indexOf(sug.id) >= 0) {
+              planState.ids = planState.ids.filter(function (c) { return c !== sug.id; });
+              commitPlan();
+              drawChips();
+            } else if (totalSelected() < maxSel) {
+              planState.ids.push(sug.id);
+              commitPlan();
+              drawChips();
+            } else {
+              updatePlanMeta(true);
+            }
+          });
+        }
+        chips.appendChild(btn);
+      });
+      planState.custom.forEach(function (customItem) {
+        var cbtn = el('button', 'xped-plan-chip is-selected');
+        cbtn.type = 'button';
+        cbtn.setAttribute('aria-pressed', 'true');
+        if (Icons) cbtn.appendChild(Icons.icon('check', 14));
+        cbtn.appendChild(document.createTextNode(customItem));
+        if (interactive) {
+          cbtn.addEventListener('click', function () {
+            planState.custom = planState.custom.filter(function (c) { return c !== customItem; });
+            commitPlan();
+            drawChips();
+          });
+        }
+        chips.appendChild(cbtn);
+      });
+      updatePlanMeta(false);
+    }
+    drawChips();
+    wrap.appendChild(planCount);
+    wrap.appendChild(chips);
+    if (data.allowCustom !== false) {
+      var customRow = el('div', 'xped-input-actions');
+      var cinp = document.createElement('input');
+      cinp.type = 'text';
+      cinp.className = 'xped-input';
+      cinp.placeholder = Model.ui(lang, 'customGoalPlaceholder');
+      cinp.setAttribute('aria-label', cinp.placeholder);
+      var cadd = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addGoal'));
+      cadd.type = 'button';
+      cinp.disabled = cadd.disabled = !interactive;
+      function addCustomGoal() {
+        var v = cinp.value.trim();
+        if (!v) return;
+        if (totalSelected() >= maxSel) {
+          updatePlanMeta(true);
+          return;
+        }
+        if (planState.custom.indexOf(v) < 0) planState.custom.push(v);
+        cinp.value = '';
+        commitPlan();
+        drawChips();
+      }
+      cadd.addEventListener('click', addCustomGoal);
+      cinp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addCustomGoal(); } });
+      customRow.appendChild(cinp);
+      customRow.appendChild(cadd);
+      wrap.appendChild(customRow);
+    }
+    return wrap;
+  }
+
+  /* Picture cards, or a question answered by choosing pictures. */
+  function renderPicturesBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, setMediaSource = scope.setMediaSource, editable = scope.editable,
+      answers = scope.answers, onAnswer = scope.onAnswer, onEdit = scope.onEdit, onUploadFile = scope.onUploadFile,
+      assetUrl = scope.assetUrl, labelControl = scope.labelControl, data = scope.data, field = scope.field,
+      styledField = scope.styledField, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    // Cards with one picture each. As a question each card is a button, with a small box at the top.
+    var isQuestion = block.type === 'image_choice';
+    var pictureTitle = styledField(isQuestion ? 'question' : 'title', 'h3', 'xped-question-text', Model.getLocalized(isQuestion ? data.question : data.title, lang, defLang));
+    field(pictureTitle, isQuestion ? data.question : data.title);
+    makeEditable(pictureTitle, isQuestion ? uiText('Click to write your question…') : uiText('Optional section heading…'), editable,
+      function (v) { onEdit(block, isQuestion ? 'question' : 'title', v); }, notifyFocus);
+    if (editable || pictureTitle.textContent.trim()) wrap.appendChild(pictureTitle);
+    var manyPictures = isQuestion && !!(block.settings && block.settings.allowMultiple);
+    if (manyPictures) wrap.appendChild(el('p', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
+    var chosenPictures = [].concat(answers[block.id] || []);
+    var pictureGrid = el('div', 'xped-picture-grid');
+    pictureGrid.dataset.count = String((data.options || []).length);
+    if (isQuestion) {
+      pictureGrid.setAttribute('role', manyPictures ? 'group' : 'radiogroup');
+      labelControl(pictureGrid, pictureTitle);
+    }
+    var pictureFeedback = el('div');
+    pictureFeedback.setAttribute('aria-live', 'polite');
+    // A check-up repeats an earlier question, so its cards are edited there.
+    var ownCards = editable && !data.checkupOf;
+    (data.options || []).forEach(function (option) {
+      var card = el(isQuestion && !editable ? 'button' : 'article', 'xped-picture-card');
+      card.dataset.option = option.id;
+      if (isQuestion && !editable) {
+        card.type = 'button';
+        card.setAttribute('role', manyPictures ? 'checkbox' : 'radio');
+      }
+      if (isQuestion) {
+        var mark = el('span', 'xped-picture-mark' + (manyPictures ? ' is-box' : ''));
+        mark.setAttribute('aria-hidden', 'true');
+        card.appendChild(mark);
+      }
+      var art = el('span', 'xped-picture-art');
+      var optionUrl = Model.resolveMediaUrl(option.media, null, lang, assetUrl);
+      var drawing = option.svgMarkup && renderSafeInlineSvg(option.svgMarkup, Model.getLocalized(option.alt, lang, defLang));
+      if (drawing) art.appendChild(drawing);
+      else if (optionUrl) {
+        var optionImage = document.createElement('img');
+        optionImage.alt = Model.getLocalized(option.alt, lang, defLang);
+        optionImage.loading = 'lazy';
+        setMediaSource(optionImage, optionUrl);
+        field(optionImage, option.alt);
+        art.appendChild(optionImage);
+      } else if (ownCards) {
+        art.appendChild(createDropzone(uiText('builder.addPicture'), uiText('builder.addPictureHint'), 'image/png,image/jpeg,image/webp',
+          onUploadFile ? function (file) { onUploadFile({ id: block.id, optionId: option.id }, file); } : null));
+      }
+      card.appendChild(art);
+      var copy = el('span', 'xped-picture-copy');
+      var label = el('strong', 'xped-picture-label', Model.getLocalized(option.label, lang, defLang));
+      field(label, option.label);
+      makeEditable(label, uiText('Label'), ownCards, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+      copy.appendChild(label);
+      var detail = Model.getLocalized(option.detail, lang, defLang);
+      if (detail || ownCards) {
+        var detailNode = el('span', 'xped-picture-detail', detail);
+        field(detailNode, option.detail);
+        makeEditable(detailNode, uiText('builder.pictureDetail'), ownCards, function (v) { onEdit(block, 'optionDetail:' + option.id, v); }, notifyFocus);
+        copy.appendChild(detailNode);
+      }
+      card.appendChild(copy);
+      if (isQuestion && interactive) {
+        card.addEventListener('click', function () {
+          if (!manyPictures) chosenPictures = [option.id];
+          else chosenPictures = chosenPictures.includes(option.id) ? chosenPictures.filter(function (id) { return id !== option.id; }) : chosenPictures.concat(option.id);
+          drawPictures();
+          onAnswer(block.id, manyPictures ? chosenPictures.slice() : option.id);
+        });
+      }
+      pictureGrid.appendChild(card);
+    });
+    var drawPictures = function () {
+      pictureGrid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+        var on = chosenPictures.includes(card.dataset.option);
+        card.classList.toggle('is-selected', on);
+        if (isQuestion && !editable) card.setAttribute('aria-checked', String(on));
+      });
+      pictureFeedback.textContent = '';
+      var explanation = Model.getLocalized(data.explanation, lang, defLang);
+      if (interactive && data.graded && chosenPictures.length && explanation) {
+        pictureFeedback.appendChild(el('p', 'xped-feedback-box is-gentle', explanation));
+      }
+    };
+    drawPictures();
+    wrap.append(pictureGrid, pictureFeedback);
+    return wrap;
+  }
+
+  /* Background questions answered with buttons. */
+  function renderProfileBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, setMediaSource = scope.setMediaSource, editable = scope.editable,
+      answers = scope.answers, onAnswer = scope.onAnswer, onEdit = scope.onEdit, assetUrl = scope.assetUrl,
+      instanceId = scope.instanceId, data = scope.data, field = scope.field, styledField = scope.styledField,
+      appendCopy = scope.appendCopy, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var profileTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(profileTitle, data.title);
+    makeEditable(profileTitle, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+    var profileHead = el('div', 'xped-profile-head');
+    var profileCopy = el('div');
+    if (editable || profileTitle.textContent.trim()) profileCopy.appendChild(profileTitle);
+    appendCopy(profileCopy, 'intro', 'xped-profile-intro', uiText('Optional helper subtitle…'));
+    profileHead.appendChild(profileCopy);
+    var profileUrl = Model.resolveMediaUrl(data.media, null, lang, assetUrl);
+    if (profileUrl) {
+      var profileImage = el('img', 'xped-profile-art');
+      profileImage.alt = Model.getLocalized(data.alt, lang, defLang);
+      setMediaSource(profileImage, profileUrl);
+      profileHead.appendChild(profileImage);
+    }
+    wrap.appendChild(profileHead);
+    var profileAnswers = answers[block.id] && typeof answers[block.id] === 'object' ? Object.assign({}, answers[block.id]) : {};
+    (data.questions || []).forEach(function (question) {
+      var group = el('div', 'xped-profile-question');
+      var heading = el('strong', '', Model.getLocalized(question.label, lang, defLang));
+      heading.id = 'profile-' + instanceId + '-' + question.id;
+      field(heading, question.label);
+      makeEditable(heading, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'profileQuestion:' + question.id, v); }, notifyFocus);
+      group.appendChild(heading);
+      if (question.multiple) group.appendChild(el('span', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
+      var row = el('div', 'xped-profile-options');
+      row.setAttribute('role', question.multiple ? 'group' : 'radiogroup');
+      row.setAttribute('aria-labelledby', heading.id);
+      row.profilePicked = function (id) { return profileAnswers[id] || []; };
+      Model.profileOptions(data, question.id).forEach(function (option) {
+        var choice = el(editable ? 'span' : 'button', 'xped-profile-option', Model.getLocalized(option.label, lang, defLang));
+        choice.dataset.option = option.id;
+        field(choice, option.label);
+        if (editable) makeEditable(choice, uiText('Label'), true, function (v) { onEdit(block, 'option:' + option.id, v); }, notifyFocus);
+        else {
+          choice.type = 'button';
+          choice.setAttribute('role', question.multiple ? 'checkbox' : 'radio');
+        }
+        if (interactive) {
+          choice.addEventListener('click', function () {
+            var picked = profileAnswers[question.id] || [];
+            if (!question.multiple) profileAnswers[question.id] = [option.id];
+            else profileAnswers[question.id] = picked.includes(option.id) ? picked.filter(function (id) { return id !== option.id; }) : picked.concat(option.id);
+            drawProfile(row, question.id);
+            onAnswer(block.id, Object.assign({}, profileAnswers));
+          });
+        }
+        row.appendChild(choice);
+      });
+      group.appendChild(row);
+      wrap.appendChild(group);
+      drawProfile(row, question.id);
+    });
+    return wrap;
+  }
+
+  /* A table with optional bars. */
+  function renderTableBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      editable = scope.editable, onEdit = scope.onEdit, instanceId = scope.instanceId, data = scope.data,
+      field = scope.field, styledField = scope.styledField, appendCopy = scope.appendCopy,
+      notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var tableTitle = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
+    field(tableTitle, data.title);
+    makeEditable(tableTitle, uiText('builder.tableTitle'), editable, function (v) { onEdit(block, 'title', v); }, notifyFocus);
+    if (editable || tableTitle.textContent.trim()) wrap.appendChild(tableTitle);
+    var tableBox = el('div', 'xped-table-box');
+    var table = el('table', 'xped-table');
+    if (tableTitle.textContent.trim()) {
+      tableTitle.id = 'table-' + instanceId;
+      table.setAttribute('aria-labelledby', tableTitle.id);
+    }
+    var headRow = table.createTHead().insertRow();
+    headRow.appendChild(el('td'));
+    (data.columns || []).forEach(function (column) {
+      var th = field(el('th', '', Model.getLocalized(column.label, lang, defLang)), column.label);
+      th.scope = 'col';
+      headRow.appendChild(th);
+    });
+    var tableBody = table.createTBody();
+    (data.rows || []).forEach(function (row) {
+      var tr = tableBody.insertRow();
+      var th = field(el('th', '', Model.getLocalized(row.label, lang, defLang)), row.label);
+      th.scope = 'row';
+      tr.appendChild(th);
+      (row.values || []).forEach(function (value, index) {
+        var cell = tr.insertCell();
+        cell.dataset.column = Model.getLocalized(((data.columns || [])[index] || {}).label, lang, defLang);
+        cell.appendChild(el('span', 'xped-table-value', value));
+        var percent = data.bars !== false && /^\s*(\d+(?:[.,]\d+)?)\s*%\s*$/.exec(value);
+        if (percent) {
+          var bar = el('progress', 'xped-table-bar');
+          bar.max = 100;
+          bar.value = Number(percent[1].replace(',', '.'));
+          bar.setAttribute('aria-hidden', 'true');
+          cell.appendChild(bar);
+        }
+      });
+    });
+    tableBox.appendChild(table);
+    wrap.appendChild(tableBox);
+    appendCopy(wrap, 'caption', 'xped-caption', uiText('Optional visual caption…'));
     return wrap;
   }
 
