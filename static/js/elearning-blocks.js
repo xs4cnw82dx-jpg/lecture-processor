@@ -579,565 +579,6 @@
       });
     }
 
-    if (block.type === 'mcq') {
-      var qh = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
-      field(qh, data.question);
-      makeEditable(qh, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
-      if (editable || qh.textContent.trim()) wrap.appendChild(qh);
-      var sub = Model.getLocalized(data.subtitle, lang, defLang);
-      if (sub || editable) {
-        var subEl = styledField('subtitle', 'p', 'xped-caption', sub);
-        field(subEl, data.subtitle);
-        makeEditable(subEl, uiText('Optional helper subtitle…'), editable, function (v) { onEdit(block, 'subtitle', v); }, notifyFocus);
-        wrap.appendChild(subEl);
-      }
-      var current = answers[block.id];
-      var allowMulti = !!(block.settings && block.settings.allowMultiple);
-      var selectedList = Array.isArray(current) ? current.slice() : (current ? [current] : []);
-      var hasGradedKey = (data.graded !== false) && (data.options || []).some(function (o) { return !!o.isCorrect; });
-      var needsSubmit = interactive && allowMulti && hasGradedKey && data.checkMode !== 'immediate';
-      var isChecked = !needsSubmit ? selectedList.length > 0 : (Array.isArray(current) && current.length > 0);
-      var grid = el('div', 'xped-options-grid');
-      grid.setAttribute('role', allowMulti ? 'group' : 'radiogroup');
-      labelControl(grid, qh);
-      var checkRow = el('div', 'xped-mcq-check-row');
-      var feedbackHost = el('div');
-      feedbackHost.setAttribute('aria-live', 'polite');
-      var peerHost = el('div');
-      var letters = 'ABCDEFGHIJKLMNOPQRST';
-
-      function evaluateMultiSet(sel) {
-        var correctIds = (data.options || []).filter(function (o) { return !!o.isCorrect; }).map(function (o) { return o.id; });
-        var selSet = Object.create(null);
-        sel.forEach(function (id) { selSet[id] = true; });
-        var rightSelected = correctIds.filter(function (id) { return !!selSet[id]; }).length;
-        var wrongSelected = sel.filter(function (id) { return correctIds.indexOf(id) < 0; }).length;
-        if (rightSelected === correctIds.length && wrongSelected === 0 && correctIds.length > 0) return 'exact';
-        if (rightSelected > 0) return 'partial';
-        return 'wrong';
-      }
-
-      function applyMcqClasses(sel, revealed) {
-        var showGrade = revealed && sel.length > 0 && hasGradedKey;
-        Array.prototype.forEach.call(grid.children, function (child, i) {
-          var o = data.options[i];
-          var s = sel.indexOf(o.id) >= 0;
-          var cls = 'xped-option-btn';
-          if (showGrade) {
-            if (o.isCorrect) cls += ' is-correct';
-            else if (s) cls += ' is-incorrect';
-            else cls += ' is-muted';
-            if (s) cls += ' is-chosen';
-          } else if (s) {
-            cls += ' is-selected is-chosen';
-          }
-          child.className = cls;
-          child.setAttribute('aria-checked', s ? 'true' : 'false');
-          if (interactive && !allowMulti) child.tabIndex = s || (!sel.length && i === 0) ? 0 : -1;
-          var oldKey = child.querySelector('.xped-option-key');
-          if (oldKey) oldKey.remove();
-          var badge = child.querySelector('.xped-option-state');
-          if (badge) {
-            badge.textContent = '';
-            if (s) {
-              var incorrect = showGrade && !o.isCorrect;
-              if (Icons) badge.appendChild(Icons.icon(incorrect ? 'x' : 'check', 16));
-              else badge.textContent = incorrect ? '×' : '✓';
-            }
-            if (showGrade && o.isCorrect) {
-              child.appendChild(el('span', 'xped-option-key', Model.ui(lang, 'correctChoice')));
-            } else if (showGrade && s) {
-              child.appendChild(el('span', 'xped-option-key sr-only', Model.ui(lang, 'incorrectChoice')));
-            }
-          }
-        });
-      }
-
-      function showMcqFeedback(sel, revealed) {
-        feedbackHost.textContent = '';
-        peerHost.textContent = '';
-        if (!sel.length || !revealed) return;
-        var fbTexts = [];
-        sel.forEach(function (sid) {
-          var opt = (data.options || []).find(function (o) { return o.id === sid; });
-          var txt = opt && Model.getLocalized(opt.feedback, lang, defLang);
-          if (txt && fbTexts.indexOf(txt) < 0) fbTexts.push(txt);
-        });
-        var expTxt = Model.getLocalized(data.explanation, lang, defLang);
-        if (!fbTexts.length && expTxt) fbTexts.push(expTxt);
-        var outcome = null;
-        if (hasGradedKey) {
-          if (allowMulti) {
-            outcome = evaluateMultiSet(sel);
-          } else {
-            var chosenOpt = (data.options || []).find(function (o) { return o.id === sel[0]; });
-            outcome = (chosenOpt && chosenOpt.isCorrect) ? 'exact' : 'wrong';
-          }
-        }
-        if (fbTexts.length || hasGradedKey) {
-          var boxCls = outcome === 'exact' ? 'is-correct' : (outcome === 'partial' || outcome === 'wrong' ? 'is-gentle' : 'is-neutral');
-          var box = el('div', 'xped-feedback-box ' + boxCls);
-          if (outcome === 'exact') {
-            box.appendChild(el('strong', 'xped-feedback-lead', allowMulti ? Model.ui(lang, 'allCorrect') : Model.ui(lang, 'rightLead')));
-          } else if (outcome === 'partial') {
-            box.appendChild(el('strong', 'xped-feedback-lead', Model.ui(lang, 'partialCorrect')));
-          } else if (outcome === 'wrong') {
-            box.appendChild(el('strong', 'xped-feedback-lead', Model.ui(lang, 'wrongMythLead')));
-          }
-          fbTexts.forEach(function (txt) {
-            box.appendChild(el('p', 'xped-feedback-text', txt));
-          });
-          feedbackHost.appendChild(box);
-        }
-        if (interactive && block.settings && block.settings.showPeerResults && fetchAggregate) {
-          fetchAggregate(block.id).then(function (agg) {
-            peerHost.textContent = '';
-            renderPeerBars(peerHost, block, agg, lang, defLang);
-          });
-        }
-      }
-
-      var checkBtn = null;
-      if (needsSubmit) {
-        checkBtn = el('button', 'xped-btn xped-btn-primary', Model.ui(lang, 'checkAnswers'));
-        checkBtn.type = 'button';
-        checkBtn.disabled = selectedList.length === 0;
-        checkBtn.addEventListener('click', function () {
-          isChecked = true;
-          onAnswer(block.id, selectedList.slice());
-          applyMcqClasses(selectedList, true);
-          showMcqFeedback(selectedList, true);
-        });
-        checkRow.appendChild(checkBtn);
-      }
-
-      (data.options || []).forEach(function (opt, idx) {
-        var btn = el('button', 'xped-option-btn');
-        btn.type = 'button';
-        btn.setAttribute('role', allowMulti ? 'checkbox' : 'radio');
-        btn.setAttribute('aria-checked', selectedList.indexOf(opt.id) >= 0 ? 'true' : 'false');
-        btn.appendChild(el('span', 'xped-option-letter', letters[idx] || String(idx + 1)));
-        var lblSpan = field(el('span', 'xped-option-label', Model.getLocalized(opt.label, lang, defLang)), opt.label);
-        if (editable) {
-          makeEditable(lblSpan, uiText('Option ') + (idx + 1), true, function (v) { onEdit(block, 'option:' + opt.id, v); }, notifyFocus);
-        }
-        btn.appendChild(lblSpan);
-        var stateMark = el('span', 'xped-option-state');
-        stateMark.setAttribute('aria-hidden', 'true');
-        btn.appendChild(stateMark);
-        if (interactive) {
-          btn.addEventListener('click', function () {
-            var nextSel = allowMulti
-              ? (selectedList.indexOf(opt.id) >= 0 ? selectedList.filter(function (x) { return x !== opt.id; }) : selectedList.concat([opt.id]))
-              : [opt.id];
-            selectedList = nextSel;
-            if (needsSubmit) {
-              if (isChecked) onAnswer(block.id, []);
-              isChecked = false;
-              if (checkBtn) checkBtn.disabled = selectedList.length === 0;
-              applyMcqClasses(nextSel, false);
-              showMcqFeedback(nextSel, false);
-            } else {
-              onAnswer(block.id, allowMulti ? nextSel : nextSel[0]);
-              applyMcqClasses(nextSel, true);
-              showMcqFeedback(nextSel, true);
-            }
-          });
-        }
-        if (interactive && !allowMulti) {
-          btn.addEventListener('keydown', function (ev) {
-            var delta = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : (['ArrowLeft', 'ArrowUp'].includes(ev.key) ? -1 : 0);
-            if (!delta) return;
-            ev.preventDefault();
-            var options = grid.children;
-            var next = options[(idx + delta + options.length) % options.length];
-            next.focus();
-            next.click();
-          });
-        }
-        grid.appendChild(btn);
-      });
-      applyMcqClasses(selectedList, isChecked);
-      wrap.appendChild(grid);
-      if (needsSubmit) wrap.appendChild(checkRow);
-
-      if (editable) {
-        var addOptBtn = el('button', 'el-quiet-add-step', uiText('+ Add option'));
-        addOptBtn.type = 'button';
-        addOptBtn.addEventListener('click', function (e) {
-          e.stopPropagation();
-          onEdit(block, 'addOption', '');
-        });
-        wrap.appendChild(addOptBtn);
-      }
-
-      wrap.appendChild(feedbackHost);
-      wrap.appendChild(peerHost);
-      if (selectedList.length && isChecked) showMcqFeedback(selectedList, true);
-      return wrap;
-    }
-
-    if (block.type === 'myth_fact') {
-      // ZERO redundant "FABEL / FEIT" eyebrow above the statement!
-      var stEl = styledField('statement', 'h3', 'xped-question-text', Model.getLocalized(data.statement, lang, defLang));
-      field(stEl, data.statement);
-      makeEditable(stEl, uiText('Click to write a common pain belief statement…'), editable, function (v) { onEdit(block, 'statement', v); }, notifyFocus);
-      if (editable || stEl.textContent.trim()) wrap.appendChild(stEl);
-
-      var picked = answers[block.id] || '';
-      var row = el('div', 'xped-myth-row');
-      row.setAttribute('role', 'group');
-      labelControl(row, stEl);
-      var fb = el('div');
-
-      function applyMythClasses(choice) {
-        var rightVal = data.correctAnswer || 'myth';
-        Array.prototype.forEach.call(row.children, function (c, i) {
-          var v = i === 0 ? 'myth' : 'fact';
-          var cls = 'xped-option-btn xped-myth-btn';
-          var icoSlot = c.querySelector('.xped-myth-status-ico');
-          if (icoSlot) icoSlot.textContent = '';
-          c.setAttribute('aria-pressed', choice === v ? 'true' : 'false');
-          if (choice) {
-            if (v === rightVal) {
-              cls += ' is-correct';
-              if (icoSlot && Icons) icoSlot.appendChild(Icons.icon('checkCircle', 18));
-            } else if (choice === v) {
-              cls += ' is-incorrect';
-              if (icoSlot && Icons) icoSlot.appendChild(Icons.icon('x', 18));
-            } else {
-              cls += ' is-muted';
-            }
-          }
-          c.className = cls;
-        });
-      }
-
-      function drawMythFeedback(choice) {
-        fb.textContent = '';
-        if (!choice) return;
-        var rightVal = data.correctAnswer || 'myth';
-        var isRight = choice === rightVal;
-        var box = el('div', 'xped-feedback-box ' + (isRight ? 'is-correct' : 'is-gentle'));
-        var leadText = isRight ? Model.ui(lang, 'rightLead') : Model.ui(lang, 'wrongMythLead');
-        box.appendChild(el('strong', 'xped-feedback-lead', leadText));
-        var ansLabel = rightVal === 'fact' ? Model.ui(lang, 'fact') : Model.ui(lang, 'myth');
-        var expText = Model.getLocalized(data.explanation, lang, defLang) || '';
-        var p = el('p', 'xped-feedback-text');
-        if (expText && expText.toLowerCase().indexOf(ansLabel.toLowerCase()) !== 0) {
-          p.appendChild(el('strong', '', ansLabel + ': '));
-        }
-        p.appendChild(document.createTextNode(expText));
-        var srcMeta = Model.normalizeCitationLink(data.sourceUrl);
-        if (srcMeta.url && !ctx.combineSources) {
-          var a = document.createElement('a');
-          a.href = srcMeta.url;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.textContent = ' ' + (Model.getLocalized(data.sourceLabel, lang, defLang) || srcMeta.label || Model.ui(lang, 'sourcesBar'));
-          p.appendChild(a);
-        }
-        box.appendChild(p);
-        box.appendChild(el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ' + Model.ui(lang, choice)));
-        fb.appendChild(box);
-      }
-
-      // UX-105: Neutral before answering — zero pre-answer X/Check cues!
-      ['myth', 'fact'].forEach(function (val) {
-        var btn = el('button', 'xped-option-btn xped-myth-btn');
-        btn.type = 'button';
-        btn.setAttribute('aria-pressed', picked === val ? 'true' : 'false');
-        var icoSlot = el('span', 'xped-myth-status-ico');
-        icoSlot.setAttribute('aria-hidden', 'true');
-        btn.appendChild(icoSlot);
-        btn.appendChild(el('span', '', Model.ui(lang, val)));
-        if (interactive) {
-          btn.addEventListener('click', function () {
-            picked = val;
-            onAnswer(block.id, val);
-            applyMythClasses(val);
-            drawMythFeedback(val);
-          });
-        }
-        row.appendChild(btn);
-      });
-      if (picked) applyMythClasses(picked);
-      wrap.appendChild(row);
-      wrap.appendChild(fb);
-      if (picked) drawMythFeedback(picked);
-      return wrap;
-    }
-
-    if (block.type === 'scale') {
-      var sq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
-      field(sq, data.question);
-      makeEditable(sq, uiText('Click to write your scale prompt…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
-      if (editable || sq.textContent.trim()) wrap.appendChild(sq);
-      var minV = Number.isFinite(data.min) ? data.min : 0;
-      var maxV = Number.isFinite(data.max) ? data.max : 10;
-      var midV = Math.round((minV + maxV) / 2);
-      var hasValue = answers[block.id] !== undefined && answers[block.id] !== null && answers[block.id] !== '';
-      var curVal = hasValue ? Number(answers[block.id]) : midV;
-      var sw = el('div', 'xped-scale-wrap' + (!hasValue && interactive ? ' is-untouched' : ''));
-      var topRow = el('div', 'xped-step-kicker-row');
-      topRow.appendChild(el('span', '', Model.ui(lang, 'yourAnswer')));
-      var pillWrap = el('div', 'el-btn-row');
-      var pill = el('span', 'xped-scale-value-pill' + (!hasValue && interactive ? ' is-untouched' : ''), hasValue || !interactive ? String(curVal) : Model.ui(lang, 'notChosenYet'));
-      pillWrap.appendChild(pill);
-      var midBtn = null;
-      if (interactive && !hasValue) {
-        midBtn = el('button', 'xped-btn xped-btn-ghost xped-scale-mid-btn', Model.ui(lang, 'chooseMidpoint', { n: midV }));
-        midBtn.type = 'button';
-        pillWrap.appendChild(midBtn);
-      }
-      topRow.appendChild(pillWrap);
-      sw.appendChild(topRow);
-
-      var slider = document.createElement('input');
-      slider.type = 'range';
-      slider.className = 'xped-range';
-      slider.min = String(minV);
-      slider.max = String(maxV);
-      slider.value = String(curVal);
-      labelControl(slider, sq);
-      var lblsId = 'scale-end-' + instanceId;
-      slider.setAttribute('aria-describedby', lblsId);
-      slider.setAttribute('aria-valuetext', hasValue ? String(curVal) : Model.ui(lang, 'notChosenYet'));
-
-      var peerHostS = el('div');
-      function commitScaleVal(valNum, loadPeers) {
-        hasValue = true;
-        sw.classList.remove('is-untouched');
-        pill.classList.remove('is-untouched');
-        pill.textContent = String(valNum);
-        slider.value = String(valNum);
-        slider.setAttribute('aria-valuetext', String(valNum));
-        if (midBtn && midBtn.parentNode) midBtn.remove();
-        onAnswer(block.id, valNum);
-        if (loadPeers && block.settings && block.settings.showPeerResults && fetchAggregate) {
-          fetchAggregate(block.id).then(function (agg) {
-            peerHostS.textContent = '';
-            renderPeerBars(peerHostS, block, agg, lang, defLang);
-          });
-        }
-      }
-      if (interactive) {
-        if (midBtn) midBtn.addEventListener('click', function () { commitScaleVal(midV, true); });
-        slider.addEventListener('input', function () { commitScaleVal(Number(slider.value), false); });
-        slider.addEventListener('change', function () { commitScaleVal(Number(slider.value), true); });
-        slider.addEventListener('pointerup', function () {
-          if (!hasValue) commitScaleVal(Number(slider.value), true);
-        });
-      }
-      sw.appendChild(slider);
-      var lbls = el('div', 'xped-scale-labels');
-      lbls.id = lblsId;
-      lbls.appendChild(field(el('span', '', Model.scaleEndLabel(minV, Model.getLocalized(data.minLabel, lang, defLang))), data.minLabel));
-      lbls.appendChild(field(el('span', '', Model.scaleEndLabel(maxV, Model.getLocalized(data.maxLabel, lang, defLang))), data.maxLabel));
-      sw.appendChild(lbls);
-      wrap.appendChild(sw);
-      var sfb = Model.getLocalized(data.feedback, lang, defLang);
-      if (sfb) wrap.appendChild(el('p', 'xped-caption', sfb));
-      wrap.appendChild(peerHostS);
-      return wrap;
-    }
-
-    if (block.type === 'reflection') {
-      var rp = styledField('prompt', 'h3', 'xped-question-text', Model.getLocalized(data.prompt, lang, defLang));
-      field(rp, data.prompt);
-      makeEditable(rp, uiText('Click to write your reflection prompt…'), editable, function (v) { onEdit(block, 'prompt', v); });
-      if (editable || rp.textContent.trim()) wrap.appendChild(rp);
-      var ta = document.createElement('textarea');
-      ta.className = 'xped-textarea';
-      ta.rows = 4;
-      labelControl(ta, rp);
-      if (ctx.collectResponses) {
-        var reflectionNote = el('p', 'xped-caption', Model.ui(lang, 'reflectionAccess'));
-        reflectionNote.id = 'reflection-access-' + instanceId;
-        wrap.appendChild(reflectionNote);
-        ta.setAttribute('aria-describedby', reflectionNote.id);
-      }
-      field(ta, data.placeholder);
-      ta.placeholder = Model.getLocalized(data.placeholder, lang, defLang);
-      ta.value = String(answers[block.id] || '');
-      ta.readOnly = !interactive;
-      if (interactive) ta.addEventListener('input', function () { onAnswer(block.id, ta.value); });
-      wrap.appendChild(ta);
-      return wrap;
-    }
-
-    if (block.type === 'wordcloud') {
-      var wq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
-      field(wq, data.question);
-      makeEditable(wq, uiText('Click to write your word cloud question…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
-      if (editable || wq.textContent.trim()) wrap.appendChild(wq);
-      var maxW = data.maxWords || 3;
-      var words = Array.isArray(answers[block.id]) ? answers[block.id].slice() : [];
-      var rowW = el('div', 'xped-input-actions');
-      var inp = document.createElement('input');
-      inp.type = 'text';
-      inp.className = 'xped-input';
-      field(inp, data.placeholder);
-      inp.placeholder = Model.getLocalized(data.placeholder, lang, defLang) || Model.ui(lang, 'addWordPlaceholder');
-      labelControl(inp, wq);
-      if (ctx.sharedAnswer) {
-        var wordNotice = el('p', 'xped-caption', Model.ui(lang, 'sharedWords'));
-        wordNotice.id = 'wordcloud-access-' + instanceId;
-        wrap.appendChild(wordNotice);
-        inp.setAttribute('aria-describedby', wordNotice.id);
-      }
-      inp.disabled = !interactive;
-      var addBtn = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addWordBtn'));
-      addBtn.type = 'button';
-      addBtn.disabled = !interactive;
-      var countLine = el('p', 'xped-caption xped-limit-meta');
-      countLine.setAttribute('aria-live', 'polite');
-      // Room for a row of words is kept from the start, so adding one does not push the next question down.
-      var tagsBox = el('div', 'xped-word-tags' + (interactive ? ' has-room' : ''));
-      var peerBoxW = el('div');
-
-      function updateWordCount(limitHit) {
-        if (limitHit) {
-          countLine.textContent = Model.ui(lang, 'wordsLimitReached', { max: maxW });
-          countLine.classList.add('is-warn');
-        } else {
-          countLine.textContent = Model.ui(lang, 'wordsRemaining', { n: words.length, max: maxW });
-          countLine.classList.remove('is-warn');
-        }
-      }
-
-      function drawTags(focusIndex) {
-        tagsBox.textContent = '';
-        var rmButtons = [];
-        words.forEach(function (w, idx) {
-          var chip = el('span', 'xped-word-chip');
-          chip.appendChild(el('span', '', w));
-          if (interactive) {
-            var rm = el('button', 'xped-word-rm', '×');
-            rm.type = 'button';
-            rm.setAttribute('aria-label', Model.ui(lang, 'removeWord', { word: w }));
-            rm.addEventListener('click', function () {
-              words.splice(idx, 1);
-              onAnswer(block.id, words.slice());
-              drawTags(Math.min(idx, words.length - 1));
-            });
-            rmButtons.push(rm);
-            chip.appendChild(rm);
-          }
-          tagsBox.appendChild(chip);
-        });
-        updateWordCount(false);
-        if (typeof focusIndex === 'number') {
-          if (rmButtons[focusIndex]) rmButtons[focusIndex].focus();
-          else if (interactive) inp.focus();
-        }
-      }
-
-      function addWord() {
-        var val = inp.value.trim();
-        if (!val) return;
-        if (words.length >= maxW) {
-          updateWordCount(true);
-          return;
-        }
-        words.push(val);
-        inp.value = '';
-        onAnswer(block.id, words.slice());
-        drawTags();
-        if (block.settings && block.settings.showPeerResults && fetchAggregate) {
-          fetchAggregate(block.id).then(function (agg) {
-            peerBoxW.textContent = '';
-            renderPeerBars(peerBoxW, block, agg, lang, defLang);
-          });
-        }
-      }
-      if (interactive) {
-        addBtn.addEventListener('click', addWord);
-        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addWord(); } });
-      }
-      rowW.appendChild(inp);
-      rowW.appendChild(addBtn);
-      wrap.appendChild(rowW);
-      wrap.appendChild(countLine);
-      wrap.appendChild(tagsBox);
-      wrap.appendChild(peerBoxW);
-      drawTags();
-      return wrap;
-    }
-
-    if (block.type === 'ranking') {
-      var rq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
-      field(rq, data.question);
-      makeEditable(rq, uiText('Click to write your ranking prompt…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
-      if (editable || rq.textContent.trim()) wrap.appendChild(rq);
-      var items = data.items || [];
-      var order = Array.isArray(answers[block.id]) && answers[block.id].length === items.length
-        ? answers[block.id].slice()
-        : items.map(function (it) { return it.id; });
-      var liveRank = el('span', 'sr-only');
-      liveRank.setAttribute('aria-live', 'polite');
-      var listEl = el('div', 'xped-options-grid');
-
-      function drawRank(focusTarget) {
-        listEl.textContent = '';
-        order.forEach(function (id, idx) {
-          var item = items.find(function (it) { return it.id === id; });
-          if (!item) return;
-          var itemLabel = Model.getLocalized(item.label, lang, defLang);
-          var r = el('div', 'xped-rank-item');
-          var left = el('div', 'el-btn-row');
-          left.appendChild(el('span', 'xped-rank-pos', String(idx + 1)));
-          left.appendChild(field(el('span', '', itemLabel), item.label));
-          r.appendChild(left);
-          if (interactive) {
-            var acts = el('div', 'el-btn-row');
-            var up = el('button', 'el-icon-btn');
-            up.type = 'button';
-            up.setAttribute('aria-label', Model.ui(lang, 'up') + ' - ' + itemLabel);
-            up.setAttribute('data-rank-id', id);
-            up.setAttribute('data-rank-dir', 'up');
-            up.disabled = idx === 0;
-            if (Icons) up.appendChild(Icons.icon('chevronUp', 16));
-            up.addEventListener('click', function () {
-              var tmp = order[idx - 1];
-              order[idx - 1] = order[idx];
-              order[idx] = tmp;
-              onAnswer(block.id, order.slice());
-              liveRank.textContent = Model.ui(lang, 'movedItem', { label: itemLabel, pos: idx, total: order.length });
-              drawRank({ id: id, dir: idx - 1 === 0 ? 'down' : 'up' });
-            });
-            var dn = el('button', 'el-icon-btn');
-            dn.type = 'button';
-            dn.setAttribute('aria-label', Model.ui(lang, 'down') + ' - ' + itemLabel);
-            dn.setAttribute('data-rank-id', id);
-            dn.setAttribute('data-rank-dir', 'down');
-            dn.disabled = idx === order.length - 1;
-            if (Icons) dn.appendChild(Icons.icon('chevronDown', 16));
-            dn.addEventListener('click', function () {
-              var tmp = order[idx + 1];
-              order[idx + 1] = order[idx];
-              order[idx] = tmp;
-              onAnswer(block.id, order.slice());
-              liveRank.textContent = Model.ui(lang, 'movedItem', { label: itemLabel, pos: idx + 2, total: order.length });
-              drawRank({ id: id, dir: idx + 1 === order.length - 1 ? 'up' : 'down' });
-            });
-            acts.appendChild(up);
-            acts.appendChild(dn);
-            r.appendChild(acts);
-          }
-          listEl.appendChild(r);
-        });
-        if (focusTarget) {
-          var nextFocus = listEl.querySelector('button[data-rank-id="' + CSS.escape(focusTarget.id) + '"][data-rank-dir="' + focusTarget.dir + '"]');
-          if (nextFocus && !nextFocus.disabled) nextFocus.focus();
-        }
-      }
-      drawRank();
-      wrap.appendChild(liveRank);
-      wrap.appendChild(listEl);
-      return wrap;
-    }
-
     if (block.type === 'hotspot') {
       var ht = styledField('title', 'h3', 'xped-question-text', Model.getLocalized(data.title, lang, defLang));
       field(ht, data.title);
@@ -1721,6 +1162,12 @@
     sources: renderSourcesBlock,
     stat_highlight: renderStatBlock,
     custom_visual: renderCustomVisualBlock,
+    mcq: renderMcqBlock,
+    myth_fact: renderMythFactBlock,
+    scale: renderScaleBlock,
+    reflection: renderReflectionBlock,
+    wordcloud: renderWordcloudBlock,
+    ranking: renderRankingBlock,
   };
 
   /* Text with an optional heading; editable with its own formatting bar. */
@@ -2444,6 +1891,598 @@
         wrap.appendChild(credit);
       }
     }
+    return wrap;
+  }
+
+  /* A question with options: a poll or a knowledge check, with feedback and the group's answers. */
+  function renderMcqBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, fetchAggregate = scope.fetchAggregate, labelControl = scope.labelControl,
+      data = scope.data, field = scope.field, styledField = scope.styledField, notifyFocus = scope.notifyFocus,
+      wrap = scope.wrap;
+    var qh = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
+    field(qh, data.question);
+    makeEditable(qh, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
+    if (editable || qh.textContent.trim()) wrap.appendChild(qh);
+    var sub = Model.getLocalized(data.subtitle, lang, defLang);
+    if (sub || editable) {
+      var subEl = styledField('subtitle', 'p', 'xped-caption', sub);
+      field(subEl, data.subtitle);
+      makeEditable(subEl, uiText('Optional helper subtitle…'), editable, function (v) { onEdit(block, 'subtitle', v); }, notifyFocus);
+      wrap.appendChild(subEl);
+    }
+    var current = answers[block.id];
+    var allowMulti = !!(block.settings && block.settings.allowMultiple);
+    var selectedList = Array.isArray(current) ? current.slice() : (current ? [current] : []);
+    var hasGradedKey = (data.graded !== false) && (data.options || []).some(function (o) { return !!o.isCorrect; });
+    var needsSubmit = interactive && allowMulti && hasGradedKey && data.checkMode !== 'immediate';
+    var isChecked = !needsSubmit ? selectedList.length > 0 : (Array.isArray(current) && current.length > 0);
+    var grid = el('div', 'xped-options-grid');
+    grid.setAttribute('role', allowMulti ? 'group' : 'radiogroup');
+    labelControl(grid, qh);
+    var checkRow = el('div', 'xped-mcq-check-row');
+    var feedbackHost = el('div');
+    feedbackHost.setAttribute('aria-live', 'polite');
+    var peerHost = el('div');
+    var letters = 'ABCDEFGHIJKLMNOPQRST';
+
+    function evaluateMultiSet(sel) {
+      var correctIds = (data.options || []).filter(function (o) { return !!o.isCorrect; }).map(function (o) { return o.id; });
+      var selSet = Object.create(null);
+      sel.forEach(function (id) { selSet[id] = true; });
+      var rightSelected = correctIds.filter(function (id) { return !!selSet[id]; }).length;
+      var wrongSelected = sel.filter(function (id) { return correctIds.indexOf(id) < 0; }).length;
+      if (rightSelected === correctIds.length && wrongSelected === 0 && correctIds.length > 0) return 'exact';
+      if (rightSelected > 0) return 'partial';
+      return 'wrong';
+    }
+
+    function applyMcqClasses(sel, revealed) {
+      var showGrade = revealed && sel.length > 0 && hasGradedKey;
+      Array.prototype.forEach.call(grid.children, function (child, i) {
+        var o = data.options[i];
+        var s = sel.indexOf(o.id) >= 0;
+        var cls = 'xped-option-btn';
+        if (showGrade) {
+          if (o.isCorrect) cls += ' is-correct';
+          else if (s) cls += ' is-incorrect';
+          else cls += ' is-muted';
+          if (s) cls += ' is-chosen';
+        } else if (s) {
+          cls += ' is-selected is-chosen';
+        }
+        child.className = cls;
+        child.setAttribute('aria-checked', s ? 'true' : 'false');
+        if (interactive && !allowMulti) child.tabIndex = s || (!sel.length && i === 0) ? 0 : -1;
+        var oldKey = child.querySelector('.xped-option-key');
+        if (oldKey) oldKey.remove();
+        var badge = child.querySelector('.xped-option-state');
+        if (badge) {
+          badge.textContent = '';
+          if (s) {
+            var incorrect = showGrade && !o.isCorrect;
+            if (Icons) badge.appendChild(Icons.icon(incorrect ? 'x' : 'check', 16));
+            else badge.textContent = incorrect ? '×' : '✓';
+          }
+          if (showGrade && o.isCorrect) {
+            child.appendChild(el('span', 'xped-option-key', Model.ui(lang, 'correctChoice')));
+          } else if (showGrade && s) {
+            child.appendChild(el('span', 'xped-option-key sr-only', Model.ui(lang, 'incorrectChoice')));
+          }
+        }
+      });
+    }
+
+    function showMcqFeedback(sel, revealed) {
+      feedbackHost.textContent = '';
+      peerHost.textContent = '';
+      if (!sel.length || !revealed) return;
+      var fbTexts = [];
+      sel.forEach(function (sid) {
+        var opt = (data.options || []).find(function (o) { return o.id === sid; });
+        var txt = opt && Model.getLocalized(opt.feedback, lang, defLang);
+        if (txt && fbTexts.indexOf(txt) < 0) fbTexts.push(txt);
+      });
+      var expTxt = Model.getLocalized(data.explanation, lang, defLang);
+      if (!fbTexts.length && expTxt) fbTexts.push(expTxt);
+      var outcome = null;
+      if (hasGradedKey) {
+        if (allowMulti) {
+          outcome = evaluateMultiSet(sel);
+        } else {
+          var chosenOpt = (data.options || []).find(function (o) { return o.id === sel[0]; });
+          outcome = (chosenOpt && chosenOpt.isCorrect) ? 'exact' : 'wrong';
+        }
+      }
+      if (fbTexts.length || hasGradedKey) {
+        var boxCls = outcome === 'exact' ? 'is-correct' : (outcome === 'partial' || outcome === 'wrong' ? 'is-gentle' : 'is-neutral');
+        var box = el('div', 'xped-feedback-box ' + boxCls);
+        if (outcome === 'exact') {
+          box.appendChild(el('strong', 'xped-feedback-lead', allowMulti ? Model.ui(lang, 'allCorrect') : Model.ui(lang, 'rightLead')));
+        } else if (outcome === 'partial') {
+          box.appendChild(el('strong', 'xped-feedback-lead', Model.ui(lang, 'partialCorrect')));
+        } else if (outcome === 'wrong') {
+          box.appendChild(el('strong', 'xped-feedback-lead', Model.ui(lang, 'wrongMythLead')));
+        }
+        fbTexts.forEach(function (txt) {
+          box.appendChild(el('p', 'xped-feedback-text', txt));
+        });
+        feedbackHost.appendChild(box);
+      }
+      if (interactive && block.settings && block.settings.showPeerResults && fetchAggregate) {
+        fetchAggregate(block.id).then(function (agg) {
+          peerHost.textContent = '';
+          renderPeerBars(peerHost, block, agg, lang, defLang);
+        });
+      }
+    }
+
+    var checkBtn = null;
+    if (needsSubmit) {
+      checkBtn = el('button', 'xped-btn xped-btn-primary', Model.ui(lang, 'checkAnswers'));
+      checkBtn.type = 'button';
+      checkBtn.disabled = selectedList.length === 0;
+      checkBtn.addEventListener('click', function () {
+        isChecked = true;
+        onAnswer(block.id, selectedList.slice());
+        applyMcqClasses(selectedList, true);
+        showMcqFeedback(selectedList, true);
+      });
+      checkRow.appendChild(checkBtn);
+    }
+
+    (data.options || []).forEach(function (opt, idx) {
+      var btn = el('button', 'xped-option-btn');
+      btn.type = 'button';
+      btn.setAttribute('role', allowMulti ? 'checkbox' : 'radio');
+      btn.setAttribute('aria-checked', selectedList.indexOf(opt.id) >= 0 ? 'true' : 'false');
+      btn.appendChild(el('span', 'xped-option-letter', letters[idx] || String(idx + 1)));
+      var lblSpan = field(el('span', 'xped-option-label', Model.getLocalized(opt.label, lang, defLang)), opt.label);
+      if (editable) {
+        makeEditable(lblSpan, uiText('Option ') + (idx + 1), true, function (v) { onEdit(block, 'option:' + opt.id, v); }, notifyFocus);
+      }
+      btn.appendChild(lblSpan);
+      var stateMark = el('span', 'xped-option-state');
+      stateMark.setAttribute('aria-hidden', 'true');
+      btn.appendChild(stateMark);
+      if (interactive) {
+        btn.addEventListener('click', function () {
+          var nextSel = allowMulti
+            ? (selectedList.indexOf(opt.id) >= 0 ? selectedList.filter(function (x) { return x !== opt.id; }) : selectedList.concat([opt.id]))
+            : [opt.id];
+          selectedList = nextSel;
+          if (needsSubmit) {
+            if (isChecked) onAnswer(block.id, []);
+            isChecked = false;
+            if (checkBtn) checkBtn.disabled = selectedList.length === 0;
+            applyMcqClasses(nextSel, false);
+            showMcqFeedback(nextSel, false);
+          } else {
+            onAnswer(block.id, allowMulti ? nextSel : nextSel[0]);
+            applyMcqClasses(nextSel, true);
+            showMcqFeedback(nextSel, true);
+          }
+        });
+      }
+      if (interactive && !allowMulti) {
+        btn.addEventListener('keydown', function (ev) {
+          var delta = ['ArrowRight', 'ArrowDown'].includes(ev.key) ? 1 : (['ArrowLeft', 'ArrowUp'].includes(ev.key) ? -1 : 0);
+          if (!delta) return;
+          ev.preventDefault();
+          var options = grid.children;
+          var next = options[(idx + delta + options.length) % options.length];
+          next.focus();
+          next.click();
+        });
+      }
+      grid.appendChild(btn);
+    });
+    applyMcqClasses(selectedList, isChecked);
+    wrap.appendChild(grid);
+    if (needsSubmit) wrap.appendChild(checkRow);
+
+    if (editable) {
+      var addOptBtn = el('button', 'el-quiet-add-step', uiText('+ Add option'));
+      addOptBtn.type = 'button';
+      addOptBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        onEdit(block, 'addOption', '');
+      });
+      wrap.appendChild(addOptBtn);
+    }
+
+    wrap.appendChild(feedbackHost);
+    wrap.appendChild(peerHost);
+    if (selectedList.length && isChecked) showMcqFeedback(selectedList, true);
+    return wrap;
+  }
+
+  /* Myth or fact: a statement, two buttons and the explanation. */
+  function renderMythFactBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, Icons = scope.Icons, lang = scope.lang,
+      defLang = scope.defLang, interactive = scope.interactive, editable = scope.editable, answers = scope.answers,
+      onAnswer = scope.onAnswer, onEdit = scope.onEdit, labelControl = scope.labelControl, data = scope.data,
+      field = scope.field, styledField = scope.styledField, notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    // ZERO redundant "FABEL / FEIT" eyebrow above the statement!
+    var stEl = styledField('statement', 'h3', 'xped-question-text', Model.getLocalized(data.statement, lang, defLang));
+    field(stEl, data.statement);
+    makeEditable(stEl, uiText('Click to write a common pain belief statement…'), editable, function (v) { onEdit(block, 'statement', v); }, notifyFocus);
+    if (editable || stEl.textContent.trim()) wrap.appendChild(stEl);
+
+    var picked = answers[block.id] || '';
+    var row = el('div', 'xped-myth-row');
+    row.setAttribute('role', 'group');
+    labelControl(row, stEl);
+    var fb = el('div');
+
+    function applyMythClasses(choice) {
+      var rightVal = data.correctAnswer || 'myth';
+      Array.prototype.forEach.call(row.children, function (c, i) {
+        var v = i === 0 ? 'myth' : 'fact';
+        var cls = 'xped-option-btn xped-myth-btn';
+        var icoSlot = c.querySelector('.xped-myth-status-ico');
+        if (icoSlot) icoSlot.textContent = '';
+        c.setAttribute('aria-pressed', choice === v ? 'true' : 'false');
+        if (choice) {
+          if (v === rightVal) {
+            cls += ' is-correct';
+            if (icoSlot && Icons) icoSlot.appendChild(Icons.icon('checkCircle', 18));
+          } else if (choice === v) {
+            cls += ' is-incorrect';
+            if (icoSlot && Icons) icoSlot.appendChild(Icons.icon('x', 18));
+          } else {
+            cls += ' is-muted';
+          }
+        }
+        c.className = cls;
+      });
+    }
+
+    function drawMythFeedback(choice) {
+      fb.textContent = '';
+      if (!choice) return;
+      var rightVal = data.correctAnswer || 'myth';
+      var isRight = choice === rightVal;
+      var box = el('div', 'xped-feedback-box ' + (isRight ? 'is-correct' : 'is-gentle'));
+      var leadText = isRight ? Model.ui(lang, 'rightLead') : Model.ui(lang, 'wrongMythLead');
+      box.appendChild(el('strong', 'xped-feedback-lead', leadText));
+      var ansLabel = rightVal === 'fact' ? Model.ui(lang, 'fact') : Model.ui(lang, 'myth');
+      var expText = Model.getLocalized(data.explanation, lang, defLang) || '';
+      var p = el('p', 'xped-feedback-text');
+      if (expText && expText.toLowerCase().indexOf(ansLabel.toLowerCase()) !== 0) {
+        p.appendChild(el('strong', '', ansLabel + ': '));
+      }
+      p.appendChild(document.createTextNode(expText));
+      var srcMeta = Model.normalizeCitationLink(data.sourceUrl);
+      if (srcMeta.url && !ctx.combineSources) {
+        var a = document.createElement('a');
+        a.href = srcMeta.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = ' ' + (Model.getLocalized(data.sourceLabel, lang, defLang) || srcMeta.label || Model.ui(lang, 'sourcesBar'));
+        p.appendChild(a);
+      }
+      box.appendChild(p);
+      box.appendChild(el('p', 'xped-caption', Model.ui(lang, 'yourAnswer') + ': ' + Model.ui(lang, choice)));
+      fb.appendChild(box);
+    }
+
+    // UX-105: Neutral before answering — zero pre-answer X/Check cues!
+    ['myth', 'fact'].forEach(function (val) {
+      var btn = el('button', 'xped-option-btn xped-myth-btn');
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', picked === val ? 'true' : 'false');
+      var icoSlot = el('span', 'xped-myth-status-ico');
+      icoSlot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(icoSlot);
+      btn.appendChild(el('span', '', Model.ui(lang, val)));
+      if (interactive) {
+        btn.addEventListener('click', function () {
+          picked = val;
+          onAnswer(block.id, val);
+          applyMythClasses(val);
+          drawMythFeedback(val);
+        });
+      }
+      row.appendChild(btn);
+    });
+    if (picked) applyMythClasses(picked);
+    wrap.appendChild(row);
+    wrap.appendChild(fb);
+    if (picked) drawMythFeedback(picked);
+    return wrap;
+  }
+
+  /* A scale from its lowest to its highest number, with the group's average. */
+  function renderScaleBlock(scope) {
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, fetchAggregate = scope.fetchAggregate, instanceId = scope.instanceId,
+      labelControl = scope.labelControl, data = scope.data, field = scope.field, styledField = scope.styledField,
+      notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var sq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
+    field(sq, data.question);
+    makeEditable(sq, uiText('Click to write your scale prompt…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
+    if (editable || sq.textContent.trim()) wrap.appendChild(sq);
+    var minV = Number.isFinite(data.min) ? data.min : 0;
+    var maxV = Number.isFinite(data.max) ? data.max : 10;
+    var midV = Math.round((minV + maxV) / 2);
+    var hasValue = answers[block.id] !== undefined && answers[block.id] !== null && answers[block.id] !== '';
+    var curVal = hasValue ? Number(answers[block.id]) : midV;
+    var sw = el('div', 'xped-scale-wrap' + (!hasValue && interactive ? ' is-untouched' : ''));
+    var topRow = el('div', 'xped-step-kicker-row');
+    topRow.appendChild(el('span', '', Model.ui(lang, 'yourAnswer')));
+    var pillWrap = el('div', 'el-btn-row');
+    var pill = el('span', 'xped-scale-value-pill' + (!hasValue && interactive ? ' is-untouched' : ''), hasValue || !interactive ? String(curVal) : Model.ui(lang, 'notChosenYet'));
+    pillWrap.appendChild(pill);
+    var midBtn = null;
+    if (interactive && !hasValue) {
+      midBtn = el('button', 'xped-btn xped-btn-ghost xped-scale-mid-btn', Model.ui(lang, 'chooseMidpoint', { n: midV }));
+      midBtn.type = 'button';
+      pillWrap.appendChild(midBtn);
+    }
+    topRow.appendChild(pillWrap);
+    sw.appendChild(topRow);
+
+    var slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'xped-range';
+    slider.min = String(minV);
+    slider.max = String(maxV);
+    slider.value = String(curVal);
+    labelControl(slider, sq);
+    var lblsId = 'scale-end-' + instanceId;
+    slider.setAttribute('aria-describedby', lblsId);
+    slider.setAttribute('aria-valuetext', hasValue ? String(curVal) : Model.ui(lang, 'notChosenYet'));
+
+    var peerHostS = el('div');
+    function commitScaleVal(valNum, loadPeers) {
+      hasValue = true;
+      sw.classList.remove('is-untouched');
+      pill.classList.remove('is-untouched');
+      pill.textContent = String(valNum);
+      slider.value = String(valNum);
+      slider.setAttribute('aria-valuetext', String(valNum));
+      if (midBtn && midBtn.parentNode) midBtn.remove();
+      onAnswer(block.id, valNum);
+      if (loadPeers && block.settings && block.settings.showPeerResults && fetchAggregate) {
+        fetchAggregate(block.id).then(function (agg) {
+          peerHostS.textContent = '';
+          renderPeerBars(peerHostS, block, agg, lang, defLang);
+        });
+      }
+    }
+    if (interactive) {
+      if (midBtn) midBtn.addEventListener('click', function () { commitScaleVal(midV, true); });
+      slider.addEventListener('input', function () { commitScaleVal(Number(slider.value), false); });
+      slider.addEventListener('change', function () { commitScaleVal(Number(slider.value), true); });
+      slider.addEventListener('pointerup', function () {
+        if (!hasValue) commitScaleVal(Number(slider.value), true);
+      });
+    }
+    sw.appendChild(slider);
+    var lbls = el('div', 'xped-scale-labels');
+    lbls.id = lblsId;
+    lbls.appendChild(field(el('span', '', Model.scaleEndLabel(minV, Model.getLocalized(data.minLabel, lang, defLang))), data.minLabel));
+    lbls.appendChild(field(el('span', '', Model.scaleEndLabel(maxV, Model.getLocalized(data.maxLabel, lang, defLang))), data.maxLabel));
+    sw.appendChild(lbls);
+    wrap.appendChild(sw);
+    var sfb = Model.getLocalized(data.feedback, lang, defLang);
+    if (sfb) wrap.appendChild(el('p', 'xped-caption', sfb));
+    wrap.appendChild(peerHostS);
+    return wrap;
+  }
+
+  /* A reflection: a prompt and a text field. */
+  function renderReflectionBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, instanceId = scope.instanceId, labelControl = scope.labelControl, data = scope.data,
+      field = scope.field, styledField = scope.styledField, wrap = scope.wrap;
+    var rp = styledField('prompt', 'h3', 'xped-question-text', Model.getLocalized(data.prompt, lang, defLang));
+    field(rp, data.prompt);
+    makeEditable(rp, uiText('Click to write your reflection prompt…'), editable, function (v) { onEdit(block, 'prompt', v); });
+    if (editable || rp.textContent.trim()) wrap.appendChild(rp);
+    var ta = document.createElement('textarea');
+    ta.className = 'xped-textarea';
+    ta.rows = 4;
+    labelControl(ta, rp);
+    if (ctx.collectResponses) {
+      var reflectionNote = el('p', 'xped-caption', Model.ui(lang, 'reflectionAccess'));
+      reflectionNote.id = 'reflection-access-' + instanceId;
+      wrap.appendChild(reflectionNote);
+      ta.setAttribute('aria-describedby', reflectionNote.id);
+    }
+    field(ta, data.placeholder);
+    ta.placeholder = Model.getLocalized(data.placeholder, lang, defLang);
+    ta.value = String(answers[block.id] || '');
+    ta.readOnly = !interactive;
+    if (interactive) ta.addEventListener('input', function () { onAnswer(block.id, ta.value); });
+    wrap.appendChild(ta);
+    return wrap;
+  }
+
+  /* A word cloud: a question, a word field and the group's words. */
+  function renderWordcloudBlock(scope) {
+    var block = scope.block, ctx = scope.ctx, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, fetchAggregate = scope.fetchAggregate, instanceId = scope.instanceId,
+      labelControl = scope.labelControl, data = scope.data, field = scope.field, styledField = scope.styledField,
+      notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var wq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
+    field(wq, data.question);
+    makeEditable(wq, uiText('Click to write your word cloud question…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
+    if (editable || wq.textContent.trim()) wrap.appendChild(wq);
+    var maxW = data.maxWords || 3;
+    var words = Array.isArray(answers[block.id]) ? answers[block.id].slice() : [];
+    var rowW = el('div', 'xped-input-actions');
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'xped-input';
+    field(inp, data.placeholder);
+    inp.placeholder = Model.getLocalized(data.placeholder, lang, defLang) || Model.ui(lang, 'addWordPlaceholder');
+    labelControl(inp, wq);
+    if (ctx.sharedAnswer) {
+      var wordNotice = el('p', 'xped-caption', Model.ui(lang, 'sharedWords'));
+      wordNotice.id = 'wordcloud-access-' + instanceId;
+      wrap.appendChild(wordNotice);
+      inp.setAttribute('aria-describedby', wordNotice.id);
+    }
+    inp.disabled = !interactive;
+    var addBtn = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addWordBtn'));
+    addBtn.type = 'button';
+    addBtn.disabled = !interactive;
+    var countLine = el('p', 'xped-caption xped-limit-meta');
+    countLine.setAttribute('aria-live', 'polite');
+    // Room for a row of words is kept from the start, so adding one does not push the next question down.
+    var tagsBox = el('div', 'xped-word-tags' + (interactive ? ' has-room' : ''));
+    var peerBoxW = el('div');
+
+    function updateWordCount(limitHit) {
+      if (limitHit) {
+        countLine.textContent = Model.ui(lang, 'wordsLimitReached', { max: maxW });
+        countLine.classList.add('is-warn');
+      } else {
+        countLine.textContent = Model.ui(lang, 'wordsRemaining', { n: words.length, max: maxW });
+        countLine.classList.remove('is-warn');
+      }
+    }
+
+    function drawTags(focusIndex) {
+      tagsBox.textContent = '';
+      var rmButtons = [];
+      words.forEach(function (w, idx) {
+        var chip = el('span', 'xped-word-chip');
+        chip.appendChild(el('span', '', w));
+        if (interactive) {
+          var rm = el('button', 'xped-word-rm', '×');
+          rm.type = 'button';
+          rm.setAttribute('aria-label', Model.ui(lang, 'removeWord', { word: w }));
+          rm.addEventListener('click', function () {
+            words.splice(idx, 1);
+            onAnswer(block.id, words.slice());
+            drawTags(Math.min(idx, words.length - 1));
+          });
+          rmButtons.push(rm);
+          chip.appendChild(rm);
+        }
+        tagsBox.appendChild(chip);
+      });
+      updateWordCount(false);
+      if (typeof focusIndex === 'number') {
+        if (rmButtons[focusIndex]) rmButtons[focusIndex].focus();
+        else if (interactive) inp.focus();
+      }
+    }
+
+    function addWord() {
+      var val = inp.value.trim();
+      if (!val) return;
+      if (words.length >= maxW) {
+        updateWordCount(true);
+        return;
+      }
+      words.push(val);
+      inp.value = '';
+      onAnswer(block.id, words.slice());
+      drawTags();
+      if (block.settings && block.settings.showPeerResults && fetchAggregate) {
+        fetchAggregate(block.id).then(function (agg) {
+          peerBoxW.textContent = '';
+          renderPeerBars(peerBoxW, block, agg, lang, defLang);
+        });
+      }
+    }
+    if (interactive) {
+      addBtn.addEventListener('click', addWord);
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addWord(); } });
+    }
+    rowW.appendChild(inp);
+    rowW.appendChild(addBtn);
+    wrap.appendChild(rowW);
+    wrap.appendChild(countLine);
+    wrap.appendChild(tagsBox);
+    wrap.appendChild(peerBoxW);
+    drawTags();
+    return wrap;
+  }
+
+  /* A ranking: items to put in order by dragging or with the arrow buttons. */
+  function renderRankingBlock(scope) {
+    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+      interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
+      onEdit = scope.onEdit, data = scope.data, field = scope.field, styledField = scope.styledField,
+      notifyFocus = scope.notifyFocus, wrap = scope.wrap;
+    var rq = styledField('question', 'h3', 'xped-question-text', Model.getLocalized(data.question, lang, defLang));
+    field(rq, data.question);
+    makeEditable(rq, uiText('Click to write your ranking prompt…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
+    if (editable || rq.textContent.trim()) wrap.appendChild(rq);
+    var items = data.items || [];
+    var order = Array.isArray(answers[block.id]) && answers[block.id].length === items.length
+      ? answers[block.id].slice()
+      : items.map(function (it) { return it.id; });
+    var liveRank = el('span', 'sr-only');
+    liveRank.setAttribute('aria-live', 'polite');
+    var listEl = el('div', 'xped-options-grid');
+
+    function drawRank(focusTarget) {
+      listEl.textContent = '';
+      order.forEach(function (id, idx) {
+        var item = items.find(function (it) { return it.id === id; });
+        if (!item) return;
+        var itemLabel = Model.getLocalized(item.label, lang, defLang);
+        var r = el('div', 'xped-rank-item');
+        var left = el('div', 'el-btn-row');
+        left.appendChild(el('span', 'xped-rank-pos', String(idx + 1)));
+        left.appendChild(field(el('span', '', itemLabel), item.label));
+        r.appendChild(left);
+        if (interactive) {
+          var acts = el('div', 'el-btn-row');
+          var up = el('button', 'el-icon-btn');
+          up.type = 'button';
+          up.setAttribute('aria-label', Model.ui(lang, 'up') + ' - ' + itemLabel);
+          up.setAttribute('data-rank-id', id);
+          up.setAttribute('data-rank-dir', 'up');
+          up.disabled = idx === 0;
+          if (Icons) up.appendChild(Icons.icon('chevronUp', 16));
+          up.addEventListener('click', function () {
+            var tmp = order[idx - 1];
+            order[idx - 1] = order[idx];
+            order[idx] = tmp;
+            onAnswer(block.id, order.slice());
+            liveRank.textContent = Model.ui(lang, 'movedItem', { label: itemLabel, pos: idx, total: order.length });
+            drawRank({ id: id, dir: idx - 1 === 0 ? 'down' : 'up' });
+          });
+          var dn = el('button', 'el-icon-btn');
+          dn.type = 'button';
+          dn.setAttribute('aria-label', Model.ui(lang, 'down') + ' - ' + itemLabel);
+          dn.setAttribute('data-rank-id', id);
+          dn.setAttribute('data-rank-dir', 'down');
+          dn.disabled = idx === order.length - 1;
+          if (Icons) dn.appendChild(Icons.icon('chevronDown', 16));
+          dn.addEventListener('click', function () {
+            var tmp = order[idx + 1];
+            order[idx + 1] = order[idx];
+            order[idx] = tmp;
+            onAnswer(block.id, order.slice());
+            liveRank.textContent = Model.ui(lang, 'movedItem', { label: itemLabel, pos: idx + 2, total: order.length });
+            drawRank({ id: id, dir: idx + 1 === order.length - 1 ? 'up' : 'down' });
+          });
+          acts.appendChild(up);
+          acts.appendChild(dn);
+          r.appendChild(acts);
+        }
+        listEl.appendChild(r);
+      });
+      if (focusTarget) {
+        var nextFocus = listEl.querySelector('button[data-rank-id="' + CSS.escape(focusTarget.id) + '"][data-rank-dir="' + focusTarget.dir + '"]');
+        if (nextFocus && !nextFocus.disabled) nextFocus.focus();
+      }
+    }
+    drawRank();
+    wrap.appendChild(liveRank);
+    wrap.appendChild(listEl);
     return wrap;
   }
 
