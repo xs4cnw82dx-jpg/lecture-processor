@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
@@ -227,4 +227,67 @@ test('learner pages use only the self-hosted Regular and Bold, and the Studio ke
     '<div id="design-sample"><button class="btn">Gewoon</button><p class="ac-empty-title">Nog niets</p></div>'));
   const studio = await page.locator('#design-sample > *').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontWeight));
   expect(studio).toEqual(['500', '600']);
+});
+
+/* How far the ink of the text lies from the middle of its pill, across and up, in CSS pixels. Only the straight
+   middle of the pill is read: its round ends show what lies behind it. */
+async function inkOffset(pill) {
+  const image = (await pill.screenshot()).toString('base64');
+  return pill.evaluate(async (node, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    bitmap.close();
+    const scale = width / node.getBoundingClientRect().width;
+    const from = Math.ceil(height / 2);
+    const to = width - Math.ceil(height / 2);
+    const light = (x, y) => { const i = (y * width + x) * 4; return data[i] + data[i + 1] + data[i + 2]; };
+    let low = Infinity, high = -Infinity;
+    for (let y = 2; y < height - 2; y++) for (let x = from; x < to; x++) { low = Math.min(low, light(x, y)); high = Math.max(high, light(x, y)); }
+    const ink = { top: height, bottom: -1, left: width, right: -1 };
+    for (let y = 2; y < height - 2; y++) for (let x = from; x < to; x++) {
+      if (light(x, y) < (low + high) / 2) continue;
+      ink.top = Math.min(ink.top, y); ink.bottom = Math.max(ink.bottom, y);
+      ink.left = Math.min(ink.left, x); ink.right = Math.max(ink.right, x);
+    }
+    return {
+      across: Math.abs(ink.left - (width - 1 - ink.right)) / 2 / scale,
+      up: Math.abs(ink.top - (height - 1 - ink.bottom)) / 2 / scale,
+    };
+  }, image);
+}
+
+test('the number of a scale stands in the middle of its pill, in the editor and for the learner', async ({ browser, academyOrigin, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Schaalcontrole', 'nl');
+  const scale = Model.createBlock('scale');
+  scale.data.question = { nl: 'Hoe zeker voel je je?', en: '', de: '' };
+  draft.modules[0].steps[0].blocks = [scale];
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+  // Twice the pixels, so half a pixel can be seen.
+  const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 900 } });
+  await signIn(context, academyOrigin);
+  const page = await context.newPage();
+  try {
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+    await page.locator('.el-step-row').first().click();
+    const inEditor = page.locator('.xped-scale-value-pill').first();
+    await expect(inEditor).toHaveText('5');
+    const editor = await inkOffset(inEditor);
+    expect(editor.up, 'editor').toBeLessThanOrEqual(1);
+    expect(editor.across, 'editor').toBeLessThanOrEqual(1);
+
+    await page.goto(academyOrigin + '/start/' + share.token);
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    await page.getByRole('button', { name: 'Kies midden (5)' }).click();
+    const inPlayer = page.locator('.xped-scale-value-pill');
+    await expect(inPlayer).toHaveText('5');
+    const player = await inkOffset(inPlayer);
+    expect(player.up, 'player').toBeLessThanOrEqual(1);
+    expect(player.across, 'player').toBeLessThanOrEqual(1);
+  } finally { await context.close(); }
 });

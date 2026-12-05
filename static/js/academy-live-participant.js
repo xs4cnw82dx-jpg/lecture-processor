@@ -455,8 +455,8 @@
   function choiceList(choices, selected, multiple, onChange) {
     var list = el('div', 'xl-choice-list');
     list.setAttribute('role', multiple ? 'group' : 'radiogroup');
-    choices.forEach(function (choice) {
-      var btn = el('button', 'xl-choice-btn');
+    function add(choice, className) {
+      var btn = el('button', 'xl-choice-btn' + (className ? ' ' + className : ''));
       btn.type = 'button';
       btn.dataset.option = choice.id;
       btn.setAttribute('role', multiple ? 'checkbox' : 'radio');
@@ -471,7 +471,9 @@
       btn.append(copy, mark);
       btn.addEventListener('click', function () { onChange(choice.id); });
       list.append(btn);
-    });
+      return btn;
+    }
+    choices.forEach(function (choice) { add(choice); });
     function draw(ids) {
       list.querySelectorAll('.xl-choice-btn').forEach(function (btn) {
         var on = ids.includes(btn.dataset.option);
@@ -480,7 +482,7 @@
       });
     }
     draw(selected);
-    return { node: list, draw: draw };
+    return { node: list, draw: draw, add: add };
   }
 
   function choiceControl(blk, existing) {
@@ -688,41 +690,49 @@
     return box;
   }
 
+  /* Suggestions and the participant's own steps are rows in one list. An own step that is unticked stays
+     on this screen, so it can be ticked again; only ticked steps are sent. */
   function planControl(blk, existing) {
     var suggestions = blk.data.suggestions || [];
     var most = Number(blk.data.maxSelect) || 3;
     var ids = existing && Array.isArray(existing.ids) ? existing.ids.slice() : [];
-    var own = existing && Array.isArray(existing.custom) ? existing.custom.slice() : [];
+    var own = [];
     var box = el('div', 'xl-control');
     var count = el('p', 'xl-hint');
     count.setAttribute('role', 'status');
-    function total() { return ids.length + own.length; }
-    var ownList = el('div', 'xl-word-chips');
+    function ownTicked() { return own.filter(function (entry) { return entry.on; }); }
+    function total() { return ids.length + ownTicked().length; }
     function draw(full) {
-      list.draw(ids);
+      list.draw(ids.concat(ownTicked().map(function (entry) { return entry.id; })));
       count.textContent = full ? uiText('live.planFull', { max: most }) : uiText('live.planCount', { count: total(), max: most });
-      ownList.replaceChildren.apply(ownList, own.map(function (text, index) {
-        var chip = el('span', 'xl-word-chip', text);
-        var remove = button('xl-chip-remove', '×', function () { own.splice(index, 1); draw(); save(); });
-        remove.setAttribute('aria-label', uiText('live.removeWord', { word: text }));
-        chip.append(remove);
-        return chip;
-      }));
     }
-    function save() { return answer(blk, { ids: ids.slice(), custom: own.slice() }, { wait: 450 }); }
-    var list = choiceList(suggestions.map(function (item) { return { id: item.id, label: loc(item.label) }; }), ids, true, function (id) {
-      if (ids.includes(id)) ids = ids.filter(function (other) { return other !== id; });
-      else if (total() >= most) return draw(true);
-      else ids = ids.concat(id);
+    function save() {
+      return answer(blk, { ids: ids.slice(), custom: ownTicked().map(function (entry) { return entry.text; }) }, { wait: 450 });
+    }
+    function toggle(id) {
+      var entry = own.find(function (item) { return item.id === id; });
+      var on = entry ? entry.on : ids.includes(id);
+      if (!on && total() >= most) return draw(true);
+      if (entry) entry.on = !on;
+      else ids = on ? ids.filter(function (other) { return other !== id; }) : ids.concat(id);
       draw();
       return save();
-    });
+    }
+    var list = choiceList(suggestions.map(function (item) { return { id: item.id, label: loc(item.label) }; }), ids, true, toggle);
+    function addOwn(text) {
+      var entry = { id: 'own:' + own.length, text: text, on: true };
+      own.push(entry);
+      list.add({ id: entry.id, label: text }, 'is-own');
+      return entry;
+    }
+    (existing && Array.isArray(existing.custom) ? existing.custom : []).forEach(function (text) { addOwn(String(text)); });
     box.append(count, list.node);
     if (blk.data.allowCustom !== false) {
       var form = el('form', 'xl-word-form');
       var input = el('input', 'xl-text-input');
       input.type = 'text';
-      input.maxLength = 160;
+      // As long as the server keeps an own step.
+      input.maxLength = 300;
       input.placeholder = uiText('live.customStepPlaceholder');
       input.setAttribute('aria-label', uiText('live.customStepPlaceholder'));
       draftOf(blk, input);
@@ -731,16 +741,31 @@
       form.append(input, add);
       form.addEventListener('submit', function (event) {
         event.preventDefault();
-        var text = input.value.trim();
+        var text = input.value.trim().replace(/\s+/g, ' ');
         if (!text) return;
-        if (total() >= most) return draw(true);
-        own.push(text);
+        // The same text again ticks the row that is already there.
+        var same = function (label) { return label.toLocaleLowerCase() === text.toLocaleLowerCase(); };
+        var known = own.find(function (entry) { return same(entry.text); });
+        var suggestion = suggestions.find(function (item) { return same(loc(item.label)); });
+        var on = known ? known.on : suggestion ? ids.includes(suggestion.id) : false;
+        if (!on && total() >= most) return draw(true);
         input.value = '';
         dropDraft(blk);
+        if (on) {
+          // Already ticked: the row itself takes the focus, and the count line says so.
+          draw();
+          count.textContent = uiText('live.planAlready');
+          var row = list.node.querySelector('[data-option="' + CSS.escape(known ? known.id : suggestion.id) + '"]');
+          if (row) row.focus();
+          return undefined;
+        }
+        if (known) known.on = true;
+        else if (suggestion) ids = ids.concat(suggestion.id);
+        else addOwn(text);
         draw();
         save();
       });
-      box.append(ownList, form);
+      box.append(form);
     }
     draw();
     return box;

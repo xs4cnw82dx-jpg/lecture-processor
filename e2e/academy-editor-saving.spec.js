@@ -380,7 +380,7 @@ test('steps and stations with answers ask first, the last station stays, and foc
   await page.locator('.el-step-row').first().click();
   await page.locator('[data-insp=step]').click();
   await expect(inspector.getByRole('button', { name: 'Station verwijderen' })).toBeDisabled();
-  await expect(inspector.locator('.ac-notice')).toContainText('Een expeditie houdt minstens één station.');
+  await expect(inspector.locator('.ac-notice').filter({ hasText: 'Een expeditie houdt minstens één station.' })).toBeVisible();
 });
 
 test('the course shows how full it is, end cards change nothing by being opened, and a lost turn offers the draft', async ({ academyPage: page, academyOrigin, request }) => {

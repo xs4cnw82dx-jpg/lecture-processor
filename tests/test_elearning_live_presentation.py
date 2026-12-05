@@ -270,6 +270,82 @@ def test_live_voting_moderation_spotlight_and_mini_plan(live_env):
     assert 'xped-live-tok' not in json.dumps(ended)
 
 
+def test_own_mini_plan_steps_are_cards_that_stay_hidden(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 3, 'resultsVisible': True})
+
+    def answer(sid, value):
+        assert client.get(f'/api/elearning/public/live/{code}?sid={sid}').status_code == 200
+        sent = client.post(f'/api/elearning/public/live/{code}/answer', json={'sessionId': sid, 'blockId': 'blk_plan', 'value': value})
+        assert sent.status_code == 200
+
+    def plan():
+        return client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_plan']
+
+    answer('sess_goal_one_11', {'ids': ['s_walk'], 'custom': ['Elke middag even rekken']})
+    answer('sess_goal_two_22', {'ids': [], 'custom': ['Elke middag even rekken', 'Vroeger naar bed']})
+    goals = plan()['goals']
+    assert [goal['text'] for goal in goals] == ['Elke middag even rekken', 'Elke middag even rekken', 'Vroeger naar bed']
+    # Two people with the same step are two cards, and no card names the phone it came from.
+    ids = [goal['id'] for goal in goals]
+    assert len(set(ids)) == 3
+    assert all(gid.startswith('blk_plan:goal:') and len(gid) <= 160 and 'sess_goal' not in gid for gid in ids)
+    assert not any(goal['hidden'] for goal in goals)
+
+    hidden = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': ids[2]})
+    assert [goal['hidden'] for goal in hidden.json['aggregates']['blk_plan']['goals']] == [False, False, True]
+
+    # The phone changes its other choices: the step it kept keeps its card, and that card stays hidden.
+    answer('sess_goal_two_22', {'ids': ['s_talk'], 'custom': ['Vroeger naar bed']})
+    after = plan()
+    assert {goal['id']: goal['hidden'] for goal in after['goals']} == {ids[0]: False, ids[2]: True}
+    # Beamers of the previous version read only the texts, so a hidden step is left out there.
+    assert after['customGoals'] == ['Elke middag even rekken']
+    assert after['counts'] == {'s_walk': 1, 's_talk': 1}
+
+    shown = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': ids[2]})
+    assert shown.json['aggregates']['blk_plan']['customGoals'] == ['Elke middag even rekken', 'Vroeger naar bed']
+    # The ids do not change between two reads.
+    assert [goal['id'] for goal in plan()['goals']] == [ids[0], ids[2]]
+
+
+def test_a_new_hide_is_kept_when_the_hidden_list_is_full(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 3, 'resultsVisible': True})
+    # The presenter already took the most cards a session keeps off the screen.
+    elearning_live._LIVE_CACHE[code]['session']['hiddenReflections'] = [f'blk_ref:old_{index}' for index in range(elearning_live.MAX_HIDDEN_CARDS)]
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_goal_late_33').status_code == 200
+    assert client.post(f'/api/elearning/public/live/{code}/answer', json={
+        'sessionId': 'sess_goal_late_33', 'blockId': 'blk_plan', 'value': {'ids': [], 'custom': ['Later naar bed']},
+    }).status_code == 200
+    goal = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_plan']['goals'][0]
+    hidden = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': goal['id']})
+    assert hidden.json['aggregates']['blk_plan']['goals'][0]['hidden'] is True
+    kept = hidden.json['session']['hiddenReflections']
+    assert len(kept) == elearning_live.MAX_HIDDEN_CARDS
+    assert kept[-1] == goal['id'] and 'blk_ref:old_0' not in kept
+
+
+def test_own_mini_plan_cards_are_capped_and_shortened_like_reflections():
+    slide = {'blocks': [{'id': 'blk_plan', 'type': 'mini_plan', 'data': {'suggestions': []}}]}
+    answers = {f'sess_{index:03d}': {'ids': [], 'custom': [f'Stap {index}']} for index in range(elearning_live.MAX_REFLECTION_CARDS + 5)}
+    # An answer from a phone with the oldest version of the page has one text of its own.
+    answers['sess_old'] = {'selected': [], 'customGoal': 'x' * (elearning_live.MAX_REFLECTION_CHARS + 40)}
+    _, aggregates, _ = elearning_live._compute_slide_aggregates(slide, {'answers': {'blk_plan': answers}}, {})
+    goals = aggregates['blk_plan']['goals']
+    assert len(goals) == elearning_live.MAX_REFLECTION_CARDS
+    # The newest cards stay.
+    assert goals[0]['text'] == 'Stap 6'
+    assert len(goals[-1]['text']) == elearning_live.MAX_REFLECTION_CHARS
+    assert goals[-1]['text'].endswith('…')
+    assert aggregates['blk_plan']['count'] == elearning_live.MAX_REFLECTION_CARDS + 6
+    assert len(aggregates['blk_plan']['customGoals']) == 20
+
+
 def _start(client, *, slide=1, force_new=False):
     code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(),
                        json={'forceNew': force_new}).json['session']['code']

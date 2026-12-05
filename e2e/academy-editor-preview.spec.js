@@ -164,3 +164,24 @@ test('a question with answers is deleted only after a warning', async ({ academy
   await warning.getByRole('button', { name: 'Blok verwijderen' }).click();
   await expect(block).toHaveCount(0);
 });
+
+test('the beamer settings say that they change only the beamer, in the dialog and in the panel', async ({ academyPage: page, academyOrigin, request }) => {
+  await open(page, request, academyOrigin);
+  const note = 'Deze instellingen veranderen alleen de beamer. De dia in de editor blijft hetzelfde; bekijk het resultaat in het voorbeeld Beamer (16:9).';
+  await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Instellingen van deze stap' });
+  const inDialog = dialog.locator('.el-beamer-settings .ac-notice[data-tone="warning"]');
+  await expect(inDialog).toHaveText(note);
+  // It comes before the choices it is about.
+  expect(await inDialog.evaluate(node => node.compareDocumentPosition(node.parentElement.querySelector('.el-choice-row')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+  await dialog.getByRole('button', { name: 'Klaar' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('tab', { name: 'Station', exact: true }).click();
+  await expect(page.locator('#el-inspector-body .el-beamer-settings .ac-notice[data-tone="warning"]')).toHaveText(note);
+  // The note names the preview that shows the beamer, as that preview names itself.
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  const preview = page.locator('#el-pv-beamer');
+  expect(note).toContain(await preview.textContent());
+  await preview.click();
+  await expect(page.locator('#el-preview-container .xp-slide')).toBeVisible();
+});
