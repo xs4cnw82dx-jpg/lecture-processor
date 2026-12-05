@@ -145,7 +145,10 @@
   function showAnswerStatus() {
     var ids = state.questionIds || [];
     if (!ids.length) return showStatus('', '');
-    if (state.data.votingLocked) return showStatus('locked', uiText('live.votingClosed'));
+    // Closed by the presenter, or because the room now sees the right answer: then nobody changes an answer.
+    if (state.data.votingLocked) {
+      return showStatus('locked', state.data.revealCorrect && state.data.resultsVisible ? uiText('live.answerShown') : uiText('live.votingClosed'));
+    }
     if (ids.some(function (id) { return state.pending[id] && state.pending[id].failed; })) return undefined;
     if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
     var answers = state.data.myAnswers || {};
@@ -228,7 +231,9 @@
       if (state.pending[blockId] !== item) return false;
       if (err.final) {
         delete state.pending[blockId];
-        showStatus('refused', err.message);
+        // A tap that crossed the closing of the answers: the line keeps saying that they are closed.
+        if (state.data.votingLocked) showAnswerStatus();
+        else showStatus('refused', err.message);
         return false;
       }
       item.failed = true;
@@ -291,7 +296,14 @@
     }
     else return null;
     items = items.filter(Boolean);
-    return items.length ? { slide: slide, kind: blk.type, heading: heading, items: items } : null;
+    if (!items.length) return null;
+    var entry = { slide: slide, kind: blk.type, heading: heading, items: items };
+    // The copied text names the ends of the scale, so "3" means something on its own.
+    if (blk.type === 'scale') {
+      entry.ends = { min: Number(blk.data.min != null ? blk.data.min : 0), max: Number(blk.data.max != null ? blk.data.max : 10),
+        low: loc(blk.data.minLabel), high: loc(blk.data.maxLabel) };
+    }
+    return entry;
   }
 
   /* ---- Screens before the first question ---- */
@@ -418,6 +430,14 @@
     return img;
   }
 
+  // "Deelname is anoniem" has one look, as on the beamer: the lock and one green line.
+  function anonymousLine() {
+    var line = el('p', 'xl-anonymous');
+    if (window.XpedElearningIcons) line.append(window.XpedElearningIcons.icon('lock', 18));
+    line.append(doc.createTextNode(uiText('live.anonymous')));
+    return line;
+  }
+
   function renderWelcomeCard() {
     var card = el('section', 'xl-card xl-welcome-card');
     var art = picture(state.data.startPage && state.data.startPage.heroMedia, 'xl-welcome-art');
@@ -426,13 +446,9 @@
       art.height = 150;
       card.append(art);
     }
-    // The promise looks as it does on the beamer: the lock and one green line.
-    var anonymous = el('p', 'xl-anonymous');
-    if (window.XpedElearningIcons) anonymous.append(window.XpedElearningIcons.icon('lock', 18));
-    anonymous.append(doc.createTextNode(uiText('live.anonymous')));
     card.append(
       el('h1', 'xl-title', courseTitle()),
-      anonymous,
+      anonymousLine(),
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
       button('xl-cta-btn', uiText('live.joinNow'), function () {
         state.joined = true;
@@ -529,11 +545,21 @@
     return img;
   }
 
+  /* An intro written before the anonymous line stood under it ends with the same sentence ("… Deelname is
+     anoniem."); the line says it once. */
+  function introWithoutAnonymous(text) {
+    var said = uiText('live.anonymous').replace(/[\s.]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return String(text || '').replace(new RegExp('\\s*' + said + '\\s*\\.?\\s*$', 'i'), '').trim();
+  }
+
   // Background questions: buttons only, and every tap is saved.
   function profileControl(blk, existing) {
     var given = existing && typeof existing === 'object' ? Object.assign({}, existing) : {};
     var box = el('div', 'xl-control');
-    if (loc(blk.data.intro)) box.append(el('p', 'xl-info-text', loc(blk.data.intro)));
+    var intro = introWithoutAnonymous(loc(blk.data.intro));
+    if (intro) box.append(el('p', 'xl-info-text', intro));
+    // Right above the questions about someone's background, as on the join screen.
+    box.append(anonymousLine());
     var count = el('p', 'xl-hint');
     count.setAttribute('role', 'status');
     function draw() {
@@ -867,6 +893,14 @@
   }
   doc.getElementById('xl-viewer-close').addEventListener('click', function () { viewer.close(); });
 
+  // The privacy page leads back to this session, also when its code was typed on this page.
+  var privacyLink = doc.getElementById('xl-privacy-link');
+  if (privacyLink) {
+    privacyLink.addEventListener('click', function () {
+      privacyLink.href = '/doe-mee/' + (CODE_LETTERS.test(state.code) ? encodeURIComponent(state.code) + '/' : '') + 'privacy';
+    });
+  }
+
   function renderInfoSlide(slide) {
     var blocks = slide.blocks || [];
     var card = el('section', 'xl-card xl-info-card');
@@ -949,6 +983,36 @@
     return loc(course.startPage && course.startPage.title) || course.title || 'xPEDitie Pijn';
   }
 
+  /* The closing card as plain text, for notes or a message to oneself. A heading that ends in a question mark
+     or a full stop gets no colon; the balance keeps its two sides with a score per item, as on the card, and a
+     scale names its ends. */
+  function summaryText(points, kept) {
+    var Balance = window.XpedBalance;
+    var list = function (items) { return items.map(function (item) { return '- ' + item; }).join('\n'); };
+    var label = function (text) {
+      var clean = String(text || '').trim();
+      return /[?!.:…]$/.test(clean) ? clean : clean + ':';
+    };
+    var parts = [courseTitle(), list(points || [])].concat(kept.map(function (entry) {
+      var body = list(entry.items);
+      if (entry.balance && Balance) {
+        body = ['load', 'resource'].filter(function (side) { return (entry.balance.sides[side] || []).length; }).map(function (side) {
+          return label(entry.balance.titles[side]) + '\n' + list(Balance.byColour(entry.balance.sides[side]).map(function (item) {
+            return Balance.listLine(item, i18n.language, entry.balance.style);
+          }));
+        }).join('\n');
+      } else if (entry.ends) {
+        var ends = entry.ends;
+        var value = entry.items[0];
+        body = list([ends.low && ends.high
+          ? uiText('live.copyScale', { value: value, min: ends.min, max: ends.max, low: ends.low, high: ends.high })
+          : uiText('live.copyScaleRange', { value: value, min: ends.min, max: ends.max })]);
+      }
+      return entry.heading ? label(entry.heading) + '\n' + body : body;
+    }));
+    return parts.filter(Boolean).join('\n\n');
+  }
+
   function renderEndedView() {
     var card = el('section', 'xl-card xl-ended-card');
     card.append(
@@ -983,15 +1047,33 @@
     var copyTitle = el('strong', 'xl-ended-option-title', uiText('live.copySummary'));
     var copySub = el('span', 'xl-ended-option-sub', uiText('live.copySummarySub'));
     copyBtn.append(copyTitle, copySub);
+    // A phone that does not let a page copy gets the text to select and copy by hand.
+    var copyProblem = null;
+    var manual = null;
     copyBtn.addEventListener('click', async function () {
-      var plain = [courseTitle(), (content.points || []).map(function (point) { return '- ' + point; }).join('\n')].concat(kept.map(function (entry) {
-        return entry.heading + ':\n' + entry.items.map(function (item) { return '- ' + item; }).join('\n');
-      })).filter(Boolean).join('\n\n');
+      var plain = summaryText(content.points, kept);
       try {
         await navigator.clipboard.writeText(plain);
+        if (copyProblem) { copyProblem.remove(); manual.remove(); }
+        copyProblem = manual = null;
         copyTitle.textContent = uiText('live.copied');
         setTimeout(function () { copyTitle.textContent = uiText('live.copySummary'); }, 1800);
-      } catch (_) { /* ignore */ }
+      } catch (_) {
+        if (!copyProblem) {
+          copyProblem = el('div', 'ac-notice');
+          copyProblem.dataset.tone = 'error';
+          copyProblem.setAttribute('role', 'alert');
+          copyProblem.append(el('p', 'ac-notice-text', uiText('live.copyFailed')));
+          manual = el('textarea', 'xl-textarea');
+          manual.readOnly = true;
+          manual.rows = 8;
+          manual.setAttribute('aria-label', uiText('live.copySummary'));
+          copyBtn.after(copyProblem, manual);
+        }
+        manual.value = plain;
+        manual.focus();
+        manual.select();
+      }
     });
     actions.append(copyBtn);
 

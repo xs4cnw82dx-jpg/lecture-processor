@@ -60,6 +60,10 @@ Codes never contain 0, 1, I or O. The join page says so when someone types one, 
 
 Each phone sends one request per question at a time, so the last tap is the answer the server keeps. A new question moves the focus to its heading and is read out by a region that is always on the page.
 
+Showing the right answer closes the answers of that slide, also while the results are hidden again: the server refuses new and changed answers, and phones say the answers are closed. Phones read this from `votingLocked`, so a phone with older code closes too; the presenter's own "Sluit antwoorden" is stored apart and keeps them closed on its own. Taking the right answer away opens them again.
+
+"Privacy" on a phone opens `/doe-mee/<code>/privacy`: what applies to participants, in the look of the phone page, with a button back to the session. The phone keeps its place there, because it restores a joined session from its own storage.
+
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.

@@ -1441,20 +1441,20 @@
   function createProfile() {
     var rather = ['Zeg ik liever niet', 'I would rather not say', 'Möchte ich nicht sagen'];
     var asked = [
-      ['Wat is je hoogst afgeronde opleiding?', 'What is your highest completed education?', 'Was ist dein höchster Abschluss?', [
+      ['Wat is je hoogst afgeronde opleiding?', 'What is your highest completed education?', 'Was ist Ihr höchster Abschluss?', [
         ['Geen of basisonderwijs', 'None or primary school', 'Kein oder Grundschulabschluss'],
         ['Vmbo of mbo 1', 'Lower secondary or vocational level 1', 'Hauptschul- oder vergleichbarer Abschluss'],
         ['Havo, vwo of mbo 2 tot 4', 'Upper secondary or vocational level 2 to 4', 'Mittlerer Schulabschluss, Abitur oder Ausbildung'],
         ['Hbo of universiteit', 'College or university', 'Hochschule oder Universität'],
         ['Anders', 'Other', 'Anderer Abschluss'], rather]],
-      ['Werk je op dit moment?', 'Do you have paid work at the moment?', 'Arbeitest du zurzeit?', [
+      ['Werk je op dit moment?', 'Do you have paid work at the moment?', 'Arbeiten Sie zurzeit?', [
         ['Nee, ik werk niet', 'No, I do not work', 'Nein, ich arbeite nicht'],
         ['Ja, minder dan 12 uur per week', 'Yes, less than 12 hours a week', 'Ja, weniger als 12 Stunden pro Woche'],
         ['Ja, 12 tot 24 uur per week', 'Yes, 12 to 24 hours a week', 'Ja, 12 bis 24 Stunden pro Woche'],
         ['Ja, 25 tot 36 uur per week', 'Yes, 25 to 36 hours a week', 'Ja, 25 bis 36 Stunden pro Woche'],
         ['Ja, meer dan 36 uur per week', 'Yes, more than 36 hours a week', 'Ja, mehr als 36 Stunden pro Woche'], rather]],
-      ['Doe je aan sport?', 'Do you do sports?', 'Treibst du Sport?', [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], rather]],
-      ['Heb je de pensioenleeftijd bereikt?', 'Have you reached retirement age?', 'Hast du das Rentenalter erreicht?',
+      ['Doe je aan sport?', 'Do you do sports?', 'Treiben Sie Sport?', [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], rather]],
+      ['Heb je de pensioenleeftijd bereikt?', 'Have you reached retirement age?', 'Haben Sie das Rentenalter erreicht?',
         [['Nee, nog niet', 'No, not yet', 'Nein, noch nicht'], ['Ja', 'Yes', 'Ja'], rather]],
     ];
     var questions = [], options = [];
@@ -1464,10 +1464,11 @@
       entry[3].forEach(function (label) { options.push({ id: uid('opt'), question: id, label: loc(label[0], label[1], label[2]) }); });
     });
     return {
-      title: loc('Vertel kort iets over jezelf', 'Tell us a little about yourself', 'Erzähl kurz etwas über dich'),
-      intro: loc('Dit helpt ons om de resultaten beter te begrijpen. Je hoeft niets in te vullen wat je niet wilt. Deelname is anoniem.',
-        'This helps us understand the results. Leave out anything you prefer not to share. Taking part is anonymous.',
-        'Das hilft uns, die Ergebnisse besser zu verstehen. Du musst nichts angeben, was du nicht möchtest. Die Teilnahme ist anonym.'),
+      title: loc('Vertel kort iets over jezelf', 'Tell us a little about yourself', 'Erzählen Sie kurz etwas über sich'),
+      // "Deelname is anoniem" is not part of the text: the phone shows it under the intro with its lock.
+      intro: loc('Dit helpt ons om de resultaten te begrijpen. Elke vraag mag je overslaan.',
+        'This helps us understand the results. You can skip any question.',
+        'Das hilft uns, die Ergebnisse zu verstehen. Sie können jede Frage überspringen.'),
       media: { kind: 'xped', assetId: '', staticPath: '/static/images/xped/checklist.png' },
       alt: loc('Een lijst met afgevinkte vakjes.', 'A list with ticked boxes.', 'Eine Liste mit abgehakten Kästchen.'),
       questions: questions,
