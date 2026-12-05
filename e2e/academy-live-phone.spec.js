@@ -554,22 +554,67 @@ test('Privacy on the phone explains what applies to participants and leads back 
 });
 
 test('the background questions say "Deelname is anoniem" once, with the lock of the join screen', async ({ academyOrigin, browser, request }) => {
-  // An intro written before the line existed ends with the same sentence.
-  const live = await liveCourse(request, academyOrigin, course => {
+  // An intro written before the line existed ends with the same sentence; one that says it inside a sentence keeps it.
+  // A course in German has its own texts; the phone then speaks German as well.
+  const withIntro = (language, intro) => liveCourse(request, academyOrigin, course => {
+    if (language === 'de') Object.assign(course, { defaultLanguage: 'de', enabledLanguages: ['de'] });
     const profile = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_profile').blocks[0];
-    profile.data.intro = { nl: 'Dit helpt ons om de resultaten te begrijpen. Deelname is anoniem.', de: '', en: '' };
+    profile.data.intro = { nl: '', de: '', en: '', [language]: intro };
+  });
+  const cases = [
+    ['nl', 'Dit helpt ons om de resultaten te begrijpen. Deelname is anoniem.', 'Dit helpt ons om de resultaten te begrijpen.', 'Deelname is anoniem'],
+    ['nl', 'Je kunt elke vraag overslaan en je deelname is anoniem.', 'Je kunt elke vraag overslaan en je deelname is anoniem.', 'Deelname is anoniem'],
+    ['de', 'Das hilft uns, die Ergebnisse zu verstehen. Die Teilnahme ist anonym.', 'Das hilft uns, die Ergebnisse zu verstehen.', 'Die Teilnahme ist anonym'],
+    ['de', 'Sie können jede Frage überspringen, und die Teilnahme ist anonym.', 'Sie können jede Frage überspringen, und die Teilnahme ist anonym.', 'Die Teilnahme ist anonym'],
+  ];
+  for (const [language, written, intro, line] of cases) {
+    const live = await withIntro(language, written);
+    await live.patch({ currentSlideIndex: live.index('blk_profile') });
+    const { context, page } = await phone(browser);
+    await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    try {
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.locator('.xl-welcome-card .xl-cta-btn').tap();
+      const card = page.locator('[data-block-id="blk_profile"]');
+      await expect(card.locator('.xl-info-text'), language + ': ' + intro).toHaveText(intro);
+      await expect(card.locator('.xl-anonymous')).toHaveText(line);
+      await expect(card.locator('.xl-anonymous svg')).toHaveCount(1);
+    } finally { await context.close(); }
+  }
+});
+
+test('the right answer closes only its own question: a written answer on the same slide still goes', async ({ academyOrigin, browser, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const live = await liveCourse(request, academyOrigin, course => {
+    course.modules[0].steps.push({ id: 'stp_mixed', title: text('Fabel of feit, en waarom'), blocks: [
+      { id: 'blk_mixed_mf', type: 'myth_fact', data: { statement: text('Rust is altijd beter dan bewegen.'), correctAnswer: 'myth', explanation: text('Bewegen helpt meestal.') } },
+      { id: 'blk_mixed_why', type: 'reflection', data: { prompt: text('Waarom denk je dat?') } },
+    ] });
   });
   const { context, page } = await phone(browser);
   try {
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await page.getByRole('button', { name: 'Doe mee' }).tap();
-    await live.patch({ currentSlideIndex: live.index('blk_profile') });
-    const card = page.locator('[data-block-id="blk_profile"]');
-    await expect(card.locator('.xl-info-text')).toHaveText('Dit helpt ons om de resultaten te begrijpen.');
-    const line = card.locator('.xl-anonymous');
-    await expect(line).toHaveText('Deelname is anoniem');
-    await expect(line.locator('svg')).toHaveCount(1);
-    expect((await card.innerText()).match(/Deelname is anoniem/g)).toHaveLength(1);
+    await live.patch({ currentSlideIndex: live.index('blk_mixed_mf') });
+    const statement = page.locator('[data-block-id="blk_mixed_mf"]');
+    const why = page.locator('[data-block-id="blk_mixed_why"]');
+    await statement.getByRole('radio', { name: 'Feit' }).tap();
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
+    await live.patch({ resultsVisible: true, revealCorrect: true });
+    await expect(statement.locator('[data-closed-note]')).toHaveText('Gesloten · het juiste antwoord staat op het scherm', { timeout: 8000 });
+    await expect(statement.getByRole('radio', { name: 'Fabel' })).toBeDisabled();
+    await expect(why.locator('textarea')).toBeEnabled();
+    await expect(why.locator('[data-closed-note]')).toHaveCount(0);
+    await why.locator('textarea').fill('Omdat ik dan minder pijn voel.');
+    await why.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    const aggregates = (await live.patch({})).aggregates;
+    expect(aggregates.blk_mixed_why.count).toBe(1);
+    expect(aggregates.blk_mixed_mf.counts).toMatchObject({ fact: 1 });
+    // Taking the right answer away opens the question again.
+    await live.patch({ revealCorrect: false });
+    await expect(statement.locator('[data-closed-note]')).toHaveCount(0, { timeout: 8000 });
+    await expect(statement.getByRole('radio', { name: 'Fabel' })).toBeEnabled();
   } finally { await context.close(); }
 });
 

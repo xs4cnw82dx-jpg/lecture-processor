@@ -142,18 +142,41 @@
     statusRetry.hidden = kind !== 'failed';
     if (changed) announce(text);
   }
+  // Closed by the presenter, or while the room sees the right answer of this question.
+  function isClosed(id) {
+    return !!state.data.votingLocked || (state.data.closedQuestions || []).includes(id);
+  }
+  function closedText() {
+    return state.data.revealCorrect && state.data.resultsVisible ? uiText('live.answerShown') : uiText('live.votingClosed');
+  }
   function showAnswerStatus() {
-    var ids = state.questionIds || [];
-    if (!ids.length) return showStatus('', '');
-    // Closed by the presenter, or because the room now sees the right answer: then nobody changes an answer.
-    if (state.data.votingLocked) {
-      return showStatus('locked', state.data.revealCorrect && state.data.resultsVisible ? uiText('live.answerShown') : uiText('live.votingClosed'));
-    }
+    // A closed question has its own line in its card; the line at the bottom is about the open ones.
+    var ids = (state.questionIds || []).filter(function (id) { return !isClosed(id); });
+    if (!ids.length) return (state.questionIds || []).length ? showStatus('locked', closedText()) : showStatus('', '');
     if (ids.some(function (id) { return state.pending[id] && state.pending[id].failed; })) return undefined;
     if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
     var answers = state.data.myAnswers || {};
     if (ids.some(function (id) { return answers[id] !== undefined; })) return showStatus('sent', uiText('live.autoSaved'));
     return showStatus('', '');
+  }
+  /* Nobody changes a closed answer. When other questions on the slide stay open, the closed one says so in its
+     card; when all are closed, the line at the bottom says it. */
+  function closeQuestions() {
+    var ids = state.questionIds || [];
+    var some = ids.some(isClosed) && !ids.every(isClosed);
+    mainEl.querySelectorAll('.xl-question-card').forEach(function (card) {
+      var closed = isClosed(card.dataset.blockId);
+      card.querySelector('.xl-fields').disabled = closed;
+      var note = card.querySelector('[data-closed-note]');
+      if (closed && some) {
+        if (!note) {
+          note = el('p', 'xl-hint');
+          note.dataset.closedNote = '';
+          card.querySelector('.xl-fields').after(note);
+        }
+        note.textContent = closedText();
+      } else if (note) note.remove();
+    });
   }
   statusRetry.addEventListener('click', function () { sendWaiting(); });
 
@@ -232,7 +255,7 @@
       if (err.final) {
         delete state.pending[blockId];
         // A tap that crossed the closing of the answers: the line keeps saying that they are closed.
-        if (state.data.votingLocked) showAnswerStatus();
+        if (isClosed(blockId)) showAnswerStatus();
         else showStatus('refused', err.message);
         return false;
       }
@@ -549,7 +572,8 @@
      anoniem."); the line says it once. */
   function introWithoutAnonymous(text) {
     var said = uiText('live.anonymous').replace(/[\s.]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return String(text || '').replace(new RegExp('\\s*' + said + '\\s*\\.?\\s*$', 'i'), '').trim();
+    // Only a whole sentence: "… en je deelname is anoniem." stays as the author wrote it.
+    return String(text || '').replace(new RegExp('(^|[.!?…])\\s*' + said + '\\s*\\.?\\s*$', 'i'), '$1').trim();
   }
 
   // Background questions: buttons only, and every tap is saved.
@@ -1073,6 +1097,8 @@
         manual.value = plain;
         manual.focus();
         manual.select();
+        // iOS selects a read-only field only with a range.
+        manual.setSelectionRange(0, manual.value.length);
       }
     });
     actions.append(copyBtn);
@@ -1127,7 +1153,7 @@
     ].join('|');
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
-      mainEl.querySelectorAll('.xl-fields').forEach(function (fields) { fields.disabled = !!state.data.votingLocked; });
+      closeQuestions();
       showReveal();
       showAnswerStatus();
       return;
@@ -1175,8 +1201,8 @@
       var container = el('div', 'xl-slide-wrap');
       if (state.data.isSpotlightHost) container.append(el('div', 'xl-spotlight-host-banner', uiText('live.youAreOnScreen')));
       container.append.apply(container, questions.map(renderQuestion));
-      container.querySelectorAll('.xl-fields').forEach(function (fields) { fields.disabled = !!state.data.votingLocked; });
       show(container);
+      closeQuestions();
       showReveal();
       showAnswerStatus();
       var first = questions[0];

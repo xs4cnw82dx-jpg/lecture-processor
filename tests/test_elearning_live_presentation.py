@@ -1333,12 +1333,12 @@ def test_phones_get_the_right_answer_only_when_the_room_sees_it(live_env):
     assert db.get('elearning_expeditions/pres-course')['modules'][0]['steps'][0]['blocks'][0]['data']['correctAnswer'] == 'myth'
 
 
-def test_showing_the_right_answer_closes_the_answers_until_it_is_taken_away(live_env):
+def test_showing_the_right_answer_closes_its_question_until_it_is_taken_away(live_env):
     client, db = live_env
     _seed_presentation_course(db)
     code = _start(client)
 
-    def phone(sid):
+    def phone(sid='sess_reveal_phone1'):
         return client.get(f'/api/elearning/public/live/{code}?sid={sid}').json
 
     def counts():
@@ -1346,28 +1346,61 @@ def test_showing_the_right_answer_closes_the_answers_until_it_is_taken_away(live
 
     assert _answer(client, code, 'sess_reveal_phone1', value='fact').status_code == 200
     _patch(client, code, resultsVisible=True, revealCorrect=True)
-    # Nobody moves to the right answer once the room sees it: no change, no first answer, nothing else on the slide.
-    for sid, block, value in (('sess_reveal_phone1', 'blk_mf', 'myth'), ('sess_reveal_phone2', 'blk_mf', 'myth'),
-                              ('sess_reveal_phone1', 'blk_ref', 'Toch iets anders')):
-        refused = _answer(client, code, sid, block=block, value=value)
-        assert refused.status_code == 409 and refused.json['error'] == 'Voting is locked for this slide.'
+    # Nobody moves to the right answer once the room sees it, nor gives it for the first time.
+    for sid in ('sess_reveal_phone1', 'sess_reveal_phone2'):
+        refused = _answer(client, code, sid, value='myth')
+        assert refused.status_code == 409 and refused.json['error'] == 'Answers to this question are closed.'
     assert counts() == {'fact': 1}
-    # Phones of any age close their answers; the presenter's own button to close them stays as it was.
-    assert phone('sess_reveal_phone1')['votingLocked'] is True
+    # A written answer on the same slide has no right answer and still goes.
+    assert _answer(client, code, 'sess_reveal_phone1', block='blk_ref', value='Toch iets anders').status_code == 200
+    state = phone()
+    assert state['closedQuestions'] == ['blk_mf']
+    # A phone with older code closes all questions only when every question on the slide is closed.
+    assert state['votingLocked'] is False
     assert db.get(f'elearning_live_sessions/{code}')['votingLocked'] is False
-    # Hiding the results does not open them: the room has seen the answer.
+    # Hiding the results does not open it: the room has seen the answer.
     _patch(client, code, resultsVisible=False)
     assert _answer(client, code, 'sess_reveal_phone1', value='myth').status_code == 409
 
     _patch(client, code, resultsVisible=True, revealCorrect=False)
-    assert phone('sess_reveal_phone1')['votingLocked'] is False
+    assert phone()['closedQuestions'] == []
     assert _answer(client, code, 'sess_reveal_phone1', value='myth').status_code == 200
     assert counts() == {'myth': 1}
-    # Closed by the presenter, the answers stay closed whatever happens to the right answer.
+    # Closed by the presenter, every question stays closed whatever happens to the right answer.
     _patch(client, code, votingLocked=True, revealCorrect=True)
     _patch(client, code, revealCorrect=False)
-    assert phone('sess_reveal_phone1')['votingLocked'] is True
-    assert _answer(client, code, 'sess_reveal_phone1', value='fact').status_code == 409
+    assert phone()['votingLocked'] is True
+    assert _answer(client, code, 'sess_reveal_phone1', block='blk_ref', value='Nog iets').status_code == 409
+
+
+def test_the_right_answer_closes_the_questions_of_the_part_on_the_screen(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    stored = db.get('elearning_expeditions/pres-course')
+    options = [{'id': 'opt_a', 'label': {'nl': 'A'}, 'isCorrect': False}, {'id': 'opt_b', 'label': {'nl': 'B'}, 'isCorrect': True}]
+    stored['modules'][0]['steps'].append({'id': 'stp_quiz', 'title': {'nl': 'Twee vragen'}, 'blocks': [
+        {'id': f'blk_q{n}', 'type': 'mcq', 'data': {'question': {'nl': f'Vraag {n}'}, 'options': options}} for n in (1, 2)]})
+    db.put('elearning_expeditions/pres-course', model.validate_authored_expedition(stored) | {
+        key: stored[key] for key in ('id', 'owner_uid', 'members', 'member_emails', 'share')})
+    code = _start(client, slide=4)
+
+    def phone():
+        return client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1').json
+
+    # One part: both questions are on the screen, so a phone of any age closes everything.
+    _patch(client, code, resultsVisible=True, revealCorrect=True)
+    assert phone()['closedQuestions'] == ['blk_q1', 'blk_q2'] and phone()['votingLocked'] is True
+    # Two parts: only the question on the screen is closed; the next one opens when it is not yet shown.
+    _patch(client, code, slideParts={'slide': 4, 'count': 2, 'starts': ['blk_q1', 'blk_q2']})
+    first = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1')
+    assert first.json['closedQuestions'] == ['blk_q1'] and first.json['votingLocked'] is False
+    assert _answer(client, code, 'sess_parts_phone1', block='blk_q2', value='opt_a').status_code == 200
+    assert _answer(client, code, 'sess_parts_phone1', block='blk_q1', value='opt_b').status_code == 409
+    # The parts share the right answer as they share the results: the next part shows its own at once.
+    _patch(client, code, slidePart=1)
+    moved = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1', headers={'If-None-Match': first.headers['ETag']})
+    assert moved.status_code == 200 and moved.json['closedQuestions'] == ['blk_q2']
+    assert _answer(client, code, 'sess_parts_phone1', block='blk_q2', value='opt_b').status_code == 409
 
 
 def test_a_code_with_letters_that_codes_never_use_is_a_typing_error_and_not_a_missing_session(live_env):

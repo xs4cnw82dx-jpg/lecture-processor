@@ -60,7 +60,7 @@ Codes never contain 0, 1, I or O. The join page says so when someone types one, 
 
 Each phone sends one request per question at a time, so the last tap is the answer the server keeps. A new question moves the focus to its heading and is read out by a region that is always on the page.
 
-Showing the right answer closes the answers of that slide, also while the results are hidden again: the server refuses new and changed answers, and phones say the answers are closed. Phones read this from `votingLocked`, so a phone with older code closes too; the presenter's own "Sluit antwoorden" is stored apart and keeps them closed on its own. Taking the right answer away opens them again.
+Showing the right answer closes the questions that have one (fabel of feit, and choices with a right answer) on the part of the slide on the screen, also while the results are hidden again: the server refuses new and changed answers to them, and phones name them in `closedQuestions`. A written answer on the same slide and a part not yet shown stay open; the parts of a slide share the right answer as they share the results. A phone with older code reads only `votingLocked`, which is on when the presenter closed the answers or when every question on the slide is closed. The beamer, the presenter screen and the phones say the answers are closed, and "Open antwoorden" opens them by also taking the right answer away. Taking it away by itself opens them as well, unless the presenter closed them.
 
 "Privacy" on a phone opens `/doe-mee/<code>/privacy`: what applies to participants, in the look of the phone page, with a button back to the session. The phone keeps its place there, because it restores a joined session from its own storage.
 

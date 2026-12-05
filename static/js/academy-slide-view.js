@@ -106,14 +106,23 @@
     return { title: question, question: '' };
   }
 
+  // A question whose right answer the presenter can show. The server closes it while that answer is shown.
+  function hasRightAnswer(block) {
+    return block.type === 'myth_fact' || (block.type === 'mcq' && block.data && block.data.graded !== false) || (block.type === 'image_choice' && block.data && block.data.graded);
+  }
+  // Opening the answers also takes the right answer away, because it keeps them closed as well.
+  function lockChange(session) {
+    return session.votingLocked || session.revealCorrect ? { votingLocked: false, revealCorrect: false } : { votingLocked: true };
+  }
+
   /* What the presenter can do on this slide. The beamer and the second screen offer the same. */
   function controls(slide, session, participantCount) {
     var blocks = slide && session.status !== 'ended' ? slide.blocks || [] : [];
     var balance = blocks.some(function (block) { return block.type === 'balance_scale'; });
-    var graded = blocks.some(function (block) {
-      return block.type === 'myth_fact' || (block.type === 'mcq' && block.data && block.data.graded !== false) || (block.type === 'image_choice' && block.data && block.data.graded);
-    });
+    var graded = blocks.some(hasRightAnswer);
     return {
+      // The answers are closed by hand or by the right answer; the button to close them says which way to go.
+      closed: !!(session.votingLocked || session.revealCorrect),
       results: !!(blocks.length && slide.hasInteractive),
       reveal: graded && !!session.resultsVisible,
       balance: balance,
@@ -654,7 +663,7 @@
           card.classList.toggle('has-results', !!view.session.resultsVisible);
           count.textContent = uiText('presenter.answersReceived', { count: (agg && agg.count) || 0 });
           poll.update(view, agg);
-          status.textContent = view.session.votingLocked ? uiText('presenter.votingClosed')
+          status.textContent = view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)) ? uiText('presenter.votingClosed')
             : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : uiText('presenter.votingOpen');
         },
       };
@@ -995,7 +1004,7 @@
   }
 
   root.XpedSlideView = {
-    create: create, mount: mount, headings: headings, controls: controls, step: step, onLastPage: onLastPage,
+    create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
     mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
   };
 })(window);
