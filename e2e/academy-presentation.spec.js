@@ -58,7 +58,8 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     // Presenter reveals live wordcloud on stage.
     await expect(presenterPage.locator('#xp-btn-results')).toContainText('1', { timeout: 6000 });
     await presenterPage.locator('#xp-btn-results').click();
-    await expect(presenterPage.locator('.xp-cloud-word')).toContainText('frustratie');
+    // The word stands on a card, in the spelling the participant used.
+    await expect(presenterPage.locator('.xp-answer-card')).toContainText('Frustratie');
 
     // 5. Jump directly to the balance_scale slide via API so test stays fast, then activate Spotlight.
     const jump = await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, {
@@ -362,7 +363,8 @@ test('every slide fits every beamer, with and without results, and never scrolls
     const style = getComputedStyle(stage);
     const room = { width: stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) };
     const slide = document.querySelector('.xp-slide');
-    const tooTall = [...document.querySelectorAll('.xp-slide-column, .xp-slide-content, .xp-lobby')]
+    // A question card counts too: its answers may never run over the question or the line under them.
+    const tooTall = [...document.querySelectorAll('.xp-slide-column, .xp-slide-content, .xp-lobby, .xp-poll-body')]
       .filter(node => node.scrollHeight > node.clientHeight + 2).map(node => node.className);
     return {
       scrolls: stage.scrollHeight > stage.clientHeight,
@@ -831,6 +833,90 @@ test('with "Vraag groot" a long question stands whole above the written cards', 
       const result = await covered();
       expect(result.lines, stepId + ' at ' + width).toBeGreaterThanOrEqual(2);
       expect(result.gap, stepId + ' at ' + width).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
+test('word answers are cards: the same answer once with a count, the most frequent first, each with its own steady outline', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo, slideWith, code } = await startSession(page, academyOrigin, request);
+  await goTo(slideWith('wordcloud'));
+  await answerAs(request, academyOrigin, code, 'blk_1_1', [['lrn_word_01', ['Rust']], ['lrn_word_02', ['rust', 'Pijn']], ['lrn_word_03', ['stress', 'RUST ']]]);
+  await page.locator('#xp-btn-results').click();
+  const cards = page.locator('.xp-answer-card');
+  await expect(cards).toHaveCount(3, { timeout: 8000 });
+  // Three people said rest: one card, first, with the spelling of the first person and how many said it.
+  await expect(cards.first().locator('p')).toHaveText('Rust');
+  await expect(cards.first()).toContainText('3 keer');
+  await expect(cards.nth(1)).not.toContainText('keer');
+  for (const card of await cards.all()) await expect(card.getByRole('button', { name: 'Verberg', exact: true })).toBeVisible();
+
+  // Each card has a clear outline in a colour of the logo, the same in every poll and after a reload.
+  const outlines = () => cards.evaluateAll(nodes => Object.fromEntries(nodes.map(node => {
+    const style = getComputedStyle(node);
+    return [node.querySelector('p').textContent, [style.borderTopColor, parseFloat(style.borderTopWidth)]];
+  })));
+  const first = await outlines();
+  const logo = ['rgb(0, 122, 204)', 'rgb(240, 191, 0)', 'rgb(31, 228, 169)'];
+  for (const [colour, width] of Object.values(first)) {
+    expect(logo).toContain(colour);
+    expect(width).toBeGreaterThanOrEqual(2);
+  }
+  await answerAs(request, academyOrigin, code, 'blk_1_1', [['lrn_word_04', ['bewegen', 'pijn']]]);
+  await expect(cards).toHaveCount(4, { timeout: 8000 });
+  await expect(cards.filter({ hasText: 'Pijn' })).toContainText('2 keer');
+  const later = await outlines();
+  for (const text of Object.keys(first)) expect(later[text], text).toEqual(first[text]);
+
+  const pain = cards.filter({ hasText: 'Pijn' });
+  await pain.getByRole('button', { name: 'Verberg', exact: true }).click();
+  await expect(pain).toHaveClass(/is-hidden/, { timeout: 8000 });
+  await page.reload();
+  await expect(cards).toHaveCount(4, { timeout: 8000 });
+  await expect(cards.filter({ hasText: 'Pijn' })).toHaveClass(/is-hidden/);
+  await expect(cards.filter({ hasText: 'Pijn' }).getByRole('button', { name: 'Toon weer' })).toBeVisible();
+  const reloaded = await outlines();
+  for (const text of Object.keys(first)) expect(reloaded[text], text).toEqual(first[text]);
+});
+
+test('a long question above many choices stands whole, and the line under the choices has its own room', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const { goTo, slideWith, code } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    const plan = course.modules.flatMap(module => module.steps).flatMap(step => step.blocks).find(block => block.type === 'mini_plan');
+    plan.data.title = text('Wat zou jij deze week kunnen doen om je alarmsysteem iets rustiger te krijgen?');
+    plan.data.suggestions = ['Elke dag 10 minuten rustig wandelen in de buurt', 'Op een vaste tijd naar bed gaan voor meer rust', 'Iets plannen waar ik blij van word',
+      'Praten met iemand die ik vertrouw', 'Bij het WIJ-team vragen wat mij kan helpen bij zorgen of drukte', 'Mijn eigen tempo aanhouden en op tijd een korte pauze nemen']
+      .map((label, i) => ({ id: 'sug_long_' + i, label: text(label) }));
+  });
+  await goTo(slideWith('mini_plan'));
+  // Boxes of the text itself, so a line that is cut or covered shows up.
+  const layout = () => page.evaluate(() => {
+    const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+    const rows = [...document.querySelectorAll('.xp-bar-row')].map(row => row.getBoundingClientRect());
+    const status = document.querySelector('.xp-poll-status');
+    const card = document.querySelector('.xp-live-chart-card').getBoundingClientRect();
+    return {
+      question: lines(document.querySelector('.xp-live-question')).bottom,
+      firstRow: rows[0].top,
+      lastRow: Math.max(...rows.map(row => row.bottom)),
+      status: status.textContent ? lines(status).top : status.getBoundingClientRect().top,
+      cardBottom: card.bottom,
+      statusBottom: status.getBoundingClientRect().bottom,
+    };
+  });
+  for (const results of [false, true]) {
+    if (results) {
+      await answerAs(request, academyOrigin, code, 'blk_15_1', [['lrn_long_01', { ids: ['sug_long_4'], custom: [] }]]);
+      await page.locator('#xp-btn-results').click();
+      await expect(page.locator('.xp-live-chart-card')).toHaveClass(/has-results/);
+    }
+    for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      if (!results) await expect(page.locator('.xp-poll-status')).toHaveText('Deelnemers kunnen nu antwoorden op hun telefoon');
+      await expect.poll(async () => {
+        const box = await layout();
+        return [box.question <= box.firstRow, box.lastRow <= box.status, box.statusBottom <= box.cardBottom];
+      }, { message: width + '×' + height + (results ? ' with results' : '') }).toEqual([true, true, true]);
+      expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
     }
   }
 });

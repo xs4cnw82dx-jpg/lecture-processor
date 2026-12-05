@@ -2527,6 +2527,7 @@
     "presenter.groupAverage": "Gruppendurchschnitt: {value}",
     "presenter.hideCard": "Ausblenden",
     "presenter.showCard": "Wieder zeigen",
+    "presenter.sameAnswer": "{count}-mal",
     "presenter.planOwnTitle": "Was andere in ihren Mini-Plan geschrieben haben",
     "presenter.waitingForAnswers": "Warten auf Antworten aus dem Raum…",
     "presenter.waitingForWords": "Noch keine Wörter eingegangen…",

@@ -167,6 +167,28 @@
   }
   function joinUrl(code) { return location.origin + '/doe-mee/' + encodeURIComponent(code); }
 
+  // The three colours of the xPED logo. A card takes its colour from its own id, so the colour stays the same
+  // between polls and after a reload, and says nothing about who wrote it.
+  var OUTLINES = ['blue', 'yellow', 'mint'];
+  function outlineOf(id) {
+    var text = String(id || '');
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return OUTLINES[(hash >>> 0) % OUTLINES.length];
+  }
+
+  /* The answers of a word cloud as cards, the most frequent first. The editor's preview and a server of the
+     previous version give only words and counts. */
+  function wordCards(agg) {
+    if (agg && Array.isArray(agg.items)) return agg.items;
+    return ((agg && agg.words) || []).map(function (entry) {
+      return { id: 'word:' + entry.word, text: entry.word, count: entry.count, hidden: false };
+    });
+  }
+
   function create(options) {
     var uiText = options.uiText;
     var Model = root.XpedElearningModel;
@@ -404,30 +426,9 @@
       };
     }
 
-    function wordPoll() {
-      var cloud = el('div', 'xp-wordcloud');
-      return {
-        node: cloud,
-        update: function (view, agg) {
-          var words = view.session.resultsVisible ? (agg && agg.words) || [] : [];
-          if (!words.length) {
-            cloud.replaceChildren(el('p', 'xp-live-empty', view.session.resultsVisible ? uiText('presenter.waitingForWords') : uiText('presenter.votingOpen')));
-            return;
-          }
-          var top = Math.max(1, words[0].count || 1);
-          cloud.replaceChildren.apply(cloud, words.slice(0, 28).map(function (item, index) {
-            var share = item.count / top;
-            var chip = el('span', 'xp-cloud-word', item.word);
-            chip.dataset.weight = share > 0.75 ? '4' : share > 0.45 ? '3' : share > 0.25 ? '2' : '1';
-            chip.dataset.tone = String(index % 4);
-            return chip;
-          }));
-        },
-      };
-    }
-
-    /* Written answers as cards. A card stays the same element while new answers arrive, so a focused
-       button keeps its focus. "Verberg" takes a card off the screen of the room until it is shown again. */
+    /* Written answers as cards: reflections, own mini-plan steps and the answers of a word cloud. A card stays the
+       same element while new answers arrive, so a focused button keeps its focus. "Verberg" takes a card off the
+       screen of the room until it is shown again. An answer that several people gave says how many. */
     function cardWall() {
       var wall = el('div', 'xp-card-wall');
       var cards = new Map();
@@ -435,20 +436,28 @@
         var known = cards.get(item.id);
         if (!known) {
           var note = el('article', 'xp-answer-card');
+          note.dataset.outline = outlineOf(item.id);
           var text = el('p');
-          note.append(text);
+          var foot = el('div', 'xp-card-foot');
+          var count = el('span', 'xp-card-count');
+          foot.append(count);
+          note.append(text, foot);
           var hide = null;
           if (options.onHideReflection) {
             hide = el('button', 'xp-hide-card');
             hide.type = 'button';
             hide.addEventListener('click', function () { options.onHideReflection(item.id); });
-            note.append(hide);
+            foot.append(hide);
           }
-          known = { node: note, text: text, hide: hide };
+          known = { node: note, text: text, foot: foot, count: count, hide: hide };
           cards.set(item.id, known);
         }
+        var many = Number(item.count) > 1;
         known.node.classList.toggle('is-hidden', !!item.hidden);
         if (known.text.textContent !== item.text) known.text.textContent = item.text;
+        known.count.textContent = many ? uiText('presenter.sameAnswer', { count: item.count }) : '';
+        known.count.hidden = !many;
+        known.foot.hidden = !many && !known.hide;
         if (known.hide) known.hide.textContent = item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard');
         return known.node;
       }
@@ -467,7 +476,8 @@
       };
     }
 
-    function reflectionPoll() {
+    /* A question answered in writing: the cards, or what the room is waiting for. */
+    function cardPoll(itemsOf, waiting) {
       var wall = cardWall();
       var empty = el('p', 'xp-live-empty');
       var body = el('div', 'xp-card-poll');
@@ -475,12 +485,18 @@
       return {
         node: body,
         update: function (view, agg) {
-          var items = view.session.resultsVisible ? (agg && agg.items) || [] : [];
-          empty.textContent = view.session.resultsVisible ? uiText('presenter.waitingForAnswers') : uiText('presenter.votingOpen');
+          var items = view.session.resultsVisible ? itemsOf(agg) : [];
+          empty.textContent = view.session.resultsVisible ? waiting() : uiText('presenter.votingOpen');
           empty.hidden = items.length > 0;
           wall.show(items);
         },
       };
+    }
+    function reflectionPoll() {
+      return cardPoll(function (agg) { return (agg && agg.items) || []; }, function () { return uiText('presenter.waitingForAnswers'); });
+    }
+    function wordPoll() {
+      return cardPoll(wordCards, function () { return uiText('presenter.waitingForWords'); });
     }
 
     /* One scale for a chosen participant or for the whole group, with the same drawing. */
@@ -720,7 +736,7 @@
         return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) { return smallestWords(svg) < READABLE; });
       }
       function overflows() {
-        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"]), .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
+        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"], [data-poll="wordcloud"]), .xp-poll-body, .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
           .some(function (box) { return box.scrollHeight > box.clientHeight + 2; }) || cardsCut();
       }
       /* Written cards scroll inside their own card, but the first row stays whole, clear of the fade at the
@@ -830,6 +846,6 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, step: step,
-    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
   };
 })(window);
