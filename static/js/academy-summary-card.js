@@ -11,7 +11,11 @@
   var TOP = 342;
   var BOTTOM = 1236;
   var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
+  // The ground of a picture card, and the sand under the balance on paper (--xs-paper-sand in xped-theme.css).
+  var CARD_GROUND = '#faf8f4', PAPER_SAND = '#f4f0e8';
   var HANDLE = '@xpeditie.pijn';
+  // The drawing of a card or the paper page when the start page has none of its own.
+  var DRAWING = '/static/images/xped/xped-jan.png';
   // Instagram's own glyph, used as Meta's brand guidelines allow: as it is, square, with room around it, next to the account name.
   var GLYPH = { link: '/static/images/social/instagram-glyph-128.png', card: '/static/images/social/instagram-glyph-256.png' };
   // A code to scan is at least this many pixels across on the 1080 pixel card.
@@ -193,8 +197,9 @@
     if (document.fonts && document.fonts.load) {
       await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
     }
-    var logo = await image('/static/images/xped/logo_nl_light.svg');
-    var drawings = await Promise.all([content.picture || '/static/images/xped/xped-jan.png', '/static/images/xped/xped-wandelen.png',
+    // The logo with light letters for the navy bar at the top of each card.
+    var logo = await image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg');
+    var drawings = await Promise.all([content.picture || DRAWING, '/static/images/xped/xped-wandelen.png',
       '/static/images/xped/gesprek.png', '/static/images/xped/xped-esther.png'].map(image));
     var pages = [];
     var ctx;
@@ -206,7 +211,7 @@
       canvas.height = HEIGHT;
       ctx = canvas.getContext('2d');
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#faf8f4';
+      ctx.fillStyle = CARD_GROUND;
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
       ctx.fillStyle = NAVY;
       ctx.fillRect(0, 0, WIDTH, 168);
@@ -324,7 +329,7 @@
           var x = LEFT + index * (column + 40);
           var at = y + 40;
           ctx.font = bold(38);
-          ctx.fillStyle = index ? '#0f7a5c' : '#b0453c';
+          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text'], CARD_GROUND);
           ctx.fillText(titles[side], x, at);
           current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
           at += 16;
@@ -453,69 +458,262 @@
   }
 
 
-  /* A complete page with text that can be selected, only visible on paper and in a PDF. */
-  function printPage(content) {
-    var text = words(content.lang);
+  /* ---- The page for paper and PDF ---- */
+
+  // The logo with the name of the expedition in dark letters, for white paper.
+  var PAPER_LOGO = {
+    nl: { src: '/static/images/xped/logo_nl_light.svg', name: 'xPEDitie Pijn' },
+    de: { src: '/static/images/xped/logo_de_light.svg', name: 'xPEDition Schmerz' },
+  };
+  var SVG = 'http://www.w3.org/2000/svg';
+
+  /* Text in a colour of the drawing must be readable on its light ground: a light colour keeps its hue and becomes
+     darker until it has a contrast of at least 4.5 to 1. */
+  function luminance(rgb) {
+    return rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
+      .reduce(function (sum, c, index) { return sum + c * [0.2126, 0.7152, 0.0722][index]; }, 0);
+  }
+  function channels(hex) { return [1, 3, 5].map(function (at) { return parseInt(hex.slice(at, at + 2), 16); }); }
+  function readable(hex, ground) {
+    var back = luminance(channels(ground)) + 0.05;
+    var enough = function (rgb) { return back / (luminance(rgb) + 0.05) >= 4.5; };
+    var rgb = channels(hex);
+    if (enough(rgb)) return hex;
+    var high = Math.max.apply(null, rgb), low = Math.min.apply(null, rgb);
+    // Hue and saturation stay; only the lightness goes down.
+    var light = (high + low) / 510;
+    var chroma = (high - low) / 255;
+    var saturation = chroma ? chroma / (1 - Math.abs(2 * light - 1)) : 0;
+    var hue = !chroma ? 0 : high === rgb[0] ? ((rgb[1] - rgb[2]) / 255 / chroma + 6) % 6 : high === rgb[1] ? (rgb[2] - rgb[0]) / 255 / chroma + 2 : (rgb[0] - rgb[1]) / 255 / chroma + 4;
+    for (; light > 0; light -= 0.01) {
+      var c = (1 - Math.abs(2 * light - 1)) * saturation, x = c * (1 - Math.abs(hue % 2 - 1)), m = light - c / 2;
+      var parts = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hue) % 6];
+      var colour = parts.map(function (part) { return Math.round((part + m) * 255); });
+      if (enough(colour)) return '#' + colour.map(function (part) { return ('0' + part.toString(16)).slice(-2); }).join('');
+    }
+    return NAVY;
+  }
+  /* The side colours go into a stylesheet of their own: the page's policy allows no style attributes. */
+  var paperSheet = null;
+  function paperColours(id, colours) {
+    if (!paperSheet) {
+      if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
+      try {
+        paperSheet = new root.CSSStyleSheet();
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat(paperSheet);
+      } catch (_) { paperSheet = null; return; }
+    }
+    paperSheet.replaceSync('#' + id + '{' + Object.keys(colours).map(function (side) { return '--xs-print-' + side + ':' + colours[side]; }).join(';') + '}');
+  }
+
+  /* A code to scan for the address, or null when the QR maker is not there. */
+  function scanCode(address, label) {
+    var maker = root.XpedElearningQR;
+    if (!root.qrcode || !maker || !maker.matrix) return null;
+    var cells;
+    try { cells = maker.matrix(address); } catch (_) { return null; }
+    if (!cells || !cells.length) return null;
+    var size = cells.length + 8;
+    var shape = function (name, attributes) {
+      var node = document.createElementNS(SVG, name);
+      Object.keys(attributes).forEach(function (key) { node.setAttribute(key, attributes[key]); });
+      return node;
+    };
+    var squares = '';
+    cells.forEach(function (row, y) { row.forEach(function (dark, x) { if (dark) squares += 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z'; }); });
+    var code = shape('svg', { viewBox: '0 0 ' + size + ' ' + size, class: 'xs-print-qr', role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' });
+    code.append(shape('rect', { width: size, height: size, fill: '#ffffff' }), shape('path', { d: squares, fill: 'currentColor' }));
+    return code;
+  }
+
+  /* A complete page with text that can be selected, only visible on paper and in a PDF. It is made of blocks
+     that never break across two sheets: a heading always stands with the first row under it. */
+  function printPage(given) {
+    var content = complete(given);
+    var lang = String(content.lang || 'nl').slice(0, 2);
+    var text = words(lang);
     var page = el('article', 'xs-print');
-    var head = el('header');
-    var logo = el('img');
-    logo.src = '/static/images/xped/logo_nl.svg';
-    logo.alt = 'xPED';
-    head.append(logo, el('p', '', today(content.lang)));
-    page.append(head, el('h1', '', content.title));
-    function section(heading, nodes) {
-      var part = el('section');
-      part.append(el('h2', '', heading));
-      nodes.forEach(function (node) { part.append(node); });
+    page.id = 'xs-print-' + Math.random().toString(36).slice(2, 8);
+    page.lang = lang;
+
+    // The logo, the name of the course with the date under it, and the drawing of the start page or of Jan.
+    var brand = PAPER_LOGO[lang] || PAPER_LOGO.nl;
+    var masthead = el('header', 'xs-print-masthead xs-print-block');
+    var named = el('div', 'xs-print-masthead-text');
+    var logo = el('img', 'xs-print-logo');
+    logo.src = brand.src;
+    logo.alt = brand.name;
+    logo.width = 353;
+    logo.height = 46;
+    named.append(logo, el('h1', 'xs-print-title', content.title), el('p', 'xs-print-date', today(lang)));
+    var drawing = el('img', 'xs-print-drawing');
+    drawing.src = content.picture || DRAWING;
+    drawing.alt = '';
+    masthead.append(named, drawing);
+    page.append(masthead);
+
+    function heading(title) { return el('h2', 'xs-print-heading', title); }
+    // A section that is short enough to stay whole.
+    function block(kind, title, nodes) {
+      var part = el('section', 'xs-print-section xs-print-block');
+      part.dataset.part = kind;
+      part.append.apply(part, [heading(title)].concat(nodes));
       page.append(part);
     }
-    function bullets(items, ordered) {
-      var list = el(ordered ? 'ol' : 'ul');
-      items.forEach(function (item) { list.append(el('li', '', item)); });
-      return list;
+    /* A section of cards in rows: every row stays whole, the heading stays with the first row and a closing line
+       (after) with the last row. */
+    function rows(kind, title, cards, across, after) {
+      var part = el('section', 'xs-print-section');
+      part.dataset.part = kind;
+      var lines = [];
+      for (var first = 0; first < cards.length; first += across) {
+        var line = el('div', 'xs-print-row xs-print-block');
+        line.dataset.columns = String(across);
+        line.append.apply(line, cards.slice(first, first + across));
+        lines.push(line);
+      }
+      var lead = el('div', 'xs-print-lead xs-print-block');
+      lead.append(heading(title), lines.shift());
+      if (after && !lines.length) lead.append(after);
+      else if (after) {
+        var tail = el('div', 'xs-print-tail xs-print-block');
+        tail.append(lines.pop(), after);
+        lines.push(tail);
+      }
+      part.append.apply(part, [lead].concat(lines));
+      page.append(part);
     }
-    if (content.points.length) section(titleOf(content, 'points'), [bullets(content.points, true)]);
+    // Three cards side by side, or two when there are four.
+    function across(count) { return count === 4 ? 2 : Math.max(1, Math.min(3, count)); }
+    // Short answers three by three, longer ones two by two.
+    function answersAcross(answers) {
+      if (answers.length < 2) return 1;
+      var short = answers.every(function (entry) { return String(entry.heading || '').length <= 70 && entry.items.join(' ').length <= 60; });
+      return short ? across(answers.length) : 2;
+    }
+    function items(list, className) {
+      var box = el(list.length > 1 ? 'ul' : 'p', className);
+      if (list.length > 1) list.forEach(function (item) { box.append(el('li', '', item)); });
+      else box.textContent = list[0] || '';
+      return box;
+    }
+
+    if (content.points.length) {
+      var points = el('ol', 'xs-print-points');
+      content.points.forEach(function (point) { points.append(el('li', '', point)); });
+      block('points', titleOf(content, 'points'), [points]);
+    }
+
     if (content.balance) {
-      var columns = el('div', 'xs-print-columns');
+      var Balance = root.XpedBalance;
+      var balance = content.balance;
+      var figure = Balance.figure(balance.sides, { variant: 'scale', lang: lang, colors: balance.colors, otherColor: balance.otherColor });
+      // The names of the sides in the colours the drawing gives them, dark enough for white paper.
+      var tint = Balance.sideColours(balance.colors);
+      paperColours(page.id, { load: readable(tint.loadText, PAPER_SAND), resource: readable(tint.resourceText, PAPER_SAND) });
+      var picture = el('div', 'xs-print-figure');
+      picture.append(figure);
+      var sides = el('div', 'xs-print-sides');
       ['load', 'resource'].forEach(function (side) {
-        var column = el('div');
-        column.append(el('h3', '', content.balance.titles[side]), bullets(root.XpedBalance.byColour(content.balance.sides[side]).map(function (item) {
-          return root.XpedBalance.listLine(item, content.lang, content.balance.style);
-        })));
-        columns.append(column);
+        var column = el('div', 'xs-print-side');
+        column.dataset.side = side;
+        column.append(el('h3', 'xs-print-side-title', balance.titles[side]));
+        var chosen = Balance.byColour(balance.sides[side]);
+        if (!chosen.length) column.append(el('p', 'xs-print-none', '–'));
+        else {
+          var list = el('ul', 'xs-print-side-list');
+          chosen.forEach(function (item) {
+            var line = el('li');
+            var dot = Balance.mark(el('span', 'xb-dot'), Balance.groupFor(item), balance.otherColor);
+            dot.setAttribute('aria-hidden', 'true');
+            line.append(dot, el('span', '', Balance.listLine(item, lang, balance.style)));
+            list.append(line);
+          });
+          column.append(list);
+        }
+        sides.append(column);
       });
-      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors, otherColor: content.balance.otherColor }), columns]);
-      var tips = postsOf(content.balance);
+      // The drawing and the two sides make one sand block. With long lists the sides may start on the next sheet;
+      // the heading always stays with the drawing, and the sides never split.
+      var part = el('section', 'xs-print-section xs-print-balance');
+      part.dataset.part = 'balance';
+      var top = el('div', 'xs-print-lead xs-print-block');
+      top.append(heading(titleOf(content, 'balance')), picture);
+      sides.classList.add('xs-print-block');
+      part.append(top, sides);
+      if (Math.max(balance.sides.load.length, balance.sides.resource.length) <= 8) part.classList.add('xs-print-block');
+      page.append(part);
+
+      var tips = postsOf(balance);
       if (tips.length) {
-        var list = el('ul');
-        tips.forEach(function (tip) {
-          var item = el('li', '', tip.title + ' · ');
-          var link = el('a', '', 'instagram.com/p/' + tip.post);
-          link.href = 'https://www.instagram.com/p/' + tip.post + '/';
-          item.append(link);
-          list.append(item);
+        var tipText = Balance.words(lang);
+        var scanned = false;
+        var cards = tips.map(function (tip) {
+          var address = 'https://www.instagram.com/p/' + tip.post + '/';
+          var card = el('div', 'xs-print-card xs-print-tip');
+          var code = scanCode(address, Balance.fill(tipText.tipLink, { title: tip.title }));
+          var copy = el('div', 'xs-print-tip-text');
+          var account = el('p', 'xs-print-tip-account');
+          var glyph = el('img', 'xs-print-tip-glyph');
+          glyph.src = GLYPH.link;
+          glyph.alt = '';
+          glyph.width = 128;
+          glyph.height = 128;
+          account.append(glyph, el('span', '', HANDLE));
+          // In a PDF the title can be tapped; on paper the code is scanned.
+          var title = el('a', 'xs-print-tip-title', tip.title);
+          title.href = address;
+          title.rel = 'noopener noreferrer';
+          copy.append(account, title);
+          // Paper cannot be clicked: without a code to scan, the address stands there to type.
+          if (code) {
+            // A drawing that is a box of its own can lose its place at a page break in Chrome; one in a box keeps it.
+            var frame = el('div', 'xs-print-qr-frame');
+            frame.append(code);
+            card.append(frame);
+            scanned = true;
+          } else copy.append(el('p', 'xs-print-tip-address', Balance.fill(tipText.qrFallback, { code: tip.post })));
+          card.append(copy);
+          return card;
         });
-        section(root.XpedBalance.words(content.lang).tipsTitle, [list]);
+        // Three fit one row, with the code above the words on an upright sheet; more are two by two.
+        rows('tips', tipText.tipsTitle, cards, cards.length === 3 ? 3 : Math.min(2, cards.length), scanned ? el('p', 'xs-print-footnote', tipText.qrFooter) : null);
       }
     }
-    if (content.plan) section(content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [bullets(content.plan.items)]);
+
+    if (content.plan) {
+      var steps = el('ul', 'xs-print-steps');
+      content.plan.items.forEach(function (item) { steps.append(el('li', '', item)); });
+      block('plan', content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [steps]);
+    }
+
     if (content.answers.length) {
-      section(titleOf(content, 'answers'), content.answers.map(function (entry) {
-        var part = el('div', 'xs-print-answer');
-        part.append(el('h3', '', entry.heading), bullets(entry.items));
-        return part;
-      }));
+      rows('answers', titleOf(content, 'answers'), content.answers.map(function (entry) {
+        var card = el('div', 'xs-print-card xs-print-answer');
+        if (entry.heading) card.append(el('h3', 'xs-print-card-title', entry.heading));
+        card.append(items(entry.items, 'xs-print-card-text'));
+        return card;
+      }), answersAcross(content.answers));
     }
+
     if (content.help.length || content.note) {
-      section(titleOf(content, 'help'), content.help.map(function (item) {
-        var part = el('div', 'xs-print-answer');
-        part.append(el('h3', '', item.name));
-        if (item.detail) part.append(el('p', '', item.detail));
-        if (item.contact) part.append(el('p', 'xs-print-contact', item.contact));
-        return part;
-      }).concat(content.note ? [el('p', '', content.note)] : []));
+      var note = content.note ? el('p', 'xs-print-note xs-print-block', content.note) : null;
+      var helpCards = content.help.map(function (entry) {
+        var card = el('div', 'xs-print-card xs-print-help');
+        if (entry.name) card.append(el('h3', 'xs-print-card-title', entry.name));
+        if (entry.detail) card.append(el('p', 'xs-print-card-text', entry.detail));
+        if (entry.contact) card.append(el('p', 'xs-print-contact', entry.contact));
+        return card;
+      });
+      if (helpCards.length) rows('help', titleOf(content, 'help'), helpCards, across(helpCards.length), note);
+      else block('help', titleOf(content, 'help'), [note]);
     }
-    if (content.sources && content.sources.length) section(text.sources, [bullets(content.sources)]);
+
+    if (content.sources && content.sources.length) {
+      var sources = el('ul', 'xs-print-sources');
+      content.sources.forEach(function (source) { sources.append(el('li', '', source)); });
+      block('sources', text.sources, [sources]);
+    }
     return page;
   }
 
@@ -600,6 +798,23 @@
     return list;
   }
 
+  /* Paper always gets the page made for it, also from the browser's own print command, while cards are on the
+     screen. Only that page prints; a page of cards that are no longer shown is taken away again. */
+  function paperFor(panel) {
+    document.querySelectorAll('.xs-print').forEach(function (old) { if (old._panel !== panel) old.remove(); });
+    if (document.querySelector('.xs-print')) return;
+    var paper = printPage(panel._takeHome);
+    paper._panel = panel;
+    document.body.append(paper);
+  }
+  root.addEventListener('beforeprint', function () {
+    var shown = Array.prototype.filter.call(document.querySelectorAll('.xs-panel'), function (panel) {
+      return panel._takeHome && panel.getClientRects().length;
+    })[0];
+    if (shown) paperFor(shown);
+    else document.querySelectorAll('.xs-print').forEach(function (old) { old.remove(); });
+  });
+
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
      an iPhone only opens its share screen directly after a tap. */
   function cardsPanel(given) {
@@ -660,7 +875,10 @@
         }
         strip.append(figure);
       });
-    }).catch(function () { status.textContent = text.failed; });
+    }).catch(function () { status.textContent = text.failed; }).then(function () {
+      // The paper page is ready before anybody prints, with its pictures loaded.
+      if (box.isConnected) paperFor(box);
+    });
 
     // The button always works again at once: an iPhone does not always say when its share screen closed.
     save.addEventListener('click', function () {
@@ -674,9 +892,9 @@
         if (!error || error.name !== 'AbortError') keep();
       });
     });
+    box._takeHome = content;
     pdf.addEventListener('click', function () {
-      document.querySelectorAll('.xs-print').forEach(function (old) { old.remove(); });
-      document.body.append(printPage(content));
+      paperFor(box);
       if (apple) status.textContent = text.pdfHow;
       root.print();
     });

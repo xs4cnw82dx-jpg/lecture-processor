@@ -122,7 +122,7 @@
 .el-svg-phone-preview img, .el-svg-enlarged img { display: block; width: 100%; height: auto; margin-bottom: .8rem; }
 .el-svg-enlarged { width: min(390px, 95vw); max-height: 90dvh; padding: 1rem; overflow: auto; }
 @media print {
-  body:has(#el-mode-preview:not([hidden]) .xped-completion-card) > :not(#el-mode-preview),
+  body:has(#el-mode-preview:not([hidden]) .xped-completion-card):not(:has(> .xs-print)) > :not(#el-mode-preview),
   #el-mode-preview:has(.xped-completion-card) .el-stage-bar { display: none !important; }
   #el-mode-preview:has(.xped-completion-card), #el-preview-container:has(.xped-completion-card) {
     display: block; width: 100%; max-width: none; height: auto; overflow: visible; padding: 0; margin: 0; border: 0;

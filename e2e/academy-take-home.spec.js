@@ -55,9 +55,10 @@ test('every card has one fixed size and nothing the learner chose is left out', 
   const paper = page.locator('.xs-print');
   await expect(paper.getByRole('heading', { level: 1 })).toHaveText(TITLE);
   await expect(paper).toContainText('Je alarm kan te gevoelig staan.');
-  // The key points, every chosen item and the six tips.
-  await expect(paper.getByRole('listitem')).toHaveCount(3 + chosen.length + 6);
+  // The key points and every chosen item, and the six tips each with a code to scan.
+  await expect(paper.getByRole('listitem')).toHaveCount(3 + chosen.length);
   await expect(paper).toContainText('Tips bij wat voor jou veel meetelt');
+  await expect(paper.locator('.xs-print-tip svg[role="img"]')).toHaveCount(6);
   await expect(paper).toContainText('Bij acute nood bel je 112.');
   await expect(page.locator('.xped-completion-card')).toBeHidden();
 });
