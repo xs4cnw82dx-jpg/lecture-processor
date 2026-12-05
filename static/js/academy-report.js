@@ -1145,9 +1145,12 @@
               balRow.appendChild(rc);
               card.appendChild(balRow);
               ['load', 'resource'].forEach(function (side) {
+                // How many people gave each factor a score, and their average score from 1 to 5.
                 var chosen = (blk.data.factors || []).filter(function (factor) {
                   return (factor.category === 'resource') === (side === 'resource') && agg.factors && agg.factors[factor.id];
-                }).sort(function (a, b) { return agg.factors[b.id].people - agg.factors[a.id].people; });
+                }).sort(function (a, b) {
+                  return agg.factors[b.id].people - agg.factors[a.id].people || (agg.factors[b.id].total || 0) - (agg.factors[a.id].total || 0);
+                });
                 if (!chosen.length) return;
                 var sideName = document.createElement('h3');
                 sideName.setAttribute('translate', 'no');
@@ -1155,8 +1158,15 @@
                 var factorRows = document.createElement('div');
                 factorRows.className = 'el-chart-rows';
                 chosen.forEach(function (factor) {
-                  var people = agg.factors[factor.id].people;
-                  factorRows.appendChild(chartRow(Model.getLocalized(factor.label, reportLang, courseLang), people, Math.round(people / Math.max(1, agg.count) * 100)));
+                  var entry = agg.factors[factor.id];
+                  var row = chartRow(Model.getLocalized(factor.label, reportLang, courseLang), entry.people, Math.round(entry.people / Math.max(1, agg.count) * 100));
+                  if (typeof entry.total === 'number') {
+                    var score = document.createElement('span');
+                    score.className = 'el-chart-score';
+                    score.textContent = uiText('report.averageScore', { score: i18n.number(entry.total / entry.people, { maximumFractionDigits: 1 }) });
+                    row.querySelector('.el-chart-value').append(' · ', score);
+                  }
+                  factorRows.appendChild(row);
                 });
                 card.append(sideName, factorRows);
               });
