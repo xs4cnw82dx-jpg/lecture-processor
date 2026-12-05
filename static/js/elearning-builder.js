@@ -174,19 +174,23 @@
     ariaLabel: uiText('Active editing language'),
     items: LANG_OPTIONS,
     value: state.editLang,
-    onChange: async function (val) {
-      if (saveVersion !== savedVersion) {
-        refreshEditLanguages();
-        clearTimeout(state.saveTimer);
-        await queueStructureSave();
-        if (saveVersion !== savedVersion) return;
-      }
-      state.editLang = val;
-      refreshEditLanguages();
-      renderAll();
-    },
+    onChange: changeEditLanguage,
   });
   document.getElementById('el-edit-lang-host').appendChild(editLangDD.el);
+
+  // The language the author edits. What waits to be saved goes first; when it cannot be saved, the language stays.
+  async function changeEditLanguage(val) {
+    if (saveVersion !== savedVersion) {
+      refreshEditLanguages();
+      clearTimeout(state.saveTimer);
+      await queueStructureSave();
+      if (saveVersion !== savedVersion) return false;
+    }
+    state.editLang = val;
+    refreshEditLanguages();
+    renderAll();
+    return true;
+  }
 
   function refreshEditLanguages() {
     if (!academyUi || !state.exp) {
@@ -772,6 +776,8 @@
           state.leaseToken = '';
           workspace.inert = true;
           titleInput.disabled = true;
+          // The table of balance items waits while the saved version is merged in.
+          if (itemsDialog) itemsDialog.refresh();
           var refreshed = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId));
           var latest = refreshed.expedition;
           var merged = openSaved || savedVersion === saveVersion ? { expedition: latest, conflicts: [] } : Model.mergeCourseEdits(acceptedCourse, state.exp, latest);
@@ -2815,7 +2821,7 @@
     },
     'factorDomain:': function (blk, val, id) {
       var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
-      if (factor) mutate(function () { factor.domain = val; }, { label: uiText('change factor color') });
+      if (factor) mutate(function () { factor.domain = val; }, { label: academyUi ? uiText('balanceItems.changeGroup') : 'change factor color' });
     },
     'factorWeight:': function (blk, val, id) {
       var factor = (blk.data.factors || []).find(function (entry) { return entry.id === id; });
@@ -3743,7 +3749,7 @@
       sources: uiText('Manage citations and DOIs below. Learners see a clean collapsible Bron box.'),
       video: uiText('Paste a YouTube or Vimeo link below, optionally set start/end times, and add a summary transcript.'),
       hotspot: uiText('Click the image on the canvas to place pins, drag pins to reposition, and edit titles, colors & explanations below.'),
-      balance_scale: uiText('Edit heading on the canvas; configure Load vs. Resources factors and guidance tips below.'),
+      balance_scale: academyUi ? uiText('balanceItems.help') : uiText('Edit heading on the canvas; configure Load vs. Resources factors and guidance tips below.'),
       bps_triad: uiText('Edit the Bio, Psycho, and Social tab explanations below.'),
       custom_visual: uiText('Pick a built-in pain animation or keep a Coding Agent Blueprint slot with a brief.'),
     };
@@ -4204,22 +4210,50 @@
     locField(uiText('Image Alt Description'), 'alt', false);
   }
 
-  /* A balance scale: its labels, colours, factors and tips. */
+  /* A balance scale: its labels, colours, items and tips. The Academy edits every item in one table too. */
   function buildBalanceInspector(ctx) {
     var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
+    if (academyUi) {
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'el-btn el-btn-primary el-balance-items-open';
+      open.dataset.balanceItems = blk.id;
+      open.textContent = uiText('balanceItems.open');
+      open.addEventListener('click', function () { openBalanceItems(blk.id, open); });
+      inspectorBodyEl.appendChild(open);
+    }
     locField(uiText('Left Label (Load)'), 'loadLabel', false);
     locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
     inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
       mutate(function () { d.allowLearnerPersonalize = v; }, { label: uiText('toggle learner personalization') });
     }));
     balanceColours(d, lang, defLang);
-    var bpsFactorChoices = domainChoices();
+    // Overige has one colour per balance, chosen from the colours of the stations.
+    var otherColor = d.otherColor || 'coral';
+    // Lecture Processor's own editor speaks English.
+    inspectorBodyEl.appendChild(buildColorRow(academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other', otherColor, otherColor, false, function (v) {
+      mutate(function () { d.otherColor = v; }, { label: academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other' });
+    }));
+    // A colour that a group also has leaves Overige recognisable on the beamer only by its ring.
+    if (academyUi && ['bio', 'psycho', 'social'].includes(otherColor)) {
+      var clash = itemsNode('div', 'ac-notice el-other-clash');
+      clash.dataset.tone = 'warning';
+      clash.setAttribute('role', 'status');
+      var groupName = { bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social') }[otherColor];
+      clash.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.otherColorClash', { group: groupName })));
+      inspectorBodyEl.appendChild(clash);
+    }
+    var postsFailed = null;
+    if (academyUi) {
+      postsFailed = postsNotice();
+      inspectorBodyEl.appendChild(postsFailed);
+    }
     (d.factors || []).forEach(function (f, idx) {
       var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
       var tools = listRow(idx, d.factors.length, function (delta) {
         mutate(function () { moveEntry(d.factors, f, delta); }, { label: uiText('builder.moveOption') });
       }, d.factors.length > 2 ? function () {
-        mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
+        mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: academyUi ? uiText('balanceItems.removeUndo') : 'remove balance factor' });
       } : null, factorName);
       var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
       fCard.appendChild(academyUi ? optionContext(f.label, lang) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
@@ -4228,48 +4262,23 @@
       fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
         mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
       }));
-      fCard.appendChild(fieldSelect(uiText('Side'), f.category || 'load', [
-        ['load', uiText('Load (Draaglast)')],
-        ['resource', uiText('Resource (Draagkracht)')],
-      ], function (v) {
-        mutate(function () { f.category = v; }, { label: uiText('change factor side') });
+      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.side') : 'Side', f.category === 'resource' ? 'resource' : 'load', balanceSides(d, lang, defLang), function (v) {
+        mutate(function () { f.category = v; }, { label: academyUi ? uiText('balanceItems.changeSide') : 'change factor side' });
       }));
-      var domSwRow = document.createElement('div');
-      domSwRow.className = 'el-bps-swatch-row';
-      var curDom = f.domain || 'general';
-      bpsFactorChoices.forEach(function (entry) {
-        var sw = document.createElement('button');
-        sw.type = 'button';
-        sw.className = 'el-bps-swatch-btn' + (curDom === entry[0] ? ' is-active' : '');
-        sw.title = entry[1];
-        sw.setAttribute('aria-label', uiText('Factor ') + (idx + 1) + ': ' + entry[1]);
-        sw.setAttribute('aria-pressed', String(curDom === entry[0]));
-        var dot = document.createElement('span');
-        dot.className = 'xped-domain-dot domain-' + entry[0];
-        sw.appendChild(dot);
-        sw.addEventListener('click', function () {
-          mutate(function () { f.domain = entry[0]; }, { label: uiText('change factor color') });
-        });
-        domSwRow.appendChild(sw);
-      });
-      fCard.appendChild(domSwRow);
-      fCard.appendChild(fieldSelect(uiText('Factor weight'), String(f.weight || 1), [
-        ['1', '1×'],
-        ['2', '2×'],
-        ['3', '3×'],
-        ['4', '4×'],
-        ['5', '5×'],
-      ], function (v) {
-        mutate(function () { f.weight = parseInt(v, 10) || 1; }, { label: uiText('change factor weight') });
+      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.group') : 'Group', balanceGroup(f.domain), balanceGroupChoices(), function (v) {
+        // A colour from before the groups stays until the author picks another group.
+        if (v !== balanceGroup(f.domain)) mutate(function () { f.domain = v; }, { label: academyUi ? uiText('balanceItems.changeGroup') : 'change factor color' });
       }));
-      inspectorBodyEl.appendChild(fCard);
+      if (academyUi) fCard.appendChild(postField(f, function (post) {
+        mutate(function () { setFactorPost(f, post); }, { label: uiText('balanceItems.post') });
+      }, { onLoaded: idx ? null : function (result) { postsFailed.hidden = !result.failed; } }));
     });
     var full = d.factors.length >= Model.MAX_FACTORS;
     addButton(uiText('+ Add Factor'), full, function () {
       var id = Model.uid('opt');
       if (mutate(function () {
-        d.factors.push({ id: id, label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
-      }, { label: uiText('add balance factor') }) && academyUi) focusTextOnSlide(blk.id, 'factorLabel:' + id);
+        d.factors.push({ id: id, label: Model.loc('', '', ''), category: 'resource', domain: 'psycho' });
+      }, { label: academyUi ? uiText('balanceItems.addUndo') : 'add balance factor' }) && academyUi) focusTextOnSlide(blk.id, 'factorLabel:' + id);
     });
     var missing = Model.balanceFactors().filter(function (factor) {
       return !d.factors.some(function (other) { return other.id === factor.id; });
@@ -4282,11 +4291,773 @@
     if (full) {
       var limit = document.createElement('p');
       limit.className = 'xped-caption';
-      limit.textContent = uiText('builder.factorLimit', { max: Model.MAX_FACTORS });
+      limit.textContent = itemLimitText();
       inspectorBodyEl.appendChild(limit);
     }
     locField(uiText('Tip: High Load'), 'overloadTip', true);
     locField(uiText('Tip: Balanced'), 'balancedTip', true);
+  }
+  function itemLimitText() {
+    return academyUi ? uiText('balanceItems.limit', { max: Model.MAX_FACTORS }) : 'A balance has at most ' + Model.MAX_FACTORS + ' items.';
+  }
+
+  /* ---- The items of a balance ---- */
+  // Each item has a side and one of four groups. Coral, general and anything unknown count as Overige;
+  // such a stored colour stays until the author picks a group.
+  var BALANCE_GROUPS = ['bio', 'psycho', 'social', 'other'];
+  function balanceGroup(domain) { return domain === 'bio' || domain === 'psycho' || domain === 'social' ? domain : 'other'; }
+  function balanceGroupChoices() {
+    return BALANCE_GROUPS.map(function (group) {
+      var names = academyUi ? { bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social'), other: uiText('balanceItems.groupOther') }
+        : { bio: 'Body', psycho: 'Thoughts and feelings', social: 'Environment and work', other: 'Other' };
+      return [group, names[group]];
+    });
+  }
+  // The sides by the names the balance itself gives them, in the language being edited.
+  function balanceSides(d, lang, defLang) {
+    return [['load', Model.getLocalized(d.loadLabel, lang, defLang) || uiText('Load (Draaglast)')],
+      ['resource', Model.getLocalized(d.resourceLabel, lang, defLang) || uiText('Resource (Draagkracht)')]];
+  }
+  // The dot of an item: its group's colour, and for Overige the colour the author chose.
+  function balanceDot(d, factor) {
+    var dot = document.createElement('span');
+    var group = balanceGroup(factor.domain);
+    dot.className = 'xped-domain-dot domain-' + (group === 'other' ? (d.otherColor || 'coral') : group);
+    dot.setAttribute('aria-hidden', 'true');
+    return dot;
+  }
+  // The grey text of an empty field: what participants see in this language until the author writes it. The question
+  // and end labels of a side come from the same words the participants' pages use (XpedBalance.words).
+  var ASK_WORDS = { question: 'Question', lowLabel: 'Low', highLabel: 'High' };
+  function balancePlaceholder(factor, key, lang, defLang) {
+    var other = Model.getLocalized(factor[key], lang, defLang);
+    if (String(other || '').trim()) return other;
+    if (key === 'label') return uiText('balanceItems.namePlaceholder');
+    var words = window.XpedBalance && window.XpedBalance.words ? window.XpedBalance.words(lang) : {};
+    return words[(factor.category === 'resource' ? 'resource' : 'load') + ASK_WORDS[key]] || '';
+  }
+
+  /* The Instagram posts an author can link to an item, from the list the page names. Learner pages never load
+     the list: an item keeps the post's code and its title in every language. A failed load is tried again later. */
+  var POST_CODE = /^[A-Za-z0-9_-]{5,64}$/;
+  var instagramPosts = null;
+  var postsFailedAt = 0;
+  // The list as last loaded, so the settings and the table know at once whether there is anything to pick.
+  var postList = null;
+  function loadInstagramPosts() {
+    if (instagramPosts && !(postsFailedAt && Date.now() - postsFailedAt > 60000)) return instagramPosts;
+    postsFailedAt = 0;
+    var url = bodyData.instagramPosts;
+    instagramPosts = (url ? fetch(url, { credentials: 'same-origin' }) : Promise.reject(new Error('no list'))).then(function (response) {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    }).then(function (list) {
+      if (!Array.isArray(list)) throw new Error('no list');
+      return { failed: false, posts: list.filter(function (post) {
+        return post && typeof post.shortcode === 'string' && POST_CODE.test(post.shortcode) && typeof post.title_nl === 'string';
+      }) };
+    }).catch(function () {
+      // Tried again a minute later; a chosen post stays meanwhile.
+      postsFailedAt = Date.now();
+      return { failed: true, posts: [] };
+    }).then(function (result) {
+      postList = result;
+      return result;
+    });
+    return instagramPosts;
+  }
+  function canPickPosts() { return !!(postList && postList.posts.length); }
+  // Said once where posts are chosen when the list did not load.
+  function postsNotice() {
+    var notice = itemsNode('div', 'ac-notice el-posts-failed');
+    notice.dataset.tone = 'warning';
+    notice.setAttribute('role', 'status');
+    notice.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.postsFailed')));
+    notice.hidden = true;
+    return notice;
+  }
+  function postTitle(post) {
+    var own = academyUi && typeof post['title_' + academyUi.language] === 'string' ? post['title_' + academyUi.language] : '';
+    return (own || post.title_nl).trim();
+  }
+  function postDate(post) {
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(post.date || '') ? new Date(post.date + 'T12:00:00') : null;
+    return day && !isNaN(day) && academyUi ? academyUi.date(day, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  }
+  function postUrl(post, code) {
+    var given = post && typeof post.url === 'string' ? post.url : '';
+    return /^https:\/\/(www\.)?instagram\.com\//.test(given) ? given : 'https://www.instagram.com/p/' + encodeURIComponent(code) + '/';
+  }
+  // Picking keeps the code and the title in every language; "Geen post" removes both.
+  function setFactorPost(factor, post) {
+    if (!post) {
+      delete factor.post;
+      delete factor.postTitle;
+      return;
+    }
+    var title = function (text) { return clipText(String(text || '').trim(), Model.LIMITS.entry.postTitle); };
+    factor.post = post.shortcode;
+    factor.postTitle = { nl: title(post.title_nl), en: title(post.title_nl), de: title(post.title_de || post.title_nl) };
+  }
+
+  /* A searchable choice of a post for one item, a link to the chosen post, and what the post is for.
+     The list fills in once it has loaded; a chosen post that is not in the list stays a choice. Without
+     posts to pick and without a chosen post the field stays away. */
+  function postField(factor, onPick, options) {
+    var opts = options || {};
+    var wrap = document.createElement('div');
+    wrap.className = 'el-field el-post-field';
+    var label = document.createElement('label');
+    label.textContent = uiText('balanceItems.post');
+    var select = document.createElement('select');
+    select.dataset.appSelect = '';
+    select.setAttribute('data-app-select-search-label', uiText('balanceItems.post'));
+    label.htmlFor = select.id = Model.uid('post');
+    var row = document.createElement('div');
+    row.className = 'el-post-choice';
+    var view = document.createElement('a');
+    view.className = 'el-post-view';
+    view.target = '_blank';
+    view.rel = 'noopener noreferrer';
+    view.referrerPolicy = 'no-referrer';
+    // In the table the link is a square button; its words stay for screen readers and show elsewhere.
+    view.title = uiText('balanceItems.postView');
+    view.append(Icons.icon('external', 16), itemsNode('span', 'el-post-view-text', uiText('balanceItems.postView')));
+    row.append(select, view);
+    wrap.append(label, row);
+    if (opts.describedBy) select.dataset.describedBy = opts.describedBy;
+    else {
+      var help = document.createElement('p');
+      help.className = 'xped-caption el-post-help';
+      help.id = select.id + '-help';
+      help.textContent = uiText('balanceItems.postHelp');
+      select.dataset.describedBy = help.id;
+      wrap.appendChild(help);
+    }
+    var posts = postList ? postList.posts : [];
+    function fill() {
+      var current = factor.post || '';
+      var choices = [['', uiText('balanceItems.postNone')]];
+      posts.forEach(function (post) {
+        choices.push([post.shortcode, [postTitle(post), postDate(post)].filter(Boolean).join(' · ')]);
+      });
+      if (current && !posts.some(function (post) { return post.shortcode === current; })) {
+        choices.push([current, Model.getLocalized(factor.postTitle, academyUi ? academyUi.language : 'nl', 'nl') || current]);
+      }
+      select.replaceChildren.apply(select, choices.map(function (choice) { return new Option(choice[1], choice[0], false, choice[0] === current); }));
+      select.value = current;
+      var chosen = posts.find(function (post) { return post.shortcode === current; });
+      view.hidden = !current;
+      if (current) view.href = postUrl(chosen, current);
+      wrap.hidden = !current && !posts.length;
+      var instance = select._appSelectInstance;
+      if (instance) {
+        ux.refreshEnhancedSelect(select);
+        if (!opts.describedBy) instance.button.setAttribute('aria-describedby', select.dataset.describedBy);
+      }
+    }
+    select.addEventListener('change', function () {
+      var post = posts.find(function (entry) { return entry.shortcode === select.value; });
+      // A post that left the list keeps its title; choosing it again changes nothing.
+      if (select.value && !post) return;
+      onPick(post || null);
+      fill();
+    });
+    fill();
+    loadInstagramPosts().then(function (result) {
+      posts = result.posts;
+      fill();
+      if (opts.onLoaded) opts.onLoaded(result);
+    });
+    wrap.refresh = fill;
+    return wrap;
+  }
+
+  /* ---- "Items bewerken": every item of a balance in one table ----
+     A full-screen dialog over the editor. Every change goes through mutate() like other edits, in the language being
+     edited, and typing is saved as in the settings. The slide and the settings follow when the dialog closes.
+     The save state and save problems show inside the dialog. While the editor has no editing turn (a save being
+     merged, or someone else editing) the table waits, says why, and keeps the place of the keyboard.
+     From 1280 px it is a table; narrower, each row is a card with its own labels. */
+  var itemsDialog = null;
+  function openBalanceItems(blockId, opener) {
+    if (!itemsDialog) itemsDialog = createItemsDialog();
+    itemsDialog.open(blockId, opener);
+  }
+  function itemsNode(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function createItemsDialog() {
+    var COLUMNS = [['label', uiText('balanceItems.item')], ['category', uiText('balanceItems.side')], ['domain', uiText('balanceItems.group')],
+      ['question', uiText('balanceItems.question')], ['lowLabel', uiText('balanceItems.low')], ['highLabel', uiText('balanceItems.high')],
+      ['post', uiText('balanceItems.post')], ['hidden', uiText('balanceItems.hidden')], ['remove', uiText('balanceItems.remove')]];
+    var blockId = '';
+    var opener = null;
+    var savedIds = new Set();
+    var answers = {};
+    // What the table shows now, so a refresh rebuilds it only when the course, the language or the columns changed.
+    var shown = { exp: null, lang: '', posts: null, mode: '' };
+    var waitingFocus = null;
+    var noticeHome = null;
+
+    var dialog = itemsNode('dialog', 'el-dialog el-items-dialog');
+    dialog.setAttribute('aria-labelledby', 'el-items-title');
+    dialog.setAttribute('aria-describedby', 'el-items-intro');
+    var head = itemsNode('div', 'el-items-head');
+    var heading = itemsNode('div', 'el-items-heading');
+    var title = itemsNode('h2', '', uiText('balanceItems.title'));
+    title.id = 'el-items-title';
+    var where = itemsNode('p', 'el-items-where');
+    heading.append(title, where);
+    // Whether the last change is saved, as in the editor's bar, with its retry.
+    var saving = itemsNode('div', 'el-items-saving');
+    var saveChip = itemsNode('span', 'el-save-chip el-items-save');
+    saveChip.setAttribute('role', 'status');
+    var retry = itemsNode('button', 'btn small el-items-retry', uiText('Retry save'));
+    retry.type = 'button';
+    retry.hidden = true;
+    retry.addEventListener('click', retryStructureSave);
+    saving.append(saveChip, retry);
+    // The language of the texts in the table, the same choice as "Inhoudstaal" in the editor's bar.
+    var languages = itemsNode('div', 'el-items-lang');
+    languages.setAttribute('role', 'group');
+    var languageName = itemsNode('span', 'el-items-lang-name', uiText('builder.contentLanguage'));
+    languageName.id = 'el-items-lang-name';
+    languages.setAttribute('aria-labelledby', languageName.id);
+    languages.appendChild(languageName);
+    var languageButtons = LANG_OPTIONS.map(function (option) {
+      var button = itemsNode('button', 'el-items-lang-btn', option.shortLabel);
+      button.type = 'button';
+      button.title = option.label;
+      button.dataset.lang = option.value;
+      button.addEventListener('click', function () {
+        if (option.value === state.editLang) return;
+        // The language changes once what was typed is saved; until then the author hears why it does not.
+        changeEditLanguage(option.value).then(function (changed) {
+          if (changed === false && dialog.open) showToast(uiText('balanceItems.languageWaits'), 'error');
+        });
+      });
+      languages.appendChild(button);
+      return button;
+    });
+    var closeButton = itemsNode('button', 'btn el-items-close', uiText('Close'));
+    closeButton.type = 'button';
+    closeButton.addEventListener('click', function () { dialog.close(); });
+    head.append(heading, saving, languages, closeButton);
+
+    var body = itemsNode('div', 'el-items-body');
+    var intro = itemsNode('div', 'el-items-intro');
+    var explain = itemsNode('p', '', uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint'));
+    explain.id = 'el-items-intro';
+    var postHelp = itemsNode('p', 'el-items-posthelp');
+    postHelp.id = 'el-items-posthelp';
+    postHelp.append(itemsNode('strong', '', uiText('balanceItems.post')), document.createTextNode(' · ' + uiText('balanceItems.postHelp')));
+    // In the cards the note about questions of their own stands here once, not under every card.
+    var questionNote = itemsNode('p', 'el-items-question-note', uiText('balanceItems.noQuestion'));
+    intro.append(explain, postHelp, questionNote);
+    // Why the table waits: a save being merged, or someone else editing (with the editor's own way out).
+    var waiting = itemsNode('div', 'ac-notice el-items-waiting');
+    waiting.hidden = true;
+    var failed = postsNotice();
+    failed.classList.add('el-items-failed');
+    var scroller = itemsNode('div', 'el-items-scroll');
+    var table = itemsNode('table', 'el-items-table');
+    var headRow = itemsNode('tr');
+    COLUMNS.forEach(function (column) {
+      var cell = itemsNode('th', 'el-items-th is-' + column[0]);
+      cell.scope = 'col';
+      // The bin needs no visible heading; screen readers still hear it.
+      cell.appendChild(column[0] === 'remove' ? itemsNode('span', 'sr-only', column[1]) : document.createTextNode(column[1]));
+      headRow.appendChild(cell);
+    });
+    var thead = itemsNode('thead');
+    thead.appendChild(headRow);
+    var tbody = itemsNode('tbody');
+    table.append(thead, tbody);
+    scroller.appendChild(table);
+    var foot = itemsNode('div', 'el-items-foot');
+    var addRow = itemsNode('button', 'btn el-items-add', uiText('balanceItems.add'));
+    addRow.type = 'button';
+    var full = itemsNode('p', 'xped-caption el-items-full');
+    foot.append(addRow, full);
+    body.append(waiting, intro, failed, scroller, foot);
+    dialog.append(head, body);
+    document.body.appendChild(dialog);
+
+    var saveWatch = new MutationObserver(syncSave);
+    function syncSave() {
+      saveChip.textContent = saveStateEl.textContent;
+      saveChip.className = saveStateEl.className + ' el-items-save';
+      saveChip.hidden = !saveChip.textContent.trim();
+      retry.hidden = !saveRetryBtn || saveRetryBtn.hidden;
+    }
+
+    function liveData() {
+      var block = blockId && findLiveBlock(blockId);
+      return block && block.type === 'balance_scale' ? block.data : null;
+    }
+    function liveFactor(id) {
+      var d = liveData();
+      return d && (d.factors || []).find(function (factor) { return factor.id === id; });
+    }
+    // 'edit' with the editing turn; 'wait' while a save is merged; 'lease' while someone else edits or a conflict waits.
+    function mode() {
+      if (state.leaseToken && !leavingAccount) return 'edit';
+      return leaseBanner.hidden ? 'wait' : 'lease';
+    }
+    function rowOf(id) { return tbody.querySelector('tr[data-factor-id="' + CSS.escape(id) + '"]'); }
+    function showsPosts() {
+      return canPickPosts() || ((liveData() || {}).factors || []).some(function (factor) { return !!factor.post; });
+    }
+    // A change that cannot be made now (the editing turn is being renewed or someone else has it) leaves the table
+    // waiting until the turn is back.
+    function change(fn, label) {
+      var made = mutate(fn, label ? { label: label, rerender: false } : { recordUndo: false, rerender: false });
+      if (!made) sync();
+      return made;
+    }
+
+    // Where the keyboard is, so a new table puts it back on the same item and field.
+    function focusPlace() {
+      var active = document.activeElement;
+      var row = active && dialog.contains(active) && active.closest('tr[data-factor-id]');
+      var cell = row && active.closest('[data-items-field]');
+      if (!cell) return null;
+      return { id: row.dataset.factorId, field: cell.dataset.itemsField, start: active.selectionStart, end: active.selectionEnd };
+    }
+    function focusAt(place) {
+      var row = place && rowOf(place.id);
+      var cell = row && row.querySelector('[data-items-field="' + place.field + '"]');
+      var target = cell && Array.from(cell.querySelectorAll('input, textarea, button, a[href]')).find(function (node) {
+        return !node.hidden && !node.disabled && node.getClientRects().length;
+      });
+      if (!target) return false;
+      target.focus();
+      if (typeof place.start === 'number' && typeof target.setSelectionRange === 'function') target.setSelectionRange(place.start, place.end);
+      return true;
+    }
+
+    function cellFor(key) {
+      var cell = itemsNode('td', 'el-items-cell is-' + key);
+      cell.dataset.itemsField = key;
+      return cell;
+    }
+    // Every field of a row is described by the row's item, so a screen reader names the item it belongs to.
+    function itemName(factor, lang, defLang) {
+      return String(Model.getLocalized(factor.label, lang, defLang) || '').trim() || uiText('balanceItems.namePlaceholder');
+    }
+    // A text of the item in the language being edited, cut at the length the server keeps.
+    function textCell(factor, key, labelText, lang, defLang, nameId) {
+      var cell = cellFor(key);
+      var field = itemsNode('div', 'el-field el-items-field');
+      var label = itemsNode('label', 'el-items-label', labelText);
+      // Names and questions wrap in the table; Enter still adds no line.
+      var multiline = key === 'question' || key === 'label';
+      var input = itemsNode(multiline ? 'textarea' : 'input', 'el-items-input');
+      if (multiline) input.rows = 1;
+      else input.type = 'text';
+      label.htmlFor = input.id = Model.uid('item');
+      var limit = key === 'label' ? Model.LIMITS.entry.label : Model.LIMITS.entry[key];
+      input.maxLength = limit;
+      input.value = (factor[key] && factor[key][lang]) || '';
+      input.placeholder = balancePlaceholder(factor, key, lang, defLang);
+      var hint = itemsNode('p', 'el-items-hint');
+      hint.id = input.id + '-left';
+      var note = itemsNode('p', 'el-items-note', key === 'question' ? uiText('balanceItems.noQuestion') : '');
+      note.id = input.id + '-note';
+      function describe() {
+        var left = limit - Array.from(input.value).length;
+        // Near the end the field says how many characters are left.
+        hint.hidden = left > Math.max(10, Math.round(limit * 0.15));
+        hint.textContent = hint.hidden ? '' : uiText('balanceItems.charsLeft', { count: academyUi.number(Math.max(0, left)) });
+        var live = liveFactor(factor.id) || factor;
+        note.hidden = key !== 'question' || !!String(Model.getLocalized(live.question, lang, defLang) || '').trim();
+        var ids = (key === 'label' ? [] : [nameId]).concat([hint, note].filter(function (node) { return !node.hidden; }).map(function (node) { return node.id; }));
+        if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+        else input.removeAttribute('aria-describedby');
+      }
+      input.addEventListener('keydown', function (event) {
+        // One line per text: Enter neither adds a line nor submits anything.
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+      });
+      input.addEventListener('input', function () {
+        var text = clipText(input.value.replace(/\n/g, ' '), limit);
+        if (text !== input.value) input.value = text;
+        if (Array.from(text).length >= limit) tellLimit(limit);
+        var live = liveFactor(factor.id);
+        if (!live) return;
+        if (!change(function () { live[key] = Model.setLocalized(live[key], lang, text); })) {
+          // Not kept: the field shows what the course has.
+          input.value = (live[key] && live[key][lang]) || '';
+          return;
+        }
+        describe();
+        if (key === 'label') nameRow(cell.closest('tr'), live, lang, defLang);
+        if (key === 'question') syncQuestionNote();
+      });
+      field.append(label, input, hint, note);
+      cell.appendChild(field);
+      describe();
+      return cell;
+    }
+    function selectCell(key, labelText, choices, value, onPick) {
+      var cell = cellFor(key);
+      var field = itemsNode('div', 'el-field el-items-field');
+      var label = itemsNode('label', 'el-items-label', labelText);
+      var select = itemsNode('select');
+      select.dataset.appSelect = '';
+      label.htmlFor = select.id = Model.uid('item');
+      choices.forEach(function (choice) { select.add(new Option(choice[1], choice[0], false, choice[0] === value)); });
+      select.value = value;
+      select.addEventListener('change', function () { onPick(select.value); });
+      field.append(label, select);
+      cell.appendChild(field);
+      return cell;
+    }
+    // The name a row's fields are described by, and the name of its bin.
+    function nameRow(row, factor, lang, defLang) {
+      if (!row) return;
+      var name = itemName(factor, lang, defLang);
+      var holder = row.querySelector('.el-items-name');
+      if (holder) holder.textContent = name;
+      var own = String(Model.getLocalized(factor.label, lang, defLang) || '').trim();
+      row.querySelector('.el-items-remove').setAttribute('aria-label', own ? uiText('builder.removeEntry', { name: own }) : uiText('balanceItems.remove'));
+    }
+    // The shared selects make their buttons once the row is on the page; the buttons get the same description.
+    function describeControls(row) {
+      var nameId = row.dataset.nameId;
+      row.querySelectorAll('select').forEach(function (select) {
+        var button = select._appSelectInstance && select._appSelectInstance.button;
+        if (button) button.setAttribute('aria-describedby', [nameId].concat(select.dataset.describedBy ? [select.dataset.describedBy] : []).join(' '));
+      });
+    }
+
+    function buildRow(factor, d, lang, defLang) {
+      var row = itemsNode('tr', 'el-items-row' + (factor.hidden ? ' is-hidden' : ''));
+      row.dataset.factorId = factor.id;
+      var nameId = Model.uid('item-name');
+      row.dataset.nameId = nameId;
+      var name = textCell(factor, 'label', uiText('balanceItems.item'), lang, defLang, nameId);
+      var holder = itemsNode('span', 'el-items-name', itemName(factor, lang, defLang));
+      holder.id = nameId;
+      holder.hidden = true;
+      name.querySelector('.el-items-field').prepend(balanceDot(d, factor));
+      name.appendChild(holder);
+      row.appendChild(name);
+      row.appendChild(selectCell('category', uiText('balanceItems.side'), balanceSides(d, lang, defLang),
+        factor.category === 'resource' ? 'resource' : 'load', function (side) {
+          var live = liveFactor(factor.id);
+          if (live) change(function () { live.category = side; }, uiText('balanceItems.changeSide'));
+          redrawRow(factor.id);
+        }));
+      row.appendChild(selectCell('domain', uiText('balanceItems.group'), balanceGroupChoices(), balanceGroup(factor.domain), function (group) {
+        var live = liveFactor(factor.id);
+        // A colour from before the groups stays until the author picks another group.
+        if (!live || group === balanceGroup(live.domain)) return;
+        change(function () { live.domain = group; }, uiText('balanceItems.changeGroup'));
+        redrawRow(factor.id);
+      }));
+      row.appendChild(textCell(factor, 'question', uiText('balanceItems.question'), lang, defLang, nameId));
+      row.appendChild(textCell(factor, 'lowLabel', uiText('balanceItems.low'), lang, defLang, nameId));
+      row.appendChild(textCell(factor, 'highLabel', uiText('balanceItems.high'), lang, defLang, nameId));
+      var post = cellFor('post');
+      post.appendChild(postField(factor, function (picked) {
+        var live = liveFactor(factor.id);
+        if (live) change(function () { setFactorPost(live, picked); }, uiText('balanceItems.post'));
+      }, { describedBy: postHelp.id }));
+      row.appendChild(post);
+      var hidden = cellFor('hidden');
+      var toggle = itemsNode('label', 'el-items-switch');
+      var box = itemsNode('input');
+      box.type = 'checkbox';
+      box.setAttribute('role', 'switch');
+      box.setAttribute('aria-describedby', nameId);
+      box.checked = !!factor.hidden;
+      toggle.append(box, itemsNode('span', 'el-items-switch-text', uiText('balanceItems.hidden')));
+      box.addEventListener('change', function () {
+        var live = liveFactor(factor.id);
+        if (!live || !change(function () { if (box.checked) live.hidden = true; else delete live.hidden; }, uiText('builder.factorHidden'))) {
+          box.checked = !!(live && live.hidden);
+          return;
+        }
+        row.classList.toggle('is-hidden', box.checked);
+      });
+      hidden.appendChild(toggle);
+      row.appendChild(hidden);
+      var remove = cellFor('remove');
+      var button = itemsNode('button', 'btn el-items-remove');
+      button.type = 'button';
+      button.appendChild(Icons.icon('trash', 16));
+      button.appendChild(itemsNode('span', 'el-items-remove-text', uiText('balanceItems.remove')));
+      button.disabled = (d.factors || []).length <= 2;
+      button.addEventListener('click', function () { askToRemove(factor.id, button); });
+      remove.appendChild(button);
+      row.appendChild(remove);
+      nameRow(row, factor, lang, defLang);
+      return row;
+    }
+    function syncQuestionNote() {
+      var d = liveData();
+      var lang = state.editLang;
+      var defLang = state.exp.defaultLanguage || 'nl';
+      questionNote.hidden = !((d && d.factors) || []).some(function (factor) {
+        return !String(Model.getLocalized(factor.question, lang, defLang) || '').trim();
+      });
+    }
+
+    function render(place) {
+      var d = liveData();
+      if (!d) return;
+      var keep = place === undefined ? focusPlace() : place;
+      var lang = state.editLang;
+      var defLang = state.exp.defaultLanguage || 'nl';
+      languageButtons.forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.lang === lang)); });
+      var spot = blockPlace(blockId);
+      where.textContent = spot ? Model.getLocalized(spot.step.title, lang, defLang) : '';
+      where.hidden = !where.textContent.trim();
+      // Without posts to pick and without a chosen post the column stays away.
+      var posts = showsPosts();
+      table.classList.toggle('has-no-posts', !posts);
+      postHelp.hidden = !posts;
+      var rows = document.createDocumentFragment();
+      (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
+      tbody.replaceChildren(rows);
+      ux.enhanceMarkedSelects(tbody);
+      tbody.querySelectorAll('tr[data-factor-id]').forEach(describeControls);
+      var atLimit = (d.factors || []).length >= Model.MAX_FACTORS;
+      addRow.disabled = atLimit;
+      full.hidden = !atLimit;
+      full.textContent = atLimit ? itemLimitText() : '';
+      syncQuestionNote();
+      shown.exp = state.exp;
+      shown.lang = lang;
+      shown.posts = posts;
+      if (keep) focusAt(keep);
+    }
+    function redrawRow(id) {
+      var d = liveData();
+      var factor = liveFactor(id);
+      var old = rowOf(id);
+      if (!d || !factor || !old) { render(); return; }
+      var keep = focusPlace();
+      var next = buildRow(factor, d, state.editLang, state.exp.defaultLanguage || 'nl');
+      old.replaceWith(next);
+      ux.enhanceMarkedSelects(next);
+      describeControls(next);
+      syncQuestionNote();
+      if (keep) focusAt(keep);
+    }
+
+    /* Whether the table can be edited now. Without the editing turn it waits under a notice; the keyboard's place
+       is kept and comes back once the turn is back. */
+    function sync() {
+      if (!dialog.open) return;
+      if (!liveData() || !canEditStructure()) {
+        if (state.exp && !liveData()) showToast(uiText('balanceItems.gone'), 'error');
+        dialog.close();
+        return;
+      }
+      var now = mode();
+      if (now !== shown.mode) {
+        if (shown.mode === 'edit') waitingFocus = focusPlace() || waitingFocus;
+        shown.mode = now;
+        var editing = now === 'edit';
+        scroller.inert = foot.inert = !editing;
+        languageButtons.forEach(function (button) { button.disabled = !editing; });
+        waiting.hidden = editing;
+        if (!editing) showWaiting(now);
+      } else if (now === 'lease') showWaiting(now);
+      if (state.exp !== shown.exp || state.editLang !== shown.lang || showsPosts() !== shown.posts) {
+        render(now === 'edit' && waitingFocus ? waitingFocus : undefined);
+        if (now === 'edit') waitingFocus = null;
+      } else if (now === 'edit' && waitingFocus) {
+        focusAt(waitingFocus);
+        waitingFocus = null;
+      }
+    }
+    function showWaiting(now) {
+      var parts = [];
+      waiting.dataset.tone = now === 'wait' ? 'info' : 'warning';
+      waiting.setAttribute('role', 'status');
+      parts.push(itemsNode('p', 'ac-notice-text', now === 'wait' ? uiText('balanceItems.syncing') : leaseMsg.textContent));
+      if (now === 'lease') {
+        // The ways out of the editor's banner, here as well.
+        var actions = itemsNode('div', 'ac-notice-actions');
+        ['el-conflict-download', 'el-takeover-btn'].forEach(function (id) {
+          var original = document.getElementById(id);
+          if (!original || original.hidden) return;
+          var copy = itemsNode('button', 'btn small' + (id === 'el-takeover-btn' ? ' primary' : ''), original.textContent.trim());
+          copy.type = 'button';
+          copy.addEventListener('click', function () { original.click(); });
+          actions.appendChild(copy);
+        });
+        if (actions.childElementCount) parts.push(actions);
+      }
+      waiting.replaceChildren.apply(waiting, parts);
+    }
+
+    addRow.addEventListener('click', function () {
+      var d = liveData();
+      if (!d || (d.factors || []).length >= Model.MAX_FACTORS) return;
+      // A new row continues where the last one is: the same side and group.
+      var last = d.factors[d.factors.length - 1];
+      var entry = { id: Model.uid('opt'), label: Model.loc('', '', ''), category: last && last.category === 'resource' ? 'resource' : 'load',
+        domain: last ? balanceGroup(last.domain) : 'bio' };
+      if (!change(function () { d.factors.push(entry); }, uiText('balanceItems.addUndo'))) return;
+      render({ id: entry.id, field: 'label' });
+      rowOf(entry.id)?.scrollIntoView({ block: 'nearest' });
+    });
+
+    /* Removing an item that has answers suggests hiding it, so its answers stay in the results. The server is asked
+       once per item and opening; an item added since the course was last saved has none. 'unknown' when it could not
+       be asked: the author still chooses. */
+    function hasAnswers(id) {
+      if (!answers[id]) {
+        answers[id] = api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?block=' + encodeURIComponent(blockId) + '&factor=' + encodeURIComponent(id))
+          .then(function (res) { return (res.answers || 0) > 0 ? 'yes' : 'no'; })
+          .catch(function () { delete answers[id]; return 'unknown'; });
+      }
+      return answers[id];
+    }
+    function closeNotice() {
+      tbody.querySelectorAll('.el-items-notice-row').forEach(function (node) { node.remove(); });
+    }
+    async function askToRemove(id, button) {
+      closeNotice();
+      if (!liveFactor(id)) return;
+      var found = 'no';
+      if (savedIds.has(id)) {
+        button.setAttribute('aria-busy', 'true');
+        found = await hasAnswers(id);
+        button.removeAttribute('aria-busy');
+      }
+      if (!dialog.open || !liveFactor(id)) return;
+      if (found === 'no') removeNow(id);
+      else showAnswered(id, found);
+    }
+    function showAnswered(id, found) {
+      var factor = liveFactor(id);
+      var row = rowOf(id);
+      if (!factor || !row) return;
+      var notice = itemsNode('div', 'ac-notice');
+      notice.dataset.tone = 'warning';
+      notice.setAttribute('role', 'status');
+      var text = found === 'unknown' ? uiText('balanceItems.answersUnknown')
+        : factor.hidden ? uiText('balanceItems.answeredHidden') : uiText('balanceItems.answered');
+      notice.appendChild(itemsNode('p', 'ac-notice-text', text));
+      var actions = itemsNode('div', 'ac-notice-actions');
+      function action(label, className, run) {
+        var button = itemsNode('button', 'btn small' + (className ? ' ' + className : ''), label);
+        button.type = 'button';
+        button.addEventListener('click', run);
+        actions.appendChild(button);
+        return button;
+      }
+      if (!factor.hidden) {
+        action(uiText('balanceItems.hide'), 'primary', function () {
+          var live = liveFactor(id);
+          closeNotice();
+          if (live && change(function () { live.hidden = true; }, uiText('builder.factorHidden'))) redrawRow(id);
+          focusAt({ id: id, field: 'hidden' });
+        });
+      }
+      action(uiText('balanceItems.removeAnyway'), 'danger', function () { closeNotice(); removeNow(id); });
+      action(uiText('Cancel'), '', function () {
+        closeNotice();
+        focusAt({ id: id, field: 'remove' });
+      });
+      notice.appendChild(actions);
+      var noticeRow = itemsNode('tr', 'el-items-notice-row');
+      var cell = itemsNode('td');
+      cell.colSpan = COLUMNS.length;
+      cell.appendChild(notice);
+      noticeRow.appendChild(cell);
+      row.after(noticeRow);
+      actions.querySelector('button').focus();
+    }
+    function removeNow(id) {
+      var d = liveData();
+      var index = d ? d.factors.findIndex(function (factor) { return factor.id === id; }) : -1;
+      if (index < 0 || d.factors.length <= 2) return;
+      var removed = clone(d.factors[index]);
+      if (!change(function () { d.factors.splice(index, 1); }, uiText('balanceItems.removeUndo'))) return;
+      var next = d.factors[Math.min(index, d.factors.length - 1)];
+      render(null);
+      if (!(next && focusAt({ id: next.id, field: 'remove' }))) addRow.focus();
+      // The toast's undo puts the item back at its place, unless it is already there.
+      showToast(uiText('balanceItems.removed'), function () {
+        var live = liveData();
+        if (!live || live.factors.some(function (factor) { return factor.id === removed.id; })) return;
+        if (mutate(function () { live.factors.splice(Math.min(index, live.factors.length), 0, removed); }, { label: uiText('balanceItems.addUndo'), rerender: !dialog.open })) {
+          if (dialog.open) render({ id: removed.id, field: 'label' });
+        }
+      });
+    }
+
+    dialog.addEventListener('close', function () {
+      closeNotice();
+      saveWatch.disconnect();
+      // Save problems go back above the workspace.
+      var notices = document.getElementById('el-save-notices');
+      if (notices && noticeHome) noticeHome.parent.insertBefore(notices, noticeHome.next);
+      noticeHome = null;
+      var id = blockId;
+      blockId = '';
+      shown = { exp: null, lang: '', posts: null, mode: '' };
+      waitingFocus = null;
+      tbody.replaceChildren();
+      // The slide and the settings show what changed in the table.
+      if (state.exp) renderAll();
+      var again = inspectorBodyEl.querySelector('[data-balance-items="' + CSS.escape(id) + '"]');
+      var back = again || (opener && opener.isConnected ? opener : null);
+      if (back) back.focus();
+      opener = null;
+    });
+
+    return {
+      open: function (id, from) {
+        if (!canEditStructure() || !state.leaseToken) return;
+        blockId = id;
+        if (!liveData()) { blockId = ''; return; }
+        opener = from;
+        answers = {};
+        // Items of the course as it was last saved may have answers; those added since cannot.
+        var saved = null;
+        (acceptedCourse?.modules || []).some(function (mod) {
+          return (mod.steps || []).some(function (step) {
+            saved = (step.blocks || []).find(function (block) { return block.id === id; }) || null;
+            return !!saved;
+          });
+        });
+        savedIds = new Set(((saved && saved.data && saved.data.factors) || []).map(function (factor) { return factor.id; }));
+        // Why a save stopped shows in the dialog while it is open.
+        var notices = document.getElementById('el-save-notices');
+        if (notices) {
+          noticeHome = { parent: notices.parentNode, next: notices.nextSibling };
+          body.insertBefore(notices, waiting);
+        }
+        syncSave();
+        saveWatch.observe(saveStateEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        if (saveRetryBtn) saveWatch.observe(saveRetryBtn, { attributes: true, attributeFilter: ['hidden'] });
+        failed.hidden = true;
+        dialog.showModal();
+        sync();
+        scroller.scrollTo(0, 0);
+        focusAt({ id: (liveData().factors[0] || {}).id || '', field: 'label' }) || addRow.focus();
+        loadInstagramPosts().then(function (result) {
+          if (!dialog.open) return;
+          failed.hidden = !result.failed;
+          sync();
+        });
+      },
+      // After a change elsewhere (undo, a merged save, another language, the editing turn) the table follows.
+      refresh: sync,
+      isOpen: function () { return dialog.open; },
+    };
   }
 
   /* A mini plan: the suggested steps and whether learners add their own. */
@@ -5029,6 +5800,7 @@
     var lbl = document.createElement('span');
     lbl.className = 'el-insp-color-label';
     lbl.textContent = labelText;
+    lbl.id = Model.uid('colour-label');
     var trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'el-color-pill-trigger';
@@ -5038,6 +5810,8 @@
     dot.className = 'xped-domain-dot domain-' + effectiveDomain;
     var txt = document.createElement('span');
     txt.textContent = domainName(currentDomain);
+    txt.id = Model.uid('colour-value');
+    trigger.setAttribute('aria-labelledby', lbl.id + ' ' + txt.id);
     trigger.append(dot, txt, Icons.icon('chevronDown', 13));
     trigger.addEventListener('click', function (ev) {
       ev.stopPropagation();
@@ -5998,8 +6772,26 @@
     return -1;
   }
 
+  // Invented scores of 24 people for a balance: per item how many gave it a score from 1 to 5 and the sum of
+  // those scores, and per side the points one person gives on average.
+  function sampleBalance(block) {
+    var count = 24;
+    var factors = {};
+    var sides = { load: 0, resource: 0 };
+    (block.data.factors || []).forEach(function (factor, index) {
+      if (factor.hidden || index % 3 === 2) return;
+      var people = 18 - index % 12;
+      var total = people * [4, 3, 5, 2, 3][index % 5];
+      factors[factor.id] = { people: people, total: total };
+      sides[factor.category === 'resource' ? 'resource' : 'load'] += total;
+    });
+    return { type: 'balance_scale', count: count, avgLoad: Math.round(sides.load / count * 10) / 10,
+      avgResource: Math.round(sides.resource / count * 10) / 10, factors: factors, ownFactors: 0 };
+  }
+
   function mockPreviewAggregate(blk) {
     if (!state.previewSamplePeers) return Promise.resolve(null);
+    if (blk.type === 'balance_scale') return Promise.resolve(sampleBalance(blk));
     if (blk.type === 'mcq') {
       var counts = {};
       var options = blk.data.options || [];
@@ -7021,6 +7813,7 @@
     } else if (state.mode === 'preview') {
       renderPreviewMode();
     }
+    if (itemsDialog) itemsDialog.refresh();
   }
 
   /* On smaller screens the same outline, canvas and inspector share the stage. */
@@ -7120,6 +7913,8 @@
     syncEditorNotices();
   }
   function syncEditorNotices() {
+    // The table of balance items says whether it can be edited, as the banner does.
+    if (itemsDialog) itemsDialog.refresh();
     if (!smallScreen) return;
     var joined = smallTip === 'shown' && !leaseBanner.hidden;
     smallScreen.hidden = smallTip !== 'shown' || joined;
@@ -7407,11 +8202,7 @@
     if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), goals: [] };
     if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
     if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['rust', 7], ['bewegen', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
-    if (block.type === 'balance_scale') {
-      var chosen = {};
-      (block.data.factors || []).forEach(function (factor, index) { if (!factor.hidden && index % 3 !== 2) chosen[factor.id] = { people: 18 - index % 12 }; });
-      return { count: 24, avgLoad: 9, avgResource: 6, factors: chosen };
-    }
+    if (block.type === 'balance_scale') return sampleBalance(block);
     if (block.type === 'scale') {
       var min = data.min ?? 0, max = data.max ?? 10, middle = Math.round((min + max) / 2);
       return { count: 24, average: middle, buckets: Object.fromEntries([[middle, 10], [middle + 1, 7], [middle - 1, 5], [min, 2]].filter(function (pair) { return pair[0] >= min && pair[0] <= max; })) };

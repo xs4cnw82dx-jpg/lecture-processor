@@ -311,3 +311,28 @@ def test_the_report_and_the_workbook_show_scores_for_older_and_newer_answers(set
     exported = client.get(f'/api/elearning/expeditions/{cid}/responses/export.csv', headers=auth_headers('owner'))
     csv_rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig')), delimiter=';'))
     assert sorted(row['1. Balans: belasting'] for row in csv_rows) == ['0', '5', '9']
+
+
+def test_the_editor_asks_whether_one_item_of_a_balance_has_scores(setup):
+    client, db = setup
+    factors = [_factor('f_sleep'), _factor('f_money'), _factor('f_walk', 'resource'), _factor('f_unused', 'resource')]
+    created = client.post('/api/elearning/expeditions', headers=auth_headers('owner'), json={
+        'title': 'Balans', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'],
+        'modules': [{'id': 'mod_1', 'title': _text('Station'), 'domain': 'bio', 'steps': [{'id': 's1', 'title': _text('Stap'), 'blocks': [
+            {'id': 'blk_bal', 'type': 'balance_scale', 'data': {'factors': factors}}]}]}]})
+    cid = created.json['expedition']['id']
+    # An older phone's level 0 means "not chosen": it is no score.
+    _live_rows(db, cid,
+               {'answers': {'blk_bal': {'f_sleep': 3, 'f_money': 0}}},
+               {'answers': {'blk_bal': {'_v': 2, 'f_sleep': 2, 'f_walk': 5}}},
+               {'answers': {'blk_bal': {'_v': 2, '_custom': [{'id': 'f_unused', 'label': 'Eigen', 'category': 'load', 'domain': 'bio', 'score': 4}]}}})
+    url = f'/api/elearning/expeditions/{cid}/outline-results?block=blk_bal'
+
+    def scored(factor):
+        return client.get(url + '&factor=' + factor, headers=auth_headers('owner')).json['answers']
+
+    assert {factor: scored(factor) for factor in ('f_sleep', 'f_money', 'f_walk', 'f_unused', 'f_gone')} == {
+        'f_sleep': 2, 'f_money': 0, 'f_walk': 1, 'f_unused': 0, 'f_gone': 0}
+    # Without an item the question stays about the whole balance.
+    assert client.get(url, headers=auth_headers('owner')).json['answers'] == 3
+    assert client.get(url + '&factor=f_sleep').status_code in (401, 403)
