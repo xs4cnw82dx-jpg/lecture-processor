@@ -1588,31 +1588,31 @@
           },
           "layout": "focused",
           "status": "ready",
-          "presenterNotes": "DOEL: Samen ervaren dat lichaam, hoofd en omgeving allemaal op dezelfde weegschaal meetellen, zonder dat iemand iets persoonlijks hoeft te delen.\nHOE JE \"EÉN DEELNEMER\" GEBRUIKT:\n1. Klik onderaan op \"Eén deelnemer\". Die persoon ziet op de telefoon dat de groep meekijkt.\n2. Zeg tegen de zaal: \"We doen dit als oefening voor iemand met langdurige rugpijn. Je hoeft niets over jezelf te vertellen. Roep maar welke punten we aanklikken.\"\n3. De gekozen deelnemer tikt op Belasting en Belastbaarheid. Op het grote scherm kantelt de weegschaal mee.\n4. Bespreek: slaap, geld, werk en een goed gesprek komen allemaal op dezelfde weegschaal.\nVERBORGEN PUNT: \"Pijn levert soms ook iets op, zoals rust\" staat verborgen klaar. Zet het aan in Bewerken als je dit wilt bespreken. Zeg dan: \"Soms geeft pijn ook ergens ruimte voor, bijvoorbeeld om een keer nee te zeggen. Dat is menselijk en meestal niet bewust.\"",
+          "presenterNotes": "DOEL: Iedereen kijkt naar de eigen situatie: wat vraagt nu iets van je, en wat geeft je ruimte? Lichaam, hoofd en omgeving tellen allemaal mee op dezelfde weegschaal.\nWAT JE ZEGT: \"Tik op je telefoon op wat bij jou speelt en geef met 1 tot 5 aan hoeveel het meetelt. Op het grote scherm komt alleen de weegschaal van de hele groep.\"\nSTAPPEN: Geef twee minuten. Toon dan de resultaten (R): de weegschaal van de groep kantelt mee. Kies op deze dia niet \"Eén deelnemer\", want iedereen vult hier de eigen situatie in.\nBESPREEK: slaap, geld, werk en een goed gesprek komen allemaal op dezelfde weegschaal.\nZAALVRAAG: \"Wat valt je op aan de weegschaal van de groep?\"\nVERBORGEN PUNT: \"Pijn levert soms ook iets op, zoals rust\" staat verborgen klaar. Zet het aan in Bewerken als je dit wilt bespreken. Zeg dan: \"Soms geeft pijn ook ergens ruimte voor, bijvoorbeeld om een keer nee te zeggen. Dat is menselijk en meestal niet bewust.\"",
           "blocks": [
             {
               "id": "blk_11_1",
               "type": "balance_scale",
               "data": {
                 "title": {
-                  "nl": "Wat telt mee bij deze persoon?",
+                  "nl": "Wat speelt er bij jou?",
                   "en": "",
-                  "de": ""
+                  "de": "Was spielt bei Ihnen eine Rolle?"
                 },
                 "intro": {
-                  "nl": "Stel: iemand heeft al langere tijd rugpijn. Wat hoort bij Belasting en wat bij Belastbaarheid?",
+                  "nl": "Wat vraagt nu iets van je, en wat geeft je juist ruimte? Kies wat bij jou speelt.",
                   "en": "",
-                  "de": ""
+                  "de": "Was fordert Sie gerade, und was gibt Ihnen Spielraum? Wählen Sie, was bei Ihnen eine Rolle spielt."
                 },
                 "loadLabel": {
                   "nl": "Belasting",
                   "en": "",
-                  "de": ""
+                  "de": "Belastung"
                 },
                 "resourceLabel": {
                   "nl": "Belastbaarheid",
                   "en": "",
-                  "de": ""
+                  "de": "Belastbarkeit"
                 },
                 "factors": [
                   {
@@ -1620,132 +1620,354 @@
                     "label": {
                       "nl": "Zorgen over geld",
                       "en": "",
-                      "de": ""
+                      "de": "Geldsorgen"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel zorgen maak je je over geld?",
+                      "en": "",
+                      "de": "Wie viele Sorgen machen Sie sich um Geld?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel veel",
+                      "en": "",
+                      "de": "Sehr viele"
+                    }
                   },
                   {
                     "id": "fac_werk",
                     "label": {
                       "nl": "Niet op je plek op je werk",
                       "en": "",
-                      "de": ""
+                      "de": "Am Arbeitsplatz fehl am Platz"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak voel je je niet op je plek op je werk?",
+                      "en": "",
+                      "de": "Wie oft fühlen Sie sich bei der Arbeit fehl am Platz?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna altijd",
+                      "en": "",
+                      "de": "Fast immer"
+                    },
+                    "post": "DTNJoCkDNkR",
+                    "postTitle": {
+                      "nl": "Pijn op het werk: aanpassingen, steun en je rechten",
+                      "en": "Pijn op het werk: aanpassingen, steun en je rechten",
+                      "de": "Schmerz bei der Arbeit: Anpassungen und Ihre Rechte"
+                    }
                   },
                   {
                     "id": "fac_werkdruk",
                     "label": {
                       "nl": "Werkdruk",
                       "en": "",
-                      "de": ""
+                      "de": "Arbeitsdruck"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe hoog is je werkdruk?",
+                      "en": "",
+                      "de": "Wie hoch ist Ihr Arbeitsdruck?"
+                    },
+                    "lowLabel": {
+                      "nl": "Goed te doen",
+                      "en": "",
+                      "de": "Gut machbar"
+                    },
+                    "highLabel": {
+                      "nl": "Te hoog",
+                      "en": "",
+                      "de": "Zu hoch"
+                    }
                   },
                   {
                     "id": "fac_alleen",
                     "label": {
                       "nl": "Je alleen voelen",
                       "en": "",
-                      "de": ""
+                      "de": "Sich allein fühlen"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak voel je je eenzaam?",
+                      "en": "",
+                      "de": "Wie oft fühlen Sie sich einsam?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna altijd",
+                      "en": "",
+                      "de": "Fast immer"
+                    },
+                    "post": "DbqNNAUl8ws",
+                    "postTitle": {
+                      "nl": "Eenzaamheid en pijn: wat sociaal contact doet",
+                      "en": "Eenzaamheid en pijn: wat sociaal contact doet",
+                      "de": "Einsamkeit und Schmerz: was soziale Nähe bewirkt"
+                    }
                   },
                   {
                     "id": "fac_geloofd",
                     "label": {
                       "nl": "Niet geloofd worden",
                       "en": "",
-                      "de": ""
+                      "de": "Nicht ernst genommen werden"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak merk je dat mensen je pijn niet geloven?",
+                      "en": "",
+                      "de": "Wie oft merken Sie, dass man Ihnen Ihre Schmerzen nicht glaubt?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna altijd",
+                      "en": "",
+                      "de": "Fast immer"
+                    },
+                    "post": "DSHoMzVDPvi",
+                    "postTitle": {
+                      "nl": "Onzichtbare pijn is echt: 4 pijnmythes ontkracht",
+                      "en": "Onzichtbare pijn is echt: 4 pijnmythes ontkracht",
+                      "de": "Unsichtbarer Schmerz ist echt: 4 Schmerzmythen widerlegt"
+                    }
                   },
                   {
                     "id": "fac_slaap",
                     "label": {
                       "nl": "Slecht slapen",
                       "en": "",
-                      "de": ""
+                      "de": "Schlecht schlafen"
                     },
                     "category": "load",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak slaap je slecht?",
+                      "en": "",
+                      "de": "Wie oft schlafen Sie schlecht?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke nacht",
+                      "en": "",
+                      "de": "Fast jede Nacht"
+                    },
+                    "post": "DZaELprlpcO",
+                    "postTitle": {
+                      "nl": "Als pijn je wakker houdt: de 5-4-3-2-1-methode",
+                      "en": "Als pijn je wakker houdt: de 5-4-3-2-1-methode",
+                      "de": "Wenn Schmerz Sie wach hält: die 5-4-3-2-1-Methode"
+                    }
                   },
                   {
                     "id": "fac_houding",
                     "label": {
                       "nl": "Te veel ineens doen of lang stilzitten",
                       "en": "",
-                      "de": ""
+                      "de": "Zu viel auf einmal tun oder lange stillsitzen"
                     },
                     "category": "load",
                     "domain": "bio",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoe vaak doe je te veel ineens of zit je lang stil?",
+                      "en": "",
+                      "de": "Wie oft tun Sie zu viel auf einmal oder sitzen lange still?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke dag",
+                      "en": "",
+                      "de": "Fast jeden Tag"
+                    },
+                    "post": "DZCn1OxFQix",
+                    "postTitle": {
+                      "nl": "Energie verdelen: tussen te veel doen en vermijden",
+                      "en": "Energie verdelen: tussen te veel doen en vermijden",
+                      "de": "Energie einteilen: zwischen Überlastung und Vermeidung"
+                    }
                   },
                   {
                     "id": "fac_angst",
                     "label": {
                       "nl": "Bang om te bewegen",
                       "en": "",
-                      "de": ""
+                      "de": "Angst vor Bewegung"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel houdt angst je tegen om te bewegen?",
+                      "en": "",
+                      "de": "Wie sehr hält Angst Sie vom Bewegen ab?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel veel",
+                      "en": "",
+                      "de": "Sehr stark"
+                    },
+                    "post": "DPv0H9YgObK",
+                    "postTitle": {
+                      "nl": "Bang om te bewegen? Pijn als overgevoelige rookmelder",
+                      "en": "Bang om te bewegen? Pijn als overgevoelige rookmelder",
+                      "de": "Angst vor Bewegung? Schmerz wie ein Rauchmelder"
+                    }
                   },
                   {
                     "id": "fac_ongerust",
                     "label": {
                       "nl": "Angst of ongerust zijn",
                       "en": "",
-                      "de": ""
+                      "de": "Angst oder Unruhe"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak voel je je angstig of ongerust?",
+                      "en": "",
+                      "de": "Wie oft fühlen Sie sich ängstlich oder unruhig?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna altijd",
+                      "en": "",
+                      "de": "Fast immer"
+                    },
+                    "post": "DU-cuh6kSkQ",
+                    "postTitle": {
+                      "nl": "Angst en pijn versterken elkaar: 3 tips",
+                      "en": "Angst en pijn versterken elkaar: 3 tips",
+                      "de": "Wie Angst Schmerz verstärkt – und 3 Tipps dagegen"
+                    }
                   },
                   {
                     "id": "fac_pieker",
                     "label": {
                       "nl": "Zorgen of piekeren",
                       "en": "",
-                      "de": ""
+                      "de": "Sorgen oder Grübeln"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak pieker je?",
+                      "en": "",
+                      "de": "Wie oft grübeln Sie?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna de hele dag",
+                      "en": "",
+                      "de": "Fast den ganzen Tag"
+                    },
+                    "post": "DWYkhRBjRyl",
+                    "postTitle": {
+                      "nl": "Gedachten als volumeknop voor je pijn",
+                      "en": "Gedachten als volumeknop voor je pijn",
+                      "de": "Gedanken als Lautstärkeregler für Ihren Schmerz"
+                    }
                   },
                   {
                     "id": "fac_hoofd",
                     "label": {
                       "nl": "Veel aan je hoofd",
                       "en": "",
-                      "de": ""
+                      "de": "Viel im Kopf"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vol zit je hoofd?",
+                      "en": "",
+                      "de": "Wie voll ist Ihr Kopf?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Overvol",
+                      "en": "",
+                      "de": "Übervoll"
+                    },
+                    "post": "DbXzn0Ul7nK",
+                    "postTitle": {
+                      "nl": "Stress en pijn: wat er in je lichaam gebeurt",
+                      "en": "Stress en pijn: wat er in je lichaam gebeurt",
+                      "de": "Stress und Schmerz: was in Ihrem Körper passiert"
+                    }
                   },
                   {
                     "id": "fac_winst",
                     "label": {
                       "nl": "Pijn levert soms ook iets op, zoals rust",
                       "en": "",
-                      "de": ""
+                      "de": "Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 2,
+                    "question": {
+                      "nl": "Hoeveel herken je dit?",
+                      "en": "",
+                      "de": "Wie sehr erkennen Sie das wieder?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel sterk",
+                      "en": "",
+                      "de": "Sehr stark"
+                    },
                     "hidden": true
                   },
                   {
@@ -1753,132 +1975,315 @@
                     "label": {
                       "nl": "Steun van mensen om je heen",
                       "en": "",
-                      "de": ""
+                      "de": "Unterstützung von Menschen um Sie herum"
                     },
                     "category": "resource",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel steun krijg je van mensen om je heen?",
+                      "en": "",
+                      "de": "Wie viel Unterstützung bekommen Sie von Menschen um Sie herum?"
+                    },
+                    "lowLabel": {
+                      "nl": "Weinig",
+                      "en": "",
+                      "de": "Wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Veel",
+                      "en": "",
+                      "de": "Viel"
+                    },
+                    "post": "Db8BAZrF2gp",
+                    "postTitle": {
+                      "nl": "Steun van lotgenoten: wat een zelfhulpgroep biedt",
+                      "en": "Steun van lotgenoten: wat een zelfhulpgroep biedt",
+                      "de": "Selbsthilfegruppe: was Betroffene einander geben"
+                    }
                   },
                   {
                     "id": "fac_begrip",
                     "label": {
                       "nl": "Begrip van mensen om je heen",
                       "en": "",
-                      "de": ""
+                      "de": "Verständnis von Menschen um Sie herum"
                     },
                     "category": "resource",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel begrip krijg je voor je pijn?",
+                      "en": "",
+                      "de": "Wie viel Verständnis bekommen Sie für Ihre Schmerzen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Weinig",
+                      "en": "",
+                      "de": "Wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Veel",
+                      "en": "",
+                      "de": "Viel"
+                    },
+                    "post": "DfH3SuECOXI",
+                    "postTitle": {
+                      "nl": "Het masker van 'het gaat goed': open zijn over pijn",
+                      "en": "Het masker van 'het gaat goed': open zijn over pijn",
+                      "de": "Die Maske „Mir geht's gut“: offen über Schmerz reden"
+                    }
                   },
                   {
                     "id": "fac_koffie",
                     "label": {
                       "nl": "Tijd met anderen",
                       "en": "",
-                      "de": ""
+                      "de": "Zeit mit anderen"
                     },
                     "category": "resource",
                     "domain": "social",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoe vaak ben je met mensen die je graag ziet?",
+                      "en": "",
+                      "de": "Wie oft sind Sie mit Menschen zusammen, die Sie gern sehen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Elke week",
+                      "en": "",
+                      "de": "Jede Woche"
+                    },
+                    "post": "DbqNNAUl8ws",
+                    "postTitle": {
+                      "nl": "Eenzaamheid en pijn: wat sociaal contact doet",
+                      "en": "Eenzaamheid en pijn: wat sociaal contact doet",
+                      "de": "Einsamkeit und Schmerz: was soziale Nähe bewirkt"
+                    }
                   },
                   {
                     "id": "fac_wandelen",
                     "label": {
                       "nl": "Wandelen",
                       "en": "",
-                      "de": ""
+                      "de": "Spazieren gehen"
                     },
                     "category": "resource",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel helpt wandelen je?",
+                      "en": "",
+                      "de": "Wie sehr hilft Ihnen Spazierengehen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel veel",
+                      "en": "",
+                      "de": "Sehr viel"
+                    },
+                    "post": "DfhnSkDjRt0",
+                    "postTitle": {
+                      "nl": "Wandelen in het bos: wat het doet met stress",
+                      "en": "Wandelen in het bos: wat het doet met stress",
+                      "de": "Waldspaziergang: was er mit Stress macht"
+                    }
                   },
                   {
                     "id": "fac_sport",
                     "label": {
                       "nl": "Sporten",
                       "en": "",
-                      "de": ""
+                      "de": "Sport treiben"
                     },
                     "category": "resource",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel helpt sporten je?",
+                      "en": "",
+                      "de": "Wie sehr hilft Ihnen Sport?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel veel",
+                      "en": "",
+                      "de": "Sehr viel"
+                    },
+                    "post": "DViSBDOjFnf",
+                    "postTitle": {
+                      "nl": "Sporten en pijn: wat training met je zenuwstelsel doet",
+                      "en": "Sporten en pijn: wat training met je zenuwstelsel doet",
+                      "de": "Sport und Schmerz: Training und Ihr Nervensystem"
+                    }
                   },
                   {
                     "id": "fac_pauze",
                     "label": {
                       "nl": "Korte rustpauzes overdag",
                       "en": "",
-                      "de": ""
+                      "de": "Kurze Pausen am Tag"
                     },
                     "category": "resource",
                     "domain": "bio",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoe vaak neem je overdag een korte pauze?",
+                      "en": "",
+                      "de": "Wie oft machen Sie tagsüber eine kurze Pause?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Meerdere keren per dag",
+                      "en": "",
+                      "de": "Mehrmals am Tag"
+                    },
+                    "post": "DbS-p2hl5AM",
+                    "postTitle": {
+                      "nl": "Belasting spreiden: op tijd pauze, geleidelijk opbouwen",
+                      "en": "Belasting spreiden: op tijd pauze, geleidelijk opbouwen",
+                      "de": "Belastung verteilen: rechtzeitig Pausen, schrittweise steigern"
+                    }
                   },
                   {
                     "id": "fac_uitleg",
                     "label": {
                       "nl": "Goede uitleg begrijpen",
                       "en": "",
-                      "de": ""
+                      "de": "Gute Erklärungen verstehen"
                     },
                     "category": "resource",
                     "domain": "psycho",
-                    "weight": 3
-                  },
-                  {
-                    "id": "fac_blij",
-                    "label": {
-                      "nl": "Iets wat je energie geeft",
+                    "question": {
+                      "nl": "Hoe goed begrijp je wat er met je pijn aan de hand is?",
                       "en": "",
-                      "de": ""
+                      "de": "Wie gut verstehen Sie, was mit Ihren Schmerzen los ist?"
                     },
-                    "category": "resource",
-                    "domain": "psycho",
-                    "weight": 3
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Goed",
+                      "en": "",
+                      "de": "Gut"
+                    },
+                    "post": "DbBD_GJF-91",
+                    "postTitle": {
+                      "nl": "Waarom pijn blijft als de wond al genezen is",
+                      "en": "Waarom pijn blijft als de wond al genezen is",
+                      "de": "Warum Schmerz bleibt, wenn die Wunde verheilt ist"
+                    }
                   },
                   {
                     "id": "fac_ontspanning",
                     "label": {
                       "nl": "Ontspanning",
                       "en": "",
-                      "de": ""
+                      "de": "Entspannung"
                     },
                     "category": "resource",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak lukt het je om te ontspannen?",
+                      "en": "",
+                      "de": "Wie oft gelingt es Ihnen, sich zu entspannen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke dag",
+                      "en": "",
+                      "de": "Fast jeden Tag"
+                    },
+                    "post": "Dahrf1MF0Ew",
+                    "postTitle": {
+                      "nl": "3 Tai Chi-oefeningen voor ontspanning",
+                      "en": "3 Tai Chi-oefeningen voor ontspanning",
+                      "de": "3 Tai-Chi-Übungen zur Entspannung"
+                    }
                   },
                   {
                     "id": "fac_zelf",
                     "label": {
                       "nl": "Tijd voor jezelf",
                       "en": "",
-                      "de": ""
+                      "de": "Zeit für sich selbst"
                     },
                     "category": "resource",
                     "domain": "psycho",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoeveel tijd heb je voor jezelf?",
+                      "en": "",
+                      "de": "Wie viel Zeit haben Sie für sich selbst?"
+                    },
+                    "lowLabel": {
+                      "nl": "Weinig",
+                      "en": "",
+                      "de": "Wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Genoeg",
+                      "en": "",
+                      "de": "Genug"
+                    }
                   },
                   {
                     "id": "fac_hobby",
                     "label": {
                       "nl": "Tijd voor hobby's",
                       "en": "",
-                      "de": ""
+                      "de": "Zeit für Hobbys"
                     },
                     "category": "resource",
                     "domain": "psycho",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoe vaak maak je tijd voor je hobby's?",
+                      "en": "",
+                      "de": "Wie oft nehmen Sie sich Zeit für Ihre Hobbys?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Elke week",
+                      "en": "",
+                      "de": "Jede Woche"
+                    },
+                    "post": "DcNgTsTF7vS",
+                    "postTitle": {
+                      "nl": "Hobby's bij pijn: zo pas je ze aan op slechte dagen",
+                      "en": "Hobby's bij pijn: zo pas je ze aan op slechte dagen",
+                      "de": "Hobbys bei Schmerz: so passen Sie sie an schlechte Tage an"
+                    }
                   }
                 ],
                 "overloadTip": {
-                  "nl": "Er ligt nu meer aan de kant van Belasting. Kies één punt om aan te pakken, of vraag hulp bij een zwaar punt.",
+                  "nl": "Er ligt nu meer aan de kant van belasting. Je zenuwstelsel kan dan meer dreiging ervaren. Wat zou die dreiging voor jou een beetje kunnen verminderen? Kies één punt om mee te beginnen.",
                   "en": "",
-                  "de": ""
+                  "de": "Gerade liegt mehr auf der Seite der Belastung. Ihr Nervensystem kann dann mehr Bedrohung wahrnehmen. Was könnte diese Bedrohung für Sie etwas verringern? Wählen Sie einen Punkt, mit dem Sie beginnen."
                 },
                 "balancedTip": {
-                  "nl": "Dit geeft je belastbaarheid. Maak er elke week ruimte voor.",
+                  "nl": "Je belastbaarheid is nu minstens even groot als je belasting. Wat helpt je om dat vast te houden?",
                   "en": "",
-                  "de": ""
+                  "de": "Ihre Belastbarkeit ist gerade mindestens so groß wie Ihre Belastung. Was hilft Ihnen, das beizubehalten?"
                 },
                 "allowLearnerPersonalize": true
               },
