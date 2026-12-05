@@ -632,7 +632,9 @@ test('Dutch exercise scores and German editing notices follow their own language
   await page.locator('[data-mode=preview]').click();
   const activity = page.locator('#el-preview-container .xb-picker');
   await expect(activity.locator('.xb-status')).toHaveText('Kies hieronder wat bij jou speelt');
-  await activity.getByRole('button', { name: 'Herstel, niet gekozen' }).click();
+  await activity.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+  await activity.getByRole('button', { name: 'Herstel, nog geen score' }).click();
+  await activity.getByRole('radio', { name: '3' }).check();
   await expect(activity.locator('.xb-status')).toHaveText('Sterke belastbaarheid');
   granted = false;
   await page.reload();

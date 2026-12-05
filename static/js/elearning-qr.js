@@ -36,7 +36,23 @@
     return svg;
   }
 
+  /* The squares of the code as rows of true (dark) and false, without the quiet zone around it. */
+  function matrix(text) {
+    var code = root.qrcode(0, 'M');
+    code.addData(text, 'Byte');
+    code.make();
+    var size = code.getModuleCount();
+    var rows = [];
+    for (var r = 0; r < size; r += 1) {
+      var row = [];
+      for (var c = 0; c < size; c += 1) row.push(code.isDark(r, c));
+      rows.push(row);
+    }
+    return rows;
+  }
+
   root.XpedElearningQR = {
     createSvgElement: createSvgElement,
+    matrix: matrix,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

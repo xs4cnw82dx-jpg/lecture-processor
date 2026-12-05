@@ -494,10 +494,11 @@
       var drawing = el('div', 'xp-balance-drawing');
       var foot = el('div', 'xp-balance-foot');
       var legend = el('div', 'xp-balance-legend');
-      Balance.DOMAINS.forEach(function (domain) {
+      // The four groups in their colours; Overige in the colour the author chose for it.
+      Balance.GROUPS.forEach(function (group) {
         var item = el('span', 'xp-balance-legend-item');
-        item.append(el('span', 'xb-dot'), doc.createTextNode(words[domain]));
-        item.firstChild.dataset.domain = domain;
+        item.dataset.group = group;
+        item.append(Balance.mark(el('span', 'xb-dot'), group, block.data.otherColor), doc.createTextNode(words[group]));
         legend.append(item);
       });
       foot.append(banner, legend);
@@ -509,17 +510,18 @@
           var shown = view.session.resultsVisible;
           var spotlight = !!view.session.spotlightSessionId;
           var answer = view.spotlightAnswer;
+          // One participant's answer can be from before scores; sidesOf reads both kinds.
           var sides = !shown ? Balance.sidesOf(block.data, null, loc)
             : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
             : Balance.groupSides(block.data, agg, loc);
           var levels = {};
-          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = item.people || item.level; });
+          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
           // As wide as the card for the height there is, in the units of the drawing.
           var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
           var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
           if (previous && previous.state === state) return;
           var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
-            colors: block.data.colors, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+            colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
           drawing.replaceChildren(picture);
           banner.replaceChildren();
           if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum

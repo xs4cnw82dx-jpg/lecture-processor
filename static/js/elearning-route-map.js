@@ -470,10 +470,11 @@
               if (txt) plans.push(txt);
             });
           } else if (b.type === 'balance_scale' && ans && typeof ans === 'object') {
-            var sides = root.XpedBalance.sidesOf(b.data, ans, function (value) { return Model.getLocalized(value, lang, defLang); });
+            var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
+            var sides = root.XpedBalance.sidesOf(b.data, ans, balanceLoc);
             if (!sides.load.length && !sides.resource.length) return;
             var balanceWords = root.XpedBalance.words(lang);
-            balances.push({ sides: sides, colors: b.data.colors, titles: {
+            balances.push({ sides: sides, colors: b.data.colors, otherColor: b.data.otherColor, tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
               resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
             } });
@@ -496,7 +497,7 @@
       bh.textContent = Model.ui(lang, 'myBalance');
       bSec.appendChild(bh);
       balances.forEach(function (bal) {
-        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource, colors: bal.colors }));
+        bSec.appendChild(root.XpedBalance.figure(bal.sides, { variant: 'scale', named: true, lang: lang, loadLabel: bal.titles.load, resourceLabel: bal.titles.resource, colors: bal.colors, otherColor: bal.otherColor }));
         var bSentence = document.createElement('p');
         bSentence.className = 'el-summary-balance-sentence';
         bSentence.textContent = root.XpedBalance.sentence(bal.sides, lang);
@@ -512,7 +513,7 @@
           var names = document.createElement('ul');
           root.XpedBalance.byColour(bal.sides[side]).forEach(function (item) {
             var line = document.createElement('li');
-            line.textContent = item.label + ' (' + root.XpedBalance.words(lang).levels[item.level] + ')';
+            line.textContent = root.XpedBalance.fill(root.XpedBalance.words(lang).tileScore, { item: item.label, n: item.score });
             names.appendChild(line);
           });
           column.append(heading, names);

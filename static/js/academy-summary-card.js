@@ -11,6 +11,16 @@
   var TOP = 342;
   var BOTTOM = 1236;
   var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
+  var HANDLE = '@xpeditie.pijn';
+  // Instagram's own glyph, used as Meta's brand guidelines allow: as it is, square, with room around it, next to the account name.
+  var GLYPH = { link: '/static/images/social/instagram-glyph-128.png', card: '/static/images/social/instagram-glyph-256.png' };
+  // A code to scan is at least this many pixels across on the 1080 pixel card.
+  var QR_SIZE = 176;
+  // Only the short code of a post: it can never lead anywhere but to that post.
+  var POST = /^[A-Za-z0-9_-]{5,64}$/;
+  function postsOf(balance) {
+    return ((balance && balance.tips) || []).filter(function (tip) { return tip && POST.test(String(tip.post || '')); }).slice(0, 3);
+  }
 
   var WORDS = {
     nl: {
@@ -120,6 +130,32 @@
       picture.onerror = function () { resolve(null); };
       picture.src = src;
     });
+  }
+
+  /* The QR maker is only fetched when a card has tips. A blocked or slow script never stops the cards:
+     after five seconds they are made with the address instead of a code. */
+  var qrScripts = null;
+  function qrMaker() {
+    var ready = function () { return root.qrcode && root.XpedElearningQR && root.XpedElearningQR.matrix ? root.XpedElearningQR : null; };
+    if (ready()) return Promise.resolve(ready());
+    // The scripts are asked for once; a card made after a slow start waits for the same request.
+    if (!qrScripts) {
+      var paths = document.body.dataset;
+      var load = function (src) {
+        return new Promise(function (resolve, reject) {
+          var script = document.createElement('script');
+          script.onload = resolve;
+          script.onerror = reject;
+          script.src = src;
+          document.head.append(script);
+        });
+      };
+      qrScripts = (root.qrcode ? Promise.resolve() : load(paths.qrSrc || '/static/js/vendor/qrcode-generator-2.0.4/qrcode.min.js'))
+        .then(function () { return ready() || load(paths.qrHelperSrc || '/static/js/elearning-qr.js'); }).then(ready)
+        // A script that could not load may be asked for again by the next card.
+        .catch(function () { qrScripts = null; return null; });
+    }
+    return Promise.race([qrScripts, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })]);
   }
 
   /* Pieces of text with a height; they move to a next card when the card is full. */
@@ -266,7 +302,7 @@
       var Balance = root.XpedBalance;
       var sides = content.balance.sides;
       var titles = content.balance.titles;
-      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors });
+      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors, otherColor: content.balance.otherColor });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
@@ -295,15 +331,93 @@
             var lines = wrap(ctx, rest[side][0].label, column - 44);
             if (at + lines.length * 42 > BOTTOM + 22) break;
             ctx.beginPath();
-            ctx.arc(x + 16, at + 30, 6 + rest[side][0].level * 3, 0, Math.PI * 2);
-            ctx.fillStyle = Balance.colour(rest[side][0].domain);
+            ctx.arc(x + 16, at + 30, 5 + Balance.scoreFor(rest[side][0]) * 2, 0, Math.PI * 2);
+            ctx.fillStyle = Balance.colour(Balance.groupFor(rest[side][0]), content.balance.otherColor);
             ctx.fill();
+            if (Balance.ringed(Balance.groupFor(rest[side][0]), content.balance.otherColor)) {
+              ctx.beginPath();
+              ctx.arc(x + 16, at + 30, (5 + Balance.scoreFor(rest[side][0]) * 2) * 0.55, 0, Math.PI * 2);
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = '#ffffff';
+              ctx.stroke();
+            }
             ctx.fillStyle = INK;
             lines.forEach(function (line) { at += 42; ctx.fillText(line, x + 44, at); });
             rest[side].shift();
           }
         });
       }
+      await tipPage();
+    }
+
+    /* Posts on Instagram for what counts a lot, on a card of their own: the glyph, the account, the title of
+       the post and a code to scan. Without a code the address of the post stands there instead. */
+    async function tipPage() {
+      var tips = postsOf(content.balance);
+      if (!tips.length) return;
+      var text = root.XpedBalance.words(content.lang);
+      var maker = await qrMaker();
+      var glyph = await image(GLYPH.card);
+      var current = page(text.tipsTitle, 'balance');
+      var codes = tips.map(function (tip) {
+        try { return maker ? maker.matrix('https://www.instagram.com/p/' + tip.post + '/') : null; } catch (_) { return null; }
+      });
+      ctx.font = plain(30);
+      var footer = codes.some(Boolean) ? wrap(ctx, text.qrFooter, ROOM) : [];
+      var footerHeight = footer.length * 42 + (footer.length ? 20 : 0);
+      // Each row may use its share of the card. Its code is as large as that allows, at most 320 pixels and at
+      // least QR_SIZE, always in whole pixels per module so every square is sharp.
+      var share = Math.floor((BOTTOM - TOP - footerHeight) / tips.length);
+      var rows = tips.map(function (tip, index) {
+        var cells = codes[index];
+        var count = cells ? cells.length : 0;
+        var unit = count ? Math.max(Math.ceil(QR_SIZE / count), Math.min(Math.floor(320 / count), Math.floor(share / (count + 8)))) : 0;
+        var quiet = unit * 4;
+        var box = count ? count * unit + quiet * 2 : 0;
+        var textX = LEFT + 32 + 64 + 24;
+        var room = ROOM - (textX - LEFT) - (box || 32);
+        ctx.font = plain(32);
+        var lines = wrap(ctx, tip.title, room).slice(0, 3);
+        ctx.font = bold(28);
+        var fallback = cells ? [] : wrap(ctx, root.XpedBalance.fill(text.qrFallback, { code: tip.post }), room);
+        var height = Math.max(box, 48 + 46 + lines.length * 42 + fallback.length * 38 + 40);
+        return { tip: tip, cells: cells, unit: unit, quiet: quiet, box: box, textX: textX, lines: lines, fallback: fallback, height: height };
+      });
+      var total = rows.reduce(function (sum, row) { return sum + row.height; }, 0);
+      // The panel and the line under it stand in the middle of the room on the card.
+      var y = TOP + Math.max(0, Math.round((BOTTOM - TOP - total - footerHeight) / 2));
+      panel(ctx, LEFT, y, ROOM, total, '#ffffff');
+      rows.forEach(function (row, index) {
+        if (index) {
+          ctx.fillStyle = LINE;
+          ctx.fillRect(LEFT + 32, y, ROOM - 64 - row.box, 2);
+        }
+        if (glyph) ctx.drawImage(glyph, LEFT + 32, y + Math.round(row.height / 2) - 32, 64, 64);
+        var lettering = 46 + row.lines.length * 42 + row.fallback.length * 38;
+        var at = y + Math.round((row.height - lettering) / 2);
+        ctx.font = bold(34);
+        ctx.fillStyle = NAVY;
+        ctx.fillText(HANDLE, row.textX, at + 34);
+        at += 46;
+        ctx.font = plain(32);
+        ctx.fillStyle = INK;
+        row.lines.forEach(function (line) { ctx.fillText(line, row.textX, at + 32); at += 42; });
+        ctx.font = bold(28);
+        ctx.fillStyle = '#005b99';
+        row.fallback.forEach(function (line) { ctx.fillText(line, row.textX, at + 30); at += 38; });
+        if (row.cells) {
+          var left = LEFT + ROOM - row.box + row.quiet, top = y + Math.round((row.height - row.box) / 2) + row.quiet;
+          ctx.fillStyle = NAVY;
+          row.cells.forEach(function (cells, r) {
+            cells.forEach(function (dark, c) { if (dark) ctx.fillRect(left + c * row.unit, top + r * row.unit, row.unit, row.unit); });
+          });
+        }
+        current.text.push(row.tip.title + ', ' + HANDLE + ', instagram.com/p/' + row.tip.post);
+        y += row.height;
+      });
+      ctx.font = plain(30);
+      ctx.fillStyle = '#536878';
+      footer.forEach(function (line) { y += 42; ctx.fillText(line, LEFT, y + 10); });
     }
 
     pages.forEach(function (made, index) {
@@ -361,11 +475,23 @@
       ['load', 'resource'].forEach(function (side) {
         var column = el('div');
         column.append(el('h3', '', content.balance.titles[side]), bullets(root.XpedBalance.byColour(content.balance.sides[side]).map(function (item) {
-          return item.label + ' (' + root.XpedBalance.words(content.lang).levels[item.level] + ')';
+          return root.XpedBalance.fill(root.XpedBalance.words(content.lang).tileScore, { item: item.label, n: root.XpedBalance.scoreFor(item) });
         })));
         columns.append(column);
       });
-      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors }), columns]);
+      section(titleOf(content, 'balance'), [root.XpedBalance.figure(content.balance.sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors, otherColor: content.balance.otherColor }), columns]);
+      var tips = postsOf(content.balance);
+      if (tips.length) {
+        var list = el('ul');
+        tips.forEach(function (tip) {
+          var item = el('li', '', tip.title + ' · ');
+          var link = el('a', '', 'instagram.com/p/' + tip.post);
+          link.href = 'https://www.instagram.com/p/' + tip.post + '/';
+          item.append(link);
+          list.append(item);
+        });
+        section(root.XpedBalance.words(content.lang).tipsTitle, [list]);
+      }
     }
     if (content.plan) section(content.plan.heading || titleOf(content, content.plan.items.length > 1 ? 'plans' : 'plan'), [bullets(content.plan.items)]);
     if (content.answers.length) {
@@ -412,6 +538,37 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
+  /* Links to posts on Instagram for what counts a lot. Only a link: no script, frame or picture from Instagram. */
+  function tipLinks(tips, lang) {
+    var text = root.XpedBalance.words(lang);
+    var part = el('section', 'xs-tips');
+    var heading = el('h2', 'xs-tips-title', text.tipsTitle);
+    heading.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
+    part.setAttribute('aria-labelledby', heading.id);
+    var list = el('ul', 'xs-tips-list');
+    tips.forEach(function (tip) {
+      var link = el('a', 'xs-tip');
+      link.href = 'https://www.instagram.com/p/' + tip.post + '/';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.referrerPolicy = 'no-referrer';
+      link.setAttribute('aria-label', root.XpedBalance.fill(text.tipLink, { title: tip.title }));
+      var glyph = el('img', 'xs-tip-glyph');
+      glyph.src = GLYPH.link;
+      glyph.alt = '';
+      glyph.width = 28;
+      glyph.height = 28;
+      var copy = el('span', 'xs-tip-text');
+      copy.append(el('span', 'xs-tip-handle', HANDLE), el('span', 'xs-tip-line', root.XpedBalance.fill(text.tipLine, { title: tip.title })));
+      link.append(glyph, copy);
+      var item = el('li');
+      item.append(link);
+      list.append(item);
+    });
+    part.append(heading, list);
+    return part;
+  }
+
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
      an iPhone only opens its share screen directly after a tap. */
   function cardsPanel(given) {
@@ -434,6 +591,7 @@
     var buttons = el('div', 'xs-buttons');
     buttons.append(save, pdf);
     box.append(strip, swipe, buttons, status);
+    if (postsOf(content.balance).length) box.append(tipLinks(postsOf(content.balance), content.lang));
     var cards = [];
     swipe.hidden = true;
 

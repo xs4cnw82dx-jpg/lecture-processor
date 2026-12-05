@@ -71,13 +71,14 @@ test('interactive presentation mode syncs presenter stage, Spotlight balance sca
     await expect(presenterPage.locator('.xp-balance-who')).toContainText('Deelnemer', { timeout: 6000 });
     await expect(phonePage.locator('.xl-spotlight-host-banner')).toBeVisible({ timeout: 6000 });
 
-    // One tap on the phone puts a ball on the scale, tips it and writes the name next to it.
-    const factor = phonePage.locator('.xb-panel.is-active .xb-chip').first();
+    // A score on the phone puts a ball on the scale, tips it and writes the name next to it.
+    const factor = phonePage.locator('.xb-panel.is-active .xb-tile').first();
     await factor.click();
+    await phonePage.locator('.xb-sheet.is-open .xb-score').nth(3).click();
     const scale = presenterPage.locator('.xp-balance-drawing svg');
     await expect(scale.locator('.is-load .xped-balance-ball')).toHaveCount(1, { timeout: 6000 });
     await expect(scale).toHaveAttribute('data-side', 'load');
-    await expect(scale).toContainText(await factor.locator('.xb-chip-name').textContent());
+    await expect(scale).toContainText(await factor.locator('.xb-tile-name').textContent());
 
     // 6. End session and verify ONLY the 2 equal-weight options on participant phone (no Open hele xPEDitie).
     // Ending asks first, and "Nog niet" leaves everyone in the session.

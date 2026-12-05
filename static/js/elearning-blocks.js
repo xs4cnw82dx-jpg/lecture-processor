@@ -2134,7 +2134,7 @@
     return wrap;
   }
 
-  /* A balance scale of load and resources, with factors learners can choose and weigh. */
+  /* A balance of Belasting and Belastbaarheid: learners give the items that play a role a score from 1 to 5. */
   function renderBalanceBlock(scope) {
     var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
       interactive = scope.interactive, editable = scope.editable, answers = scope.answers, onAnswer = scope.onAnswer,
@@ -2156,10 +2156,12 @@
       wrap.appendChild(bi);
     }
     var balanceLoc = function (value) { return Model.getLocalized(value, lang, defLang); };
-    var balanceDomains = ['bio', 'psycho', 'social', 'general'];
+    var Balance = window.XpedBalance;
+    // The colour dot on a tile in the editor moves the item to the next group.
+    var balanceGroups = Balance.GROUPS;
     var tipWrap = el('div', 'xped-balance-tip-wrap');
     function drawTip(value) {
-      var sides = window.XpedBalance.sidesOf(data, value, balanceLoc);
+      var sides = Balance.sidesOf(data, value, balanceLoc);
       var heavier = sides.loadPoints > sides.resourcePoints;
       var tipKey = heavier ? 'overloadTip' : 'balancedTip';
       tipWrap.textContent = '';
@@ -2169,7 +2171,7 @@
         tipWrap.appendChild(makeEditable(tip, uiText('Balance feedback'), editable, function (v) { onEdit(block, key, v); }));
       });
     }
-    var balance = window.XpedBalance.picker({
+    var balance = Balance.picker({
       data: data, value: answers[block.id], lang: lang, loc: balanceLoc, disabled: !interactive, editable: editable,
       own: data.allowLearnerPersonalize !== false,
       onChange: function (value) {
@@ -2183,7 +2185,7 @@
         slideText(label, 'factorLabel:' + factor.id, uiText('Factor ') + (data.factors.indexOf(factor) + 1));
         mark.addEventListener('click', function (event) {
           event.stopPropagation();
-          onEdit(block, 'factorDomain:' + factor.id, balanceDomains[(balanceDomains.indexOf(factor.domain || 'general') + 1) % balanceDomains.length]);
+          onEdit(block, 'factorDomain:' + factor.id, balanceGroups[(balanceGroups.indexOf(Balance.groupOf(factor.domain)) + 1) % balanceGroups.length]);
         });
       },
     });

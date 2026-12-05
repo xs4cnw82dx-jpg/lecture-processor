@@ -12,7 +12,8 @@
   {% include '_academy_locale_head.html' %}
   <script src="{{ academy_script('js/academy-controls.js') }}" defer></script>
 </head>
-<body class="el-player-body xped-surface-scope" data-site-title="xPED Academy" data-share-token="{{ share_token }}" data-xped-theme="xped-warm-sand" data-text-scale="md">
+<body class="el-player-body xped-surface-scope" data-site-title="xPED Academy" data-share-token="{{ share_token }}" data-xped-theme="xped-warm-sand" data-text-scale="md"
+      data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
   {% include 'academy/player_controls.html' %}
 
   <footer class="academy-player-footer"><a href="{{ url_for('privacy') }}">{{ tr("Privacy") }}</a></footer>

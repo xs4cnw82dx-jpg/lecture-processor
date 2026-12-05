@@ -280,11 +280,14 @@
     else if (blk.type === 'wordcloud') items = value;
     else if (blk.type === 'myth_fact') items = [uiText(value === 'fact' ? 'live.fact' : 'live.myth')];
     else if (blk.type === 'balance_scale') {
-      var sides = window.XpedBalance.sidesOf(blk.data, value, loc);
+      var Balance = window.XpedBalance;
+      var sides = Balance.sidesOf(blk.data, value, loc);
       if (!sides.load.length && !sides.resource.length) return null;
-      var titles = window.XpedBalance.words(i18n.language);
+      var titles = Balance.words(i18n.language);
+      // Posts for what counts a lot travel with the card; the closing screen links to them.
       return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
-        balance: { sides: sides, colors: blk.data.colors, titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
+        balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, tips: Balance.tips(blk, value, loc, i18n.language),
+          titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
     }
     else return null;
     items = items.filter(Boolean);
@@ -926,6 +929,8 @@
     return card;
   }
 
+  /* Each item that plays a role gets a score from 1 to 5. An answer kept from before scores shows its levels
+     as scores; the first change sends the new kind of answer. */
   function balanceControl(blk, existing) {
     return window.XpedBalance.picker({
       data: blk.data, value: existing, lang: i18n.language, loc: loc, own: blk.data.allowLearnerPersonalize !== false,

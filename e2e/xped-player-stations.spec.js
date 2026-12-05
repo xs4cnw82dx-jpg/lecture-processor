@@ -51,9 +51,14 @@ test('the summary lists what someone put on both sides of the balance', async ({
   course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
   await openCourse(page, course);
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
-  await page.getByRole('button', { name: 'Slecht slapen, niet gekozen' }).click();
-  await page.getByRole('button', { name: 'Geldzaken, niet gekozen' }).click();
-  await page.getByRole('button', { name: 'Sporten, niet gekozen' }).click();
+  const score = async (name, value) => {
+    await page.getByRole('button', { name: name + ', nog geen score' }).click();
+    await page.locator('.xb-sheet.is-open').getByRole('radio', { name: String(value) }).check();
+  };
+  await score('Slecht slapen', 2);
+  await score('Geldzaken', 4);
+  await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+  await score('Sporten', 1);
   await page.getByRole('button', { name: 'Afronden', exact: true }).click();
-  await expect(page.locator('.el-summary-balance-col')).toHaveText(['BelastingSlecht slapen (een beetje)Geldzaken (een beetje)', 'BelastbaarheidSporten (een beetje)']);
+  await expect(page.locator('.el-summary-balance-col')).toHaveText(['BelastingSlecht slapen, 2 van 5Geldzaken, 4 van 5', 'BelastbaarheidSporten, 1 van 5']);
 });

@@ -547,7 +547,7 @@ button:disabled { cursor: default; }
   .xped-option-btn.is-correct .xped-option-state, .xped-bps-tab.is-active,
   .el-text-scale-group button.is-active, .el-theme-toggle-group button.is-active,
   .el-ms-dot.is-done, .el-ms-dot.is-next, .el-rating-btn.is-selected,
-  .xped-profile-option.is-selected, .xb-add-button, .xb-tab[aria-selected="true"], .xs-save) { color: var(--learner-on-bright); }
+  .xped-profile-option.is-selected, .xb-tab[aria-selected="true"], .xs-save) { color: var(--learner-on-bright); }
 [data-learner-appearance="dark"] :is(.el-review-panel, .el-pilot-card, .el-rating-btn,
   .el-theme-toggle-group, .el-text-scale-group, .xped-sources-box, .xped-sources-body) { background: var(--xped-surface); }
 [data-learner-appearance="dark"] .el-rating-btn.is-selected { background: var(--xped-yellow); }

@@ -372,7 +372,7 @@ test('station, balance factors and semantic question styles are editable on the 
   await page.getByRole('button', {name:'Heading 2',exact:true}).click();
   await expect(inCanvas(page, belief).getByRole('heading', {level:2,name:'An idea worth exploring'})).toBeFocused();
   await expect.poll(() => saved()?.steps[0].blocks[0].settings.textStyles?.statement).toBe('h2');
-  const factor = inCanvas(page, balance).locator('.xb-chip .el-inline-edit').first();
+  const factor = inCanvas(page, balance).locator('.xb-tile .el-inline-edit').first();
   await factor.fill('A night of interrupted sleep');
   await expect.poll(() => saved()?.steps[0].blocks[1].data.factors[0].label.en).toBe('A night of interrupted sleep');
   await page.locator('#el-undo-btn').click();

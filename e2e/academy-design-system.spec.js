@@ -68,7 +68,8 @@ test('selected answers, balance buttons and save buttons stay readable in the le
   await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
   await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('afterbegin', `<div id="design-sample">
     <button class="xped-profile-option is-selected">Ja</button>
-    <div class="xb-picker"><div class="xb-add-form"><button class="xb-add-button">Toevoegen</button></div>
+    <div class="xb-picker"><div class="xb-sheet is-open"><div class="xb-sheet-clip"><div class="xb-sheet-body"><div class="xb-sheet-actions">
+      <button class="xped-btn xped-btn-primary xb-done">Toevoegen</button></div></div></div></div>
       <div class="xb-tabs"><button class="xb-tab" role="tab" aria-selected="true">Belasting</button></div></div>
     <div class="xs-actions"><button class="xs-save">Bewaar kaart</button></div>
     <button class="xped-option-btn is-selected">Gekozen</button>
@@ -206,7 +207,8 @@ test('learner pages use only the self-hosted Regular and Bold, and the Studio ke
   await page.goto(academyOrigin + '/start/' + course.token);
   await expect(page.locator('main')).toBeVisible();
   await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('afterbegin', `<div id="design-sample">
-    <button class="xped-option-btn">Antwoord</button><div class="xb-picker"><button class="xb-add-button">Toevoegen</button></div>
+    <button class="xped-option-btn">Antwoord</button><div class="xb-picker"><button class="xb-tile"><span class="xb-tile-name">Werkdruk</span></button>
+      <button class="xb-tile is-add"><span class="xb-tile-name">+ Zelf toevoegen</span></button></div>
     <p class="xped-limit-meta">Nog 20 tekens</p>
   </div>`));
   expect(await inBetweenWeights(page)).toEqual([]);

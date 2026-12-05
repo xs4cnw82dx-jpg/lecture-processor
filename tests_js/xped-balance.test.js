@@ -1,66 +1,131 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const Balance = require('../static/js/xped-balance.js');
-const nl = value => value.nl;
-const factor = (id, category, domain, extra) => ({ id, category, domain, label: { nl: id }, weight: 1, ...extra });
+const cases = JSON.parse(readFileSync(new URL('../tests/fixtures/balance_v2_cases.json', import.meta.url), 'utf8'));
+const nl = value => (value && value.nl) || '';
+const factor = (id, category, domain, extra) => ({ id, category, domain, label: { nl: id }, ...extra });
 const data = { factors: [
   factor('werk', 'load', 'social'), factor('slaap', 'load', 'bio'), factor('zorgen', 'load', 'psycho', { weight: 2 }),
   factor('wandelen', 'resource', 'bio'), factor('vrienden', 'resource', 'social'),
 ] };
+const v2 = scores => ({ _v: 2, ...scores });
 const tilt = answer => Balance.tilt(Balance.sidesOf(data, answer, nl));
 
-test('the scale hangs level when empty or equal and tips to the heaviest side', () => {
+test('scores and points match the server for every shared case', () => {
+  for (const entry of cases.answers) {
+    assert.deepEqual(Balance.scoresOf(entry.answer), entry.scores, entry.name);
+    assert.deepEqual(Balance.pointsOf(cases.block.data, entry.answer), entry.points, entry.name);
+    // The scale adds up the same points.
+    const sides = Balance.sidesOf(cases.block.data, entry.answer, nl);
+    assert.deepEqual({ load: sides.loadPoints, resource: sides.resourcePoints }, entry.points, entry.name);
+  }
+});
+
+test('every colour and side has the group and side the server gives it', () => {
+  for (const [domain, group] of Object.entries(cases.groups)) assert.equal(Balance.groupOf(domain), group, domain);
+  assert.equal(Balance.groupOf(undefined), 'other');
+  for (const [category, side] of Object.entries(cases.sides)) assert.equal(Balance.sideOf(category), side, category);
+  for (const [id, expected] of Object.entries(cases.normalized.factors)) {
+    const raw = cases.block.data.factors.find(item => item.id === id);
+    // The server keeps the colour as it was given; both put it in the same group.
+    assert.equal(Balance.sideOf(raw.category), expected.category, id);
+    assert.equal(Balance.groupOf(raw.domain), Balance.groupOf(expected.domain), id);
+  }
+});
+
+test('a group shows the number of people, sizes its balls by the points given and hangs by the averages', () => {
+  for (const entry of cases.aggregates) {
+    const sides = Balance.groupSides(cases.block.data, entry.expected, nl);
+    assert.equal(sides.loadPoints, entry.expected.avgLoad || 0, entry.name);
+    const items = sides.load.concat(sides.resource);
+    assert.deepEqual(Object.fromEntries(items.map(item => [item.id, item.people])),
+      Object.fromEntries(Object.entries(entry.expected.factors).map(([id, counted]) => [id, counted.people])), entry.name);
+  }
+  const sides = Balance.groupSides(data, { avgLoad: 6, avgResource: 2, factors: { werk: { people: 9, total: 40 }, slaap: { people: 2, total: 3 }, wandelen: { people: 4, total: 12 } } }, nl);
+  // round(5 × total ÷ largest), at least 1, the most points first.
+  assert.deepEqual(sides.load.map(item => [item.label, item.people, item.score]), [['werk', 9, 5], ['slaap', 2, 1]]);
+  assert.deepEqual(sides.resource.map(item => [item.label, item.score]), [['wandelen', 2]]);
+  assert.ok(Balance.tilt(sides) < 0);
+});
+
+test('the scale hangs level when empty or equal, tips to the heavier side and hardly moves for one low score', () => {
   assert.equal(tilt(null), 0);
-  assert.equal(tilt({ werk: 2, wandelen: 2 }), 0);
-  assert.ok(tilt({ werk: 3, wandelen: 1 }) < 0);
-  assert.ok(tilt({ werk: 1, wandelen: 3 }) > 0);
-  assert.ok(Math.abs(tilt({ werk: 1 })) < Math.abs(tilt({ werk: 3, slaap: 3, zorgen: 3 })), 'one light choice moves the beam only a little');
+  assert.equal(tilt(v2({ werk: 3, wandelen: 3 })), 0);
+  assert.ok(tilt(v2({ werk: 5, wandelen: 1 })) < 0);
+  assert.ok(tilt(v2({ werk: 1, wandelen: 5 })) > 0);
+  // Below ten points the beam moves as if there were ten: one score of 1 tips it 1.3 degrees.
+  assert.equal(tilt(v2({ werk: 1 })), -1.3);
+  assert.equal(tilt(v2({ werk: 5 })), -6.5);
+  assert.equal(tilt(v2({ werk: 5, slaap: 5, zorgen: 5 })), -13);
+  assert.ok(Math.abs(tilt(v2({ werk: 4, wandelen: 3 }))) < Math.abs(tilt(v2({ werk: 5 }))));
+});
+
+test('an old answer with levels shows a level 3 as a score of 5', () => {
+  const sides = Balance.sidesOf(data, { werk: 3, slaap: 1, wandelen: 2, _weights: { werk: 5 } }, nl);
+  assert.deepEqual(sides.load.map(item => [item.label, item.score, item.points]), [['werk', 5, 5], ['slaap', 1, 1]]);
+  assert.deepEqual(sides.resource.map(item => item.score), [3]);
 });
 
 test('the sentence follows the scale in every language', () => {
   const say = (answer, lang, group) => Balance.sentence(Balance.sidesOf(data, answer, nl), lang, group);
-  assert.equal(say({ werk: 2 }, 'nl'), 'Meer belasting');
-  assert.equal(say({ wandelen: 2 }, 'nl'), 'Sterke belastbaarheid');
-  assert.equal(say({ werk: 2, vrienden: 2 }, 'de'), 'Im Gleichgewicht');
+  assert.equal(say(v2({ werk: 2 }), 'nl'), 'Meer belasting');
+  assert.equal(say(v2({ wandelen: 2 }), 'nl'), 'Sterke belastbaarheid');
+  assert.equal(say(v2({ werk: 4, vrienden: 4 }), 'de'), 'Im Gleichgewicht');
   assert.equal(say(null, 'nl', true), 'Nog niemand heeft iets gekozen');
 });
 
-test('own factors, weights and unreadable values are counted safely', () => {
-  const sides = Balance.sidesOf(data, { zorgen: 2, werk: 'kapot', slaap: '25', _custom: [{ label: 'Muziek', category: 'resource', domain: 'psycho', value: 3, weight: 1 }] }, nl);
-  assert.deepEqual(sides.load.map(item => [item.label, item.points]), [['zorgen', 4], ['slaap', 3]]);
-  assert.deepEqual(sides.resource.map(item => item.label), ['Muziek']);
-});
-
-test('names are listed colour by colour, from the largest ball to the smallest', () => {
+test('names are listed group by group, from the largest ball to the smallest', () => {
   const sides = Balance.sidesOf({ factors: [
     factor('geel klein', 'load', 'social'), factor('mint klein', 'load', 'bio'), factor('blauw', 'load', 'psycho'),
-    factor('geel groot', 'load', 'social'), factor('mint groot', 'load', 'bio'),
-  ] }, { 'geel klein': 1, 'mint klein': 1, blauw: 2, 'geel groot': 3, 'mint groot': 3 }, nl);
-  assert.deepEqual(Balance.byColour(sides.load).map(item => item.label), ['mint groot', 'mint klein', 'blauw', 'geel groot', 'geel klein']);
+    factor('geel groot', 'load', 'social'), factor('mint groot', 'load', 'bio'), factor('koraal', 'load', 'coral'),
+  ] }, v2({ 'geel klein': 1, 'mint klein': 2, blauw: 3, 'geel groot': 5, 'mint groot': 4, koraal: 5 }), nl);
+  assert.deepEqual(Balance.byColour(sides.load).map(item => item.label), ['mint groot', 'mint klein', 'blauw', 'geel groot', 'geel klein', 'koraal']);
+  // A card kept on a phone before scores still has levels and colours.
+  assert.deepEqual(Balance.byColour([{ label: 'a', domain: 'general', level: 3, points: 3 }, { label: 'b', domain: 'bio', level: 1, points: 1 }]).map(item => item.label), ['b', 'a']);
 });
 
-test('a group shows how many people chose each factor and hangs by the averages', () => {
-  const sides = Balance.groupSides(data, { avgLoad: 6, avgResource: 2, factors: { werk: { people: 9 }, wandelen: { people: 3 } } }, nl);
-  assert.deepEqual(sides.load.map(item => [item.label, item.people, item.level]), [['werk', 9, 3]]);
-  assert.deepEqual(sides.resource.map(item => [item.label, item.people, item.level]), [['wandelen', 3, 1]]);
-  assert.ok(Balance.tilt(sides) < 0);
+test('tips: visible items with a score of 4 or 5 that have a post, the highest first, each post once and at most three', () => {
+  const block = { data: { factors: [
+    factor('a', 'load', 'bio', { post: 'Post_AAA1' }),
+    factor('b', 'load', 'bio', { post: 'Post_BBB2', postTitle: { nl: 'Beter slapen met pijn' } }),
+    factor('c', 'load', 'psycho', { post: 'Post_AAA1' }),
+    factor('d', 'resource', 'bio', { post: 'Post_DDD4' }),
+    factor('e', 'resource', 'social', { post: 'Post_EEE5', hidden: true }),
+    factor('f', 'load', 'social'),
+    factor('g', 'load', 'social', { post: 'Post_GGG7' }),
+    factor('h', 'load', 'social', { post: 'no' }),
+  ] } };
+  const tips = Balance.tips(block, v2({ a: 4, b: 5, c: 5, d: 4, e: 5, f: 5, g: 3, h: 5 }), nl, 'nl');
+  assert.deepEqual(tips.map(tip => [tip.post, tip.title]), [['Post_BBB2', 'Beter slapen met pijn'], ['Post_AAA1', 'Meer over c'], ['Post_DDD4', 'Meer over d']]);
+  assert.equal(tips[0].url, 'https://www.instagram.com/p/Post_BBB2/');
+  assert.equal(Balance.tips(block, v2({ g: 3, f: 5 }), nl, 'nl').length, 0);
+  // An old level 3 is a score of 5.
+  assert.deepEqual(Balance.tips(block, { d: 3 }, nl, 'de').map(tip => tip.title), ['Mehr zu d']);
+});
+
+test('the group Overige takes the colour the author chose, coral when there is none', () => {
+  assert.equal(Balance.colour('coral'), Balance.colour('other', 'coral'));
+  assert.equal(Balance.colour('general', 'bio'), Balance.colour('bio'));
+  assert.equal(Balance.colour('other', 'navy'), Balance.colour('other'));
+  assert.equal(Balance.toneOf('general'), 'general');
+  assert.equal(Balance.toneOf('other'), 'coral');
 });
 
 test('the balance words come from the Academy catalogue in the page language, and from the built-in list otherwise', () => {
   const vm = require('node:vm');
-  const { readFileSync } = require('node:fs');
-  const messages = { 'balance.load': 'Belasting (catalogus)', 'balance.hint': 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', 'balance.level1': 'een beetje' };
+  const messages = { 'balance.load': 'Belasting (catalogus)', 'balance.tileScore': '{item}, {n} van 5' };
   const context = { Xped: { i18n: { language: 'nl', t: key => messages[key] ?? key } } };
   context.window = context;
   vm.runInNewContext(readFileSync(new URL('../static/js/xped-balance.js', import.meta.url), 'utf8'), context);
   const words = context.XpedBalance.words;
   assert.equal(words('nl').load, 'Belasting (catalogus)');
-  assert.equal(words('nl').levels[1], 'een beetje');
-  assert.doesNotMatch(words('nl').hint, /zwaarder/);
+  assert.equal(context.XpedBalance.fill(words('nl').tileScore, { item: 'Werkdruk', n: 4 }), 'Werkdruk, 4 van 5');
   // Another content language, such as a German preview in a Dutch Studio, keeps its own words.
   assert.equal(words('de').load, 'Belastung');
-  assert.match(words('de').addLoad, /Sie/);
+  assert.match(words('de').addName, /Sie/);
+  assert.equal(words('de').other, 'Sonstiges');
 });
