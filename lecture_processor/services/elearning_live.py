@@ -464,6 +464,14 @@ def _card_text(value) -> str:
     return text if len(text) <= MAX_REFLECTION_CHARS else text[:MAX_REFLECTION_CHARS - 1].rstrip() + '…'
 
 
+def _goal_id(block_id: str, key: str, text: str) -> str:
+    """The id of one own mini-plan step on the beamer. It stays the same while the phone keeps that step,
+    so a hidden card stays hidden, and it does not show who wrote it."""
+    digest = hashlib.sha256(f'{key}\0{text}'.encode('utf-8')).hexdigest()[:16]
+    # The presenter's toggle keeps 160 characters, so a longer id could never be hidden.
+    return f'{block_id}:goal:{digest}'[:160]
+
+
 def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) -> tuple[int, dict, object]:
     """Return (answered_count, aggregates_by_block, spotlight_answer)."""
     if not slide:
@@ -509,26 +517,30 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
         elif btype == 'mini_plan':
             answered.update(by_key.keys())
             counts: dict[str, int] = {}
-            custom_goals: list[str] = []
-            for val in by_key.values():
+            # Own steps in the order they were last sent, so the newest come last; one card per phone and text.
+            goals: dict[str, str] = {}
+            for key, val in by_key.items():
                 if not isinstance(val, dict):
                     continue
                 chosen_ids = val.get('ids') if isinstance(val.get('ids'), list) else val.get('selected') or []
                 for gid in chosen_ids:
                     counts[str(gid)] = counts.get(str(gid), 0) + 1
                 raw_custom = val.get('custom') if isinstance(val.get('custom'), list) else []
-                for cg in raw_custom:
-                    txt = str(cg or '').strip()
+                for txt in [str(cg or '').strip() for cg in raw_custom] + [str(val.get('customGoal') or '').strip()]:
                     if txt:
-                        custom_goals.append(txt)
-                legacy_cg = str(val.get('customGoal') or '').strip()
-                if legacy_cg:
-                    custom_goals.append(legacy_cg)
+                        goals.setdefault(_goal_id(bid, key, txt), txt)
+            cards = [{
+                'id': gid,
+                'text': _card_text(txt),
+                'hidden': gid in hidden_reflections,
+            } for gid, txt in list(goals.items())[-MAX_REFLECTION_CARDS:]]
             aggregates[bid] = {
                 'type': 'mini_plan',
                 'count': len(by_key),
                 'counts': counts,
-                'customGoals': custom_goals[-20:],
+                'goals': cards,
+                # For beamers that still run the previous version; only the cards that are not hidden.
+                'customGoals': [txt for gid, txt in goals.items() if gid not in hidden_reflections][-20:],
             }
     return len(answered), aggregates, spotlight_answer
 
