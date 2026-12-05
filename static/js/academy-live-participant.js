@@ -426,9 +426,13 @@
       art.height = 150;
       card.append(art);
     }
+    // The promise looks as it does on the beamer: the lock and one green line.
+    var anonymous = el('p', 'xl-anonymous');
+    if (window.XpedElearningIcons) anonymous.append(window.XpedElearningIcons.icon('lock', 18));
+    anonymous.append(doc.createTextNode(uiText('live.anonymous')));
     card.append(
       el('h1', 'xl-title', courseTitle()),
-      el('p', 'xl-anonymous', uiText('live.anonymous')),
+      anonymous,
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
       button('xl-cta-btn', uiText('live.joinNow'), function () {
         state.joined = true;
