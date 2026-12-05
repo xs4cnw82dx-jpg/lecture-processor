@@ -112,7 +112,15 @@ async function standardPage(page, request, origin, options = {}) {
   }, { block, takeaway: starter.startPage.takeaway, scores: options.scores || { fac_slaap: 3 } });
   // The page for paper is made as soon as the cards are ready, so its pictures have loaded before anybody prints.
   await expect(page.locator('.xs-print')).toHaveCount(1, { timeout: 15_000 });
-  await page.evaluate(() => Promise.all([...document.querySelectorAll('.xs-print img')].map(image => image.decode().catch(() => {}))));
+  // The sheet is laid out in its own fonts, never in the fallback ones.
+  await page.emulateMedia({ media: 'print' });
+  expect(await page.evaluate(async () => {
+    const faces = ['400 10pt "General Sans"', '700 10pt "General Sans"', '700 10pt Nohemi'];
+    await Promise.all(faces.map(face => document.fonts.load(face)));
+    await document.fonts.ready;
+    await Promise.all([...document.querySelectorAll('.xs-print img')].map(image => image.decode().catch(() => {})));
+    return faces.filter(face => !document.fonts.check(face));
+  })).toEqual([]);
 }
 const sheets = pdf => (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
 
@@ -120,12 +128,15 @@ test('a standard session fits one A4 sheet upright and two sideways', async ({ a
   await standardPage(page, request, academyOrigin);
   expect(sheets(await page.pdf({ format: 'A4' }))).toBe(1);
   expect(sheets(await page.pdf({ format: 'A4', landscape: true }))).toBe(2);
-  await page.emulateMedia({ media: 'print' });
   expect(await paperProblems(page)).toEqual([]);
+  // The side titles have the colours of the sides of the scale.
+  expect(await page.locator('.xs-print-side-title').evaluateAll(titles => titles.map(title => getComputedStyle(title).color))).toEqual(['rgb(176, 69, 60)', 'rgb(15, 122, 92)']);
 });
 
 test('the browser\'s own print command prints the page of the cards on the screen, and nothing once they are gone', async ({ academyPage: page, academyOrigin, request }) => {
   await standardPage(page, request, academyOrigin);
+  // A browser asks for the page before it switches to print.
+  await page.emulateMedia({ media: 'screen' });
   await page.evaluate(() => document.querySelector('.xs-print').remove());
   await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
   await expect(page.locator('.xs-print')).toHaveCount(1);

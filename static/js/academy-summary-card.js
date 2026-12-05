@@ -327,7 +327,7 @@
           var x = LEFT + index * (column + 40);
           var at = y + 40;
           ctx.font = bold(38);
-          ctx.fillStyle = index ? '#0f7a5c' : '#b0453c';
+          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text']);
           ctx.fillText(titles[side], x, at);
           current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
           at += 16;
@@ -488,16 +488,6 @@
     }
     return NAVY;
   }
-  // The colour of each side as the drawing paints its dish.
-  function dishColours(figure) {
-    var found = {};
-    ['load', 'resource'].forEach(function (side) {
-      var dish = figure.querySelector('.xped-balance-dish.is-' + side);
-      var pan = dish && Array.prototype.filter.call(dish.children, function (node) { return /^#[0-9a-f]{6}$/i.test(node.getAttribute('fill') || ''); })[0];
-      if (pan) found[side] = readable(pan.getAttribute('fill'));
-    });
-    return found;
-  }
   /* The side colours go into a stylesheet of their own: the page's policy allows no style attributes. */
   var paperSheet = null;
   function paperColours(id, colours) {
@@ -613,7 +603,9 @@
       var Balance = root.XpedBalance;
       var balance = content.balance;
       var figure = Balance.figure(balance.sides, { variant: 'scale', lang: lang, colors: balance.colors, otherColor: balance.otherColor });
-      paperColours(page.id, dishColours(figure));
+      // The names of the sides in the colours the drawing gives them, dark enough for white paper.
+      var tint = Balance.sideColours(balance.colors);
+      paperColours(page.id, { load: readable(tint.loadText), resource: readable(tint.resourceText) });
       var picture = el('div', 'xs-print-figure');
       picture.append(figure);
       var sides = el('div', 'xs-print-sides');

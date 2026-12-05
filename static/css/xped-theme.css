@@ -2470,23 +2470,23 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
   .xs-print .xs-print-block { break-inside: avoid; page-break-inside: avoid; }
 
   /* Logo, title and date, next to a drawing */
-  .xs-print .xs-print-masthead { display: flex; align-items: flex-end; gap: 6mm; padding: 5.5mm 6mm 0 7mm; border-radius: 4mm; background: var(--xs-paper-sand); }
-  .xs-print .xs-print-masthead-text { flex: 1 1 auto; min-width: 0; padding-bottom: 5.5mm; }
-  .xs-print .xs-print-logo { display: block; width: auto; height: 8mm; }
-  .xs-print .xs-print-title { margin-top: 5mm; font: 700 22pt/1.15 var(--xped-font-display, inherit); overflow-wrap: break-word; }
-  .xs-print .xs-print-date { margin-top: 1.6mm; color: var(--xs-paper-muted); font-size: 10pt; }
-  .xs-print .xs-print-drawing { flex: none; display: block; width: auto; height: 31mm; max-width: 40mm; object-fit: contain; object-position: bottom; }
+  .xs-print .xs-print-masthead { display: flex; align-items: flex-end; gap: 6mm; padding: 5mm 6mm 0 7mm; border-radius: 4mm; background: var(--xs-paper-sand); }
+  .xs-print .xs-print-masthead-text { flex: 1 1 auto; min-width: 0; padding-bottom: 5mm; }
+  .xs-print .xs-print-logo { display: block; width: auto; height: 7.5mm; }
+  .xs-print .xs-print-title { margin-top: 3.8mm; font: 700 22pt/1.15 var(--xped-font-display, inherit); overflow-wrap: break-word; }
+  .xs-print .xs-print-date { margin-top: 1.2mm; color: var(--xs-paper-muted); font-size: 10pt; }
+  .xs-print .xs-print-drawing { flex: none; display: block; width: auto; height: 28mm; max-width: 36mm; object-fit: contain; object-position: bottom; }
 
   /* Sections */
-  .xs-print .xs-print-section { margin-top: 6mm; }
-  .xs-print .xs-print-heading { margin-bottom: 3mm; font: 700 14pt/1.2 var(--xped-font-display, inherit); }
-  .xs-print .xs-print-heading::after { content: ""; display: block; width: 9mm; height: 0.9mm; margin-top: 1.4mm; border-radius: 0.45mm; background: var(--xped-blue); }
+  .xs-print .xs-print-section { margin-top: 5.5mm; }
+  .xs-print .xs-print-heading { margin-bottom: 2.8mm; font: 700 13.5pt/1.2 var(--xped-font-display, inherit); }
+  .xs-print .xs-print-heading::after { content: ""; display: block; width: 9mm; height: 0.9mm; margin-top: 1.2mm; border-radius: 0.45mm; background: var(--xped-blue); }
   .xs-print .xs-print-row { display: flex; align-items: stretch; gap: 4mm; }
   .xs-print .xs-print-section > :is(.xs-print-row, .xs-print-tail), .xs-print .xs-print-row + .xs-print-note { margin-top: 4mm; }
   .xs-print .xs-print-row[data-columns="2"] > * { flex: 0 0 calc((100% - 4mm) / 2); }
   .xs-print .xs-print-row[data-columns="3"] > * { flex: 0 0 calc((100% - 8mm) / 3); }
   .xs-print .xs-print-row[data-columns="1"] > * { flex: 1 1 auto; }
-  .xs-print .xs-print-card { min-width: 0; padding: 3.6mm 4.2mm 4mm; border: 0.3mm solid var(--xs-paper-line); border-radius: 3mm; overflow-wrap: break-word; }
+  .xs-print .xs-print-card { min-width: 0; padding: 3.4mm 4mm 3.6mm; border: 0.3mm solid var(--xs-paper-line); border-radius: 3mm; overflow-wrap: break-word; }
   .xs-print .xs-print-card-title { margin-bottom: 1mm; font: 700 10.5pt/1.35 var(--xped-font-body, inherit); }
   .xs-print .xs-print-card-text { color: var(--xped-print-ink); }
   .xs-print ul.xs-print-card-text { list-style: none; }
@@ -2496,18 +2496,18 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 
   /* Points to remember, numbered as on the cards */
   .xs-print .xs-print-points { list-style: none; counter-reset: xs-point; }
-  .xs-print .xs-print-points li { position: relative; min-height: 6.4mm; padding: 0.7mm 0 0 10mm; counter-increment: xs-point; font-size: 11pt; }
-  .xs-print .xs-print-points li + li { margin-top: 2.2mm; }
+  .xs-print .xs-print-points li { position: relative; min-height: 6.2mm; padding: 0.6mm 0 0 10mm; counter-increment: xs-point; font-size: 10.5pt; }
+  .xs-print .xs-print-points li + li { margin-top: 2mm; }
   .xs-print .xs-print-points li::before {
-    content: counter(xs-point); position: absolute; left: 0; top: 0; width: 6.4mm; height: 6.4mm; border-radius: 50%;
-    background: var(--xped-mint-bright); color: var(--xped-navy-ink); font: 700 10pt/6.4mm var(--xped-font-body, inherit); text-align: center;
+    content: counter(xs-point); position: absolute; left: 0; top: 0; width: 6.2mm; height: 6.2mm; border-radius: 50%;
+    background: var(--xped-mint-bright); color: var(--xped-navy-ink); font: 700 9.5pt/6.2mm var(--xped-font-body, inherit); text-align: center;
   }
 
   /* The balance: the drawing, and under it each side as a column, together on sand. When the sides start on the
      next sheet, each part keeps its own rounded corners. */
-  .xs-print .xs-print-balance .xs-print-figure { padding: 5mm 6mm 0; border-radius: 4mm 4mm 0 0; background: var(--xs-paper-sand); }
-  .xs-print .xs-print-figure > svg { display: block; width: 104mm; max-width: 100%; height: auto; margin: 0 auto; border-radius: 3mm; }
-  .xs-print .xs-print-sides { display: flex; gap: 8mm; padding: 5mm 6mm 5.5mm; border-radius: 0 0 4mm 4mm; background: var(--xs-paper-sand); }
+  .xs-print .xs-print-balance .xs-print-figure { padding: 4.5mm 6mm 0; border-radius: 4mm 4mm 0 0; background: var(--xs-paper-sand); }
+  .xs-print .xs-print-figure > svg { display: block; width: 92mm; max-width: 100%; height: auto; margin: 0 auto; border-radius: 3mm; }
+  .xs-print .xs-print-sides { display: flex; gap: 8mm; padding: 4.5mm 6mm 5mm; border-radius: 0 0 4mm 4mm; background: var(--xs-paper-sand); }
   .xs-print .xs-print-lead + .xs-print-sides { box-shadow: 0 -1px 0 var(--xs-paper-sand); }
   .xs-print .xs-print-side { flex: 1 1 0; min-width: 0; }
   .xs-print .xs-print-side-title { margin-bottom: 1.6mm; font: 700 11.5pt/1.25 var(--xped-font-display, inherit); }
@@ -2552,7 +2552,7 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 
   /* A landscape sheet is lower: a smaller drawing leaves room for what follows. */
   @media (min-width: 240mm) {
-    .xs-print .xs-print-figure > svg { width: 96mm; }
+    .xs-print .xs-print-figure > svg { width: 88mm; }
     .xs-print .xs-print-row[data-columns="3"] .xs-print-tip { flex-direction: row; align-items: center; gap: 4mm; padding: 3mm 4mm 3mm 3mm; }
   }
 }
