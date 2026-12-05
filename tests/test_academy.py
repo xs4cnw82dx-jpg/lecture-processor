@@ -119,7 +119,7 @@ def test_academy_root_and_pages_use_the_fresh_firebase_project(academy_client):
 
 ACADEMY_PAGES = ('/', '/inloggen', '/expedities', '/expedities/course', '/expedities/course/bewerken',
                  '/expedities/course/resultaten', '/expedities/course/presenteren', '/expedities/course/presentator',
-                 '/doe-mee', '/telefoonvoorbeeld/presentatie', '/telefoonvoorbeeld/zelf', '/resultaten', '/tekeningen',
+                 '/doe-mee', '/doe-mee/ABC234/privacy', '/telefoonvoorbeeld/presentatie', '/telefoonvoorbeeld/zelf', '/resultaten', '/tekeningen',
                  '/vertalingen', '/team', '/hulp', '/instellingen', '/privacy')
 # Stylesheets, scripts and images, and scripts a page loads later from a data-*-src attribute.
 PAGE_ASSETS = ('//link/@href | //script/@src | //img/@src'
@@ -255,6 +255,32 @@ def test_inline_service_account_and_firestore_use_the_same_named_project(monkeyp
     initialize.assert_called_once_with(certificate.return_value, {'projectId': project}, name='academy-' + project)
     firestore_client.assert_called_once_with(app=sdk_app)
     assert app is sdk_app and database is firestore_client.return_value
+
+
+def test_participants_read_their_own_privacy_page_and_find_the_way_back_to_their_session(academy_client, monkeypatch):
+    monkeypatch.setenv('LEGAL_CONTACT_EMAIL', 'support@example.test')
+    join = html.fromstring(academy_client.get('/doe-mee/abc234').data)
+    assert join.xpath('//footer//a/@href') == ['/doe-mee/ABC234/privacy']
+    assert html.fromstring(academy_client.get('/doe-mee').data).xpath('//footer//a/@href') == ['/doe-mee/privacy']
+
+    page = html.fromstring(academy_client.get('/doe-mee/ABC234/privacy').data)
+    text = page.text_content()
+    assert page.findtext('.//h1') == 'Privacy'
+    assert 'Meedoen aan een live bijeenkomst' in text and 'Je telefoon bewaart je antwoorden 7 dagen' in text
+    # Nothing of the Studio: its header, its account, its fonts or the way back to it.
+    assert not page.xpath('//*[contains(@class, "ac-bar") or contains(@class, "ac-rail")]')
+    assert 'Studio' not in text and 'Terug naar de studio' not in text
+    assert not page.xpath('//a[@href="/" or @href="/instellingen"]')
+    back = page.xpath('//main//a[contains(@class, "btn")]')
+    assert [(link.get('href'), link.text_content()) for link in back] == [('/doe-mee/ABC234', 'Terug naar de sessie')]
+    assert page.xpath('//a[@href="mailto:support@example.test"]')
+    assert page.xpath('//*[contains(@class, "xl-code-badge")]')[0].text_content() == 'ABC 234'
+
+    # Without a code, or with something that cannot be one, the way back is the page to type a code.
+    for path in ('/doe-mee/privacy', '/doe-mee/not-a-code/privacy'):
+        page = html.fromstring(academy_client.get(path).data)
+        assert page.xpath('//main//a[contains(@class, "btn")]/@href') == ['/doe-mee'], path
+        assert not page.xpath('//*[contains(@class, "xl-code-badge")]'), path
 
 
 def test_privacy_contact_uses_only_the_deployment_mailbox(academy_client, monkeypatch):

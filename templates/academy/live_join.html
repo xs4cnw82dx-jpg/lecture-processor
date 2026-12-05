@@ -35,7 +35,8 @@
   </dialog>
 
   <footer class="xl-live-footer">
-    <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>
+    {# What applies to people who take part, with the way back to this session. #}
+    <a id="xl-privacy-link" href="{{ url_for('academy.live_privacy', code=live_code) if live_code else url_for('academy.live_privacy') }}">{{ tr('Privacy') }}</a>
   </footer>
 
   {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
