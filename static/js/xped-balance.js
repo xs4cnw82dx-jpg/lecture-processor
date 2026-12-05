@@ -36,6 +36,7 @@
       needName: 'Vul eerst in wat je wilt toevoegen.', needScore: 'Kies een score van 1 tot 5.',
       ownFull: 'Je hebt al 6 eigen items. Haal er een weg om iets nieuws toe te voegen.',
       tipsTitle: 'Tips bij wat voor jou veel meetelt', tipLine: '{title} · Bekijk op Instagram', tipLink: '{title}, opent Instagram',
+      tipsCount: 'Tips bij wat voor jou veel meetelt ({count})',
       tipFallback: 'Meer over {item}', qrFooter: 'Scan de code of zoek @xpeditie.pijn op Instagram.', qrFallback: 'Kijk op instagram.com/p/{code}',
     },
     en: {
@@ -51,6 +52,7 @@
       needName: 'First fill in what you want to add.', needScore: 'Choose a score from 1 to 5.',
       ownFull: 'You already have 6 items of your own. Remove one to add something new.',
       tipsTitle: 'Tips on what counts a lot for you', tipLine: '{title} · View on Instagram', tipLink: '{title}, opens Instagram',
+      tipsCount: 'Tips on what counts a lot for you ({count})',
       tipFallback: 'More about {item}', qrFooter: 'Scan the code or search for @xpeditie.pijn on Instagram.', qrFallback: 'See instagram.com/p/{code}',
     },
     de: {
@@ -66,6 +68,7 @@
       needName: 'Bitte geben Sie zuerst ein, was Sie hinzufügen möchten.', needScore: 'Bitte wählen Sie einen Wert von 1 bis 5.',
       ownFull: 'Sie haben bereits 6 eigene Punkte. Entfernen Sie einen, um etwas Neues hinzuzufügen.',
       tipsTitle: 'Tipps zu dem, was bei Ihnen stark zählt', tipLine: '{title} · Auf Instagram ansehen', tipLink: '{title}, öffnet Instagram',
+      tipsCount: 'Tipps zu dem, was bei Ihnen stark zählt ({count})',
       tipFallback: 'Mehr zu {item}', qrFooter: 'Scannen Sie den Code oder suchen Sie @xpeditie.pijn auf Instagram.', qrFallback: 'Siehe instagram.com/p/{code}',
     },
   };
@@ -91,6 +94,7 @@
       addPlaceholder: uiText('balance.addPlaceholder'), addButton: uiText('balance.addButton'),
       needName: uiText('balance.needName'), needScore: uiText('balance.needScore'), ownFull: uiText('balance.ownFull'),
       tipsTitle: uiText('balance.tipsTitle'), tipLine: uiText('balance.tipLine'), tipLink: uiText('balance.tipLink'),
+      tipsCount: uiText('balance.tipsCount'),
       tipFallback: uiText('balance.tipFallback'), qrFooter: uiText('balance.qrFooter'), qrFallback: uiText('balance.qrFallback'),
     } };
     return catalogue;
@@ -99,6 +103,36 @@
     var own = catalogueWords();
     if (own && own.lang === (lang || 'nl')) return own.words;
     return WORDS[lang] || WORDS.nl;
+  }
+  // The words that only the classic view uses, on top of the words above.
+  var CLASSIC = {
+    nl: {
+      hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
+      add: 'Iets van jezelf toevoegen', addLoad: 'Wat belast jou?', addResource: 'Waar haal je energie uit?', area: 'Waar hoort het bij?', removeOwn: 'Weghalen: {name}',
+    },
+    en: {
+      hint: 'Tap to choose. Tap again to make it count more.', levels: ['not chosen', 'a little', 'medium', 'a lot'],
+      add: 'Add something of your own', addLoad: 'What is a load for you?', addResource: 'What gives you energy?', area: 'Where does it belong?', removeOwn: 'Remove: {name}',
+    },
+    de: {
+      hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
+      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was belastet Sie?', addResource: 'Woraus schöpfen Sie Energie?', area: 'Wozu gehört es?', removeOwn: 'Entfernen: {name}',
+    },
+  };
+  var classicCatalogue;
+  function classicWords(lang) {
+    var own = catalogueWords();
+    if (!own || own.lang !== (lang || 'nl')) return Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
+    if (!classicCatalogue) {
+      var uiText = root.Xped.i18n.t;
+      classicCatalogue = Object.assign({}, own.words, {
+        hint: uiText('balance.classicHint'),
+        levels: [uiText('balance.classicLevel0'), uiText('balance.classicLevel1'), uiText('balance.classicLevel2'), uiText('balance.classicLevel3')],
+        add: uiText('balance.classicAdd'), addLoad: uiText('balance.classicAddLoad'), addResource: uiText('balance.classicAddResource'),
+        area: uiText('balance.classicArea'), removeOwn: uiText('balance.classicRemove'),
+      });
+    }
+    return classicCatalogue;
   }
   // Puts values in a text such as '{item}, {n} van 5'; a name with braces of its own stays as it is.
   function fill(text, values) {
@@ -124,6 +158,16 @@
     if (v2) return number >= 1 && number <= MAX_SCORE ? number : null;
     return number >= 1 && number <= 3 ? 2 * number - 1 : null;
   }
+
+  /* The classic view counts in levels: 1 a little, 2 medium, 3 a lot, and 0 for not chosen. It keeps a level as the
+     score 2 × level − 1 (1, 3 or 5) and shows a score as the nearest level: 1 → 1, 2 and 3 → 2, 4 and 5 → 3. */
+  function levelOf(score) {
+    var number = whole(score);
+    return number === null || number < 1 ? 0 : Math.min(3, Math.round((number + 1) / 2));
+  }
+  function levelScore(level) { return level >= 1 && level <= 3 ? 2 * level - 1 : 0; }
+  /* The view the author chose for a balance: scores from 1 to 5, unless it is the classic one. */
+  function styleOf(data) { return data && data.scaleStyle === 'classic' ? 'classic' : 'scores'; }
 
   /* {factors: {id: score}, own: [{id, label, category, domain, score}]} of one answer, of either version. */
   function scoresOf(answer) {
@@ -209,6 +253,14 @@
   }
   function groupFor(item) { return GROUPS.indexOf(item.group) >= 0 ? item.group : groupOf(item.domain); }
 
+  /* One name in a list of what someone chose: with its score ('Werkdruk, 4 van 5'), or in the classic view with its
+     level as people chose it there ('Werkdruk (veel)'). */
+  function listLine(item, lang, style) {
+    var score = scoreFor(item);
+    if (style === 'classic') return item.label + ' (' + classicWords(lang).levels[levelOf(score)] + ')';
+    return fill(words(lang).tileScore, { item: item.label, n: score });
+  }
+
   /* For a list of names: group by group, and within a group from the largest ball to the smallest. */
   function byColour(items) {
     return items.slice().sort(function (a, b) {
@@ -231,9 +283,9 @@
     return text[Math.abs(difference) <= total * 0.05 ? 'even' : difference < 0 ? 'heavier' : 'lighter'];
   }
 
-  /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post,
-     the highest score first, every post once and at most three. The title travels with the factor. */
-  function tips(block, answer, loc, lang) {
+  /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post, the highest
+     score first and every post once; all of them, or at most `limit`. The title travels with the factor. */
+  function tips(block, answer, loc, lang, limit) {
     var data = (block && block.data) || {};
     var found = scoresOf(answer).factors;
     var text = words(lang);
@@ -246,7 +298,7 @@
       if (seen[entry.factor.post]) return false;
       seen[entry.factor.post] = true;
       return true;
-    }).slice(0, 3).map(function (entry) {
+    }).slice(0, limit > 0 ? limit : undefined).map(function (entry) {
       var label = loc(entry.factor.label) || '';
       var title = String((entry.factor.postTitle && loc(entry.factor.postTitle)) || '').trim().slice(0, 80);
       return { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };
@@ -527,32 +579,42 @@
   }
   function newId() { return 'c_' + Math.random().toString(36).slice(2, 10); }
   function calm() { return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  // A message under a field, or none; the field is marked invalid while it has one.
+  function problem(node, field, message) {
+    node.textContent = message;
+    node.hidden = !message;
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
 
-  /* Filling it in: a tab per side, the items as tiles in their groups, and under the row of a tapped tile a
-     panel with a score from 1 to 5. The scale above shows what every score does.
-     options: data, value, lang, loc, disabled, editable, own (people may add their own), colors, onChange,
-     decorate(nameNode, factor, dotNode, tileNode) for the editor. A score never rebuilds the tiles, so the
-     focus stays where it is. */
-  function picker(options) {
-    var text = words(options.lang);
-    var data = options.data || {};
-    var loc = options.loc;
-    var editing = !!options.editable;
-    var adding = !!options.own && !options.disabled && !editing;
-    var tone = toneOf(data.otherColor);
+  /* What a picker starts from: the scores of an answer and the person's own items. A factor the author hid takes no
+     score, as on the server: an earlier score of it is not shown or sent again. */
+  function startOf(options) {
     var found = scoresOf(options.value);
     var value = Object.assign({}, found.factors);
-    // A factor the author hid takes no score, as on the server: an earlier score of it is not shown or sent again.
-    (data.factors || []).forEach(function (factor) { if (factor && factor.hidden && !editing) delete value[factor.id]; });
-    var own = found.own.map(function (item) { return Object.assign({}, item, { id: item.id || newId() }); });
-    var labels = { load: loc(data.loadLabel) || text.load, resource: loc(data.resourceLabel) || text.resource };
-    var id = 'xb-' + Math.random().toString(36).slice(2, 8);
-    var active = 'load';
-    var angle = null, places = null;
-    var sheet = null;
-    var count = 0;
+    ((options.data && options.data.factors) || []).forEach(function (factor) { if (factor && factor.hidden && !options.editable) delete value[factor.id]; });
+    return { value: value, own: found.own.map(function (item) { return Object.assign({}, item, { id: item.id || newId() }); }) };
+  }
+  /* What a picker sends, in either view: scores for the factors of the block and for the person's own items. */
+  function answerOf(data, value, own) {
+    var out = { _v: 2 };
+    (data.factors || []).forEach(function (factor) { if (factor && has(value, factor.id)) out[factor.id] = value[factor.id]; });
+    if (own.length) out._custom = own.map(function (item) { return { id: item.id, label: item.label, category: item.category, domain: item.domain, score: item.score }; });
+    return out;
+  }
 
-    var box = el('div', 'xb-picker' + (editing ? ' is-editing' : ''));
+  /* What both views share: at the top the scale with its sentence and a tab per side, which stay in view while the
+     items under them scroll, and a panel per side under them. In the editor both sides show, with their titles.
+     onSelect(side) runs before a tab is shown. */
+  function shell(options, intro, onSelect) {
+    var text = words(options.lang);
+    var data = options.data || {};
+    var editing = !!options.editable;
+    var id = 'xb-' + Math.random().toString(36).slice(2, 8);
+    var labels = { load: options.loc(data.loadLabel) || text.load, resource: options.loc(data.resourceLabel) || text.resource };
+    var view = { id: id, labels: labels, parts: {}, active: 'load' };
+
+    var box = view.box = el('div', 'xb-picker' + (styleOf(data) === 'classic' ? ' is-classic' : '') + (editing ? ' is-editing' : ''));
     box.id = id;
     var edge = el('div', 'xb-edge');
     var head = el('div', 'xb-head');
@@ -565,8 +627,8 @@
     tabs.setAttribute('role', 'tablist');
     head.append(scale, tabs);
     var panels = el('div', 'xb-panels');
-    box.append(edge, head, el('p', 'xb-intro', text.intro), panels);
-    // The scale and the tabs stay at the top while the tiles scroll; a shadow shows that they stick.
+    box.append(edge, head, el('p', 'xb-intro', intro), panels);
+    // The scale and the tabs stay at the top while the items scroll; a shadow shows that they stick.
     if (root.IntersectionObserver) {
       new root.IntersectionObserver(function (entries) {
         head.classList.toggle('is-stuck', !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0);
@@ -575,7 +637,7 @@
     if (root.ResizeObserver && !editing) {
       new root.ResizeObserver(function () { keepHead(id, Math.ceil(head.getBoundingClientRect().height)); }).observe(head);
     }
-    // A browser does not scroll to a focused tile that is on the screen but under the scale; this does.
+    // A browser does not scroll to a focused item that is on the screen but under the scale; this does.
     panels.addEventListener('focusin', function (event) { clearOfHead(event.target); });
     function clearOfHead(node) {
       if (editing || getComputedStyle(head).position !== 'sticky') return;
@@ -583,8 +645,8 @@
       var top = node.getBoundingClientRect().top;
       if (top < cover) root.scrollBy(0, top - cover);
     }
+    view.clearOfHead = clearOfHead;
 
-    var parts = {};
     SIDES.forEach(function (side) {
       var tab = el('button', 'xb-tab');
       tab.type = 'button';
@@ -594,12 +656,12 @@
       var counter = el('span', 'xb-count');
       // The space lets a screen reader say 'Belasting 2'; the layout ignores it.
       tab.append(el('span', 'xb-tab-name', labels[side]), ' ', counter);
-      tab.addEventListener('click', function () { select(side); });
+      tab.addEventListener('click', function () { view.select(side); });
       tab.addEventListener('keydown', function (event) {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
-        select(side === 'load' ? 'resource' : 'load');
-        parts[active].tab.focus();
+        view.select(side === 'load' ? 'resource' : 'load');
+        view.parts[view.active].tab.focus();
       });
       tabs.append(tab);
       var panel = el('section', 'xb-panel');
@@ -608,6 +670,62 @@
       panel.setAttribute('aria-labelledby', tab.id);
       var heading = el('h4', 'xb-panel-title', labels[side]);
       panel.append(heading);
+      panels.append(panel);
+      view.parts[side] = { tab: tab, count: counter, panel: panel, heading: heading };
+    });
+
+    view.select = function (side) {
+      if (onSelect) onSelect(side);
+      view.active = side;
+      SIDES.forEach(function (other) {
+        var on = other === side;
+        view.parts[other].tab.setAttribute('aria-selected', String(on));
+        view.parts[other].tab.tabIndex = on ? 0 : -1;
+        view.parts[other].panel.classList.toggle('is-active', on);
+      });
+    };
+
+    // The scale of an answer; it moves from how it hung before.
+    var angle = null, places = null;
+    view.draw = function (answer) {
+      var sides = sidesOf(data, answer, options.loc);
+      var next = tilt(sides);
+      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, otherColor: data.otherColor,
+        colors: options.colors || data.colors, from: angle === null ? next : angle, earlier: places });
+      places = picture.places;
+      drawing.replaceChildren(picture);
+      angle = next;
+      status.textContent = sentence(sides, options.lang);
+      view.parts.load.count.textContent = String(sides.load.length);
+      view.parts.resource.count.textContent = String(sides.resource.length);
+    };
+    box.headings = { load: view.parts.load.heading, resource: view.parts.resource.heading };
+    return view;
+  }
+
+  /* Filling it in: a tab per side, the items as tiles in their groups, and under the row of a tapped tile a
+     panel with a score from 1 to 5. The scale above shows what every score does.
+     options: data, value, lang, loc, disabled, editable, own (people may add their own), colors, onChange,
+     decorate(nameNode, factor, dotNode, tileNode) for the editor. A score never rebuilds the tiles, so the
+     focus stays where it is. A balance in the classic view gets that view instead (classicPicker). */
+  function picker(options) {
+    if (styleOf(options.data) === 'classic') return classicPicker(options);
+    var text = words(options.lang);
+    var data = options.data || {};
+    var loc = options.loc;
+    var editing = !!options.editable;
+    var adding = !!options.own && !options.disabled && !editing;
+    var tone = toneOf(data.otherColor);
+    var start = startOf(options);
+    var value = start.value;
+    var own = start.own;
+    var sheet = null;
+    var count = 0;
+    var view = shell(options, text.intro, function (side) { if (side !== view.active && sheet) close(false); });
+    var id = view.id, labels = view.labels, parts = view.parts, box = view.box, clearOfHead = view.clearOfHead;
+
+    SIDES.forEach(function (side) {
+      var panel = parts[side].panel;
       var groups = {};
       GROUPS.forEach(function (group) {
         var part = mark(el('div', 'xb-group'), group, tone);
@@ -630,20 +748,8 @@
         groups[group] = list;
         panel.append(part);
       });
-      panels.append(panel);
-      parts[side] = { tab: tab, count: counter, panel: panel, heading: heading, groups: groups };
+      parts[side].groups = groups;
     });
-
-    function select(side) {
-      if (side !== active && sheet) close(false);
-      active = side;
-      SIDES.forEach(function (other) {
-        var on = other === active;
-        parts[other].tab.setAttribute('aria-selected', String(on));
-        parts[other].tab.tabIndex = on ? 0 : -1;
-        parts[other].panel.classList.toggle('is-active', on);
-      });
-    }
 
     /* One tile: a colour dot and the name. With a score the dot becomes a badge with the score, in the colour
        of the group, so the name keeps the whole width of the tile. In the editor the name is typed on it. */
@@ -779,12 +885,6 @@
       node.type = 'button';
       node.addEventListener('click', onClick);
       return node;
-    }
-    function problem(node, field, message) {
-      node.textContent = message;
-      node.hidden = !message;
-      if (message) field.setAttribute('aria-invalid', 'true');
-      else field.removeAttribute('aria-invalid');
     }
 
     function fillSheet(state) {
@@ -935,24 +1035,203 @@
       body.append(actions);
     }
 
-    function current() {
-      var out = { _v: 2 };
-      (data.factors || []).forEach(function (factor) { if (factor && has(value, factor.id)) out[factor.id] = value[factor.id]; });
-      if (own.length) out._custom = own.map(function (item) { return { id: item.id, label: item.label, category: item.category, domain: item.domain, score: item.score }; });
-      return out;
+    function current() { return answerOf(data, value, own); }
+
+    function changed() {
+      view.draw(current());
+      if (options.onChange) options.onChange(current());
     }
 
+    view.select('load');
+    view.draw(current());
+    return box;
+  }
+
+  /* The classic view: per side a chip for every item, in the order the author gave them. A tap goes from not chosen
+     to a little, medium and a lot, and back to not chosen; three bars under the name show the level. A score from
+     the other view shows as its level and stays as it is until its chip is tapped, so switching views loses nothing.
+     Items of one's own get a name and a group, start at medium and go round from a little to a lot; the cross next
+     to them takes them away. Takes the same options as picker. */
+  function classicPicker(options) {
+    var text = classicWords(options.lang);
+    var data = options.data || {};
+    var loc = options.loc;
+    var editing = !!options.editable;
+    var adding = !!options.own && !options.disabled && !editing;
+    var tone = toneOf(data.otherColor);
+    var start = startOf(options);
+    var value = start.value;
+    var own = start.own;
+    var forms = {};
+    var view = shell(options, text.hint);
+    var parts = view.parts;
+    SIDES.forEach(function (side) {
+      parts[side].chips = el('div', 'xb-chips');
+      parts[side].panel.append(parts[side].chips);
+      if (adding) parts[side].panel.append(ownForm(side));
+    });
+
+    /* One chip: a colour dot, the name and three bars. get() and set(score) read and change its score. */
+    function chip(name, group, get, set, factor, mine) {
+      var node = el(editing ? 'div' : 'button', 'xb-chip' + (mine ? ' is-own' : ''));
+      mark(node, group, tone);
+      var dot = mark(el('span', 'xb-dot'), group, tone);
+      dot.setAttribute('aria-hidden', 'true');
+      var label = el('span', 'xb-chip-name', name);
+      var bars = el('span', 'xb-bars');
+      bars.setAttribute('aria-hidden', 'true');
+      bars.append(el('i'), el('i'), el('i'));
+      node.append(dot, label, bars);
+      function paint() {
+        var level = levelOf(get());
+        node.dataset.level = String(level);
+        if (editing) return;
+        node.setAttribute('aria-pressed', String(level > 0));
+        node.setAttribute('aria-label', name + ', ' + text.levels[level]);
+      }
+      paint();
+      if (editing) {
+        if (factor && options.decorate) options.decorate(label, factor, dot, node);
+        return node;
+      }
+      node.type = 'button';
+      node.disabled = !!options.disabled;
+      node.addEventListener('click', function () {
+        var level = (levelOf(get()) + 1) % 4;
+        // An item of one's own is never 'not chosen': the cross next to it takes it away.
+        if (mine && !level) level = 1;
+        set(levelScore(level));
+        paint();
+        changed();
+      });
+      return node;
+    }
+
+    function drawChips() {
+      SIDES.forEach(function (side) {
+        var list = parts[side].chips;
+        list.replaceChildren();
+        (data.factors || []).forEach(function (factor) {
+          if (!factor || sideOf(factor.category) !== side || (factor.hidden && !editing)) return;
+          list.append(chip(loc(factor.label) || '', groupOf(factor.domain), function () { return value[factor.id]; }, function (score) {
+            if (score) value[factor.id] = score;
+            else delete value[factor.id];
+          }, factor));
+        });
+        own.forEach(function (item) {
+          if (item.category !== side) return;
+          var row = el('div', 'xb-own');
+          row.append(chip(item.label, item.domain, function () { return item.score; }, function (score) { item.score = score; }, null, true));
+          if (!options.disabled && !editing) {
+            var remove = el('button', 'xb-own-remove', '×');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', fill(text.removeOwn, { name: item.label }));
+            remove.addEventListener('click', function () {
+              own.splice(own.indexOf(item), 1);
+              drawChips();
+              changed();
+              var form = forms[side];
+              (form && !form.details.hidden ? form.summary : parts[side].tab).focus();
+            });
+            row.append(remove);
+          }
+          list.append(row);
+        });
+      });
+    }
+
+    /* Adding an item of one's own: a name and its group. It starts at medium, as it always did. */
+    function ownForm(side) {
+      var key = view.id + '-own-' + side;
+      var wrap = el('div', 'xb-add-wrap');
+      var details = el('details', 'xb-add');
+      var summary = el('summary', 'xb-add-summary', text.add);
+      var form = el('form', 'xb-add-form');
+      form.noValidate = true;
+      var field = el('div', 'xb-field');
+      var input = el('input', 'xb-input');
+      input.type = 'text';
+      input.maxLength = 80;
+      input.id = key;
+      input.autocomplete = 'off';
+      var label = el('label', 'xb-field-label', side === 'load' ? text.addLoad : text.addResource);
+      label.htmlFor = input.id;
+      var error = el('p', 'ac-notice ac-notice-inline');
+      error.dataset.tone = 'error';
+      error.id = key + '-error';
+      error.hidden = true;
+      input.setAttribute('aria-describedby', error.id);
+      input.addEventListener('input', function () { if (input.value.trim()) problem(error, input, ''); });
+      field.append(label, input, error);
+      var ask = el('p', 'xb-field-label', text.area);
+      ask.id = key + '-area';
+      var areas = el('div', 'xb-areas');
+      areas.setAttribute('role', 'group');
+      areas.setAttribute('aria-labelledby', ask.id);
+      var chosen = 'psycho';
+      GROUPS.forEach(function (group) {
+        var area = el('button', 'xb-area');
+        area.type = 'button';
+        area.setAttribute('aria-pressed', String(group === chosen));
+        var dot = mark(el('span', 'xb-dot'), group, tone);
+        dot.setAttribute('aria-hidden', 'true');
+        area.append(dot, el('span', '', text[group]));
+        area.addEventListener('click', function () {
+          chosen = group;
+          areas.querySelectorAll('.xb-area').forEach(function (other) { other.setAttribute('aria-pressed', String(other === area)); });
+        });
+        areas.append(area);
+      });
+      var actions = el('div', 'xb-add-actions');
+      var add = el('button', 'xped-btn xped-btn-primary xb-add-button', text.addButton);
+      add.type = 'submit';
+      actions.append(add);
+      form.append(field, ask, areas, actions);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var name = input.value.trim().slice(0, 80);
+        problem(error, input, name ? '' : text.needName);
+        if (!name) { input.focus(); return; }
+        if (own.length >= MAX_OWN) return;
+        own.push({ id: newId(), label: name, category: side, domain: chosen, score: levelScore(2) });
+        input.value = '';
+        details.open = false;
+        drawChips();
+        changed();
+        summary.focus();
+      });
+      // Opening it puts the cursor in the name. The opening animation lets the content take the focus only after a
+      // frame or a few, so it is tried each frame for a short while, unless the focus went somewhere else meanwhile.
+      details.addEventListener('toggle', function () {
+        if (!details.open) return;
+        var tries = 0;
+        (function attempt() {
+          var now = document.activeElement;
+          if (!details.open || now === input || (now && now !== summary && now !== document.body)) return;
+          input.focus();
+          if (document.activeElement !== input && (tries += 1) < 30) root.requestAnimationFrame(attempt);
+        })();
+      });
+      details.append(summary, form);
+      // With six items of one's own the form makes way for a note.
+      var full = el('div', 'ac-notice xb-own-full');
+      full.dataset.tone = 'info';
+      full.setAttribute('role', 'status');
+      full.append(el('p', 'ac-notice-text', text.ownFull));
+      wrap.append(details, full);
+      forms[side] = { details: details, summary: summary, full: full };
+      return wrap;
+    }
+
+    function current() { return answerOf(data, value, own); }
+
     function draw() {
-      var sides = sidesOf(data, current(), loc);
-      var next = tilt(sides);
-      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, otherColor: data.otherColor,
-        colors: options.colors || data.colors, from: angle === null ? next : angle, earlier: places });
-      places = picture.places;
-      drawing.replaceChildren(picture);
-      angle = next;
-      status.textContent = sentence(sides, options.lang);
-      parts.load.count.textContent = String(sides.load.length);
-      parts.resource.count.textContent = String(sides.resource.length);
+      view.draw(current());
+      SIDES.forEach(function (side) {
+        if (!forms[side]) return;
+        forms[side].details.hidden = own.length >= MAX_OWN;
+        forms[side].full.hidden = own.length < MAX_OWN;
+      });
     }
 
     function changed() {
@@ -960,10 +1239,10 @@
       if (options.onChange) options.onChange(current());
     }
 
-    select('load');
+    drawChips();
+    view.select('load');
     draw();
-    box.headings = { load: parts.load.heading, resource: parts.resource.heading };
-    return box;
+    return view.box;
   }
 
   root.XpedBalance = {
@@ -971,6 +1250,7 @@
     picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
     colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
+    levelOf: levelOf, levelScore: levelScore, styleOf: styleOf, classicWords: classicWords, listLine: listLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);

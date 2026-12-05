@@ -458,6 +458,8 @@
 [data-product="academy"] .el-items-failed { flex: none; max-width: 78ch; }
 /* Without posts to pick and without a chosen post the column stays away. */
 [data-product="academy"] .el-items-table.has-no-posts .is-post { display: none; }
+/* The classic view asks no question and has no end labels. */
+[data-product="academy"] .el-items-table.is-classic :is(.is-question, .is-lowLabel, .is-highLabel) { display: none; }
 
 [data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) { position: relative; display: grid; gap: 4px; margin: 0; }
 [data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) :is(.el-items-input, .app-select-button) { width: 100%; min-height: var(--ac-touch-target); font-size: 14px; }

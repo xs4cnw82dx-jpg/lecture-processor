@@ -314,10 +314,21 @@ test.describe('on a phone, scores, own items and tips', () => {
     await page.getByRole('button', { name: 'Afronden', exact: true }).click();
     await expect(page.locator('.xs-card')).toHaveCount(2, { timeout: 15_000 });
     expect(asked).toBeGreaterThan(0);
+    // Two posts: a closed box that opens like the sources, with their number in its line.
     const tips = page.locator('.xs-tips');
-    await expect(tips.getByRole('heading')).toHaveText('Tips bij wat voor jou veel meetelt');
+    await expect(tips.getByRole('heading')).toHaveCount(0);
+    const box = tips.locator('details');
+    const line = box.locator('summary');
+    await expect(line).toHaveText('Tips bij wat voor jou veel meetelt (2)');
+    await expect(box).not.toHaveAttribute('open');
     const links = tips.getByRole('link');
+    await expect(links.first()).toBeHidden();
+    expect((await line.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await line.focus();
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveAttribute('open');
     await expect(links).toHaveCount(2);
+    await expect(links.first()).toBeVisible();
     await expect(links.first()).toHaveAccessibleName('Beter slapen met pijn, opent Instagram');
     await expect(links.first()).toHaveAttribute('href', 'https://www.instagram.com/p/DAbCdEfGhIj/');
     await expect(links.nth(1)).toHaveAccessibleName('Meer over Werkdruk, opent Instagram');
@@ -335,6 +346,82 @@ test.describe('on a phone, scores, own items and tips', () => {
     expect(pictures[1][1]).toContain('Tips bij wat voor jou veel meetelt');
     expect(pictures[1][1]).toContain('instagram.com/p/CzYxWvUtSrQ');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
+// The closing screen of a course whose balance was answered on this phone before.
+async function closingScreen(page, request, origin, change, scores) {
+  const block = balanceBlock(change);
+  const course = await createCourse(request, origin, block);
+  const { share } = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+  const answer = { _v: 2 };
+  for (const [name, score] of Object.entries(scores)) answer[factor(block, name).id] = score;
+  await page.addInitScript(([key, value]) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ answers: { blk_balance: value } }));
+  }, ['xped_el_progress_' + share.token, answer]);
+  await page.goto(origin + '/start/' + share.token);
+  await page.getByRole('button', { name: /^(Start|Verder)/ }).first().click();
+  await expect(page.locator('.xb-picker')).toBeVisible();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+}
+
+test.describe('the posts on the closing screen of a phone', () => {
+  test.use(PHONE);
+
+  test('five posts: a closed box with their number, all five inside, two picture cards with posts and all five in the PDF', async ({ academyPage: page, academyOrigin, request }) => {
+    const posts = { 'Slecht slapen': 'Post_Sleep1', 'Moe zijn': 'Post_Tired2', 'Zorgen of piekeren': 'Post_Worry3', Werkdruk: 'Post_Work04', Geldzaken: 'Post_Money5' };
+    await closingScreen(page, request, academyOrigin, data => {
+      for (const [name, post] of Object.entries(posts)) factor({ data }, name).post = post;
+    }, { 'Slecht slapen': 5, 'Moe zijn': 5, 'Zorgen of piekeren': 4, Werkdruk: 4, Geldzaken: 4 });
+    // The balance card and two cards with posts: three on the first, two on the second.
+    await expect(page.locator('.xs-card')).toHaveCount(3, { timeout: 15_000 });
+    const pictures = await page.locator('.xs-card img').evaluateAll(images => images.map(image => image.alt));
+    const withPosts = pictures.filter(alt => alt.includes('Tips bij wat voor jou veel meetelt'));
+    expect(withPosts).toHaveLength(2);
+    expect(withPosts[0]).toMatch(/Post_Sleep1.*Post_Tired2.*Post_Worry3/);
+    expect(withPosts[1]).toMatch(/Post_Work04.*Post_Money5/);
+    expect(withPosts[1]).not.toContain('Post_Sleep1');
+
+    const tips = page.locator('.xs-tips');
+    const line = tips.locator('summary');
+    await expect(line).toHaveText('Tips bij wat voor jou veel meetelt (5)');
+    await expect(tips.locator('details')).not.toHaveAttribute('open');
+    await expect(tips.getByRole('link').first()).toBeHidden();
+    await line.click();
+    await expect(tips.locator('details')).toHaveAttribute('open');
+    const links = tips.getByRole('link');
+    await expect(links).toHaveCount(5);
+    for (const link of await links.all()) {
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await links.evaluateAll(all => all.map(link => link.href))).toEqual(Object.values(posts).map(post => 'https://www.instagram.com/p/' + post + '/'));
+    // A second tap closes it again.
+    await line.click();
+    await expect(tips.locator('details')).not.toHaveAttribute('open');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // The page for paper and PDF names every post.
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
+    await expect(page.locator('.xs-print a[href^="https://www.instagram.com/p/"]')).toHaveCount(5);
+  });
+
+  test('one post stands under its heading without a box, and without posts there is no block at all', async ({ academyPage: page, academyOrigin, request }) => {
+    await closingScreen(page, request, academyOrigin, data => { factor({ data }, 'Werkdruk').post = 'Post_Work04'; }, { Werkdruk: 5, 'Slecht slapen': 4 });
+    await expect(page.locator('.xs-card')).toHaveCount(2, { timeout: 15_000 });
+    const tips = page.locator('.xs-tips');
+    await expect(tips.getByRole('heading')).toHaveText('Tips bij wat voor jou veel meetelt');
+    await expect(tips.locator('details, summary')).toHaveCount(0);
+    await expect(tips.getByRole('link')).toHaveCount(1);
+    await expect(tips.getByRole('link')).toBeVisible();
+    await expect(tips.getByRole('link')).toHaveAccessibleName('Meer over Werkdruk, opent Instagram');
+
+    // A score of 3 or less, or an item without a post, brings no tips.
+    await closingScreen(page, request, academyOrigin, data => { factor({ data }, 'Werkdruk').post = 'Post_Work04'; }, { Werkdruk: 3, 'Slecht slapen': 5 });
+    await expect(page.locator('.xs-card')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.xs-tips')).toHaveCount(0);
   });
 });
 
