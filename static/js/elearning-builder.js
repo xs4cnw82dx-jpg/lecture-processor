@@ -4286,7 +4286,7 @@
       }));
       if (academyUi) fCard.appendChild(postField(f, function (post) {
         mutate(function () { setFactorPost(f, post); }, { label: uiText('balanceItems.post') });
-      }, { onLoaded: idx ? null : function (result) { postsFailed.hidden = !result.failed; } }));
+      }, { classic: d.scaleStyle === 'classic', onLoaded: idx ? null : function (result) { postsFailed.hidden = !result.failed; } }));
     });
     var full = d.factors.length >= Model.MAX_FACTORS;
     addButton(uiText('+ Add Factor'), full, function () {
@@ -4445,7 +4445,7 @@
       var help = document.createElement('p');
       help.className = 'xped-caption el-post-help';
       help.id = select.id + '-help';
-      help.textContent = uiText('balanceItems.postHelp');
+      help.textContent = opts.classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp');
       select.dataset.describedBy = help.id;
       wrap.appendChild(help);
     }
@@ -4515,7 +4515,7 @@
     var savedIds = new Set();
     var answers = {};
     // What the table shows now, so a refresh rebuilds it only when the course, the language or the columns changed.
-    var shown = { exp: null, lang: '', posts: null, mode: '' };
+    var shown = { exp: null, lang: '', posts: null, classic: null, mode: '' };
     var waitingFocus = null;
     var noticeHome = null;
 
@@ -4566,11 +4566,14 @@
 
     var body = itemsNode('div', 'el-items-body');
     var intro = itemsNode('div', 'el-items-intro');
-    var explain = itemsNode('p', '', uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint'));
+    // What the table is for; render() fills it in for the view of the balance.
+    var explain = itemsNode('p', '');
     explain.id = 'el-items-intro';
     var postHelp = itemsNode('p', 'el-items-posthelp');
     postHelp.id = 'el-items-posthelp';
-    postHelp.append(itemsNode('strong', '', uiText('balanceItems.post')), document.createTextNode(' · ' + uiText('balanceItems.postHelp')));
+    // Which score brings a post, said in the words of the view (render() sets it).
+    var postHelpText = document.createTextNode('');
+    postHelp.append(itemsNode('strong', '', uiText('balanceItems.post')), postHelpText);
     // In the cards the note about questions of their own stands here once, not under every card.
     var questionNote = itemsNode('p', 'el-items-question-note', uiText('balanceItems.noQuestion'));
     intro.append(explain, postHelp, questionNote);
@@ -4628,6 +4631,9 @@
     function showsPosts() {
       return canPickPosts() || ((liveData() || {}).factors || []).some(function (factor) { return !!factor.post; });
     }
+    // The classic view asks no question and has no end labels, so those columns stay away; what is stored in them
+    // stays as it is and shows again in the view with scores. Posts stay: a chip at 'veel' is a score of 5.
+    function isClassic() { return (liveData() || {}).scaleStyle === 'classic'; }
     // A change that cannot be made now (the editing turn is being renewed or someone else has it) leaves the table
     // waiting until the turn is back.
     function change(fn, label) {
@@ -4819,7 +4825,7 @@
       var d = liveData();
       var lang = state.editLang;
       var defLang = state.exp.defaultLanguage || 'nl';
-      questionNote.hidden = !((d && d.factors) || []).some(function (factor) {
+      questionNote.hidden = isClassic() || !((d && d.factors) || []).some(function (factor) {
         return !String(Model.getLocalized(factor.question, lang, defLang) || '').trim();
       });
     }
@@ -4838,6 +4844,11 @@
       var posts = showsPosts();
       table.classList.toggle('has-no-posts', !posts);
       postHelp.hidden = !posts;
+      var classic = isClassic();
+      table.classList.toggle('is-classic', classic);
+      // The grey texts are the questions and end labels people see; the classic view has none.
+      explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
+      postHelpText.textContent = ' · ' + (classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp'));
       var rows = document.createDocumentFragment();
       (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
       tbody.replaceChildren(rows);
@@ -4851,6 +4862,7 @@
       shown.exp = state.exp;
       shown.lang = lang;
       shown.posts = posts;
+      shown.classic = classic;
       if (keep) focusAt(keep);
     }
     function redrawRow(id) {
@@ -4886,7 +4898,7 @@
         waiting.hidden = editing;
         if (!editing) showWaiting(now);
       } else if (now === 'lease') showWaiting(now);
-      if (state.exp !== shown.exp || state.editLang !== shown.lang || showsPosts() !== shown.posts) {
+      if (state.exp !== shown.exp || state.editLang !== shown.lang || showsPosts() !== shown.posts || isClassic() !== shown.classic) {
         render(now === 'edit' && waitingFocus ? waitingFocus : undefined);
         if (now === 'edit') waitingFocus = null;
       } else if (now === 'edit' && waitingFocus) {
