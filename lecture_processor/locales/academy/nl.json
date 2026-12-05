@@ -49,7 +49,7 @@
     "privacy.liveTitle": "Meedoen aan een live bijeenkomst",
     "privacy.liveAnonymous": "Je doet mee zonder account, naam of e-mailadres. Je antwoorden verschijnen zonder naam op het scherm. Ze worden alleen bewaard als de cursus antwoorden verzamelt. Dat lees je voordat je meedoet. Bij bewaarde antwoorden staat geen naam, e-mailadres, IP-adres of apparaatgegeven, en alleen het uur van de bijeenkomst.",
     "privacy.liveLimits": "Tijdens de bijeenkomst gebruikt de server je IP-adres kort in het geheugen om te tellen hoeveel telefoons via één netwerk meedoen. De hostingpartij kan IP-adressen in technische logboeken bewaren. In een kleine groep kan iemand die jou kent een combinatie van antwoorden soms toch herkennen. Vul alleen in wat je wilt delen.",
-    "privacy.livePhone": "Je telefoon bewaart je antwoorden 7 dagen, zodat je je meeneemkaart terugvindt. Aan het eind van de bijeenkomst kun je ze meteen wissen.",
+    "privacy.livePhone": "Je telefoon bewaart je antwoorden 7 dagen, zodat je je meeneemkaart terugvindt. Daarna worden ze vanzelf gewist. Wil je ze eerder weg, wis dan de websitegegevens van xped.academy in je browser.",
     "help.drawings": "Tekeningen maken met AI",
     "help.drawingsHelp": "Een AI-model maakt de tekening van een korte beschrijving. De Academy laat hem zien, bewaart hem in [Tekeningen] en jij zet hem op de dia's van elke expeditie.",
     "help.drawingsStep1": "Open [Tekeningen] in de linkerbalk en kies [Nieuwe tekening].",

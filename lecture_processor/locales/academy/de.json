@@ -49,7 +49,7 @@
     "privacy.liveTitle": "An einer Live-Veranstaltung teilnehmen",
     "privacy.liveAnonymous": "Sie nehmen ohne Konto, Namen oder E-Mail-Adresse teil. Ihre Antworten erscheinen ohne Namen auf dem Bildschirm. Sie werden nur gespeichert, wenn der Kurs Antworten sammelt. Das lesen Sie, bevor Sie teilnehmen. Bei gespeicherten Antworten stehen kein Name, keine E-Mail-Adresse, keine IP-Adresse und keine Gerätedaten, sondern nur die Stunde der Veranstaltung.",
     "privacy.liveLimits": "Während der Veranstaltung verwendet der Server Ihre IP-Adresse kurz im Arbeitsspeicher, um zu zählen, wie viele Handys über ein Netzwerk teilnehmen. Der Hosting-Anbieter kann IP-Adressen in technischen Protokollen speichern. In einer kleinen Gruppe kann jemand, der Sie kennt, eine Kombination von Antworten manchmal trotzdem erkennen. Geben Sie nur an, was Sie teilen möchten.",
-    "privacy.livePhone": "Ihr Handy speichert Ihre Antworten 7 Tage, damit Sie Ihre Karte zum Mitnehmen wiederfinden. Am Ende der Veranstaltung können Sie sie sofort löschen.",
+    "privacy.livePhone": "Ihr Handy speichert Ihre Antworten 7 Tage, damit Sie Ihre Karte zum Mitnehmen wiederfinden. Danach werden sie automatisch gelöscht. Wenn Sie sie früher entfernen möchten, löschen Sie die Websitedaten von xped.academy in Ihrem Browser.",
     "help.drawings": "Zeichnungen mit KI erstellen",
     "help.drawingsHelp": "Ein KI-Modell erstellt die Zeichnung aus einer kurzen Beschreibung. Die Academy zeigt sie, speichert sie unter [Zeichnungen], und Sie setzen sie auf die Folien jeder Expedition.",
     "help.drawingsStep1": "Öffnen Sie [Zeichnungen] in der linken Leiste und wählen Sie [Neue Zeichnung].",
