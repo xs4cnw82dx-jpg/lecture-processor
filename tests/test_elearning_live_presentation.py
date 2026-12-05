@@ -1333,6 +1333,43 @@ def test_phones_get_the_right_answer_only_when_the_room_sees_it(live_env):
     assert db.get('elearning_expeditions/pres-course')['modules'][0]['steps'][0]['blocks'][0]['data']['correctAnswer'] == 'myth'
 
 
+def test_showing_the_right_answer_closes_the_answers_until_it_is_taken_away(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+
+    def phone(sid):
+        return client.get(f'/api/elearning/public/live/{code}?sid={sid}').json
+
+    def counts():
+        return client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_mf']['counts']
+
+    assert _answer(client, code, 'sess_reveal_phone1', value='fact').status_code == 200
+    _patch(client, code, resultsVisible=True, revealCorrect=True)
+    # Nobody moves to the right answer once the room sees it: no change, no first answer, nothing else on the slide.
+    for sid, block, value in (('sess_reveal_phone1', 'blk_mf', 'myth'), ('sess_reveal_phone2', 'blk_mf', 'myth'),
+                              ('sess_reveal_phone1', 'blk_ref', 'Toch iets anders')):
+        refused = _answer(client, code, sid, block=block, value=value)
+        assert refused.status_code == 409 and refused.json['error'] == 'Voting is locked for this slide.'
+    assert counts() == {'fact': 1}
+    # Phones of any age close their answers; the presenter's own button to close them stays as it was.
+    assert phone('sess_reveal_phone1')['votingLocked'] is True
+    assert db.get(f'elearning_live_sessions/{code}')['votingLocked'] is False
+    # Hiding the results does not open them: the room has seen the answer.
+    _patch(client, code, resultsVisible=False)
+    assert _answer(client, code, 'sess_reveal_phone1', value='myth').status_code == 409
+
+    _patch(client, code, resultsVisible=True, revealCorrect=False)
+    assert phone('sess_reveal_phone1')['votingLocked'] is False
+    assert _answer(client, code, 'sess_reveal_phone1', value='myth').status_code == 200
+    assert counts() == {'myth': 1}
+    # Closed by the presenter, the answers stay closed whatever happens to the right answer.
+    _patch(client, code, votingLocked=True, revealCorrect=True)
+    _patch(client, code, revealCorrect=False)
+    assert phone('sess_reveal_phone1')['votingLocked'] is True
+    assert _answer(client, code, 'sess_reveal_phone1', value='fact').status_code == 409
+
+
 def test_a_code_with_letters_that_codes_never_use_is_a_typing_error_and_not_a_missing_session(live_env):
     client, _db = live_env
     for wrong in ('AAA111', 'AAAIOO', 'AAA22'):

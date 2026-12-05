@@ -1207,6 +1207,15 @@ def _current_slide(session_doc: dict, slides: list[dict]) -> dict | None:
     return slides[slide_idx - 1] if 1 <= slide_idx <= len(slides) else None
 
 
+def _answers_closed(session_doc: dict) -> bool:
+    """Whether phones may no longer answer the current slide.
+
+    The presenter closes the answers by hand, and showing the right answer closes them as well, so
+    nobody moves to the right answer once the room sees it. Taking the right answer away opens them again.
+    """
+    return bool(session_doc.get('votingLocked') or session_doc.get('revealCorrect'))
+
+
 def _without_answer_key(slide: dict) -> dict:
     """The slide for a phone before the presenter shows the right answer: which choice is right stays out."""
     blocks = []
@@ -1292,7 +1301,8 @@ def public_get_live_state(runtime, raw_code: str):
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
         currentSlide=current_slide if not current_slide or reveal else _without_answer_key(current_slide),
-        votingLocked=bool(session_doc.get('votingLocked')),
+        # Closed by the presenter or by the right answer; a phone of any age then disables its answers.
+        votingLocked=_answers_closed(session_doc),
         resultsVisible=bool(session_doc.get('resultsVisible')),
         revealCorrect=bool(session_doc.get('revealCorrect')),
         spotlightActive=spotlight_active,
@@ -1380,7 +1390,7 @@ def public_submit_live_answer(runtime, raw_code: str):
         session_doc = entry['session']
     if _status(session_doc) != 'active':
         raise model.ElearningError('Voting is not open right now.', 409)
-    if session_doc.get('votingLocked'):
+    if _answers_closed(session_doc):
         raise model.ElearningError('Voting is locked for this slide.', 409)
 
     body = studio.payload()
