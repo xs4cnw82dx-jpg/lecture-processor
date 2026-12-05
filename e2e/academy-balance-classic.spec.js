@@ -247,7 +247,7 @@ test.describe('what people take home from the classic view', () => {
     await expect(page.locator('.xs-card')).not.toHaveCount(0, { timeout: 15_000 });
     await page.evaluate(() => { window.print = () => {}; });
     await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
-    await expect(page.locator('.xs-print-columns li')).toHaveText(['Moe zijn (gemiddeld)', 'Slecht slapen (een beetje)', 'Werkdruk (veel)', 'Wandelen (een beetje)']);
+    await expect(page.locator('.xs-print-sides li')).toHaveText(['Moe zijn (gemiddeld)', 'Slecht slapen (een beetje)', 'Werkdruk (veel)', 'Wandelen (een beetje)']);
   });
 
   test('a live phone keeps the levels on its closing screen', async ({ academyOrigin, browser, request }) => {
@@ -263,7 +263,7 @@ test.describe('what people take home from the classic view', () => {
       await expect(page.locator('.xl-ended-cards .xs-card')).not.toHaveCount(0, { timeout: 15_000 });
       await page.evaluate(() => { window.print = () => {}; });
       await page.getByRole('button', { name: 'Bewaar als PDF' }).tap();
-      await expect(page.locator('.xs-print-columns li')).toHaveText(['Werkdruk (gemiddeld)']);
+      await expect(page.locator('.xs-print-sides li')).toHaveText(['Werkdruk (gemiddeld)']);
     } finally { await context.close(); }
   });
 });
