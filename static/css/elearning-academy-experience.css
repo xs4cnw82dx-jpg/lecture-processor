@@ -139,7 +139,7 @@
 }
 [data-academy-player] :is(.el-text-scale-group, .el-theme-toggle-group) button {
   border: 1px solid transparent; border-radius: var(--ac-radius-control); background: transparent; min-width: 44px; min-height: 44px;
-  color: var(--journey-ink); font-weight: 500;
+  color: var(--journey-ink); font-weight: var(--xped-weight-medium);
 }
 [data-academy-player] :is(.el-text-scale-group, .el-theme-toggle-group) button[aria-checked="true"] {
   background: var(--journey-white); color: var(--journey-ink); border-color: var(--journey-outline); box-shadow: 0 1px 2px rgb(6 41 64 / 8%);
@@ -168,7 +168,7 @@
 .academy-control-tip {
   position: fixed; inset: auto auto 16px 50%; transform: translateX(-50%);
   border: 0; margin: 0; width: max-content; z-index: var(--z-popover); max-width: min(28ch, calc(100vw - 16px));
-  padding: 5px 8px; border-radius: var(--ac-radius-control); background: var(--journey-ink); color: var(--journey-white); font: 500 12px/1.4 var(--xped-font-body, sans-serif); pointer-events: none;
+  padding: 5px 8px; border-radius: var(--ac-radius-control); background: var(--journey-ink); color: var(--journey-white); font: var(--xped-weight-medium) 12px/1.4 var(--xped-font-body, sans-serif); pointer-events: none;
 }
 @supports (position-area: top) {
   .academy-tip-target { anchor-name: --academy-tip; }
@@ -221,7 +221,7 @@
 [data-product="academy"] .academy-media-file { display: flex; gap: var(--ac-space-3); align-items: center; padding: var(--ac-space-2); border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); }
 .academy-media-file img { width: 64px; height: 56px; border-radius: var(--ac-radius-control); object-fit: contain; background: var(--theme-surface-soft); }
 .academy-media-file > span { min-width: 0; display: grid; gap: 2px; }
-.academy-media-file strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
+.academy-media-file strong { overflow-wrap: anywhere; font-size: 13px; font-weight: var(--xped-weight-medium); }
 .academy-media-file small { color: var(--theme-muted-strong); font-size: 12px; }
 [data-product="academy"] .academy-media-occupied { display: grid; grid-template-columns: auto 1fr; justify-content: start; }
 .academy-media-occupied > :is(.academy-media-file, details, .el-upload-status) { grid-column: 1 / -1; }

@@ -192,3 +192,39 @@ test('on a touch screen every Studio control is at least 44 pixels high', async 
   expect(small).toEqual([]);
   await context.close();
 });
+
+/* Weights that an element asks for between Regular and Bold, which only Studio pages load. */
+const inBetweenWeights = page => page.evaluate(() => [...document.querySelectorAll('body, body *')]
+  .map(node => ({ node: node.tagName.toLowerCase() + (node.getAttribute('class') ? '.' + node.getAttribute('class').trim().split(/\s+/).join('.') : ''), weight: Number(getComputedStyle(node).fontWeight) }))
+  .filter(({ weight }) => weight > 400 && weight < 700));
+
+test('learner pages use only the self-hosted Regular and Bold, and the Studio keeps its medium weights', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await sharedCourse(request, academyOrigin);
+  const external = [];
+  page.on('request', item => { if (['font', 'stylesheet'].includes(item.resourceType()) && new URL(item.url()).origin !== academyOrigin) external.push(item.url()); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(academyOrigin + '/start/' + course.token);
+  await expect(page.locator('main')).toBeVisible();
+  await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('afterbegin', `<div id="design-sample">
+    <button class="xped-option-btn">Antwoord</button><div class="xb-picker"><button class="xb-add-button">Toevoegen</button></div>
+    <p class="xped-limit-meta">Nog 20 tekens</p>
+  </div>`));
+  expect(await inBetweenWeights(page)).toEqual([]);
+  // A semibold answer button is Bold here; the medium product name beside the logo is Regular.
+  const weight = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).fontWeight);
+  expect([await weight('#design-sample .xped-option-btn'), await weight('.el-player-product')]).toEqual(['700', '400']);
+
+  await page.goto(academyOrigin + '/doe-mee');
+  await expect(page.locator('#xl-main')).not.toBeEmpty();
+  await page.evaluate(() => document.querySelector('#xl-main').insertAdjacentHTML('afterbegin',
+    '<div id="design-sample"><button class="xl-choice-btn">Ja</button><span class="xl-rank-text">Slapen</span><button class="btn">Verder</button></div>'));
+  expect(await inBetweenWeights(page)).toEqual([]);
+  expect(external).toEqual([]);
+
+  // Studio pages also load General Sans 500 and 600, and use them.
+  await page.goto(academyOrigin + '/privacy');
+  await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('afterbegin',
+    '<div id="design-sample"><button class="btn">Gewoon</button><p class="ac-empty-title">Nog niets</p></div>'));
+  const studio = await page.locator('#design-sample > *').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontWeight));
+  expect(studio).toEqual(['500', '600']);
+});

@@ -84,12 +84,12 @@
   color: var(--ac-selected-ink);
   flex: none;
 }
-.academy-folder-bar label { color: var(--theme-ink); font-size: 13px; font-weight: 600; }
+.academy-folder-bar label { color: var(--theme-ink); font-size: 13px; font-weight: var(--xped-weight-semibold); }
 .academy-folder-bar select { width: min(100%, 16rem); min-width: 0; }
 /* Up to three pinned folders, each with a pin of its own colour */
 .ac-folder-pins { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .ac-folder-pins:empty { display: none; }
-.ac-pin { display: inline-flex; align-items: center; gap: 7px; max-width: 190px; min-height: var(--ac-control-h-lg); padding: 0 12px 0 9px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: 500 14px/1.2 var(--ac-font); cursor: pointer; }
+.ac-pin { display: inline-flex; align-items: center; gap: 7px; max-width: 190px; min-height: var(--ac-control-h-lg); padding: 0 12px 0 9px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: var(--xped-weight-medium) 14px/1.2 var(--ac-font); cursor: pointer; }
 .ac-pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-pin svg { flex: none; stroke: var(--pin-line); fill: var(--pin-fill); }
 :where([data-product="academy"]) .ac-pin:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
@@ -127,7 +127,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   color: var(--theme-muted-strong); background: var(--theme-surface-soft); padding: 12px 16px;
 }
-[data-product="academy"] .xc-copy-pending h2 { margin: 0; font: inherit; font-weight: 500; overflow-wrap: anywhere; }
+[data-product="academy"] .xc-copy-pending h2 { margin: 0; font: inherit; font-weight: var(--xped-weight-medium); overflow-wrap: anywhere; }
 .xc-copy-pending span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .xc-copy-pending span::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-inline-start-color: transparent; animation: xc-pending-copy .8s linear infinite; }
 @keyframes xc-pending-copy { to { transform: rotate(1turn); } }

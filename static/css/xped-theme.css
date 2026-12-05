@@ -352,7 +352,7 @@
   color: var(--xped-navy);
   font-family: var(--xped-font-body);
   font-size: 0.86rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s ease;
@@ -1001,7 +1001,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   color: var(--xped-navy);
   font-family: inherit;
   font-size: 0.98rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.14s var(--xped-spring), box-shadow 0.16s ease;
@@ -1178,7 +1178,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   color: var(--xped-ink-muted);
   margin: 0 0 12px;
 }
-.xped-bar-row { display: grid; gap: 5px; margin-bottom: 10px; font-size: 0.88rem; font-weight: 600; }
+.xped-bar-row { display: grid; gap: 5px; margin-bottom: 10px; font-size: 0.88rem; font-weight: var(--xped-weight-semibold, 600); }
 .xped-bar-track {
   height: 10px;
   border-radius: var(--xped-radius-pill);
@@ -1369,7 +1369,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   .xped-inspector-pin-image text { font-size: .65rem; }
   .el-field.xped-phone-pin-selector { display: grid; }
   .el-insp-card[data-pin-id]:not(.is-selected-pin) { display: none; }
-  .xped-inspector-pin figcaption { font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
+  .xped-inspector-pin figcaption { font-size: .9rem; font-weight: var(--xped-weight-semibold, 600); overflow-wrap: anywhere; }
 }
 .xped-pin-title { display: block; }
 .xped-pin-detail { margin: .35em 0 0; }
@@ -1425,7 +1425,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 .el-rating-label {
   margin: 0;
   font-size: 0.94rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   color: var(--xped-navy);
 }
 .el-rating-row { display: flex; gap: 8px; margin: 8px 0 16px; }
@@ -1482,7 +1482,7 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   background: var(--xped-surface);
   color: var(--xped-navy);
   font-family: inherit;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   font-size: 0.95rem;
   line-height: 1.35;
   text-align: start;
@@ -1611,7 +1611,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .el-dd-trigger.is-full {
   width: 100%;
   justify-content: space-between;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   min-height: 40px;
 }
 .el-dd.is-full .el-dd-menu { width: 100%; min-width: 100%; }
@@ -1623,7 +1623,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   gap: 10px;
   cursor: pointer;
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   color: var(--xped-navy);
   user-select: none;
 }
@@ -1742,7 +1742,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 .xped-bp-foot {
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   color: var(--xped-ink-muted);
 }
 .xped-preset-svg {
@@ -1766,7 +1766,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 @media (max-width: 720px) { .xped-enlarge { display: inline-flex; } }
 .xped-drawing-viewer { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--xped-white); }
 .xped-drawing-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.xped-drawing-viewer > button { justify-self: end; min-height: 44px; margin: calc(10px + env(safe-area-inset-top)) 12px 10px; padding: 8px 16px; border: 1px solid var(--xped-navy); border-radius: var(--xped-radius-md); background: var(--xped-white); color: var(--xped-navy); font: 600 1rem/1.2 var(--xped-font-body); cursor: pointer; }
+.xped-drawing-viewer > button { justify-self: end; min-height: 44px; margin: calc(10px + env(safe-area-inset-top)) 12px 10px; padding: 8px 16px; border: 1px solid var(--xped-navy); border-radius: var(--xped-radius-md); background: var(--xped-white); color: var(--xped-navy); font: var(--xped-weight-semibold, 600) 1rem/1.2 var(--xped-font-body); cursor: pointer; }
 .xped-drawing-viewer > div { overflow: auto; overscroll-behavior: contain; }
 .xped-drawing-viewer .xped-custom-svg-art { width: max(100%, 900px); max-width: none; max-height: none; }
 @media (orientation: landscape) { .xped-drawing-viewer .xped-custom-svg-art { width: 100%; } }
@@ -1795,7 +1795,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 /* WP03 Polish: MCQ ARIA state badge, inline link popover, scale untouched, limits */
-.xped-option-key { font-size: .75em; font-weight: 600; }
+.xped-option-key { font-size: .75em; font-weight: var(--xped-weight-semibold, 600); }
 .xped-option-label { flex: 1; min-width: 0; }
 .xped-option-state {
   margin-left: auto;
@@ -1870,7 +1870,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   .xped-scale-wrap .xped-step-kicker-row > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .xped-scale-wrap .xped-step-kicker-row .el-btn-row { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
 }
-.xped-limit-meta { margin-top: 8px; font-size: 0.82rem; font-weight: 600; }
+.xped-limit-meta { margin-top: 8px; font-size: 0.82rem; font-weight: var(--xped-weight-semibold, 600); }
 .xped-limit-meta.is-warn { color: var(--xped-warning-ink); }
 .xped-bp-copy-fallback {
   display: grid;
@@ -2133,7 +2133,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xped-table { width: 100%; border-collapse: collapse; color: var(--xped-ink); font-variant-numeric: tabular-nums; }
 .xped-table :is(th, td) { padding: 10px 12px; border-bottom: 1px solid var(--xped-border); text-align: start; vertical-align: middle; }
 .xped-table thead th { color: var(--xped-navy); font-weight: 700; }
-.xped-table tbody th { width: 40%; color: var(--xped-navy); font-weight: 600; }
+.xped-table tbody th { width: 40%; color: var(--xped-navy); font-weight: var(--xped-weight-semibold, 600); }
 .xped-table-value { font-weight: 700; color: var(--xped-navy); }
 .xped-table-bar { appearance: none; display: block; width: 100%; height: 10px; margin-top: 5px; border: 0; border-radius: 999px; overflow: hidden; background: var(--xped-canvas); }
 .xped-table-bar::-webkit-progress-bar { background: var(--xped-canvas); }
@@ -2150,6 +2150,8 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 
 /* The balance: one drawing with a person, and buttons on both sides */
 .xped-balance-figure { display: block; width: 100%; height: auto; }
+/* The drawing asks for medium names; pages without the medium face choose their weight with the token. */
+.xped-balance-figure text[font-weight="500"] { font-weight: var(--xped-weight-medium, 500); }
 .el-summary-section > .xped-balance-figure { border-radius: var(--xped-radius-md); }
 .xb-picker { container-type: inline-size; margin-top: 12px; color: var(--xped-navy); }
 .xb-scale { padding: 12px 14px; border-radius: var(--xped-radius-md); background: var(--xped-balance-scale); color: var(--xped-white); }
@@ -2171,7 +2173,7 @@ button.xb-chip:focus-visible, .xb-tab:focus-visible { outline: 3px solid var(--x
 .xb-dot[data-domain="psycho"] { background: var(--xped-balance-psycho); }
 .xb-dot[data-domain="social"] { background: var(--xped-yellow); }
 .xb-dot[data-domain="coral"] { background: var(--xped-balance-coral); }
-.xb-chip-name { font-size: 1rem; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+.xb-chip-name { font-size: 1rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; overflow-wrap: break-word; }
 .xb-dots { position: absolute; right: 10px; bottom: 6px; left: 40px; display: flex; gap: 4px; }
 .xb-dots i { flex: 1; height: 4px; border-radius: 999px; background: var(--xped-border); }
 .xb-chip:is([data-level="1"], [data-level="2"], [data-level="3"]) { border-color: var(--xped-navy); }
@@ -2191,7 +2193,7 @@ button.xb-chip:focus-visible, .xb-tab:focus-visible { outline: 3px solid var(--x
 .xb-add-form label { font-weight: 700; }
 .xb-input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid var(--xped-border); border-radius: var(--xped-radius-sm, 10px); background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 16px; }
 .xb-areas { display: flex; flex-wrap: wrap; gap: 8px; }
-.xb-area, .xb-add-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 14px; border: 2px solid var(--xped-border); border-radius: 999px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-weight: 600; cursor: pointer; }
+.xb-area, .xb-add-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 14px; border: 2px solid var(--xped-border); border-radius: 999px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-weight: var(--xped-weight-semibold, 600); cursor: pointer; }
 .xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); }
 .xb-add-button { justify-self: start; border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); }
 @container (max-width: 560px) {

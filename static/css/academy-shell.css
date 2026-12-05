@@ -16,6 +16,9 @@
   --ac-dark-text: #0b3541;
   --ac-shade: rgb(6 36 48 / 42%);
   --ac-sheet-shadow: 0 14px 36px rgb(10 42 48 / 15%), 0 2px 5px rgb(10 42 48 / 8%);
+  /* Studio pages load General Sans 500 and 600 as well (templates/_academy_foundation.html). */
+  --xped-weight-medium: 500;
+  --xped-weight-semibold: 600;
 }
 :root[data-product="academy"][data-theme="dark"] {
   --ac-paper: #101b22;
