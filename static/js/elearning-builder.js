@@ -1067,7 +1067,7 @@
   function balanceColours(d, lang, defLang) {
     var Studio = window.XpedDrawingStudio;
     var Colors = window.XpedDrawingColors;
-    if (!academyUi || !Studio || !Colors) return;
+    if (!academyUi || !Studio || !Colors || !window.XpedBalance) return;
     var box = document.createElement('div');
     box.className = 'el-balance-colours';
     var head = document.createElement('div');
@@ -1076,31 +1076,36 @@
     box.appendChild(head);
     var load = Model.getLocalized(d.loadLabel, lang, defLang) || uiText('drawing.loadDefault');
     var resource = Model.getLocalized(d.resourceLabel, lang, defLang) || uiText('drawing.resourceDefault');
+    // The colours shown are the ones the scale uses: the colour of the side unless the author chose another.
+    var Balance = window.XpedBalance;
+    var shown = Balance.sideColours(d.colors);
     var parts = [
-      ['loadText', uiText('drawing.wordOf', { label: load }), '#ffb3ab', true],
-      ['loadPan', uiText('drawing.dishOf', { label: load }), '#d97a74', false],
-      ['resourceText', uiText('drawing.wordOf', { label: resource }), '#76f6cf', true],
-      ['resourcePan', uiText('drawing.dishOf', { label: resource }), '#1fe4a9', false],
+      ['loadText', uiText('drawing.wordOf', { label: load }), true],
+      ['loadPan', uiText('drawing.dishOf', { label: load }), false],
+      ['resourceText', uiText('drawing.wordOf', { label: resource }), true],
+      ['resourcePan', uiText('drawing.dishOf', { label: resource }), false],
     ];
     parts.forEach(function (part) {
-      var current = (d.colors || {})[part[0]] || part[2];
+      var current = shown[part[0]];
       box.appendChild(Studio.swatchButton(part[1], current, function (picked) {
         mutate(function () {
           d.colors = Object.assign({}, d.colors);
-          if (picked === part[2]) delete d.colors[part[0]];
-          else d.colors[part[0]] = picked;
+          var stored = Balance.storedColour(part[0], picked);
+          if (stored) d.colors[part[0]] = stored;
+          else delete d.colors[part[0]];
           if (!Object.keys(d.colors).length) delete d.colors;
         }, { label: uiText('drawing.balanceColours') });
       }));
-      // Words stand on the dark blue of the scale.
-      if (part[3] && Colors.contrast(current, '#062940') < 4.5) {
+      // A word is a tag in its colour, with white or dark blue letters, whichever reads better.
+      if (part[2] && Colors.contrast(current, Balance.inkOn(current)) < 4.5) {
         var warn = document.createElement('p');
         warn.className = 'xped-caption el-colour-warning';
-        warn.textContent = uiText('drawing.lowContrast');
+        warn.textContent = uiText('drawing.lowContrastTag');
         box.appendChild(warn);
       }
     });
-    if (d.colors) {
+    // A colour that is the side's own needs no reset, also when an older version of the editor stored it.
+    if (Object.keys(shown).some(function (part) { return shown[part] !== Balance.SIDE_COLOURS[part]; })) {
       var reset = document.createElement('button');
       reset.type = 'button';
       reset.className = 'el-btn el-btn-sm';

@@ -160,3 +160,31 @@ test('the balance words come from the Academy catalogue in the page language, an
   assert.match(words('de').addName, /Sie/);
   assert.equal(words('de').other, 'Sonstiges');
 });
+
+test('the names and dishes of a scale have the colours of the take-home card, also where an older default was stored', () => {
+  const sides = { loadText: '#b0453c', loadPan: '#b0453c', resourceText: '#0f7a5c', resourcePan: '#0f7a5c' };
+  assert.deepEqual(Balance.sideColours(undefined), sides);
+  // The defaults before these colours, in any case, are read as today's colours.
+  assert.deepEqual(Balance.sideColours({ loadText: '#FFB3AB', loadPan: '#d97a74', resourceText: '#76f6cf', resourcePan: '#1fe4a9' }), sides);
+  // A colour the author chose stays, also a former default of another part; anything that is not a colour does not.
+  assert.deepEqual(Balance.sideColours({ loadText: '#ffd617', resourceText: '#1fe4a9', loadPan: 'red', resourcePan: '#12ab' }),
+    { ...sides, loadText: '#ffd617', resourceText: '#1fe4a9' });
+});
+
+test('the editor stores no colour for a side colour, and a former default one step away so it stays the author\'s choice', () => {
+  assert.equal(Balance.storedColour('loadPan', '#B0453C'), null);
+  assert.equal(Balance.storedColour('resourceText', '#0f7a5c'), null);
+  assert.equal(Balance.storedColour('loadText', '#ffd617'), '#ffd617');
+  assert.equal(Balance.storedColour('resourcePan', '#1fe4a9'), '#1fe4aa');
+  assert.equal(Balance.storedColour('loadText', '#FFB3AB'), '#ffb3ac');
+  // What the editor stores is shown as the author chose it.
+  assert.equal(Balance.sideColours({ resourcePan: Balance.storedColour('resourcePan', '#1fe4a9') }).resourcePan, '#1fe4aa');
+  assert.equal(Balance.storedColour('loadPan', 'rood'), null);
+});
+
+test('a tag in a light colour has dark blue letters and a tag in a dark colour white ones', () => {
+  assert.equal(Balance.inkOn('#b0453c'), '#ffffff');
+  assert.equal(Balance.inkOn('#0f7a5c'), '#ffffff');
+  assert.equal(Balance.inkOn('#ffd617'), '#062940');
+  assert.equal(Balance.inkOn('#76f6cf'), '#062940');
+});
