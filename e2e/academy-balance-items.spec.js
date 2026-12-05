@@ -222,20 +222,30 @@ test('an item links to an Instagram post that travels with its title, and Overig
 
   // The colour of Overige, from the colours of the stations.
   const settings = page.locator('#el-inspector-body');
+  const clash = settings.locator('.ac-notice').filter({ hasText: 'Deze kleur hoort ook bij' });
+  await expect(clash).toHaveCount(0);
   await settings.getByRole('button', { name: /Accent \(Koraal\)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Sociaal (Geel)' }).click();
   await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).otherColor, { timeout: 15_000 }).toBe('social');
+  // A colour that a group also has is allowed, with a warning that names the group.
+  await expect(clash).toHaveText('Deze kleur hoort ook bij Omgeving en werk. Op de beamer zijn Overige-items dan alleen te herkennen aan een witte ring.');
+  await settings.getByRole('button', { name: /Sociaal \(Geel\)/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Algemeen (donkerblauw)' }).click();
+  await expect(clash).toHaveCount(0);
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).otherColor, { timeout: 15_000 }).toBe('general');
 });
+
+const SLEEP = 'Slaap en pijn: wat je zenuwstelsel ’s nachts doet en wat helpt';
 
 test('a chosen post stays when the list of posts cannot be loaded', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   const course = await createCourse(request, academyOrigin, data => {
     data.factors[0].post = 'Cslaap001';
-    data.factors[0].postTitle = { nl: 'Slaap en pijn', en: 'Slaap en pijn', de: 'Schlaf und Schmerz' };
+    data.factors[0].postTitle = { nl: SLEEP, en: SLEEP, de: 'Schlaf und Schmerz' };
   });
   const { dialog, rows } = await openItems(page, academyOrigin, course, null);
   await expect(dialog.getByRole('status').filter({ hasText: 'De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.' })).toBeVisible();
-  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
+  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn: wat');
   await expect(rows.nth(0).getByRole('link', { name: 'Bekijk post' })).toHaveAttribute('href', 'https://www.instagram.com/p/Cslaap001/');
   // Editing another field keeps the post.
   await rows.nth(0).getByRole('textbox', { name: 'Vraag' }).fill('Hoe vaak slaap je slecht?');
@@ -247,7 +257,11 @@ test('a chosen post stays when the list of posts cannot be loaded', async ({ aca
   await dialog.getByRole('button', { name: 'Sluiten' }).click();
   const settings = page.locator('#el-inspector-body');
   await expect(settings.getByText('De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.')).toHaveCount(1);
-  await expect(settings.getByRole('button', { name: /^Instagram-post/ }).first()).toContainText('Slaap en pijn');
+  await expect(settings.getByRole('button', { name: /^Instagram-post/ }).first()).toContainText('Slaap en pijn: wat');
+  // A chosen post shortens its title instead of widening the item's card.
+  const fits = await settings.evaluate(node => Array.from(node.querySelectorAll('.el-insp-card'))
+    .every(card => card.getBoundingClientRect().right <= node.getBoundingClientRect().right + 0.5 && card.scrollWidth <= card.clientWidth));
+  expect(fits).toBe(true);
 });
 
 test('on a phone every item is a card with its own labels and large controls', async ({ academyPage: page, academyOrigin, request }) => {

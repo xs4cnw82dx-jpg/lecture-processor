@@ -894,6 +894,7 @@
     "balanceItems.postHelp": "Teilnehmende, die diesem Punkt 4 oder 5 geben, sehen diesen Beitrag auf ihrer Abschlusskarte.",
     "balanceItems.postsFailed": "Die Liste der Beiträge konnte nicht geladen werden. Ein gewählter Beitrag bleibt gespeichert.",
     "balanceItems.otherColor": "Farbe für Sonstiges",
+    "balanceItems.otherColorClash": "Diese Farbe gehört auch zu {group}. Auf dem Beamer erkennt man Sonstiges dann nur an einem weißen Ring.",
     "builder.svgInvalid": "Das ist keine gültige SVG-Zeichnung und wird nicht angezeigt.",
     "builder.svgTooLong": "Diese Zeichnung hat {count} Zeichen, mehr als die {max}, die gespeichert werden können. Bis sie kürzer ist, bleibt die vorherige Version gespeichert.",
     "builder.svgRemoved": "Nicht erlaubt und daher weggelassen: {parts}.",

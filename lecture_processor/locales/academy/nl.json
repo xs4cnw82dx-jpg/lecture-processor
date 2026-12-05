@@ -894,6 +894,7 @@
     "balanceItems.postHelp": "Deelnemers die dit item een 4 of 5 geven, zien deze post op hun eindkaart.",
     "balanceItems.postsFailed": "De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.",
     "balanceItems.otherColor": "Kleur van Overige",
+    "balanceItems.otherColorClash": "Deze kleur hoort ook bij {group}. Op de beamer zijn Overige-items dan alleen te herkennen aan een witte ring.",
     "builder.svgInvalid": "Dit is geen geldige SVG-tekening, dus hij wordt niet getoond.",
     "builder.svgTooLong": "Deze tekening heeft {count} tekens, meer dan de {max} die bewaard kunnen worden. Tot hij korter is, blijft de vorige versie bewaard.",
     "builder.svgRemoved": "Niet toegestaan en daarom weggelaten: {parts}.",

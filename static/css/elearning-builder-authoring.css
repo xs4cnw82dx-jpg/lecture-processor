@@ -394,7 +394,8 @@
 /* ---- The items of a balance (elearning-builder.js, "Items bewerken") ---- */
 [data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0 18px; justify-content: center; font-size: 15px; }
 /* A post for an item: the searchable list, a link to the post and what the post is for. */
-[data-product="academy"] .el-post-field { margin-bottom: 0; }
+/* min-width: 0 lets a long post title shorten in the settings instead of widening the card. */
+[data-product="academy"] .el-post-field { min-width: 0; margin-bottom: 0; }
 [data-product="academy"] .el-post-choice { display: flex; align-items: center; gap: 10px; min-width: 0; }
 [data-product="academy"] .el-post-choice .app-select { flex: 1 1 auto; min-width: 0; }
 [data-product="academy"] .el-post-view {
@@ -405,9 +406,9 @@
 [data-product="academy"] .el-post-view:hover { text-decoration-thickness: 2px; }
 [data-product="academy"] .el-post-view svg { display: none; }
 /* Post titles are read in full in the list, also when the field is narrow. */
-[data-product="academy"] .el-post-field .app-select-menu { min-width: min(320px, calc(100vw - 24px)); }
+[data-product="academy"] .el-post-field .app-select-menu:popover-open { min-width: min(320px, calc(100vw - 24px)); }
 [data-product="academy"] .el-post-help { margin: 2px 0 0; }
-[data-product="academy"] .el-inspector .el-posts-failed { margin: 0 0 16px; }
+[data-product="academy"] .el-inspector :is(.el-posts-failed, .el-other-clash) { margin: 0 0 16px; }
 
 /* The dialog covers the whole window; only the table scrolls, in both directions. */
 [data-product="academy"] dialog.el-dialog.el-items-dialog,

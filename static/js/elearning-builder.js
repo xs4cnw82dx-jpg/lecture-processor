@@ -4232,6 +4232,15 @@
     inspectorBodyEl.appendChild(buildColorRow(academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other', otherColor, otherColor, false, function (v) {
       mutate(function () { d.otherColor = v; }, { label: academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other' });
     }));
+    // A colour that a group also has leaves Overige recognisable on the beamer only by its ring.
+    if (academyUi && ['bio', 'psycho', 'social'].includes(otherColor)) {
+      var clash = itemsNode('div', 'ac-notice el-other-clash');
+      clash.dataset.tone = 'warning';
+      clash.setAttribute('role', 'status');
+      var groupName = { bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social') }[otherColor];
+      clash.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.otherColorClash', { group: groupName })));
+      inspectorBodyEl.appendChild(clash);
+    }
     var postsFailed = null;
     if (academyUi) {
       postsFailed = postsNotice();
