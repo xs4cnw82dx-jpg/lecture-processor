@@ -48,6 +48,8 @@ MAX_REMEMBERED_PHONES = 4 * MAX_PARTICIPANTS
 # The presenter sees the newest written answers of a question, each at most this long.
 MAX_REFLECTION_CARDS = 200
 MAX_REFLECTION_CHARS = 600
+# Cards the presenter took off the screen of the room, per session.
+MAX_HIDDEN_CARDS = 200
 MAX_CACHED_SESSIONS = 200
 # A session nobody has steered for this long is over, even if the presenter never ended it.
 LIVE_IDLE_LIMIT_SECONDS = 12 * 3600.0
@@ -1010,7 +1012,8 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
                 hidden.remove(rid)
             else:
                 hidden.append(rid)
-            updated['hiddenReflections'] = hidden[:200]
+            # Reflections and own mini-plan steps share the list; the newest hides are kept.
+            updated['hiddenReflections'] = hidden[-MAX_HIDDEN_CARDS:]
 
     updated['stateVersion'] = int(current.get('stateVersion') or 1) + 1
     updated['updatedAt'] = _now()

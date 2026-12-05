@@ -311,6 +311,25 @@ def test_own_mini_plan_steps_are_cards_that_stay_hidden(live_env):
     assert [goal['id'] for goal in plan()['goals']] == [ids[0], ids[2]]
 
 
+def test_a_new_hide_is_kept_when_the_hidden_list_is_full(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 3, 'resultsVisible': True})
+    # The presenter already took the most cards a session keeps off the screen.
+    elearning_live._LIVE_CACHE[code]['session']['hiddenReflections'] = [f'blk_ref:old_{index}' for index in range(elearning_live.MAX_HIDDEN_CARDS)]
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_goal_late_33').status_code == 200
+    assert client.post(f'/api/elearning/public/live/{code}/answer', json={
+        'sessionId': 'sess_goal_late_33', 'blockId': 'blk_plan', 'value': {'ids': [], 'custom': ['Later naar bed']},
+    }).status_code == 200
+    goal = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_plan']['goals'][0]
+    hidden = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': goal['id']})
+    assert hidden.json['aggregates']['blk_plan']['goals'][0]['hidden'] is True
+    kept = hidden.json['session']['hiddenReflections']
+    assert len(kept) == elearning_live.MAX_HIDDEN_CARDS
+    assert kept[-1] == goal['id'] and 'blk_ref:old_0' not in kept
+
+
 def test_own_mini_plan_cards_are_capped_and_shortened_like_reflections():
     slide = {'blocks': [{'id': 'blk_plan', 'type': 'mini_plan', 'data': {'suggestions': []}}]}
     answers = {f'sess_{index:03d}': {'ids': [], 'custom': [f'Stap {index}']} for index in range(elearning_live.MAX_REFLECTION_CARDS + 5)}
