@@ -60,6 +60,25 @@ test('extractTranslationRows and stats report untranslated, translated, and need
 });
 
 
+test('balance items offer their question and end labels for translation, never the title of their post', () => {
+  const exp = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');
+  exp.modules[0].steps[0].blocks = [{
+    id: 'blk_bal',
+    type: 'balance_scale',
+    data: {
+      factors: [{
+        id: 'opt_walk', label: Model.loc('Wandelen', '', ''), category: 'resource', domain: 'bio',
+        question: Model.loc('Hoeveel helpt wandelen je?', '', ''), lowLabel: Model.loc('Een beetje', '', ''),
+        highLabel: Model.loc('Heel veel', '', ''), post: 'CxAbc123', postTitle: Model.loc('Bewegen', 'Bewegen', 'Bewegung'),
+      }],
+    },
+  }];
+  const rows = Model.extractTranslationRows(exp, 'nl', 'de').filter((row) => row.key.includes('.factors.opt_walk.'));
+  assert.deepEqual(rows.map((row) => row.key.split('.').pop()).sort(), ['highLabel', 'label', 'lowLabel', 'question']);
+  assert.ok(rows.find((row) => row.key.endsWith('.lowLabel')).location.endsWith('Low end label'));
+  assert.ok(rows.find((row) => row.key.endsWith('.highLabel')).location.endsWith('High end label'));
+});
+
 test('v3 station recipes, B1 readability coach, glossary, and media translation rows work cleanly', () => {
   const mod = Model.createModule('myth-buster', 0);
   assert.equal(mod.steps.length, 2);

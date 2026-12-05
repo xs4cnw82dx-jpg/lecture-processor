@@ -927,6 +927,8 @@
     sourceLabel: uiText('Source label'),
     minLabel: uiText('Low end label'),
     maxLabel: uiText('High end label'),
+    lowLabel: uiText('Low end label'),
+    highLabel: uiText('High end label'),
     feedback: uiText('Feedback'),
     prompt: uiText('Prompt'),
     placeholder: uiText('Input placeholder'),
@@ -1763,6 +1765,8 @@
               val.forEach(function (item, iIdx) {
                 if (!item || typeof item !== 'object' || !item.id) return;
                 Object.keys(item).forEach(function (sk) {
+                  // The title of a post comes with the post in every language; the server keeps it out of translation.
+                  if (sk === 'postTitle') return;
                   var sv = item[sk];
                   if (sv && typeof sv === 'object' && !Array.isArray(sv) && ('nl' in sv && 'en' in sv && 'de' in sv)) {
                     var sfLab = FIELD_LABELS[sk] || sk;
