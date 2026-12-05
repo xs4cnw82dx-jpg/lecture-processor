@@ -1931,7 +1931,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   :is([data-product="academy"], [data-academy-player]) button.xped-option-btn:not(.is-selected, .is-correct, .is-incorrect):hover { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
 }
 :is([data-product="academy"], [data-academy-player]) button.xped-option-btn:active:enabled { transform: scale(0.985); }
-:is([data-product="academy"], [data-academy-player]) .xped-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 .xped-option-detail { display: block; margin-top: 3px; color: var(--xped-ink-muted); font-size: 0.9375rem; font-weight: 400; line-height: 1.4; }
 /* "Juist antwoord" under the words of the right one, once it is shown. */
 :is(.xped-option-label, .xped-picture-copy) > .xped-option-key { display: block; margin-top: 3px; color: var(--xped-mint-ink); font-size: 0.875rem; font-weight: var(--xped-weight-semibold, 700); }
@@ -1973,8 +1973,8 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 :is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-selected .xped-picture-detail { color: color-mix(in srgb, var(--xped-on-navy) 82%, transparent); }
 :is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-incorrect .xped-picture-detail { color: var(--xped-amber-ink); }
 :is([data-product="academy"], [data-academy-player]) .xped-picture-art :is(img, svg) { border-radius: var(--xped-radius-sm); }
-:is([data-product="academy"], [data-academy-player]) .xped-picture-label { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
-:is([data-product="academy"], [data-academy-player]) .xped-picture-detail { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-label { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-detail { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 @container xped-blocks (max-width: 279px) {
   :is([data-product="academy"], [data-academy-player]) .xped-picture-card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 46px 14px 12px; }
   :is([data-product="academy"], [data-academy-player]) .xped-picture-art { height: 100px; aspect-ratio: auto; justify-items: start; }
@@ -2015,7 +2015,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 /* Ranking: the yellow place, the words, and two round buttons. */
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item { padding: 10px 10px 10px 14px; border-color: var(--xped-border); color: var(--xped-navy); font-size: 1rem; font-weight: var(--xped-weight-semibold, 700); line-height: 1.35; }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child { flex: 1; min-width: 0; gap: 12px; }
-:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn { border: 1.5px solid var(--xped-border-strong); border-radius: 50%; touch-action: manipulation; }
 @media (hover: hover) { :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:hover:enabled { border-color: var(--xped-navy); } }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:disabled { opacity: 0.35; }
@@ -2067,7 +2067,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: var(--xped-weight-semibold, 700);
   line-height: 1.3;
 }
-:is([data-product="academy"], [data-academy-player]) .xped-word-chip > span { min-width: 0; padding-block: 10px; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip > span { min-width: 0; padding-block: 10px; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 :is([data-product="academy"], [data-academy-player]) .xped-word-chip > button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: 400 22px/1 var(--xped-font-body); cursor: pointer; }
 :is([data-product="academy"], [data-academy-player]) .xped-word-chip:not(:has(> button)) { padding-inline-end: 16px; }
 
@@ -2411,7 +2411,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
    also with large text; there its name may wrap. */
 .xb-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
 .xb-tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: fit-content; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; text-align: center; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
-.xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+.xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 .xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
 /* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
    xped-balance.js, with dark letters on a light colour. */
