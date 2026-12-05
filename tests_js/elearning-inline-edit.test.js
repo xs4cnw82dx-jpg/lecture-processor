@@ -86,6 +86,9 @@ test('sources, factors, points and option texts that the settings also show foll
   const question = { type: 'mcq', data: { options: [{ id: 'o1', label: bundle('Ja') }] } };
   assert.equal(Blocks.inlineTarget(question, 'option:o1').sync, true);
 
+  const form = { type: 'profile_form', data: { questions: [{ id: 'q1', label: bundle('Leeftijd') }], options: [] } };
+  assert.equal(Blocks.inlineTarget(form, 'profileQuestion:q1').sync, true);
+
   const pictures = { type: 'image_cards', data: { options: [{ id: 'p1', label: bundle('Rug'), detail: bundle('') }] } };
   assert.equal(Blocks.inlineTarget(pictures, 'optionDetail:p1').sync, false);
 });

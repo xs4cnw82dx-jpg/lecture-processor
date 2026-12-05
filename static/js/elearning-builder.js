@@ -965,12 +965,13 @@
     inspectorBodyEl.appendChild(card);
     return card;
   }
-  /* The text of a choice is typed on the slide. The settings show it only so the author sees which choice
-     the settings below belong to. */
-  function optionContext(label, lang) {
+  /* Texts of entries in a list (choices, background questions, balance factors, points on a picture, sources)
+     are typed on the slide. The settings show them only so the author sees which entry the settings below
+     belong to. */
+  function optionContext(label, lang, className) {
     var own = String((label && label[lang]) || '');
     var node = document.createElement('p');
-    node.className = 'el-option-context';
+    node.className = 'el-option-context' + (className ? ' ' + className : '');
     if (own.trim()) {
       node.textContent = own;
       return node;
@@ -982,15 +983,22 @@
     node.textContent = source ? uiText('builder.optionNotTranslated', { text: source }) : uiText('builder.optionOnSlide');
     return node;
   }
-  /* A choice added in the settings gets its text on the slide: the keyboard goes there, on a phone to the slide pane. */
-  function focusChoiceOnSlide(blockId, optionId) {
+  /* An entry added in the settings gets its text on the slide: the keyboard goes there, on a phone to the slide pane. */
+  function focusOnSlide(blockId, selector) {
     var block = canvasCardEl.querySelector('[data-block-id="' + CSS.escape(blockId) + '"]');
-    var choice = block && block.querySelector('[data-option="' + CSS.escape(optionId) + '"]');
-    var field = choice && (choice.isContentEditable ? choice : choice.querySelector('[contenteditable]'));
+    var entry = block && block.querySelector(selector);
+    var field = entry && (entry.isContentEditable ? entry : entry.querySelector('[contenteditable]'));
     if (!field) return;
     selectPane('canvas');
     field.focus({ preventScroll: true });
     field.scrollIntoView({ block: 'nearest' });
+  }
+  function focusChoiceOnSlide(blockId, optionId) {
+    focusOnSlide(blockId, '[data-option="' + CSS.escape(optionId) + '"]');
+  }
+  // A text the slide reports as `field` (see Blocks.INLINE_EDIT), for example `citation:<id>`.
+  function focusTextOnSlide(blockId, field) {
+    focusOnSlide(blockId, '[data-slide-text="' + CSS.escape(field) + '"]');
   }
   // An entry of a registry by its name, never one that every object inherits (a type named "constructor").
   function registryEntry(registry, name) {
@@ -1353,7 +1361,7 @@
           d.options = d.options.filter(function (option) { return option.question !== question.id; });
         }, { label: uiText('builder.removeQuestion') });
       } : null, name));
-      card.append(localizedField(uiText('builder.questionText'), question, 'label', lang), fieldCheck(uiText('Allow multiple selections'), question.multiple, function (v) {
+      card.append(academyUi ? optionContext(question.label, lang, 'is-title') : localizedField(uiText('builder.questionText'), question, 'label', lang), fieldCheck(uiText('Allow multiple selections'), question.multiple, function (v) {
         mutate(function () { question.multiple = v; }, { label: uiText('Allow multiple selections') });
       }));
       var shown = Model.profileOptions(d, question.id);
@@ -1389,13 +1397,13 @@
       }, { label: uiText('builder.addOption') })) focusChoiceOnSlide(blk.id, id);
     }
     addButton(uiText('builder.addQuestion'), d.questions.length >= 8, function () {
-      mutate(function () {
-        var id = Model.uid('q');
+      var id = Model.uid('q');
+      if (mutate(function () {
         d.questions.push({ id: id, label: Model.loc('', '', ''), multiple: false });
         [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], ['Zeg ik liever niet', 'I would rather not say', 'Möchte ich nicht sagen']].forEach(function (label) {
           d.options.push({ id: Model.uid('opt'), question: id, label: Model.loc(label[0], label[1], label[2]) });
         });
-      }, { label: uiText('builder.addQuestion') });
+      }, { label: uiText('builder.addQuestion') }) && academyUi) focusTextOnSlide(blk.id, 'profileQuestion:' + id);
     });
   }
 
@@ -4069,7 +4077,13 @@
           state.selectedPinId = id;
           renderInspector();
           renderCanvas();
-          inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
+          if (!academyUi) {
+            inspectorBodyEl.querySelector('.is-selected-pin input')?.focus({preventScroll:true});
+            return;
+          }
+          // The point's texts are on the slide now; the keyboard stays on this list.
+          var list = inspectorBodyEl.querySelector('.xped-phone-pin-selector select');
+          (list ? list._appSelectInstance?.button || list : inspectorBodyEl.querySelector('.xped-phone-pin-selector .el-dd-trigger'))?.focus({preventScroll:true});
         });
         selector.classList.add('xped-phone-pin-selector');
         inspectorBodyEl.appendChild(selector);
@@ -4091,7 +4105,9 @@
         state.selectedPinId = pin.id;
         renderInspector();
         renderCanvas();
-        inspectorBodyEl.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] input')?.focus({ preventScroll:true });
+        // Choosing a point shows its texts on the slide; in the Academy the keyboard stays on this button.
+        var card = '[data-pin-id="' + CSS.escape(pin.id) + '"]';
+        inspectorBodyEl.querySelector(academyUi ? card + ' > .el-insp-card-head > button' : card + ' input')?.focus({ preventScroll:true });
       };
       pHead.appendChild(pinHeading);
       var pActs = document.createElement('div');
@@ -4128,12 +4144,17 @@
       pHead.appendChild(pActs);
       pCard.appendChild(pHead);
 
-      pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
-        mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
-      }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
-      pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
-        mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
-      }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
+      if (academyUi) {
+        // The slide shows the texts of the chosen point under the picture; they are typed there.
+        pCard.append(optionContext(pin.label, lang, 'is-title'), optionContext(pin.detail, lang));
+      } else {
+        pCard.appendChild(syncKey(fieldText(uiText('Pin Title'), (pin.label && pin.label[lang]) || '', function (v) {
+          mutate(function () { pin.label = Model.setLocalized(pin.label, lang, v); }, { recordUndo: false });
+        }, false, '', Model.LIMITS.entry.label), 'pinLabel:' + pin.id));
+        pCard.appendChild(syncKey(fieldText(uiText('Pin Explanation'), (pin.detail && pin.detail[lang]) || '', function (v) {
+          mutate(function () { pin.detail = Model.setLocalized(pin.detail, lang, v); }, { recordUndo: false });
+        }, true, '', Model.LIMITS.entry.detail), 'pinDetail:' + pin.id));
+      }
 
       // Pin colors
       var swRow = document.createElement('div');
@@ -4184,7 +4205,7 @@
 
   /* A balance scale: its labels, colours, factors and tips. */
   function buildBalanceInspector(ctx) {
-    var d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
+    var blk = ctx.blk, d = ctx.d, lang = ctx.lang, defLang = ctx.defLang, locField = ctx.locField;
     locField(uiText('Left Label (Load)'), 'loadLabel', false);
     locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
     inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
@@ -4200,7 +4221,7 @@
         mutate(function () { d.factors.splice(d.factors.indexOf(f), 1); }, { label: uiText('remove balance factor') });
       } : null, factorName);
       var fCard = inspectorCard(uiText('Factor ') + (idx + 1), tools);
-      fCard.appendChild(syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
+      fCard.appendChild(academyUi ? optionContext(f.label, lang) : syncKey(fieldText(uiText('Label'), (f.label && f.label[lang]) || '', function (v) {
         mutate(function () { f.label = Model.setLocalized(f.label, lang, v); }, { recordUndo: false });
       }, false, '', Model.LIMITS.entry.label), 'factorLabel:' + f.id));
       fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
@@ -4244,9 +4265,10 @@
     });
     var full = d.factors.length >= Model.MAX_FACTORS;
     addButton(uiText('+ Add Factor'), full, function () {
-      mutate(function () {
-        d.factors.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
-      }, { label: uiText('add balance factor') });
+      var id = Model.uid('opt');
+      if (mutate(function () {
+        d.factors.push({ id: id, label: Model.loc('', '', ''), category: 'resource', domain: 'psycho', weight: 1 });
+      }, { label: uiText('add balance factor') }) && academyUi) focusTextOnSlide(blk.id, 'factorLabel:' + id);
     });
     var missing = Model.balanceFactors().filter(function (factor) {
       return !d.factors.some(function (other) { return other.id === factor.id; });
@@ -4343,7 +4365,7 @@
       });
       sHead.appendChild(rmSrc);
       sCard.appendChild(sHead);
-      sCard.appendChild(syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
+      sCard.appendChild(academyUi ? optionContext(item.citation, lang) : syncKey(fieldText(uiText('Citation (') + lang.toUpperCase() + ')', item.citation[lang], function (v) {
         mutate(function () { item.citation = Model.setLocalized(item.citation, lang, v); }, { recordUndo: false });
       }, true, 'citation', Model.LIMITS.entry.citation), 'citation:' + item.id));
       sCard.appendChild(fieldText(uiText('DOI or URL (e.g. 10.3174/ajnr.A4173)'), item.url || '', function (v) {
@@ -4363,7 +4385,10 @@
     addSrc.className = 'el-btn el-btn-sm';
     addSrc.textContent = uiText('+ Add Reference');
     addSrc.addEventListener('click', function () {
-      mutate(function () { d.items.push({ id: Model.uid('src'), citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') });
+      var id = Model.uid('src');
+      if (mutate(function () { d.items.push({ id: id, citation: Model.loc('', '', ''), url: '' }); }, { label: uiText('add reference') }) && academyUi) {
+        focusTextOnSlide(blk.id, 'citation:' + id);
+      }
     });
     inspectorBodyEl.appendChild(addSrc);
   }

@@ -144,6 +144,14 @@
     return node;
   }
 
+  /* The text of an entry in a list, typed on the slide only. The editor finds it by the field the slide reports
+     (data-slide-text) to put the keyboard there; in the Academy a screen reader hears its name. */
+  function slideText(node, field, name) {
+    node.dataset.slideText = field;
+    if (academyLook()) nameEditable(node, name);
+    return node;
+  }
+
   function makeEditable(node, placeholder, editable, onCommit, onFocus) {
     if (!editable) return node;
     root.XpedElearningModel.bindEditableText(node, placeholder, true, onCommit);
@@ -401,6 +409,8 @@
     var shell = el('div', 'xped-sources-shell');
     var box = el('details', 'xped-details xped-sources-box');
     box._appDisclosure = true;
+    // In the Academy the citations are typed in the box, so it is open while the author edits.
+    if (opts.editCitation && academyLook()) box.open = true;
     var summary = el('summary', 'xped-sources-summary');
     var tri = el('span', 'xped-sources-tri');
     tri.setAttribute('aria-hidden', 'true');
@@ -408,10 +418,10 @@
     box.appendChild(summary);
     var body = el('div', 'xped-details-body xped-sources-body');
     var list = el('ul', 'xped-sources-list');
-    items.forEach(function (item) {
+    items.forEach(function (item, index) {
       var li = el('li');
       var citation = field(el('span', '', item.text), item.citation);
-      if (opts.editCitation) opts.editCitation(citation, item);
+      if (opts.editCitation) opts.editCitation(citation, item, index);
       li.appendChild(citation);
       var linkMeta = Model.normalizeCitationLink(item.url);
       if (linkMeta.url) {
@@ -1112,8 +1122,9 @@
       title: Model.getLocalized(data.title, lang, defLang) || Model.ui(lang, 'sourcesBar'),
       titleField: data.title,
       field: field,
-      editCitation: !editable ? null : function (node, item) {
+      editCitation: !editable ? null : function (node, item, index) {
         makeEditable(node, uiText('Add a scientific reference…'), true, function (v) { onEdit(block, 'citation:' + item.id, v); }, notifyFocus);
+        slideText(node, 'citation:' + item.id, uiText('Reference ') + (index + 1));
       },
     }));
     return wrap;
@@ -1986,6 +1997,12 @@
         if (chipLabel) chipLabel.textContent = v;
       }, notifyFocus);
       makeEditable(pinBody, uiText('Explain this point…'), editable, function (v) { onEdit(block, 'pinDetail:' + pin.id, v); }, notifyFocus);
+      if (editable) {
+        // The texts of the chosen point are typed here; its number is the one in the settings and on its button.
+        var number = pins.indexOf(pin) + 1;
+        slideText(pinTitle, 'pinLabel:' + pin.id, uiText('builder.pointTitle', { n: number }));
+        slideText(pinBody, 'pinDetail:' + pin.id, uiText('builder.pointDetail', { n: number }));
+      }
       box.append(pinTitle, pinBody);
       detailBox.appendChild(box);
     }
@@ -2163,6 +2180,7 @@
         chip.classList.toggle('is-hidden', !!factor.hidden);
         field(label, factor.label);
         makeEditable(label, uiText('Factor name'), true, function (v) { onEdit(block, 'factorLabel:' + factor.id, v); });
+        slideText(label, 'factorLabel:' + factor.id, uiText('Factor ') + (data.factors.indexOf(factor) + 1));
         mark.addEventListener('click', function (event) {
           event.stopPropagation();
           onEdit(block, 'factorDomain:' + factor.id, balanceDomains[(balanceDomains.indexOf(factor.domain || 'general') + 1) % balanceDomains.length]);
@@ -2457,12 +2475,14 @@
     }
     wrap.appendChild(profileHead);
     var profileAnswers = answers[block.id] && typeof answers[block.id] === 'object' ? Object.assign({}, answers[block.id]) : {};
-    (data.questions || []).forEach(function (question) {
+    (data.questions || []).forEach(function (question, number) {
       var group = el('div', 'xped-profile-question');
       var heading = el('strong', '', Model.getLocalized(question.label, lang, defLang));
       heading.id = 'profile-' + instanceId + '-' + question.id;
       field(heading, question.label);
       makeEditable(heading, uiText('Click to write your question…'), editable, function (v) { onEdit(block, 'profileQuestion:' + question.id, v); }, notifyFocus);
+      // Its choices stay named by the question's own words: a text field lends its text, not its name, to a group.
+      if (editable) slideText(heading, 'profileQuestion:' + question.id, uiText('builder.profileQuestion', { n: number + 1 }));
       group.appendChild(heading);
       if (question.multiple) group.appendChild(el('span', 'xped-caption', Model.ui(lang, 'multipleAnswers')));
       var row = el('div', 'xped-profile-options');
@@ -2680,8 +2700,8 @@
   /* The fields a slide reports through ctx.onEdit(block, field, value), by name or, for `prefix:id`, by prefix.
      An action is carried out by the editor; a checked text is checked by the editor before it keeps it.
      A text says whether it is kept per language. A text of an entry in a list names the list, the entry's key,
-     its limit (a group and key of Model.LIMITS; else entry.label) and whether the settings panel shows it too
-     (sync). A field that is not here is a text of the block's own data, kept per language. */
+     its limit (a group and key of Model.LIMITS; else entry.label) and whether the settings panel shows it (sync):
+     the panel follows once typing pauses. A field that is not here is a text of the block's own data, kept per language. */
   var INLINE_EDIT = {
     addOption: { action: true },
     addPin: { action: true },
@@ -2701,7 +2721,7 @@
     'pinLabel:': { perLanguage: true, list: 'pins', key: 'label', sync: true },
     'pinDetail:': { perLanguage: true, list: 'pins', key: 'detail', limit: ['entry', 'detail'], sync: true },
     'optionDetail:': { perLanguage: true, list: 'options', key: 'detail', limit: ['picture', 'detail'] },
-    'profileQuestion:': { perLanguage: true, list: 'questions', key: 'label' },
+    'profileQuestion:': { perLanguage: true, list: 'questions', key: 'label', sync: true },
     'option:': { perLanguage: true, list: 'options', key: 'label', sync: true },
   };
   var OWN_TEXT = { perLanguage: true, own: true };
