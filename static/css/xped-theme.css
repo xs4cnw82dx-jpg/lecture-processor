@@ -2101,6 +2101,13 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   .el-player-body:has(.xped-completion-card) { display: block; }
   .el-player-body .el-player-main:has(> .xped-completion-card) { width: auto; margin: 0; }
   .xped-completion-card { overflow: visible; box-shadow: none; border: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* Paper is light, also for a learner who reads in the dark appearance. */
+  [data-learner-appearance="dark"] .xped-completion-card {
+    --xped-canvas: #f6f1e9; --xped-surface: #ffffff; --xped-surface-soft: #ede6db; --xped-border: #e3dbd0; --xped-border-strong: #c9bfb0;
+    --xped-navy: #062940; --xped-ink: #172b3a; --xped-ink-muted: #526778; --xped-blue: #007acc; --xped-link: #005b99;
+    --xped-mint: #0d946c; --xped-coral: #d9534f;
+    color-scheme: light; background: var(--xped-white); color: var(--xped-ink);
+  }
   .el-summary-section { break-inside: avoid; }
   /* A drawing that is a block of its own would move to the next sheet with all that follows; on a line it stays. */
   .el-summary-section:has(> .xped-balance-figure) { text-align: center; }
@@ -2452,9 +2459,15 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
   body:has(> .xs-print) { page: xped-take-home; }
   body:has(> .xs-print) > :not(.xs-print) { display: none !important; }
   .xs-print {
+    /* Paper is always light: these colours do not follow the learner's dark appearance, and neither do the
+       shared colours that other rules give headings and text. */
     --xs-paper-sand: #f4f0e8;
     --xs-paper-line: #e0d9cc;
     --xs-paper-muted: #536878;
+    --xs-paper-blue: #007acc;
+    --xs-paper-link: #005b99;
+    --xped-navy: #062940; --xped-ink: #172b3a; --xped-ink-muted: #526778; --xped-blue: #007acc; --xped-link: #005b99;
+    color-scheme: light;
     display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0;
     background: var(--xped-white); color: var(--xped-print-ink);
     font: 400 10.5pt/1.45 var(--xped-font-body, "General Sans", system-ui, sans-serif);
@@ -2473,21 +2486,21 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
   .xs-print .xs-print-masthead { display: flex; align-items: flex-end; gap: 6mm; padding: 5mm 6mm 0 7mm; border-radius: 4mm; background: var(--xs-paper-sand); }
   .xs-print .xs-print-masthead-text { flex: 1 1 auto; min-width: 0; padding-bottom: 5mm; }
   .xs-print .xs-print-logo { display: block; width: auto; height: 7.5mm; }
-  .xs-print .xs-print-title { margin-top: 3.8mm; font: 700 22pt/1.15 var(--xped-font-display, inherit); overflow-wrap: break-word; }
+  .xs-print .xs-print-title { margin-top: 3.8mm; color: var(--xped-navy-ink); font: 700 22pt/1.15 var(--xped-font-display, inherit); overflow-wrap: break-word; }
   .xs-print .xs-print-date { margin-top: 1.2mm; color: var(--xs-paper-muted); font-size: 10pt; }
   .xs-print .xs-print-drawing { flex: none; display: block; width: auto; height: 28mm; max-width: 36mm; object-fit: contain; object-position: bottom; }
 
   /* Sections */
   .xs-print .xs-print-section { margin-top: 5.5mm; }
-  .xs-print .xs-print-heading { margin-bottom: 2.8mm; font: 700 13.5pt/1.2 var(--xped-font-display, inherit); }
-  .xs-print .xs-print-heading::after { content: ""; display: block; width: 9mm; height: 0.9mm; margin-top: 1.2mm; border-radius: 0.45mm; background: var(--xped-blue); }
+  .xs-print .xs-print-heading { margin-bottom: 2.8mm; color: var(--xped-navy-ink); font: 700 13.5pt/1.2 var(--xped-font-display, inherit); }
+  .xs-print .xs-print-heading::after { content: ""; display: block; width: 9mm; height: 0.9mm; margin-top: 1.2mm; border-radius: 0.45mm; background: var(--xs-paper-blue); }
   .xs-print .xs-print-row { display: flex; align-items: stretch; gap: 4mm; }
   .xs-print .xs-print-section > :is(.xs-print-row, .xs-print-tail), .xs-print .xs-print-row + .xs-print-note { margin-top: 4mm; }
   .xs-print .xs-print-row[data-columns="2"] > * { flex: 0 0 calc((100% - 4mm) / 2); }
   .xs-print .xs-print-row[data-columns="3"] > * { flex: 0 0 calc((100% - 8mm) / 3); }
   .xs-print .xs-print-row[data-columns="1"] > * { flex: 1 1 auto; }
   .xs-print .xs-print-card { min-width: 0; padding: 3.4mm 4mm 3.6mm; border: 0.3mm solid var(--xs-paper-line); border-radius: 3mm; overflow-wrap: break-word; }
-  .xs-print .xs-print-card-title { margin-bottom: 1mm; font: 700 10.5pt/1.35 var(--xped-font-body, inherit); }
+  .xs-print .xs-print-card-title { margin-bottom: 1mm; color: var(--xped-navy-ink); font: 700 10.5pt/1.35 var(--xped-font-body, inherit); }
   .xs-print .xs-print-card-text { color: var(--xped-print-ink); }
   .xs-print ul.xs-print-card-text { list-style: none; }
   .xs-print ul.xs-print-card-text li { position: relative; padding-left: 3.6mm; }
@@ -2529,7 +2542,7 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
   .xs-print .xs-print-tip-account { display: flex; align-items: center; gap: 1.6mm; color: var(--xs-paper-muted); font-size: 9pt; font-weight: 700; }
   .xs-print .xs-print-tip-glyph { display: block; width: 4.2mm; height: 4.2mm; }
   .xs-print .xs-print-tip-title { display: block; margin-top: 1.2mm; color: var(--xped-navy-ink); font-weight: 700; line-height: 1.35; text-decoration: none; }
-  .xs-print .xs-print-tip-address { margin-top: 1.2mm; color: var(--xped-link); font-weight: 700; overflow-wrap: anywhere; }
+  .xs-print .xs-print-tip-address { margin-top: 1.2mm; color: var(--xs-paper-link); font-weight: 700; overflow-wrap: anywhere; }
   .xs-print .xs-print-footnote { margin-top: 2.5mm; color: var(--xs-paper-muted); font-size: 9pt; }
 
   /* My steps, with a box to tick on paper */
@@ -2540,7 +2553,7 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 
   /* Where to find help */
   .xs-print .xs-print-help { border-color: transparent; background: var(--xs-paper-sand); }
-  .xs-print .xs-print-contact { margin-top: 1.6mm; color: var(--xped-link); font-weight: 700; overflow-wrap: anywhere; }
+  .xs-print .xs-print-contact { margin-top: 1.6mm; color: var(--xs-paper-link); font-weight: 700; overflow-wrap: anywhere; }
   .xs-print .xs-print-note { padding: 3.2mm 4.2mm; border: 0.3mm solid var(--xs-paper-line); border-radius: 3mm; font-weight: 700; }
 
   /* Sources are small print at the end. */

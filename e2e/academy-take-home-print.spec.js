@@ -1,6 +1,19 @@
 const { test, expect } = require('./helpers/academy-service');
+const { createRequire } = require('node:module');
 
+const Model = createRequire(__filename)('../static/js/elearning-model.js');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
+
+/* The contrast of the text colour of each element with the background of the nearest box that has one. */
+const contrasts = (page, selector) => page.locator(selector).evaluateAll(nodes => nodes.map(node => {
+  const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const light = channels => channels.map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+    .reduce((sum, c, index) => sum + c * [0.2126, 0.7152, 0.0722][index], 0);
+  let ground = node;
+  while (ground && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(ground).backgroundColor)) ground = ground.parentElement;
+  const [one, two] = [light(rgb(getComputedStyle(node).color)), light(rgb(getComputedStyle(ground).backgroundColor))];
+  return Math.round((Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05) * 100) / 100;
+}));
 
 /* What the page for paper must always be: the name of the expedition readable next to the logo, and blocks that
    never break across two sheets, with every heading inside the block of what follows it. */
@@ -96,11 +109,11 @@ async function standardPage(page, request, origin, options = {}) {
   await page.goto(origin + '/doe-mee');
   await page.addScriptTag({ url: '/static/js/academy-summary-card.js' });
   await page.waitForFunction(() => window.XpedBalance && window.XpedSummaryCard);
-  await page.evaluate(({ block, takeaway, scores }) => {
+  await page.evaluate(({ block, takeaway, scores, colors }) => {
     const loc = value => (value && typeof value === 'object' ? value.nl || '' : value || '');
     const Balance = window.XpedBalance;
     const value = { _v: 2, ...scores };
-    const balance = { sides: Balance.sidesOf(block.data, value, loc), colors: block.data.colors, otherColor: block.data.otherColor, style: Balance.styleOf(block.data),
+    const balance = { sides: Balance.sidesOf(block.data, value, loc), colors: colors || block.data.colors, otherColor: block.data.otherColor, style: Balance.styleOf(block.data),
       tips: Balance.tips(block, value, loc, 'nl'), titles: { load: 'Belasting', resource: 'Belastbaarheid' } };
     document.querySelector('main').replaceChildren(window.XpedSummaryCard.panel(Object.assign(window.XpedSummaryCard.takeaway({ takeaway }, loc), {
       title: 'WIJ-teams 2.0 (concept)', lang: 'nl', balance, answers: [
@@ -109,7 +122,7 @@ async function standardPage(page, request, origin, options = {}) {
         { heading: 'Meer pijn betekent altijd meer schade in je lichaam.', items: ['Fabel'] },
       ],
     })));
-  }, { block, takeaway: starter.startPage.takeaway, scores: options.scores || { fac_slaap: 3 } });
+  }, { block, takeaway: starter.startPage.takeaway, scores: options.scores || { fac_slaap: 3 }, colors: options.colors || null });
   // The page for paper is made as soon as the cards are ready, so its pictures have loaded before anybody prints.
   await expect(page.locator('.xs-print')).toHaveCount(1, { timeout: 15_000 });
   // The sheet is laid out in its own fonts, never in the fallback ones.
@@ -154,4 +167,37 @@ test('without the code maker every post shows its address on paper', async ({ ac
   await expect(tips.locator('.xs-print-qr')).toHaveCount(0);
   await expect(tips.locator('.xs-print-tip-address')).toHaveText([/^Kijk op instagram\.com\/p\/[\w-]+$/, /^Kijk op instagram\.com\/p\/[\w-]+$/]);
   await expect(page.locator('.xs-print-footnote')).toHaveCount(0);
+});
+
+test('light colours an author picks for the sides are darkened until they read well on the sand', async ({ academyPage: page, academyOrigin, request }) => {
+  await standardPage(page, request, academyOrigin, { colors: { loadText: '#f27874', resourceText: '#7fe3c4' } });
+  const titles = await contrasts(page, '.xs-print-side-title');
+  expect(titles).toHaveLength(2);
+  for (const ratio of titles) expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+test.describe('a learner who reads in the dark appearance', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('still gets dark ink on light paper', async ({ academyPage: page, academyOrigin, request }) => {
+    const draft = Model.createExpeditionPreset('blank', 'Begrijp je pijn', 'nl');
+    draft.startPage.takeaway = { points: [], note: { nl: '', de: '', en: '' },
+      help: [{ id: 'help_1', label: { nl: 'Huisarts', de: '', en: '' }, detail: { nl: 'Praat met je huisarts als je pijn langer blijft.', de: '', en: '' }, contact: 'voorbeeld.nl' }] };
+    draft.modules[0].steps[0].blocks = [Model.createBlock('reflection')];
+    const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+    const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+      headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+    await page.goto(academyOrigin + '/start/' + share.token);
+    await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    await page.locator('.xped-block-reflection textarea').fill('Kleine stappen helpen.');
+    await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+    await expect(page.locator('.xs-print')).toHaveCount(1, { timeout: 15_000 });
+    await page.emulateMedia({ media: 'print' });
+    for (const selector of ['.xs-print-title', '.xs-print-heading', '.xs-print-card-title', '.xs-print-card-text', '.xs-print-contact', '.xs-print-date']) {
+      for (const ratio of await contrasts(page, selector)) expect(ratio, selector).toBeGreaterThanOrEqual(4.5);
+    }
+    // The line under a heading stays the xPED blue, not the light blue of the dark appearance.
+    expect(await page.locator('.xs-print-heading').first().evaluate(node => getComputedStyle(node, '::after').backgroundColor)).toBe('rgb(0, 122, 204)');
+  });
 });

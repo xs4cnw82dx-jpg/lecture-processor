@@ -11,6 +11,8 @@
   var TOP = 342;
   var BOTTOM = 1236;
   var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
+  // The ground of a picture card, and the sand under the balance on paper (--xs-paper-sand in xped-theme.css).
+  var CARD_GROUND = '#faf8f4', PAPER_SAND = '#f4f0e8';
   var HANDLE = '@xpeditie.pijn';
   // The drawing of a card or the paper page when the start page has none of its own.
   var DRAWING = '/static/images/xped/xped-jan.png';
@@ -209,7 +211,7 @@
       canvas.height = HEIGHT;
       ctx = canvas.getContext('2d');
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = '#faf8f4';
+      ctx.fillStyle = CARD_GROUND;
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
       ctx.fillStyle = NAVY;
       ctx.fillRect(0, 0, WIDTH, 168);
@@ -327,7 +329,7 @@
           var x = LEFT + index * (column + 40);
           var at = y + 40;
           ctx.font = bold(38);
-          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text']);
+          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text'], CARD_GROUND);
           ctx.fillText(titles[side], x, at);
           current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
           at += 16;
@@ -465,15 +467,18 @@
   };
   var SVG = 'http://www.w3.org/2000/svg';
 
-  /* Text in a colour of the drawing must be readable on white paper: a light colour keeps its hue and becomes
+  /* Text in a colour of the drawing must be readable on its light ground: a light colour keeps its hue and becomes
      darker until it has a contrast of at least 4.5 to 1. */
   function luminance(rgb) {
     return rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); })
       .reduce(function (sum, c, index) { return sum + c * [0.2126, 0.7152, 0.0722][index]; }, 0);
   }
-  function readable(hex) {
-    var rgb = [1, 3, 5].map(function (at) { return parseInt(hex.slice(at, at + 2), 16); });
-    if (1.05 / (luminance(rgb) + 0.05) >= 4.5) return hex;
+  function channels(hex) { return [1, 3, 5].map(function (at) { return parseInt(hex.slice(at, at + 2), 16); }); }
+  function readable(hex, ground) {
+    var back = luminance(channels(ground)) + 0.05;
+    var enough = function (rgb) { return back / (luminance(rgb) + 0.05) >= 4.5; };
+    var rgb = channels(hex);
+    if (enough(rgb)) return hex;
     var high = Math.max.apply(null, rgb), low = Math.min.apply(null, rgb);
     // Hue and saturation stay; only the lightness goes down.
     var light = (high + low) / 510;
@@ -484,7 +489,7 @@
       var c = (1 - Math.abs(2 * light - 1)) * saturation, x = c * (1 - Math.abs(hue % 2 - 1)), m = light - c / 2;
       var parts = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hue) % 6];
       var colour = parts.map(function (part) { return Math.round((part + m) * 255); });
-      if (1.05 / (luminance(colour) + 0.05) >= 4.5) return '#' + colour.map(function (part) { return ('0' + part.toString(16)).slice(-2); }).join('');
+      if (enough(colour)) return '#' + colour.map(function (part) { return ('0' + part.toString(16)).slice(-2); }).join('');
     }
     return NAVY;
   }
@@ -605,7 +610,7 @@
       var figure = Balance.figure(balance.sides, { variant: 'scale', lang: lang, colors: balance.colors, otherColor: balance.otherColor });
       // The names of the sides in the colours the drawing gives them, dark enough for white paper.
       var tint = Balance.sideColours(balance.colors);
-      paperColours(page.id, { load: readable(tint.loadText), resource: readable(tint.resourceText) });
+      paperColours(page.id, { load: readable(tint.loadText, PAPER_SAND), resource: readable(tint.resourceText, PAPER_SAND) });
       var picture = el('div', 'xs-print-figure');
       picture.append(figure);
       var sides = el('div', 'xs-print-sides');
