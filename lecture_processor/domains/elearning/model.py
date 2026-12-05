@@ -11,6 +11,8 @@ from copy import deepcopy
 from urllib.parse import parse_qs, urlparse
 from xml.etree import ElementTree as ET
 
+# The four groups of a balance item, kept next to VALID_DOMAINS, which stations and callouts also use.
+from lecture_processor.domains.elearning.balance import BALANCE_GROUPS as BALANCE_GROUPS, group_of, side_of
 from lecture_processor.domains.shared import sanitize_csv_row
 
 SCHEMA_VERSION = 1
@@ -126,6 +128,8 @@ FIELD_LOCATION_LABELS = {
     'sourceLabel': 'Source label',
     'minLabel': 'Low end label',
     'maxLabel': 'High end label',
+    'lowLabel': 'Low end label',
+    'highLabel': 'High end label',
     'feedback': 'Feedback',
     'prompt': 'Prompt',
     'placeholder': 'Input placeholder',
@@ -535,6 +539,10 @@ def svg_removals(raw: object) -> list[str]:
 
 HEX_COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
+# What a balance item asks and what scores 1 and 5 mean, with the most characters each keeps.
+FACTOR_TEXTS = {'question': 200, 'lowLabel': 80, 'highLabel': 80}
+# The short code of an Instagram post, as in instagram.com/p/<code>.
+INSTAGRAM_POST_RE = re.compile(r'^[A-Za-z0-9_-]{5,64}$')
 
 
 def safe_external_url(raw: object) -> str:
@@ -632,14 +640,42 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
     return result
 
 
+def _has_text(localized: dict) -> bool:
+    return any(str(localized.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES)
+
+
 def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
+    """The items of a balance. Each has a side and a group; an old bio, psycho or social side becomes Belasting,
+    and the colours coral and general become the group Overige, as learners saw them. A weight stays stored but no
+    longer counts."""
     entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
     factors = _normalize_option_list(entries, default_lang, MAX_FACTORS)
     for factor, entry in zip(factors, entries):
+        factor['category'] = side_of(entry.get('category'))
+        factor['domain'] = group_of(entry.get('domain'))
+        for key, limit in FACTOR_TEXTS.items():
+            text = normalize_localized(entry.get(key), limit, default_lang)
+            if _has_text(text):
+                factor[key] = text
+        post = entry.get('post').strip() if isinstance(entry.get('post'), str) else ''
+        if INSTAGRAM_POST_RE.fullmatch(post):
+            factor['post'] = post
         # People no longer see a hidden factor; earlier answers about it still count.
         if entry.get('hidden'):
             factor['hidden'] = True
     return factors
+
+
+def _balance_other_colour(data: dict) -> str:
+    """The colour of the group Overige. A balance from before the group keeps the grey of its general items
+    when all its Overige items were general; otherwise Overige is coral."""
+    if data.get('otherColor') in VALID_DOMAINS:
+        return data['otherColor']
+    factors = [entry for entry in data.get('factors') or [] if isinstance(entry, dict)] if isinstance(data.get('factors'), list) else []
+    # A factor without a colour was drawn in the general grey.
+    earlier = [entry.get('domain') if entry.get('domain') in (*VALID_DOMAINS, 'other') else 'general' for entry in factors]
+    other = [domain for domain in earlier if group_of(domain) == 'other']
+    return 'general' if other and all(domain == 'general' for domain in other) else 'coral'
 
 
 TAKEAWAY_TITLES = ('course', 'points', 'balance', 'plan', 'plans', 'help', 'answers')
@@ -949,6 +985,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'loadLabel': normalize_localized(data.get('loadLabel'), 150, default_lang),
             'resourceLabel': normalize_localized(data.get('resourceLabel'), 150, default_lang),
             'factors': _normalize_factors(data.get('factors'), default_lang),
+            'otherColor': _balance_other_colour(data),
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
