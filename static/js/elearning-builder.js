@@ -4228,9 +4228,15 @@
     balanceColours(d, lang, defLang);
     // Overige has one colour per balance, chosen from the colours of the stations.
     var otherColor = d.otherColor || 'coral';
-    inspectorBodyEl.appendChild(buildColorRow(uiText('balanceItems.otherColor'), otherColor, otherColor, false, function (v) {
-      mutate(function () { d.otherColor = v; }, { label: uiText('balanceItems.otherColor') });
+    // Lecture Processor's own editor speaks English.
+    inspectorBodyEl.appendChild(buildColorRow(academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other', otherColor, otherColor, false, function (v) {
+      mutate(function () { d.otherColor = v; }, { label: academyUi ? uiText('balanceItems.otherColor') : 'Colour of Other' });
     }));
+    var postsFailed = null;
+    if (academyUi) {
+      postsFailed = postsNotice();
+      inspectorBodyEl.appendChild(postsFailed);
+    }
     (d.factors || []).forEach(function (f, idx) {
       var factorName = Model.getLocalized(f.label, lang, state.exp.defaultLanguage) || uiText('Factor ') + (idx + 1);
       var tools = listRow(idx, d.factors.length, function (delta) {
@@ -4245,16 +4251,16 @@
       fCard.appendChild(fieldCheck(uiText('builder.factorHidden'), !!f.hidden, function (v) {
         mutate(function () { if (v) f.hidden = true; else delete f.hidden; }, { label: uiText('builder.factorHidden') });
       }));
-      fCard.appendChild(fieldSelect(uiText('balanceItems.side'), f.category === 'resource' ? 'resource' : 'load', balanceSides(d, lang, defLang), function (v) {
+      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.side') : 'Side', f.category === 'resource' ? 'resource' : 'load', balanceSides(d, lang, defLang), function (v) {
         mutate(function () { f.category = v; }, { label: uiText('change factor side') });
       }));
-      fCard.appendChild(fieldSelect(uiText('balanceItems.group'), balanceGroup(f.domain), balanceGroupChoices(), function (v) {
+      fCard.appendChild(fieldSelect(academyUi ? uiText('balanceItems.group') : 'Group', balanceGroup(f.domain), balanceGroupChoices(), function (v) {
         // A colour from before the groups stays until the author picks another group.
         if (v !== balanceGroup(f.domain)) mutate(function () { f.domain = v; }, { label: uiText('change factor color') });
       }));
       if (academyUi) fCard.appendChild(postField(f, function (post) {
         mutate(function () { setFactorPost(f, post); }, { label: uiText('balanceItems.post') });
-      }));
+      }, { onLoaded: idx ? null : function (result) { postsFailed.hidden = !result.failed; } }));
     });
     var full = d.factors.length >= Model.MAX_FACTORS;
     addButton(uiText('+ Add Factor'), full, function () {
@@ -4288,7 +4294,9 @@
   function balanceGroup(domain) { return domain === 'bio' || domain === 'psycho' || domain === 'social' ? domain : 'other'; }
   function balanceGroupChoices() {
     return BALANCE_GROUPS.map(function (group) {
-      return [group, group === 'other' ? uiText('balanceItems.groupOther') : uiText('balance.' + group)];
+      var names = academyUi ? { bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social'), other: uiText('balanceItems.groupOther') }
+        : { bio: 'Body', psycho: 'Thoughts and feelings', social: 'Environment and work', other: 'Other' };
+      return [group, names[group]];
     });
   }
   // The sides by the names the balance itself gives them, in the language being edited.
@@ -4323,8 +4331,10 @@
      the list: an item keeps the post's code and its title in every language. A failed load is tried again later. */
   var POST_CODE = /^[A-Za-z0-9_-]{5,64}$/;
   var instagramPosts = null;
+  var postsFailedAt = 0;
   function loadInstagramPosts() {
-    if (instagramPosts) return instagramPosts;
+    if (instagramPosts && !(postsFailedAt && Date.now() - postsFailedAt > 60000)) return instagramPosts;
+    postsFailedAt = 0;
     var url = bodyData.instagramPosts;
     instagramPosts = (url ? fetch(url, { credentials: 'same-origin' }) : Promise.reject(new Error('no list'))).then(function (response) {
       if (!response.ok) throw new Error(String(response.status));
@@ -4335,10 +4345,20 @@
         return post && typeof post.shortcode === 'string' && POST_CODE.test(post.shortcode) && typeof post.title_nl === 'string';
       }) };
     }).catch(function () {
-      instagramPosts = null;
+      // Tried again a minute later; a chosen post stays meanwhile.
+      postsFailedAt = Date.now();
       return { failed: true, posts: [] };
     });
     return instagramPosts;
+  }
+  // Said once where posts are chosen when the list did not load.
+  function postsNotice() {
+    var notice = itemsNode('div', 'ac-notice el-posts-failed');
+    notice.dataset.tone = 'warning';
+    notice.setAttribute('role', 'status');
+    notice.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.postsFailed')));
+    notice.hidden = true;
+    return notice;
   }
   function postTitle(post) {
     var own = academyUi && typeof post['title_' + academyUi.language] === 'string' ? post['title_' + academyUi.language] : '';
@@ -4449,9 +4469,9 @@
   }
 
   function createItemsDialog() {
-    var COLUMNS = [['label', 'balanceItems.item'], ['category', 'balanceItems.side'], ['domain', 'balanceItems.group'],
-      ['question', 'balanceItems.question'], ['lowLabel', 'balanceItems.low'], ['highLabel', 'balanceItems.high'],
-      ['post', 'balanceItems.post'], ['hidden', 'balanceItems.hidden'], ['remove', 'balanceItems.remove']];
+    var COLUMNS = [['label', uiText('balanceItems.item')], ['category', uiText('balanceItems.side')], ['domain', uiText('balanceItems.group')],
+      ['question', uiText('balanceItems.question')], ['lowLabel', uiText('balanceItems.low')], ['highLabel', uiText('balanceItems.high')],
+      ['post', uiText('balanceItems.post')], ['hidden', uiText('balanceItems.hidden')], ['remove', uiText('balanceItems.remove')]];
     var blockId = '';
     var opener = null;
     var savedIds = new Set();
@@ -4497,16 +4517,13 @@
     postHelp.id = 'el-items-posthelp';
     postHelp.append(itemsNode('strong', '', uiText('balanceItems.post')), document.createTextNode(' · ' + uiText('balanceItems.postHelp')));
     intro.append(explain, postHelp);
-    var failed = itemsNode('div', 'ac-notice el-items-failed');
-    failed.dataset.tone = 'warning';
-    failed.setAttribute('role', 'status');
-    failed.appendChild(itemsNode('p', 'ac-notice-text', uiText('balanceItems.postsFailed')));
-    failed.hidden = true;
+    var failed = postsNotice();
+    failed.classList.add('el-items-failed');
     var scroller = itemsNode('div', 'el-items-scroll');
     var table = itemsNode('table', 'el-items-table');
     var headRow = itemsNode('tr');
     COLUMNS.forEach(function (column) {
-      var cell = itemsNode('th', 'el-items-th is-' + column[0], uiText(column[1]));
+      var cell = itemsNode('th', 'el-items-th is-' + column[0], column[1]);
       cell.scope = 'col';
       headRow.appendChild(cell);
     });
@@ -4771,7 +4788,7 @@
       var notice = itemsNode('div', 'ac-notice');
       notice.dataset.tone = 'warning';
       notice.setAttribute('role', 'status');
-      notice.appendChild(itemsNode('p', 'ac-notice-text', uiText(factor.hidden ? 'balanceItems.answeredHidden' : 'balanceItems.answered')));
+      notice.appendChild(itemsNode('p', 'ac-notice-text', factor.hidden ? uiText('balanceItems.answeredHidden') : uiText('balanceItems.answered')));
       var actions = itemsNode('div', 'ac-notice-actions');
       function action(text, className, run) {
         var button = itemsNode('button', 'btn small' + (className ? ' ' + className : ''), text);
@@ -4815,7 +4832,7 @@
       showToast(uiText('balanceItems.removed'), function () {
         var live = liveData();
         if (!live || live.factors.some(function (factor) { return factor.id === removed.id; })) return;
-        if (mutate(function () { live.factors.splice(Math.min(index, live.factors.length), 0, removed); }, { label: uiText('remove balance factor'), rerender: !dialog.open })) {
+        if (mutate(function () { live.factors.splice(Math.min(index, live.factors.length), 0, removed); }, { label: uiText('add balance factor'), rerender: !dialog.open })) {
           if (dialog.open) render({ id: removed.id, field: 'label' });
         }
       });
@@ -4848,8 +4865,8 @@
           });
         });
         savedIds = new Set(((saved && saved.data && saved.data.factors) || []).map(function (factor) { return factor.id; }));
+        if (!editable()) return;
         render(null);
-        if (!liveData()) return;
         failed.hidden = true;
         loadInstagramPosts().then(function (result) { if (dialog.open) failed.hidden = !result.failed; });
         dialog.showModal();

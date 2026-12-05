@@ -407,6 +407,7 @@
 /* Post titles are read in full in the list, also when the field is narrow. */
 [data-product="academy"] .el-post-field .app-select-menu { min-width: min(320px, calc(100vw - 24px)); }
 [data-product="academy"] .el-post-help { margin: 2px 0 0; }
+[data-product="academy"] .el-inspector .el-posts-failed { margin: 0 0 16px; }
 
 /* The dialog covers the whole window; only the table scrolls, in both directions. */
 [data-product="academy"] dialog.el-dialog.el-items-dialog,
@@ -541,19 +542,20 @@
     border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); box-shadow: var(--ac-shadow-raised);
   }
   [data-product="academy"] .el-items-row.is-hidden { background: var(--theme-surface-soft); }
-  [data-product="academy"] .el-items-row > .el-items-cell,
-  [data-product="academy"] .el-items-row:is(:hover, :focus-within) > .el-items-cell { display: block; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  [data-product="academy"] .el-items-row > .el-items-cell { display: block; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  [data-product="academy"] .el-items-row:is(:hover, :focus-within) > .el-items-cell { background: transparent; }
   [data-product="academy"] .el-items-cell.is-label { position: static; }
   [data-product="academy"] .el-items-row > :is(.is-label, .is-question, .is-post) { grid-column: 1 / -1; }
   [data-product="academy"] .el-items-row > .is-hidden { display: flex; align-items: center; text-align: start; }
   [data-product="academy"] .el-items-row > .is-remove { display: flex; justify-content: flex-end; }
-  [data-product="academy"] .el-items-row > .el-items-cell:is(.is-hidden, .is-remove) { border-top: 1px solid var(--theme-line-soft); padding-top: 10px; }
+  /* The switch and the bin share the last line, under a rule. */
+  [data-product="academy"] .el-items-row > .el-items-cell.is-post { padding-bottom: 14px; border-bottom: 1px solid var(--theme-line-soft); }
   [data-product="academy"] .el-items-cell.is-post .el-post-view { width: auto; padding-inline: 4px; }
   [data-product="academy"] .el-items-cell.is-post .el-post-view svg { display: none; }
   [data-product="academy"] :is(.el-items-label, .el-items-cell.is-post .el-post-field > label, .el-items-cell.is-post .el-post-view-text, .el-items-switch-text, .el-items-remove-text) {
     position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
   }
-  [data-product="academy"] .el-items-label, [data-product="academy"] .el-items-cell.is-post .el-post-field > label { color: var(--theme-ink-soft); font: var(--xped-weight-semibold) 13px/1.3 var(--ac-font); }
+  [data-product="academy"] .el-items-dialog :is(.el-items-label, .el-post-field > label) { color: var(--theme-ink-soft); font-size: 13px; font-weight: var(--xped-weight-medium); }
   [data-product="academy"] .el-items-cell.is-label .el-items-field { grid-template-columns: auto minmax(0, 1fr); }
   [data-product="academy"] .el-items-cell.is-label .el-items-field > .el-items-label { grid-column: 1 / -1; }
   [data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 2; margin-top: 15px; }

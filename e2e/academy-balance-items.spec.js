@@ -243,6 +243,11 @@ test('a chosen post stays when the list of posts cannot be loaded', async ({ aca
     const saved = await savedBalance(request, academyOrigin, course);
     return [saved.factors[0].question?.nl, saved.factors[0].post, saved.factors[0].postTitle?.de];
   }, { timeout: 15_000 }).toEqual(['Hoe vaak slaap je slecht?', 'Cslaap001', 'Schlaf und Schmerz']);
+  // The settings say it too, once, where the post of each item is chosen.
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  const settings = page.locator('#el-inspector-body');
+  await expect(settings.getByText('De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.')).toHaveCount(1);
+  await expect(settings.getByRole('button', { name: /^Instagram-post/ }).first()).toContainText('Slaap en pijn');
 });
 
 test('on a phone every item is a card with its own labels and large controls', async ({ academyPage: page, academyOrigin, request }) => {
