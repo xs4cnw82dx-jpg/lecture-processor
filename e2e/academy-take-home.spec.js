@@ -34,17 +34,19 @@ async function finishedCourse(page, request, origin) {
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
   await scoreEverything(page);
   await page.getByRole('button', { name: 'Afronden', exact: true }).click();
-  await expect(page.locator('.xs-card')).toHaveCount(3, { timeout: 15_000 });
+  // The standard items link Instagram posts, so the items scored 4 or 5 add a card with tips.
+  await expect(page.locator('.xs-card')).toHaveCount(4, { timeout: 15_000 });
   return created.expedition;
 }
 
 test('every card has one fixed size and nothing the learner chose is left out', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await finishedCourse(page, request, academyOrigin);
   const pictures = await page.locator('.xs-card img').evaluateAll(images => images.map(image => ({ size: [image.naturalWidth, image.naturalHeight], alt: image.alt })));
-  expect(pictures.map(picture => picture.size)).toEqual([[1080, 1350], [1080, 1350], [1080, 1350]]);
+  expect(pictures.map(picture => picture.size)).toEqual([[1080, 1350], [1080, 1350], [1080, 1350], [1080, 1350]]);
   const chosen = course.modules[0].steps[0].blocks[0].data.factors.filter(factor => !factor.hidden);
   expect(chosen.filter(factor => !pictures[1].alt.includes(factor.label.nl))).toEqual([]);
-  expect(pictures[2].alt).toContain('voorbeeld.nl');
+  expect(pictures[2].alt).toContain('Tips bij wat voor jou veel meetelt');
+  expect(pictures[3].alt).toContain('voorbeeld.nl');
   // The page for paper or PDF has the same content as real text, under the name of the expedition.
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
@@ -52,7 +54,9 @@ test('every card has one fixed size and nothing the learner chose is left out', 
   const paper = page.locator('.xs-print');
   await expect(paper.getByRole('heading', { level: 1 })).toHaveText(TITLE);
   await expect(paper).toContainText('Je alarm kan te gevoelig staan.');
-  await expect(paper.getByRole('listitem')).toHaveCount(3 + chosen.length);
+  // The key points, every chosen item and the three tips.
+  await expect(paper.getByRole('listitem')).toHaveCount(3 + chosen.length + 3);
+  await expect(paper).toContainText('Tips bij wat voor jou veel meetelt');
   await expect(paper).toContainText('Bij acute nood bel je 112.');
   await expect(page.locator('.xped-completion-card')).toBeHidden();
 });
@@ -71,7 +75,7 @@ test.describe('on a phone', () => {
     await save.click();
     await page.getByRole('checkbox', { name: 'Bewaar kaart 2' }).uncheck();
     await save.click();
-    expect(await page.evaluate(() => window.shared)).toEqual([['image/jpeg', 'image/jpeg', 'image/jpeg'], ['image/jpeg', 'image/jpeg']]);
+    expect(await page.evaluate(() => window.shared)).toEqual([['image/jpeg', 'image/jpeg', 'image/jpeg', 'image/jpeg'], ['image/jpeg', 'image/jpeg', 'image/jpeg']]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
