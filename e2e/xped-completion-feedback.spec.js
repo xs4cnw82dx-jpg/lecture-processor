@@ -25,12 +25,15 @@ test('answer feedback shows the chosen outcome and the source closes without bou
   const choices = page.getByRole('radio');
   await choices.nth(1).click();
   await expect(page.locator('.xped-feedback-lead')).toHaveText('Toelichting');
-  await expect(choices.first().locator('.xped-option-state')).toBeHidden();
+  // The own wrong choice is marked as wrong, and the right answer, not chosen, says so.
+  await expect(choices.nth(1)).toHaveClass(/is-incorrect/);
+  await expect(choices.nth(1)).toContainText('Onjuist antwoord');
+  await expect(choices.first()).toHaveClass(/is-correct/);
   await expect(choices.first()).toContainText('Juist antwoord');
-  const mark = await choices.nth(1).locator('.xped-option-state').innerHTML();
   await choices.first().click();
-  await expect(choices.first().locator('.xped-option-state')).toBeVisible();
-  expect(await choices.first().locator('.xped-option-state').innerHTML()).not.toBe(mark);
+  await expect(choices.first()).toHaveClass(/is-correct/);
+  await expect(choices.nth(1)).not.toHaveClass(/is-incorrect/);
+  await expect(page.locator('.xped-feedback-lead')).toHaveText('Klopt helemaal');
   const input = page.locator('.xped-block-reflection textarea');
   await input.focus();
   await expect(input).toHaveCSS('outline-offset','-2px');
@@ -72,18 +75,18 @@ test('learners can copy a personal result and print only their completed work', 
   await expect(card).not.toContainText('buiten mijn resultaat');
   await expect(card).not.toContainText('balans');
   await context.grantPermissions(['clipboard-read','clipboard-write']);
-  await card.getByRole('button',{name:'Kopieer tekst'}).click();
+  await card.getByRole('button',{name:'Kopieer als tekst'}).click();
   const result = await page.evaluate(()=>navigator.clipboard.readText());
   expect(result).toContain('Ik kies een uitje.');
   expect(result).toContain('Tot bij de muziektent.');
-  expect(result).not.toContain('Kopieer tekst');
-  await expect(card.locator('.xped-btn-sun')).toHaveText(Model.ui('nl','restart'));
+  expect(result).not.toContain('Kopieer als tekst');
+  await expect(card.getByRole('button',{name:Model.ui('nl','restart')})).toBeVisible();
   await card.screenshot({path:info.outputPath('personal-result-phone.png')});
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
     value: () => Promise.reject(new Error('Clipboard disabled')),
   }));
-  await card.getByRole('button',{name:'Kopieer tekst'}).click();
-  const manual = card.getByRole('textbox',{name:'Kopieer tekst'});
+  await card.getByRole('button',{name:'Kopieer als tekst'}).click();
+  const manual = card.getByRole('textbox',{name:'Kopieer als tekst'});
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(result);
   await page.emulateMedia({media:'print'});

@@ -967,7 +967,8 @@
     actions.className = 'el-player-nav el-no-print';
     var homeB = document.createElement('button');
     homeB.type = 'button';
-    homeB.className = 'xped-btn xped-btn-sun';
+    // A quiet way back, below the ways to keep the card.
+    homeB.className = 'xped-btn xped-btn-secondary';
     homeB.textContent = Model.ui(lang, 'restart');
     homeB.addEventListener('click', function () { state.view = 'start'; showCurrentView(); });
     actions.classList.add('el-summary-finish');
