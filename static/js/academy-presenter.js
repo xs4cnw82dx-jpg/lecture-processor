@@ -76,8 +76,9 @@
     busy: false,
     confirmed: null,
     slideDir: 'next',
-    // The division of the current slide that was last sent, so it is sent once.
+    // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
+    sharedPages: '',
   };
 
   var View = window.XpedSlideView;
@@ -179,28 +180,48 @@
     if (patch.spotlightSessionId === '') next.spotlightSessionId = '';
     if ('slidePart' in patch) next.slidePart = patch.slidePart;
     if ('slideParts' in patch) next.slideParts = patch.slideParts;
+    // Another slide, another part or results shown or hidden start again at the first page of written answers.
+    if (next.currentSlideIndex !== session.currentSlideIndex || (Number(next.slidePart) || 0) !== (Number(session.slidePart) || 0)
+      || !!next.resultsVisible !== !!session.resultsVisible) {
+      next.cardPage = 0;
+      next.cardPages = null;
+    }
+    if ('cardPages' in patch) next.cardPages = patch.cardPages;
+    var of = patch.cardPageOf;
+    if ('cardPage' in patch && of && of.slide === next.currentSlideIndex && of.part === (Number(next.slidePart) || 0)) next.cardPage = patch.cardPage;
     if ('cohort' in patch) next.cohort = patch.cohort;
     return next;
   }
 
-  /* This screen decides how the slide on it is divided. The presenter screen and the server
-     follow that division, so "Volgende" does the same everywhere. */
+  /* This screen decides how the slide on it is divided, and how its written answers are divided into pages.
+     The presenter screen and the server follow that division, so "Volgende" does the same everywhere. */
   function partsToShare() {
     var node = state.slideNode;
     var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
     if (!leader || !node || !node.partStarts || !idx || state.session.status === 'ended') return null;
+    var share = {};
     var parts = { slide: idx, count: node.partCount(), starts: node.partStarts() };
     var known = state.session.slideParts;
     var key = JSON.stringify(parts);
-    if (known && JSON.stringify({ slide: known.slide, count: known.count, starts: known.starts }) === key) return null;
     // Sent once: a server that does not keep it is not asked again and again.
-    if (state.sharedParts === key) return null;
-    state.sharedParts = key;
-    return parts;
+    if (!(known && JSON.stringify({ slide: known.slide, count: known.count, starts: known.starts }) === key) && state.sharedParts !== key) {
+      state.sharedParts = key;
+      share.slideParts = parts;
+    }
+    if (state.session.resultsVisible && node.hasCards && node.hasCards()) {
+      var pages = { slide: idx, part: node.currentPart(), starts: node.pageStarts() };
+      var knownPages = state.session.cardPages;
+      var pageKey = JSON.stringify(pages);
+      if (!(knownPages && JSON.stringify({ slide: knownPages.slide, part: knownPages.part, starts: knownPages.starts }) === pageKey) && state.sharedPages !== pageKey) {
+        state.sharedPages = pageKey;
+        share.cardPages = pages;
+      }
+    }
+    return Object.keys(share).length ? share : null;
   }
   function shareParts() {
-    var parts = partsToShare();
-    if (parts) patchSession({ slideParts: parts });
+    var share = partsToShare();
+    if (share) patchSession(share);
   }
 
   async function patchSession(patch) {
@@ -214,10 +235,10 @@
       state.spotlightAnswer = null;
     }
     renderAll();
-    var parts = partsToShare();
-    if (parts) {
-      patch = Object.assign({}, patch, { slideParts: parts });
-      state.session.slideParts = parts;
+    var share = partsToShare();
+    if (share) {
+      patch = Object.assign({}, patch, share);
+      Object.assign(state.session, share);
     }
     broadcastNotes();
     if (state.busy) {
@@ -256,12 +277,13 @@
     } catch (err) {
       state.queued = null;
       state.sharedParts = '';
+      state.sharedPages = '';
       state.session = state.confirmed.session;
       state.aggregates = state.confirmed.aggregates;
       renderAll();
       broadcastNotes();
       // Telling the division of a slide is not something the presenter did, so it fails without a message.
-      var quiet = Object.keys(patch).every(function (key) { return key === 'slideParts'; });
+      var quiet = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages'; });
       if (!quiet && window.Xped && window.Xped.ux) {
         window.Xped.ux.toast(err.message, { type: 'error', action: { label: uiText('presenter.retry'), onClick: function () { patchSession(patch); } } });
       }
@@ -361,6 +383,11 @@
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
+    // A beamer that follows the first one goes on after the last page that one stored. The first beamer sends
+    // its own pages with every step, so the pages it measures are the ones the server keeps.
+    if (patch && 'cardPage' in patch && delta > 0 && !leader && View.onLastPage(state.session)) {
+      patch = View.step(Object.assign({}, state.session, { resultsVisible: false }), state.slides.length, state.slideNode, delta);
+    }
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
@@ -569,6 +596,7 @@
       state.stageKey = key;
       state.slideNode = null;
       state.sharedParts = '';
+      state.sharedPages = '';
       if (isEnded) renderEnded();
       else if (idx === 0 || !slide) renderLobby();
       else renderSlide(slide);
@@ -580,10 +608,18 @@
     if (node) {
       var part = Math.min(node.partCount() - 1, Number(state.session.slidePart) || 0);
       if (part !== node.currentPart()) node.showPart(part);
+      // The first beamer decides the pages of written answers; another beamer of this course shows the same pages.
+      node.useCardPages(leader ? null : storedPages());
       node.updatePolls(pollView());
     }
     var lobby = stageEl.querySelector('.xp-lobby');
     if (lobby) lobby.updateCount(state.participantCount);
+  }
+
+  function storedPages() {
+    var pages = state.session.cardPages;
+    var here = pages && pages.slide === (Number(state.session.currentSlideIndex) || 0) && pages.part === (Number(state.session.slidePart) || 0);
+    return here && Array.isArray(pages.starts) ? pages.starts : null;
   }
 
   // Only a new slide is read out; answers that come in change the stage without a word.

@@ -261,7 +261,7 @@ def test_live_voting_moderation_spotlight_and_mini_plan(live_env):
     assert plan_res.status_code == 200
     plan_state = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
     assert plan_state['aggregates']['blk_plan']['counts'] == {'s_walk': 1}
-    assert plan_state['aggregates']['blk_plan']['customGoals'] == ['Elke middag even rekken']
+    assert [goal['text'] for goal in plan_state['aggregates']['blk_plan']['goals']] == ['Elke middag even rekken']
 
     # Ending the session does not hand out the course link.
     client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'status': 'ended'})
@@ -301,14 +301,110 @@ def test_own_mini_plan_steps_are_cards_that_stay_hidden(live_env):
     answer('sess_goal_two_22', {'ids': ['s_talk'], 'custom': ['Vroeger naar bed']})
     after = plan()
     assert {goal['id']: goal['hidden'] for goal in after['goals']} == {ids[0]: False, ids[2]: True}
-    # Beamers of the previous version read only the texts, so a hidden step is left out there.
-    assert after['customGoals'] == ['Elke middag even rekken']
     assert after['counts'] == {'s_walk': 1, 's_talk': 1}
+    # Own steps reach the beamer only as cards; the plain list of texts that old beamers drew as bubbles is gone.
+    assert 'customGoals' not in after
 
     shown = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': ids[2]})
-    assert shown.json['aggregates']['blk_plan']['customGoals'] == ['Elke middag even rekken', 'Vroeger naar bed']
+    assert [goal['hidden'] for goal in shown.json['aggregates']['blk_plan']['goals']] == [False, False]
     # The ids do not change between two reads.
     assert [goal['id'] for goal in plan()['goals']] == [ids[0], ids[2]]
+
+
+def _seed_word_course(db, eid='word-course'):
+    course = model.validate_authored_expedition({
+        'title': 'Woorden',
+        'defaultLanguage': 'nl',
+        'enabledLanguages': ['nl'],
+        'deliveryMode': 'presentation',
+        'modules': [{'id': 'mod_1', 'title': {'nl': 'Station 1'}, 'domain': 'bio', 'steps': [
+            {'id': 'stp_words', 'title': {'nl': 'Aan welk woord denk je?'}, 'blocks': [
+                {'id': 'blk_words', 'type': 'wordcloud', 'data': {'prompt': {'nl': 'Aan welk woord denk je bij pijn?'}, 'maxWords': 3}},
+            ]},
+        ]}],
+    })
+    course.update({'id': eid, 'owner_uid': 'owner', 'share': {'token': 'xped-word-tok', 'enabled': True, 'collectResponses': False}})
+    db.put('elearning_expeditions/' + eid, course)
+    db.put('elearning_share_index/xped-word-tok', {'expedition_id': eid})
+    return course
+
+
+def test_word_answers_are_cards_with_stable_ids_and_one_count_per_answer():
+    slide = {'blocks': [{'id': 'blk_words', 'type': 'wordcloud', 'data': {}}]}
+    answers = {
+        'sess_a': ['Pijn', 'stress'],
+        'sess_b': ['pijn ', 'Rust'],
+        # One person who says the same twice counts once.
+        'sess_c': ['PIJN', 'pijn', 'stress'],
+        'sess_d': ['ik  heb een nieuwe telefoon'],
+    }
+    _, aggregates, _ = elearning_live._compute_slide_aggregates(slide, {'answers': {'blk_words': answers}}, {})
+    agg = aggregates['blk_words']
+    assert agg['count'] == 4
+    # The most frequent first; the same answer once, in the spelling of the first person who gave it.
+    assert [(item['text'], item['count']) for item in agg['items']] == [('Pijn', 3), ('stress', 2), ('Rust', 1), ('ik heb een nieuwe telefoon', 1)]
+    ids = [item['id'] for item in agg['items']]
+    assert len(set(ids)) == 4
+    assert all(item_id.startswith('blk_words:word:') and len(item_id) <= 160 and 'sess_' not in item_id for item_id in ids)
+    assert not any(item['hidden'] for item in agg['items'])
+    # Beamers of the previous version keep reading words and counts.
+    assert agg['words'] == [{'word': 'pijn', 'count': 3}, {'word': 'stress', 'count': 2}, {'word': 'rust', 'count': 1},
+                            {'word': 'ik heb een nieuwe telefoon', 'count': 1}]
+
+    # Another order and other people give the same ids, so a card keeps its id between polls.
+    later = {'sess_x': ['rust'], 'sess_y': ['pijn'], 'sess_z': ['STRESS']}
+    _, again, _ = elearning_live._compute_slide_aggregates(slide, {'answers': {'blk_words': later}}, {})
+    assert {item['text'].lower(): item['id'] for item in again['blk_words']['items']} == {
+        'rust': ids[2], 'pijn': ids[0], 'stress': ids[1]}
+
+
+def test_word_cards_are_capped_at_the_most_frequent():
+    slide = {'blocks': [{'id': 'blk_words', 'type': 'wordcloud', 'data': {}}]}
+    answers = {f'sess_{index:03d}': [f'woord{index}', 'samen'] for index in range(elearning_live.MAX_WORD_CARDS + 10)}
+    _, aggregates, _ = elearning_live._compute_slide_aggregates(slide, {'answers': {'blk_words': answers}}, {})
+    items = aggregates['blk_words']['items']
+    assert len(items) == elearning_live.MAX_WORD_CARDS
+    assert (items[0]['text'], items[0]['count']) == ('samen', elearning_live.MAX_WORD_CARDS + 10)
+
+
+def test_a_hidden_word_stays_hidden_after_a_reload_and_leaves_the_old_list(live_env):
+    client, db = live_env
+    _seed_word_course(db)
+    code = client.post('/api/elearning/expeditions/word-course/live-sessions', headers=_auth(), json={}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1, 'resultsVisible': True})
+
+    def answer(sid, value):
+        assert client.get(f'/api/elearning/public/live/{code}?sid={sid}').status_code == 200
+        sent = client.post(f'/api/elearning/public/live/{code}/answer', json={'sessionId': sid, 'blockId': 'blk_words', 'value': value})
+        assert sent.status_code == 200
+
+    def words():
+        return client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_words']
+
+    answer('sess_word_one_11', ['Rust', 'pijn'])
+    answer('sess_word_two_22', ['rust'])
+    first = words()
+    rust = next(item for item in first['items'] if item['text'] == 'Rust')
+    assert rust['count'] == 2
+
+    hidden = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': rust['id']})
+    assert hidden.status_code == 200
+    assert {item['text']: item['hidden'] for item in hidden.json['aggregates']['blk_words']['items']} == {'Rust': True, 'pijn': False}
+
+    # A new answer and a fresh read of the presenter screen keep the card hidden, under the same id.
+    answer('sess_word_three_33', ['RUST', 'bewegen'])
+    after = words()
+    assert {item['id']: (item['count'], item['hidden']) for item in after['items']}[rust['id']] == (3, True)
+    # A reloaded beamer resumes the session and reads the same hidden card.
+    reloaded = client.post('/api/elearning/expeditions/word-course/live-sessions', headers=_auth(), json={}).json
+    assert code == reloaded['session']['code']
+    assert rust['id'] in reloaded['session']['hiddenReflections']
+    assert next(item for item in words()['items'] if item['id'] == rust['id'])['hidden'] is True
+    # Beamers of the previous version show only the words that are not hidden.
+    assert after['words'] == [{'word': 'pijn', 'count': 1}, {'word': 'bewegen', 'count': 1}]
+
+    shown = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': rust['id']})
+    assert shown.json['aggregates']['blk_words']['words'][0] == {'word': 'rust', 'count': 3}
 
 
 def test_a_new_hide_is_kept_when_the_hidden_list_is_full(live_env):
@@ -343,7 +439,6 @@ def test_own_mini_plan_cards_are_capped_and_shortened_like_reflections():
     assert len(goals[-1]['text']) == elearning_live.MAX_REFLECTION_CHARS
     assert goals[-1]['text'].endswith('…')
     assert aggregates['blk_plan']['count'] == elearning_live.MAX_REFLECTION_CARDS + 6
-    assert len(aggregates['blk_plan']['customGoals']) == 20
 
 
 def _start(client, *, slide=1, force_new=False):
@@ -1000,6 +1095,68 @@ def test_the_beamer_decides_how_many_parts_a_slide_has(live_env):
     for wrong in ({'slide': 1, 'count': 0, 'starts': []}, {'slide': 'one', 'count': 1, 'starts': []},
                   {'slide': 1, 'count': 1, 'starts': 'blk_mf'}, ['blk_mf']):
         assert _patch(client, code, slideParts=wrong).status_code == 400
+
+
+def test_the_beamer_decides_the_pages_of_written_answers_and_every_screen_follows(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    here = {'slide': 1, 'part': 0}
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1')
+    etag = phone.headers['ETag']
+    pages = {'slide': 1, 'part': 0, 'starts': [0, 6, 12]}
+    shared = _patch(client, code, resultsVisible=True, cardPages=pages).json['session']
+    assert shared['cardPages'] == pages and shared['cardPage'] == 0
+    # Another screen can never ask for a page the beamer does not have; the page is kept for a reload.
+    assert _patch(client, code, cardPage=9, cardPageOf=here).json['session']['cardPage'] == 2
+    assert db.get(f'elearning_live_sessions/{code}')['cardPage'] == 2
+    assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['session']['cardPage'] == 2
+    # New pages from more answers keep the page the room is reading.
+    assert _patch(client, code, cardPages={**pages, 'starts': [0, 6, 12, 18]}).json['session']['cardPage'] == 2
+    # Turning pages costs the phones nothing.
+    phone_again = client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1', headers={'If-None-Match': etag})
+    assert phone_again.status_code == 200
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1',
+                      headers={'If-None-Match': phone_again.headers['ETag']}).status_code == 304
+    assert _patch(client, code, cardPage=1, cardPageOf=here).json['session']['cardPage'] == 1
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1',
+                      headers={'If-None-Match': phone_again.headers['ETag']}).status_code == 304
+    # A page turn without its slide and part, or for another one, changes nothing.
+    assert _patch(client, code, cardPage=2).json['session']['cardPage'] == 1
+    assert _patch(client, code, cardPage=2, cardPageOf={'slide': 1, 'part': 1}).json['session']['cardPage'] == 1
+    assert _patch(client, code, cardPage=2, cardPageOf={'slide': 2, 'part': 0}).json['session']['cardPage'] == 1
+    assert _patch(client, code, cardPage=2, cardPageOf={'slide': True, 'part': False}).json['session']['cardPage'] == 1
+    # Hiding the results, another part or another slide starts at the first page again.
+    hidden = _patch(client, code, resultsVisible=False).json['session']
+    assert hidden['cardPage'] == 0 and hidden['cardPages'] is None
+    _patch(client, code, resultsVisible=True, cardPages=pages, cardPage=1, cardPageOf=here)
+    assert _patch(client, code, slideParts={'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}, slidePart=1).json['session']['cardPage'] == 0
+    _patch(client, code, cardPages={**pages, 'part': 1}, cardPage=1, cardPageOf={'slide': 1, 'part': 1})
+    # A page turn that arrives after the part changed back does not land on the other part.
+    back = _patch(client, code, slidePart=0).json['session']
+    assert back['cardPage'] == 0
+    assert _patch(client, code, cardPage=1, cardPageOf={'slide': 1, 'part': 1}).json['session']['cardPage'] == 0
+    moved = _patch(client, code, currentSlideIndex=2).json['session']
+    assert moved['cardPage'] == 0 and moved['cardPages'] is None
+    # A division of another slide or part changes nothing; a division that makes no sense is refused.
+    assert _patch(client, code, resultsVisible=True, cardPages={**pages, 'slide': 1}).json['session']['cardPages'] is None
+    for wrong in ({**pages, 'starts': [1, 6]}, {**pages, 'starts': [0, 6, 6]}, {**pages, 'starts': []}, {**pages, 'starts': ['0']},
+                  {**pages, 'part': -1}, [0, 6]):
+        assert _patch(client, code, cardPages=wrong).status_code == 400
+    assert _patch(client, code, cardPage=-1, cardPageOf={'slide': 2, 'part': 0}).status_code == 400
+
+
+def test_choosing_a_participant_for_the_balance_starts_at_the_first_page(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client, slide=2)
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_page_spot_1').status_code == 200
+    _patch(client, code, cardPages={'slide': 2, 'part': 0, 'starts': [0, 4]}, cardPage=1, cardPageOf={'slide': 2, 'part': 0})
+    assert _patch(client, code, cardPage=1, cardPageOf={'slide': 2, 'part': 0}).json['session']['cardPage'] == 1
+    # Choosing somebody shows the results, so the cards start again at their first page.
+    chosen = _patch(client, code, pickRandomSpotlight=True).json['session']
+    assert chosen['resultsVisible'] is True
+    assert chosen['cardPage'] == 0 and chosen['cardPages'] is None
 
 
 def test_a_waiting_presenter_screen_reads_nothing_until_a_session_starts(live_env, monkeypatch):

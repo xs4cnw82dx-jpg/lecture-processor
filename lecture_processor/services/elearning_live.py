@@ -14,6 +14,7 @@ import re
 import secrets
 import threading
 import time
+from collections import Counter
 
 from flask import g, jsonify, make_response, request
 
@@ -48,6 +49,8 @@ MAX_REMEMBERED_PHONES = 4 * MAX_PARTICIPANTS
 # The presenter sees the newest written answers of a question, each at most this long.
 MAX_REFLECTION_CARDS = 200
 MAX_REFLECTION_CHARS = 600
+# Different answers of a word cloud the presenter sees, the most frequent first.
+MAX_WORD_CARDS = 40
 # Cards the presenter took off the screen of the room, per session.
 MAX_HIDDEN_CARDS = 200
 MAX_CACHED_SESSIONS = 200
@@ -75,10 +78,13 @@ _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 _CHECK_FIELDS = ['id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt']
 _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart',
-                     'slideParts', 'timer')
+                     'slideParts', 'cardPage', 'cardPages', 'timer')
 MAX_TARGET_MINUTES = 720
 # A slide shows at most this many parts; a higher number means its last part.
 _MAX_SLIDE_PART = 99
+# Written answers are shown a page of whole cards at a time; a page holds at least one card. The cards of all
+# questions of a slide part count together.
+_MAX_CARD_PAGE = 999
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -474,6 +480,43 @@ def _goal_id(block_id: str, key: str, text: str) -> str:
     return f'{block_id}:goal:{digest}'[:160]
 
 
+def _word_id(block_id: str, word: str) -> str:
+    """The id of one answer of a word cloud on the beamer. Everyone who gave that answer shares the card, so the id
+    comes from the answer alone: it stays the same between polls, hiding it hides it for all, and it names nobody."""
+    digest = hashlib.sha256(word.encode('utf-8')).hexdigest()[:16]
+    return f'{block_id}:word:{digest}'[:160]
+
+
+def _word_cards(block_id: str, values: list, hidden: set) -> dict:
+    """The answers of a word cloud as cards: the same answer once, with the number of people who gave it,
+    the most frequent first. An answer keeps the spelling of the first person who gave it."""
+    people: Counter = Counter()
+    spelling: dict[str, str] = {}
+    for val in values:
+        entries = val if isinstance(val, list) else str(val or '').split(',')
+        said = {}
+        for raw in entries:
+            text = ' '.join(model.safe_text(raw, 40).split())
+            if text:
+                said.setdefault(text.casefold(), text)
+        for key, text in said.items():
+            spelling.setdefault(key, text)
+            people[key] += 1
+    cards = [{
+        'id': _word_id(block_id, key),
+        'text': spelling[key],
+        'count': people[key],
+        'hidden': _word_id(block_id, key) in hidden,
+    } for key, _ in people.most_common(MAX_WORD_CARDS)]
+    return {
+        'type': 'wordcloud',
+        'count': len(values),
+        'items': cards,
+        # For beamers that still run the previous version; only the answers that are not hidden.
+        'words': [{'word': card['text'].lower(), 'count': card['count']} for card in cards if not card['hidden']],
+    }
+
+
 def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) -> tuple[int, dict, object]:
     """Return (answered_count, aggregates_by_block, spotlight_answer)."""
     if not slide:
@@ -498,7 +541,10 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
         by_key = answers_snapshot.get(bid, {})
         if not btype or not bid:
             continue
-        if btype in _POLL_TYPES:
+        if btype == 'wordcloud':
+            answered.update(by_key.keys())
+            aggregates[bid] = _word_cards(bid, list(by_key.values()), hidden_reflections)
+        elif btype in _POLL_TYPES:
             answered.update(by_key.keys())
             agg = studio._aggregate_block(blk, list(by_key.values()))
             if btype == 'balance_scale' and spotlight_key and spotlight_key in by_key:
@@ -541,8 +587,6 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
                 'count': len(by_key),
                 'counts': counts,
                 'goals': cards,
-                # For beamers that still run the previous version; only the cards that are not hidden.
-                'customGoals': [txt for gid, txt in goals.items() if gid not in hidden_reflections][-20:],
             }
     return len(answered), aggregates, spotlight_answer
 
@@ -928,6 +972,20 @@ def _slide_parts(value, slides: list) -> dict | None:
     return {'slide': index, 'count': count, 'starts': list(starts)}
 
 
+def _card_pages(value, slides: list) -> dict:
+    """How the beamer divides the written answers of a slide part into pages: the card each page starts with."""
+    if not isinstance(value, dict):
+        raise model.ElearningError('Choose a valid slide number.', 400)
+    index = _whole_number(value.get('slide'), 1, max(1, len(slides)), 'Choose a valid slide number.')
+    part = _whole_number(value.get('part'), 0, _MAX_SLIDE_PART, 'Choose a valid slide number.')
+    starts = value.get('starts')
+    if (not isinstance(starts, list) or not 1 <= len(starts) <= _MAX_CARD_PAGE + 1
+            or any(type(item) is not int for item in starts) or starts[0] != 0
+            or any(later <= earlier for earlier, later in zip(starts, starts[1:])) or starts[-1] > _MAX_CARD_PAGE * MAX_REFLECTION_CARDS):
+        raise model.ElearningError('Choose a valid slide number.', 400)
+    return {'slide': index, 'part': part, 'starts': list(starts)}
+
+
 def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     updated = dict(current)
     if 'status' in body:
@@ -1003,6 +1061,28 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         if spot:
             updated['resultsVisible'] = True
             updated['votingLocked'] = False
+
+    # Another slide, another part or results shown or hidden, also by choosing a participant for the balance,
+    # start again at the first page of cards.
+    if (slide_changed or int(updated.get('slidePart') or 0) != int(current.get('slidePart') or 0)
+            or bool(updated.get('resultsVisible')) != bool(current.get('resultsVisible'))):
+        updated['cardPage'] = 0
+        updated['cardPages'] = None
+    here = {'slide': updated.get('currentSlideIndex'), 'part': int(updated.get('slidePart') or 0)}
+    if 'cardPages' in body:
+        pages = _card_pages(body['cardPages'], slides)
+        if pages['slide'] == here['slide'] and pages['part'] == here['part']:
+            updated['cardPages'] = pages
+    if 'cardPage' in body:
+        page = _whole_number(body['cardPage'], 0, _MAX_CARD_PAGE, 'Choose a valid slide number.')
+        # A page turn names its slide and part; one that arrives after the slide or part changed is ignored.
+        where = body.get('cardPageOf') if isinstance(body.get('cardPageOf'), dict) else {}
+        if all(type(where.get(key)) is int and where[key] == here[key] for key in ('slide', 'part')):
+            updated['cardPage'] = page
+    pages = updated.get('cardPages') or {}
+    if pages.get('slide') == here['slide'] and pages.get('part') == here['part'] and pages.get('starts'):
+        # The beamer decides how many pages the cards take; every screen shows one of those.
+        updated['cardPage'] = min(int(updated.get('cardPage') or 0), len(pages['starts']) - 1)
 
     if 'toggleHideReflection' in body:
         rid = str(body['toggleHideReflection'] or '').strip()[:160]

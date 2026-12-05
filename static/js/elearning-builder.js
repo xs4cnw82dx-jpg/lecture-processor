@@ -8241,7 +8241,8 @@
     if (block.type === 'myth_fact') return { count: 24, counts: { myth: 15, fact: 9 } };
     if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), goals: [] };
     if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
-    if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['rust', 7], ['bewegen', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
+    // These four show all three outline colours of the cards.
+    if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['stress', 7], ['pijn', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
     if (block.type === 'balance_scale') return sampleBalance(block);
     if (block.type === 'scale') {
       var min = data.min ?? 0, max = data.max ?? 10, middle = Math.round((min + max) / 2);

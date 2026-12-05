@@ -127,6 +127,14 @@
   /* The change one step forward or back makes. A slide that needs two screens shows its second half first. */
   function step(session, total, node, delta) {
     if (session.status !== 'ended' && node && node.partCount) {
+      // Written answers that need more than one page are shown page by page, before the next part or slide.
+      // The page names its slide and part, so a late page turn never lands on another part.
+      if (session.resultsVisible && node.pageCount) {
+        var page = node.currentPage() + delta;
+        if (page >= 0 && page < node.pageCount()) {
+          return { cardPage: page, cardPageOf: { slide: Number(session.currentSlideIndex) || 0, part: node.currentPart() } };
+        }
+      }
       var part = node.currentPart() + delta;
       if (part >= 0 && part < node.partCount()) return { slidePart: part };
     }
@@ -134,6 +142,13 @@
     var target = Math.max(0, Math.min(total, now + delta));
     // Going back arrives at the end of the slide before.
     return target === now ? null : { currentSlideIndex: target, slidePart: delta < 0 ? 99 : 0 };
+  }
+
+  /* Whether the session stands on the last page of written answers that the beamer stored for this slide part. */
+  function onLastPage(session) {
+    var pages = session.cardPages;
+    var here = !!pages && pages.slide === (Number(session.currentSlideIndex) || 0) && pages.part === (Number(session.slidePart) || 0);
+    return here && Array.isArray(pages.starts) && (Number(session.cardPage) || 0) >= pages.starts.length - 1;
   }
 
   /* Course files need the author's sign-in, so a picture is fetched once and shown from memory. */
@@ -166,6 +181,28 @@
     return text.length === 6 ? text.slice(0, 3) + ' ' + text.slice(3) : text;
   }
   function joinUrl(code) { return location.origin + '/doe-mee/' + encodeURIComponent(code); }
+
+  // The three colours of the xPED logo. A card takes its colour from its own id, so the colour stays the same
+  // between polls and after a reload, and says nothing about who wrote it.
+  var OUTLINES = ['blue', 'yellow', 'mint'];
+  function outlineOf(id) {
+    var text = String(id || '');
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return OUTLINES[(hash >>> 0) % OUTLINES.length];
+  }
+
+  /* The answers of a word cloud as cards, the most frequent first. The editor's preview and a server of the
+     previous version give only words and counts. */
+  function wordCards(agg) {
+    if (agg && Array.isArray(agg.items)) return agg.items;
+    return ((agg && agg.words) || []).map(function (entry) {
+      return { id: 'word:' + entry.word, text: entry.word, count: entry.count, hidden: false };
+    });
+  }
 
   function create(options) {
     var uiText = options.uiText;
@@ -384,11 +421,12 @@
     function planPoll(block) {
       var bars = barRows((block.data.suggestions || []).map(function (item) { return { id: item.id, label: loc(item.label) }; }), 'xp-bars');
       var ownTitle = el('h3', 'xp-plan-own-title', uiText('presenter.planOwnTitle'));
-      var wall = cardWall();
+      var wall = cardWall('steps');
       var body = el('div', 'xp-poll-body xp-plan-poll');
       body.append(bars.node, ownTitle, wall.node);
       return {
         node: body,
+        wall: wall,
         update: function (view, agg) {
           var counts = view.session.resultsVisible ? (agg && agg.counts) || {} : {};
           var most = Math.max.apply(null, Object.values(counts).concat([1]));
@@ -404,56 +442,104 @@
       };
     }
 
-    function wordPoll() {
-      var cloud = el('div', 'xp-wordcloud');
-      return {
-        node: cloud,
-        update: function (view, agg) {
-          var words = view.session.resultsVisible ? (agg && agg.words) || [] : [];
-          if (!words.length) {
-            cloud.replaceChildren(el('p', 'xp-live-empty', view.session.resultsVisible ? uiText('presenter.waitingForWords') : uiText('presenter.votingOpen')));
-            return;
-          }
-          var top = Math.max(1, words[0].count || 1);
-          cloud.replaceChildren.apply(cloud, words.slice(0, 28).map(function (item, index) {
-            var share = item.count / top;
-            var chip = el('span', 'xp-cloud-word', item.word);
-            chip.dataset.weight = share > 0.75 ? '4' : share > 0.45 ? '3' : share > 0.25 ? '2' : '1';
-            chip.dataset.tone = String(index % 4);
-            return chip;
-          }));
-        },
-      };
-    }
-
-    /* Written answers as cards. A card stays the same element while new answers arrive, so a focused
-       button keeps its focus. "Verberg" takes a card off the screen of the room until it is shown again. */
-    function cardWall() {
+    /* Written answers as cards: reflections, own mini-plan steps and the answers of a word cloud. A card stays the
+       same element while new answers arrive, so a focused button keeps its focus. "Verberg" takes a card's text off
+       the screen of the room until it is shown again. An answer that several people gave says how many. `kind`
+       names the layout: 'words' puts a short answer and its buttons on one row, 'steps' stands one card per row. */
+    function cardWall(kind) {
       var wall = el('div', 'xp-card-wall');
+      if (kind) wall.dataset.cards = kind;
       var cards = new Map();
+      // The card each page starts with, and the page shown now.
+      var starts = [0];
+      var page = 0;
       function card(item) {
         var known = cards.get(item.id);
         if (!known) {
           var note = el('article', 'xp-answer-card');
+          note.dataset.outline = outlineOf(item.id);
           var text = el('p');
-          note.append(text);
+          var foot = el('div', 'xp-card-foot');
+          var count = el('span', 'xp-card-count');
+          foot.append(count);
+          note.append(text, foot);
           var hide = null;
           if (options.onHideReflection) {
             hide = el('button', 'xp-hide-card');
             hide.type = 'button';
             hide.addEventListener('click', function () { options.onHideReflection(item.id); });
-            note.append(hide);
+            foot.append(hide);
           }
-          known = { node: note, text: text, hide: hide };
+          known = { node: note, text: text, foot: foot, count: count, hide: hide };
           cards.set(item.id, known);
         }
+        var many = Number(item.count) > 1 && !item.hidden;
+        // A hidden answer is not on the page at all, only a neutral line, so nobody in the room can read it.
+        var shown = item.hidden ? uiText('presenter.hiddenCard') : item.text;
         known.node.classList.toggle('is-hidden', !!item.hidden);
-        if (known.text.textContent !== item.text) known.text.textContent = item.text;
+        if (known.text.textContent !== shown) known.text.textContent = shown;
+        known.count.textContent = many ? uiText('presenter.sameAnswer', { count: item.count }) : '';
+        known.count.hidden = !many;
+        known.foot.hidden = !many && !known.hide;
         if (known.hide) known.hide.textContent = item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard');
         return known.node;
       }
+      /* Pages of whole rows that fit the wall, measured with every card in its place. */
+      function measure() {
+        var kids = Array.from(wall.children);
+        kids.forEach(function (kid) { kid.hidden = false; });
+        wall.classList.remove('is-collapsed');
+        wall.scrollTop = 0;
+        var rows = [];
+        kids.forEach(function (kid, index) {
+          var last = rows[rows.length - 1];
+          if (!last || kid.offsetTop > last.top + 1) rows.push(last = { start: index, top: kid.offsetTop, bottom: 0 });
+          last.bottom = Math.max(last.bottom, kid.offsetTop + kid.offsetHeight);
+        });
+        var found = [0];
+        var top = rows.length ? rows[0].top : 0;
+        rows.forEach(function (row, index) {
+          if (index && row.bottom - top > wall.clientHeight + 1) {
+            found.push(row.start);
+            top = row.top;
+          }
+        });
+        return found;
+      }
+      function showPage(index) {
+        var kids = Array.from(wall.children);
+        wall.classList.remove('is-collapsed');
+        page = Math.max(0, Math.min(starts.length - 1, index));
+        var end = page + 1 < starts.length ? starts[page + 1] : kids.length;
+        kids.forEach(function (kid, at) { kid.hidden = at < starts[page] || at >= end; });
+      }
+      // Only some cards in place: none, or the first, which has to fit whatever the number of answers.
+      function only(count) {
+        Array.from(wall.children).forEach(function (kid, at) { kid.hidden = at >= count; });
+        wall.classList.toggle('is-collapsed', !count);
+      }
       return {
         node: wall,
+        measure: measure,
+        collapse: function () { only(0); },
+        first: function () { only(1); },
+        // Whether every card fits as it stands now.
+        fits: function () { return wall.scrollHeight <= wall.clientHeight + 1; },
+        // A division another screen decided on, as far as these cards reach.
+        paginate: function (given) {
+          var measured = measure();
+          var count = wall.childElementCount;
+          var usable = Array.isArray(given) && given.length ? given.filter(function (start) { return start < count; }) : null;
+          starts = usable && usable[0] === 0 ? usable : measured;
+          return starts.slice();
+        },
+        showPage: showPage,
+        pageCount: function () { return starts.length; },
+        // The cards on the page shown now, counted from 1, and all cards.
+        range: function () {
+          var count = wall.childElementCount;
+          return { from: Math.min(count, starts[page] + 1), to: page + 1 < starts.length ? starts[page + 1] : count, total: count };
+        },
         show: function (items) {
           var wanted = items.map(card);
           var ids = new Set(items.map(function (item) { return item.id; }));
@@ -467,20 +553,28 @@
       };
     }
 
-    function reflectionPoll() {
-      var wall = cardWall();
+    /* A question answered in writing: the cards, or what the room is waiting for. */
+    function cardPoll(itemsOf, waiting, kind) {
+      var wall = cardWall(kind);
       var empty = el('p', 'xp-live-empty');
       var body = el('div', 'xp-card-poll');
       body.append(empty, wall.node);
       return {
         node: body,
+        wall: wall,
         update: function (view, agg) {
-          var items = view.session.resultsVisible ? (agg && agg.items) || [] : [];
-          empty.textContent = view.session.resultsVisible ? uiText('presenter.waitingForAnswers') : uiText('presenter.votingOpen');
+          var items = view.session.resultsVisible ? itemsOf(agg) : [];
+          empty.textContent = view.session.resultsVisible ? waiting() : uiText('presenter.votingOpen');
           empty.hidden = items.length > 0;
           wall.show(items);
         },
       };
+    }
+    function reflectionPoll() {
+      return cardPoll(function (agg) { return (agg && agg.items) || []; }, function () { return uiText('presenter.waitingForAnswers'); });
+    }
+    function wordPoll() {
+      return cardPoll(wordCards, function () { return uiText('presenter.waitingForWords'); }, 'words');
     }
 
     /* One scale for a chosen participant or for the whole group, with the same drawing. */
@@ -554,6 +648,7 @@
       return {
         id: block.id,
         node: card,
+        wall: poll.wall || null,
         update: function (view) {
           var agg = view.aggregates[block.id];
           card.classList.toggle('has-results', !!view.session.resultsVisible);
@@ -720,7 +815,7 @@
         return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) { return smallestWords(svg) < READABLE; });
       }
       function overflows() {
-        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"]), .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
+        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"], [data-poll="wordcloud"]), .xp-poll-body, .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
           .some(function (box) { return box.scrollHeight > box.clientHeight + 2; }) || cardsCut();
       }
       /* Written cards scroll inside their own card, but the first row stays whole, clear of the fade at the
@@ -751,16 +846,78 @@
         var current = parts[part];
         place(current.items);
         content.dataset.zoom = current.zoom;
-        refit();
         frame.dataset.parts = String(parts.length);
-        partLabel.hidden = parts.length < 2;
-        partLabel.textContent = parts.length > 1 ? uiText('presenter.partOf', { n: part + 1, total: parts.length }) : '';
+        refit();
+        showLabel();
       }
-      /* The largest text with which this part fits the canvas as wide as it is now. */
+      /* The largest text with which this part fits the canvas as wide as it is now. The written answers then
+         take as many pages of whole cards as they need, so more answers never make the text smaller. */
       function refit() {
         if (!frame.isConnected || !parts.length || frame.parentElement.classList.contains('is-measuring')) return;
         polls.forEach(function (poll) { poll.update(seen); });
+        // The text size is chosen with the first card of each question, so more answers never make it smaller.
+        cardWalls().forEach(function (wall) { wall.first(); });
         content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
+        showPages();
+      }
+
+      /* The written answers of this part as one row of pages. Questions whose cards fit together share one page.
+         Otherwise the questions take turns: the pages of the first question with cards, then those of the next,
+         while the other questions show their question only. A page is known by the card it starts with, counted
+         over all cards of the part in that order, so every screen and the server share one list of numbers. */
+      var sharedPages = null;
+      var pages = [];
+      var page = 0;
+      function cardWalls() {
+        return polls.filter(function (poll) { return poll.wall && poll.node.isConnected; }).map(function (poll) { return poll.wall; });
+      }
+      function showPages() {
+        var walls = cardWalls().filter(function (wall) { return wall.node.childElementCount > 0; });
+        pages = [];
+        var together = walls.length < 2;
+        if (!together && sharedPages) together = sharedPages.length === 1;
+        else if (!together) {
+          walls.forEach(function (wall) { wall.measure(); });
+          together = walls.every(function (wall) { return wall.fits(); });
+        }
+        if (walls.length === 1) {
+          walls[0].paginate(sharedPages).forEach(function (start, index) { pages.push({ wall: walls[0], page: index, start: start }); });
+        } else if (together) {
+          if (walls.length) pages.push({ wall: null, page: 0, start: 0 });
+        } else {
+          var offset = 0;
+          walls.forEach(function (wall) {
+            var count = wall.node.childElementCount;
+            walls.forEach(function (other) { if (other !== wall) other.collapse(); });
+            // Another screen's division, as far as it falls on this question's cards.
+            var given = sharedPages && sharedPages.filter(function (start) { return start >= offset && start < offset + count; })
+              .map(function (start) { return start - offset; });
+            wall.paginate(given && given.length ? given : null).forEach(function (start, index) {
+              pages.push({ wall: wall, page: index, start: offset + start });
+            });
+            offset += count;
+          });
+        }
+        page = Math.max(0, Math.min(pages.length - 1, Number(seen.session.cardPage) || 0));
+        var now = pages[page];
+        walls.forEach(function (wall) {
+          if (!now || !now.wall) wall.measure();
+          else if (wall === now.wall) wall.showPage(now.page);
+          else wall.collapse();
+        });
+        showLabel();
+      }
+      function paged() { return seen.session.resultsVisible && pages.length > 1; }
+      // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.
+      function showLabel() {
+        var texts = parts.length > 1 ? [uiText('presenter.partOf', { n: part + 1, total: parts.length })] : [];
+        if (paged() && pages[page] && pages[page].wall) {
+          var range = pages[page].wall.range();
+          texts.push(range.from === range.to ? uiText('presenter.cardsPageOne', { n: range.from, total: range.total })
+            : uiText('presenter.cardsPage', range));
+        }
+        partLabel.textContent = texts.join(' · ');
+        partLabel.hidden = !texts.length;
       }
       /* Runs once the slide is on a canvas, because it measures. */
       function layoutSlide() {
@@ -809,6 +966,15 @@
 
       frame.layoutSlide = layoutSlide;
       frame.partCount = function () { return Math.max(1, parts.length); };
+      // Pages of written answers in the part shown now, while the results are shown.
+      frame.pageCount = function () { return paged() ? pages.length : 1; };
+      frame.currentPage = function () { return paged() ? page : 0; };
+      frame.pageStarts = function () { return pages.length ? pages.map(function (entry) { return entry.start; }) : [0]; };
+      frame.hasCards = function () { return pages.length > 0; };
+      frame.useCardPages = function (starts) {
+        sharedPages = Array.isArray(starts) ? starts : null;
+        if (frame.isConnected && parts.length) showPages();
+      };
       frame.partIds = function () { return parts.map(function (entry) { return entry.items.map(function (item) { return item.id; }); }); };
       frame.partStarts = partStarts;
       frame.useParts = useParts;
@@ -829,7 +995,7 @@
   }
 
   root.XpedSlideView = {
-    create: create, mount: mount, headings: headings, controls: controls, step: step,
-    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    create: create, mount: mount, headings: headings, controls: controls, step: step, onLastPage: onLastPage,
+    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
   };
 })(window);

@@ -96,6 +96,11 @@
     const parts = session.slideParts;
     return parts && parts.slide === index && Array.isArray(parts.starts) ? parts.starts : null;
   }
+  // The same for the pages of written answers in the part shown now.
+  function pagesOf(index, part) {
+    const pages = session.cardPages;
+    return pages && pages.slide === index && pages.part === part && Array.isArray(pages.starts) ? pages.starts : null;
+  }
 
   function showSlides(index) {
     const starts = partsOf(index);
@@ -109,18 +114,34 @@
     if (nowNode && starts) nowNode.useParts(starts);
     const part = nowNode ? Math.min(nowNode.partCount() - 1, Number(session.slidePart) || 0) : 0;
     if (nowNode) {
+      nowNode.useCardPages(pagesOf(index, part));
       if (part !== nowNode.currentPart()) nowNode.showPart(part);
       nowNode.updatePolls(pollView());
     } else if (live.participantCount !== undefined) $('xpn-now').querySelector('.xp-lobby')?.updateCount(live.participantCount);
 
-    const more = !!nowNode && part + 1 < nowNode.partCount();
+    // Next come the following written answers of this slide, the rest of the slide, or the next slide.
+    const page = nowNode ? nowNode.currentPage() : 0;
+    const morePages = !!nowNode && !!session.resultsVisible && page + 1 < nowNode.pageCount();
+    const more = morePages || (!!nowNode && part + 1 < nowNode.partCount());
     const upcoming = more ? slideAt(index) : slideAt(index + 1);
     $('xpn-next-title').textContent = !upcoming ? uiText('presenter.lastSlide') : more ? uiText('presenter.restOfSlide') : titleOf(upcoming);
     $('xpn-upcoming').hidden = !upcoming;
-    const wanted = upcoming ? [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : ''].join('|') : '';
+    const wanted = !upcoming ? '' : morePages
+      ? [session.code, upcoming.slideIndex, part, 'page', page + 1, nowNode.pageStarts().join(','), JSON.stringify(live.aggregates || {})].join('|')
+      : [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : ''].join('|');
     if (wanted === nextKey) return;
     nextKey = wanted;
     if (!upcoming) return;
+    if (morePages) {
+      const next = { ...pollView(), session: { ...session, cardPage: page + 1 } };
+      const node = view.renderSlide(upcoming, next);
+      nextCanvas.show(node);
+      node.useParts(nowNode.partStarts());
+      node.useCardPages(nowNode.pageStarts());
+      node.showPart(part);
+      node.updatePolls(next);
+      return;
+    }
     const node = view.renderSlide(upcoming, { session: { status: 'active' }, aggregates: {} });
     nextCanvas.show(node);
     if (more) {
@@ -329,7 +350,9 @@
   async function step(delta) {
     if (!session || session.status === 'ended') return;
     if (await askBeamer({ step: delta })) return;
-    const patch = View.step(session, slides.length, nowNode, delta);
+    let patch = View.step(session, slides.length, nowNode, delta);
+    // After the last page the beamer stored, the next press goes on to the next part or slide.
+    if (patch && 'cardPage' in patch && delta > 0 && View.onLastPage(session)) patch = View.step({ ...session, resultsVisible: false }, slides.length, nowNode, delta);
     if (patch) send(patch);
   }
   function startFailed(text) {
