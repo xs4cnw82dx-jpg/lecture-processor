@@ -547,6 +547,8 @@ FACTOR_TEXTS = {'question': 200, 'lowLabel': 80, 'highLabel': 80}
 INSTAGRAM_POST_RE = re.compile(r'^[A-Za-z0-9_-]{5,64}$')
 # The title of that post, copied from the list of posts, so learner pages need not load the list.
 POST_TITLE_LIMIT = 80
+# How people fill in a balance: a score from 1 to 5 per item (the default), or the classic chips with three levels.
+BALANCE_SCALE_STYLES = ('scores', 'classic')
 
 
 def safe_external_url(raw: object) -> str:
@@ -994,6 +996,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'resourceLabel': normalize_localized(data.get('resourceLabel'), 150, default_lang),
             'factors': _normalize_factors(data.get('factors'), default_lang),
             'otherColor': _balance_other_colour(data),
+            'scaleStyle': data['scaleStyle'] if data.get('scaleStyle') in BALANCE_SCALE_STYLES else 'scores',
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),

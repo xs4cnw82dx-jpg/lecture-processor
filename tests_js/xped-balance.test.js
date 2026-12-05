@@ -107,6 +107,24 @@ test('tips: visible items with a score of 4 or 5 that have a post, the highest f
   assert.deepEqual(Balance.tips(block, { d: 3 }, nl, 'de').map(tip => tip.title), ['Mehr zu d']);
 });
 
+test('the classic view shows a score as the nearest of three levels and keeps a level as the score 2 × level − 1', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(Balance.levelOf), [1, 2, 2, 3, 3]);
+  assert.deepEqual([0, 1, 2, 3].map(Balance.levelScore), [0, 1, 3, 5]);
+  // A level kept as a score shows as that level again.
+  for (const level of [1, 2, 3]) assert.equal(Balance.levelOf(Balance.levelScore(level)), level);
+  // No score, or something that is no whole number from 1, is 'not chosen'; above 5 stays a lot.
+  for (const nothing of [undefined, null, 0, -1, 2.5, '3', true]) assert.equal(Balance.levelOf(nothing), 0, String(nothing));
+  assert.equal(Balance.levelOf(9), 3);
+  // An old answer with levels reads as scores, and so as the same levels.
+  const found = Balance.scoresOf({ werk: 1, slaap: 2, zorgen: 3 }).factors;
+  assert.deepEqual(Object.values(found).map(Balance.levelOf), [1, 2, 3]);
+});
+
+test('a balance is in the classic view only when its author chose that view', () => {
+  assert.equal(Balance.styleOf({ scaleStyle: 'classic' }), 'classic');
+  for (const other of [{ scaleStyle: 'scores' }, { scaleStyle: 'Classic' }, {}, null, undefined]) assert.equal(Balance.styleOf(other), 'scores');
+});
+
 test('the group Overige takes the colour the author chose, coral when there is none', () => {
   assert.equal(Balance.colour('coral'), Balance.colour('other', 'coral'));
   assert.equal(Balance.colour('general', 'bio'), Balance.colour('bio'));

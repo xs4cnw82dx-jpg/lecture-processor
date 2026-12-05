@@ -216,6 +216,35 @@ def test_the_overige_colour_is_kept_or_follows_the_colour_learners_saw(domains, 
         assert _block(_course(*data['factors']))['data']['otherColor'] == colour
 
 
+@pytest.mark.parametrize('given, kept', [
+    (None, 'scores'), ('scores', 'scores'), ('classic', 'classic'), ('Classic', 'scores'), (' classic', 'scores'),
+    ('chips', 'scores'), (3, 'scores'), (['classic'], 'scores'), ({'style': 'classic'}, 'scores'),
+])
+def test_a_balance_keeps_the_view_the_author_chose_and_otherwise_shows_scores(given, kept):
+    data = _block(_course(_factor('f_a'), **({} if given is None else {'scaleStyle': given})))['data']
+    assert data['scaleStyle'] == kept
+    # Saving the saved balance again keeps the view.
+    assert _block(_course(*data['factors'], scaleStyle=data['scaleStyle']))['data']['scaleStyle'] == kept
+
+
+def test_the_classic_view_reaches_the_phones_and_its_answers_count_like_any_other(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    course = db.get('elearning_expeditions/pres-course')
+    course['modules'][0]['steps'][1]['blocks'][0]['data']['scaleStyle'] = 'classic'
+    db.put('elearning_expeditions/pres-course', {**course, 'modules': model.validate_authored_expedition(course)['modules']})
+    code = _start(client, slide=2)
+    shown = client.get(f'/api/elearning/public/live/{code}?sid=lrn_classic_1').json['currentSlide']['blocks']
+    assert next(block for block in shown if block['id'] == 'blk_bal')['data']['scaleStyle'] == 'classic'
+    # The classic chips send a little, medium and a lot as the scores 1, 3 and 5, and an own item at medium as 3.
+    sent = {'_v': 2, 'f_load': 5, 'f_res': 1, '_custom': [{'id': 'c_a', 'label': 'Koor', 'category': 'resource', 'domain': 'other', 'score': 3}]}
+    assert _answer(client, code, 'lrn_classic_1', 'blk_bal', sent).json['value'] == sent
+    assert _answer(client, code, 'lrn_scores_1', 'blk_bal', {'_v': 2, 'f_load': 3, 'f_res': 4}).status_code == 200
+    total = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_bal']
+    assert total['factors'] == {'f_load': {'people': 2, 'total': 8}, 'f_res': {'people': 2, 'total': 5}}
+    assert (total['count'], total['avgLoad'], total['avgResource']) == (2, 4.0, 4.0)
+
+
 def test_translators_get_the_question_and_end_labels_of_every_item(setup):
     client, store = setup
     factor = _factor('f_sleep', question=_text('Hoe vaak slaap je slecht?'), lowLabel=_text('Bijna nooit'), highLabel=_text('Elke nacht'))

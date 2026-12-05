@@ -4222,6 +4222,21 @@
       open.addEventListener('click', function () { openBalanceItems(blk.id, open); });
       inspectorBodyEl.appendChild(open);
     }
+    // How people fill it in. Both views keep scores, so the author can switch at any time without losing answers.
+    var viewLabel = academyUi ? uiText('builder.balanceView') : 'View';
+    var view = choiceRow(viewLabel, d.scaleStyle === 'classic' ? 'classic' : 'scores', [
+      ['scores', academyUi ? uiText('builder.balanceViewScores') : 'New: 1 to 5 per item'],
+      ['classic', academyUi ? uiText('builder.balanceViewClassic') : 'Classic: tap, 3 levels'],
+    ], function (value) {
+      if (value !== (d.scaleStyle === 'classic' ? 'classic' : 'scores')) mutate(function () { d.scaleStyle = value; }, { label: viewLabel });
+    });
+    var viewHelp = document.createElement('p');
+    viewHelp.className = 'el-inspector-hint';
+    viewHelp.id = Model.uid('hint');
+    viewHelp.textContent = academyUi ? uiText('builder.balanceViewHelp') : 'You can switch at any time; answers are kept.';
+    view.querySelector('.el-choice-row').setAttribute('aria-describedby', viewHelp.id);
+    view.appendChild(viewHelp);
+    inspectorBodyEl.appendChild(view);
     locField(uiText('Left Label (Load)'), 'loadLabel', false);
     locField(uiText('Right Label (Resources)'), 'resourceLabel', false);
     inspectorBodyEl.appendChild(fieldCheck(uiText('builder.ownFactors'), d.allowLearnerPersonalize !== false, function (v) {
