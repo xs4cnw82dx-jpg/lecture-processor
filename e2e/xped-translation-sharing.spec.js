@@ -21,7 +21,7 @@ async function openTranslations(page, fixture) {
   await page.getByRole('tab', {name:'Translate', exact:true}).click();
 }
 
-test('the preview names the language of untranslated text without a badge and keeps the phone editing position', async ({page}) => {
+test('translation links identify the actual fallback language and retain phone editing position', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
   const fixture = await editorFixture(page);
   fixture.exp.startPage.subtitle = {nl:'', en:'Only this English passage exists.', de:''};
@@ -31,9 +31,7 @@ test('the preview names the language of untranslated text without a badge and ke
   await row.getByRole('button',{name:/Preview Start/}).click();
   const sheet = page.locator('#el-tr-preview-dialog');
   await expect(sheet.getByText('Only this English passage exists.')).toHaveAttribute('lang','en');
-  await expect(sheet.getByText('Translation incomplete')).toHaveCount(0);
-  await expect(sheet.getByRole('button',{name:/fallback/})).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await sheet.getByRole('button',{name:/Translate Start Page · Subtitle \(EN fallback\)/}).click();
   await expect(field).toBeFocused();
   await field.fill('Eine kurze Einführung.');
   await field.evaluate(ta => ta.setSelectionRange(5,9));
@@ -42,6 +40,29 @@ test('the preview names the language of untranslated text without a badge and ke
   await page.keyboard.press('Escape');
   await expect(field).toBeFocused();
   expect(await field.evaluate(ta=>[ta.selectionStart, ta.selectionEnd])).toEqual([5,9]);
+});
+
+test('the Lecture Processor editor keeps its fallback badges and its status dots', async ({page}) => {
+  const fixture = await editorFixture(page);
+  fixture.exp.startPage.title = {nl:'Het pad', en:'The route', de:'Der Weg', _review:{de:true}};
+  fixture.exp.startPage.subtitle = {nl:'', en:'Only this English passage exists.', de:''};
+  await openTranslations(page,fixture);
+  const row = key => page.locator('[data-field-key="'+key+'"]');
+  await row('startPage.subtitle').getByRole('textbox').focus();
+  // The untranslated passage keeps its badge in the preview, and the badge leads to its field.
+  const badge = page.locator('#el-tr-preview-stage').getByRole('button',{name:/Translate Start Page · Subtitle \(EN fallback\)/});
+  await expect(badge).toHaveText('Translation incomplete');
+  await expect(badge).toHaveCSS('border-radius', '999px');
+  // The statuses stay a dot with text, without a background, as before the Academy's tags.
+  const statuses = [['startPage.subtitle','Missing'],['startPage.title','Review'],['startPage.eyebrow','Done']];
+  for (const [key, text] of statuses) {
+    const status = row(key).locator('.el-status-inline');
+    await expect(status).toHaveText(text);
+    await expect(status).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(status).toHaveCSS('padding-left', '0px');
+  }
+  await badge.click();
+  await expect(row('startPage.subtitle').getByRole('textbox')).toBeFocused();
 });
 
 test('source text replacement can be undone and missing fields leave the filter on blur',async ({page})=>{
@@ -357,7 +378,7 @@ test('overlapping revisions preserve a downloadable local draft and require conf
   await expect(page.locator('#el-exp-title')).toBeEnabled();
 });
 
-test('formatted fallback copy keeps its own language when another block uses identical wording', async ({page}) => {
+test('formatted fallback copy links to its own translation when another block uses identical wording', async ({page}) => {
   const fixture=await editorFixture(page);
   const step=fixture.exp.modules[0].steps[0];
   const formatted='Understand **persistent pain** and activity.\n\n- First idea\n- Second idea';
@@ -371,11 +392,10 @@ test('formatted fallback copy keeps its own language when another block uses ide
   await field.focus();
   const stage=page.locator('#el-tr-preview-stage');
   await expect(stage.locator('[data-block-id="'+missing.id+'"] .xped-richtext-body')).toHaveAttribute('lang','en');
-  await expect(stage.locator('[data-block-id="'+translated.id+'"] .xped-richtext-body')).not.toHaveAttribute('lang','en');
-  // Untranslated text has no badge in the preview.
-  await expect(stage.getByText('Translation incomplete')).toHaveCount(0);
+  await expect(stage.locator('[data-block-id="'+translated.id+'"] .el-tr-fallback-pill')).toHaveCount(0);
+  await stage.getByRole('button',{name:/Translate .*Body text \(EN fallback\)/}).click();
+  await expect(field).toBeFocused();
   await field.fill('Mein eigener Text');
-  await expect(stage.locator('[data-block-id="'+missing.id+'"] .xped-richtext-body')).not.toHaveAttribute('lang','en');
   await expect(page.locator('#el-undo-btn')).toBeHidden();
   await expect(page.locator('#el-redo-btn')).toBeHidden();
 });
