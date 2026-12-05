@@ -485,3 +485,26 @@ test('the beamer legend has the group Overige in the colour the author chose', a
   await expect(scale.locator('.xped-balance-ball circle[stroke="#ffffff"]')).toHaveCount(1);
   await expect(page.getByRole('img', { name: /Mantelzorg/ })).toBeVisible();
 });
+
+test('a click on a tile that is partly under the scale at the top opens its panel', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await selfPaced(page, request, academyOrigin, balanceBlock());
+  const tile = page.getByRole('button', { name: 'Bang om te bewegen, nog geen score' });
+  // The scale sticks at the top; the page goes down until the scale covers the top third of the tile.
+  const place = () => page.evaluate(() => {
+    const head = document.querySelector('.xb-head').getBoundingClientRect();
+    const node = document.querySelector('[aria-label="Bang om te bewegen, nog geen score"]').getBoundingClientRect();
+    window.scrollTo({ top: window.scrollY + node.top - (head.bottom - node.height / 3), behavior: 'instant' });
+  });
+  for (let step = 0; step < 3; step++) {
+    await place();
+    await page.waitForTimeout(150);
+  }
+  const [box, head] = await Promise.all([tile.boundingBox(), page.locator('.xb-head').boundingBox()]);
+  expect(box.y).toBeLessThan(head.y + head.height);
+  expect(box.y + box.height / 2).toBeGreaterThan(head.y + head.height);
+  // The mouse presses on the part that shows, just under the scale; the panel opens under the tile's row.
+  await page.mouse.click(box.x + box.width / 2, head.y + head.height + 5);
+  await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel houdt angst je tegen om te bewegen?');
+  await expect(tile).toHaveAttribute('aria-expanded', 'true');
+});
