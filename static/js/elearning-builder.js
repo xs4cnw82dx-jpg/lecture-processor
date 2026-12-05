@@ -6186,37 +6186,15 @@
     var ctx = state.trActiveContext;
     var allRows = Model.extractTranslationRows(state.exp, state.trSource, state.trTarget);
     var byField = new Map(allRows.map(function (row) { return [row.locObj, row]; }));
-    var badges = new WeakMap();
+    // Text that is not translated yet shows in the language it has, and says so with lang for a screen reader.
     function annotateField(node, localized) {
       var row = byField.get(localized);
-      var oldBadge = badges.get(node);
-      if (oldBadge) { oldBadge.remove(); badges.delete(node); }
       node.removeAttribute('lang');
       if (!row || String(localized[state.trTarget] || '').trim()) return;
       var actualLang = [state.exp.defaultLanguage || 'nl'].concat(Model.SUPPORTED_LANGS).find(function (lang) {
         return String(localized[lang] || '').trim();
       });
-      if (!actualLang) return;
-      node.lang = actualLang;
-      var pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'el-tr-fallback-pill';
-      pill.textContent = uiText('Translation incomplete');
-      pill.title = actualLang.toUpperCase() + uiText(' fallback');
-      // The name keeps the language actually shown; a title alone is not reliably announced.
-      pill.setAttribute('aria-label', uiText('Translate ') + translationLocation(row.location) + ' (' + pill.title + ') · ' + uiText('Translation incomplete'));
-      pill.addEventListener('click', function () {
-        var sheet = document.getElementById('el-tr-preview-dialog');
-        if (sheet.open) { state.trLastActiveKey = row.key; sheet.close(); }
-        jumpToTranslationField(row.key);
-      });
-      badges.set(node, pill);
-      queueMicrotask(function () {
-        if (!stageEl.contains(node) || badges.get(node) !== pill) return;
-        var anchor = node.closest('button, a, label, summary') || node;
-        if (anchor.tagName === 'SUMMARY') anchor.parentElement.before(pill);
-        else anchor.after(pill);
-      });
+      if (actualLang) node.lang = actualLang;
     }
 
     if (ctx.type === 'startPage') {
@@ -6478,9 +6456,10 @@
     translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '');
   }
 
+  /* The status of one field: missing in yellow, to review in blue and done in green, as on the translations page. */
   function updateTranslationBadge(rowElement, badge, status) {
     rowElement.dataset.status = status;
-    badge.className = 'el-status-inline ' + (status === 'translated' ? 'is-live' : (status === 'needs_review' ? 'is-warn' : ''));
+    badge.className = 'el-tr-status ' + (status === 'translated' ? 'is-done' : (status === 'needs_review' ? 'is-review' : 'is-missing'));
     badge.textContent = status === 'needs_review' ? uiText('Review') : (status === 'translated' ? uiText('Done') : uiText('Missing'));
   }
 
@@ -6489,7 +6468,7 @@
     var byKey = new Map(rows.map(function (row) { return [row.key, row.status]; }));
     translateRowsEl.querySelectorAll('.el-tr-row').forEach(function (node) {
       var status = byKey.get(node.dataset.fieldKey) || 'untranslated';
-      updateTranslationBadge(node, node.querySelector('.el-status-inline'), status);
+      updateTranslationBadge(node, node.querySelector('.el-tr-status'), status);
       if (state.trFilter !== 'all' && status !== state.trFilter && !node.contains(document.activeElement)) node.remove();
     });
     translateRowsEl.querySelectorAll('.el-tr-group').forEach(function (group) {

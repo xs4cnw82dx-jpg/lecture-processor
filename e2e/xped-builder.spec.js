@@ -186,7 +186,7 @@ test('translation review follows the accepted source edit and clears after revie
   await expect(page.locator('#el-tr-autosave')).toHaveText('Saved');
   await expect(target).toBeFocused();
   await expect(row).toHaveAttribute('data-status', 'translated');
-  await expect(row.locator('.el-status-inline')).toHaveText('Done');
+  await expect(row.locator('.el-tr-status')).toHaveText('Done');
   await page.locator('[data-mode=preview]').click();
   await page.locator('[data-mode=translate]').click();
   await expect(row).toHaveAttribute('data-status', 'translated');
