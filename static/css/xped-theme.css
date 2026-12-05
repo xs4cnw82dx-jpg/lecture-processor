@@ -91,6 +91,9 @@
   --xped-balance-general: #8eb1cc;
   --xped-balance-psycho: #2b9be8;
   --xped-balance-coral: #f27874;
+  /* The two sides of a scale, as on the take-home card: Belasting and Belastbaarheid. */
+  --xped-balance-load: #b0453c;
+  --xped-balance-resource: #0f7a5c;
   --xped-balance-bio-soft: #d8fbf0;
   --xped-balance-psycho-soft: #dceefb;
   --xped-balance-social-soft: #fff3bd;
@@ -2187,7 +2190,13 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xb-tabs { display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
 .xb-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
 .xb-tab-name { overflow-wrap: anywhere; }
-.xb-tab[aria-selected="true"] { background: var(--xped-navy); color: var(--xped-on-navy); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
+.xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
+/* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
+   xped-balance.js, with dark letters on a light colour. */
+:is(.xb-tab, .xb-panel-title)[data-side="load"] { --xb-side: var(--xb-load, var(--xped-balance-load)); --xb-side-ink: var(--xb-load-ink, var(--xped-white)); }
+:is(.xb-tab, .xb-panel-title)[data-side="resource"] { --xb-side: var(--xb-resource, var(--xped-balance-resource)); --xb-side-ink: var(--xb-resource-ink, var(--xped-white)); }
+/* The side colours stay the same in the learner's dark appearance, so their letters do too (above academy-base.css). */
+.xb-picker .xb-tabs > .xb-tab[data-side][aria-selected="true"] { color: var(--xb-side-ink); }
 .xb-tab:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-count { flex: none; min-width: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 0.85rem; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
 .xb-intro { margin: 12px 0 0; color: var(--xped-ink-muted); font-size: 0.95rem; line-height: 1.45; }
@@ -2273,7 +2282,8 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 .xb-picker.is-editing .xb-tabs { display: none; }
 .xb-picker.is-editing .xb-panels { display: grid; gap: 24px; }
 .xb-picker.is-editing .xb-panel { display: grid; gap: 16px; }
-.xb-picker.is-editing .xb-panel-title { display: block; }
+/* The title of a side is a tag in its colour, as in the corners of the scale on the beamer. */
+.xb-picker.is-editing .xb-panel-title { display: block; justify-self: start; padding: 3px 12px; border-radius: 8px; background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); }
 @container xb-tiles (min-width: 520px) {
   .xb-tile { flex: 0 1 calc((100% - 16px) / 3); }
   .xb-tile.is-add { flex-basis: calc((100% - 16px) / 3); }

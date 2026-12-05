@@ -2645,7 +2645,7 @@
     "drawing.resourceDefault": "Belastbarkeit",
     "drawing.wordOf": "Wort {label}",
     "drawing.dishOf": "Schale {label}",
-    "drawing.lowContrast": "Auf dem dunkelblauen Hintergrund schlecht lesbar.",
+    "drawing.lowContrastTag": "Das Wort ist auf dieser Farbe schlecht lesbar.",
     "drawing.reset": "Standardfarben",
     "drawing.allColours": "Alle {count} Farben",
     "drawing.fewerColours": "Weniger Farben",

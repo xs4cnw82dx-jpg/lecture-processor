@@ -101,6 +101,26 @@
 .el-status-inline.is-live::before { background: var(--xped-mint-bright); }
 .el-status-inline.is-warn { color: var(--theme-warning-ink); }
 .el-status-inline.is-warn::before { background: var(--xped-yellow); }
+/* The status of a field in the Academy's translation view: missing (yellow), to review (blue) or done (green).
+   One shape, three tones. */
+[data-product="academy"] .el-tr-status {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--el-tr-status-line);
+  border-radius: 999px;
+  background: var(--el-tr-status-soft);
+  color: var(--el-tr-status-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+[data-product="academy"] .el-tr-status.is-missing { --el-tr-status-soft: var(--theme-warning-soft); --el-tr-status-line: var(--theme-warning-line); --el-tr-status-ink: var(--theme-warning-ink); }
+[data-product="academy"] .el-tr-status.is-review { --el-tr-status-soft: var(--theme-accent-soft); --el-tr-status-line: var(--theme-accent-line); --el-tr-status-ink: var(--theme-accent-ink); }
+[data-product="academy"] .el-tr-status.is-done { --el-tr-status-soft: var(--theme-success-soft); --el-tr-status-line: var(--theme-success-line); --el-tr-status-ink: var(--theme-success-ink); }
 
 /* ==========================================================================
    Full-Viewport Studio Shell (elearning_builder.html)

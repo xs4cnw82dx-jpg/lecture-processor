@@ -146,17 +146,25 @@ test('a drawing from the library goes onto a slide, and a scale gets its own col
 
   await page.locator('.el-step-row', { hasText: 'De weegschaal' }).click();
   const colours = page.locator('.el-balance-colours');
-  await pick(page, colours.getByRole('button', { name: /^Kleur van Woord Belasting/ }), 'Rood');
-  await expect(colours).toContainText('Slecht te lezen op de donkerblauwe achtergrond.');
-  await pick(page, colours.getByRole('button', { name: /^Kleur van Woord Belasting/ }), 'Geel');
-  await expect(colours).not.toContainText('Slecht te lezen');
+  const word = colours.getByRole('button', { name: /^Kleur van Woord Belasting/ });
+  // The word is a tag in its colour with white or dark blue letters; a colour that neither reads well on gets a note.
+  await word.click();
+  await page.locator('.xd-popover').getByLabel('Eigen kleurcode').fill('#3c9a4b');
+  await page.locator('.xd-popover').getByRole('button', { name: 'Gebruik', exact: true }).click();
+  await expect(colours).toContainText('Het woord is slecht te lezen op deze kleur.');
+  await pick(page, word, 'Rood');
+  await expect(colours).not.toContainText('slecht te lezen');
+  await pick(page, word, 'Geel');
   await expect.poll(async () => (await block('blk_bal')).colors).toEqual({ loadText: '#ffd617' });
 
-  // The beamer shows the word in the chosen colour.
+  // The beamer shows the word on a tag in the chosen colour, with dark letters on the yellow.
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
   const code = (await page.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '');
   await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: 2 } });
-  await expect(page.locator('.xped-balance-figure text', { hasText: /^Belasting$/ })).toHaveAttribute('fill', '#ffd617');
+  const tag = page.locator('.xped-balance-figure .xped-balance-tag[data-side="load"]');
+  await expect(tag.locator('text')).toHaveText('Belasting');
+  await expect(tag.locator('rect')).toHaveAttribute('fill', '#ffd617');
+  await expect(tag.locator('text')).toHaveAttribute('fill', '#062940');
 });
 
 test('an existing drawing opens with its look, its texts change line by line, and a colleague\'s change in the meantime is kept', async ({ academyPage: page, academyOrigin, request }) => {

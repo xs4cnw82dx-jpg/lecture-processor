@@ -42,6 +42,29 @@ test('translation links identify the actual fallback language and retain phone e
   expect(await field.evaluate(ta=>[ta.selectionStart, ta.selectionEnd])).toEqual([5,9]);
 });
 
+test('the Lecture Processor editor keeps its fallback badges and its status dots', async ({page}) => {
+  const fixture = await editorFixture(page);
+  fixture.exp.startPage.title = {nl:'Het pad', en:'The route', de:'Der Weg', _review:{de:true}};
+  fixture.exp.startPage.subtitle = {nl:'', en:'Only this English passage exists.', de:''};
+  await openTranslations(page,fixture);
+  const row = key => page.locator('[data-field-key="'+key+'"]');
+  await row('startPage.subtitle').getByRole('textbox').focus();
+  // The untranslated passage keeps its badge in the preview, and the badge leads to its field.
+  const badge = page.locator('#el-tr-preview-stage').getByRole('button',{name:/Translate Start Page · Subtitle \(EN fallback\)/});
+  await expect(badge).toHaveText('Translation incomplete');
+  await expect(badge).toHaveCSS('border-radius', '999px');
+  // The statuses stay a dot with text, without a background, as before the Academy's tags.
+  const statuses = [['startPage.subtitle','Missing'],['startPage.title','Review'],['startPage.eyebrow','Done']];
+  for (const [key, text] of statuses) {
+    const status = row(key).locator('.el-status-inline');
+    await expect(status).toHaveText(text);
+    await expect(status).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(status).toHaveCSS('padding-left', '0px');
+  }
+  await badge.click();
+  await expect(row('startPage.subtitle').getByRole('textbox')).toBeFocused();
+});
+
 test('source text replacement can be undone and missing fields leave the filter on blur',async ({page})=>{
   const fixture = await editorFixture(page);
   fixture.exp.startPage.title = {nl:'Het pad',en:'The route',de:'Der Weg'};

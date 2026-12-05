@@ -12,6 +12,8 @@
   --xl-mint-bright: #1fe4a9;
   --xl-mint-soft: #e6f9f2;
   --xl-mint-ink: #0b5f49;
+  /* The green of "Deelname is anoniem" on the beamer (--xp-mint in academy-slide.css). */
+  --xl-anonymous: #0f765e;
   --xl-blue-ink: #00619d;
   --xl-blue: #007acc;
   --xl-blue-soft: #e6f3fc;
@@ -106,13 +108,16 @@
   line-height: 1.5;
   color: var(--xl-muted);
 }
+/* As on the beamer's QR card: a lock and a green line, no pill. */
 .xl-anonymous {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   margin: 0;
-  padding: 6px 14px;
-  border-radius: var(--ac-radius-round);
-  background: var(--xl-mint-soft);
-  color: var(--xl-mint-ink);
+  color: var(--xl-anonymous);
+  font-size: 17px;
   font-weight: var(--xped-weight-semibold);
+  line-height: 1.3;
 }
 .xl-hint { margin: 0; color: var(--xl-muted); font-size: 15px; line-height: 1.45; }
 .xl-info-card { justify-items: start; }

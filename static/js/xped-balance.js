@@ -17,6 +17,11 @@
   // The colours an author can give the group Overige; coral when nothing (valid) was chosen.
   var TONES = ['bio', 'psycho', 'social', 'coral', 'general'];
   var BALL = { bio: ['#1fe4a9', '#12b587'], psycho: ['#2b9be8', '#1a78bd'], social: ['#ffd617', '#dcb400'], coral: ['#f27874', '#cf544f'], general: ['#8eb1cc', '#6b8fab'] };
+  // The colour of each side, as on the take-home card: the dish and the name of a side share it.
+  var SIDE_COLOURS = { loadText: '#b0453c', loadPan: '#b0453c', resourceText: '#0f7a5c', resourcePan: '#0f7a5c' };
+  // The colours these parts had before. A scale that stored one of them shows today's colour.
+  var OLD_COLOURS = { loadText: '#ffb3ab', loadPan: '#d97a74', resourceText: '#76f6cf', resourcePan: '#1fe4a9' };
+  var NAVY = '#062940';
   var POST = /^[A-Za-z0-9_-]{5,64}$/;
   var RESERVED = ['_v', '_custom', '_weights'];
   var FONT = 'General Sans, Arial, sans-serif';
@@ -305,6 +310,38 @@
     });
   }
 
+  /* The colours of the names and dishes of a scale: what the author chose, or the colour of the side. */
+  function sideColours(chosen) {
+    var out = {};
+    Object.keys(SIDE_COLOURS).forEach(function (part) {
+      var value = String((chosen && chosen[part]) || '').toLowerCase();
+      out[part] = /^#[0-9a-f]{6}$/.test(value) && value !== OLD_COLOURS[part] ? value : SIDE_COLOURS[part];
+    });
+    return out;
+  }
+  /* What the editor stores for a colour an author picks: nothing for the colour of the side, and a colour one step
+     away for a former default, which would otherwise be read as today's colour. */
+  function storedColour(part, picked) {
+    var value = String(picked || '').toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(value) || value === SIDE_COLOURS[part]) return null;
+    if (value !== OLD_COLOURS[part]) return value;
+    var blue = parseInt(value.slice(5), 16);
+    return value.slice(0, 5) + ('0' + (blue < 255 ? blue + 1 : blue - 1).toString(16)).slice(-2);
+  }
+  function luminance(hex) {
+    var channels = [1, 3, 5].map(function (at) {
+      var c = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  function contrast(a, b) {
+    var one = luminance(a), two = luminance(b);
+    return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
+  }
+  /* The letters on a tag of this colour: white, or dark blue when that reads better. */
+  function inkOn(fill) { return contrast('#ffffff', fill) >= contrast(NAVY, fill) ? '#ffffff' : NAVY; }
+
   /* Overige in the colour of another group gets a white ring inside its dots and balls, so colour is not the only cue. */
   function ringed(group, otherColor) { return groupOf(group) === 'other' && GROUPS.indexOf(toneOf(otherColor)) >= 0; }
 
@@ -340,6 +377,30 @@
     var node = shape('text', Object.assign({ x: round(x), y: round(y), 'font-size': round(size), fill: '#ffffff', 'font-family': FONT, 'font-weight': 500 }, extra));
     node.textContent = value;
     return node;
+  }
+
+  /* The width of a bold word at size 1, measured in the page's font where a canvas can, else estimated. */
+  var measure = null;
+  function boldWidth(value) {
+    if (measure === null) {
+      try { measure = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : false; } catch (_) { measure = false; }
+    }
+    if (!measure) return value.length * 0.6;
+    measure.font = '700 100px "General Sans", Arial, sans-serif';
+    return measure.measureText(value).width / 100;
+  }
+  /* The name of a side as a filled tag in the colour of that side, so it reads on the dark blue of the scale.
+     x is its left edge, or its right edge with end; top is its upper edge. */
+  function tag(side, value, x, top, size, fill, end) {
+    var text = boldWidth(value) * size;
+    var pad = size * 0.5;
+    var width = text + 2 * pad, height = size * 1.5;
+    var left = end ? x - width : x;
+    // textLength keeps the word inside its tag when the font is not there yet and a fallback is wider.
+    return shape('g', { class: 'xped-balance-tag', 'data-side': side }, [
+      shape('rect', { x: round(left), y: round(top), width: round(width), height: round(height), rx: round(size * 0.3), fill: fill }),
+      label(left + pad, top + size * 1.1, value, size, { fill: inkOn(fill), 'font-weight': 700, textLength: round(text), lengthAdjust: 'spacingAndGlyphs' }),
+    ]);
   }
 
   /* Let the balls come to rest, like real ones: the first lie on the dish, the next ones each settle in the
@@ -422,7 +483,10 @@
     var from = right ? box.x + box.width : box.x;
     var to = right ? -1 : 1;
     var anchor = function (end) { return end === right ? {} : { 'text-anchor': 'end' }; };
-    var group = shape('g', {}, [label(from, box.y + box.font * 0.9, title, Math.min(box.font * 1.14, box.width / (title.length * 0.54)), Object.assign({ fill: color, 'font-weight': 700 }, anchor(false)))]);
+    // The title is a tag in the corner; a long title gets smaller so its tag stays within the column.
+    var titleSize = Math.min(box.font * 1.05, box.width / (boldWidth(title) + 1));
+    var tagTop = box.y + box.font * 0.3;
+    var group = shape('g', {}, [tag(right ? 'resource' : 'load', title, from, tagTop, titleSize, color, right)]);
     var indent = box.font * 1.4;
     // In a group the number of people stands in a column of its own.
     var width = box.width - indent - (items.some(function (item) { return item.people; }) ? box.font * 2.2 : 0);
@@ -437,7 +501,7 @@
       }
       return { item: item, lines: cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name] };
     });
-    var top = box.y + box.font * 1.75;
+    var top = tagTop + titleSize * 1.5 + box.font * 0.4;
     var units = entries.reduce(function (sum, entry) { return sum + (entry.lines.length > 1 ? 1.7 : 1); }, 0);
     var row = Math.min(box.font * 1.6, (box.height - (top - box.y)) / Math.max(1, units));
     var size = Math.min(box.font, row * 0.7);
@@ -486,9 +550,8 @@
     var calm = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var still = calm || Math.abs(before - now) < 0.1;
     var titles = { load: options.loadLabel || text.load, resource: options.resourceLabel || text.resource };
-    // Colours the author chose for this scale; every other part keeps the xPED colour.
-    var chosen = options.colors || {};
-    var tint = function (part, fallback) { return /^#[0-9a-f]{6}$/i.test(chosen[part] || '') ? chosen[part] : fallback; };
+    // Colours the author chose for this scale, else the colours of the sides; every other part keeps the xPED colour.
+    var tint = sideColours(options.colors);
     var center = box.center, k = box.base, foot = box.foot, y = box.beam, arm = box.arm;
     var svg = shape('svg', { xmlns: NS, viewBox: '0 0 ' + box.width + ' ' + box.height, class: 'xped-balance-figure', preserveAspectRatio: 'xMidYMax meet', role: 'img', 'data-tilt': round(now), 'data-side': now < -0.5 ? 'load' : now > 0.5 ? 'resource' : 'even' });
     svg.setAttribute('aria-label', [sentence(sides, options.lang, options.group)].concat(['load', 'resource'].filter(function (side) { return sides[side].length; }).map(function (side) {
@@ -540,20 +603,24 @@
         shape('path', { d: 'M' + (3 - half) + ' ' + (drop + 3) + ' H' + (half - 3), stroke: '#ffffff', 'stroke-opacity': 0.45, 'stroke-width': 3, 'stroke-linecap': 'round' }));
       return group;
     }
-    svg.append(beam, dish('load', -1, tint('loadPan', '#d97a74')), dish('resource', 1, tint('resourcePan', '#1fe4a9')),
+    svg.append(beam, dish('load', -1, tint.loadPan), dish('resource', 1, tint.resourcePan),
       shape('circle', { cx: center, cy: y, r: 15 * k, fill: '#062940', stroke: '#ffffff', 'stroke-width': 4 * k }), shape('circle', { cx: center, cy: y, r: 5 * k, fill: '#ffffff' }));
     // Without the names beside it, the drawing still says which side is which.
     if (options.named) {
-      // In the lower corners, where the beam never comes.
-      svg.append(label(36, box.height - 18, titles.load, 32, { fill: tint('loadText', '#ffb3ab'), 'font-weight': 700 }), label(box.width - 36, box.height - 18, titles.resource, 32, { fill: tint('resourceText', '#76f6cf'), 'font-weight': 700, 'text-anchor': 'end' }));
+      // In the lower corners, under the lowest place a dish reaches (about 400 at the largest tilt).
+      var size = Math.min(30, (box.width / 2 - 60) / (Math.max(boldWidth(titles.load), boldWidth(titles.resource)) + 1));
+      var top = box.height - 12 - size * 1.5;
+      svg.append(tag('load', titles.load, 24, top, size, tint.loadText), tag('resource', titles.resource, box.width - 24, top, size, tint.resourceText, true));
     }
-    if (box.lists) svg.append(list(sides.load, titles.load, tint('loadText', '#ffb3ab'), box.lists[0], paint, text), list(sides.resource, titles.resource, tint('resourceText', '#76f6cf'), box.lists[1], paint, text));
+    if (box.lists) svg.append(list(sides.load, titles.load, tint.loadText, box.lists[0], paint, text), list(sides.resource, titles.resource, tint.resourceText, box.lists[1], paint, text));
     return svg;
   }
 
-  /* The height of each picker's sticky head, so a focused tile keeps clear of it (scroll-margin in xped-theme.css).
-     It goes into a stylesheet of its own: the page's policy allows no style attributes. */
+  /* The height of each picker's sticky head, so a focused tile keeps clear of it (scroll-margin in xped-theme.css),
+     and the colours of its tabs when the author chose other colours for the names of the sides.
+     They go into a stylesheet of its own: the page's policy allows no style attributes. */
   var heads = {};
+  var tabColours = {};
   var headSheet = null;
   function keepHead(id, height) {
     if (!headSheet) {
@@ -567,8 +634,9 @@
     headSheet.replaceSync(Object.keys(heads).filter(function (key) {
       if (document.getElementById(key)) return true;
       delete heads[key];
+      delete tabColours[key];
       return false;
-    }).map(function (key) { return '#' + key + '{--xb-head-h:' + heads[key] + 'px}'; }).join(''));
+    }).map(function (key) { return '#' + key + '{' + (heads[key] === null ? '' : '--xb-head-h:' + heads[key] + 'px') + (tabColours[key] || '') + '}'; }).join(''));
   }
 
   function el(tag, className, text) {
@@ -616,6 +684,15 @@
 
     var box = view.box = el('div', 'xb-picker' + (styleOf(data) === 'classic' ? ' is-classic' : '') + (editing ? ' is-editing' : ''));
     box.id = id;
+    // A chosen tab and a side's title in the editor have the colour of the name of that side (xped-theme.css); colours
+    // the author chose come with the head.
+    var tint = sideColours(options.colors || data.colors);
+    if (tint.loadText !== SIDE_COLOURS.loadText || tint.resourceText !== SIDE_COLOURS.resourceText) {
+      tabColours[id] = SIDES.map(function (side) {
+        var colour = tint[side + 'Text'];
+        return ';--xb-' + side + ':' + colour + ';--xb-' + side + '-ink:' + inkOn(colour);
+      }).join('');
+    }
     var edge = el('div', 'xb-edge');
     var head = el('div', 'xb-head');
     var scale = el('div', 'xb-scale');
@@ -634,8 +711,9 @@
         head.classList.toggle('is-stuck', !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0);
       }).observe(edge);
     }
-    if (root.ResizeObserver && !editing) {
-      new root.ResizeObserver(function () { keepHead(id, Math.ceil(head.getBoundingClientRect().height)); }).observe(head);
+    // In the editor the head does not stick; only the colours of the side titles may need the stylesheet.
+    if (root.ResizeObserver && (!editing || tabColours[id])) {
+      new root.ResizeObserver(function () { keepHead(id, editing ? null : Math.ceil(head.getBoundingClientRect().height)); }).observe(head);
     }
     // A browser does not scroll to a focused item that is on the screen but under the scale; this does, for the
     // keyboard. A mouse or a finger gives the focus before its click lands: moving the page then would let the
@@ -656,6 +734,7 @@
       var tab = el('button', 'xb-tab');
       tab.type = 'button';
       tab.id = id + '-tab-' + side;
+      tab.dataset.side = side;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', id + '-' + side);
       var counter = el('span', 'xb-count');
@@ -674,6 +753,7 @@
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tab.id);
       var heading = el('h4', 'xb-panel-title', labels[side]);
+      heading.dataset.side = side;
       panel.append(heading);
       panels.append(panel);
       view.parts[side] = { tab: tab, count: counter, panel: panel, heading: heading };
@@ -1251,6 +1331,7 @@
     picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
     colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
+    SIDE_COLOURS: SIDE_COLOURS, sideColours: sideColours, storedColour: storedColour, inkOn: inkOn,
     levelOf: levelOf, levelScore: levelScore, styleOf: styleOf, classicWords: classicWords, listLine: listLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;

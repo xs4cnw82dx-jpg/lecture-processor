@@ -2645,7 +2645,7 @@
     "drawing.resourceDefault": "Belastbaarheid",
     "drawing.wordOf": "Woord {label}",
     "drawing.dishOf": "Schaal {label}",
-    "drawing.lowContrast": "Slecht te lezen op de donkerblauwe achtergrond.",
+    "drawing.lowContrastTag": "Het woord is slecht te lezen op deze kleur.",
     "drawing.reset": "Standaardkleuren",
     "drawing.allColours": "Alle {count} kleuren",
     "drawing.fewerColours": "Minder kleuren",
