@@ -57,6 +57,11 @@ test.describe('on a phone', () => {
   test('a tapped tile opens its panel under its own row, takes the focus and gives it back', async ({ academyPage: page, academyOrigin, request }) => {
     await selfPaced(page, request, academyOrigin, balanceBlock(data => {
       factor({ data }, 'Moe zijn').question = text('Hoe moe ben je overdag?');
+      // An item without a question and end labels of its own asks those of its side.
+      const worry = factor({ data }, 'Zorgen of piekeren');
+      delete worry.question;
+      delete worry.lowLabel;
+      delete worry.highLabel;
     }));
     const group = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Gedachten en gevoel' });
     const tiles = group.locator('.xb-tile');
@@ -85,7 +90,8 @@ test.describe('on a phone', () => {
     await tired.click();
     await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoe moe ben je overdag?');
     await tiles.first().click();
-    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel speelt dit nu mee?');
+    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel houdt angst je tegen om te bewegen?');
+    await expect(page.locator('.xb-sheet.is-open .xb-ends')).toHaveText('1 · Een beetje5 · Heel veel');
     await expect(page.locator('.xb-sheet.is-open')).toHaveCount(1);
     await tiles.first().click();
     await expect(page.locator('.xb-sheet')).toHaveCount(0);

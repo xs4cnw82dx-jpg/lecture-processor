@@ -12,12 +12,14 @@ const POSTS = [
     title_nl: title, title_de: title + ' DE', topics: [] })),
 ];
 
-// A course with one balance of four items: two of each side.
+// A course with one balance of four items: two of each side. The items start without a question, end labels and a
+// post of their own, so the table shows what participants see instead.
 async function createCourse(request, origin, change) {
   const draft = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');
   const balance = Object.assign(Model.createBlock('balance_scale'), { id: 'blk_balance' });
   balance.data.factors = balance.data.factors.filter(factor => !factor.hidden).slice(0, 2)
-    .concat(balance.data.factors.filter(factor => factor.category === 'resource').slice(0, 2));
+    .concat(balance.data.factors.filter(factor => factor.category === 'resource').slice(0, 2))
+    .map(({ question, lowLabel, highLabel, post, postTitle, ...factor }) => factor);
   if (change) change(balance.data);
   draft.modules[0].steps[0].blocks = [balance];
   const response = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: draft });

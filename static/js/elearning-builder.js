@@ -4408,7 +4408,8 @@
     var wrap = document.createElement('div');
     wrap.className = 'el-field el-post-field';
     var label = document.createElement('label');
-    label.textContent = uiText('balanceItems.post');
+    // The table names the column; the settings say what the post is for.
+    label.textContent = opts.describedBy ? uiText('balanceItems.post') : uiText('balanceItems.postPick');
     var select = document.createElement('select');
     select.dataset.appSelect = '';
     select.setAttribute('data-app-select-search-label', uiText('balanceItems.post'));
