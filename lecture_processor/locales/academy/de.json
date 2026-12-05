@@ -174,6 +174,7 @@
     "balance.resourceLow": "Ein wenig",
     "balance.resourceHigh": "Sehr viel",
     "balance.addTile": "+ Selbst hinzufügen",
+    "balance.addTileAria": "Selbst hinzufügen bei {group}",
     "balance.addTitle": "Neu bei {side} · {group}",
     "balance.addName": "Was möchten Sie hinzufügen?",
     "balance.addPlaceholder": "Zum Beispiel: lange Autofahrten",

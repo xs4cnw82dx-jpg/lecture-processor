@@ -31,7 +31,7 @@
       tileScore: '{item}, {n} van 5', tileEmpty: '{item}, nog geen score', remove: 'Weghalen', done: 'Klaar',
       loadQuestion: 'Hoeveel speelt dit nu mee?', loadLow: 'Een beetje', loadHigh: 'Heel sterk',
       resourceQuestion: 'Hoeveel helpt dit je nu?', resourceLow: 'Een beetje', resourceHigh: 'Heel veel',
-      addTile: '+ Zelf toevoegen', addTitle: 'Nieuw bij {side} · {group}', addName: 'Wat wil je toevoegen?',
+      addTile: '+ Zelf toevoegen', addTileAria: 'Zelf toevoegen bij {group}', addTitle: 'Nieuw bij {side} · {group}', addName: 'Wat wil je toevoegen?',
       addPlaceholder: 'Bijvoorbeeld: lange autoritten', addButton: 'Toevoegen',
       needName: 'Vul eerst in wat je wilt toevoegen.', needScore: 'Kies een score van 1 tot 5.',
       ownFull: 'Je hebt al 6 eigen items. Haal er een weg om iets nieuws toe te voegen.',
@@ -46,7 +46,7 @@
       tileScore: '{item}, {n} of 5', tileEmpty: '{item}, no score yet', remove: 'Remove', done: 'Done',
       loadQuestion: 'How much does this play a part now?', loadLow: 'A little', loadHigh: 'Very strongly',
       resourceQuestion: 'How much does this help you now?', resourceLow: 'A little', resourceHigh: 'A lot',
-      addTile: '+ Add your own', addTitle: 'New under {side} · {group}', addName: 'What would you like to add?',
+      addTile: '+ Add your own', addTileAria: 'Add your own under {group}', addTitle: 'New under {side} · {group}', addName: 'What would you like to add?',
       addPlaceholder: 'For example: long drives', addButton: 'Add',
       needName: 'First fill in what you want to add.', needScore: 'Choose a score from 1 to 5.',
       ownFull: 'You already have 6 items of your own. Remove one to add something new.',
@@ -61,7 +61,7 @@
       tileScore: '{item}, {n} von 5', tileEmpty: '{item}, noch kein Wert', remove: 'Entfernen', done: 'Fertig',
       loadQuestion: 'Wie stark spielt das gerade mit?', loadLow: 'Ein wenig', loadHigh: 'Sehr stark',
       resourceQuestion: 'Wie sehr hilft Ihnen das gerade?', resourceLow: 'Ein wenig', resourceHigh: 'Sehr viel',
-      addTile: '+ Selbst hinzufügen', addTitle: 'Neu bei {side} · {group}', addName: 'Was möchten Sie hinzufügen?',
+      addTile: '+ Selbst hinzufügen', addTileAria: 'Selbst hinzufügen bei {group}', addTitle: 'Neu bei {side} · {group}', addName: 'Was möchten Sie hinzufügen?',
       addPlaceholder: 'Zum Beispiel: lange Autofahrten', addButton: 'Hinzufügen',
       needName: 'Bitte geben Sie zuerst ein, was Sie hinzufügen möchten.', needScore: 'Bitte wählen Sie einen Wert von 1 bis 5.',
       ownFull: 'Sie haben bereits 6 eigene Punkte. Entfernen Sie einen, um etwas Neues hinzuzufügen.',
@@ -87,7 +87,7 @@
       remove: uiText('balance.removeItem'), done: uiText('balance.done'),
       loadQuestion: uiText('balance.loadQuestion'), loadLow: uiText('balance.loadLow'), loadHigh: uiText('balance.loadHigh'),
       resourceQuestion: uiText('balance.resourceQuestion'), resourceLow: uiText('balance.resourceLow'), resourceHigh: uiText('balance.resourceHigh'),
-      addTile: uiText('balance.addTile'), addTitle: uiText('balance.addTitle'), addName: uiText('balance.addName'),
+      addTile: uiText('balance.addTile'), addTileAria: uiText('balance.addTileAria'), addTitle: uiText('balance.addTitle'), addName: uiText('balance.addName'),
       addPlaceholder: uiText('balance.addPlaceholder'), addButton: uiText('balance.addButton'),
       needName: uiText('balance.needName'), needScore: uiText('balance.needScore'), ownFull: uiText('balance.ownFull'),
       tipsTitle: uiText('balance.tipsTitle'), tipLine: uiText('balance.tipLine'), tipLink: uiText('balance.tipLink'),
@@ -253,6 +253,9 @@
     });
   }
 
+  /* Overige in the colour of another group gets a white ring inside its dots and balls, so colour is not the only cue. */
+  function ringed(group, otherColor) { return groupOf(group) === 'other' && GROUPS.indexOf(toneOf(otherColor)) >= 0; }
+
   /* The colour of a ball or a dot of this group, for a canvas. */
   function colour(group, otherColor) {
     var name = groupOf(group) === 'other' ? toneOf(otherColor) : groupOf(group);
@@ -343,7 +346,9 @@
       var from = was || { x: ball.x, y: Math.min(ball.y - 40, box.drop * 0.2), r: ball.r };
       now[ball.item.key] = { x: ball.x, y: ball.y, r: ball.r };
       var node = shape('g', { class: 'xped-balance-ball', transform: 'translate(' + round(ball.x) + ' ' + round(ball.y) + ') scale(' + round(ball.r) / 10 + ')' });
-      node.append(shape('circle', { r: 10, fill: paint(groupFor(ball.item)) }), shape('ellipse', { cx: -3, cy: -4.2, rx: 2.8, ry: 1.6, fill: '#ffffff', opacity: 0.5, transform: 'rotate(-28 -3 -4.2)' }));
+      node.append(shape('circle', { r: 10, fill: paint(groupFor(ball.item)) }));
+      if (paint.ring(groupFor(ball.item))) node.append(shape('circle', { r: 5.6, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.8 }));
+      node.append(shape('ellipse', { cx: -3, cy: -4.2, rx: 2.8, ry: 1.6, fill: '#ffffff', opacity: 0.5, transform: 'rotate(-28 -3 -4.2)' }));
       var holder = shape('g', {}, [node]);
       var dx = from.x - ball.x, dy = from.y - ball.y;
       // A new ball drops on the others; balls that make room roll to their new place.
@@ -386,7 +391,9 @@
     var size = Math.min(box.font, row * 0.7);
     entries.forEach(function (entry) {
       var height = row * (entry.lines.length > 1 ? 1.7 : 1);
-      group.append(shape('circle', { cx: round(from + to * size * 0.5), cy: round(top + height / 2), r: round(size * (0.2 + scoreFor(entry.item) * 0.048)), fill: paint(groupFor(entry.item)) }));
+      var dot = { cx: round(from + to * size * 0.5), cy: round(top + height / 2), r: round(size * (0.2 + scoreFor(entry.item) * 0.048)) };
+      group.append(shape('circle', Object.assign({ fill: paint(groupFor(entry.item)) }, dot)));
+      if (paint.ring(groupFor(entry.item))) group.append(shape('circle', { cx: dot.cx, cy: dot.cy, r: round(dot.r * 0.55), fill: 'none', stroke: '#ffffff', 'stroke-width': round(Math.max(1.5, dot.r * 0.22)) }));
       // Both lines of a name have one size.
       var fitted = Math.min(size, width / (Math.max.apply(null, entry.lines.map(function (line) { return line.length; })) * 0.49));
       entry.lines.forEach(function (line, index) {
@@ -440,6 +447,7 @@
     // Overige has the colour the author chose for it.
     var tones = { bio: 'bio', psycho: 'psycho', social: 'social', other: toneOf(options.otherColor) };
     var paint = function (group) { return 'url(#' + id + groupOf(group) + ')'; };
+    paint.ring = function (group) { return ringed(group, options.otherColor); };
     var defs = shape('defs', {}, [
       shape('linearGradient', { id: id + 'ground', x1: 0, y1: 0, x2: 0, y2: 1 }, [shape('stop', { offset: 0, 'stop-color': '#062940' }), shape('stop', { offset: 1, 'stop-color': '#0b3a59' })]),
       shape('linearGradient', { id: id + 'beam', x1: 0, y1: 0, x2: 0, y2: 1 }, [shape('stop', { offset: 0, 'stop-color': '#ffffff' }), shape('stop', { offset: 1, 'stop-color': '#cfdde6' })]),
@@ -491,6 +499,26 @@
     return svg;
   }
 
+  /* The height of each picker's sticky head, so a focused tile keeps clear of it (scroll-margin in xped-theme.css).
+     It goes into a stylesheet of its own: the page's policy allows no style attributes. */
+  var heads = {};
+  var headSheet = null;
+  function keepHead(id, height) {
+    if (!headSheet) {
+      if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
+      try {
+        headSheet = new root.CSSStyleSheet();
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat(headSheet);
+      } catch (_) { headSheet = null; return; }
+    }
+    heads[id] = height;
+    headSheet.replaceSync(Object.keys(heads).filter(function (key) {
+      if (document.getElementById(key)) return true;
+      delete heads[key];
+      return false;
+    }).map(function (key) { return '#' + key + '{--xb-head-h:' + heads[key] + 'px}'; }).join(''));
+  }
+
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -514,6 +542,8 @@
     var tone = toneOf(data.otherColor);
     var found = scoresOf(options.value);
     var value = Object.assign({}, found.factors);
+    // A factor the author hid takes no score, as on the server: an earlier score of it is not shown or sent again.
+    (data.factors || []).forEach(function (factor) { if (factor && factor.hidden && !editing) delete value[factor.id]; });
     var own = found.own.map(function (item) { return Object.assign({}, item, { id: item.id || newId() }); });
     var labels = { load: loc(data.loadLabel) || text.load, resource: loc(data.resourceLabel) || text.resource };
     var id = 'xb-' + Math.random().toString(36).slice(2, 8);
@@ -523,6 +553,7 @@
     var count = 0;
 
     var box = el('div', 'xb-picker' + (editing ? ' is-editing' : ''));
+    box.id = id;
     var edge = el('div', 'xb-edge');
     var head = el('div', 'xb-head');
     var scale = el('div', 'xb-scale');
@@ -540,6 +571,17 @@
       new root.IntersectionObserver(function (entries) {
         head.classList.toggle('is-stuck', !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0);
       }).observe(edge);
+    }
+    if (root.ResizeObserver && !editing) {
+      new root.ResizeObserver(function () { keepHead(id, Math.ceil(head.getBoundingClientRect().height)); }).observe(head);
+    }
+    // A browser does not scroll to a focused tile that is on the screen but under the scale; this does.
+    panels.addEventListener('focusin', function (event) { clearOfHead(event.target); });
+    function clearOfHead(node) {
+      if (editing || getComputedStyle(head).position !== 'sticky') return;
+      var cover = head.getBoundingClientRect().bottom + 12;
+      var top = node.getBoundingClientRect().top;
+      if (top < cover) root.scrollBy(0, top - cover);
     }
 
     var parts = {};
@@ -603,7 +645,8 @@
       });
     }
 
-    /* One tile: a colour dot, the name and a badge with the score. In the editor its name is typed on it. */
+    /* One tile: a colour dot and the name. With a score the dot becomes a badge with the score, in the colour
+       of the group, so the name keeps the whole width of the tile. In the editor the name is typed on it. */
     function tile(entry) {
       var add = entry.kind === 'add';
       var node = el(editing ? 'div' : 'button', 'xb-tile' + (add ? ' is-add' : '') + (entry.kind === 'own' ? ' is-own' : ''));
@@ -612,14 +655,10 @@
       made.name = el('span', 'xb-tile-name', entry.name);
       if (add) node.append(made.name);
       else {
-        made.dot = mark(el('span', 'xb-dot'), entry.group, tone);
-        made.badge = el('span', 'xb-badge');
+        made.dot = mark(el('span', 'xb-dot xb-badge'), entry.group, tone);
         made.dot.setAttribute('aria-hidden', 'true');
-        made.badge.setAttribute('aria-hidden', 'true');
-        node.append(made.dot, made.name, made.badge);
+        node.append(made.dot, made.name);
       }
-      // A phone shows two tiles in a row. One very long word gets the whole row, so no word is ever cut.
-      node.classList.toggle('is-long', String(entry.name || '').split(/[\s/-]+/).some(function (word) { return word.length > 12; }));
       if (editing) {
         if (entry.kind === 'factor' && options.decorate) options.decorate(made.name, entry.factor, made.dot, node);
         // The editor shows the panel learners get; its texts are changed in the item table.
@@ -629,7 +668,14 @@
         node.disabled = !!options.disabled;
         node.setAttribute('aria-expanded', 'false');
         node.setAttribute('aria-controls', id + '-sheet');
+        if (add) node.setAttribute('aria-label', fill(text.addTileAria, { group: text[entry.group] }));
         node.addEventListener('click', function () { toggle(made); });
+        // Escape on a tile closes its own panel too.
+        node.addEventListener('keydown', function (event) {
+          if (event.key !== 'Escape' || !sheet || sheet.tile !== made) return;
+          event.preventDefault();
+          close(true);
+        });
       }
       node.xbTile = made;
       paintTile(made);
@@ -646,7 +692,7 @@
       var score = scoreOfTile(made);
       if (score) made.node.dataset.score = String(score);
       else delete made.node.dataset.score;
-      made.badge.textContent = score ? String(score) : '';
+      made.dot.textContent = score ? String(score) : '';
       if (!editing) made.node.setAttribute('aria-label', fill(score ? text.tileScore : text.tileEmpty, { item: made.entry.name, n: score }));
     }
 
@@ -712,7 +758,13 @@
       sheet = null;
       expanded(was.tile, false);
       dismiss(was);
-      if (giveBack && was.tile.node.isConnected) was.tile.node.focus({ preventScroll: true });
+      if (giveBack && was.tile.node.isConnected) giveFocus(was.tile.node);
+    }
+    // The focus goes back to a tile, which then comes out from under the scale if it was hidden there.
+    function giveFocus(node) {
+      node.focus({ preventScroll: true });
+      if (node.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
+      clearOfHead(node);
     }
     // The small point of the panel stands under the middle of the tapped tile, in twelfths of the row.
     function pointAt(state) {
@@ -856,7 +908,7 @@
           var made = tile({ kind: 'own', item: item, side: side, group: entry.group, name: name });
           state.tile.node.before(made.node);
           close(false);
-          made.node.focus({ preventScroll: true });
+          giveFocus(made.node);
           changed();
         });
         body.append(actions);
@@ -873,7 +925,7 @@
           var next = parts[side].groups[entry.group].querySelector('.xb-tile.is-add');
           close(false);
           state.tile.node.remove();
-          if (next) next.focus({ preventScroll: true });
+          if (next) giveFocus(next);
         }
         changed();
       });
@@ -918,7 +970,7 @@
     STAGE_HEIGHT: STAGE_HEIGHT, MAX_OWN: MAX_OWN, MAX_SCORE: MAX_SCORE, GROUPS: GROUPS, TONES: TONES,
     picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
-    colour: colour, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
+    colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
   };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);

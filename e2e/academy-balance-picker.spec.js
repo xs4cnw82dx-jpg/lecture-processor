@@ -89,8 +89,111 @@ test.describe('on a phone', () => {
     await expect(page.locator('.xb-sheet.is-open')).toHaveCount(1);
     await tiles.first().click();
     await expect(page.locator('.xb-sheet')).toHaveCount(0);
+    // Escape on the tile itself closes its panel too.
+    await tired.click();
+    await tired.focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.xb-sheet')).toHaveCount(0);
+    await expect(tired).toBeFocused();
+    // Each tile to add something names its group.
+    await expect(group.locator('.xb-tile.is-add')).toHaveAccessibleName('Zelf toevoegen bij Gedachten en gevoel');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
+
+  test('a tile with the focus is never hidden under the scale that stays at the top', async ({ academyPage: page, academyOrigin, request }) => {
+    await selfPaced(page, request, academyOrigin, balanceBlock());
+    const uncovered = () => page.evaluate(() => {
+      const node = document.activeElement;
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    });
+    // From the last tile back up with Shift+Tab, while the scale stays at the top.
+    await page.locator('.xb-panel.is-active .xb-tile').last().focus();
+    await expect(page.locator('.xb-head')).toHaveClass(/is-stuck/);
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press('Shift+Tab');
+      if (!await page.evaluate(() => !!document.activeElement.closest('.xb-panels'))) break;
+      expect(await uncovered(), await page.evaluate(() => document.activeElement.textContent)).toBe(true);
+    }
+    // A closed panel gives the focus back to a tile that had scrolled away under the scale.
+    const tile = page.getByRole('button', { name: 'Werkdruk, nog geen score' });
+    await tile.click();
+    await expect(page.locator('.xb-sheet.is-open')).toBeVisible();
+    await page.evaluate(() => {
+      const box = document.querySelector('.xb-tile.is-open').getBoundingClientRect();
+      window.scrollBy(0, box.top - 80);
+    });
+    await page.keyboard.press('Escape');
+    await expect(tile).toBeFocused();
+    expect(await uncovered()).toBe(true);
+  });
+
+  test('a score the author hid is neither shown nor kept again', async ({ academyPage: page, academyOrigin, request }) => {
+    const block = balanceBlock(data => { factor({ data }, 'Slecht slapen').hidden = true; });
+    const course = await createCourse(request, academyOrigin, block);
+    const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/sharing', {
+      headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+    const sleep = factor(block, 'Slecht slapen'), tired = factor(block, 'Moe zijn');
+    await page.addInitScript(([key, answer]) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ answers: { blk_balance: answer } }));
+    }, ['xped_el_progress_' + share.token, { _v: 2, [sleep.id]: 4, [tired.id]: 2 }]);
+    await page.goto(academyOrigin + '/start/' + share.token);
+    await page.getByRole('button', { name: /^(Start|Verder)/ }).first().click();
+    await expect(page.getByRole('button', { name: 'Moe zijn, 2 van 5' })).toBeVisible();
+    await expect(page.locator('.xb-picker').getByText('Slecht slapen')).toHaveCount(0);
+    await expect(page.locator('.xb-drawing svg')).not.toHaveAttribute('aria-label', /Slecht slapen/);
+    await page.getByRole('button', { name: 'Moe zijn, 2 van 5' }).click();
+    await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '3' }).check();
+    // What the player keeps on the phone for this course.
+    const kept = () => page.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix))
+      .map(key => JSON.parse(localStorage.getItem(key)).answers).find(answers => answers && answers.blk_balance)?.blk_balance, 'xped_el_progress_' + share.token + ':group:');
+    await expect.poll(kept).toEqual({ _v: 2, [tired.id]: 3 });
+  });
+});
+
+test.describe('on a small phone', () => {
+  test.use({ ...PHONE, viewport: { width: 320, height: 640 } });
+
+  test('the panel keeps its five buttons, its labels and Klaar inside, and the tabs their whole names', async ({ academyPage: page, academyOrigin, request }) => {
+    await selfPaced(page, request, academyOrigin, balanceBlock());
+    for (const name of await page.locator('.xb-tab-name').all()) {
+      expect(await name.evaluate(node => node.scrollWidth <= node.clientWidth && node.getClientRects().length === 1)).toBe(true);
+    }
+    expect(await page.locator('.xb-tab').evaluateAll(tabs => tabs.map(tab => tab.offsetHeight <= 56))).toEqual([true, true]);
+    await page.getByRole('button', { name: 'Slecht slapen, nog geen score' }).click();
+    const sheet = page.locator('.xb-sheet.is-open');
+    await expect(sheet).toBeVisible();
+    const body = await sheet.locator('.xb-sheet-body').boundingBox();
+    for (const part of [sheet.locator('.xb-score').first(), sheet.locator('.xb-score').last(), sheet.locator('.xb-ends span').last(), sheet.getByRole('button', { name: 'Klaar' })]) {
+      const box = await part.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(body.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(body.x + body.width + 0.5);
+    }
+    // Still a round button of at least 40 pixels.
+    const five = await sheet.locator('.xb-score').last().boundingBox();
+    expect(five.width).toBeGreaterThanOrEqual(40);
+    expect(Math.abs(five.width - five.height)).toBeLessThan(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
+test.describe('on a phone on its side', () => {
+  test.use({ ...PHONE, viewport: { width: 844, height: 390 } });
+
+  test('the scale scrolls away with the page, so an open panel fits on the screen', async ({ academyPage: page, academyOrigin, request }) => {
+    await selfPaced(page, request, academyOrigin, balanceBlock());
+    await expect(page.locator('.xb-head')).toHaveCSS('position', 'static');
+    await page.getByRole('button', { name: 'Werkdruk, nog geen score' }).click();
+    const sheet = page.locator('.xb-sheet.is-open');
+    await expect.poll(async () => {
+      const box = await sheet.boundingBox();
+      return box.y >= 0 && box.y + box.height <= 390;
+    }).toBe(true);
+  });
+});
+
+test.describe('on a phone, scores, own items and tips', () => {
+  test.use(PHONE);
 
   test('a score shows on its tile, moves the scale without rebuilding the tiles and is sent as a score', async ({ academyOrigin, browser, request }) => {
     const block = balanceBlock();
@@ -104,7 +207,7 @@ test.describe('on a phone', () => {
       await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' }).check();
       const body = (await sent).postDataJSON();
       expect(body.value).toEqual({ _v: 2, [sleep.id]: 4 });
-      // The same tile, with its badge: the focus stayed in the panel.
+      // The same tile, its dot now a badge with the score: the focus stayed in the panel.
       await expect(page.getByRole('button', { name: 'Slecht slapen, 4 van 5' })).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('.xb-tile[data-score="4"] .xb-badge')).toHaveText('4');
       await expect(page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' })).toBeFocused();
@@ -129,7 +232,7 @@ test.describe('on a phone', () => {
     try {
       await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
       const social = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Omgeving en werk' });
-      await social.getByRole('button', { name: '+ Zelf toevoegen' }).click();
+      await social.getByRole('button', { name: 'Zelf toevoegen bij Omgeving en werk' }).click();
       const sheet = page.locator('.xb-sheet.is-open');
       await expect(sheet.locator('.xb-sheet-title')).toHaveText('Nieuw bij Belastbaarheid · Omgeving en werk');
       const name = sheet.getByRole('textbox', { name: 'Wat wil je toevoegen?' });
@@ -235,6 +338,27 @@ test.describe('on a phone', () => {
   });
 });
 
+test('the codes on the tips card are drawn in whole pixels', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.addInitScript(() => {
+    window.drawn = { squares: 0, halves: [] };
+    const fill = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...box) {
+      window.drawn.squares += 1;
+      if (box.some(value => !Number.isInteger(value))) window.drawn.halves.push(box);
+      return fill.apply(this, box);
+    };
+  });
+  await selfPaced(page, request, academyOrigin, balanceBlock(data => { factor({ data }, 'Werkdruk').post = 'CzYxWvUtSrQ'; }));
+  await page.getByRole('button', { name: 'Werkdruk, nog geen score' }).click();
+  await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '5' }).check();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+  await expect(page.locator('.xs-card')).toHaveCount(2, { timeout: 15_000 });
+  const drawn = await page.evaluate(() => window.drawn);
+  // Hundreds of squares of the code, and not one on half a pixel.
+  expect(drawn.squares).toBeGreaterThan(200);
+  expect(drawn.halves).toEqual([]);
+});
+
 test('the beamer legend has the group Overige in the colour the author chose', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const block = balanceBlock(data => {
@@ -249,13 +373,18 @@ test('the beamer legend has the group Overige in the colour the author chose', a
   await page.goto(academyOrigin + '/expedities/' + course.id + '/presenteren');
   const legend = page.locator('.xp-balance-legend');
   await expect(legend).toHaveText(/Lichaam\s*Gedachten en gevoel\s*Omgeving en werk\s*Overige/, { timeout: 8000 });
-  await expect(legend.locator('.xp-balance-legend-item[data-group="other"] .xb-dot')).toHaveAttribute('data-tone', 'social');
+  const other = legend.locator('.xp-balance-legend-item[data-group="other"] .xb-dot');
+  await expect(other).toHaveAttribute('data-tone', 'social');
+  // Overige has the colour of Omgeving en werk here, so its dot has a white ring.
+  await expect(other).toHaveCSS('box-shadow', /rgb\(255, 255, 255\)/);
+  await expect(legend.locator('.xp-balance-legend-item[data-group="social"] .xb-dot')).toHaveCSS('box-shadow', 'none');
   await page.locator('#xp-btn-group').click();
   // The ball of Overige has the colour chosen for the group.
   const scale = page.locator('.xp-balance-drawing svg');
   await expect(scale.locator('.xped-balance-ball')).toHaveCount(1, { timeout: 8000 });
-  const fill = await scale.locator('.xped-balance-ball circle').getAttribute('fill');
+  const fill = await scale.locator('.xped-balance-ball circle:not([stroke])').getAttribute('fill');
   const stop = await scale.evaluate((svg, id) => svg.querySelector(id + ' stop').getAttribute('stop-color'), fill.slice(4, -1));
   expect(stop).toBe('#ffd617');
+  await expect(scale.locator('.xped-balance-ball circle[stroke="#ffffff"]')).toHaveCount(1);
   await expect(page.getByRole('img', { name: /Mantelzorg/ })).toBeVisible();
 });
