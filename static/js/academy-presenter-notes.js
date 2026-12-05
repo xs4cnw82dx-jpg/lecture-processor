@@ -333,6 +333,9 @@
     if (!patch || await askBeamer({ patch })) return;
     send(patch);
   }
+  // The page of written answers shown now, with its slide and part, and the one after which the server allowed no further page.
+  const pageKey = shown => [Number(shown.currentSlideIndex) || 0, Number(shown.slidePart) || 0, Number(shown.cardPage) || 0].join('|');
+  let lastPage = '';
   async function send(patch) {
     beamerAt = 0;
     try {
@@ -340,6 +343,7 @@
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
       });
       etag = result.etag;
+      if ('cardPage' in patch && (Number(result.data.session?.cardPage) || 0) < patch.cardPage) lastPage = pageKey(result.data.session);
       apply(result.data);
     } catch (error) {
       if (error.status === 401 || error.status === 403) return signInAgain();
@@ -350,7 +354,9 @@
   async function step(delta) {
     if (!session || session.status === 'ended') return;
     if (await askBeamer({ step: delta })) return;
-    const patch = View.step(session, slides.length, nowNode, delta);
+    let patch = View.step(session, slides.length, nowNode, delta);
+    // After the last page the server allowed, the next press goes on to the next part or slide.
+    if (patch && 'cardPage' in patch && delta > 0 && lastPage === pageKey(session)) patch = View.step({ ...session, resultsVisible: false }, slides.length, nowNode, delta);
     if (patch) send(patch);
   }
   function startFailed(text) {

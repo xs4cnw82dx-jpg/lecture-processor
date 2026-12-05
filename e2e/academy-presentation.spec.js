@@ -1009,3 +1009,46 @@ test('the editor and the beamer agree on the mini-plan steps of both starters', 
     await page.getByRole('tab', { name: 'Maken' }).click();
   }
 });
+
+test('two written questions on one slide are paged one after the other, and the arrow always reaches the next slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const { goTo, code, slides } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift({ id: 'stp_two', title: text('Twee vragen'), blocks: [
+      { id: 'blk_two_a', type: 'reflection', data: { prompt: text('Wat neem je mee?') } },
+      { id: 'blk_two_b', type: 'reflection', data: { prompt: text('Wat ga je deze week doen?') } }] });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(1);
+  expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
+  await answerAs(request, academyOrigin, code, 'blk_two_a', [['lrn_two_00', 'Eén gedachte om mee te nemen']]);
+  await answerAs(request, academyOrigin, code, 'blk_two_b', Array.from({ length: 30 }, (_, i) => ['lrn_two_' + String(i).padStart(2, '0'), 'Plan ' + (i + 1) + ' voor deze week']));
+  await page.locator('#xp-btn-results').click();
+  await expect(page.locator('.xp-answer-card')).toHaveCount(31, { timeout: 8000 });
+  const shown = () => page.evaluate(() => {
+    const visible = [...document.querySelectorAll('.xp-answer-card')].filter(node => !node.hidden);
+    return {
+      texts: visible.map(node => node.querySelector('p').textContent),
+      cut: visible.filter(node => node.getBoundingClientRect().bottom > node.closest('.xp-card-wall').getBoundingClientRect().bottom + 0.5).length,
+    };
+  });
+  const seen = new Set();
+  const labels = [];
+  for (let presses = 0; ; presses++) {
+    expect(presses, 'still on the slide after ' + presses + ' presses').toBeLessThan(20);
+    const now = await shown();
+    expect(now.cut).toBe(0);
+    now.texts.forEach(item => seen.add(item));
+    labels.push(await page.locator('.xp-slide-part').textContent());
+    const place = async () => [await page.locator('#xp-slide-counter').textContent(), await page.locator('.xp-slide-part').textContent()].join('|');
+    const before = await place();
+    await page.keyboard.press('ArrowRight');
+    // Every press shows other cards or the next slide; it never stays where it was.
+    await expect.poll(place, { timeout: 6000 }).not.toBe(before);
+    if (!/^1 \//.test(await page.locator('#xp-slide-counter').textContent())) break;
+  }
+  // Every answer of both questions was on the screen once, on more than one page, before the next slide.
+  expect(seen.size).toBe(31);
+  expect(labels.length).toBeGreaterThan(1);
+  expect(labels.at(-1)).toMatch(/van 30$/);
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
+});

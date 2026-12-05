@@ -313,7 +313,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 /* Written answers and the answers of a word cloud. The card is as tall as its cards and stands at the top, so a
    new card never moves the others. Three cards to a row, starting at the left; answers that do not fit are shown a
    page of whole cards at a time (the slide view chooses the pages). */
-.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) { display: flex; flex-direction: column; flex: 0 1 auto; gap: 14px; min-height: 0; margin-block-end: auto; padding: 20px 24px; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) { display: flex; flex-direction: column; flex: 0 1 auto; gap: 14px; min-height: 0; padding: 20px 24px; }
+/* The room left over stays below the last of these cards, so turning a page never moves a question. */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):not(:has(~ .xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]))) { margin-block-end: auto; }
 .xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) .xp-poll-status:empty { display: none; }
 /* The question keeps the height of all its lines; only the cards below it give up room. */
 .xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) > :not(.xp-card-poll) { flex: none; }
@@ -321,6 +323,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
 .xp-card-wall { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: 12px; min-height: 0; overflow: hidden; }
 .xp-answer-card[hidden] { display: none; }
+/* While another question on the slide shows its pages of cards, this one shows its question at full height. */
+.xp-card-wall.is-collapsed { display: none; }
+.xp-live-chart-card:has(.xp-card-wall.is-collapsed) { flex-shrink: 0; }
 .xp-card-wall:empty { display: none; }
 .xp-answer-card { display: flex; flex: 0 0 calc((100% - 24px) / 3); flex-direction: column; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 3px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
 /* Each card has one of the colours of the logo, chosen by the card and not by who wrote it. */

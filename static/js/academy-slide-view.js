@@ -128,9 +128,12 @@
   function step(session, total, node, delta) {
     if (session.status !== 'ended' && node && node.partCount) {
       // Written answers that need more than one page are shown page by page, before the next part or slide.
+      // The page names its slide and part, so a late page turn never lands on another part.
       if (session.resultsVisible && node.pageCount) {
         var page = node.currentPage() + delta;
-        if (page >= 0 && page < node.pageCount()) return { cardPage: page };
+        if (page >= 0 && page < node.pageCount()) {
+          return { cardPage: page, cardPageOf: { slide: Number(session.currentSlideIndex) || 0, part: node.currentPart() } };
+        }
       }
       var part = node.currentPart() + delta;
       if (part >= 0 && part < node.partCount()) return { slidePart: part };
@@ -478,6 +481,7 @@
       function measure() {
         var kids = Array.from(wall.children);
         kids.forEach(function (kid) { kid.hidden = false; });
+        wall.classList.remove('is-collapsed');
         wall.scrollTop = 0;
         var rows = [];
         kids.forEach(function (kid, index) {
@@ -497,13 +501,23 @@
       }
       function showPage(index) {
         var kids = Array.from(wall.children);
+        wall.classList.remove('is-collapsed');
         page = Math.max(0, Math.min(starts.length - 1, index));
         var end = page + 1 < starts.length ? starts[page + 1] : kids.length;
         kids.forEach(function (kid, at) { kid.hidden = at < starts[page] || at >= end; });
       }
+      // Only some cards in place: none, or the first, which has to fit whatever the number of answers.
+      function only(count) {
+        Array.from(wall.children).forEach(function (kid, at) { kid.hidden = at >= count; });
+        wall.classList.toggle('is-collapsed', !count);
+      }
       return {
         node: wall,
         measure: measure,
+        collapse: function () { only(0); },
+        first: function () { only(1); },
+        // Whether every card fits as it stands now.
+        fits: function () { return wall.scrollHeight <= wall.clientHeight + 1; },
         // A division another screen decided on, as far as these cards reach.
         paginate: function (given) {
           var measured = measure();
@@ -513,9 +527,7 @@
           return starts.slice();
         },
         showPage: showPage,
-        starts: function () { return starts.slice(); },
         pageCount: function () { return starts.length; },
-        currentPage: function () { return page; },
         // The cards on the page shown now, counted from 1, and all cards.
         range: function () {
           var count = wall.childElementCount;
@@ -836,33 +848,64 @@
       function refit() {
         if (!frame.isConnected || !parts.length || frame.parentElement.classList.contains('is-measuring')) return;
         polls.forEach(function (poll) { poll.update(seen); });
-        cardWalls().forEach(function (wall) { wall.measure(); });
+        // The text size is chosen with the first card of each question, so more answers never make it smaller.
+        cardWalls().forEach(function (wall) { wall.first(); });
         content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
         showPages();
       }
 
-      // How another screen divided the written answers into pages, or null to measure them here.
+      /* The written answers of this part as one row of pages. Questions whose cards fit together share one page.
+         Otherwise the questions take turns: the pages of the first question with cards, then those of the next,
+         while the other questions show their question only. A page is known by the card it starts with, counted
+         over all cards of the part in that order, so every screen and the server share one list of numbers. */
       var sharedPages = null;
+      var pages = [];
+      var page = 0;
       function cardWalls() {
         return polls.filter(function (poll) { return poll.wall && poll.node.isConnected; }).map(function (poll) { return poll.wall; });
       }
-      function pagedWall() {
-        return seen.session.resultsVisible ? cardWalls().find(function (wall) { return wall.pageCount() > 1; }) : null;
-      }
       function showPages() {
-        var page = Number(seen.session.cardPage) || 0;
-        cardWalls().forEach(function (wall, index) {
-          wall.paginate(index ? null : sharedPages);
-          wall.showPage(page);
+        var walls = cardWalls().filter(function (wall) { return wall.node.childElementCount > 0; });
+        pages = [];
+        var together = walls.length < 2;
+        if (!together && sharedPages) together = sharedPages.length === 1;
+        else if (!together) {
+          walls.forEach(function (wall) { wall.measure(); });
+          together = walls.every(function (wall) { return wall.fits(); });
+        }
+        if (walls.length === 1) {
+          walls[0].paginate(sharedPages).forEach(function (start, index) { pages.push({ wall: walls[0], page: index, start: start }); });
+        } else if (together) {
+          if (walls.length) pages.push({ wall: null, page: 0, start: 0 });
+        } else {
+          var offset = 0;
+          walls.forEach(function (wall) {
+            var count = wall.node.childElementCount;
+            walls.forEach(function (other) { if (other !== wall) other.collapse(); });
+            // Another screen's division, as far as it falls on this question's cards.
+            var given = sharedPages && sharedPages.filter(function (start) { return start >= offset && start < offset + count; })
+              .map(function (start) { return start - offset; });
+            wall.paginate(given && given.length ? given : null).forEach(function (start, index) {
+              pages.push({ wall: wall, page: index, start: offset + start });
+            });
+            offset += count;
+          });
+        }
+        page = Math.max(0, Math.min(pages.length - 1, Number(seen.session.cardPage) || 0));
+        var now = pages[page];
+        walls.forEach(function (wall) {
+          if (!now || !now.wall) wall.measure();
+          else if (wall === now.wall) wall.showPage(now.page);
+          else wall.collapse();
         });
         showLabel();
       }
+      function paged() { return seen.session.resultsVisible && pages.length > 1; }
       // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.
       function showLabel() {
         var texts = parts.length > 1 ? [uiText('presenter.partOf', { n: part + 1, total: parts.length })] : [];
-        var paged = pagedWall();
-        if (paged) {
-          var range = paged.range();
+        if (paged() && pages[page] && pages[page].wall) {
+          var range = pages[page].wall.range();
           texts.push(range.from === range.to ? uiText('presenter.cardsPageOne', { n: range.from, total: range.total })
             : uiText('presenter.cardsPage', range));
         }
@@ -917,10 +960,10 @@
       frame.layoutSlide = layoutSlide;
       frame.partCount = function () { return Math.max(1, parts.length); };
       // Pages of written answers in the part shown now, while the results are shown.
-      frame.pageCount = function () { var paged = pagedWall(); return paged ? paged.pageCount() : 1; };
-      frame.currentPage = function () { var paged = pagedWall(); return paged ? paged.currentPage() : 0; };
-      frame.pageStarts = function () { var walls = cardWalls(); return walls.length ? walls[0].starts() : [0]; };
-      frame.hasCards = function () { return cardWalls().some(function (wall) { return wall.node.childElementCount > 0; }); };
+      frame.pageCount = function () { return paged() ? pages.length : 1; };
+      frame.currentPage = function () { return paged() ? page : 0; };
+      frame.pageStarts = function () { return pages.length ? pages.map(function (entry) { return entry.start; }) : [0]; };
+      frame.hasCards = function () { return pages.length > 0; };
       frame.useCardPages = function (starts) {
         sharedPages = Array.isArray(starts) ? starts : null;
         if (frame.isConnected && parts.length) showPages();

@@ -79,6 +79,8 @@
     // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
     sharedPages: '',
+    // A page of written answers after which the server allowed no further page.
+    lastPage: '',
   };
 
   var View = window.XpedSlideView;
@@ -187,7 +189,8 @@
       next.cardPages = null;
     }
     if ('cardPages' in patch) next.cardPages = patch.cardPages;
-    if ('cardPage' in patch) next.cardPage = patch.cardPage;
+    var of = patch.cardPageOf;
+    if ('cardPage' in patch && of && of.slide === next.currentSlideIndex && of.part === (Number(next.slidePart) || 0)) next.cardPage = patch.cardPage;
     if ('cohort' in patch) next.cohort = patch.cohort;
     return next;
   }
@@ -271,6 +274,7 @@
       if (!resp.ok) throw new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
+      if ('cardPage' in patch && data.session && (Number(data.session.cardPage) || 0) < patch.cardPage) state.lastPage = pageKey(data.session);
       // A newer click is already on screen; its own answer follows.
       if (!state.queued) applyPresenterState(data, seq);
     } catch (err) {
@@ -379,9 +383,17 @@
     }
   });
 
+  // The page of written answers shown now, with its slide and part.
+  function pageKey(session) {
+    return [Number(session.currentSlideIndex) || 0, Number(session.slidePart) || 0, Number(session.cardPage) || 0].join('|');
+  }
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
+    // The server kept an earlier page than the one asked for, so this page is the last one: go on instead.
+    if (patch && 'cardPage' in patch && delta > 0 && state.lastPage === pageKey(state.session)) {
+      patch = View.step(Object.assign({}, state.session, { resultsVisible: false }), state.slides.length, state.slideNode, delta);
+    }
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
@@ -602,10 +614,18 @@
     if (node) {
       var part = Math.min(node.partCount() - 1, Number(state.session.slidePart) || 0);
       if (part !== node.currentPart()) node.showPart(part);
+      // The first beamer decides the pages of written answers; another beamer of this course shows the same pages.
+      node.useCardPages(leader ? null : storedPages());
       node.updatePolls(pollView());
     }
     var lobby = stageEl.querySelector('.xp-lobby');
     if (lobby) lobby.updateCount(state.participantCount);
+  }
+
+  function storedPages() {
+    var pages = state.session.cardPages;
+    var here = pages && pages.slide === (Number(state.session.currentSlideIndex) || 0) && pages.part === (Number(state.session.slidePart) || 0);
+    return here && Array.isArray(pages.starts) ? pages.starts : null;
   }
 
   // Only a new slide is read out; answers that come in change the stage without a word.

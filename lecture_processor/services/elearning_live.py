@@ -82,8 +82,9 @@ _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLoc
 MAX_TARGET_MINUTES = 720
 # A slide shows at most this many parts; a higher number means its last part.
 _MAX_SLIDE_PART = 99
-# Written answers are shown a page of whole cards at a time; a page holds at least one card.
-_MAX_CARD_PAGE = MAX_REFLECTION_CARDS - 1
+# Written answers are shown a page of whole cards at a time; a page holds at least one card. The cards of all
+# questions of a slide part count together.
+_MAX_CARD_PAGE = 999
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -980,7 +981,7 @@ def _card_pages(value, slides: list) -> dict:
     starts = value.get('starts')
     if (not isinstance(starts, list) or not 1 <= len(starts) <= _MAX_CARD_PAGE + 1
             or any(type(item) is not int for item in starts) or starts[0] != 0
-            or any(later <= earlier for earlier, later in zip(starts, starts[1:])) or starts[-1] >= MAX_REFLECTION_CARDS):
+            or any(later <= earlier for earlier, later in zip(starts, starts[1:])) or starts[-1] > _MAX_CARD_PAGE * MAX_REFLECTION_CARDS):
         raise model.ElearningError('Choose a valid slide number.', 400)
     return {'slide': index, 'part': part, 'starts': list(starts)}
 
@@ -1033,22 +1034,6 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         # The beamer decides how many parts a slide has; every screen shows one of those.
         updated['slidePart'] = min(int(updated.get('slidePart') or 0), known['count'] - 1)
 
-    # Another slide, another part or results shown or hidden start again at the first page of cards.
-    if (slide_changed or int(updated.get('slidePart') or 0) != int(current.get('slidePart') or 0)
-            or bool(updated.get('resultsVisible')) != bool(current.get('resultsVisible'))):
-        updated['cardPage'] = 0
-        updated['cardPages'] = None
-    if 'cardPages' in body:
-        pages = _card_pages(body['cardPages'], slides)
-        if pages['slide'] == updated.get('currentSlideIndex') and pages['part'] == int(updated.get('slidePart') or 0):
-            updated['cardPages'] = pages
-    if 'cardPage' in body:
-        updated['cardPage'] = _whole_number(body['cardPage'], 0, _MAX_CARD_PAGE, 'Choose a valid slide number.')
-    pages = updated.get('cardPages') or {}
-    if pages.get('slide') == updated.get('currentSlideIndex') and pages.get('starts'):
-        # The beamer decides how many pages the cards take; every screen shows one of those.
-        updated['cardPage'] = min(int(updated.get('cardPage') or 0), len(pages['starts']) - 1)
-
     if 'cohort' in body:
         updated['cohort'] = body['cohort']
 
@@ -1076,6 +1061,28 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         if spot:
             updated['resultsVisible'] = True
             updated['votingLocked'] = False
+
+    # Another slide, another part or results shown or hidden, also by choosing a participant for the balance,
+    # start again at the first page of cards.
+    if (slide_changed or int(updated.get('slidePart') or 0) != int(current.get('slidePart') or 0)
+            or bool(updated.get('resultsVisible')) != bool(current.get('resultsVisible'))):
+        updated['cardPage'] = 0
+        updated['cardPages'] = None
+    here = {'slide': updated.get('currentSlideIndex'), 'part': int(updated.get('slidePart') or 0)}
+    if 'cardPages' in body:
+        pages = _card_pages(body['cardPages'], slides)
+        if pages['slide'] == here['slide'] and pages['part'] == here['part']:
+            updated['cardPages'] = pages
+    if 'cardPage' in body:
+        page = _whole_number(body['cardPage'], 0, _MAX_CARD_PAGE, 'Choose a valid slide number.')
+        # A page turn names its slide and part; one that arrives after the slide or part changed is ignored.
+        where = body.get('cardPageOf')
+        if isinstance(where, dict) and where.get('slide') == here['slide'] and where.get('part') == here['part']:
+            updated['cardPage'] = page
+    pages = updated.get('cardPages') or {}
+    if pages.get('slide') == here['slide'] and pages.get('part') == here['part'] and pages.get('starts'):
+        # The beamer decides how many pages the cards take; every screen shows one of those.
+        updated['cardPage'] = min(int(updated.get('cardPage') or 0), len(pages['starts']) - 1)
 
     if 'toggleHideReflection' in body:
         rid = str(body['toggleHideReflection'] or '').strip()[:160]
