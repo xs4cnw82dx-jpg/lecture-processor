@@ -60,6 +60,7 @@ test('authors edit names, questions and end labels per language, and sides and g
   const { dialog, open, rows } = await openItems(page, academyOrigin, course);
   await expect(rows).toHaveCount(4);
   await expect(dialog.getByText('Elke rij is een item dat deelnemers op hun telefoon zien.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('Grijze tekst is wat deelnemers zien zolang je zelf niets invult.', { exact: false })).toBeVisible();
   // The settings no longer offer a weight per item.
   await expect(page.locator('#el-inspector-body').getByText('Gewicht van factor')).toHaveCount(0);
 
@@ -68,6 +69,9 @@ test('authors edit names, questions and end labels per language, and sides and g
   await expect(name).toBeFocused();
   await name.fill('Slecht slapen door pijn');
   const question = first.getByRole('textbox', { name: 'Vraag' });
+  // Every field of a row says which item it belongs to.
+  await expect(question).toHaveAccessibleDescription(/^Slecht slapen door pijn/);
+  await expect(first.getByRole('button', { name: /^Kant/ })).toHaveAccessibleDescription('Slecht slapen door pijn');
   // An empty question shows what participants see instead, and says so.
   await expect(question).toHaveAttribute('placeholder', 'Hoeveel speelt dit nu mee?');
   await question.focus();
@@ -108,6 +112,9 @@ test('authors edit names, questions and end labels per language, and sides and g
   await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveValue('');
   await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoe vaak slaap je slecht?');
   await expect(rows.nth(3).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie sehr hilft Ihnen das gerade?');
+  await choose(rows.nth(1), 'Kant', 'Belastung');
+  await expect(rows.nth(1).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie stark spielt das gerade mit?');
+  await expect(rows.nth(1).getByRole('textbox', { name: 'Wat betekent 5?' })).toHaveAttribute('placeholder', 'Sehr stark');
   await first.getByRole('textbox', { name: 'Vraag' }).fill('Wie oft schlafen Sie schlecht?');
   await first.getByRole('textbox', { name: 'Wat betekent 5?' }).fill('Jede Nacht');
   await expect.poll(async () => {
@@ -130,10 +137,13 @@ test('authors edit names, questions and end labels per language, and sides and g
 test('rows are added, hidden and removed; an item that may have answers is hidden instead', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   const course = await createCourse(request, academyOrigin);
+  // The server says per item whether it has scores; for the last item it cannot be asked.
   const asked = [];
   await page.route(url => url.pathname.endsWith('/outline-results') && url.searchParams.has('block'), route => {
-    asked.push(new URL(route.request().url()).searchParams.get('block'));
-    return route.fulfill({ json: { answers: 3 } });
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query.get('block') + ':' + query.get('factor'));
+    if (query.get('factor') === course.modules[0].steps[0].blocks[0].data.factors[3].id) return route.fulfill({ status: 503, json: { error: 'Unavailable' } });
+    return route.fulfill({ json: { answers: query.get('factor') === course.modules[0].steps[0].blocks[0].data.factors[2].id ? 0 : 3 } });
   });
   const { dialog, open, rows } = await openItems(page, academyOrigin, course);
 
@@ -177,15 +187,22 @@ test('rows are added, hidden and removed; an item that may have answers is hidde
   await expect(hiddenNotice.getByRole('button', { name: 'Verbergen' })).toHaveCount(0);
   await hiddenNotice.getByRole('button', { name: 'Toch verwijderen' }).click();
   await expect(rows).toHaveCount(3);
-  expect(asked).toEqual(['blk_balance']);
+  const factors = course.modules[0].steps[0].blocks[0].data.factors;
+  expect(asked).toEqual([factors[0].id, factors[1].id].map(id => 'blk_balance:' + id));
   await expect.poll(async () => {
     const saved = await savedBalance(request, academyOrigin, course);
     return [saved.factors.length, !!saved.factors[0].hidden, saved.factors.some(factor => factor.label.nl === secondName)];
   }, { timeout: 15_000 }).toEqual([3, true, false]);
 
-  // With two items left, removing stops.
+  // When the server cannot say, the author hears that and still chooses.
   await rows.nth(2).getByRole('button', { name: /verwijderen$/ }).click();
-  await dialog.locator('.ac-notice').getByRole('button', { name: 'Toch verwijderen' }).click();
+  const unknown = dialog.locator('.ac-notice').filter({ hasText: 'Kon niet nagaan of dit item al antwoorden heeft.' });
+  await expect(unknown.getByRole('button', { name: 'Verbergen' })).toBeVisible();
+  await unknown.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(unknown).toHaveCount(0);
+  await expect(rows).toHaveCount(3);
+  // An item without scores goes at once; with two items left, removing stops.
+  await rows.nth(1).getByRole('button', { name: /verwijderen$/ }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).getByRole('button', { name: /verwijderen$/ })).toBeDisabled();
 
@@ -224,7 +241,7 @@ test('an item links to an Instagram post that travels with its title, and Overig
   const settings = page.locator('#el-inspector-body');
   const clash = settings.locator('.ac-notice').filter({ hasText: 'Deze kleur hoort ook bij' });
   await expect(clash).toHaveCount(0);
-  await settings.getByRole('button', { name: /Accent \(Koraal\)/ }).click();
+  await settings.getByRole('button', { name: 'Kleur van Overige Accent (Koraal)' }).click();
   await page.getByRole('menuitemradio', { name: 'Sociaal (Geel)' }).click();
   await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).otherColor, { timeout: 15_000 }).toBe('social');
   // A colour that a group also has is allowed, with a warning that names the group.
@@ -274,6 +291,9 @@ test('on a phone every item is a card with its own labels and large controls', a
     await expect(first.locator('label').getByText(label, { exact: true })).toBeVisible();
   }
   await expect(first.getByText('Verborgen', { exact: true })).toBeVisible();
+  // The note about questions of their own stands once, above the cards.
+  await expect(dialog.getByText('Geen eigen vraag: deelnemers zien de standaardvraag van deze kant.').filter({ visible: true })).toHaveCount(1);
+  await expect(first.getByText('Geen eigen vraag', { exact: false }).filter({ visible: true })).toHaveCount(0);
   await expect(first.getByRole('button', { name: /verwijderen$/ })).toContainText('Verwijderen');
   const layout = await dialog.evaluate(node => ({
     pageWide: document.documentElement.scrollWidth > window.innerWidth,
@@ -289,4 +309,134 @@ test('on a phone every item is a card with its own labels and large controls', a
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(4).getByRole('textbox', { name: 'Item' })).toBeFocused();
   await expect(rows.nth(4).getByRole('textbox', { name: 'Item' })).toBeInViewport();
+});
+
+test('without posts to pick the post column stays away, and a chosen post still shows', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const plain = await createCourse(request, academyOrigin);
+  let { dialog } = await openItems(page, academyOrigin, plain, []);
+  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeHidden();
+  await expect(dialog.getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
+  await expect(dialog.getByText('Deelnemers die dit item een 4 of 5 geven', { exact: false })).toBeHidden();
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  await expect(page.locator('#el-inspector-body').getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
+
+  const linked = await createCourse(request, academyOrigin, data => {
+    data.factors[1].post = 'Cslaap001';
+    data.factors[1].postTitle = { nl: 'Slaap en pijn', en: 'Slaap en pijn', de: 'Schlaf und Schmerz' };
+  });
+  ({ dialog } = await openItems(page, academyOrigin, linked, []));
+  const rows = dialog.locator('tbody tr.el-items-row');
+  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeVisible();
+  await expect(rows.nth(1).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
+  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toHaveCount(0);
+});
+
+test('typing goes on after a save that had to be merged with a newer version', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin);
+  let puts = 0;
+  let merging = false;
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  // The first save meets a newer version; the editor takes the turn again, reads the course and merges.
+  await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, async route => {
+    const method = route.request().method();
+    if (method === 'PUT' && ++puts === 1) return route.fulfill({ status: 409, json: { error: 'This expedition changed elsewhere.' } });
+    if (method === 'GET' && merging) await held;
+    return route.continue();
+  });
+  await page.route(url => url.pathname.endsWith('/lease'), async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (puts === 1 && !merging) {
+      merging = true;
+      json.revision = (json.revision || 1) + 50;
+    }
+    return route.fulfill({ response, json });
+  });
+  const { dialog, rows } = await openItems(page, academyOrigin, course);
+  const name = rows.nth(0).getByRole('textbox', { name: 'Item' });
+  await name.fill('Slecht slapen bij pijn');
+  // While the versions are merged the table waits and says why; it stays open.
+  await expect(dialog.getByText('Wijzigingen van elders worden samengevoegd.', { exact: false })).toBeVisible();
+  await expect(dialog.locator('.el-items-scroll')).toHaveAttribute('inert', '');
+  await expect(name).toHaveValue('Slecht slapen bij pijn');
+  release();
+  // Afterwards the keyboard is back in the same field and typing goes on.
+  await expect(dialog.getByText('Wijzigingen van elders worden samengevoegd.', { exact: false })).toBeHidden();
+  await expect(name).toBeFocused();
+  await page.keyboard.type(' (ook overdag)');
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).factors[0].label.nl, { timeout: 15_000 })
+    .toBe('Slecht slapen bij pijn (ook overdag)');
+  await expect(dialog).toBeVisible();
+});
+
+test('the table shows whether its changes are saved, and why not', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const course = await createCourse(request, academyOrigin);
+  const { dialog, rows } = await openItems(page, academyOrigin, course);
+  const saves = url => url.pathname === '/api/elearning/expeditions/' + course.id;
+  await page.route(saves, route => (route.request().method() === 'PUT' ? route.abort('internetdisconnected') : route.continue()));
+  await rows.nth(0).getByRole('textbox', { name: 'Vraag' }).fill('Hoe vaak slaap je slecht?');
+  await expect(dialog.getByText('Opslaan lukt nu niet: er is geen verbinding.', { exact: false })).toBeVisible();
+  await expect(dialog.getByRole('status').filter({ hasText: 'Niet opgeslagen' })).toBeVisible();
+  // The language waits for the save, and says so.
+  await dialog.getByRole('button', { name: 'DE', exact: true }).click();
+  await expect(dialog.getByText('Je wijzigingen zijn nog niet opgeslagen. Wissel van taal zodra dat gelukt is.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'NL', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.unroute(saves);
+  await dialog.locator('.el-items-saving').getByRole('button', { name: 'Opnieuw opslaan' }).click();
+  await expect(dialog.getByRole('status').filter({ hasText: /^Opgeslagen$/ })).toBeVisible();
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).factors[0].question?.nl, { timeout: 15_000 })
+    .toBe('Hoe vaak slaap je slecht?');
+});
+
+for (const [width, height, table] of [[1024, 768, false], [1280, 800, true], [1440, 900, true]]) {
+  test(`every column is in view without scrolling sideways (${width} px)`, async ({ academyPage: page, academyOrigin, request }) => {
+    await page.setViewportSize({ width, height });
+    const course = await createCourse(request, academyOrigin);
+    const { dialog } = await openItems(page, academyOrigin, course);
+    await expect(dialog.locator('thead')).toBeVisible({ visible: table });
+    const layout = await dialog.evaluate(node => {
+      const scroller = node.querySelector('.el-items-scroll');
+      return {
+        sideways: scroller.scrollWidth > scroller.clientWidth + 1 || node.scrollWidth > node.clientWidth + 1,
+        cardsPerLine: getComputedStyle(node.querySelector('tbody')).gridTemplateColumns.split(' ').length,
+        lastColumnInView: node.querySelector('tbody tr .el-items-remove').getBoundingClientRect().right <= window.innerWidth,
+      };
+    });
+    expect(layout.sideways).toBe(false);
+    expect(layout.lastColumnInView).toBe(true);
+    // Narrower than a table, two cards stand side by side.
+    if (!table) expect(layout.cardsPerLine).toBe(2);
+  });
+}
+
+test('when someone else has the editing turn, the table says so and can take it back', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin);
+  let puts = 0;
+  let refused = false;
+  await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, route => (
+    route.request().method() === 'PUT' && ++puts === 1 ? route.fulfill({ status: 409, json: { error: 'This expedition changed elsewhere.' } }) : route.continue()));
+  // After the refused save a colleague holds the turn, until the author takes it over.
+  await page.route(url => url.pathname.endsWith('/lease'), route => {
+    if (puts === 1 && !refused) {
+      refused = true;
+      return route.fulfill({ json: { granted: false, editor: { name: 'Mila', updated_at: Math.floor(Date.now() / 1000) - 5 } } });
+    }
+    return route.continue();
+  });
+  const { dialog, rows } = await openItems(page, academyOrigin, course);
+  const name = rows.nth(0).getByRole('textbox', { name: 'Item' });
+  await name.fill('Slecht slapen bij pijn');
+  const turn = dialog.locator('.ac-notice').filter({ hasText: 'Mila bewerkt deze expeditie' });
+  await expect(turn).toBeVisible();
+  await expect(dialog.locator('.el-items-scroll')).toHaveAttribute('inert', '');
+  await turn.getByRole('button', { name: 'Bewerking overnemen' }).click();
+  await expect(turn).toBeHidden();
+  await expect(name).toBeFocused();
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).factors[0].label.nl, { timeout: 15_000 })
+    .toBe('Slecht slapen bij pijn');
 });

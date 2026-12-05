@@ -2410,6 +2410,11 @@ def outline_results(runtime, expedition_id):
     if block_ids:
         # Asked before questions are deleted: the sessions that answered at least one of them.
         rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=('answers',))
+        factor_id = request.args.get('factor')
+        if factor_id and len(block_ids) == 1:
+            # Asked before one item of a balance is removed: the sessions that gave it a score.
+            return jsonify(answers=sum(factor_id in balance.scores((row.get('answers') or {}).get(block_ids[0]))['factors']
+                                       for row in rows))
         return jsonify(answers=sum(any((row.get('answers') or {}).get(block_id) is not None for block_id in block_ids)
                                    for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
