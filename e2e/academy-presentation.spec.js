@@ -787,3 +787,49 @@ test('"Vraag groot" gives the question and its answers most of the slide, with t
   expect(focus.text).toBeLessThan(stacked.text);
   expect(focus.textAbove).toBe(true);
 });
+
+test('with "Vraag groot" a long question stands whole above the written cards', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const question = 'Welke gedachte over jouw rug of lichaam neem je mee naar je volgende werkdag, ook als het druk wordt?';
+  const { goTo, slideOf, code } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift(
+      { id: 'stp_long_open', title: text('Korte reflectie'), slideLayout: 'poll-focus',
+        blocks: [{ id: 'blk_long_open', type: 'reflection', data: { prompt: text(question) } }] },
+      { id: 'stp_long_plan', title: text('Jouw stap'), slideLayout: 'poll-focus',
+        blocks: [{ id: 'blk_long_plan', type: 'mini_plan', data: { title: text(question), maxSelect: 3, allowCustom: true,
+          suggestions: ['Elke dag even wandelen', 'Op tijd naar bed', 'Een collega om hulp vragen', 'Korte pauzes nemen'].map((label, i) => ({ id: 'sug_long_' + i, label: text(label) })) } }] });
+  });
+  const people = Array.from({ length: 12 }, (_, i) => 'lrn_long_' + String(i).padStart(2, '0'));
+  const answers = {
+    stp_long_open: ['blk_long_open', i => 'Wat ik meeneem naar mijn werk, gedachte nummer ' + (i + 1) + '.'],
+    stp_long_plan: ['blk_long_plan', i => ({ ids: ['sug_long_' + (i % 4)], custom: ['Mijn eigen stap nummer ' + (i + 1)] })],
+  };
+  const covered = () => page.evaluate(() => {
+    const heading = document.querySelector('.xp-live-question');
+    const wall = document.querySelector('.xp-card-wall');
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    // Points along every line of the question, low enough to meet the descenders.
+    const points = [...range.getClientRects()].flatMap(line => [0.1, 0.5, 0.9].map(x => [line.left + line.width * x, line.top + line.height * 0.85]));
+    return {
+      lines: points.length / 3,
+      gap: Math.round(wall.getBoundingClientRect().top - heading.getBoundingClientRect().bottom),
+      hidden: points.map(([x, y]) => document.elementFromPoint(x, y)).filter(node => !heading.contains(node)).map(node => node?.className),
+    };
+  });
+  for (const stepId of ['stp_long_open', 'stp_long_plan']) {
+    await goTo(slideOf(stepId));
+    const [blockId, value] = answers[stepId];
+    await answerAs(request, academyOrigin, code, blockId, people.map((sid, i) => [sid, value(i)]));
+    await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: { Authorization: 'Bearer academy-preview-token' }, data: { resultsVisible: true } });
+    await expect(page.locator('.xp-answer-card')).toHaveCount(12, { timeout: 8000 });
+    for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator('.xp-slide')).toHaveAttribute('data-arrange', 'focus');
+      await expect.poll(covered, { message: stepId + ' at ' + width }).toMatchObject({ hidden: [] });
+      const result = await covered();
+      expect(result.lines, stepId + ' at ' + width).toBeGreaterThanOrEqual(2);
+      expect(result.gap, stepId + ' at ' + width).toBeGreaterThanOrEqual(0);
+    }
+  }
+});

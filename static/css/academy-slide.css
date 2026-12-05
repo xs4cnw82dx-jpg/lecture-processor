@@ -320,6 +320,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
    stands in the middle. */
 .xp-live-chart-card[data-poll="reflection"] { display: flex; flex-direction: column; flex: 0 1 auto; gap: 14px; min-height: 0; margin-block-end: auto; padding: 20px 24px; }
 .xp-live-chart-card[data-poll="reflection"] .xp-poll-status:empty { display: none; }
+/* The question keeps the height of all its lines; only the cards below it give up room. */
+.xp-live-chart-card[data-poll="reflection"] > :not(.xp-card-poll) { flex: none; }
 .xp-card-poll { display: flex; flex-direction: column; min-height: 0; }
 .xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
 /* When there are more cards than room, the last row fades out at the edge, so it reads as more to come.
