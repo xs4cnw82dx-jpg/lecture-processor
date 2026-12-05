@@ -6,9 +6,11 @@ participant number only counts within one download.
 from collections import Counter
 from datetime import datetime
 
-from lecture_processor.domains.elearning import model, reporting
+from lecture_processor.domains.elearning import balance, model, reporting
 
 YES, NO = 'Ja', 'Nee'
+SIDE_NAMES = {'load': 'Belasting', 'resource': 'Belastbaarheid'}
+GROUP_NAMES = {'bio': 'Lichaam', 'psycho': 'Gedachten en gevoel', 'social': 'Omgeving en werk', 'other': 'Overige'}
 
 
 def _questions(course):
@@ -110,27 +112,27 @@ class _Reader:
             return ', '.join([suggestions[item] for item in answer.get('ids') or [] if item in suggestions] + [str(text) for text in answer.get('custom') or []])
         return read
 
-    def balance(self, block, answer):
-        """(name, side, weight) for everything this person put on the scale."""
-        if not isinstance(answer, dict):
-            return
-        for factor in (block.get('data') or {}).get('factors', []):
-            level = answer.get(factor['id'])
-            if isinstance(level, (int, float)) and level > 0:
-                weight = (answer.get('_weights') or {}).get(factor['id'], factor.get('weight') or 1)
-                yield self.label(factor.get('label'), factor['id']), factor.get('category') or 'load', level * weight
-        for own in answer.get('_custom') or []:
-            if isinstance(own, dict) and own.get('value'):
-                yield str(own.get('label') or ''), own.get('category') or 'load', own['value'] * (own.get('weight') or 1)
+    def scored(self, block, answer):
+        """(key, name, side, group, score) for everything this person gave a score on the balance.
 
-    def _balance_total(self, block, side):
+        Older answers with a level from 0 to 3 have become scores of 1, 3 or 5."""
+        found = balance.scores(answer)
+        for factor in (block.get('data') or {}).get('factors', []):
+            if factor['id'] in found['factors']:
+                yield (('factor', factor['id']), self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
+                       balance.group_of(factor.get('domain')), found['factors'][factor['id']])
+        for own in found['own']:
+            yield ('own', own['label'], own['category'], own['domain']), own['label'], own['category'], own['domain'], own['score']
+
+    @staticmethod
+    def _balance_total(block, side):
         def read(row):
             answer = _answer(row, block['id'])
-            return sum(weight for _, where, weight in self.balance(block, answer) if where == side) if isinstance(answer, dict) else ''
+            return balance.points(block, answer)[balance.SIDES.index(side)] if isinstance(answer, dict) else ''
         return read
 
     def _balance_names(self, block):
-        return lambda row: ', '.join(name for name, _, _ in self.balance(block, _answer(row, block['id'])))
+        return lambda row: ', '.join(f'{name} ({score})' for _, name, _, _, score in self.scored(block, _answer(row, block['id'])))
 
     def people(self, rows):
         """The heading row and one row per participant."""
@@ -210,28 +212,30 @@ class _Reader:
                 yield [f'{number}. {text}', name] + [cell for counts, people in totals for cell in (counts[option], _share(counts[option], people))]
 
     def scales(self, rows):
-        yield ['Vraag', 'Factor', 'Kant', 'Aantal mensen', 'Totaal gewicht']
+        """Every item of a balance with the number of people who gave it a score, their average score and their points together."""
+        yield ['Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Gemiddelde score (1–5)', 'Totaal punten']
         for number, block, text in self.questions:
             if block['type'] != 'balance_scale':
                 continue
-            people, weight, side = Counter(), Counter(), {}
-            for factor in block['data'].get('factors', []):
-                side[self.label(factor.get('label'), factor['id'])] = factor.get('category') or 'load'
+            lines = {('factor', factor['id']): [self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
+                                                balance.group_of(factor.get('domain')), 0, 0]
+                     for factor in block['data'].get('factors', [])}
             for row in rows:
-                for name, where, points in self.balance(block, _answer(row, block['id'])):
-                    people[name] += 1
-                    weight[name] += points
-                    side.setdefault(name, where)
-            for name, where in side.items():
-                yield [f'{number}. {text}', name, 'Belasting' if where == 'load' else 'Belastbaarheid', people[name], weight[name]]
+                for key, name, side, group, score in self.scored(block, _answer(row, block['id'])):
+                    line = lines.setdefault(key, [name, side, group, 0, 0])
+                    line[3] += 1
+                    line[4] += score
+            for name, side, group, people, points in lines.values():
+                yield [f'{number}. {text}', name, SIDE_NAMES[side], GROUP_NAMES[group], people, round(points / people, 2) if people else '', points]
 
     def open_answers(self, rows):
         yield ['Vraag', 'Antwoord', 'Groep', 'Datum']
         for number, block, text in self.questions:
             for row in rows:
                 answer = _answer(row, block['id'])
+                # On a balance only own items with a score count, as in the report.
                 own = ([answer] if block['type'] == 'reflection' else (answer.get('custom') or []) if block['type'] == 'mini_plan' and isinstance(answer, dict)
-                       else [item.get('label') for item in answer.get('_custom') or []] if block['type'] == 'balance_scale' and isinstance(answer, dict) else [])
+                       else [item['label'] for item in balance.scores(answer)['own']] if block['type'] == 'balance_scale' else [])
                 for value in own:
                     if isinstance(value, str) and value.strip():
                         yield [f'{number}. {text}', value, self.group(row), day(row.get('started_at') or row.get('updated_at'))]
@@ -320,7 +324,9 @@ def build(course, rows, now, chosen, add_charts):
         ['Per vraag', 'Hoe vaak elk antwoord is gekozen.'],
         ['Uitsplitsing', 'De gemiddelde scores per antwoord op de achtergrondvragen, bijvoorbeeld per opleiding.'],
         ['Begin en nu', 'Dezelfde vraag aan het begin en aan het eind, als de expeditie zo’n vraag heeft.'],
-        ['Weegschaal', 'Hoeveel mensen elke factor kozen en hoe zwaar die samen wegen.'],
+        ['Weegschaal', 'Per factor: hoeveel mensen er een score van 1 tot 5 aan gaven, hun gemiddelde score en hun punten samen. '
+                       'Op het werkblad Deelnemers staat de score van elke keuze tussen haakjes. Antwoorden van vóór de scores van 1 tot 5 '
+                       'zijn omgerekend: een beetje telt als 1, gemiddeld als 3 en veel als 5.'],
         ['Open antwoorden', 'Alles wat deelnemers zelf typten.'],
         ['Opmerkingen', 'Opmerkingen van meelezers per stap.'], ['Grafieken & Overzicht', 'Kerncijfers en grafieken.'], [],
         ['Anoniem', 'In dit bestand staan geen namen, telefoons of tijden. Het nummer van een deelnemer geldt alleen in dit bestand.'],

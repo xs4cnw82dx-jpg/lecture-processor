@@ -423,11 +423,13 @@ def test_the_workbook_reads_like_the_lecture(setup):
     person = dict(zip(heading, first))
     assert person['1. Waarom voel je pijn?'] == 'Schade, Geen schade' and person['1. Waarom voel je pijn?: Schade'] == 'Ja'
     assert person['2. Werk je?'] == 'Ja, ik werk' and person['3. Hoeveel vertrouwen heb je?'] == 8
-    assert person['4. Balans: belasting'] == 3 and person['4. Balans: gekozen'] == 'Slecht slapen, Wandelen, =SUM(A1)'
+    # Levels 2 and 1 count as the scores 3 and 1.
+    assert person['4. Balans: belasting'] == 4 and person['4. Balans: belastbaarheid'] == 1
+    assert person['4. Balans: gekozen'] == 'Slecht slapen (3), Wandelen (1), =SUM(A1) (1)'
     assert person['Voltooid'] == 'n.v.t.' and dict(zip(heading, second))['Voltooid'] == 'Nee'
     assert list(book['Uitsplitsing'].values)[1:] == [('2. Werk je?', 'Ja, ik werk', 1, 8, 1), ('2. Werk je?', 'Nee', 1, 4, 1)]
     assert list(book['Begin en nu'].values)[1:] == [('5. Waarom voel je pijn?', 'Schade', 2, 1, 0, 0), ('5. Waarom voel je pijn?', 'Geen schade', 1, 0.5, 1, 1)]
-    assert ('4. Balans', 'Slecht slapen', 'Belasting', 1, 2) in list(book['Weegschaal'].values)
+    assert ('4. Balans', 'Slecht slapen', 'Belasting', 'Lichaam', 1, 3, 3) in list(book['Weegschaal'].values)
     own = book['Open antwoorden'][2][1]
     assert own.value == '=SUM(A1)' and own.data_type == 's'
     readable = [sheet for sheet in book if sheet.title != 'Technisch']

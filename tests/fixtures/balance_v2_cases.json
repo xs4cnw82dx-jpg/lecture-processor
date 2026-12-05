@@ -1,0 +1,188 @@
+{
+  "about": [
+    "Shared cases for the balance scores. The server (lecture_processor/domains/elearning/balance.py) and the client (XpedBalance in static/js/xped-balance.js) must give these results.",
+    "scores(answer) -> {factors: {factor id: score 1..5}, own: [{id, label, category, domain, score}]}. Every factor id in the answer is listed, also one the block does not have.",
+    "An answer whose _v is the number 2 (2 or 2.0) holds scores from 1 to 5. Any other answer, also one with _v \"2\", is read as levels from 0 to 3: score = 2 * level - 1, and level 0 means not chosen. Only whole numbers count; true and false do not. (The server refuses a new answer whose _v is anything but the integer 2.)",
+    "Own items: in version 2 the score is in 'score', in version 1 the level is in 'value'. category becomes load or resource (anything but resource is load), domain becomes one of bio, psycho, social, other.",
+    "points(block, answer) -> load and resource: the scores of the block's factors and of the own items added up per side. A factor's side comes from its category; an old category bio, psycho or social is load. The weight never counts. A hidden factor still counts when it has a score.",
+    "normalized: what a save stores. The side is load or resource; a colour is kept as stored (bio, psycho, social, coral, general, other) and a missing or unknown colour becomes general. Only when drawing does group_of put coral, general and other in the group Overige.",
+    "aggregate(block, answers) -> count of answers that are objects, avgLoad and avgResource (points per answer, rounded to one decimal), factors {id: {people, total}} for the block's factors that got a score, and ownFactors (own items with a score)."
+  ],
+  "groups": {"bio": "bio", "psycho": "psycho", "social": "social", "other": "other", "coral": "other", "general": "other", "": "other", "unknown": "other"},
+  "sides": {"load": "load", "resource": "resource", "bio": "load", "psycho": "load", "social": "load", "": "load"},
+  "block": {
+    "id": "blk_balance",
+    "type": "balance_scale",
+    "data": {
+      "factors": [
+        {"id": "f_sleep", "label": {"nl": "Slecht slapen", "de": "Schlecht schlafen"}, "category": "load", "domain": "bio", "weight": 3},
+        {"id": "f_work", "label": {"nl": "Werkdruk", "de": "Arbeitsdruck"}, "category": "load", "domain": "social"},
+        {"id": "f_worry", "label": {"nl": "Piekeren", "de": "Grübeln"}, "category": "psycho"},
+        {"id": "f_money", "label": {"nl": "Geldzaken", "de": "Geldsorgen"}, "category": "load", "domain": "coral"},
+        {"id": "f_walk", "label": {"nl": "Wandelen", "de": "Spazieren gehen"}, "category": "resource", "domain": "bio", "weight": 2},
+        {"id": "f_friends", "label": {"nl": "Vrienden", "de": "Freunde"}, "category": "resource", "domain": "general"},
+        {"id": "f_gain", "label": {"nl": "Pijn levert iets op", "de": "Schmerz bringt etwas"}, "category": "load", "domain": "psycho", "hidden": true}
+      ]
+    }
+  },
+  "normalized": {
+    "factors": {
+      "f_sleep": {"category": "load", "domain": "bio"},
+      "f_work": {"category": "load", "domain": "social"},
+      "f_worry": {"category": "load", "domain": "general"},
+      "f_money": {"category": "load", "domain": "coral"},
+      "f_walk": {"category": "resource", "domain": "bio"},
+      "f_friends": {"category": "resource", "domain": "general"},
+      "f_gain": {"category": "load", "domain": "psycho"}
+    },
+    "otherColor": "coral"
+  },
+  "answers": [
+    {
+      "name": "v1 levels, with a weight that no longer counts and a level 0",
+      "answer": {"f_sleep": 3, "f_work": 1, "f_walk": 2, "f_friends": 0, "_weights": {"f_sleep": 5}},
+      "scores": {"factors": {"f_sleep": 5, "f_work": 1, "f_walk": 3}, "own": []},
+      "points": {"load": 6, "resource": 3}
+    },
+    {
+      "name": "v1 with an old category and old colours",
+      "answer": {"f_worry": 2, "f_money": 3, "f_friends": 1},
+      "scores": {"factors": {"f_worry": 3, "f_money": 5, "f_friends": 1}, "own": []},
+      "points": {"load": 8, "resource": 1}
+    },
+    {
+      "name": "v1 own items, one of them no longer chosen",
+      "answer": {"f_sleep": 1, "_custom": [
+        {"id": "c_a", "label": "Mantelzorg", "category": "load", "domain": "social", "value": 2, "weight": 4},
+        {"id": "c_b", "label": "Muziek", "category": "resource", "domain": "psycho", "value": 3, "weight": 1},
+        {"id": "c_c", "label": "Weggehaald", "category": "load", "domain": "bio", "value": 0, "weight": 1}
+      ]},
+      "scores": {"factors": {"f_sleep": 1}, "own": [
+        {"id": "c_a", "label": "Mantelzorg", "category": "load", "domain": "social", "score": 3},
+        {"id": "c_b", "label": "Muziek", "category": "resource", "domain": "psycho", "score": 5}
+      ]},
+      "points": {"load": 4, "resource": 5}
+    },
+    {
+      "name": "v2 scores",
+      "answer": {"_v": 2, "f_sleep": 4, "f_work": 2, "f_walk": 5, "f_friends": 3},
+      "scores": {"factors": {"f_sleep": 4, "f_work": 2, "f_walk": 5, "f_friends": 3}, "own": []},
+      "points": {"load": 6, "resource": 8}
+    },
+    {
+      "name": "v2 own items, one with an old colour",
+      "answer": {"_v": 2, "f_money": 2, "_custom": [
+        {"id": "c_x", "label": "Verbouwing", "category": "load", "domain": "coral", "score": 4},
+        {"id": "c_y", "label": "Tuinieren", "category": "resource", "domain": "other", "score": 2}
+      ]},
+      "scores": {"factors": {"f_money": 2}, "own": [
+        {"id": "c_x", "label": "Verbouwing", "category": "load", "domain": "other", "score": 4},
+        {"id": "c_y", "label": "Tuinieren", "category": "resource", "domain": "other", "score": 2}
+      ]},
+      "points": {"load": 6, "resource": 2}
+    },
+    {
+      "name": "a hidden factor that got a score before it was hidden still counts",
+      "answer": {"f_gain": 3, "f_walk": 1},
+      "scores": {"factors": {"f_gain": 5, "f_walk": 1}, "own": []},
+      "points": {"load": 5, "resource": 1}
+    },
+    {
+      "name": "v2: an unknown factor is listed but adds no points; values outside 1 to 5, halves and true do not count",
+      "answer": {"_v": 2, "f_gone": 4, "f_sleep": 6, "f_work": 0, "f_walk": true, "f_friends": 2.5, "f_worry": 3.0},
+      "scores": {"factors": {"f_gone": 4, "f_worry": 3}, "own": []},
+      "points": {"load": 3, "resource": 0}
+    },
+    {
+      "name": "v1: levels outside 0 to 3, text and own items without a level do not count",
+      "answer": {"f_sleep": 4, "f_work": -1, "f_walk": "2", "f_friends": 2, "_custom": [
+        {"id": "c_q", "label": "Zonder niveau", "category": "load", "domain": "bio"},
+        {"id": "c_r", "label": "Met score", "category": "load", "domain": "bio", "score": 5}
+      ]},
+      "scores": {"factors": {"f_friends": 3}, "own": []},
+      "points": {"load": 0, "resource": 3}
+    },
+    {
+      "name": "v2: an own item with a level instead of a score does not count",
+      "answer": {"_v": 2, "_custom": [{"id": "c_s", "label": "Oud", "category": "resource", "domain": "bio", "value": 3}]},
+      "scores": {"factors": {}, "own": []},
+      "points": {"load": 0, "resource": 0}
+    },
+    {
+      "name": "_v as the text \"2\" is no version 2, so the values are levels",
+      "answer": {"_v": "2", "f_sleep": 4, "f_walk": 2},
+      "scores": {"factors": {"f_walk": 3}, "own": []},
+      "points": {"load": 0, "resource": 3}
+    },
+    {
+      "name": "_v as 2.0 is version 2",
+      "answer": {"_v": 2.0, "f_sleep": 4, "f_walk": 2},
+      "scores": {"factors": {"f_sleep": 4, "f_walk": 2}, "own": []},
+      "points": {"load": 4, "resource": 2}
+    },
+    {
+      "name": "v2 without a score",
+      "answer": {"_v": 2},
+      "scores": {"factors": {}, "own": []},
+      "points": {"load": 0, "resource": 0}
+    },
+    {
+      "name": "no answer",
+      "answer": null,
+      "scores": {"factors": {}, "own": []},
+      "points": {"load": 0, "resource": 0}
+    }
+  ],
+  "aggregates": [
+    {
+      "name": "v1 and v2 answers together, with own items, a hidden factor and something that is no answer",
+      "answers": [
+        "v1 levels, with a weight that no longer counts and a level 0",
+        "v2 scores",
+        "v1 own items, one of them no longer chosen",
+        "v2 own items, one with an old colour",
+        "a hidden factor that got a score before it was hidden still counts",
+        "no answer"
+      ],
+      "expected": {
+        "type": "balance_scale",
+        "count": 5,
+        "avgLoad": 5.4,
+        "avgResource": 3.8,
+        "factors": {
+          "f_sleep": {"people": 3, "total": 10},
+          "f_work": {"people": 2, "total": 3},
+          "f_money": {"people": 1, "total": 2},
+          "f_walk": {"people": 3, "total": 9},
+          "f_friends": {"people": 1, "total": 3},
+          "f_gain": {"people": 1, "total": 5}
+        },
+        "ownFactors": 4
+      }
+    },
+    {
+      "name": "an old category and an unknown factor, once as levels and once as scores",
+      "answers": [
+        "v1 with an old category and old colours",
+        "v2: an unknown factor is listed but adds no points; values outside 1 to 5, halves and true do not count"
+      ],
+      "expected": {
+        "type": "balance_scale",
+        "count": 2,
+        "avgLoad": 5.5,
+        "avgResource": 0.5,
+        "factors": {
+          "f_worry": {"people": 2, "total": 6},
+          "f_money": {"people": 1, "total": 5},
+          "f_friends": {"people": 1, "total": 1}
+        },
+        "ownFactors": 0
+      }
+    },
+    {
+      "name": "nobody answered",
+      "answers": [],
+      "expected": {"type": "balance_scale", "count": 0, "avgLoad": null, "avgResource": null, "factors": {}, "ownFactors": 0}
+    }
+  ]
+}

@@ -134,6 +134,12 @@ def _places(limits):
         def put(exp, text, key=key):
             exp['modules'][0]['steps'][0]['blocks'] = [{'id': 'blk_q', 'type': 'mcq', 'data': {'options': [{'id': 'opt_a', key: text}]}}]
         yield limits['entry'][key], key, put, ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'options', 0, key]
+    for key in ('question', 'lowLabel', 'highLabel', 'postTitle'):
+        def put(exp, text, key=key):
+            # A post's title is only kept next to the post.
+            exp['modules'][0]['steps'][0]['blocks'] = [{'id': 'blk_b', 'type': 'balance_scale', 'data': {'factors': [
+                {'id': 'fac_a', 'post': 'C9xAbcD', key: text}]}}]
+        yield limits['entry'][key], key, put, ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'factors', 0, key]
     yield limits['entry']['detail'], 'detail', lambda exp, text: exp['modules'][0]['steps'][0].update(blocks=[
         {'id': 'blk_h', 'type': 'hotspot', 'data': {'pins': [{'id': 'pin_a', 'detail': text}]}}]), \
         ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'pins', 0, 'detail']

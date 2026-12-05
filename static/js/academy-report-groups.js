@@ -389,8 +389,15 @@
       var rows = words.map(function (side) {
         return [uiText('report.averageOf', { name: loc(block.data[side[0] + 'Label']) || Model.ui(i18n.language, side[0]) })].concat(each(function (total) { return total[side[1]] === null ? null : i18n.number(total[side[1]], { maximumFractionDigits: 1 }); }));
       });
+      // Per factor the average score from 1 to 5 of the people who gave it one, and how many they are.
       (block.data.factors || []).forEach(function (factor) {
-        var cells = each(function (total) { var people = ((total.factors || {})[factor.id] || {}).people || 0; return { share: 100 * people / total.count, count: people }; });
+        var cells = each(function (total) {
+          var entry = (total.factors || {})[factor.id] || {};
+          var score = entry.people ? entry.total / entry.people : 0;
+          var shown = score ? i18n.number(score, { maximumFractionDigits: 1 }) : '';
+          return { share: 20 * (score || 0), count: entry.people || 0, text: shown ? uiText('{value} / 5', { value: shown }) : '—',
+            spoken: shown ? uiText('report.averageScoreOfFive', { score: shown }) : '' };
+        });
         if (cells.some(function (cell) { return cell && cell.count; })) rows.push([loc(factor.label)].concat(cells));
       });
       return rows;
@@ -436,7 +443,14 @@
               bar.max = 100;
               bar.value = cell.share;
               bar.setAttribute('aria-hidden', 'true');
-              line.append(bar, el('strong', '', percent(cell.share)), el('small', '', String(cell.count)));
+              var amount = el('strong', '', cell.text === undefined ? percent(cell.share) : cell.text);
+              line.append(bar, amount);
+              // A screen reader hears the whole score, "Gemiddelde score 3,5 van 5", instead of "3,5 / 5".
+              if (cell.spoken) {
+                amount.setAttribute('aria-hidden', 'true');
+                line.append(own(el('span', 'ac-sr', cell.spoken)));
+              }
+              line.append(el('small', '', String(cell.count)));
             } else {
               line.classList.add('is-text');
               line.append(el('i', 'ac-series-dot'), own(el('strong', '', cell === null ? '—' : cell)));
