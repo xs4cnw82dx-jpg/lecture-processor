@@ -2685,6 +2685,12 @@
   function buildBeamerSettings(step) {
     var group = document.createElement('div');
     group.className = 'el-beamer-settings';
+    // The slide in the editor keeps its own layout, so the author learns where these settings show.
+    var onlyBeamer = document.createElement('p');
+    onlyBeamer.className = 'ac-notice';
+    onlyBeamer.dataset.tone = 'warning';
+    onlyBeamer.textContent = uiText('builder.beamerOnly');
+    group.appendChild(onlyBeamer);
     function choices(label, key, fallback, entries) {
       group.appendChild(choiceRow(label, step[key] || fallback, entries.map(function (entry) {
         if (key !== 'slideLayout') return entry;
@@ -7398,7 +7404,7 @@
     }
     if (block.type === 'mcq') return { count: 24, counts: spread(data.options) };
     if (block.type === 'myth_fact') return { count: 24, counts: { myth: 15, fact: 9 } };
-    if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), customGoals: [] };
+    if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), goals: [] };
     if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
     if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['rust', 7], ['bewegen', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
     if (block.type === 'balance_scale') {

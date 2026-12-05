@@ -74,6 +74,9 @@
       .filter(function (word) { return word && !STOP.has(word); }));
   }
   function sameMeaning(a, b) {
+    // The same words say the same, also when they are too few to compare.
+    var plain = function (text) { return String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+    if (plain(a) && plain(a) === plain(b)) return true;
     var first = contentWords(a), second = contentWords(b);
     var small = first.size <= second.size ? first : second;
     var large = small === first ? second : first;
@@ -377,11 +380,13 @@
       };
     }
 
+    /* Chosen suggestions as bars; the steps people wrote themselves as cards below them. */
     function planPoll(block) {
       var bars = barRows((block.data.suggestions || []).map(function (item) { return { id: item.id, label: loc(item.label) }; }), 'xp-bars');
-      var own = el('div', 'xp-custom-goals');
-      var body = el('div', 'xp-poll-body');
-      body.append(bars.node, own);
+      var ownTitle = el('h3', 'xp-plan-own-title', uiText('presenter.planOwnTitle'));
+      var wall = cardWall();
+      var body = el('div', 'xp-poll-body xp-plan-poll');
+      body.append(bars.node, ownTitle, wall.node);
       return {
         node: body,
         update: function (view, agg) {
@@ -391,10 +396,10 @@
             var n = counts[item.entry.id] || 0;
             bars.set(item, view.session.resultsVisible ? String(n) : '', n, most);
           });
-          own.replaceChildren.apply(own, (view.session.resultsVisible && agg && agg.customGoals || []).map(function (text) {
-            return el('span', 'xp-cloud-word', text);
-          }));
-          own.hidden = !own.childElementCount;
+          var goals = view.session.resultsVisible ? (agg && agg.goals) || [] : [];
+          wall.show(goals);
+          ownTitle.hidden = !goals.length;
+          body.classList.toggle('has-goals', goals.length > 0);
         },
       };
     }
@@ -421,19 +426,20 @@
       };
     }
 
-    function reflectionPoll() {
-      var grid = el('div', 'xp-reflection-grid');
-      // A card stays the same element while new answers arrive, so a focused button keeps its focus.
+    /* Written answers as cards. A card stays the same element while new answers arrive, so a focused
+       button keeps its focus. "Verberg" takes a card off the screen of the room until it is shown again. */
+    function cardWall() {
+      var wall = el('div', 'xp-card-wall');
       var cards = new Map();
       function card(item) {
         var known = cards.get(item.id);
         if (!known) {
-          var note = el('article', 'xp-reflection-card');
+          var note = el('article', 'xp-answer-card');
           var text = el('p');
           note.append(text);
           var hide = null;
           if (options.onHideReflection) {
-            hide = el('button', 'xp-hide-reflection');
+            hide = el('button', 'xp-hide-card');
             hide.type = 'button';
             hide.addEventListener('click', function () { options.onHideReflection(item.id); });
             note.append(hide);
@@ -447,22 +453,32 @@
         return known.node;
       }
       return {
-        node: grid,
-        update: function (view, agg) {
-          var items = view.session.resultsVisible ? (agg && agg.items) || [] : [];
-          if (!items.length) {
-            cards.clear();
-            grid.replaceChildren(el('p', 'xp-live-empty', view.session.resultsVisible ? uiText('presenter.waitingForAnswers') : uiText('presenter.votingOpen')));
-            return;
-          }
+        node: wall,
+        show: function (items) {
           var wanted = items.map(card);
           var ids = new Set(items.map(function (item) { return item.id; }));
           cards.forEach(function (_, id) { if (!ids.has(id)) cards.delete(id); });
-          Array.from(grid.children).forEach(function (child) { if (wanted.indexOf(child) < 0) child.remove(); });
+          Array.from(wall.children).forEach(function (child) { if (wanted.indexOf(child) < 0) child.remove(); });
           // Only cards that are out of place move; the others, and a focused button in them, stay put.
           wanted.forEach(function (node, index) {
-            if (grid.children[index] !== node) grid.insertBefore(node, grid.children[index] || null);
+            if (wall.children[index] !== node) wall.insertBefore(node, wall.children[index] || null);
           });
+        },
+      };
+    }
+
+    function reflectionPoll() {
+      var wall = cardWall();
+      var empty = el('p', 'xp-live-empty');
+      var body = el('div', 'xp-card-poll');
+      body.append(empty, wall.node);
+      return {
+        node: body,
+        update: function (view, agg) {
+          var items = view.session.resultsVisible ? (agg && agg.items) || [] : [];
+          empty.textContent = view.session.resultsVisible ? uiText('presenter.waitingForAnswers') : uiText('presenter.votingOpen');
+          empty.hidden = items.length > 0;
+          wall.show(items);
         },
       };
     }
@@ -661,6 +677,23 @@
       free.forEach(function (item) { frame.append(item.node); });
 
       function place(shown) {
+        var polls = shown.filter(function (item) { return item.node.dataset.kind === 'poll'; });
+        // "Vraag groot": the question and its answers take the slide; the rest of the step stands small above them.
+        if (frame.dataset.layout === 'poll-focus' && polls.length) {
+          var column = el('div', 'xp-slide-column');
+          var lead = shown.filter(function (item) { return polls.indexOf(item) < 0; });
+          if (lead.length) {
+            var strip = el('div', 'xp-focus-lead');
+            strip.append.apply(strip, lead.map(function (item) { return item.node; }));
+            column.append(strip);
+          }
+          column.append.apply(column, polls.map(function (item) { return item.node; }));
+          content.replaceChildren(column);
+          content.dataset.columns = '1';
+          frame.dataset.arrange = 'focus';
+          return;
+        }
+        delete frame.dataset.arrange;
         var split = frame.dataset.layout === 'hero-split' && shown.length > 1;
         var media = shown.filter(function (item) { return item.node.dataset.kind === 'media'; });
         var other = shown.filter(function (item) { return item.node.dataset.kind !== 'media'; });

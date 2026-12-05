@@ -305,7 +305,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-scale-tick { color: var(--xp-ink); font-size: 24px; font-weight: var(--xped-weight-semibold); }
 .xp-scale-ends { display: flex; justify-content: space-between; gap: 24px; color: var(--xp-ink); font-size: 20px; font-weight: var(--xped-weight-semibold); }
 
-:is(.xp-wordcloud, .xp-custom-goals) { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; align-content: center; justify-content: center; min-height: 0; }
+.xp-wordcloud { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; align-content: center; justify-content: center; min-height: 0; }
 .xp-cloud-word { display: inline-flex; padding: 8px 20px; border-radius: var(--ac-radius-round); background: var(--xp-mint-soft); color: var(--xp-mint); font-size: 24px; font-weight: var(--xped-weight-semibold); line-height: 1.3; }
 .xp-cloud-word[data-tone="1"] { background: var(--xp-blue-soft); color: var(--xp-blue); }
 .xp-cloud-word[data-tone="2"] { background: var(--xp-amber-soft); color: var(--xp-amber); }
@@ -315,13 +315,32 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-cloud-word[data-weight="4"] { padding: 14px 32px; font-size: 54px; font-weight: 700; }
 .xp-live-empty { color: var(--xp-muted); font-size: 24px; text-align: center; }
 
-/* A long row of cards may be read on inside its own card. */
-.xp-live-chart-card[data-poll="reflection"] { flex: 1 1 0; min-height: 0; }
-.xp-reflection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; align-content: start; min-height: 0; overflow-y: auto; }
-.xp-reflection-grid > .xp-live-empty { grid-column: 1 / -1; align-self: center; }
-.xp-reflection-card { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 18px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; }
-.xp-reflection-card.is-hidden { opacity: .35; }
-.xp-hide-reflection { align-self: flex-end; min-height: 32px; padding: 4px 12px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-surface); color: var(--xp-ink); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+/* Written answers. The card is as tall as its cards and stands at the top, so a new card never moves the
+   others; a long row of cards may be read on inside it. The cards share the middle of the slide. */
+.xp-live-chart-card[data-poll="reflection"] { display: flex; flex-direction: column; flex: 0 1 auto; gap: 14px; min-height: 0; margin-block-end: auto; padding: 20px 24px; }
+.xp-live-chart-card[data-poll="reflection"] .xp-poll-status:empty { display: none; }
+.xp-card-poll { display: flex; flex-direction: column; min-height: 0; }
+.xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
+/* When there are more cards than room, the last row fades out at the edge, so it reads as more to come. */
+.xp-card-wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 520px)); justify-content: center; gap: 12px; min-height: 0; padding-bottom: 16px; overflow-y: auto; -webkit-mask-image: linear-gradient(black calc(100% - 16px), transparent); mask-image: linear-gradient(black calc(100% - 16px), transparent); }
+.xp-card-wall:empty { display: none; }
+.xp-answer-card { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 14px 16px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+.xp-answer-card.is-hidden { opacity: .35; }
+.xp-hide-card { align-self: flex-end; min-height: 32px; padding: 4px 12px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-surface); color: var(--xp-ink); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+
+/* Mini-plan: the chosen suggestions, then what people wrote themselves. The card can give up the room of
+   its own cards, which scroll inside it, so new answers never make the slide smaller or split it. */
+.xp-live-chart-card[data-poll="mini_plan"] { flex-shrink: 1; min-height: 0; }
+.xp-plan-poll.has-goals { display: flex; flex-direction: column; gap: 14px; justify-content: flex-start; }
+.xp-plan-poll > .xp-bars { flex: none; }
+.xp-canvas .xp-plan-own-title { flex: none; margin-top: 6px; color: var(--xp-navy); font: 700 24px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-plan-own-title[hidden] { display: none; }
+/* Here the cards line up with the bars above them. */
+.xp-plan-poll > .xp-card-wall { flex: 0 1 auto; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+/* At least one row of cards stays in view; the division of a slide is measured without them. */
+.xp-slide:not([data-measuring]) .xp-plan-poll > .xp-card-wall:not(:empty) { min-height: 104px; }
+.xp-live-chart-card:has(.xp-plan-poll.has-goals) .xp-poll-status:empty { display: none; }
+.xp-live-chart-card:has(.xp-plan-poll.has-goals) { grid-template-rows: auto minmax(0, 1fr); }
 
 /* Balance scale */
 .xp-balance-stage { display: flex; flex-direction: column; min-height: 0; }
@@ -402,3 +421,74 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xped-table-bar::-webkit-progress-value { background: var(--xp-mint-bright); }
 .xp-canvas .xp-stage-block.xped-block-data_table { padding: 12px 24px 20px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); background: var(--xp-surface); }
 .xp-canvas .xped-block-data_table > .xped-caption { margin: 16px 0 0; }
+
+/* "Vraag groot" (poll-focus): the question and its answers or results take the slide, readable from the back
+   of the room. Other text and pictures of the step stand small in one row above the question. When a part of
+   the slide holds no question, it keeps the usual layout. */
+.xp-slide[data-arrange="focus"] { gap: 16px; padding: 30px 48px; }
+.xp-slide[data-arrange="focus"] .xp-slide-header { min-height: 0; padding-bottom: 10px; }
+/* The question is the heading of the slide when the title only repeats it; otherwise the title makes way. */
+.xp-slide[data-arrange="focus"]:not(:has(.xp-live-question)) .xp-slide-title { font-size: 50px; line-height: 1.12; }
+.xp-slide[data-arrange="focus"]:has(.xp-live-question) .xp-slide-title { font-size: 32px; line-height: 1.2; }
+.xp-slide[data-arrange="focus"] .xp-slide-column { gap: 16px; }
+.xp-slide[data-arrange="focus"] .xp-live-chart-card { gap: 20px; padding: 26px 34px; }
+.xp-slide[data-arrange="focus"] .xp-live-chart-head { min-height: 30px; }
+.xp-slide[data-arrange="focus"] .xp-live-question { font-size: 46px; line-height: 1.16; letter-spacing: var(--ac-display-tracking); text-wrap: balance; }
+.xp-slide[data-arrange="focus"] .xp-vote-pill { font-size: 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-status { font-size: 20px; line-height: 26px; }
+.xp-slide[data-arrange="focus"] .xp-live-explanation { font-size: 26px; }
+.xp-slide[data-arrange="focus"] .xp-live-empty { font-size: 28px; }
+
+/* The rest of the step: one compact row */
+.xp-focus-lead { display: flex; flex: none; align-items: center; gap: 24px; min-width: 0; }
+.xp-focus-lead > * { min-width: 0; }
+.xp-focus-lead > :is([data-kind="text"], .xp-stat-card) { flex: 1 1 0; }
+.xp-canvas .xp-focus-lead .xp-stage-block :is(p, li, .xped-richtext-body, [data-text-style="p"], .xped-callout p, .xped-story-quote) { font-size: 20px; line-height: 1.4; }
+.xp-canvas .xp-focus-lead .xp-stage-block.xped-block :is(.xped-question-text, [data-text-style="h2"], [data-text-style="h3"], .xped-richtext-body h2, .xped-richtext-body h3) { margin-bottom: 4px; font-size: 22px; line-height: 1.3; }
+.xp-canvas .xp-focus-lead .xped-callout-title { font-size: 22px; }
+.xp-focus-lead .xped-richtext-body p { margin-bottom: 6px; }
+.xp-focus-lead .xped-callout { padding: 12px 16px; gap: 12px; }
+.xp-focus-lead > [data-kind="media"] { flex: none; width: auto; max-width: 280px; height: 112px; min-height: 0; }
+.xp-focus-lead > .xped-block-custom_visual { min-height: 0; }
+.xp-canvas .xp-focus-lead :is(figcaption, [data-kind="media"] > p) { display: none; }
+.xp-focus-lead > .xp-stat-card { display: flex; align-items: center; gap: 18px; padding: 12px 18px; }
+.xp-focus-lead > .xp-stat-card > .xp-stat-value { flex: none; font-size: 44px; }
+.xp-focus-lead > .xp-stat-card > :is(.xp-stat-bar, .xp-stat-caption) { display: none; }
+.xp-focus-lead > .xp-stat-card > .xp-stat-headline { font-size: 22px; }
+
+/* Choices, rankings and the chosen steps of a mini-plan */
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) { gap: 16px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) > .xp-bar-row { gap: 10px; padding: 14px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-meta { font-size: 30px; line-height: 1.3; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 24px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense { gap: 10px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 340px 140px; padding: 9px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 26px; }
+
+/* Scale: the columns take the height there is */
+.xp-slide[data-arrange="focus"] .xp-live-chart-card[data-poll="scale"] .xp-poll-body { grid-template-rows: auto 1fr auto; align-content: stretch; }
+.xp-slide[data-arrange="focus"] .xp-scale-bars { min-height: 0; }
+.xp-slide[data-arrange="focus"] .xp-scale-col { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.xp-canvas .xp-slide[data-arrange="focus"] .xp-scale-progress { height: 100%; min-height: 110px; }
+.xp-slide[data-arrange="focus"] .xp-scale-avg { min-height: 50px; font-size: 34px; line-height: 50px; }
+.xp-slide[data-arrange="focus"] .xp-scale-count { min-height: 36px; font-size: 28px; line-height: 36px; }
+.xp-slide[data-arrange="focus"] .xp-scale-tick { font-size: 30px; }
+.xp-slide[data-arrange="focus"] .xp-scale-ends { font-size: 24px; }
+
+/* Word cloud */
+.xp-slide[data-arrange="focus"] .xp-wordcloud { gap: 16px 18px; }
+.xp-slide[data-arrange="focus"] .xp-cloud-word { padding: 10px 24px; font-size: 30px; }
+.xp-slide[data-arrange="focus"] .xp-cloud-word[data-weight="2"] { padding: 12px 28px; font-size: 40px; }
+.xp-slide[data-arrange="focus"] .xp-cloud-word[data-weight="3"] { padding: 14px 32px; font-size: 54px; }
+.xp-slide[data-arrange="focus"] .xp-cloud-word[data-weight="4"] { padding: 16px 36px; font-size: 70px; }
+
+/* Written answers and own steps */
+.xp-slide[data-arrange="focus"] .xp-answer-card { font-size: 24px; }
+.xp-slide[data-arrange="focus"] .xp-hide-card { font-size: 17px; }
+.xp-slide[data-arrange="focus"] .xp-plan-own-title { font-size: 28px; }
+
+/* Pictures and background questions */
+.xp-slide[data-arrange="focus"] .xped-picture-label { font-size: 30px; }
+.xp-slide[data-arrange="focus"] .xped-picture-detail { font-size: 22px; }
+.xp-slide[data-arrange="focus"] .xp-picture-value { font-size: 22px; }
+.xp-canvas .xp-slide[data-arrange="focus"] .xp-profile-question h3 { font-size: 24px; }

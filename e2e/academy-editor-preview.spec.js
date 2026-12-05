@@ -164,3 +164,18 @@ test('a question with answers is deleted only after a warning', async ({ academy
   await warning.getByRole('button', { name: 'Blok verwijderen' }).click();
   await expect(block).toHaveCount(0);
 });
+
+test('the beamer settings say that they change only the beamer, in the dialog and in the panel', async ({ academyPage: page, academyOrigin, request }) => {
+  await open(page, request, academyOrigin);
+  const note = 'Deze instellingen veranderen alleen hoe de stap op de beamer staat, niet in de editor. Bekijk het resultaat met Presenteren.';
+  await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Instellingen van deze stap' });
+  const inDialog = dialog.locator('.el-beamer-settings .ac-notice[data-tone="warning"]');
+  await expect(inDialog).toHaveText(note);
+  // It comes before the choices it is about.
+  expect(await inDialog.evaluate(node => node.compareDocumentPosition(node.parentElement.querySelector('.el-choice-row')) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+  await dialog.getByRole('button', { name: 'Klaar' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('tab', { name: 'Station', exact: true }).click();
+  await expect(page.locator('#el-inspector-body .el-beamer-settings .ac-notice[data-tone="warning"]')).toHaveText(note);
+});
