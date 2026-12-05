@@ -286,7 +286,7 @@
       var titles = Balance.words(i18n.language);
       // Posts for what counts a lot travel with the card; the closing screen links to them.
       return { slide: slide, kind: blk.type, heading: heading, items: sides.load.concat(sides.resource).map(function (item) { return item.label; }),
-        balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, tips: Balance.tips(blk, value, loc, i18n.language),
+        balance: { sides: sides, colors: blk.data.colors, otherColor: blk.data.otherColor, style: Balance.styleOf(blk.data), tips: Balance.tips(blk, value, loc, i18n.language),
           titles: { load: loc(blk.data.loadLabel) || titles.load, resource: loc(blk.data.resourceLabel) || titles.resource } } };
     }
     else return null;

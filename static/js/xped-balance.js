@@ -253,6 +253,14 @@
   }
   function groupFor(item) { return GROUPS.indexOf(item.group) >= 0 ? item.group : groupOf(item.domain); }
 
+  /* One name in a list of what someone chose: with its score ('Werkdruk, 4 van 5'), or in the classic view with its
+     level as people chose it there ('Werkdruk (veel)'). */
+  function listLine(item, lang, style) {
+    var score = scoreFor(item);
+    if (style === 'classic') return item.label + ' (' + classicWords(lang).levels[levelOf(score)] + ')';
+    return fill(words(lang).tileScore, { item: item.label, n: score });
+  }
+
   /* For a list of names: group by group, and within a group from the largest ball to the smallest. */
   function byColour(items) {
     return items.slice().sort(function (a, b) {
@@ -1234,7 +1242,7 @@
     picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
     sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
     colour: colour, ringed: ringed, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
-    levelOf: levelOf, levelScore: levelScore, styleOf: styleOf, classicWords: classicWords,
+    levelOf: levelOf, levelScore: levelScore, styleOf: styleOf, classicWords: classicWords, listLine: listLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -222,6 +222,45 @@ test.describe('on a phone in both languages', () => {
   }
 });
 
+test.describe('what people take home from the classic view', () => {
+  test.use(PHONE);
+
+  test('the summary and the PDF name the level people chose instead of a score', async ({ academyPage: page, academyOrigin, request }) => {
+    const course = await createCourse(request, academyOrigin, balanceBlock());
+    const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/sharing', {
+      headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+    await page.goto(academyOrigin + '/start/' + share.token);
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    for (const name of ['Slecht slapen', 'Moe zijn', 'Moe zijn', 'Werkdruk', 'Werkdruk', 'Werkdruk']) await page.locator('.xb-panel.is-active .xb-chip').filter({ hasText: name }).click();
+    await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+    await page.locator('.xb-panel.is-active .xb-chip').filter({ hasText: 'Wandelen' }).click();
+    await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+    await expect(page.locator('.el-summary-balance-col')).toHaveText([
+      'BelastingMoe zijn (gemiddeld)Slecht slapen (een beetje)Werkdruk (veel)', 'BelastbaarheidWandelen (een beetje)']);
+    await expect(page.locator('.xs-card')).not.toHaveCount(0, { timeout: 15_000 });
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Bewaar als PDF' }).click();
+    await expect(page.locator('.xs-print-columns li')).toHaveText(['Moe zijn (gemiddeld)', 'Slecht slapen (een beetje)', 'Werkdruk (veel)', 'Wandelen (een beetje)']);
+  });
+
+  test('a live phone keeps the levels on its closing screen', async ({ academyOrigin, browser, request }) => {
+    const { code } = await liveSession(request, academyOrigin, balanceBlock());
+    const { context, page } = await joinOnPhone(browser, academyOrigin, code);
+    try {
+      const chip = page.locator('.xb-panel.is-active .xb-chip').filter({ hasText: 'Werkdruk' });
+      await tap(page, chip);
+      expect((await tap(page, chip))).toEqual(expect.objectContaining({ _v: 2 }));
+      await expect(chip).toHaveAccessibleName('Werkdruk, gemiddeld');
+      expect((await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
+      await expect(page.locator('.xl-ended-card')).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('.xl-ended-cards .xs-card')).not.toHaveCount(0, { timeout: 15_000 });
+      await page.evaluate(() => { window.print = () => {}; });
+      await page.getByRole('button', { name: 'Bewaar als PDF' }).tap();
+      await expect(page.locator('.xs-print-columns li')).toHaveText(['Werkdruk (gemiddeld)']);
+    } finally { await context.close(); }
+  });
+});
+
 test('the beamer draws a classic phone the same as a phone with scores', async ({ academyPage: page, academyOrigin, browser, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const classic = balanceBlock();

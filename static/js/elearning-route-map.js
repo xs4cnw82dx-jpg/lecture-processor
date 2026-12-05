@@ -474,7 +474,7 @@
             var sides = root.XpedBalance.sidesOf(b.data, ans, balanceLoc);
             if (!sides.load.length && !sides.resource.length) return;
             var balanceWords = root.XpedBalance.words(lang);
-            balances.push({ sides: sides, colors: b.data.colors, otherColor: b.data.otherColor, tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
+            balances.push({ sides: sides, colors: b.data.colors, otherColor: b.data.otherColor, style: root.XpedBalance.styleOf(b.data), tips: root.XpedBalance.tips(b, ans, balanceLoc, lang), titles: {
               load: Model.getLocalized(b.data.loadLabel, lang, defLang) || balanceWords.load,
               resource: Model.getLocalized(b.data.resourceLabel, lang, defLang) || balanceWords.resource,
             } });
@@ -513,7 +513,7 @@
           var names = document.createElement('ul');
           root.XpedBalance.byColour(bal.sides[side]).forEach(function (item) {
             var line = document.createElement('li');
-            line.textContent = root.XpedBalance.fill(root.XpedBalance.words(lang).tileScore, { item: item.label, n: item.score });
+            line.textContent = root.XpedBalance.listLine(item, lang, bal.style);
             names.appendChild(line);
           });
           column.append(heading, names);

@@ -480,7 +480,7 @@
       ['load', 'resource'].forEach(function (side) {
         var column = el('div');
         column.append(el('h3', '', content.balance.titles[side]), bullets(root.XpedBalance.byColour(content.balance.sides[side]).map(function (item) {
-          return root.XpedBalance.fill(root.XpedBalance.words(content.lang).tileScore, { item: item.label, n: root.XpedBalance.scoreFor(item) });
+          return root.XpedBalance.listLine(item, content.lang, content.balance.style);
         })));
         columns.append(column);
       });

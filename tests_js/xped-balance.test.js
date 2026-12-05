@@ -124,6 +124,17 @@ test('the classic view shows a score as the nearest of three levels and keeps a 
   assert.deepEqual(Object.values(found).map(Balance.levelOf), [1, 2, 3]);
 });
 
+test('a list names a score in the view with scores and the level people chose in the classic view', () => {
+  const lines = (style, lang) => [1, 2, 3, 4, 5].map(score => Balance.listLine({ label: 'Werkdruk', score }, lang, style));
+  assert.deepEqual(lines('scores', 'nl'), ['Werkdruk, 1 van 5', 'Werkdruk, 2 van 5', 'Werkdruk, 3 van 5', 'Werkdruk, 4 van 5', 'Werkdruk, 5 van 5']);
+  assert.deepEqual(lines('classic', 'nl'), ['Werkdruk (een beetje)', 'Werkdruk (gemiddeld)', 'Werkdruk (gemiddeld)', 'Werkdruk (veel)', 'Werkdruk (veel)']);
+  assert.deepEqual(lines('classic', 'de'), ['Werkdruk (ein wenig)', 'Werkdruk (mittel)', 'Werkdruk (mittel)', 'Werkdruk (viel)', 'Werkdruk (viel)']);
+  // Without a view it is the view with scores; an item kept on a phone before scores has a level.
+  assert.equal(Balance.listLine({ label: 'Werkdruk', score: 4 }, 'nl'), 'Werkdruk, 4 van 5');
+  assert.equal(Balance.listLine({ label: 'Werkdruk', level: 2 }, 'nl', 'classic'), 'Werkdruk (gemiddeld)');
+  assert.equal(Balance.listLine({ label: 'Werkdruk', level: 2 }, 'nl', 'scores'), 'Werkdruk, 3 van 5');
+});
+
 test('a balance is in the classic view only when its author chose that view', () => {
   assert.equal(Balance.styleOf({ scaleStyle: 'classic' }), 'classic');
   for (const other of [{ scaleStyle: 'scores' }, { scaleStyle: 'Classic' }, {}, null, undefined]) assert.equal(Balance.styleOf(other), 'scores');
