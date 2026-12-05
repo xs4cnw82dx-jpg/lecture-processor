@@ -135,3 +135,26 @@ test('the dishes and the names of the sides have one pair of colours on the phon
     expect(word.x + word.width).toBeLessThan(box.x + box.width);
   }
 });
+
+test('in the learner\'s dark appearance a chosen tab keeps white letters on its side colour', async ({ academyOrigin, browser, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Donker', 'nl');
+  draft.modules[0].steps[0].blocks = [Object.assign(Model.createBlock('balance_scale'), { id: 'blk_balance' })];
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+  const context = await browser.newContext({ ...PHONE, colorScheme: 'dark' });
+  try {
+    const page = await context.newPage();
+    await page.goto(academyOrigin + '/start/' + share.token);
+    await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
+    for (const [name, colour] of [['Belasting', LOAD], ['Belastbaarheid', RESOURCE]]) {
+      const tab = page.getByRole('tab', { name: new RegExp('^' + name) });
+      await tab.click();
+      await expect(tab).toHaveCSS('background-color', rgb(colour));
+      await expect(tab).toHaveCSS('color', 'rgb(255, 255, 255)');
+    }
+    // The dishes keep their colours on the dark page.
+    await expect(page.locator('.xped-balance-dish.is-load > path[fill]:not([fill="none"])')).toHaveAttribute('fill', LOAD);
+  } finally { await context.close(); }
+});

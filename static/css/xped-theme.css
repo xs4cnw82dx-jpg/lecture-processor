@@ -2195,6 +2195,8 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
    xped-balance.js, with dark letters on a light colour. */
 :is(.xb-tab, .xb-panel-title)[data-side="load"] { --xb-side: var(--xb-load, var(--xped-balance-load)); --xb-side-ink: var(--xb-load-ink, var(--xped-white)); }
 :is(.xb-tab, .xb-panel-title)[data-side="resource"] { --xb-side: var(--xb-resource, var(--xped-balance-resource)); --xb-side-ink: var(--xb-resource-ink, var(--xped-white)); }
+/* The side colours stay the same in the learner's dark appearance, so their letters do too (above academy-base.css). */
+.xb-picker .xb-tabs > .xb-tab[data-side][aria-selected="true"] { color: var(--xb-side-ink); }
 .xb-tab:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-count { flex: none; min-width: 24px; box-sizing: border-box; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 0.85rem; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
 .xb-intro { margin: 12px 0 0; color: var(--xped-ink-muted); font-size: 0.95rem; line-height: 1.45; }
