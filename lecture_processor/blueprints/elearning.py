@@ -178,6 +178,7 @@ def studio_builder_page(expedition_id: str, template='elearning_builder.html', i
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),
         xped_balance_js=runtime.resolve_js_asset('js/xped-balance.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+        elearning_share_dialog_js=runtime.resolve_js_asset('js/elearning-share-dialog.js'),
         elearning_builder_js=runtime.resolve_js_asset('js/elearning-builder.js'),
         **_studio_context(runtime),
     )
@@ -197,6 +198,7 @@ def translator_page(grant_token: str, template='elearning_builder.html'):
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),
         xped_balance_js=runtime.resolve_js_asset('js/xped-balance.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+        elearning_share_dialog_js=runtime.resolve_js_asset('js/elearning-share-dialog.js'),
         elearning_builder_js=runtime.resolve_js_asset('js/elearning-builder.js'),
         **_studio_context(runtime),
     )
