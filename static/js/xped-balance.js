@@ -36,6 +36,7 @@
       needName: 'Vul eerst in wat je wilt toevoegen.', needScore: 'Kies een score van 1 tot 5.',
       ownFull: 'Je hebt al 6 eigen items. Haal er een weg om iets nieuws toe te voegen.',
       tipsTitle: 'Tips bij wat voor jou veel meetelt', tipLine: '{title} · Bekijk op Instagram', tipLink: '{title}, opent Instagram',
+      tipsCount: 'Tips bij wat voor jou veel meetelt ({count})',
       tipFallback: 'Meer over {item}', qrFooter: 'Scan de code of zoek @xpeditie.pijn op Instagram.', qrFallback: 'Kijk op instagram.com/p/{code}',
     },
     en: {
@@ -51,6 +52,7 @@
       needName: 'First fill in what you want to add.', needScore: 'Choose a score from 1 to 5.',
       ownFull: 'You already have 6 items of your own. Remove one to add something new.',
       tipsTitle: 'Tips on what counts a lot for you', tipLine: '{title} · View on Instagram', tipLink: '{title}, opens Instagram',
+      tipsCount: 'Tips on what counts a lot for you ({count})',
       tipFallback: 'More about {item}', qrFooter: 'Scan the code or search for @xpeditie.pijn on Instagram.', qrFallback: 'See instagram.com/p/{code}',
     },
     de: {
@@ -66,6 +68,7 @@
       needName: 'Bitte geben Sie zuerst ein, was Sie hinzufügen möchten.', needScore: 'Bitte wählen Sie einen Wert von 1 bis 5.',
       ownFull: 'Sie haben bereits 6 eigene Punkte. Entfernen Sie einen, um etwas Neues hinzuzufügen.',
       tipsTitle: 'Tipps zu dem, was bei Ihnen stark zählt', tipLine: '{title} · Auf Instagram ansehen', tipLink: '{title}, öffnet Instagram',
+      tipsCount: 'Tipps zu dem, was bei Ihnen stark zählt ({count})',
       tipFallback: 'Mehr zu {item}', qrFooter: 'Scannen Sie den Code oder suchen Sie @xpeditie.pijn auf Instagram.', qrFallback: 'Siehe instagram.com/p/{code}',
     },
   };
@@ -91,6 +94,7 @@
       addPlaceholder: uiText('balance.addPlaceholder'), addButton: uiText('balance.addButton'),
       needName: uiText('balance.needName'), needScore: uiText('balance.needScore'), ownFull: uiText('balance.ownFull'),
       tipsTitle: uiText('balance.tipsTitle'), tipLine: uiText('balance.tipLine'), tipLink: uiText('balance.tipLink'),
+      tipsCount: uiText('balance.tipsCount'),
       tipFallback: uiText('balance.tipFallback'), qrFooter: uiText('balance.qrFooter'), qrFallback: uiText('balance.qrFallback'),
     } };
     return catalogue;
@@ -271,9 +275,9 @@
     return text[Math.abs(difference) <= total * 0.05 ? 'even' : difference < 0 ? 'heavier' : 'lighter'];
   }
 
-  /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post,
-     the highest score first, every post once and at most three. The title travels with the factor. */
-  function tips(block, answer, loc, lang) {
+  /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post, the highest
+     score first and every post once; all of them, or at most `limit`. The title travels with the factor. */
+  function tips(block, answer, loc, lang, limit) {
     var data = (block && block.data) || {};
     var found = scoresOf(answer).factors;
     var text = words(lang);
@@ -286,7 +290,7 @@
       if (seen[entry.factor.post]) return false;
       seen[entry.factor.post] = true;
       return true;
-    }).slice(0, 3).map(function (entry) {
+    }).slice(0, limit > 0 ? limit : undefined).map(function (entry) {
       var label = loc(entry.factor.label) || '';
       var title = String((entry.factor.postTitle && loc(entry.factor.postTitle)) || '').trim().slice(0, 80);
       return { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };

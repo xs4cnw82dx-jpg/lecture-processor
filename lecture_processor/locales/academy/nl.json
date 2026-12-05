@@ -182,6 +182,7 @@
     "balance.needScore": "Kies een score van 1 tot 5.",
     "balance.ownFull": "Je hebt al 6 eigen items. Haal er een weg om iets nieuws toe te voegen.",
     "balance.tipsTitle": "Tips bij wat voor jou veel meetelt",
+    "balance.tipsCount": "Tips bij wat voor jou veel meetelt ({count})",
     "balance.tipLine": "{title} · Bekijk op Instagram",
     "balance.tipLink": "{title}, opent Instagram",
     "balance.tipFallback": "Meer over {item}",

@@ -182,6 +182,7 @@
     "balance.needScore": "Bitte wählen Sie einen Wert von 1 bis 5.",
     "balance.ownFull": "Sie haben bereits 6 eigene Punkte. Entfernen Sie einen, um etwas Neues hinzuzufügen.",
     "balance.tipsTitle": "Tipps zu dem, was bei Ihnen stark zählt",
+    "balance.tipsCount": "Tipps zu dem, was bei Ihnen stark zählt ({count})",
     "balance.tipLine": "{title} · Auf Instagram ansehen",
     "balance.tipLink": "{title}, öffnet Instagram",
     "balance.tipFallback": "Mehr zu {item}",
