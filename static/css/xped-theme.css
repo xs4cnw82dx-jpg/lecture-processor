@@ -903,7 +903,8 @@ button.el-dropzone { width: 100%; font: inherit; }
 }
 
 /* Sources: one look and one animation in the player, preview, editor and on the stage.
-   The box animates its own content, so no other disclosure rule may animate it as well. */
+   The box animates its own content, so no other disclosure rule may animate it as well.
+   The box of Instagram tips under the take-home cards (.xs-tips-box, academy-summary-card.js) uses these classes too. */
 .el-field textarea[data-field-key="citation"] { field-sizing: content; min-height: 5lh; }
 .xped-sources-shell { interpolate-size: allow-keywords; }
 .xped-sources-box {
@@ -2343,28 +2344,33 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xb-own { display: flex; flex: 1 1 100%; align-items: stretch; gap: 6px; min-width: 0; }
 .xb-own .xb-chip { flex: 1 1 auto; }
 .xb-own-remove { flex: none; width: 48px; min-height: 48px; border: 1.5px solid var(--xped-border); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font-family: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; touch-action: manipulation; }
-.xb-own-remove:hover { border-color: var(--xped-border-strong); }
 .xb-own-remove:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 /* Adding something of one's own: a name and the group it belongs to. */
 .xb-add[hidden], .xb-own-full[hidden] { display: none; }
 .xb-add-summary { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 48px; padding: 8px 14px; border: 1.5px dashed var(--xped-border-strong); border-radius: 14px; color: var(--xped-link); font-weight: 700; line-height: 1.3; text-align: center; list-style: none; cursor: pointer; touch-action: manipulation; }
 .xb-add-summary::-webkit-details-marker { display: none; }
-.xb-add-summary:hover { border-color: var(--xped-navy); }
 .xb-add-summary:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add[open] .xb-add-summary { border-style: solid; border-color: var(--xped-blue); }
+/* The form opens at once, without the height animation of other Academy disclosures: only then can its name field take
+   the focus within the tap that opens it, so a phone shows its keyboard. */
+.xb-picker .xb-add-wrap > details.xb-add::details-content { transition: none; }
 .xb-add-form { display: grid; gap: 12px; margin-top: 8px; padding: 16px; border: 1.5px solid var(--xped-border-strong); border-radius: 18px; background: var(--xped-canvas); }
 .xb-add-form .ac-notice-inline { margin: 0; }
 .xb-add-form > .xb-field-label { margin: 0 0 -4px; }
 /* The four groups two by two; a long name takes a second line instead of a row of its own. */
 .xb-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .xb-area { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--xped-border-strong); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; text-align: start; cursor: pointer; touch-action: manipulation; transition: border-color 0.16s ease, background-color 0.16s ease; }
-.xb-area:hover { border-color: var(--xped-navy); }
 .xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); box-shadow: inset 0 0 0 1px var(--xped-navy); }
 .xb-area:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add-actions { display: flex; justify-content: flex-end; }
 .xb-add-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
 @container xb-tiles (min-width: 520px) {
   .xb-chip { flex: 0 1 calc((100% - 16px) / 3); }
+}
+/* A phone keeps hover after a tap; only a pointer that hovers shows it. */
+@media (hover: hover) {
+  .xb-own-remove:hover { border-color: var(--xped-border-strong); }
+  .xb-add-summary:hover, .xb-area:hover { border-color: var(--xped-navy); }
 }
 @media (prefers-reduced-motion: reduce) {
   .xb-chip, .xb-bars i, .xb-area { transition: none; }

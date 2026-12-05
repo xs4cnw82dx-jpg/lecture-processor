@@ -103,14 +103,21 @@ test.describe('on a phone', () => {
     try {
       await page.getByRole('tab', { name: /^Belastbaarheid/ }).tap();
       const panel = page.locator('.xb-panel.is-active');
+      // The field has the focus within the tap that opens the form, so a phone shows its keyboard.
+      await page.evaluate(() => {
+        document.addEventListener('click', event => {
+          if (event.target.closest('.xb-add-summary')) window.focusInTap = document.activeElement.className;
+        });
+      });
       await panel.getByText('Iets van jezelf toevoegen').tap();
-      const name = panel.getByRole('textbox', { name: 'Waar haal je energie uit?' });
+      expect(await page.evaluate(() => window.focusInTap)).toBe('xb-input');
+      const name = panel.getByRole('textbox', { name: 'Wat wil je toevoegen bij Belastbaarheid?' });
       await expect(name).toBeFocused();
       // Nothing filled in: the problem is named next to the field.
       await panel.getByRole('button', { name: 'Toevoegen' }).tap();
       await expect(name).toHaveAttribute('aria-invalid', 'true');
       await expect(name).toHaveAccessibleDescription('Vul eerst in wat je wilt toevoegen.');
-      const groups = panel.getByRole('group', { name: 'Waar hoort het bij?' });
+      const groups = panel.getByRole('group', { name: 'Bij welke categorie past het?' });
       await expect(groups.getByRole('button', { name: 'Gedachten en gevoel' })).toHaveAttribute('aria-pressed', 'true');
       await groups.getByRole('button', { name: 'Overige' }).tap();
       await expect(groups.getByRole('button', { name: 'Overige' })).toHaveAttribute('aria-pressed', 'true');
@@ -333,9 +340,9 @@ test('an author switches the view, the canvas shows it, and the answers on a pho
     await page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties').click();
     const settings = page.locator('#el-inspector-body');
     const view = settings.getByRole('group', { name: 'Weergave' });
-    await expect(view).toHaveAccessibleDescription('Je kunt altijd wisselen; antwoorden blijven bewaard.');
-    const scoresChoice = view.getByRole('button', { name: 'Nieuw: 1 tot 5 per item' });
-    const classicChoice = view.getByRole('button', { name: 'Klassiek: tikken, 3 standen' });
+    await expect(view).toHaveAccessibleDescription('Je kunt altijd wisselen: de antwoorden blijven bewaard.');
+    const scoresChoice = view.getByRole('button', { name: 'Nieuw: keuze 1 t/m 5 per item' });
+    const classicChoice = view.getByRole('button', { name: 'Klassiek: tikken, 3 gewichten' });
     await expect(scoresChoice).toHaveAttribute('aria-pressed', 'true');
     const canvas = page.locator('.el-canvas-block-wrap').first();
     await expect(canvas.locator('.xb-tile').first()).toBeVisible();
@@ -343,7 +350,7 @@ test('an author switches the view, the canvas shows it, and the answers on a pho
     await expect.poll(saved, { timeout: 15_000 }).toBe('classic');
     await expect(canvas.locator('.xb-chip').first()).toBeVisible();
     await expect(canvas.locator('.xb-tile')).toHaveCount(0);
-    await expect(settings.getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Klassiek: tikken, 3 standen' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(settings.getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Klassiek: tikken, 3 gewichten' })).toHaveAttribute('aria-pressed', 'true');
 
     // The phone shows the scores as levels: 2 is medium, 4 and 5 are a lot, 1 is a little.
     await open();
@@ -358,7 +365,7 @@ test('an author switches the view, the canvas shows it, and the answers on a pho
     await expect.poll(kept).toEqual({ ...answer, [ids.Werkdruk]: 1 });
 
     // Back to the scores from 1 to 5: nothing was lost.
-    await page.locator('#el-inspector-body').getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Nieuw: 1 tot 5 per item' }).click();
+    await page.locator('#el-inspector-body').getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Nieuw: keuze 1 t/m 5 per item' }).click();
     await expect.poll(saved, { timeout: 15_000 }).toBe('scores');
     await open();
     await expect(phone.getByRole('button', { name: 'Slecht slapen, 2 van 5' })).toBeVisible();

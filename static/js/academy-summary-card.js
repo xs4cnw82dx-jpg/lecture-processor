@@ -550,7 +550,12 @@
     var text = root.XpedBalance.words(lang);
     var list = tipList(tips, text);
     if (tips.length > 1) {
-      var shell = el('div', 'xped-sources-shell xs-tips');
+      var shell = el('section', 'xped-sources-shell xs-tips');
+      // The same heading as with one tip, for screen readers; the line of the box says it on the screen.
+      var hidden = el('h2', 'sr-only', text.tipsTitle);
+      hidden.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
+      shell.setAttribute('aria-labelledby', hidden.id);
+      shell.append(hidden);
       var box = el('details', 'xped-details xped-sources-box xs-tips-box');
       // Its own look and animation, as the sources have; the shared disclosure script leaves it alone.
       box._appDisclosure = true;

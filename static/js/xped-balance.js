@@ -108,15 +108,15 @@
   var CLASSIC = {
     nl: {
       hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
-      add: 'Iets van jezelf toevoegen', addLoad: 'Wat belast jou?', addResource: 'Waar haal je energie uit?', area: 'Waar hoort het bij?', removeOwn: 'Weghalen: {name}',
+      add: 'Iets van jezelf toevoegen', addLoad: 'Wat wil je toevoegen bij {side}?', addResource: 'Wat wil je toevoegen bij {side}?', area: 'Bij welke categorie past het?', removeOwn: 'Weghalen: {name}',
     },
     en: {
       hint: 'Tap to choose. Tap again to make it count more.', levels: ['not chosen', 'a little', 'medium', 'a lot'],
-      add: 'Add something of your own', addLoad: 'What is a load for you?', addResource: 'What gives you energy?', area: 'Where does it belong?', removeOwn: 'Remove: {name}',
+      add: 'Add something of your own', addLoad: 'What do you want to add under {side}?', addResource: 'What do you want to add under {side}?', area: 'Which category does it fit?', removeOwn: 'Remove: {name}',
     },
     de: {
       hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
-      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was belastet Sie?', addResource: 'Woraus schöpfen Sie Energie?', area: 'Wozu gehört es?', removeOwn: 'Entfernen: {name}',
+      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
     },
   };
   var classicCatalogue;
@@ -284,8 +284,8 @@
   }
 
   /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post, the highest
-     score first and every post once; all of them, or at most `limit`. The title travels with the factor. */
-  function tips(block, answer, loc, lang, limit) {
+     score first and every post once. The title travels with the factor. */
+  function tips(block, answer, loc, lang) {
     var data = (block && block.data) || {};
     var found = scoresOf(answer).factors;
     var text = words(lang);
@@ -298,7 +298,7 @@
       if (seen[entry.factor.post]) return false;
       seen[entry.factor.post] = true;
       return true;
-    }).slice(0, limit > 0 ? limit : undefined).map(function (entry) {
+    }).map(function (entry) {
       var label = loc(entry.factor.label) || '';
       var title = String((entry.factor.postTitle && loc(entry.factor.postTitle)) || '').trim().slice(0, 80);
       return { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };
@@ -1154,7 +1154,8 @@
       input.maxLength = 80;
       input.id = key;
       input.autocomplete = 'off';
-      var label = el('label', 'xb-field-label', side === 'load' ? text.addLoad : text.addResource);
+      // The question names the side by the name the balance gives it.
+      var label = el('label', 'xb-field-label', fill(side === 'load' ? text.addLoad : text.addResource, { side: view.labels[side] }));
       label.htmlFor = input.id;
       var error = el('p', 'ac-notice ac-notice-inline');
       error.dataset.tone = 'error';
@@ -1200,17 +1201,12 @@
         changed();
         summary.focus();
       });
-      // Opening it puts the cursor in the name. The opening animation lets the content take the focus only after a
-      // frame or a few, so it is tried each frame for a short while, unless the focus went somewhere else meanwhile.
-      details.addEventListener('toggle', function () {
-        if (!details.open) return;
-        var tries = 0;
-        (function attempt() {
-          var now = document.activeElement;
-          if (!details.open || now === input || (now && now !== summary && now !== document.body)) return;
-          input.focus();
-          if (document.activeElement !== input && (tries += 1) < 30) root.requestAnimationFrame(attempt);
-        })();
+      // A tap on the line opens the form and puts the cursor in the name within that same tap, so a phone shows its
+      // keyboard. The form opens without an animation (xped-theme.css), so the field can take the focus at once.
+      summary.addEventListener('click', function (event) {
+        event.preventDefault();
+        details.open = !details.open;
+        if (details.open) input.focus();
       });
       details.append(summary, form);
       // With six items of one's own the form makes way for a note.

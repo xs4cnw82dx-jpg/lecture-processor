@@ -316,7 +316,10 @@ test.describe('on a phone, scores, own items and tips', () => {
     expect(asked).toBeGreaterThan(0);
     // Two posts: a closed box that opens like the sources, with their number in its line.
     const tips = page.locator('.xs-tips');
-    await expect(tips.getByRole('heading')).toHaveCount(0);
+    // The heading is there for screen readers only; the line of the box says it on the screen.
+    await expect(tips.getByRole('heading')).toHaveText('Tips bij wat voor jou veel meetelt');
+    expect((await tips.getByRole('heading').boundingBox()).width).toBeLessThanOrEqual(1);
+    await expect(page.getByRole('region', { name: 'Tips bij wat voor jou veel meetelt' })).toHaveCount(1);
     const box = tips.locator('details');
     const line = box.locator('summary');
     await expect(line).toHaveText('Tips bij wat voor jou veel meetelt (2)');
@@ -386,6 +389,7 @@ test.describe('the posts on the closing screen of a phone', () => {
     const tips = page.locator('.xs-tips');
     const line = tips.locator('summary');
     await expect(line).toHaveText('Tips bij wat voor jou veel meetelt (5)');
+    await expect(tips.getByRole('heading', { name: 'Tips bij wat voor jou veel meetelt' })).toHaveCount(1);
     await expect(tips.locator('details')).not.toHaveAttribute('open');
     await expect(tips.getByRole('link').first()).toBeHidden();
     await line.click();

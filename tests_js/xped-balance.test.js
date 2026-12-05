@@ -88,7 +88,7 @@ test('names are listed group by group, from the largest ball to the smallest', (
   assert.deepEqual(Balance.byColour([{ label: 'a', domain: 'general', level: 3, points: 3 }, { label: 'b', domain: 'bio', level: 1, points: 1 }]).map(item => item.label), ['b', 'a']);
 });
 
-test('tips: visible items with a score of 4 or 5 that have a post, the highest first, each post once, all of them or a given number', () => {
+test('tips: visible items with a score of 4 or 5 that have a post, the highest first, each post once and all of them', () => {
   const block = { data: { factors: [
     factor('a', 'load', 'bio', { post: 'Post_AAA1' }),
     factor('b', 'load', 'bio', { post: 'Post_BBB2', postTitle: { nl: 'Beter slapen met pijn' } }),
@@ -101,10 +101,8 @@ test('tips: visible items with a score of 4 or 5 that have a post, the highest f
     factor('i', 'resource', 'psycho', { post: 'Post_III9' }),
   ] } };
   const tips = Balance.tips(block, v2({ a: 4, b: 5, c: 5, d: 4, e: 5, f: 5, g: 3, h: 5, i: 4 }), nl, 'nl');
-  // No cap: four posts qualify and all four come back.
+  // Four posts qualify and all four come back; the picture cards show them three to a card.
   assert.deepEqual(tips.map(tip => [tip.post, tip.title]), [['Post_BBB2', 'Beter slapen met pijn'], ['Post_AAA1', 'Meer over c'], ['Post_DDD4', 'Meer over d'], ['Post_III9', 'Meer over i']]);
-  // A picture card asks for at most three.
-  assert.deepEqual(Balance.tips(block, v2({ a: 4, b: 5, c: 5, d: 4, i: 4 }), nl, 'nl', 3).map(tip => tip.post), ['Post_BBB2', 'Post_AAA1', 'Post_DDD4']);
   assert.equal(tips[0].url, 'https://www.instagram.com/p/Post_BBB2/');
   assert.equal(Balance.tips(block, v2({ g: 3, f: 5 }), nl, 'nl').length, 0);
   // An old level 3 is a score of 5.

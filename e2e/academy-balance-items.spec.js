@@ -347,7 +347,7 @@ test('in the classic view the table leaves out the question and end labels and k
 
   // Back in the view with scores, the question and the end labels are there again, as they were.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('#el-inspector-body').getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Nieuw: 1 tot 5 per item' }).click();
+  await page.locator('#el-inspector-body').getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Nieuw: keuze 1 t/m 5 per item' }).click();
   await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).scaleStyle, { timeout: 15_000 }).toBe('scores');
   await page.locator('#el-inspector-body').getByRole('button', { name: 'Items bewerken' }).click();
   dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
