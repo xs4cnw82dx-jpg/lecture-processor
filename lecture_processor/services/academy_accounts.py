@@ -20,6 +20,8 @@ from lecture_processor.services import elearning_storage
 academy_account_bp = Blueprint('academy_account', __name__)
 _PAGE = 12
 LIVE_SESSIONS = 'elearning_live_sessions'
+# Which session a presenter started last for a course; each names its presenter.
+LIVE_POINTERS = 'elearning_live_running'
 
 
 @academy_account_bp.before_request
@@ -264,6 +266,12 @@ def _transfer_page(db, uid, email, destination):
     for session in sessions:
         _reassign_live_session(db, session['_id'], uid, destination)
     remaining -= len(sessions)
+    if not remaining:
+        return False
+    pointers = db.list(LIVE_POINTERS, 'ownerUid', uid, limit=remaining, fields=['ownerUid'])
+    for pointer in pointers:
+        db.delete(LIVE_POINTERS + '/' + pointer['_id'])
+    remaining -= len(pointers)
     if not remaining:
         return False
     # Folders and per-author settings such as the default-folder marker.

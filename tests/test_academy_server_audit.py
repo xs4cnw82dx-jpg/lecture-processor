@@ -703,6 +703,10 @@ def test_account_deletion_removes_author_settings_and_hands_live_sessions_to_cou
                                             'members': {user['email']: 'edit'}, 'member_emails': [user['email']]})
     store.put('elearning_live_sessions/OWN111', {'code': 'OWN111', 'expedition_id': 'one', 'ownerUid': uid})
     store.put('elearning_live_sessions/SHR222', {'code': 'SHR222', 'expedition_id': 'two', 'ownerUid': uid})
+    # Which session each presenter started last: the departing author's pointers go, a colleague's stays.
+    store.put('elearning_live_running/own', {'expedition_id': 'one', 'ownerUid': uid, 'code': 'OWN111'})
+    store.put('elearning_live_running/shared', {'expedition_id': 'two', 'ownerUid': uid, 'code': 'SHR222'})
+    store.put('elearning_live_running/colleague', {'expedition_id': 'two', 'ownerUid': 'colleague', 'code': 'COL333'})
     store.put(f'academy_users/{uid}/meta/default_folders_seeded', {'seeded': True})
     store.put(f'academy_users/{uid}/folders/track-wij-teams', {'name': 'WIJ'})
     while (result := client.post('/api/academy/account/delete', json={'confirmUid': uid}, headers=TOKEN)).status_code == 202:
@@ -713,3 +717,4 @@ def test_account_deletion_removes_author_settings_and_hands_live_sessions_to_cou
     assert store.get('elearning_live_sessions/SHR222')['ownerUid'] == 'colleague'
     assert not [key for key in store.data if key.startswith(f'academy_users/{uid}')]
     assert not [row for key, row in store.data.items() if key.startswith('elearning_live_sessions/') and row.get('ownerUid') == uid]
+    assert [key for key in store.data if key.startswith('elearning_live_running/')] == ['elearning_live_running/colleague']

@@ -1,6 +1,17 @@
 """Isolated transactional course storage for HTTP and browser tests."""
 from copy import deepcopy
+import operator as _operator
 import threading
+
+_RANGES = {'<': _operator.lt, '<=': _operator.le, '>': _operator.gt, '>=': _operator.ge}
+
+
+def _in_range(compare, found, wanted):
+    # As in Firestore, a missing value or one of another type is outside every range.
+    try:
+        return found is not None and compare(found, wanted)
+    except TypeError:
+        return False
 
 
 class MemoryStore:
@@ -48,7 +59,10 @@ class MemoryStore:
                     for part in field.split('.'):
                         selected = selected.get(part) if isinstance(selected, dict) else None
                     return selected
-                rows = [r for r in rows if field_value(r) == value]
+                if operator in _RANGES:
+                    rows = [r for r in rows if _in_range(_RANGES[operator], field_value(r), value)]
+                else:
+                    rows = [r for r in rows if field_value(r) == value]
         return rows[:limit]
 
     stream = list
