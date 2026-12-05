@@ -2515,8 +2515,6 @@
     "live.planAlready": "Diesen Schritt haben Sie schon gewählt.",
     "live.moveUp": "{item} nach oben",
     "live.moveDown": "{item} nach unten",
-    "live.clearPhone": "Meine Antworten auf diesem Handy löschen",
-    "live.phoneCleared": "Ihre Antworten wurden von diesem Handy gelöscht.",
     "live.profileCount": "{count, plural, one {1 von {total} ausgefüllt} other {# von {total} ausgefüllt}}"
   },
   "slide": {

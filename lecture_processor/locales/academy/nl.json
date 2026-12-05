@@ -2515,8 +2515,6 @@
     "live.planAlready": "Deze stap heb je al gekozen.",
     "live.moveUp": "{item} omhoog",
     "live.moveDown": "{item} omlaag",
-    "live.clearPhone": "Wis mijn antwoorden van deze telefoon",
-    "live.phoneCleared": "Je antwoorden zijn van deze telefoon gewist.",
     "live.profileCount": "{count, plural, one {1 van {total} ingevuld} other {# van {total} ingevuld}}"
   },
   "slide": {

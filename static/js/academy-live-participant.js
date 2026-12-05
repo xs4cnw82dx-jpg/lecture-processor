@@ -991,12 +991,7 @@
     });
     actions.append(copyBtn);
 
-    card.append(actions, button('xl-text-btn', uiText('live.clearPhone'), function () {
-      write(keepKey(), null);
-      state.kept = {};
-      state.drafts = {};
-      show(el('p', 'xl-card xl-sub', uiText('live.phoneCleared')));
-    }));
+    card.append(actions);
     show(card);
     focusHeading();
   }
