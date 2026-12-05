@@ -360,7 +360,11 @@ test.describe('on a phone, scores, own items and tips', () => {
 
 // The closing screen of a course whose balance was answered on this phone before.
 async function closingScreen(page, request, origin, change, scores) {
-  const block = balanceBlock(change);
+  // The standard items link posts of their own; here only the items a test names have a post.
+  const block = balanceBlock(data => {
+    data.factors.forEach(item => { delete item.post; delete item.postTitle; });
+    change(data);
+  });
   const course = await createCourse(request, origin, block);
   const { share } = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/sharing', {
     headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
