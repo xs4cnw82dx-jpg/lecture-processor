@@ -103,19 +103,19 @@ for (const [width, height] of SIZES) {
     const settings = page.locator('#el-inspector-body');
 
     await expect(settings.getByRole('textbox', { name: 'Label', exact: true })).toHaveCount(0);
-    await expect(shown(page, 'Factor 2')).toHaveText(second.label.nl);
+    await expect(shown(page, 'Item 2')).toHaveText(second.label.nl);
     // What the slide does not have stays in the settings.
-    await expect(card(page, 'Factor 2').getByText('Verbergen voor deelnemers')).toHaveCount(1);
+    await expect(card(page, 'Item 2').getByText('Verbergen voor deelnemers')).toHaveCount(1);
 
-    const factor = block.getByRole('textbox', { name: 'Factor 2', exact: true });
+    const factor = block.getByRole('textbox', { name: 'Item 2', exact: true });
     await reach(page, block, factor);
     await expect(factor).toHaveText(second.label.nl);
     await retype(page, factor, 'Slecht slapen door pijn');
     await expect.poll(async () => (await savedBlock(request, academyOrigin, course, 0)).data.factors[1].label.nl, { timeout: 15_000 })
       .toBe('Slecht slapen door pijn');
-    await expect(shown(page, 'Factor 2')).toHaveText('Slecht slapen door pijn');
+    await expect(shown(page, 'Item 2')).toHaveText('Slecht slapen door pijn');
 
-    await addOnSlide(page, block, '+ Factor toevoegen', block.getByRole('textbox', { name: 'Factor 5', exact: true }), 'Steun van vrienden');
+    await addOnSlide(page, block, '+ Item toevoegen', block.getByRole('textbox', { name: 'Item 5', exact: true }), 'Steun van vrienden');
     await expect.poll(async () => (await savedBlock(request, academyOrigin, course, 0)).data.factors.at(-1).label.nl, { timeout: 15_000 })
       .toBe('Steun van vrienden');
   });
@@ -242,8 +242,8 @@ test('while editing another language the settings say which of these texts are n
   await expect(shown(page, 'Vraag 1').first()).toHaveText('Alter?');
   await expect(shown(page, 'Vraag 2').first()).toHaveText('Nog niet vertaald: Woonplaats?');
   await german(1);
-  await expect(shown(page, 'Factor 1')).toHaveText('Müde sein');
-  await expect(shown(page, 'Factor 2')).toHaveText('Nog niet vertaald: Werkdruk');
+  await expect(shown(page, 'Item 1')).toHaveText('Müde sein');
+  await expect(shown(page, 'Item 2')).toHaveText('Nog niet vertaald: Werkdruk');
   await german(2);
   await expect(shown(page, 'Punt 1')).toHaveText(['Nog niet vertaald: Onderrug', EMPTY]);
   await expect(shown(page, 'Punt 1').first()).toHaveClass(/xped-caption/);

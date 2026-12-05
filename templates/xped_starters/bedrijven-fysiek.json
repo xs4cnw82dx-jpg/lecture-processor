@@ -878,7 +878,7 @@
     {
       "id": "mod_3",
       "title": {
-        "nl": "Draaglast en draagkracht op werk en thuis",
+        "nl": "Belasting en belastbaarheid op werk en thuis",
         "en": "",
         "de": ""
       },
@@ -984,133 +984,283 @@
                 "title": {
                   "nl": "Wat vraagt energie en wat geeft jou energie?",
                   "en": "",
-                  "de": ""
+                  "de": "Was kostet Sie Energie, und was gibt Ihnen Energie?"
                 },
                 "intro": {
-                  "nl": "Geef aan hoe zwaar elke factor deze week voor jou weegt. Voeg gerust eigen punten toe die passen bij jouw werk of thuissituatie.",
+                  "nl": "Geef bij elk item aan hoeveel het deze week voor jou meetelt. Je kunt ook zelf iets toevoegen dat bij je werk of thuissituatie past.",
                   "en": "",
-                  "de": ""
+                  "de": "Geben Sie bei jedem Punkt an, wie stark er diese Woche für Sie zählt. Sie können auch selbst etwas hinzufügen, das zu Ihrer Arbeit oder Ihrer Situation zu Hause passt."
                 },
                 "loadLabel": {
                   "nl": "Belasting",
                   "en": "",
-                  "de": ""
+                  "de": "Belastung"
                 },
                 "resourceLabel": {
                   "nl": "Belastbaarheid",
                   "en": "",
-                  "de": ""
+                  "de": "Belastbarkeit"
                 },
                 "factors": [
                   {
                     "id": "fac_load_til",
                     "label": {
-                      "nl": "Zwaar tilwerk & herhaalde bewegingen",
+                      "nl": "Veel tillen en steeds dezelfde beweging",
                       "en": "",
-                      "de": ""
+                      "de": "Viel heben und immer dieselbe Bewegung"
                     },
                     "category": "load",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak til je veel of maak je steeds dezelfde beweging?",
+                      "en": "",
+                      "de": "Wie oft heben Sie viel oder machen immer dieselbe Bewegung?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke werkdag",
+                      "en": "",
+                      "de": "Fast jeden Arbeitstag"
+                    }
                   },
                   {
                     "id": "fac_load_slaap",
                     "label": {
-                      "nl": "Slecht slapen / wisselende diensten",
+                      "nl": "Slecht slapen, ook door diensten",
                       "en": "",
-                      "de": ""
+                      "de": "Schlecht schlafen, auch durch Schichtarbeit"
                     },
                     "category": "load",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak slaap je slecht?",
+                      "en": "",
+                      "de": "Wie oft schlafen Sie schlecht?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke nacht",
+                      "en": "",
+                      "de": "Fast jede Nacht"
+                    },
+                    "post": "DZaELprlpcO",
+                    "postTitle": {
+                      "nl": "Als pijn je wakker houdt: de 5-4-3-2-1-methode",
+                      "en": "Als pijn je wakker houdt: de 5-4-3-2-1-methode",
+                      "de": "Wenn Schmerz Sie wach hält: die 5-4-3-2-1-Methode"
+                    }
                   },
                   {
                     "id": "fac_load_tijd",
                     "label": {
-                      "nl": "Tijdsdruk / onderbezetting",
+                      "nl": "Tijdsdruk en te weinig collega's",
                       "en": "",
-                      "de": ""
+                      "de": "Zeitdruck und zu wenig Kollegen"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak werk je onder tijdsdruk?",
+                      "en": "",
+                      "de": "Wie oft arbeiten Sie unter Zeitdruck?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke dienst",
+                      "en": "",
+                      "de": "Fast jede Schicht"
+                    }
                   },
                   {
                     "id": "fac_load_plek",
                     "label": {
                       "nl": "Niet op je plek op je werk",
                       "en": "",
-                      "de": ""
+                      "de": "Am Arbeitsplatz fehl am Platz"
                     },
                     "category": "load",
                     "domain": "psycho",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoe vaak voel je je niet op je plek op je werk?",
+                      "en": "",
+                      "de": "Wie oft fühlen Sie sich bei der Arbeit fehl am Platz?"
+                    },
+                    "lowLabel": {
+                      "nl": "Af en toe",
+                      "en": "",
+                      "de": "Ab und zu"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna altijd",
+                      "en": "",
+                      "de": "Fast immer"
+                    },
+                    "post": "DTNJoCkDNkR",
+                    "postTitle": {
+                      "nl": "Pijn op het werk: aanpassingen, steun en je rechten",
+                      "en": "Pijn op het werk: aanpassingen, steun en je rechten",
+                      "de": "Schmerz bei der Arbeit: Anpassungen und Ihre Rechte"
+                    }
                   },
                   {
                     "id": "fac_load_geld",
                     "label": {
                       "nl": "Zorgen over geld",
                       "en": "",
-                      "de": ""
+                      "de": "Geldsorgen"
                     },
                     "category": "load",
                     "domain": "social",
-                    "weight": 2
+                    "question": {
+                      "nl": "Hoeveel zorgen maak je je over geld?",
+                      "en": "",
+                      "de": "Wie viele Sorgen machen Sie sich um Geld?"
+                    },
+                    "lowLabel": {
+                      "nl": "Een beetje",
+                      "en": "",
+                      "de": "Ein wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel veel",
+                      "en": "",
+                      "de": "Sehr viele"
+                    }
                   },
                   {
                     "id": "fac_res_bewegen",
                     "label": {
-                      "nl": "Bewegen & sporten in eigen tempo",
+                      "nl": "Bewegen in je eigen tempo",
                       "en": "",
-                      "de": ""
+                      "de": "Bewegung im eigenen Tempo"
                     },
                     "category": "resource",
                     "domain": "bio",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak beweeg je in je eigen tempo?",
+                      "en": "",
+                      "de": "Wie oft bewegen Sie sich in Ihrem eigenen Tempo?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke dag",
+                      "en": "",
+                      "de": "Fast jeden Tag"
+                    },
+                    "post": "DfCtsXeFYUe",
+                    "postTitle": {
+                      "nl": "Bewegen op je eigen tempo: zo doseer je je belasting",
+                      "en": "Bewegen op je eigen tempo: zo doseer je je belasting",
+                      "de": "Bewegung im eigenen Tempo: so dosieren Sie Ihre Belastung"
+                    }
                   },
                   {
                     "id": "fac_res_herstel",
                     "label": {
-                      "nl": "Herstelmomenten na werktijd",
+                      "nl": "Tijd om bij te komen na het werk",
                       "en": "",
-                      "de": ""
+                      "de": "Zeit zum Erholen nach der Arbeit"
                     },
                     "category": "resource",
                     "domain": "psycho",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe vaak heb je na het werk tijd om bij te komen?",
+                      "en": "",
+                      "de": "Wie oft haben Sie nach der Arbeit Zeit, sich zu erholen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Zelden",
+                      "en": "",
+                      "de": "Selten"
+                    },
+                    "highLabel": {
+                      "nl": "Bijna elke dag",
+                      "en": "",
+                      "de": "Fast jeden Tag"
+                    }
                   },
                   {
                     "id": "fac_res_collegas",
                     "label": {
                       "nl": "Goede sfeer met collega's",
                       "en": "",
-                      "de": ""
+                      "de": "Gute Stimmung mit Kollegen"
                     },
                     "category": "resource",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoe goed is de sfeer met je collega's?",
+                      "en": "",
+                      "de": "Wie gut ist die Stimmung mit Ihren Kollegen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Matig",
+                      "en": "",
+                      "de": "Mäßig"
+                    },
+                    "highLabel": {
+                      "nl": "Heel goed",
+                      "en": "",
+                      "de": "Sehr gut"
+                    }
                   },
                   {
                     "id": "fac_res_thuis",
                     "label": {
                       "nl": "Begrip thuis",
                       "en": "",
-                      "de": ""
+                      "de": "Verständnis zu Hause"
                     },
                     "category": "resource",
                     "domain": "social",
-                    "weight": 3
+                    "question": {
+                      "nl": "Hoeveel begrip krijg je thuis voor je pijn?",
+                      "en": "",
+                      "de": "Wie viel Verständnis bekommen Sie zu Hause für Ihre Schmerzen?"
+                    },
+                    "lowLabel": {
+                      "nl": "Weinig",
+                      "en": "",
+                      "de": "Wenig"
+                    },
+                    "highLabel": {
+                      "nl": "Veel",
+                      "en": "",
+                      "de": "Viel"
+                    },
+                    "post": "DeRrHTJD3rg",
+                    "postTitle": {
+                      "nl": "Video: hoe naasten iemand met pijn kunnen steunen",
+                      "en": "Video: hoe naasten iemand met pijn kunnen steunen",
+                      "de": "Video: wie Angehörige Menschen mit Schmerz unterstützen"
+                    }
                   }
                 ],
                 "overloadTip": {
-                  "nl": "Jouw weegschaal slaat nu uit naar de draaglast. Dat verklaart waarom je lichaam sneller aan de bel trekt. Je hoeft niet alles tegelijk op te lossen: één concrete aanpassing die wat druk weghaalt of herstel toevoegt, geeft vaak al merkbaar ruimte.",
+                  "nl": "Er ligt nu meer aan de kant van belasting. Je zenuwstelsel kan dan meer dreiging ervaren. Wat zou die dreiging voor jou een beetje kunnen verminderen? Kies één punt om mee te beginnen.",
                   "en": "",
-                  "de": ""
+                  "de": "Gerade liegt mehr auf der Seite der Belastung. Ihr Nervensystem kann dann mehr Bedrohung wahrnehmen. Was könnte diese Bedrohung für Sie etwas verringern? Wählen Sie einen Punkt, mit dem Sie beginnen."
                 },
                 "balancedTip": {
-                  "nl": "Jouw draagkracht biedt nu goed tegenwicht aan de werkbelasting. Kijk welke sterke punten rechts je juist in drukke weken wilt bewaken.",
+                  "nl": "Je belastbaarheid is nu minstens even groot als je belasting. Wat helpt je om dat vast te houden?",
                   "en": "",
-                  "de": ""
+                  "de": "Ihre Belastbarkeit ist gerade mindestens so groß wie Ihre Belastung. Was hilft Ihnen, das beizubehalten?"
                 },
                 "allowLearnerPersonalize": true
               },
@@ -1255,7 +1405,7 @@
                   "nl": ""
                 },
                 "caption": {
-                  "nl": "Op goede dagen extra hard doorjagen (boom-and-bust) leidt vaak tot terugval. Met voorspelbare grenzen bouw je stap voor stap meer draagkracht op.",
+                  "nl": "Op goede dagen extra hard doorjagen (boom-and-bust) leidt vaak tot terugval. Met voorspelbare grenzen bouw je stap voor stap meer belastbaarheid op.",
                   "en": "",
                   "de": ""
                 },
@@ -1268,7 +1418,7 @@
                 "slotId": "svg_boom_bust_vs_pacing",
                 "height": "tall",
                 "preset": "custom-svg",
-                "svgMarkup": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten versus slim opbouwen</text>\n\n  <g transform=\"translate(64, 72)\">\n    <line x1=\"0\" y1=\"176\" x2=\"832\" y2=\"176\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n    <line x1=\"0\" y1=\"130\" x2=\"832\" y2=\"130\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n    <line x1=\"0\" y1=\"38\" x2=\"832\" y2=\"38\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n\n    <line x1=\"0\" y1=\"224\" x2=\"832\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <line x1=\"0\" y1=\"16\" x2=\"0\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <polygon points=\"0,12 -4,20 4,20\" fill=\"#062940\"/>\n\n    <line x1=\"0\" y1=\"84\" x2=\"832\" y2=\"84\" stroke=\"#F0B900\" stroke-width=\"2\" stroke-dasharray=\"7 6\"/>\n    <text x=\"826\" y=\"74\" text-anchor=\"end\" font-size=\"12.5\" font-weight=\"700\" fill=\"#A87300\">Overbelastingsgrens</text>\n    <text x=\"10\" y=\"10\" font-size=\"12\" font-weight=\"700\" fill=\"#526778\">Activiteit en belasting</text>\n\n    <polygon points=\"20,180 144,32 252,204 358,196 472,56 582,208 696,200 812,208 812,224 20,224\" fill=\"#E06B50\" fill-opacity=\"0.07\"/>\n    <polyline points=\"20,180 144,32 252,204 358,196 472,56 582,208 696,200 812,208\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"3.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n    <circle cx=\"144\" cy=\"32\" r=\"6\" fill=\"#E06B50\"/>\n    <text x=\"158\" y=\"37\" font-size=\"13\" font-weight=\"700\" fill=\"#C25238\">Goede dag: extra doorbijten</text>\n    <text x=\"270\" y=\"216\" font-size=\"12.5\" font-weight=\"700\" fill=\"#C25238\">Instorten</text>\n\n    <polygon points=\"20,186 812,92 812,224 20,224\" fill=\"#007ACC\" fill-opacity=\"0.08\"/>\n    <polyline points=\"20,186 210,164 420,140 624,114 812,92\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n    <circle cx=\"20\" cy=\"186\" r=\"4.5\" fill=\"#007ACC\"/>\n    <circle cx=\"812\" cy=\"92\" r=\"6.5\" fill=\"#FAF7F2\" stroke=\"#007ACC\" stroke-width=\"3.2\"/>\n    <text x=\"812\" y=\"124\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Stabiel meer aan kunnen</text>\n\n    <g font-size=\"12\" fill=\"#526778\" text-anchor=\"middle\">\n      <text x=\"20\" y=\"246\">Ma</text>\n      <text x=\"144\" y=\"246\">Di</text>\n      <text x=\"252\" y=\"246\">Wo</text>\n      <text x=\"358\" y=\"246\">Do</text>\n      <text x=\"472\" y=\"246\">Vr</text>\n      <text x=\"636\" y=\"246\">Week 2</text>\n      <text x=\"802\" y=\"246\">Week 3</text>\n    </g>\n  </g>\n\n  <line x1=\"64\" y1=\"344\" x2=\"896\" y2=\"344\" stroke=\"#DDD5C8\" stroke-width=\"1.5\"/>\n\n  <g transform=\"translate(64, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#E06B50\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Doorbijten en instorten</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op pijn geeft hoge pieken en een harde terugval</text>\n  </g>\n\n  <g transform=\"translate(500, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#007ACC\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Stap voor stap opbouwen</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op een vast plan en tempo bouwt rustig draagkracht op</text>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
+                "svgMarkup": "<svg viewBox=\"0 0 960 440\" xmlns=\"http://www.w3.org/2000/svg\" font-family=\"General Sans, sans-serif\">\n  <rect width=\"960\" height=\"440\" rx=\"16\" fill=\"#FAF7F2\"/>\n  <text x=\"480\" y=\"42\" text-anchor=\"middle\" font-family=\"Nohemi, General Sans, sans-serif\" font-size=\"23\" font-weight=\"700\" fill=\"#062940\">Doorbijten &amp; instorten versus slim opbouwen</text>\n\n  <g transform=\"translate(64, 72)\">\n    <line x1=\"0\" y1=\"176\" x2=\"832\" y2=\"176\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n    <line x1=\"0\" y1=\"130\" x2=\"832\" y2=\"130\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n    <line x1=\"0\" y1=\"38\" x2=\"832\" y2=\"38\" stroke=\"#EAE3D7\" stroke-width=\"1\"/>\n\n    <line x1=\"0\" y1=\"224\" x2=\"832\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <line x1=\"0\" y1=\"16\" x2=\"0\" y2=\"224\" stroke=\"#062940\" stroke-width=\"1.8\"/>\n    <polygon points=\"0,12 -4,20 4,20\" fill=\"#062940\"/>\n\n    <line x1=\"0\" y1=\"84\" x2=\"832\" y2=\"84\" stroke=\"#F0B900\" stroke-width=\"2\" stroke-dasharray=\"7 6\"/>\n    <text x=\"826\" y=\"74\" text-anchor=\"end\" font-size=\"12.5\" font-weight=\"700\" fill=\"#A87300\">Overbelastingsgrens</text>\n    <text x=\"10\" y=\"10\" font-size=\"12\" font-weight=\"700\" fill=\"#526778\">Activiteit en belasting</text>\n\n    <polygon points=\"20,180 144,32 252,204 358,196 472,56 582,208 696,200 812,208 812,224 20,224\" fill=\"#E06B50\" fill-opacity=\"0.07\"/>\n    <polyline points=\"20,180 144,32 252,204 358,196 472,56 582,208 696,200 812,208\" fill=\"none\" stroke=\"#E06B50\" stroke-width=\"3.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n    <circle cx=\"144\" cy=\"32\" r=\"6\" fill=\"#E06B50\"/>\n    <text x=\"158\" y=\"37\" font-size=\"13\" font-weight=\"700\" fill=\"#C25238\">Goede dag: extra doorbijten</text>\n    <text x=\"270\" y=\"216\" font-size=\"12.5\" font-weight=\"700\" fill=\"#C25238\">Instorten</text>\n\n    <polygon points=\"20,186 812,92 812,224 20,224\" fill=\"#007ACC\" fill-opacity=\"0.08\"/>\n    <polyline points=\"20,186 210,164 420,140 624,114 812,92\" fill=\"none\" stroke=\"#007ACC\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n    <circle cx=\"20\" cy=\"186\" r=\"4.5\" fill=\"#007ACC\"/>\n    <circle cx=\"812\" cy=\"92\" r=\"6.5\" fill=\"#FAF7F2\" stroke=\"#007ACC\" stroke-width=\"3.2\"/>\n    <text x=\"812\" y=\"124\" text-anchor=\"end\" font-size=\"13\" font-weight=\"700\" fill=\"#007ACC\">Stabiel meer aan kunnen</text>\n\n    <g font-size=\"12\" fill=\"#526778\" text-anchor=\"middle\">\n      <text x=\"20\" y=\"246\">Ma</text>\n      <text x=\"144\" y=\"246\">Di</text>\n      <text x=\"252\" y=\"246\">Wo</text>\n      <text x=\"358\" y=\"246\">Do</text>\n      <text x=\"472\" y=\"246\">Vr</text>\n      <text x=\"636\" y=\"246\">Week 2</text>\n      <text x=\"802\" y=\"246\">Week 3</text>\n    </g>\n  </g>\n\n  <line x1=\"64\" y1=\"344\" x2=\"896\" y2=\"344\" stroke=\"#DDD5C8\" stroke-width=\"1.5\"/>\n\n  <g transform=\"translate(64, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#E06B50\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Doorbijten en instorten</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op pijn geeft hoge pieken en een harde terugval</text>\n  </g>\n\n  <g transform=\"translate(500, 366)\">\n    <rect x=\"0\" y=\"0\" width=\"4\" height=\"44\" rx=\"2\" fill=\"#007ACC\"/>\n    <text x=\"16\" y=\"15\" font-size=\"14\" font-weight=\"700\" fill=\"#062940\">Stap voor stap opbouwen</text>\n    <text x=\"16\" y=\"35\" font-size=\"12.5\" fill=\"#526778\">Sturen op een vast plan en tempo bouwt belastbaarheid op</text>\n  </g>\n  <g transform=\"translate(888, 16) scale(0.39)\" opacity=\"0.95\"><path fill=\"#FFD617\" d=\"m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z\"/><path fill=\"#1FE4A9\" d=\"m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1\"/><path fill=\"#007ACC\" d=\"m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z\"/></g>\n</svg>"
               },
               "settings": {
                 "required": false,

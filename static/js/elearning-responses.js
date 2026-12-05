@@ -46,7 +46,7 @@
       wordcloud: ['Woordwolk', 'Word cloud', 'Wortwolke'],
       ranking: ['Rangschikking', 'Ranking', 'Rangfolge'],
       reflection: ['Reflectie', 'Reflection', 'Reflexion'],
-      balance_scale: ['Draagkracht en draaglast', 'Balance scale', 'Belastung und Ressourcen'],
+      balance_scale: ['Belasting en belastbaarheid', 'Balance scale', 'Belastung und Ressourcen'],
       mini_plan: ['Persoonlijk miniplan', 'Personal mini-plan', 'Persönlicher Mini-Plan'],
     };
     return names[type] ? names[type][lang === 'nl' ? 0 : lang === 'de' ? 2 : 1] : Model.getBlockMeta(type).label;
