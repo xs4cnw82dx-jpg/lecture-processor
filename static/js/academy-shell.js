@@ -107,10 +107,7 @@
 
   var input = document.getElementById('ac-jump');
   var destinations = search ? Array.from(search.querySelectorAll('[data-ac-pages] > a')) : [];
-  function matchedLetters(value) {
-    return value.trim().toLocaleLowerCase(document.documentElement.lang || 'nl')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  }
+  var searchKey = window.Xped.i18n.searchKey;
   // The highlighted option belongs to one open search; a new query or closing clears it.
   function clearActiveOption() {
     search.querySelectorAll('[role="option"][aria-selected="true"]').forEach(function (option) {
@@ -120,9 +117,9 @@
   }
   function filterDestinations() {
     clearActiveOption();
-    var query = matchedLetters(input.value);
+    var query = searchKey(input.value);
     destinations.forEach(function (link) {
-      link.hidden = link.hasAttribute('data-ac-unavailable') || !matchedLetters(link.textContent).includes(query);
+      link.hidden = link.hasAttribute('data-ac-unavailable') || !searchKey(link.textContent).includes(query);
     });
     search.querySelector('[data-ac-no-results]').hidden = destinations.some(function (link) { return !link.hidden; });
   }

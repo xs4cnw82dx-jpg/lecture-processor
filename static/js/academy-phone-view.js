@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const doc = document;
+  const { el } = root.Xped.dom;
   // The part of the screen a page gets in the phone's browser, below and above its bars.
   const PHONES = [
     ['iphone', 'iPhone 13, 14, 15, 16', 390, 664],
@@ -15,12 +15,6 @@
   // Letters in a drawing smaller than this are hard to read on a phone.
   const SMALLEST = 12;
 
-  function el(tag, className, text) {
-    const node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
   const json = (body, status = 200, headers = {}) => Promise.resolve(new Response(JSON.stringify(body), {
     status, headers: { 'Content-Type': 'application/json', ...headers },
   }));

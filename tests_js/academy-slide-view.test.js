@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 globalThis.window = globalThis;
-globalThis.document = globalThis.document || {};
+// Pages load the Academy namespace (academy-locale.js) in their head, before the slide view.
+globalThis.document = { documentElement: { lang: 'nl', dataset: {} }, addEventListener() {} };
+require('../static/js/academy-locale.js');
 require('../static/js/academy-slide-view.js');
 const { headings } = globalThis.XpedSlideView;
 

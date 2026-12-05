@@ -6,6 +6,7 @@
   if (!main) return;
   const xped = window.Xped;
   const uiText = xped.i18n.t;
+  const { el } = xped.dom;
   const Studio = window.XpedDrawingStudio;
   const status = document.getElementById('xd-status');
   const grid = document.getElementById('xd-grid');
@@ -28,12 +29,6 @@
     return;
   }
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = String(text);
-    return node;
-  }
   const folderName = id => (data.folders.find(folder => folder.id === id) || {}).name || '';
 
   /* A dialog in the Academy look: a heading with a close button, then the content and the buttons. */

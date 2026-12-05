@@ -4,6 +4,7 @@
   var doc = document;
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
+  var el = window.Xped.dom.el;
   var SUPPORTED_LANGS = ['nl', 'de', 'en'];
   var QUESTIONS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   // What this phone keeps of a session, so a reload loses nothing.
@@ -73,12 +74,6 @@
     course: {},
   };
 
-  function el(tag, className, text) {
-    var node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
   function button(className, text, onClick) {
     var node = el('button', className, text);
     node.type = 'button';

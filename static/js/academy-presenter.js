@@ -4,6 +4,7 @@
   var doc = document;
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
+  var el = window.Xped.dom.el;
   var Model = window.XpedElearningModel;
   var Icons = window.XpedElearningIcons;
   var expeditionId = doc.body.dataset.expeditionId || '';
@@ -106,12 +107,6 @@
     }).catch(function () { leader = true; });
   }
 
-  function el(tag, className, text) {
-    var node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
 
   function loc(val) { return slides.loc(val); }
 

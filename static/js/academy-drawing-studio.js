@@ -6,18 +6,13 @@
   var doc = document;
   var Colors = root.XpedDrawingColors;
   var xped = root.Xped || {};
+  var el = root.Xped.dom.el;
   var uiText = xped.i18n ? xped.i18n.t : function (key) { return key; };
   var language = function () { return xped.i18n && xped.i18n.language === 'de' ? 'de' : 'nl'; };
   var SHAPES = Colors.SHAPES;
   var ANIMATIONS = { animate: true, animateTransform: true };
   var client = null;
 
-  function el(tag, className, text) {
-    var node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = String(text);
-    return node;
-  }
   function button(text, className, onClick) {
     var node = el('button', 'btn' + (className ? ' ' + className : ''), text);
     node.type = 'button';
