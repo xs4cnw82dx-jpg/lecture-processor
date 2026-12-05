@@ -903,7 +903,8 @@ button.el-dropzone { width: 100%; font: inherit; }
 }
 
 /* Sources: one look and one animation in the player, preview, editor and on the stage.
-   The box animates its own content, so no other disclosure rule may animate it as well. */
+   The box animates its own content, so no other disclosure rule may animate it as well.
+   The box of Instagram tips under the take-home cards (.xs-tips-box, academy-summary-card.js) uses these classes too. */
 .el-field textarea[data-field-key="citation"] { field-sizing: content; min-height: 5lh; }
 .xped-sources-shell { interpolate-size: allow-keywords; }
 .xped-sources-box {
@@ -2160,11 +2161,11 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xped-balance-figure text[font-weight="500"] { font-weight: var(--xped-weight-medium, 500); }
 .el-summary-section > .xped-balance-figure { border-radius: var(--xped-radius-md); }
 /* The colour of each group, the same as its balls. Overige has the colour the author chose (data-tone). */
-:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet) { --xb-group: var(--xped-balance-coral); }
-:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet):is([data-group="bio"], [data-tone="bio"]) { --xb-group: var(--xped-mint-bright); }
-:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet):is([data-group="psycho"], [data-tone="psycho"]) { --xb-group: var(--xped-balance-psycho); }
-:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet):is([data-group="social"], [data-tone="social"]) { --xb-group: var(--xped-yellow); }
-:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet)[data-tone="general"] { --xb-group: var(--xped-balance-general); }
+:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet, .xb-chip) { --xb-group: var(--xped-balance-coral); }
+:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet, .xb-chip):is([data-group="bio"], [data-tone="bio"]) { --xb-group: var(--xped-mint-bright); }
+:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet, .xb-chip):is([data-group="psycho"], [data-tone="psycho"]) { --xb-group: var(--xped-balance-psycho); }
+:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet, .xb-chip):is([data-group="social"], [data-tone="social"]) { --xb-group: var(--xped-yellow); }
+:where(.xb-dot, .xb-group, .xb-tile, .xb-sheet, .xb-chip)[data-tone="general"] { --xb-group: var(--xped-balance-general); }
 .xb-dot { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--xb-group); }
 /* Overige in the colour of another group gets a white ring inside its dot, so colour is not the only cue. */
 .xb-dot[data-group="other"]:is([data-tone="bio"], [data-tone="psycho"], [data-tone="social"]) { box-shadow: inset 0 0 0 2px var(--xb-group), inset 0 0 0 3.5px var(--xped-white); }
@@ -2315,6 +2316,64 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 @media (prefers-reduced-motion: reduce) {
   .xb-head, .xb-tab, .xb-tile, .xb-tile .xb-badge, .xb-sheet, .xb-scores .xb-score > input.xb-score-input[type="radio"] { transition: none; }
   .xb-scores .xb-score > input.xb-score-input[type="radio"]:checked { transform: none; }
+}
+
+/* The classic view: per side a chip for every item. A tap goes from not chosen to a little, medium and a lot;
+   three bars under the name show the level, and a chosen chip takes a light tint of its group's colour. */
+.xb-picker.is-classic .xb-panel.is-active { gap: 12px; }
+.xb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Two chips in a row on a phone. A chip is never narrower than its longest word with its dot, so a name that
+   does not fit half a row takes the whole row and no word is ever cut, in whatever font. */
+.xb-chip { position: relative; display: grid; flex: 1 1 calc(50% - 4px); grid-template-columns: 12px minmax(min-content, 1fr); align-items: center; gap: 10px; box-sizing: border-box; min-height: 56px; padding: 9px 10px 17px 13px; border: 1.5px solid var(--xped-border); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; text-align: start; transition: border-color 0.16s ease, background-color 0.16s ease; }
+button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* A phone keeps hover after a tap; only a pointer that hovers shows it, and never over the navy edge of a chosen chip. */
+@media (hover: hover) { button.xb-chip[data-level="0"]:hover:enabled { border-color: var(--xped-border-strong); } }
+.xb-chip:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
+.xb-chip:disabled { cursor: default; }
+.xb-chip-name { min-width: 0; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; overflow-wrap: break-word; }
+.xb-bars { position: absolute; right: 12px; bottom: 7px; left: 35px; display: flex; gap: 4px; }
+.xb-bars i { flex: 1; height: 4px; border-radius: 999px; background: var(--xped-border); transition: background-color 0.16s ease; }
+.xb-chip:not([data-level="0"]) { border-color: var(--xped-navy); background: color-mix(in srgb, var(--xb-group) 18%, var(--xped-surface)); }
+.xb-chip:not([data-level="0"]) .xb-bars i:first-child,
+.xb-chip:is([data-level="2"], [data-level="3"]) .xb-bars i:nth-child(2),
+.xb-chip[data-level="3"] .xb-bars i:last-child { background: var(--xped-navy); }
+.xb-chip.is-hidden { border-style: dashed; opacity: 0.55; }
+.xb-chip .el-inline-edit { cursor: text; }
+.el-canvas-block-wrap .xb-chip .xb-dot { width: 18px; height: 18px; cursor: pointer; }
+/* An item of one's own takes a whole row, with the cross that takes it away. */
+.xb-own { display: flex; flex: 1 1 100%; align-items: stretch; gap: 6px; min-width: 0; }
+.xb-own .xb-chip { flex: 1 1 auto; }
+.xb-own-remove { flex: none; width: 48px; min-height: 48px; border: 1.5px solid var(--xped-border); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font-family: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.xb-own-remove:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
+/* Adding something of one's own: a name and the group it belongs to. */
+.xb-add[hidden], .xb-own-full[hidden] { display: none; }
+.xb-add-summary { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 48px; padding: 8px 14px; border: 1.5px dashed var(--xped-border-strong); border-radius: 14px; color: var(--xped-link); font-weight: 700; line-height: 1.3; text-align: center; list-style: none; cursor: pointer; touch-action: manipulation; }
+.xb-add-summary::-webkit-details-marker { display: none; }
+.xb-add-summary:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
+.xb-add[open] .xb-add-summary { border-style: solid; border-color: var(--xped-blue); }
+/* The form opens at once, without the height animation of other Academy disclosures: only then can its name field take
+   the focus within the tap that opens it, so a phone shows its keyboard. */
+.xb-picker .xb-add-wrap > details.xb-add::details-content { transition: none; }
+.xb-add-form { display: grid; gap: 12px; margin-top: 8px; padding: 16px; border: 1.5px solid var(--xped-border-strong); border-radius: 18px; background: var(--xped-canvas); }
+.xb-add-form .ac-notice-inline { margin: 0; }
+.xb-add-form > .xb-field-label { margin: 0 0 -4px; }
+/* The four groups two by two; a long name takes a second line instead of a row of its own. */
+.xb-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.xb-area { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--xped-border-strong); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; text-align: start; cursor: pointer; touch-action: manipulation; transition: border-color 0.16s ease, background-color 0.16s ease; }
+.xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); box-shadow: inset 0 0 0 1px var(--xped-navy); }
+.xb-area:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
+.xb-add-actions { display: flex; justify-content: flex-end; }
+.xb-add-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
+@container xb-tiles (min-width: 520px) {
+  .xb-chip { flex: 0 1 calc((100% - 16px) / 3); }
+}
+/* A phone keeps hover after a tap; only a pointer that hovers shows it. */
+@media (hover: hover) {
+  .xb-own-remove:hover { border-color: var(--xped-border-strong); }
+  .xb-add-summary:hover, .xb-area:hover { border-color: var(--xped-navy); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xb-chip, .xb-bars i, .xb-area { transition: none; }
 }
 
 /* Under the take-home cards: links to posts on Instagram for what counts a lot. */

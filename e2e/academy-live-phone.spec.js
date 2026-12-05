@@ -125,11 +125,15 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     await expect(page.locator('.xl-ended-card')).toBeVisible();
     const kept = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).kept.blk_15_1.items, live.code);
     expect(kept).toContain(label('sug_praten'));
-    // The cards are drawn after the page has loaded; wait until they stand still before tapping below them.
     await expect.poll(() => page.locator('.xl-ended-cards .xs-card img').evaluateAll(pictures => pictures.length > 0 && pictures.every(picture => picture.complete))).toBe(true);
-    await page.getByRole('button', { name: 'Wis mijn antwoorden van deze telefoon' }).tap();
-    await expect(page.locator('.xl-ended-card')).toHaveCount(0);
-    expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
+    // The closing screen has no button to clear the phone; what it keeps goes away on its own after 7 days.
+    await expect(page.locator('.xl-ended-card .xl-text-btn')).toHaveCount(0);
+    await page.evaluate(code => {
+      const saved = JSON.parse(localStorage.getItem('xped-live:' + code));
+      localStorage.setItem('xped-live:' + code, JSON.stringify({ ...saved, at: Date.now() - 8 * 86400000 }));
+    }, live.code);
+    await page.reload();
+    await expect.poll(() => page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
   } finally { await context.close(); }
 });
 
@@ -277,7 +281,6 @@ test('somebody who opens the code of a finished session hears that it is over', 
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await expect(page.getByRole('heading', { name: 'Deze sessie is afgelopen' })).toBeFocused();
     await expect(page.getByText('Bedankt voor het meedoen!')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Wis mijn antwoorden van deze telefoon' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Andere code invullen' }).tap();
     await expect(page.getByRole('textbox', { name: 'Sessiecode' })).toBeVisible();
   } finally { await context.close(); }

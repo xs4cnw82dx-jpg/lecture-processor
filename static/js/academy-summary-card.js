@@ -18,8 +18,10 @@
   var QR_SIZE = 176;
   // Only the short code of a post: it can never lead anywhere but to that post.
   var POST = /^[A-Za-z0-9_-]{5,64}$/;
+  // A picture card holds this many posts; more continue on the next card.
+  var TIPS_PER_CARD = 3;
   function postsOf(balance) {
-    return ((balance && balance.tips) || []).filter(function (tip) { return tip && POST.test(String(tip.post || '')); }).slice(0, 3);
+    return ((balance && balance.tips) || []).filter(function (tip) { return tip && POST.test(String(tip.post || '')); });
   }
 
   var WORDS = {
@@ -350,14 +352,17 @@
       await tipPage();
     }
 
-    /* Posts on Instagram for what counts a lot, on a card of their own: the glyph, the account, the title of
-       the post and a code to scan. Without a code the address of the post stands there instead. */
+    /* Posts on Instagram for what counts a lot, on cards of their own with at most three each: the glyph, the
+       account, the title of the post and a code to scan. Without a code the address of the post stands there instead. */
     async function tipPage() {
-      var tips = postsOf(content.balance);
-      if (!tips.length) return;
+      var all = postsOf(content.balance);
+      if (!all.length) return;
       var text = root.XpedBalance.words(content.lang);
       var maker = await qrMaker();
       var glyph = await image(GLYPH.card);
+      for (var first = 0; first < all.length; first += TIPS_PER_CARD) tipCard(all.slice(first, first + TIPS_PER_CARD), text, maker, glyph);
+    }
+    function tipCard(tips, text, maker, glyph) {
       var current = page(text.tipsTitle, 'balance');
       var codes = tips.map(function (tip) {
         try { return maker ? maker.matrix('https://www.instagram.com/p/' + tip.post + '/') : null; } catch (_) { return null; }
@@ -475,7 +480,7 @@
       ['load', 'resource'].forEach(function (side) {
         var column = el('div');
         column.append(el('h3', '', content.balance.titles[side]), bullets(root.XpedBalance.byColour(content.balance.sides[side]).map(function (item) {
-          return root.XpedBalance.fill(root.XpedBalance.words(content.lang).tileScore, { item: item.label, n: root.XpedBalance.scoreFor(item) });
+          return root.XpedBalance.listLine(item, content.lang, content.balance.style);
         })));
         columns.append(column);
       });
@@ -538,13 +543,40 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
-  /* Links to posts on Instagram for what counts a lot. Only a link: no script, frame or picture from Instagram. */
+  /* Links to posts on Instagram for what counts a lot. Only a link: no script, frame or picture from Instagram.
+     One post stands under its heading; more posts are in a box that opens like the sources do, closed at first,
+     with their number in its line. */
   function tipLinks(tips, lang) {
     var text = root.XpedBalance.words(lang);
+    var list = tipList(tips, text);
+    if (tips.length > 1) {
+      var shell = el('section', 'xped-sources-shell xs-tips');
+      // The same heading as with one tip, for screen readers; the line of the box says it on the screen.
+      var hidden = el('h2', 'sr-only', text.tipsTitle);
+      hidden.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
+      shell.setAttribute('aria-labelledby', hidden.id);
+      shell.append(hidden);
+      var box = el('details', 'xped-details xped-sources-box xs-tips-box');
+      // Its own look and animation, as the sources have; the shared disclosure script leaves it alone.
+      box._appDisclosure = true;
+      var summary = el('summary', 'xped-sources-summary');
+      var tri = el('span', 'xped-sources-tri');
+      tri.setAttribute('aria-hidden', 'true');
+      summary.append(tri, el('span', 'xped-sources-label', root.XpedBalance.fill(text.tipsCount, { count: tips.length })));
+      var body = el('div', 'xped-details-body xped-sources-body xs-tips-body');
+      body.append(list);
+      box.append(summary, body);
+      shell.append(box);
+      return shell;
+    }
     var part = el('section', 'xs-tips');
     var heading = el('h2', 'xs-tips-title', text.tipsTitle);
     heading.id = 'xs-tips-' + Math.random().toString(36).slice(2, 8);
     part.setAttribute('aria-labelledby', heading.id);
+    part.append(heading, list);
+    return part;
+  }
+  function tipList(tips, text) {
     var list = el('ul', 'xs-tips-list');
     tips.forEach(function (tip) {
       var link = el('a', 'xs-tip');
@@ -565,8 +597,7 @@
       item.append(link);
       list.append(item);
     });
-    part.append(heading, list);
-    return part;
+    return list;
   }
 
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:

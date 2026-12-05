@@ -88,7 +88,7 @@ test('names are listed group by group, from the largest ball to the smallest', (
   assert.deepEqual(Balance.byColour([{ label: 'a', domain: 'general', level: 3, points: 3 }, { label: 'b', domain: 'bio', level: 1, points: 1 }]).map(item => item.label), ['b', 'a']);
 });
 
-test('tips: visible items with a score of 4 or 5 that have a post, the highest first, each post once and at most three', () => {
+test('tips: visible items with a score of 4 or 5 that have a post, the highest first, each post once and all of them', () => {
   const block = { data: { factors: [
     factor('a', 'load', 'bio', { post: 'Post_AAA1' }),
     factor('b', 'load', 'bio', { post: 'Post_BBB2', postTitle: { nl: 'Beter slapen met pijn' } }),
@@ -98,13 +98,44 @@ test('tips: visible items with a score of 4 or 5 that have a post, the highest f
     factor('f', 'load', 'social'),
     factor('g', 'load', 'social', { post: 'Post_GGG7' }),
     factor('h', 'load', 'social', { post: 'no' }),
+    factor('i', 'resource', 'psycho', { post: 'Post_III9' }),
   ] } };
-  const tips = Balance.tips(block, v2({ a: 4, b: 5, c: 5, d: 4, e: 5, f: 5, g: 3, h: 5 }), nl, 'nl');
-  assert.deepEqual(tips.map(tip => [tip.post, tip.title]), [['Post_BBB2', 'Beter slapen met pijn'], ['Post_AAA1', 'Meer over c'], ['Post_DDD4', 'Meer over d']]);
+  const tips = Balance.tips(block, v2({ a: 4, b: 5, c: 5, d: 4, e: 5, f: 5, g: 3, h: 5, i: 4 }), nl, 'nl');
+  // Four posts qualify and all four come back; the picture cards show them three to a card.
+  assert.deepEqual(tips.map(tip => [tip.post, tip.title]), [['Post_BBB2', 'Beter slapen met pijn'], ['Post_AAA1', 'Meer over c'], ['Post_DDD4', 'Meer over d'], ['Post_III9', 'Meer over i']]);
   assert.equal(tips[0].url, 'https://www.instagram.com/p/Post_BBB2/');
   assert.equal(Balance.tips(block, v2({ g: 3, f: 5 }), nl, 'nl').length, 0);
   // An old level 3 is a score of 5.
   assert.deepEqual(Balance.tips(block, { d: 3 }, nl, 'de').map(tip => tip.title), ['Mehr zu d']);
+});
+
+test('the classic view shows a score as the nearest of three levels and keeps a level as the score 2 × level − 1', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(Balance.levelOf), [1, 2, 2, 3, 3]);
+  assert.deepEqual([0, 1, 2, 3].map(Balance.levelScore), [0, 1, 3, 5]);
+  // A level kept as a score shows as that level again.
+  for (const level of [1, 2, 3]) assert.equal(Balance.levelOf(Balance.levelScore(level)), level);
+  // No score, or something that is no whole number from 1, is 'not chosen'; above 5 stays a lot.
+  for (const nothing of [undefined, null, 0, -1, 2.5, '3', true]) assert.equal(Balance.levelOf(nothing), 0, String(nothing));
+  assert.equal(Balance.levelOf(9), 3);
+  // An old answer with levels reads as scores, and so as the same levels.
+  const found = Balance.scoresOf({ werk: 1, slaap: 2, zorgen: 3 }).factors;
+  assert.deepEqual(Object.values(found).map(Balance.levelOf), [1, 2, 3]);
+});
+
+test('a list names a score in the view with scores and the level people chose in the classic view', () => {
+  const lines = (style, lang) => [1, 2, 3, 4, 5].map(score => Balance.listLine({ label: 'Werkdruk', score }, lang, style));
+  assert.deepEqual(lines('scores', 'nl'), ['Werkdruk, 1 van 5', 'Werkdruk, 2 van 5', 'Werkdruk, 3 van 5', 'Werkdruk, 4 van 5', 'Werkdruk, 5 van 5']);
+  assert.deepEqual(lines('classic', 'nl'), ['Werkdruk (een beetje)', 'Werkdruk (gemiddeld)', 'Werkdruk (gemiddeld)', 'Werkdruk (veel)', 'Werkdruk (veel)']);
+  assert.deepEqual(lines('classic', 'de'), ['Werkdruk (ein wenig)', 'Werkdruk (mittel)', 'Werkdruk (mittel)', 'Werkdruk (viel)', 'Werkdruk (viel)']);
+  // Without a view it is the view with scores; an item kept on a phone before scores has a level.
+  assert.equal(Balance.listLine({ label: 'Werkdruk', score: 4 }, 'nl'), 'Werkdruk, 4 van 5');
+  assert.equal(Balance.listLine({ label: 'Werkdruk', level: 2 }, 'nl', 'classic'), 'Werkdruk (gemiddeld)');
+  assert.equal(Balance.listLine({ label: 'Werkdruk', level: 2 }, 'nl', 'scores'), 'Werkdruk, 3 van 5');
+});
+
+test('a balance is in the classic view only when its author chose that view', () => {
+  assert.equal(Balance.styleOf({ scaleStyle: 'classic' }), 'classic');
+  for (const other of [{ scaleStyle: 'scores' }, { scaleStyle: 'Classic' }, {}, null, undefined]) assert.equal(Balance.styleOf(other), 'scores');
 });
 
 test('the group Overige takes the colour the author chose, coral when there is none', () => {

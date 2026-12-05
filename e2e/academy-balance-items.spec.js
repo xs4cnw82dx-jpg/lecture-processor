@@ -311,6 +311,53 @@ test('on a phone every item is a card with its own labels and large controls', a
   await expect(rows.nth(4).getByRole('textbox', { name: 'Item' })).toBeInViewport();
 });
 
+test('in the classic view the table leaves out the question and end labels and keeps what is stored in them', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const question = { nl: 'Hoe vaak slaap je slecht?', en: '', de: 'Wie oft schlafen Sie schlecht?' };
+  const low = { nl: 'Bijna nooit', en: '', de: '' };
+  const course = await createCourse(request, academyOrigin, data => {
+    data.scaleStyle = 'classic';
+    Object.assign(data.factors[0], { question, lowLabel: low, post: 'Cslaap001' });
+  });
+  let { dialog, rows } = await openItems(page, academyOrigin, course);
+  await expect(dialog.getByText('In de klassieke weergave tikken ze een item aan en tikken ze nog eens om het meer te laten meetellen.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('Ze tikken erop en geven met 1 tot 5 aan', { exact: false })).toBeHidden();
+  await expect(dialog.getByText('Grijze tekst is wat deelnemers zien', { exact: false })).toBeHidden();
+  for (const name of ['Vraag', 'Wat betekent 1?', 'Wat betekent 5?']) {
+    await expect(dialog.getByRole('columnheader', { name })).toBeHidden();
+    await expect(rows.nth(0).getByRole('textbox', { name })).toHaveCount(0);
+  }
+  await expect(dialog.getByText('Geen eigen vraag', { exact: false }).filter({ visible: true })).toHaveCount(0);
+  // Posts stay: a chip at 'veel' is a score of 5.
+  await expect(dialog.getByRole('columnheader', { name: 'Instagram-post' })).toBeVisible();
+  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
+  await expect(dialog.getByText('Deelnemers die dit item op ‘veel’ zetten, zien deze post op hun eindkaart.', { exact: false })).toBeVisible();
+  // The columns that are left fill the table.
+  expect(await dialog.evaluate(node => node.querySelector('.el-items-scroll').scrollWidth <= node.querySelector('.el-items-scroll').clientWidth)).toBe(true);
+  await rows.nth(0).getByRole('textbox', { name: 'Item' }).fill('Slecht slapen door pijn');
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).factors[0].label.nl, { timeout: 15_000 }).toBe('Slecht slapen door pijn');
+  const saved = (await savedBalance(request, academyOrigin, course)).factors[0];
+  expect([saved.question, saved.lowLabel]).toEqual([question, low]);
+
+  // Narrower, the cards leave the same fields out.
+  await page.setViewportSize({ width: 1024, height: 860 });
+  await expect(rows.nth(0).locator('label').getByText('Categorie', { exact: true })).toBeVisible();
+  for (const name of ['Vraag', 'Wat betekent 1?', 'Wat betekent 5?']) await expect(rows.nth(0).locator('label').getByText(name, { exact: true })).toBeHidden();
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+
+  // Back in the view with scores, the question and the end labels are there again, as they were.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#el-inspector-body').getByRole('group', { name: 'Weergave' }).getByRole('button', { name: 'Nieuw: keuze 1 t/m 5 per item' }).click();
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).scaleStyle, { timeout: 15_000 }).toBe('scores');
+  await page.locator('#el-inspector-body').getByRole('button', { name: 'Items bewerken' }).click();
+  dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
+  rows = dialog.locator('tbody tr.el-items-row');
+  await expect(dialog.getByRole('columnheader', { name: 'Vraag' })).toBeVisible();
+  await expect(rows.nth(0).getByRole('textbox', { name: 'Vraag' })).toHaveValue('Hoe vaak slaap je slecht?');
+  await expect(rows.nth(0).getByRole('textbox', { name: 'Wat betekent 1?' })).toHaveValue('Bijna nooit');
+  await expect(dialog.getByText('Ze tikken erop en geven met 1 tot 5 aan', { exact: false })).toBeVisible();
+});
+
 test('without posts to pick the post column stays away, and a chosen post still shows', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const plain = await createCourse(request, academyOrigin);
