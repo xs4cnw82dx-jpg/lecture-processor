@@ -146,6 +146,28 @@ def test_every_academy_stylesheet_uses_palette_tokens_and_supported_font_weights
                     assert value.strip() not in ('800', '900'), (path.name, prop, value)
 
 
+def test_pages_without_the_studio_fonts_choose_their_medium_and_semibold_weights():
+    """Learner pages and the beamer load only General Sans 400 and 700. Their sheets name the weights in
+    between through tokens, which are Regular and Bold there and 500 and 600 on Studio pages."""
+    from lecture_processor.academy_styles import _STUDIO_SURFACES
+
+    others = [surface for surface in _STYLES if surface not in _STUDIO_SURFACES]
+    assert set(others) >= {'player', 'learner_error', 'live_join', 'presenter'}
+    sheets = sorted({CSS / f'{name}.css' for surface in others for name in _STYLES[surface]})
+    literal = re.compile(r'(?:^|;)\s*(?:font-weight|font)\s*:\s*(?:500|600)\b')
+    for path in sheets:
+        for selector, declarations in _rules(path):
+            if not selector.startswith(LECTURE_PROCESSOR_ONLY):
+                assert not literal.search(declarations), (path.name, selector)
+    base = _block(BASE, ':root')
+    assert (base['--xped-weight-medium'], base['--xped-weight-semibold']) == ('400', '700')
+    # The Studio values live in the one sheet that only Studio pages, which load Fontshare, include.
+    assert all('academy-shell' in _STYLES[surface] for surface in _STUDIO_SURFACES)
+    assert not any('academy-shell' in _STYLES[surface] for surface in others)
+    studio = _block(CSS / 'academy-shell.css', ':root[data-product="academy"]')
+    assert (studio['--xped-weight-medium'], studio['--xped-weight-semibold']) == ('500', '600')
+
+
 def test_studio_component_corners_use_the_shared_shape_scale():
     """Protect the component scale, while allowing circles, square edges and artwork."""
     light, _ = _palettes()

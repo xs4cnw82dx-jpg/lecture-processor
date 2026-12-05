@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
 
+  var el = root.Xped.dom.el;
   var WIDTH = 1080;
   var HEIGHT = 1350;
   var LEFT = 64;
@@ -332,12 +333,6 @@
     return content;
   }
 
-  function el(tag, className, value) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (value !== undefined) node.textContent = value;
-    return node;
-  }
 
   /* A complete page with text that can be selected, only visible on paper and in a PDF. */
   function printPage(content) {

@@ -5,12 +5,7 @@
   var TITLES = ['course', 'points', 'balance', 'plan', 'plans', 'help', 'answers'];
   var POINTS = 3;
 
-  function el(tag, className, value) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (value !== undefined) node.textContent = value;
-    return node;
-  }
+  var el = root.Xped.dom.el;
 
   /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
   function render(host, options) {

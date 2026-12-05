@@ -91,6 +91,17 @@
     const amount = Math.trunc(seconds / (days ? 86400 : hours ? 3600 : minutes ? 60 : 1));
     return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(amount, unit);
   }
+  // Search ignores case and accents, so "uberblick" finds "Überblick".
+  function searchKey(value) {
+    return String(value ?? '').trim().toLocaleLowerCase(language).normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+  // Every Academy page makes its elements this way: an optional class, and text unless it is null or undefined.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
   function localizeCalendars(scope = document) {
     const inputs = scope.querySelectorAll('input[type=date]');
     if (!inputs.length || !root.Xped?.ux?.enhanceDateInput) return;
@@ -135,5 +146,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.dom = Object.freeze({ el });
 })(window);

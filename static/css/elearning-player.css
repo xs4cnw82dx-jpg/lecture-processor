@@ -317,7 +317,7 @@ body.el-player-body[data-active-domain="social"] {
 
 .el-milestone-next {
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   color: rgba(255, 255, 255, 0.78);
   margin: 0 auto 20px;
 }
@@ -333,7 +333,7 @@ body.el-player-body[data-active-domain="social"] {
   color: rgba(255, 255, 255, 0.74);
   font-family: inherit;
   font-size: 0.86rem;
-  font-weight: 600;
+  font-weight: var(--xped-weight-semibold, 600);
   cursor: pointer;
   padding: 6px 12px;
   border-radius: 8px;

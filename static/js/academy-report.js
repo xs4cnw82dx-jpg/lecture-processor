@@ -8,6 +8,9 @@
   var i18n = window.Xped.i18n;
   var uiText = i18n.t;
   var Model = window.XpedElearningModel;
+  var charts = window.XpedReportCharts;
+  var chartBar = charts.bar;
+  var chartNote = charts.note;
   var expeditionId = document.body.dataset.expeditionId || '';
   var kpisEl = document.getElementById('el-resp-kpis');
   var groupsEl = document.getElementById('el-resp-groups');
@@ -244,27 +247,10 @@
     return i18n.percent(value);
   }
   function formatScore(value) {
-    return value == null ? '—' : i18n.number(value, { maximumFractionDigits: 1 });
+    return charts.score(value, i18n.locale);
   }
-  // One labelled bar: the label left, the count and share right, the bar beneath.
   function chartRow(name, count, percent, good) {
-    var row = document.createElement('div');
-    row.className = 'el-chart-row' + (good ? ' is-good' : '');
-    var label = document.createElement('span');
-    label.className = 'el-chart-label';
-    label.setAttribute('translate', 'no');
-    label.textContent = name;
-    var value = document.createElement('span');
-    value.className = 'el-chart-value';
-    var amount = document.createElement('strong');
-    amount.textContent = String(count);
-    var share = document.createElement('span');
-    share.className = 'el-chart-share';
-    share.dataset.percent = String(percent);
-    share.textContent = formatPercent(percent);
-    value.append(amount, ' ', share);
-    row.append(label, value, chartBar(percent, good ? 'is-good' : ''));
-    return row;
+    return charts.row(name, count, percent, good, formatPercent);
   }
 
   // Filters live in the address, so a report view can be shared or reloaded.
@@ -532,16 +518,6 @@
     groupsEl.replaceChildren(head, wrap, chartNote(uiText('report.groupComparisonNote')));
   }
 
-  // Bars are <progress> elements: the page policy forbids inline styles.
-  function chartBar(value, className, max) {
-    var bar = document.createElement('progress');
-    bar.className = 'el-chart-bar' + (className ? ' ' + className : '');
-    bar.max = max || 100;
-    bar.value = Math.max(0, Math.min(bar.max, Number(value) || 0));
-    bar.setAttribute('aria-hidden', 'true');
-    return bar;
-  }
-
   // A labelled bar for any measure: the label left, the value and detail right.
   function barRow(name, amountText, detailText, value, max, className) {
     var row = document.createElement('div');
@@ -563,13 +539,6 @@
     }
     row.append(label, amount, chartBar(value, '', max || 100));
     return row;
-  }
-
-  function chartNote(text) {
-    var note = document.createElement('p');
-    note.className = 'el-chart-note';
-    note.textContent = text;
-    return note;
   }
 
   // A figure with an optional definition: an info button shows it, and the value is described by it.

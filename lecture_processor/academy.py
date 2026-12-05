@@ -41,7 +41,7 @@ _STATIC_ASSETS = (
     'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js',
     'js/xped-drawing-colors.js', 'js/xped-drawing-colors.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
     *(f'js/elearning-{module}{suffix}.js'
-      for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player')
+      for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player', 'report-charts')
       for suffix in ('', '.min')),
 )
 # Every request body is read into memory. The largest ones stay well below this: a course save

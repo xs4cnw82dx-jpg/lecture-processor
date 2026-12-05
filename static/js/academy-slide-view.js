@@ -6,6 +6,7 @@
   'use strict';
 
   var doc = document;
+  var el = root.Xped.dom.el;
   var WIDTH = 1280;
   var HEIGHT = 720;
   var WIDEST = 1480;
@@ -17,12 +18,6 @@
   // Words in a drawing smaller than this, in canvas pixels, cannot be read from the back of a room.
   var READABLE = 15;
 
-  function el(tag, className, text) {
-    var node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
 
   var mounts = 0;
   /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */

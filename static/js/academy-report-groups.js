@@ -5,6 +5,7 @@
   var Xped = window.Xped;
   var i18n = Xped.i18n;
   var uiText = i18n.t;
+  var el = Xped.dom.el;
   var Model = window.XpedElearningModel;
   var report = document.getElementById('el-response-report');
   var tabsEl = document.getElementById('ac-report-tabs');
@@ -45,12 +46,6 @@
     return columnCache.get(key);
   }
 
-  function el(tag, className, value) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (value !== undefined) node.textContent = value;
-    return node;
-  }
   function own(node) { node.setAttribute('translate', 'no'); return node; }
   // Selects use the Academy's own control, like every other select on the page.
   function appSelect(select) {

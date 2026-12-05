@@ -211,6 +211,7 @@ def studio_responses_page(expedition_id: str, template='elearning_responses.html
         expedition_id=expedition_id,
         elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
+        elearning_report_charts_js=runtime.resolve_js_asset('js/elearning-report-charts.js'),
         elearning_responses_js=runtime.resolve_js_asset(report_js),
         **_studio_context(runtime),
     )
