@@ -2,9 +2,10 @@
   "about": [
     "Shared cases for the balance scores. The server (lecture_processor/domains/elearning/balance.py) and the client (XpedBalance in static/js/xped-balance.js) must give these results.",
     "scores(answer) -> {factors: {factor id: score 1..5}, own: [{id, label, category, domain, score}]}. Every factor id in the answer is listed, also one the block does not have.",
-    "An answer with \"_v\": 2 holds scores from 1 to 5. Any other answer holds levels from 0 to 3: score = 2 * level - 1, and level 0 means not chosen. Only whole numbers count; true and false do not.",
+    "An answer whose _v is the number 2 (2 or 2.0) holds scores from 1 to 5. Any other answer, also one with _v \"2\", is read as levels from 0 to 3: score = 2 * level - 1, and level 0 means not chosen. Only whole numbers count; true and false do not. (The server refuses a new answer whose _v is anything but the integer 2.)",
     "Own items: in version 2 the score is in 'score', in version 1 the level is in 'value'. category becomes load or resource (anything but resource is load), domain becomes one of bio, psycho, social, other.",
     "points(block, answer) -> load and resource: the scores of the block's factors and of the own items added up per side. A factor's side comes from its category; an old category bio, psycho or social is load. The weight never counts. A hidden factor still counts when it has a score.",
+    "normalized: what a save stores. The side is load or resource; a colour is kept as stored (bio, psycho, social, coral, general, other) and a missing or unknown colour becomes general. Only when drawing does group_of put coral, general and other in the group Overige.",
     "aggregate(block, answers) -> count of answers that are objects, avgLoad and avgResource (points per answer, rounded to one decimal), factors {id: {people, total}} for the block's factors that got a score, and ownFactors (own items with a score)."
   ],
   "groups": {"bio": "bio", "psycho": "psycho", "social": "social", "other": "other", "coral": "other", "general": "other", "": "other", "unknown": "other"},
@@ -28,10 +29,10 @@
     "factors": {
       "f_sleep": {"category": "load", "domain": "bio"},
       "f_work": {"category": "load", "domain": "social"},
-      "f_worry": {"category": "load", "domain": "other"},
-      "f_money": {"category": "load", "domain": "other"},
+      "f_worry": {"category": "load", "domain": "general"},
+      "f_money": {"category": "load", "domain": "coral"},
       "f_walk": {"category": "resource", "domain": "bio"},
-      "f_friends": {"category": "resource", "domain": "other"},
+      "f_friends": {"category": "resource", "domain": "general"},
       "f_gain": {"category": "load", "domain": "psycho"}
     },
     "otherColor": "coral"
@@ -106,6 +107,18 @@
       "answer": {"_v": 2, "_custom": [{"id": "c_s", "label": "Oud", "category": "resource", "domain": "bio", "value": 3}]},
       "scores": {"factors": {}, "own": []},
       "points": {"load": 0, "resource": 0}
+    },
+    {
+      "name": "_v as the text \"2\" is no version 2, so the values are levels",
+      "answer": {"_v": "2", "f_sleep": 4, "f_walk": 2},
+      "scores": {"factors": {"f_walk": 3}, "own": []},
+      "points": {"load": 0, "resource": 3}
+    },
+    {
+      "name": "_v as 2.0 is version 2",
+      "answer": {"_v": 2.0, "f_sleep": 4, "f_walk": 2},
+      "scores": {"factors": {"f_sleep": 4, "f_walk": 2}, "own": []},
+      "points": {"load": 4, "resource": 2}
     },
     {
       "name": "v2 without a score",

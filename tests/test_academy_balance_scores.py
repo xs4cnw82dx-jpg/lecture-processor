@@ -109,6 +109,21 @@ def test_own_items_in_a_v2_answer_keep_a_side_a_group_and_a_score():
     assert len(service._learner_answer(block, {'_v': 2, '_custom': six})['_custom']) == 6
 
 
+@pytest.mark.parametrize('version', ['2', True, 3, 2.5, 2.0, None, 1])
+def test_an_answer_with_any_other_version_than_the_whole_number_two_is_refused(version):
+    block = _block(_course(_factor('f_a')))
+    assert service._learner_answer(block, {'_v': version, 'f_a': 3}) is None
+
+
+def test_an_own_item_without_an_id_gets_one_that_no_other_item_of_the_answer_has():
+    block = _block(_course(_factor('f_a')))
+    item = {'label': 'Eigen', 'category': 'load', 'domain': 'bio', 'score': 2}
+    sent = [dict(item), {**item, 'id': 'c_1'}, {**item, 'id': 'c_1'}, {**item, 'id': 'c_3'}]
+    assert [own['id'] for own in service._learner_answer(block, {'_v': 2, '_custom': sent})['_custom']] == ['c_2', 'c_1', 'c_4', 'c_3']
+    older = [{key: value for key, value in entry.items() if key != 'score'} | {'value': 2} for entry in sent]
+    assert [own['id'] for own in service._learner_answer(block, {'_custom': older})['_custom']] == ['c_2', 'c_1', 'c_4', 'c_3']
+
+
 def test_phones_with_the_older_levels_are_still_accepted_as_before():
     block = _block(_course(_factor('f_a'), _factor('f_b', 'resource'), _factor('f_hidden', hidden=True)))
     sent = {'f_a': 3, 'f_b': 4, 'f_hidden': 2, '_weights': {'f_a': 5, 'f_gone': 2, 'f_b': 9},
@@ -171,6 +186,12 @@ def test_the_title_of_a_post_is_copied_from_the_list_of_posts_and_never_translat
         model.apply_translation_patch(course, 'de', {'mod.mod_1.stp.stp_1.blk.blk_bal.factors.f_a.postTitle': 'Schlafen'})
 
 
+def test_an_item_keeps_its_stored_colour_and_an_unknown_one_becomes_general():
+    stored = _block(_course(*[_factor(f'f_{domain}', domain=domain) for domain in ('bio', 'coral', 'general', 'other', 'mint')]))
+    assert [factor['domain'] for factor in stored['data']['factors']] == ['bio', 'coral', 'general', 'other', 'general']
+    assert [balance.group_of(factor['domain']) for factor in stored['data']['factors']] == ['bio', 'other', 'other', 'other', 'other']
+
+
 @pytest.mark.parametrize('domains, chosen, colour', [
     (['bio', 'psycho'], None, 'coral'),
     (['bio', 'general', 'general'], None, 'general'),
@@ -187,7 +208,12 @@ def test_the_overige_colour_is_kept_or_follows_the_colour_learners_saw(domains, 
                for n, domain in enumerate(domains)]
     data = _block(_course(*factors, **({'otherColor': chosen} if chosen else {})))['data']
     assert data['otherColor'] == colour
-    assert all(factor['domain'] in balance.BALANCE_GROUPS for factor in data['factors'])
+    # Colours stay as stored, so today's screens keep drawing them; an item without one gets the grey it showed in.
+    assert [factor['domain'] for factor in data['factors']] == [domain or 'general' for domain in domains]
+    # Saving again gives the same colour, also when it is worked out again from the stored items.
+    assert _block(_course(*data['factors'], otherColor=data['otherColor']))['data']['otherColor'] == colour
+    if chosen is None:
+        assert _block(_course(*data['factors']))['data']['otherColor'] == colour
 
 
 def test_translators_get_the_question_and_end_labels_of_every_item(setup):
@@ -227,6 +253,7 @@ def test_the_beamer_adds_up_older_and_newer_phones_on_one_scale(live_env):
     newer = _answer(client, code, 'lrn_phone_new1', 'blk_bal', {'_v': 2, 'f_load': 2, 'f_res': 4,
                                                                  '_custom': [{'id': 'c_a', 'label': 'Mantelzorg', 'category': 'load', 'domain': 'social', 'score': 3}]})
     assert newer.status_code == 200 and newer.json['value']['_v'] == 2
+    assert _answer(client, code, 'lrn_phone_new2', 'blk_bal', {'_v': '2', 'f_load': 2}).status_code == 400
     total = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['aggregates']['blk_bal']
     # The older phone's level 3 is a score of 5; its level 1 a score of 1.
     assert total['factors'] == {'f_load': {'people': 2, 'total': 7}, 'f_res': {'people': 2, 'total': 5}}
@@ -245,7 +272,8 @@ def test_the_report_and_the_workbook_show_scores_for_older_and_newer_answers(set
             {'id': 'blk_bal', 'type': 'balance_scale', 'data': {'title': _text('Balans'), 'factors': factors}}]}]}]})
     cid = created.json['expedition']['id']
     _live_rows(db, cid,
-               {'meeting': 'live-20261202-abc234', 'answers': {'blk_bal': {'f_sleep': 3, 'f_walk': 2, '_weights': {'f_sleep': 5}}}},
+               {'meeting': 'live-20261202-abc234', 'answers': {'blk_bal': {'f_sleep': 3, 'f_walk': 2, '_weights': {'f_sleep': 5}, '_custom': [
+                   {'label': 'Weggehaald', 'category': 'load', 'domain': 'bio', 'value': 0, 'weight': 1}]}}},
                {'answers': {'blk_bal': {'_v': 2, 'f_sleep': 2, 'f_money': 4, '_custom': [
                    {'id': 'c_a', 'label': 'Mantelzorg', 'category': 'load', 'domain': 'social', 'score': 3},
                    {'id': 'c_b', 'label': 'Koor', 'category': 'resource', 'domain': 'other', 'score': 5}]}}},
@@ -269,6 +297,8 @@ def test_the_report_and_the_workbook_show_scores_for_older_and_newer_answers(set
         ('1. Balans', 'Koor', 'Belastbaarheid', 'Overige', 1, 5, 5),
         ('1. Balans', 'Mantelzorg', 'Belasting', 'Omgeving en werk', 1, 3, 3),
     ]
+    # The open answers list the same own items the report counts: an item left at level 0 is in neither.
+    assert sorted(row[1] for row in list(book['Open antwoorden'].values)[1:]) == ['Koor', 'Koor', 'Mantelzorg']
     explained = dict(row[:2] for row in book['Uitleg'].values if row and row[0])['Weegschaal']
     assert 'zwaar' not in explained.lower() and 'veel als 5' in explained
     people_heading, *people = book['Deelnemers'].values

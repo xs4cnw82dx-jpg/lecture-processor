@@ -1610,6 +1610,24 @@ def public_get_asset(runtime, share_token: str, asset_id: str):
     return _serve_asset(db, exp['id'], asset_id)
 
 
+class _OwnIds:
+    """Ids for the items people add themselves: the id the phone sent, or `c_<n>` that no other item of the answer has."""
+
+    def __init__(self, entries, read):
+        self.read = read
+        self.sent = {read(entry) for entry in entries if isinstance(entry, dict)} - {''}
+        self.used = set()
+
+    def __call__(self, entry, position):
+        own_id = self.read(entry)
+        if not own_id or own_id in self.used:
+            while f'c_{position}' in self.sent or f'c_{position}' in self.used:
+                position += 1
+            own_id = f'c_{position}'
+        self.used.add(own_id)
+        return own_id
+
+
 def _balance_answer(data, value):
     """A balance answer with scores from 1 to 5: only factors people can see, and at most six items of their own."""
     cleaned = {'_v': 2}
@@ -1617,16 +1635,17 @@ def _balance_answer(data, value):
         score = value.get(factor['id'])
         if not factor.get('hidden') and type(score) is int and 1 <= score <= balance.MAX_SCORE:
             cleaned[factor['id']] = score
+    entries = value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []
+    ids = _OwnIds(entries, lambda entry: entry['id'].strip()[:40] if isinstance(entry.get('id'), str) else '')
     own = []
-    for entry in value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []:
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
         label = entry.get('label').strip()[:80] if isinstance(entry.get('label'), str) else ''
         score = entry.get('score')
         if not label or entry.get('category') not in balance.SIDES or type(score) is not int or not 1 <= score <= balance.MAX_SCORE:
             continue
-        own_id = entry.get('id').strip()[:40] if isinstance(entry.get('id'), str) else ''
-        own.append({'id': own_id or f'c_{len(own) + 1}', 'label': label, 'category': entry['category'],
+        own.append({'id': ids(entry, len(own) + 1), 'label': label, 'category': entry['category'],
                     'domain': balance.group_of(entry.get('domain')), 'score': score})
     if own:
         cleaned['_custom'] = own
@@ -1642,8 +1661,9 @@ def _learner_answer(block, value):
         return value
     if kind == 'scale' and type(value) is int and data['min'] <= value <= data['max']:
         return value
-    if kind == 'balance_scale' and isinstance(value, dict) and balance.is_v2(value):
-        return _balance_answer(data, value)
+    if kind == 'balance_scale' and isinstance(value, dict) and '_v' in value:
+        # Only the whole number 2 marks an answer with scores; any other version is refused.
+        return _balance_answer(data, value) if type(value['_v']) is int and value['_v'] == 2 else None
     if kind == 'balance_scale' and isinstance(value, dict):
         # Phones from before scores of 1 to 5 send a level from 0 to 3, kept as it was sent.
         factors = data.get('factors', [])
@@ -1659,6 +1679,7 @@ def _learner_answer(block, value):
         raw_custom = value.get('_custom')
         if isinstance(raw_custom, list):
             custom = []
+            ids = _OwnIds(raw_custom[:6], lambda entry: str(entry.get('id') or '')[:40])
             for entry in raw_custom[:6]:
                 if not isinstance(entry, dict):
                     continue
@@ -1669,7 +1690,7 @@ def _learner_answer(block, value):
                 dom = entry.get('domain') if entry.get('domain') in model.VALID_DOMAINS else 'general'
                 val = entry.get('value') if type(entry.get('value')) is int and 0 <= entry.get('value') <= 3 else 1
                 wt = entry.get('weight') if type(entry.get('weight')) is int and 1 <= entry.get('weight') <= 5 else 1
-                cid = str(entry.get('id') or '')[:40] or f'c_{len(custom) + 1}'
+                cid = ids(entry, len(custom) + 1)
                 custom.append({'id': cid, 'label': lbl, 'category': cat, 'domain': dom, 'value': val, 'weight': wt})
             if custom:
                 cleaned['_custom'] = custom

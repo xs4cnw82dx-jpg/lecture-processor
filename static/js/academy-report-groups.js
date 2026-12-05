@@ -394,8 +394,9 @@
         var cells = each(function (total) {
           var entry = (total.factors || {})[factor.id] || {};
           var score = entry.people ? entry.total / entry.people : 0;
-          var shown = score ? i18n.number(score, { maximumFractionDigits: 1 }) : '—';
-          return { share: 20 * (score || 0), count: entry.people || 0, text: shown, title: score ? uiText('report.averageScore', { score: shown }) : '' };
+          var shown = score ? i18n.number(score, { maximumFractionDigits: 1 }) : '';
+          return { share: 20 * (score || 0), count: entry.people || 0, text: shown ? uiText('{value} / 5', { value: shown }) : '—',
+            spoken: shown ? uiText('report.averageScoreOfFive', { score: shown }) : '' };
         });
         if (cells.some(function (cell) { return cell && cell.count; })) rows.push([loc(factor.label)].concat(cells));
       });
@@ -443,8 +444,13 @@
               bar.value = cell.share;
               bar.setAttribute('aria-hidden', 'true');
               var amount = el('strong', '', cell.text === undefined ? percent(cell.share) : cell.text);
-              if (cell.title) amount.title = cell.title;
-              line.append(bar, amount, el('small', '', String(cell.count)));
+              line.append(bar, amount);
+              // A screen reader hears the whole score, "Gemiddelde score 3,5 van 5", instead of "3,5 / 5".
+              if (cell.spoken) {
+                amount.setAttribute('aria-hidden', 'true');
+                line.append(own(el('span', 'ac-sr', cell.spoken)));
+              }
+              line.append(el('small', '', String(cell.count)));
             } else {
               line.classList.add('is-text');
               line.append(el('i', 'ac-series-dot'), own(el('strong', '', cell === null ? '—' : cell)));

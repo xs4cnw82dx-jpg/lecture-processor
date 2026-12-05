@@ -539,6 +539,8 @@ def svg_removals(raw: object) -> list[str]:
 
 HEX_COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
+# The colour a balance item keeps. Coral and general stay as they are; they count in the group Overige.
+FACTOR_DOMAINS = (*VALID_DOMAINS, 'other')
 # What a balance item asks and what scores 1 and 5 mean, with the most characters each keeps.
 FACTOR_TEXTS = {'question': 200, 'lowLabel': 80, 'highLabel': 80}
 # The short code of an Instagram post, as in instagram.com/p/<code>.
@@ -647,14 +649,15 @@ def _has_text(localized: dict) -> bool:
 
 
 def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
-    """The items of a balance. Each has a side and a group; an old bio, psycho or social side becomes Belasting,
-    and the colours coral and general become the group Overige, as learners saw them. A weight stays stored but no
-    longer counts."""
+    """The items of a balance. Each has a side; an old bio, psycho or social side becomes Belasting, as learners saw it.
+    A colour is kept as it was stored, and an item without one gets general, the grey learners saw. Coral, general and
+    other count in the group Overige when the scale is drawn (`balance.group_of`). A weight stays stored but no longer
+    counts."""
     entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
     factors = _normalize_option_list(entries, default_lang, MAX_FACTORS)
     for factor, entry in zip(factors, entries):
         factor['category'] = side_of(entry.get('category'))
-        factor['domain'] = group_of(entry.get('domain'))
+        factor['domain'] = entry['domain'] if entry.get('domain') in FACTOR_DOMAINS else 'general'
         for key, limit in FACTOR_TEXTS.items():
             text = normalize_localized(entry.get(key), limit, default_lang)
             if _has_text(text):
@@ -678,7 +681,7 @@ def _balance_other_colour(data: dict) -> str:
         return data['otherColor']
     factors = [entry for entry in data.get('factors') or [] if isinstance(entry, dict)] if isinstance(data.get('factors'), list) else []
     # A factor without a colour was drawn in the general grey.
-    earlier = [entry.get('domain') if entry.get('domain') in (*VALID_DOMAINS, 'other') else 'general' for entry in factors]
+    earlier = [entry.get('domain') if entry.get('domain') in FACTOR_DOMAINS else 'general' for entry in factors]
     other = [domain for domain in earlier if group_of(domain) == 'other']
     return 'general' if other and all(domain == 'general' for domain in other) else 'coral'
 

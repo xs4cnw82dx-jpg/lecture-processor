@@ -1496,6 +1496,7 @@
     "report.untilPrefix": "T/m {date}",
     "report.position": "Station {station} · Stap {step}",
     "report.averageScore": "Gemiddelde score: {score}",
+    "report.averageScoreOfFive": "Gemiddelde score {score} van 5",
     "report.averageLoad": "Gemiddelde belasting: {value}",
     "report.averageResource": "Gemiddelde belastbaarheid: {value}",
     "report.multipleShare": "{count, plural, one {Percentage van # deelnemer. Iedereen kon meerdere opties kiezen, dus samen kan het boven 100% uitkomen.} other {Percentage van # deelnemers. Iedereen kon meerdere opties kiezen, dus samen kan het boven 100% uitkomen.}}",

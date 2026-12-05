@@ -233,8 +233,9 @@ class _Reader:
         for number, block, text in self.questions:
             for row in rows:
                 answer = _answer(row, block['id'])
+                # On a balance only own items with a score count, as in the report.
                 own = ([answer] if block['type'] == 'reflection' else (answer.get('custom') or []) if block['type'] == 'mini_plan' and isinstance(answer, dict)
-                       else [item.get('label') for item in answer.get('_custom') or []] if block['type'] == 'balance_scale' and isinstance(answer, dict) else [])
+                       else [item['label'] for item in balance.scores(answer)['own']] if block['type'] == 'balance_scale' else [])
                 for value in own:
                     if isinstance(value, str) and value.strip():
                         yield [f'{number}. {text}', value, self.group(row), day(row.get('started_at') or row.get('updated_at'))]

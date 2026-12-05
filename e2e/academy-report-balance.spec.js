@@ -40,7 +40,10 @@ test('the report shows the average score of every balance item, also for older a
 
   await page.getByRole('tab', { name: 'Vergelijken' }).click();
   const lines = page.locator('.ac-compare-card').first().locator('dt:has-text("Zorgen over geld") + dd, dt:has-text("Zorgen over geld") + dd + dd');
-  await expect(lines).toHaveText(['Beijum: 3,52', 'Selwerd: 11']);
-  await expect(lines.first().locator('strong')).toHaveAttribute('title', 'Gemiddelde score: 3,5');
+  await expect(lines.locator('strong')).toHaveText(['3,5 / 5', '1 / 5']);
+  await expect(lines.locator('small')).toHaveText(['2', '1']);
+  // A screen reader hears the whole score instead of the short form.
+  await expect(lines.first().locator('strong')).toHaveAttribute('aria-hidden', 'true');
+  await expect(lines.first().locator('.ac-sr').last()).toHaveText('Gemiddelde score 3,5 van 5');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

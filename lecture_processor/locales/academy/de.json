@@ -1496,6 +1496,7 @@
     "report.untilPrefix": "Bis {date}",
     "report.position": "Station {station} · Schritt {step}",
     "report.averageScore": "Durchschnittswert: {score}",
+    "report.averageScoreOfFive": "Durchschnittswert {score} von 5",
     "report.averageLoad": "Durchschnittliche Belastung: {value}",
     "report.averageResource": "Durchschnittliche Belastbarkeit: {value}",
     "report.multipleShare": "{count, plural, one {Anteil von # Person. Jede Person konnte mehrere Optionen wählen, deshalb kann die Summe über 100 % liegen.} other {Anteil von # Personen. Jede Person konnte mehrere Optionen wählen, deshalb kann die Summe über 100 % liegen.}}",
