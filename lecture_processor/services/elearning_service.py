@@ -22,7 +22,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
-from lecture_processor.domains.elearning import model, reporting
+from lecture_processor.domains.elearning import balance, model, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 from lecture_processor.repositories.elearning_repo import DOCUMENT_LIMIT, ElearningStore, document_size
@@ -1610,6 +1610,29 @@ def public_get_asset(runtime, share_token: str, asset_id: str):
     return _serve_asset(db, exp['id'], asset_id)
 
 
+def _balance_answer(data, value):
+    """A balance answer with scores from 1 to 5: only factors people can see, and at most six items of their own."""
+    cleaned = {'_v': 2}
+    for factor in data.get('factors', []):
+        score = value.get(factor['id'])
+        if not factor.get('hidden') and type(score) is int and 1 <= score <= balance.MAX_SCORE:
+            cleaned[factor['id']] = score
+    own = []
+    for entry in value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get('label').strip()[:80] if isinstance(entry.get('label'), str) else ''
+        score = entry.get('score')
+        if not label or entry.get('category') not in balance.SIDES or type(score) is not int or not 1 <= score <= balance.MAX_SCORE:
+            continue
+        own_id = entry.get('id').strip()[:40] if isinstance(entry.get('id'), str) else ''
+        own.append({'id': own_id or f'c_{len(own) + 1}', 'label': label, 'category': entry['category'],
+                    'domain': balance.group_of(entry.get('domain')), 'score': score})
+    if own:
+        cleaned['_custom'] = own
+    return cleaned
+
+
 def _learner_answer(block, value):
     kind = block['type']
     data = block.get('data') or {}
@@ -1619,7 +1642,10 @@ def _learner_answer(block, value):
         return value
     if kind == 'scale' and type(value) is int and data['min'] <= value <= data['max']:
         return value
+    if kind == 'balance_scale' and isinstance(value, dict) and balance.is_v2(value):
+        return _balance_answer(data, value)
     if kind == 'balance_scale' and isinstance(value, dict):
+        # Phones from before scores of 1 to 5 send a level from 0 to 3, kept as it was sent.
         factors = data.get('factors', [])
         factors = [item for item in factors if not item.get('hidden')]
         factor_ids = {item['id'] for item in factors}
@@ -1890,43 +1916,8 @@ def _aggregate_block(block: dict, values: list) -> dict:
                     rank_totals[str(item_id)] += max(1, n - idx)
         return {'type': btype, 'count': count, 'scores': dict(rank_totals)}
     if btype == 'balance_scale':
-        factors = (block.get('data') or {}).get('factors') or []
-        load_ids = {f['id'] for f in factors if f.get('category') == 'load'}
-        res_ids = {f['id'] for f in factors if f.get('category') != 'load'}
-        default_weights = {f['id']: max(1, min(5, int(f.get('weight') or 1))) for f in factors if f.get('id')}
-        load_sums, res_sums = [], []
-        chosen, own_factors = Counter(), 0
-        for val in values:
-            if not isinstance(val, dict):
-                continue
-            chosen.update(fid for fid in default_weights if isinstance(val.get(fid), (int, float)) and val[fid] > 0)
-            own_factors += len(val['_custom']) if isinstance(val.get('_custom'), list) else 0
-            override_weights = val.get('_weights') if isinstance(val.get('_weights'), dict) else {}
-            def _wt(fid):
-                raw_w = override_weights.get(fid, default_weights.get(fid, 1))
-                return raw_w if isinstance(raw_w, (int, float)) and 1 <= raw_w <= 5 else 1
-            ls = sum(float(v) * _wt(k) for k, v in val.items() if k in load_ids and isinstance(v, (int, float)))
-            rs = sum(float(v) * _wt(k) for k, v in val.items() if k in res_ids and isinstance(v, (int, float)))
-            for cf in (val.get('_custom') if isinstance(val.get('_custom'), list) else []):
-                if not isinstance(cf, dict):
-                    continue
-                cv = float(cf.get('value', 0)) if isinstance(cf.get('value'), (int, float)) else 0.0
-                cw = float(cf.get('weight', 1)) if isinstance(cf.get('weight'), (int, float)) else 1.0
-                if cf.get('category') == 'resource':
-                    rs += cv * cw
-                else:
-                    ls += cv * cw
-            load_sums.append(ls)
-            res_sums.append(rs)
-        return {
-            'type': btype,
-            'count': len(load_sums),
-            'avgLoad': round(sum(load_sums) / len(load_sums), 1) if load_sums else None,
-            'avgResource': round(sum(res_sums) / len(res_sums), 1) if res_sums else None,
-            # How many people chose each factor. What people typed themselves is only counted.
-            'factors': {fid: {'people': people} for fid, people in chosen.items()},
-            'ownFactors': own_factors,
-        }
+        # Older answers with levels from 0 to 3 are turned into scores first, so both kinds add up the same.
+        return balance.aggregate(block, values)
     return {'type': btype, 'count': count}
 
 

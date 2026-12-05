@@ -138,8 +138,9 @@ def test_a_hidden_factor_takes_no_new_answers_but_earlier_ones_still_count():
     assert service._learner_answer(block, {'fac_00': 3, 'fac_01': 2}) == {'fac_01': 2}
     total = service._aggregate_block(block, [{'fac_00': 3, 'fac_01': 2}, {'fac_01': 1, 'fac_02': 0,
                                              '_custom': [{'label': 'Zelf', 'category': 'load', 'value': 1, 'weight': 1}]}])
-    assert total['factors'] == {'fac_00': {'people': 1}, 'fac_01': {'people': 2}}
-    assert total['ownFactors'] == 1 and total['avgResource'] == 1.5 and total['avgLoad'] == 2.0
+    # Levels 3, 2 and 1 count as the scores 5, 3 and 1; the factor's weight no longer counts.
+    assert total['factors'] == {'fac_00': {'people': 1, 'total': 5}, 'fac_01': {'people': 2, 'total': 4}}
+    assert total['ownFactors'] == 1 and total['avgResource'] == 2.5 and total['avgLoad'] == 2.5
     assert 'Zelf' not in str(total)
 
 
