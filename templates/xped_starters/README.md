@@ -37,10 +37,10 @@ AI-agents besteden vaak te weinig aandacht aan vormgeving. Volg daarom strikt he
 |---|---|---|
 | **Warm Sand (achtergrond)** | `#FAF8F4` | Hoofdpagina, lichte SVG-achtergrond |
 | **Deep Navy (koppen & lijnen)** | `#062940` | Display-koppen, assen, contrastelementen |
-| **Emerald Mint (Biologisch / SIM)** | `#116C59` / `#12B37E` / zacht `#DFF2E5` | Biologisch domein, draagkracht, positieve feedback |
+| **Emerald Mint (Biologisch / SIM)** | `#116C59` / `#12B37E` / zacht `#DFF2E5` | Biologisch domein, belastbaarheid, positieve feedback |
 | **xPED Blue (Psychologisch)** | `#0C4D7A` / `#007ACC` / zacht `#E0F0FB` | Psychologisch domein, gedachten/context |
 | **Sun Yellow / Warm Amber (Sociaal)** | `#F5B700` / `#B47409` / zacht `#FCF1D4` | Sociaal domein, opvallende CTA's |
-| **Coral Red (Draaglast / DIM / Accent)** | `#C64038` / `#F27874` / zacht `#FCE6E5` | Draaglast, alarmpiek, aandachtspunt |
+| **Coral Red (Belasting / DIM / Accent)** | `#C64038` / `#F27874` / zacht `#FCE6E5` | Belasting, alarmpiek, aandachtspunt |
 
 ### Officiële xPED-illustraties (`kind: "xped"`)
 Gebruik altijd geldige paden onder `/static/images/xped/`:
@@ -125,7 +125,7 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
   - `myth_fact` (`statement`, `correctAnswer`: `myth|fact`, `explanation`, `sourceLabel`, `sourceUrl`)
   - `mcq` (`question`, `subtitle`, `graded`, `checkMode`: `immediate|submit`, `options`: `[{id, label, isCorrect, feedback}]`, `explanation`)
   - `scale` (`question`, `min`, `max`, `minLabel`, `maxLabel`, `feedback`)
-  - `balance_scale` (`title`, `intro`, `loadLabel`, `resourceLabel`, `allowLearnerPersonalize`, `factors`: `[{id, label, category: "load"|"resource", domain: "bio"|"psycho"|"social", weight: 1..5}]`, `overloadTip`, `balancedTip`) — *ondersteunt in Presentatiemodus ook de 1-deelnemer Spotlight-modus!*
+  - `balance_scale` (`title`, `intro`, `loadLabel`, `resourceLabel`, `allowLearnerPersonalize`, `otherColor`, `factors`: `[{id, label, category: "load"|"resource", domain: "bio"|"psycho"|"social"|"other", question, lowLabel, highLabel, post, postTitle, hidden}]`, `overloadTip`, `balancedTip`) — *ondersteunt in Presentatiemodus ook de 1-deelnemer Spotlight-modus!* Deelnemers geven elk item een score van 1 tot 5: hoeveel het nu meetelt aan die kant. Geef elk item een eigen vraag (`question`) en wat 1 en 5 betekenen (`lowLabel`, `highLabel`); vraag waar het kan naar iets wat je kunt tellen ("Hoe vaak slaap je slecht?"). `post` is de code van een Instagram-post uit `static/data/xped-instagram-posts.json` en `postTitle` de titel daarvan (`{nl: title_nl, en: title_nl, de: title_de}`): wie het item een 4 of 5 geeft, ziet die post op de eindkaart. Een gewicht (`weight`) telt niet meer mee.
   - `ranking` (`question`, `items`: `[{id, label}]`)
   - `reflection` (`prompt`, `placeholder`)
   - `mini_plan` (`title`, `instruction`, `allowCustom`, `goals`: `[{id, label}]`, `suggestions`: `[{id, label}]`)
@@ -141,6 +141,6 @@ Wanneer je een educatief diagram maakt (zoals de 5 stappen van pijnverwerking, h
 2. **Geen AI-tells:** **0 em-dashes (`—`)**, geen pill-spam (geen kleur-pills boven kaarten of bullets), geen verkeerslicht-rood/groen design — gebruik het officiële xPED-palet (`#062940`, `#007ACC`, `#0F765E`, `#1FE4A9`, `#FAF8F4`, `#FFFFFF`).
 3. **Doelgroep & geen nocebo:** geen Latijns jargon tussen haakjes op B1-publieksdia's (geen `(Transductie)`, `(nociceptief)` of auteursnamen zoals `Melzack & Wall` in een dia-diagram) en geen nocebo-voorbeelden zoals *"tintelend of stekend = zenuwschade"*.
 4. **Consistente bronnen:** plaats bij elk cijfer of onderzoek een inklapbaar xPED `sources`-blok op de stap zelf (gelijk aan de e-learning cursussen).
-5. **Psychologische veiligheid in Spotlight-modus:** frame een live groeps-weegschaal altijd als een algemene oefencasus (*"Stel: iemand heeft al langere tijd rugpijn…"*), zodat niemand privé-geldzorgen op het grote scherm hoeft in te vullen.
+5. **Psychologische veiligheid op het grote scherm:** vraagt de weegschaal naar iemands eigen situatie (*"Wat speelt er bij jou?"*), toon dan alleen de weegschaal van de hele groep en kies geen Spotlight (*Eén deelnemer*). Spotlight past alleen bij een algemene oefencasus (*"Stel: iemand heeft al langere tijd rugpijn…"*), zodat niemand privé-geldzorgen op het grote scherm hoeft in te vullen.
 6. **xPED-assets & leesbare SVG's:** gebruik officiële xPED-illustraties uit `static/images/xped/` (o.a. `gesprek-aan-tafel-met-flipover.png`, `samen-op-pad-met-route.png`, `samen-oefenen-en-balans.png`, `samen-steun-en-verbinding.png`, `thuis-lezen-en-rusten.png`, `xped-arts.png`, `xped-brein-mascotte-met-gloeilamp.png`), gebruik `height: "tall"` voor brede tekeningen van 1120×500, en controleer elke dia op de beamer (1024×768 tot 1920×1080: past in één deel) en op een telefoon van 390 px.
 7. Voor live presentaties: elke stap heeft bruikbare, natuurlijke `presenterNotes` voor de spreker.
