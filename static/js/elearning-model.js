@@ -124,8 +124,8 @@
       responsesCount: '{n} reacties',
       addWordPlaceholder: 'Typ een woord en druk op Enter…',
       addWordBtn: 'Toevoegen',
-      load: 'Draaglast',
-      resource: 'Draagkracht',
+      load: 'Belasting',
+      resource: 'Belastbaarheid',
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sociaal',
@@ -381,7 +381,7 @@
       addWordPlaceholder: 'Wort eingeben und Enter drücken…',
       addWordBtn: 'Hinzufügen',
       load: 'Belastung',
-      resource: 'Ressourcen',
+      resource: 'Belastbarkeit',
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sozial',
@@ -457,8 +457,8 @@
 
   var DEFAULT_GLOSSARY = [
     { id: 'gls_xped', nl: 'xPEDitie Pijn', en: 'xPEDitie Pain', de: 'xPEDition Schmerz' },
-    { id: 'gls_load', nl: 'Draaglast', en: 'Load', de: 'Belastung' },
-    { id: 'gls_res', nl: 'Draagkracht', en: 'Resources', de: 'Belastbarkeit / Ressourcen' },
+    { id: 'gls_load', nl: 'Belasting', en: 'Load', de: 'Belastung' },
+    { id: 'gls_res', nl: 'Belastbaarheid', en: 'Resources', de: 'Belastbarkeit' },
     { id: 'gls_nerve', nl: 'Zenuwstelsel', en: 'Nervous system', de: 'Nervensystem' },
     { id: 'gls_alarm', nl: 'Alarmsysteem', en: 'Alarm system', de: 'Alarmsystem' },
   ];
@@ -775,7 +775,7 @@
     { type: 'wordcloud', category: 'ask', label: uiText('Word Cloud'), desc: uiText('Quick 1–3 word associations with optional peer cloud.'), aliases: ['woordenwolk', 'associatie', 'kernwoorden', 'wortwolke', 'tags'] },
     { type: 'ranking', category: 'ask', label: uiText('Priority Ranking'), desc: uiText('Order personal values, activities, or coping tips.'), aliases: ['rangschikken', 'volgorde', 'prioriteit', 'sortieren', 'rangfolge'] },
     { type: 'hotspot', category: 'ask', label: uiText('Pin on Image'), desc: uiText('Interactive diagram hotspots with text fallback.'), aliases: ['hotspot', 'pin', 'aanwijzen', 'diagram', 'kaart', 'bildpunkte'] },
-    { type: 'balance_scale', category: 'pain_tools', label: uiText('Balance Scale (Waage)'), desc: uiText('Modernized Draagkracht vs. Draaglast interactive scale.'), aliases: ['weegschaal', 'draagkracht', 'draaglast', 'balans', 'waage', 'belastung', 'ressourcen'] },
+    { type: 'balance_scale', category: 'pain_tools', label: uiText('Balance Scale (Waage)'), desc: uiText('Interactive scale of load and resources.'), aliases: ['weegschaal', 'belasting', 'belastbaarheid', 'balans', 'waage', 'belastung', 'belastbarkeit', 'ressourcen'] },
     { type: 'bps_triad', category: 'pain_tools', label: uiText('Biopsychosocial Triad'), desc: uiText('Interactive Bio · Psycho · Sociaal explorer.'), aliases: ['bps', 'biopsychosociaal', 'driehoek', 'pijlers', 'biopsychosozial'] },
     { type: 'mini_plan', category: 'pain_tools', label: uiText('Personal Mini-Plan'), desc: uiText('Action chip selector compiled into printable summary.'), aliases: ['actieplan', 'doel', 'kleine stap', 'mini-plan', 'plan', 'ziel', 'schritte'] },
     { type: 'image_choice', category: 'ask', academyOnly: true, label: uiText('model.imageChoice'), desc: uiText('model.imageChoiceHelp'), aliases: ['plaatjes', 'plaatjeskeuze', 'afbeelding', 'drie vakken', 'foto', 'keuze', 'check-up', 'bildauswahl', 'bilder'] },
@@ -1071,36 +1071,107 @@
   }
 
   var MAX_FACTORS = 30;
+  /* The standard items of the balance: id, side, group, then the name, the question and what scores 1 and 5 mean,
+     each in Dutch, English and German, then the Instagram post for a high score and whether the item starts hidden. */
   var BALANCE_FACTORS = [
-    ['sleep', 'load', 'bio', 'Slecht slapen', 'Sleeping badly', 'Schlecht schlafen'],
-    ['tired', 'load', 'bio', 'Moe zijn', 'Being tired', 'Müde sein'],
-    ['move', 'load', 'psycho', 'Bang om te bewegen', 'Afraid to move', 'Angst vor Bewegung'],
-    ['fear', 'load', 'psycho', 'Angst of ongerust zijn', 'Fear or unease', 'Angst oder Unruhe'],
-    ['worry', 'load', 'psycho', 'Zorgen of piekeren', 'Worries or brooding', 'Sorgen oder Grübeln'],
-    ['mind', 'load', 'psycho', 'Veel aan je hoofd', 'A lot on your mind', 'Viel im Kopf'],
-    ['workload', 'load', 'social', 'Werkdruk', 'Work pressure', 'Arbeitsdruck'],
-    ['workplace', 'load', 'social', 'Niet op je plek op je werk', 'Not at home in your job', 'Am Arbeitsplatz fehl am Platz'],
-    ['money', 'load', 'social', 'Geldzaken', 'Money matters', 'Geldsorgen'],
-    ['alone', 'load', 'social', 'Je alleen voelen', 'Feeling alone', 'Sich allein fühlen'],
-    ['belief', 'load', 'social', 'Niet geloofd worden', 'Not being believed', 'Nicht ernst genommen werden'],
-    ['gain', 'load', 'psycho', 'Pijn levert soms ook iets op, zoals rust', 'Pain sometimes brings something too, such as rest', 'Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe', true],
-    ['walk', 'resource', 'bio', 'Wandelen', 'Walking', 'Spazieren gehen'],
-    ['sport', 'resource', 'bio', 'Sporten', 'Exercise', 'Sport treiben'],
-    ['rest', 'resource', 'bio', 'Korte rustpauzes overdag', 'Short breaks during the day', 'Kurze Pausen am Tag'],
-    ['rhythm', 'resource', 'bio', 'Goed slapen', 'Sleeping well', 'Gut schlafen'],
-    ['relax', 'resource', 'psycho', 'Ontspanning', 'Relaxing', 'Entspannung'],
-    ['energy', 'resource', 'psycho', 'Iets wat je energie geeft', 'Something that gives you energy', 'Etwas, das dir Energie gibt'],
-    ['self', 'resource', 'psycho', 'Tijd voor jezelf', 'Time for yourself', 'Zeit für dich'],
-    ['hobby', 'resource', 'psycho', 'Tijd voor hobby’s', 'Time for hobbies', 'Zeit für Hobbys'],
-    ['together', 'resource', 'social', 'Tijd met anderen', 'Time with others', 'Zeit mit anderen'],
-    ['support', 'resource', 'social', 'Steun van anderen', 'Support from others', 'Unterstützung von anderen'],
-    ['understood', 'resource', 'social', 'Begrip van anderen', 'Understanding from others', 'Verständnis von anderen'],
+    ['sleep', 'load', 'bio', ['Slecht slapen', 'Sleeping badly', 'Schlecht schlafen'],
+      ['Hoe vaak slaap je slecht?', 'How often do you sleep badly?', 'Wie oft schlafen Sie schlecht?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna elke nacht', 'Almost every night', 'Fast jede Nacht'], 'DZaELprlpcO'],
+    ['tired', 'load', 'bio', ['Moe zijn', 'Being tired', 'Müde sein'],
+      ['Hoe vaak ben je moe?', 'How often are you tired?', 'Wie oft sind Sie müde?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DZCn1OxFQix'],
+    ['move', 'load', 'psycho', ['Bang om te bewegen', 'Afraid to move', 'Angst vor Bewegung'],
+      ['Hoeveel houdt angst je tegen om te bewegen?', 'How much does fear hold you back from moving?', 'Wie sehr hält Angst Sie vom Bewegen ab?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr stark'], 'DPv0H9YgObK'],
+    ['fear', 'load', 'psycho', ['Angst of ongerust zijn', 'Fear or unease', 'Angst oder Unruhe'],
+      ['Hoe vaak voel je je angstig of ongerust?', 'How often do you feel anxious or uneasy?', 'Wie oft fühlen Sie sich ängstlich oder unruhig?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DU-cuh6kSkQ'],
+    ['worry', 'load', 'psycho', ['Zorgen of piekeren', 'Worries or brooding', 'Sorgen oder Grübeln'],
+      ['Hoe vaak pieker je?', 'How often do you worry?', 'Wie oft grübeln Sie?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna de hele dag', 'Almost all day', 'Fast den ganzen Tag'], 'DWYkhRBjRyl'],
+    ['mind', 'load', 'psycho', ['Veel aan je hoofd', 'A lot on your mind', 'Viel im Kopf'],
+      ['Hoe vol zit je hoofd?', 'How full is your head?', 'Wie voll ist Ihr Kopf?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Overvol', 'Too full', 'Übervoll'], 'DbXzn0Ul7nK'],
+    ['workload', 'load', 'social', ['Werkdruk', 'Work pressure', 'Arbeitsdruck'],
+      ['Hoe hoog is je werkdruk?', 'How high is your work pressure?', 'Wie hoch ist Ihr Arbeitsdruck?'],
+      ['Goed te doen', 'Manageable', 'Gut machbar'], ['Te hoog', 'Too high', 'Zu hoch'], ''],
+    ['workplace', 'load', 'social', ['Niet op je plek op je werk', 'Not at home in your job', 'Am Arbeitsplatz fehl am Platz'],
+      ['Hoe vaak voel je je niet op je plek op je werk?', 'How often do you feel out of place at work?', 'Wie oft fühlen Sie sich bei der Arbeit fehl am Platz?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DTNJoCkDNkR'],
+    ['money', 'load', 'social', ['Geldzaken', 'Money matters', 'Geldsorgen'],
+      ['Hoeveel zorgen maak je je over geld?', 'How much do you worry about money?', 'Wie viele Sorgen machen Sie sich um Geld?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viele'], ''],
+    ['alone', 'load', 'social', ['Je alleen voelen', 'Feeling alone', 'Sich allein fühlen'],
+      ['Hoe vaak voel je je eenzaam?', 'How often do you feel lonely?', 'Wie oft fühlen Sie sich einsam?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DbqNNAUl8ws'],
+    ['belief', 'load', 'social', ['Niet geloofd worden', 'Not being believed', 'Nicht ernst genommen werden'],
+      ['Hoe vaak merk je dat mensen je pijn niet geloven?', 'How often do you notice that people don\'t believe your pain?', 'Wie oft merken Sie, dass man Ihnen Ihre Schmerzen nicht glaubt?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DSHoMzVDPvi'],
+    ['gain', 'load', 'psycho', ['Pijn levert soms ook iets op, zoals rust', 'Pain sometimes brings something too, such as rest', 'Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe'],
+      ['Hoeveel herken je dit?', 'How much do you recognise this?', 'Wie sehr erkennen Sie das wieder?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel sterk', 'Very much', 'Sehr stark'], '', true],
+    ['walk', 'resource', 'bio', ['Wandelen', 'Walking', 'Spazieren gehen'],
+      ['Hoeveel helpt wandelen je?', 'How much does walking help you?', 'Wie sehr hilft Ihnen Spazierengehen?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viel'], 'DfhnSkDjRt0'],
+    ['sport', 'resource', 'bio', ['Sporten', 'Exercise', 'Sport treiben'],
+      ['Hoeveel helpt sporten je?', 'How much does exercise help you?', 'Wie sehr hilft Ihnen Sport?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viel'], 'DViSBDOjFnf'],
+    ['rest', 'resource', 'bio', ['Korte rustpauzes overdag', 'Short breaks during the day', 'Kurze Pausen am Tag'],
+      ['Hoe vaak neem je overdag een korte pauze?', 'How often do you take a short break during the day?', 'Wie oft machen Sie tagsüber eine kurze Pause?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Meerdere keren per dag', 'Several times a day', 'Mehrmals am Tag'], 'DbS-p2hl5AM'],
+    ['rhythm', 'resource', 'bio', ['Goed slapen', 'Sleeping well', 'Gut schlafen'],
+      ['Hoe vaak slaap je goed?', 'How often do you sleep well?', 'Wie oft schlafen Sie gut?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna elke nacht', 'Almost every night', 'Fast jede Nacht'], ''],
+    ['relax', 'resource', 'psycho', ['Ontspanning', 'Relaxing', 'Entspannung'],
+      ['Hoe vaak lukt het je om te ontspannen?', 'How often do you manage to relax?', 'Wie oft gelingt es Ihnen, sich zu entspannen?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Bijna elke dag', 'Almost every day', 'Fast jeden Tag'], 'Dahrf1MF0Ew'],
+    ['self', 'resource', 'psycho', ['Tijd voor jezelf', 'Time for yourself', 'Zeit für sich selbst'],
+      ['Hoeveel tijd heb je voor jezelf?', 'How much time do you have for yourself?', 'Wie viel Zeit haben Sie für sich selbst?'],
+      ['Weinig', 'Little', 'Wenig'], ['Genoeg', 'Enough', 'Genug'], ''],
+    ['hobby', 'resource', 'psycho', ['Tijd voor hobby’s', 'Time for hobbies', 'Zeit für Hobbys'],
+      ['Hoe vaak maak je tijd voor je hobby’s?', 'How often do you make time for your hobbies?', 'Wie oft nehmen Sie sich Zeit für Ihre Hobbys?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Elke week', 'Every week', 'Jede Woche'], 'DcNgTsTF7vS'],
+    ['together', 'resource', 'social', ['Tijd met anderen', 'Time with others', 'Zeit mit anderen'],
+      ['Hoe vaak ben je met mensen die je graag ziet?', 'How often are you with people you like to see?', 'Wie oft sind Sie mit Menschen zusammen, die Sie gern sehen?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Elke week', 'Every week', 'Jede Woche'], 'DbqNNAUl8ws'],
+    ['support', 'resource', 'social', ['Steun van anderen', 'Support from others', 'Unterstützung von anderen'],
+      ['Hoeveel steun krijg je van mensen om je heen?', 'How much support do you get from the people around you?', 'Wie viel Unterstützung bekommen Sie von Menschen um Sie herum?'],
+      ['Weinig', 'Little', 'Wenig'], ['Veel', 'A lot', 'Viel'], 'Db8BAZrF2gp'],
+    ['understood', 'resource', 'social', ['Begrip van anderen', 'Understanding from others', 'Verständnis von anderen'],
+      ['Hoeveel begrip krijg je voor je pijn?', 'How much understanding do you get for your pain?', 'Wie viel Verständnis bekommen Sie für Ihre Schmerzen?'],
+      ['Weinig', 'Little', 'Wenig'], ['Veel', 'A lot', 'Viel'], 'DfH3SuECOXI'],
   ];
-  /* The standard choices for the balance. Their ids stay the same, so missing ones can be put back. */
+  // The title of each of those posts, in Dutch and German, as in static/data/xped-instagram-posts.json.
+  var BALANCE_POSTS = {
+    DZaELprlpcO: ['Als pijn je wakker houdt: de 5-4-3-2-1-methode', 'Wenn Schmerz Sie wach hält: die 5-4-3-2-1-Methode'],
+    DZCn1OxFQix: ['Energie verdelen: tussen te veel doen en vermijden', 'Energie einteilen: zwischen Überlastung und Vermeidung'],
+    DPv0H9YgObK: ['Bang om te bewegen? Pijn als overgevoelige rookmelder', 'Angst vor Bewegung? Schmerz wie ein Rauchmelder'],
+    'DU-cuh6kSkQ': ['Angst en pijn versterken elkaar: 3 tips', 'Wie Angst Schmerz verstärkt – und 3 Tipps dagegen'],
+    DWYkhRBjRyl: ['Gedachten als volumeknop voor je pijn', 'Gedanken als Lautstärkeregler für Ihren Schmerz'],
+    DbXzn0Ul7nK: ['Stress en pijn: wat er in je lichaam gebeurt', 'Stress und Schmerz: was in Ihrem Körper passiert'],
+    DTNJoCkDNkR: ['Pijn op het werk: aanpassingen, steun en je rechten', 'Schmerz bei der Arbeit: Anpassungen und Ihre Rechte'],
+    DbqNNAUl8ws: ['Eenzaamheid en pijn: wat sociaal contact doet', 'Einsamkeit und Schmerz: was soziale Nähe bewirkt'],
+    DSHoMzVDPvi: ['Onzichtbare pijn is echt: 4 pijnmythes ontkracht', 'Unsichtbarer Schmerz ist echt: 4 Schmerzmythen widerlegt'],
+    DfhnSkDjRt0: ['Wandelen in het bos: wat het doet met stress', 'Waldspaziergang: was er mit Stress macht'],
+    DViSBDOjFnf: ['Sporten en pijn: wat training met je zenuwstelsel doet', 'Sport und Schmerz: Training und Ihr Nervensystem'],
+    'DbS-p2hl5AM': ['Belasting spreiden: op tijd pauze, geleidelijk opbouwen', 'Belastung verteilen: rechtzeitig Pausen, schrittweise steigern'],
+    Dahrf1MF0Ew: ['3 Tai Chi-oefeningen voor ontspanning', '3 Tai-Chi-Übungen zur Entspannung'],
+    DcNgTsTF7vS: ['Hobby\'s bij pijn: zo pas je ze aan op slechte dagen', 'Hobbys bei Schmerz: so passen Sie sie an schlechte Tage an'],
+    Db8BAZrF2gp: ['Steun van lotgenoten: wat een zelfhulpgroep biedt', 'Selbsthilfegruppe: was Betroffene einander geben'],
+    DfH3SuECOXI: ['Het masker van \'het gaat goed\': open zijn over pijn', 'Die Maske „Mir geht\'s gut“: offen über Schmerz reden'],
+  };
+  /* The standard choices for the balance. Their ids stay the same, so missing ones can be put back. An item keeps
+     the title of its post, so learner pages need not load the list of posts. */
   function balanceFactors() {
     return BALANCE_FACTORS.map(function (row) {
-      var factor = { id: 'std_' + row[0], label: loc(row[3], row[4], row[5]), category: row[1], domain: row[2], weight: 1 };
-      if (row[6]) factor.hidden = true;
+      var factor = { id: 'std_' + row[0], label: loc.apply(null, row[3]), category: row[1], domain: row[2],
+        question: loc.apply(null, row[4]), lowLabel: loc.apply(null, row[5]), highLabel: loc.apply(null, row[6]) };
+      var title = BALANCE_POSTS[row[7]];
+      if (title) {
+        factor.post = row[7];
+        factor.postTitle = loc(title[0], title[0], title[1]);
+      }
+      if (row[8]) factor.hidden = true;
       return factor;
     });
   }
@@ -1481,13 +1552,17 @@
     } else if (type === 'balance_scale') {
       data = {
         title: loc('Belasting en belastbaarheid', 'Load and resources', 'Belastung und Belastbarkeit'),
-        intro: loc('Wat belast jou, en wat geeft je kracht? Kies alleen wat je wilt delen.', 'What is a load for you, and what gives you strength? Only choose what you want to share.', 'Was belastet dich, und was gibt dir Kraft? Wähle nur, was du teilen möchtest.'),
+        intro: loc('Wat belast jou, en wat geeft je kracht? Kies alleen wat je wilt delen.', 'What is a load for you, and what gives you strength? Only choose what you want to share.', 'Was belastet Sie, und was gibt Ihnen Kraft? Wählen Sie nur, was Sie teilen möchten.'),
         loadLabel: loc('Belasting', 'Load', 'Belastung'),
         resourceLabel: loc('Belastbaarheid', 'Resources', 'Belastbarkeit'),
         allowLearnerPersonalize: true,
         factors: balanceFactors(),
-        overloadTip: loc('Eén kleine stap aan de kant van je belastbaarheid kan al verschil maken. Wat past bij jou?', 'One small step on the side of your resources can already help. What suits you?', 'Ein kleiner Schritt auf der Seite deiner Belastbarkeit kann schon helfen. Was passt zu dir?'),
-        balancedTip: loc('Dit geeft je kracht. Wat wil je graag vasthouden?', 'This gives you strength. What would you like to keep?', 'Das gibt dir Kraft. Was möchtest du beibehalten?'),
+        overloadTip: loc('Er ligt nu meer aan de kant van belasting. Je zenuwstelsel kan dan meer dreiging ervaren. Wat zou die dreiging voor jou een beetje kunnen verminderen? Kies één punt om mee te beginnen.',
+          'Right now there is more on the side of load. Your nervous system may then sense more threat. What could reduce that threat a little for you? Choose one point to start with.',
+          'Gerade liegt mehr auf der Seite der Belastung. Ihr Nervensystem kann dann mehr Bedrohung wahrnehmen. Was könnte diese Bedrohung für Sie etwas verringern? Wählen Sie einen Punkt, mit dem Sie beginnen.'),
+        balancedTip: loc('Je belastbaarheid is nu minstens even groot als je belasting. Wat helpt je om dat vast te houden?',
+          'Your resources are now at least as large as your load. What helps you keep it that way?',
+          'Ihre Belastbarkeit ist gerade mindestens so groß wie Ihre Belastung. Was hilft Ihnen, das beizubehalten?'),
       };
     } else if (type === 'bps_triad') {
       data = {
@@ -1611,7 +1686,7 @@
       mod.status = 'draft';
     } else if (recipe === 'action-balance') {
       mod.steps = [
-        draftedStep('Draagkracht & draaglast', 'Resources & load', [createBlock('balance_scale')]),
+        draftedStep('Belasting en belastbaarheid', 'Load and resources', [createBlock('balance_scale')]),
         draftedStep('Jouw mini-plan', 'Your mini-plan', [createBlock('mini_plan')]),
       ];
       mod.status = 'draft';

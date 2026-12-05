@@ -637,8 +637,13 @@
     if (root.ResizeObserver && !editing) {
       new root.ResizeObserver(function () { keepHead(id, Math.ceil(head.getBoundingClientRect().height)); }).observe(head);
     }
-    // A browser does not scroll to a focused item that is on the screen but under the scale; this does.
-    panels.addEventListener('focusin', function (event) { clearOfHead(event.target); });
+    // A browser does not scroll to a focused item that is on the screen but under the scale; this does, for the
+    // keyboard. A mouse or a finger gives the focus before its click lands: moving the page then would let the
+    // click miss the item, so nothing would happen.
+    panels.addEventListener('focusin', function (event) { if (keyboardFocus(event.target)) clearOfHead(event.target); });
+    function keyboardFocus(node) {
+      try { return node.matches(':focus-visible'); } catch (_) { return true; }
+    }
     function clearOfHead(node) {
       if (editing || getComputedStyle(head).position !== 'sticky') return;
       var cover = head.getBoundingClientRect().bottom + 12;

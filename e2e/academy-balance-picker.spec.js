@@ -57,6 +57,11 @@ test.describe('on a phone', () => {
   test('a tapped tile opens its panel under its own row, takes the focus and gives it back', async ({ academyPage: page, academyOrigin, request }) => {
     await selfPaced(page, request, academyOrigin, balanceBlock(data => {
       factor({ data }, 'Moe zijn').question = text('Hoe moe ben je overdag?');
+      // An item without a question and end labels of its own asks those of its side.
+      const worry = factor({ data }, 'Zorgen of piekeren');
+      delete worry.question;
+      delete worry.lowLabel;
+      delete worry.highLabel;
     }));
     const group = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Gedachten en gevoel' });
     const tiles = group.locator('.xb-tile');
@@ -85,7 +90,8 @@ test.describe('on a phone', () => {
     await tired.click();
     await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoe moe ben je overdag?');
     await tiles.first().click();
-    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel speelt dit nu mee?');
+    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel houdt angst je tegen om te bewegen?');
+    await expect(page.locator('.xb-sheet.is-open .xb-ends')).toHaveText('1 · Een beetje5 · Heel veel');
     await expect(page.locator('.xb-sheet.is-open')).toHaveCount(1);
     await tiles.first().click();
     await expect(page.locator('.xb-sheet')).toHaveCount(0);
@@ -354,7 +360,11 @@ test.describe('on a phone, scores, own items and tips', () => {
 
 // The closing screen of a course whose balance was answered on this phone before.
 async function closingScreen(page, request, origin, change, scores) {
-  const block = balanceBlock(change);
+  // The standard items link posts of their own; here only the items a test names have a post.
+  const block = balanceBlock(data => {
+    data.factors.forEach(item => { delete item.post; delete item.postTitle; });
+    change(data);
+  });
   const course = await createCourse(request, origin, block);
   const { share } = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/sharing', {
     headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
@@ -478,4 +488,27 @@ test('the beamer legend has the group Overige in the colour the author chose', a
   expect(stop).toBe('#ffd617');
   await expect(scale.locator('.xped-balance-ball circle[stroke="#ffffff"]')).toHaveCount(1);
   await expect(page.getByRole('img', { name: /Mantelzorg/ })).toBeVisible();
+});
+
+test('a click on a tile that is partly under the scale at the top opens its panel', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await selfPaced(page, request, academyOrigin, balanceBlock());
+  const tile = page.getByRole('button', { name: 'Bang om te bewegen, nog geen score' });
+  // The scale sticks at the top; the page goes down until the scale covers the top third of the tile.
+  const place = () => page.evaluate(() => {
+    const head = document.querySelector('.xb-head').getBoundingClientRect();
+    const node = document.querySelector('[aria-label="Bang om te bewegen, nog geen score"]').getBoundingClientRect();
+    window.scrollTo({ top: window.scrollY + node.top - (head.bottom - node.height / 3), behavior: 'instant' });
+  });
+  for (let step = 0; step < 3; step++) {
+    await place();
+    await page.waitForTimeout(150);
+  }
+  const [box, head] = await Promise.all([tile.boundingBox(), page.locator('.xb-head').boundingBox()]);
+  expect(box.y).toBeLessThan(head.y + head.height);
+  expect(box.y + box.height / 2).toBeGreaterThan(head.y + head.height);
+  // The mouse presses on the part that shows, just under the scale; the panel opens under the tile's row.
+  await page.mouse.click(box.x + box.width / 2, head.y + head.height + 5);
+  await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel houdt angst je tegen om te bewegen?');
+  await expect(tile).toHaveAttribute('aria-expanded', 'true');
 });

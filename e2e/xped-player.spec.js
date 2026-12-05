@@ -40,11 +40,11 @@ test('phone route fits below the course introduction and reading controls work w
   await expect(title).toHaveText(heading);
   await page.getByRole('dialog').getByRole('button', { name: /Jouw balans/ }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(title).toHaveText('Draagkracht & draaglast');
+  await expect(title).toHaveText('Belasting en belastbaarheid');
   await expect(page.getByRole('main')).toBeFocused();
   await page.reload();
   await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
-  await expect(title).toHaveText('Draagkracht & draaglast');
+  await expect(title).toHaveText('Belasting en belastbaarheid');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
