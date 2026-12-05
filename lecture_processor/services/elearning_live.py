@@ -14,6 +14,7 @@ import re
 import secrets
 import threading
 import time
+from collections import Counter
 
 from flask import g, jsonify, make_response, request
 
@@ -48,6 +49,8 @@ MAX_REMEMBERED_PHONES = 4 * MAX_PARTICIPANTS
 # The presenter sees the newest written answers of a question, each at most this long.
 MAX_REFLECTION_CARDS = 200
 MAX_REFLECTION_CHARS = 600
+# Different answers of a word cloud the presenter sees, the most frequent first.
+MAX_WORD_CARDS = 40
 # Cards the presenter took off the screen of the room, per session.
 MAX_HIDDEN_CARDS = 200
 MAX_CACHED_SESSIONS = 200
@@ -474,6 +477,43 @@ def _goal_id(block_id: str, key: str, text: str) -> str:
     return f'{block_id}:goal:{digest}'[:160]
 
 
+def _word_id(block_id: str, word: str) -> str:
+    """The id of one answer of a word cloud on the beamer. Everyone who gave that answer shares the card, so the id
+    comes from the answer alone: it stays the same between polls, hiding it hides it for all, and it names nobody."""
+    digest = hashlib.sha256(word.encode('utf-8')).hexdigest()[:16]
+    return f'{block_id}:word:{digest}'[:160]
+
+
+def _word_cards(block_id: str, values: list, hidden: set) -> dict:
+    """The answers of a word cloud as cards: the same answer once, with the number of people who gave it,
+    the most frequent first. An answer keeps the spelling of the first person who gave it."""
+    people: Counter = Counter()
+    spelling: dict[str, str] = {}
+    for val in values:
+        entries = val if isinstance(val, list) else str(val or '').split(',')
+        said = {}
+        for raw in entries:
+            text = ' '.join(model.safe_text(raw, 40).split())
+            if text:
+                said.setdefault(text.casefold(), text)
+        for key, text in said.items():
+            spelling.setdefault(key, text)
+            people[key] += 1
+    cards = [{
+        'id': _word_id(block_id, key),
+        'text': spelling[key],
+        'count': people[key],
+        'hidden': _word_id(block_id, key) in hidden,
+    } for key, _ in people.most_common(MAX_WORD_CARDS)]
+    return {
+        'type': 'wordcloud',
+        'count': len(values),
+        'items': cards,
+        # For beamers that still run the previous version; only the answers that are not hidden.
+        'words': [{'word': card['text'].lower(), 'count': card['count']} for card in cards if not card['hidden']],
+    }
+
+
 def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) -> tuple[int, dict, object]:
     """Return (answered_count, aggregates_by_block, spotlight_answer)."""
     if not slide:
@@ -498,7 +538,10 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
         by_key = answers_snapshot.get(bid, {})
         if not btype or not bid:
             continue
-        if btype in _POLL_TYPES:
+        if btype == 'wordcloud':
+            answered.update(by_key.keys())
+            aggregates[bid] = _word_cards(bid, list(by_key.values()), hidden_reflections)
+        elif btype in _POLL_TYPES:
             answered.update(by_key.keys())
             agg = studio._aggregate_block(blk, list(by_key.values()))
             if btype == 'balance_scale' and spotlight_key and spotlight_key in by_key:
@@ -541,8 +584,6 @@ def _compute_slide_aggregates(slide: dict | None, entry: dict, session: dict) ->
                 'count': len(by_key),
                 'counts': counts,
                 'goals': cards,
-                # For beamers that still run the previous version; only the cards that are not hidden.
-                'customGoals': [txt for gid, txt in goals.items() if gid not in hidden_reflections][-20:],
             }
     return len(answered), aggregates, spotlight_answer
 
