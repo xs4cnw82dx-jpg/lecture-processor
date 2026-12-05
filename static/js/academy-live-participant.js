@@ -751,7 +751,14 @@
         if (!on && total() >= most) return draw(true);
         input.value = '';
         dropDraft(blk);
-        if (on) return draw();
+        if (on) {
+          // Already ticked: the row itself takes the focus, and the count line says so.
+          draw();
+          count.textContent = uiText('live.planAlready');
+          var row = list.node.querySelector('[data-option="' + CSS.escape(known ? known.id : suggestion.id) + '"]');
+          if (row) row.focus();
+          return undefined;
+        }
         if (known) known.on = true;
         else if (suggestion) ids = ids.concat(suggestion.id);
         else addOwn(text);

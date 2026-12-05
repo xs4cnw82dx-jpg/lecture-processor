@@ -2257,6 +2257,8 @@
     var planCount = el('p', 'xped-caption xped-limit-meta');
     planCount.setAttribute('aria-live', 'polite');
     var chips = el('div', 'xped-plan-chips');
+    // Own steps stay on the screen when they are unticked, so they can be ticked again; only ticked ones are kept.
+    var ownSteps = planState.custom.slice();
 
     function totalSelected() {
       return planState.ids.length + planState.custom.length;
@@ -2303,15 +2305,23 @@
         }
         chips.appendChild(btn);
       });
-      planState.custom.forEach(function (customItem) {
-        var cbtn = el('button', 'xped-plan-chip is-selected');
+      ownSteps.forEach(function (customItem) {
+        var ownOn = planState.custom.indexOf(customItem) >= 0;
+        var cbtn = el('button', 'xped-plan-chip' + (ownOn ? ' is-selected' : ''));
         cbtn.type = 'button';
-        cbtn.setAttribute('aria-pressed', 'true');
-        if (Icons) cbtn.appendChild(Icons.icon('check', 14));
+        cbtn.setAttribute('aria-pressed', ownOn ? 'true' : 'false');
+        if (Icons) cbtn.appendChild(Icons.icon(ownOn ? 'check' : 'plus', 14));
         cbtn.appendChild(document.createTextNode(customItem));
         if (interactive) {
           cbtn.addEventListener('click', function () {
-            planState.custom = planState.custom.filter(function (c) { return c !== customItem; });
+            if (planState.custom.indexOf(customItem) >= 0) {
+              planState.custom = planState.custom.filter(function (c) { return c !== customItem; });
+            } else if (totalSelected() < maxSel) {
+              planState.custom.push(customItem);
+            } else {
+              updatePlanMeta(true);
+              return;
+            }
             commitPlan();
             drawChips();
           });
@@ -2328,6 +2338,8 @@
       var cinp = document.createElement('input');
       cinp.type = 'text';
       cinp.className = 'xped-input';
+      // As long as the server keeps an own step.
+      cinp.maxLength = 300;
       cinp.placeholder = Model.ui(lang, 'customGoalPlaceholder');
       cinp.setAttribute('aria-label', cinp.placeholder);
       var cadd = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addGoal'));
@@ -2336,11 +2348,16 @@
       function addCustomGoal() {
         var v = cinp.value.trim();
         if (!v) return;
-        if (totalSelected() >= maxSel) {
+        // The same text again ticks the step that is already there.
+        var known = ownSteps.filter(function (c) { return c.toLocaleLowerCase() === v.toLocaleLowerCase(); })[0];
+        if (known) v = known;
+        var already = planState.custom.indexOf(v) >= 0;
+        if (!already && totalSelected() >= maxSel) {
           updatePlanMeta(true);
           return;
         }
-        if (planState.custom.indexOf(v) < 0) planState.custom.push(v);
+        if (!known) ownSteps.push(v);
+        if (!already) planState.custom.push(v);
         cinp.value = '';
         commitPlan();
         drawChips();

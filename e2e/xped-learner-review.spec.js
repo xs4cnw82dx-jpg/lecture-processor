@@ -111,6 +111,29 @@ test('scale, word limit, ranking and mini plan keep keyboard actions and draft t
   await expect(page.getByRole('button', {name:'Explore tomorrow'})).toHaveAttribute('aria-pressed','true');
 });
 
+test('an own mini-plan step can be unticked and ticked again, and is as long as the server keeps it', async ({ page }) => {
+  await enter(page, [make('mini_plan')]);
+  const custom = page.getByRole('textbox', { name: Model.ui('en', 'customGoalPlaceholder') });
+  await custom.fill('Walk after dinner');
+  await custom.press('Enter');
+  const own = page.getByRole('button', { name: 'Walk after dinner' });
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  // Unticking keeps the step on the screen, to tick again.
+  await own.click();
+  await expect(own).toHaveAttribute('aria-pressed', 'false');
+  await own.click();
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  await own.click();
+  // Typing it again ticks the same step instead of adding a second one.
+  await custom.fill('walk after DINNER');
+  await custom.press('Enter');
+  await expect(page.locator('.xped-plan-chip', { hasText: /walk after dinner/i })).toHaveCount(1);
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  await custom.click();
+  await page.keyboard.insertText('x'.repeat(320));
+  await expect(custom).toHaveValue('x'.repeat(300));
+});
+
 test('Back retraces a branch across a station boundary including a resumed session', async ({ page }) => {
   const question = make('scale', {question: local('Confidence')});
   await enter(page, [question], (course, first) => {

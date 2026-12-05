@@ -408,6 +408,12 @@ test('an own mini-plan step is a ticked row that can be unticked and ticked agai
     await expect(field).toHaveValue('');
     await expect(count).toHaveText('2 van 3 gekozen');
     await expect.poll(goals).toEqual(['Elke avond even stretchen']);
+    // Typing a step that is ticked already leads to its row and says so.
+    await field.fill('Elke avond even stretchen');
+    await add.tap();
+    await expect(own).toBeFocused();
+    await expect(count).toHaveText('Deze stap heb je al gekozen.');
+    await expect(own).toHaveCount(1);
 
     // A step may be as long as the screen in the room keeps it.
     const long = 'Elke ochtend tien minuten wandelen voor het werk. '.repeat(7).slice(0, 300);
