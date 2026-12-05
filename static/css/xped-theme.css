@@ -2300,7 +2300,7 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 .xb-picker.is-editing :is(.xb-panels :is(button, input), .xb-sheet) { scroll-margin-top: 12px; }
 /* On a wide panel the score, its labels and the buttons stand together in the middle. */
 @container xb-tiles (min-width: 520px) {
-  .xb-sheet-body { grid-template-columns: minmax(0, 420px); justify-content: center; padding-block: 18px; }
+  .xb-sheet-body { grid-template-columns: minmax(0, 340px); justify-content: center; padding-block: 18px; }
   .xb-scores, .xb-ends { max-width: none; }
 }
 /* On a wide screen the drawing and its sentence stand side by side, so the part that stays in view is low. */
