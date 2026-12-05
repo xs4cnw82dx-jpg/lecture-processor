@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
 <body class="xl-live-body xped-surface-scope" data-live-code="{{ live_code }}" data-xped-theme="xped-warm-sand"
-      data-summary-card-src="{{ academy_script('js/academy-summary-card.js') }}">
+      data-summary-card-src="{{ academy_script('js/academy-summary-card.js') }}"
+      data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
   <header class="xl-live-header">
     <div class="xl-live-brand">
       <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">

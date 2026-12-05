@@ -37,7 +37,7 @@ from lecture_processor.services import academy_limits, auth_service, elearning_s
 
 _ROOT = Path(__file__).resolve().parent.parent
 _STATIC_ASSETS = (
-    'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'js/academy-*.js',
+    'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'images/social/instagram-glyph.svg', 'js/academy-*.js',
     'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js',
     'js/xped-drawing-colors.js', 'js/xped-drawing-colors.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
     *(f'js/elearning-{module}{suffix}.js'

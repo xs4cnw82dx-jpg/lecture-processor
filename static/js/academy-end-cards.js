@@ -142,14 +142,16 @@
       var blocks = [];
       (options.exp.modules || []).forEach(function (mod) { (mod.steps || []).forEach(function (step) { blocks = blocks.concat(step.blocks || []); }); });
       var balance = blocks.find(function (block) { return block.type === 'balance_scale'; }) || Model.createBlock('balance_scale');
-      var value = {};
-      (balance.data.factors || []).filter(function (factor) { return !factor.hidden; }).forEach(function (factor, index) { if (index % 3 !== 1) value[factor.id] = 1 + index % 3; });
+      // Scores from 1 to 5 for two of every three items, so the card shows balls of every size and the tips of this course.
+      var value = { _v: 2 };
+      (balance.data.factors || []).filter(function (factor) { return !factor.hidden; }).forEach(function (factor, index) { if (index % 3 !== 1) value[factor.id] = [5, 2, 4, 3, 1][index % 5]; });
       var plan = blocks.find(function (block) { return block.type === 'mini_plan'; }) || Model.createBlock('mini_plan');
       var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
       var balanceWords = root.XpedBalance.words(lang);
       return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
         title: Model.courseName(options.exp, lang), lang: lang,
-        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
+        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor,
+          tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
         plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
         answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || uiText('endCards.exampleQuestion'), items: [uiText('endCards.exampleAnswer')] }],
       });
