@@ -1200,9 +1200,17 @@
         changed();
         summary.focus();
       });
-      // Opening it puts the cursor in the name, once the opened content can take the focus (a frame later).
+      // Opening it puts the cursor in the name. The opening animation lets the content take the focus only after a
+      // frame or a few, so it is tried each frame for a short while, unless the focus went somewhere else meanwhile.
       details.addEventListener('toggle', function () {
-        if (details.open) root.requestAnimationFrame(function () { if (details.open) input.focus(); });
+        if (!details.open) return;
+        var tries = 0;
+        (function attempt() {
+          var now = document.activeElement;
+          if (!details.open || now === input || (now && now !== summary && now !== document.body)) return;
+          input.focus();
+          if (document.activeElement !== input && (tries += 1) < 30) root.requestAnimationFrame(attempt);
+        })();
       });
       details.append(summary, form);
       // With six items of one's own the form makes way for a note.
