@@ -370,3 +370,97 @@ test('quick taps keep the last choice, and a text is sent once', async ({ academ
     await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
   } finally { await context.close(); }
 });
+
+test('an own mini-plan step is a ticked row that can be unticked and ticked again', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const goals = async () => ((await live.patch({ resultsVisible: true })).aggregates.blk_15_1.goals || []).map(goal => goal.text);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_15_1') });
+    const plan = page.locator('[data-block-id="blk_15_1"]');
+    const count = plan.getByRole('status');
+    const field = plan.getByRole('textbox');
+    const add = plan.getByRole('button', { name: 'Toevoegen' });
+    await plan.getByRole('checkbox').first().tap();
+    await field.fill('Elke avond even stretchen');
+    await add.tap();
+    // The own step stands in the list of suggestions, ticked like them.
+    const own = plan.locator('.xl-choice-list .xl-choice-btn.is-own');
+    await expect(own).toHaveCount(1);
+    await expect(plan.getByRole('checkbox', { name: 'Elke avond even stretchen' })).toHaveAttribute('aria-checked', 'true');
+    await expect(own.locator('.xl-choice-mark.is-box')).toHaveCount(1);
+    await expect(plan.locator('.xl-word-chip')).toHaveCount(0);
+    await expect(count).toHaveText('2 van 3 gekozen');
+    await expect.poll(goals).toEqual(['Elke avond even stretchen']);
+
+    // Unticking frees its place; the row stays, to tick again.
+    await own.tap();
+    await expect(own).toHaveAttribute('aria-checked', 'false');
+    await expect(count).toHaveText('1 van 3 gekozen');
+    await expect.poll(goals).toEqual([]);
+    // Typing it again ticks that row instead of adding a second one.
+    await field.fill('  elke avond EVEN stretchen ');
+    await add.tap();
+    await expect(own).toHaveCount(1);
+    await expect(own).toHaveAttribute('aria-checked', 'true');
+    await expect(field).toHaveValue('');
+    await expect(count).toHaveText('2 van 3 gekozen');
+    await expect.poll(goals).toEqual(['Elke avond even stretchen']);
+
+    // A step may be as long as the screen in the room keeps it.
+    const long = 'Elke ochtend tien minuten wandelen voor het werk. '.repeat(7).slice(0, 300);
+    await field.click();
+    await page.keyboard.insertText(long + ' en nog meer');
+    await expect(field).toHaveValue(long);
+    await add.tap();
+    await expect(own).toHaveCount(2);
+    await expect(count).toHaveText('3 van 3 gekozen');
+    await expect.poll(goals).toEqual(['Elke avond even stretchen', long.trim()]);
+    // With three chosen, an unticked step waits for a free place.
+    await own.first().tap();
+    await expect(count).toHaveText('2 van 3 gekozen');
+    await plan.getByRole('checkbox').nth(1).tap();
+    await own.first().tap();
+    await expect(own.first()).toHaveAttribute('aria-checked', 'false');
+    await expect(plan.getByText('Je kunt er 3 kiezen.')).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('the line that says an answer is sent is slim, and its button to try again is easy to tap', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const box = locator => locator.evaluate(node => node.getBoundingClientRect().toJSON());
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    const radios = page.locator('[data-block-id="blk_9_1"]').getByRole('radio');
+    await radios.first().tap();
+    const status = page.locator('#xl-status');
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    expect((await box(status)).height).toBeLessThanOrEqual(40);
+    // At the end of the page the privacy link is not under the line.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const link = page.getByRole('link', { name: 'Privacy' });
+    expect(await link.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    })).toBe(true);
+
+    await context.setOffline(true);
+    await radios.nth(1).tap();
+    const retry = page.getByRole('button', { name: 'Opnieuw' });
+    await expect(retry).toBeVisible();
+    const button = await box(retry);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.width).toBeGreaterThanOrEqual(44);
+    const line = await box(status);
+    expect(button.top).toBeGreaterThanOrEqual(line.top);
+    expect(button.bottom).toBeLessThanOrEqual(line.bottom);
+    await context.setOffline(false);
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen', { timeout: 12_000 });
+    await expect(retry).toBeHidden();
+  } finally { await context.close(); }
+});

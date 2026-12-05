@@ -71,7 +71,8 @@
   width: 100%;
   max-width: 540px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  /* The footer below keeps the room for the status line. */
+  padding: 16px 16px 32px;
   box-sizing: border-box;
   display: grid;
   align-content: start;
@@ -224,7 +225,7 @@
 .xl-explanation { margin: 0; padding: 14px 16px; border-radius: var(--ac-radius-control); background: var(--xl-mint-soft); color: var(--xl-navy); font-size: 16px; line-height: 1.5; }
 .xl-sent-note { margin: 0; padding: 10px 14px; border-radius: var(--ac-radius-control); background: var(--xl-mint-soft); color: var(--xl-mint-ink); font-size: 15px; font-weight: var(--xped-weight-semibold); text-align: center; }
 
-/* Always in the same place, above the phone's own bar */
+/* Always in the same place, above the phone's own bar. A slim line; with "Opnieuw" it grows to fit the button. */
 .xl-status {
   position: fixed;
   inset: auto 0 0;
@@ -233,20 +234,21 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 48px;
+  min-height: 36px;
   box-sizing: border-box;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--xl-line);
   background: var(--xl-surface);
   color: var(--xl-ink);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: var(--xped-weight-semibold);
+  line-height: 1.3;
   text-align: center;
 }
 .xl-status[data-kind="sent"] { background: var(--xl-mint-soft); color: var(--xl-mint-ink); }
-.xl-status[data-kind="sent"] span::before { content: ''; display: inline-block; width: 14px; height: 12px; margin-inline-end: 8px; background: currentColor; clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%); }
+.xl-status[data-kind="sent"] span::before { content: ''; display: inline-block; width: 11px; height: 9px; margin-inline-end: 6px; background: currentColor; clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%); }
 .xl-status:is([data-kind="failed"], [data-kind="refused"]) { background: var(--xl-amber-soft); }
-.xl-status button { flex: none; min-height: 44px; padding: 8px 16px; border: 1px solid var(--xl-navy); border-radius: var(--ac-radius-control); background: var(--xl-surface); color: var(--xl-navy); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+.xl-status button { flex: none; min-height: 44px; padding: 8px 16px; border: 1px solid var(--xl-navy); border-radius: var(--ac-radius-control); background: var(--xl-surface); color: var(--xl-navy); font: var(--xped-weight-semibold) 15px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
 
 .xl-viewer { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--xl-surface); }
 .xl-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -355,6 +357,8 @@
   font-size: 13px;
 }
 .xl-live-footer a { color: var(--xl-muted); }
+/* The link stays clear of the status line, also when it holds the button to try again. */
+.xl-live-body:has(.xl-status:not([hidden])) .xl-live-footer { padding-bottom: calc(14px + 58px + env(safe-area-inset-bottom)); }
 
 /* Pictures, background questions and tables on the phone */
 .xl-choice-text small { display: block; margin-top: 3px; color: var(--xl-muted); font-size: 15px; font-weight: 400; line-height: 1.4; }
