@@ -186,3 +186,19 @@ def test_each_host_owns_its_editor_controls(academy, client):
         assert bool(page.xpath('//*[@id="el-tr-alt-toggle"]')) != standalone
         # Sharing happens on the course page of the Academy; Lecture Processor keeps its dialog in the editor.
         assert bool(page.xpath('//*[@id="el-share-dialog"]//*[@id="el-share-rotate-btn"]')) != standalone
+
+
+def test_only_lecture_processor_editors_load_the_sharing_dialog_script(academy, client):
+    from urllib.parse import urlsplit
+    academy_client, _ = academy
+
+    def scripts(test_client, path):
+        page = html.fromstring(test_client.get(path).data)
+        return [urlsplit(src).path.rsplit('/', 1)[-1].replace('.min.js', '.js') for src in page.xpath('//script[@src]/@src')]
+
+    for path in ('/physio/elearning/preview/edit', '/elearning/translate/synthetic-grant'):
+        loaded = scripts(client, path)
+        assert loaded.index('elearning-qr.js') < loaded.index('elearning-share-dialog.js') < loaded.index('elearning-builder.js'), path
+    for path in ('/expedities/preview/bewerken', '/vertalen/synthetic-grant'):
+        loaded = scripts(academy_client, path)
+        assert 'elearning-builder.js' in loaded and 'elearning-share-dialog.js' not in loaded, path
