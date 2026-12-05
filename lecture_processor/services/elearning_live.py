@@ -78,10 +78,12 @@ _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 _CHECK_FIELDS = ['id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt']
 _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart',
-                     'slideParts', 'timer')
+                     'slideParts', 'cardPage', 'cardPages', 'timer')
 MAX_TARGET_MINUTES = 720
 # A slide shows at most this many parts; a higher number means its last part.
 _MAX_SLIDE_PART = 99
+# Written answers are shown a page of whole cards at a time; a page holds at least one card.
+_MAX_CARD_PAGE = MAX_REFLECTION_CARDS - 1
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -969,6 +971,20 @@ def _slide_parts(value, slides: list) -> dict | None:
     return {'slide': index, 'count': count, 'starts': list(starts)}
 
 
+def _card_pages(value, slides: list) -> dict:
+    """How the beamer divides the written answers of a slide part into pages: the card each page starts with."""
+    if not isinstance(value, dict):
+        raise model.ElearningError('Choose a valid slide number.', 400)
+    index = _whole_number(value.get('slide'), 1, max(1, len(slides)), 'Choose a valid slide number.')
+    part = _whole_number(value.get('part'), 0, _MAX_SLIDE_PART, 'Choose a valid slide number.')
+    starts = value.get('starts')
+    if (not isinstance(starts, list) or not 1 <= len(starts) <= _MAX_CARD_PAGE + 1
+            or any(type(item) is not int for item in starts) or starts[0] != 0
+            or any(later <= earlier for earlier, later in zip(starts, starts[1:])) or starts[-1] >= MAX_REFLECTION_CARDS):
+        raise model.ElearningError('Choose a valid slide number.', 400)
+    return {'slide': index, 'part': part, 'starts': list(starts)}
+
+
 def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     updated = dict(current)
     if 'status' in body:
@@ -1016,6 +1032,22 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     if known.get('slide') == updated.get('currentSlideIndex') and known.get('count'):
         # The beamer decides how many parts a slide has; every screen shows one of those.
         updated['slidePart'] = min(int(updated.get('slidePart') or 0), known['count'] - 1)
+
+    # Another slide, another part or results shown or hidden start again at the first page of cards.
+    if (slide_changed or int(updated.get('slidePart') or 0) != int(current.get('slidePart') or 0)
+            or bool(updated.get('resultsVisible')) != bool(current.get('resultsVisible'))):
+        updated['cardPage'] = 0
+        updated['cardPages'] = None
+    if 'cardPages' in body:
+        pages = _card_pages(body['cardPages'], slides)
+        if pages['slide'] == updated.get('currentSlideIndex') and pages['part'] == int(updated.get('slidePart') or 0):
+            updated['cardPages'] = pages
+    if 'cardPage' in body:
+        updated['cardPage'] = _whole_number(body['cardPage'], 0, _MAX_CARD_PAGE, 'Choose a valid slide number.')
+    pages = updated.get('cardPages') or {}
+    if pages.get('slide') == updated.get('currentSlideIndex') and pages.get('starts'):
+        # The beamer decides how many pages the cards take; every screen shows one of those.
+        updated['cardPage'] = min(int(updated.get('cardPage') or 0), len(pages['starts']) - 1)
 
     if 'cohort' in body:
         updated['cohort'] = body['cohort']

@@ -661,63 +661,49 @@ async function answerAs(request, origin, code, blockId, answers) {
   }
 }
 
-test('own mini-plan steps are cards under a title, and a hidden card stays hidden after a reload', async ({ academyPage: page, academyOrigin, request }) => {
+test('own mini-plan steps are cards beside the chosen steps, a page at a time, and a hidden card stays hidden after a reload', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo, slideWith, code } = await startSession(page, academyOrigin, request);
   await goTo(slideWith('mini_plan'));
-  const steps = ['Elke avond stretchen', 'Vaker de trap nemen'].concat(Array.from({ length: 9 }, (_, i) => 'Mijn eigen stap nummer ' + (i + 1) + ' voor deze week'));
+  const before = await page.locator('.xp-slide-content').getAttribute('data-zoom');
+  const steps = ['Elke avond stretchen', 'Vaker de trap nemen'].concat(Array.from({ length: 18 }, (_, i) => 'Mijn eigen stap nummer ' + (i + 1) + ' voor deze week'));
   await answerAs(request, academyOrigin, code, 'blk_15_1', steps.map((text, i) => ['lrn_goal_' + String(i).padStart(2, '0'), { ids: ['sug_wandelen'], custom: [text] }]));
   await page.locator('#xp-btn-results').click();
   const cards = page.locator('.xp-answer-card');
   await expect(cards).toHaveCount(steps.length, { timeout: 8000 });
   await expect(page.getByRole('heading', { name: 'Wat anderen in hun mini-plan hebben geschreven' })).toBeVisible();
-  // Room below a box inside the card wall, above the fade at its lower edge, in screen pixels.
-  const roomBelow = locator => locator.evaluate(node => {
-    const wall = node.closest('.xp-card-wall');
-    const box = wall.getBoundingClientRect();
-    const fade = parseFloat(getComputedStyle(wall).paddingBottom) * box.height / wall.offsetHeight;
-    const own = node.getBoundingClientRect();
-    return { below: box.bottom - fade - own.bottom, above: own.top - box.top };
-  });
   for (const [width, height] of [[1280, 720], [1920, 1080], [1440, 900]]) {
     await page.setViewportSize({ width, height });
-    // Many cards never split the slide or push the chosen suggestions off it.
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.xp-slide-column, .xp-live-chart-card')]
-      .some(node => node.scrollHeight > node.clientHeight + 2))).toBe(false);
+    // The own steps stand beside the suggestions, which keep the text size they had without own steps.
+    await expect.poll(() => page.locator('.xp-slide-content').getAttribute('data-zoom'), { message: width + ' px' }).toBe(before);
+    const layout = await page.evaluate(() => {
+      const bars = document.querySelector('.xp-plan-poll .xp-bars').getBoundingClientRect();
+      const wall = document.querySelector('.xp-card-wall').getBoundingClientRect();
+      const shown = [...document.querySelectorAll('.xp-answer-card')].filter(card => !card.hidden).map(card => card.getBoundingClientRect());
+      return { beside: wall.left >= bars.right, cut: shown.filter(card => card.bottom > wall.bottom + 0.5).length, shown: shown.length,
+        overflow: [...document.querySelectorAll('.xp-slide-column, .xp-live-chart-card, .xp-poll-body')].some(node => node.scrollHeight > node.clientHeight + 2) };
+    });
+    expect(layout, width + ' px').toMatchObject({ beside: true, cut: 0, overflow: false });
+    expect(layout.shown).toBeGreaterThan(2);
     expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
-    // The first row of cards is whole, with its button clear of the fade.
-    await expect.poll(async () => (await roomBelow(cards.first())).below, { message: width + ' px' }).toBeGreaterThanOrEqual(-0.5);
-    // A button that gets the keyboard scrolls into full view.
-    const last = cards.last().getByRole('button', { name: 'Verberg', exact: true });
-    await last.focus();
-    const room = await roomBelow(last);
-    expect(room.below, width + ' px').toBeGreaterThanOrEqual(-0.5);
-    expect(room.above, width + ' px').toBeGreaterThanOrEqual(-0.5);
-    await last.blur();
-    await page.locator('.xp-card-wall').evaluate(wall => { wall.scrollTop = 0; });
-    // Eleven cards: the last row of two stands in the middle, under the full rows.
-    expect(await page.locator('.xp-card-wall').evaluate(wall => {
-      const cards = [...wall.children].map(card => card.getBoundingClientRect());
-      const last = cards.filter(card => Math.abs(card.top - cards.at(-1).top) < 1);
-      const box = wall.getBoundingClientRect();
-      // The middle of the room inside the wall, beside a scroll bar if there is one.
-      const middle = box.left + (wall.clientLeft + wall.clientWidth / 2) * box.width / wall.offsetWidth;
-      return [last.length, Math.abs((last[0].left + last.at(-1).right) / 2 - middle) <= 1];
-    })).toEqual([2, true]);
   }
 
   const card = cards.filter({ hasText: 'Vaker de trap nemen' });
   await card.getByRole('button', { name: 'Verberg', exact: true }).click();
-  await expect(card).toHaveClass(/is-hidden/, { timeout: 8000 });
-  await expect(card.getByRole('button', { name: 'Toon weer' })).toBeFocused();
+  // A hidden step is not on the page at all, only a neutral line in its place.
+  await expect(cards.nth(1)).toHaveClass(/is-hidden/, { timeout: 8000 });
+  await expect(cards.nth(1).locator('p')).toHaveText('Verborgen antwoord');
+  await expect(cards.nth(1).getByRole('button', { name: 'Toon weer' })).toBeFocused();
+  expect(await page.locator('#xp-stage').textContent()).not.toContain('Vaker de trap nemen');
   await page.reload();
   const again = page.locator('.xp-answer-card');
-  await expect(again.filter({ hasText: 'Vaker de trap nemen' })).toHaveClass(/is-hidden/, { timeout: 8000 });
+  await expect(again.nth(1)).toHaveClass(/is-hidden/, { timeout: 8000 });
+  expect(await page.locator('#xp-stage').textContent()).not.toContain('Vaker de trap nemen');
   await expect(again.filter({ hasText: 'Elke avond stretchen' })).not.toHaveClass(/is-hidden/);
-  await again.filter({ hasText: 'Vaker de trap nemen' }).getByRole('button', { name: 'Toon weer' }).click();
+  await again.nth(1).getByRole('button', { name: 'Toon weer' }).click();
   await expect(again.filter({ hasText: 'Vaker de trap nemen' })).not.toHaveClass(/is-hidden/, { timeout: 8000 });
 });
 
-test('written answers stand right under their question, in the middle, without empty room around them', async ({ academyPage: page, academyOrigin, request }) => {
+test('written answers stand right under their question, from the left, without empty room around them', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo, code } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
     course.modules[0].steps.unshift({ id: 'stp_open', title: { nl: 'Terugblik', de: '', en: '' },
       blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: { nl: 'Wat neem je mee?', de: '', en: '' } } }] });
@@ -740,17 +726,15 @@ test('written answers stand right under their question, in the middle, without e
         aboveCard: (card.top - content.top) / scale,
         belowHead: (answers[0].top - head.bottom) / scale,
         belowCards: (card.bottom - Math.max(...answers.map(answer => answer.bottom))) / scale,
-        sides: Math.abs((Math.min(...answers.map(answer => answer.left)) - wall.left) - (wall.right - Math.max(...answers.map(answer => answer.right)))) / scale,
-        // A row that is not full stands in the middle as well.
-        lastRow: Math.abs((answers.at(-1).left + answers.at(-1).right) / 2 - (wall.left + wall.right) / 2) / scale,
+        // Every row starts at the left edge, also a row that is not full.
+        left: Math.max(...answers.filter((_, index) => index % 3 === 0).map(answer => Math.abs(answer.left - wall.left))) / scale,
         perRow: answers.filter(answer => Math.abs(answer.top - answers[0].top) < 1).length,
       };
     });
     expect(layout.aboveCard, count + ' cards').toBeLessThanOrEqual(1);
     expect(layout.belowHead, count + ' cards').toBeLessThanOrEqual(24);
     expect(layout.belowCards, count + ' cards').toBeLessThanOrEqual(40);
-    expect(layout.sides, count + ' cards').toBeLessThanOrEqual(2);
-    expect(layout.lastRow, count + ' cards').toBeLessThanOrEqual(2);
+    expect(layout.left, count + ' cards').toBeLessThanOrEqual(1);
     expect(layout.perRow, count + ' cards').toBe(Math.min(count, 3));
   }
 });
@@ -867,15 +851,22 @@ test('word answers are cards: the same answer once with a count, the most freque
   const later = await outlines();
   for (const text of Object.keys(first)) expect(later[text], text).toEqual(first[text]);
 
-  const pain = cards.filter({ hasText: 'Pijn' });
+  // A hidden answer leaves the beamer: its card keeps its place and button, with a neutral line instead of the text.
+  const pain = cards.nth(1);
+  await expect(pain.locator('p')).toHaveText('Pijn');
+  const colour = await pain.getAttribute('data-outline');
   await pain.getByRole('button', { name: 'Verberg', exact: true }).click();
   await expect(pain).toHaveClass(/is-hidden/, { timeout: 8000 });
+  await expect(pain.locator('p')).toHaveText('Verborgen antwoord');
+  expect(await page.locator('.xp-card-wall').textContent()).not.toMatch(/pijn|2 keer/i);
   await page.reload();
   await expect(cards).toHaveCount(4, { timeout: 8000 });
-  await expect(cards.filter({ hasText: 'Pijn' })).toHaveClass(/is-hidden/);
-  await expect(cards.filter({ hasText: 'Pijn' }).getByRole('button', { name: 'Toon weer' })).toBeVisible();
+  await expect(cards.nth(1)).toHaveClass(/is-hidden/);
+  await expect(cards.nth(1).getByRole('button', { name: 'Toon weer' })).toBeVisible();
+  expect(await page.locator('.xp-card-wall').textContent()).not.toMatch(/pijn|2 keer/i);
+  expect(await cards.nth(1).getAttribute('data-outline')).toBe(colour);
   const reloaded = await outlines();
-  for (const text of Object.keys(first)) expect(reloaded[text], text).toEqual(first[text]);
+  for (const text of ['Rust', 'stress']) expect(reloaded[text], text).toEqual(first[text]);
 });
 
 test('a long question above many choices stands whole, and the line under the choices has its own room', async ({ academyPage: page, academyOrigin, request }) => {
@@ -918,5 +909,103 @@ test('a long question above many choices stands whole, and the line under the ch
       }, { message: width + '×' + height + (results ? ' with results' : '') }).toEqual([true, true, true]);
       expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
     }
+  }
+});
+
+test('written answers that do not fit are shown a page of whole cards at a time, with the arrows and on the presenter screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const { goTo, code, expedition, slides } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift({ id: 'stp_open', title: text('Korte reflectie'),
+      blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: text('Welke gedachte neem je mee naar je volgende werkdag?') } }] });
+  });
+  const notes = await page.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.setViewportSize({ width: 1512, height: 860 });
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  await page.bringToFront();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(1);
+  const thought = i => 'Gedachte ' + (i + 1) + (i % 3 ? '' : ', een wat langer antwoord dat op de beamer over twee regels loopt');
+  await answerAs(request, academyOrigin, code, 'blk_open', Array.from({ length: 30 }, (_, i) => ['lrn_page_' + String(i).padStart(2, '0'), thought(i)]));
+  await page.locator('#xp-btn-results').click();
+  const cards = page.locator('.xp-answer-card');
+  await expect(cards).toHaveCount(30, { timeout: 8000 });
+  const label = page.locator('.xp-slide-part');
+  const shown = () => page.evaluate(() => {
+    const wall = document.querySelector('.xp-card-wall').getBoundingClientRect();
+    const card = document.querySelector('.xp-live-chart-card').getBoundingClientRect();
+    const visible = [...document.querySelectorAll('.xp-answer-card')].filter(node => !node.hidden);
+    return {
+      texts: visible.map(node => node.querySelector('p').textContent),
+      // No card is cut at the lower edge, and none is shown faded.
+      cut: visible.filter(node => { const box = node.getBoundingClientRect(); return box.bottom > wall.bottom + 0.5 || box.bottom > card.bottom; }).length,
+      faded: getComputedStyle(document.querySelector('.xp-card-wall')).maskImage !== 'none',
+    };
+  });
+  const first = await shown();
+  const per = first.texts.length;
+  expect(per).toBeGreaterThan(2);
+  expect(per).toBeLessThan(30);
+  expect(first).toMatchObject({ cut: 0, faded: false });
+  expect(first.texts[0]).toBe(thought(0));
+  await expect(label).toHaveText('Antwoorden 1–' + per + ' van 30');
+
+  // The arrow shows the next cards before the next slide, and the presenter screen shows the same page.
+  await page.keyboard.press('ArrowRight');
+  await expect(label).toHaveText(new RegExp('^Antwoorden ' + (per + 1) + '–\\d+ van 30$'), { timeout: 6000 });
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^1 / ' + slides.length));
+  const second = await shown();
+  expect(second.cut).toBe(0);
+  expect(second.texts[0]).toBe(thought(per));
+  await expect(notes.locator('#xpn-now .xp-slide-part')).toHaveText(await label.textContent(), { timeout: 8000 });
+  await expect(notes.locator('#xpn-now .xp-answer-card:not([hidden]) p').first()).toHaveText(thought(per));
+
+  // A new answer does not move the room off the page it is reading.
+  await answerAs(request, academyOrigin, code, 'blk_open', [['lrn_page_30', thought(30)]]);
+  await expect(label).toHaveText(new RegExp('^Antwoorden ' + (per + 1) + '–\\d+ van 31$'), { timeout: 8000 });
+
+  // Back pages back.
+  await page.keyboard.press('ArrowLeft');
+  await expect(label).toHaveText('Antwoorden 1–' + per + ' van 31', { timeout: 6000 });
+
+  // Forward through every page, each of whole cards, then to the next slide.
+  const last = /(–31 van 31|^Antwoord 31 van 31)$/;
+  for (let presses = 0; !last.test(await label.textContent()); presses++) {
+    expect(presses).toBeLessThan(15);
+    const before = await label.textContent();
+    await page.keyboard.press('ArrowRight');
+    await expect(label).not.toHaveText(before, { timeout: 6000 });
+    expect((await shown()).cut).toBe(0);
+  }
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^1 / ' + slides.length));
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length), { timeout: 6000 });
+  await notes.close();
+});
+
+test('the editor and the beamer agree on the mini-plan steps of both starters', async ({ academyPage: page, academyOrigin, request }) => {
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [starterId, stepId] of [['bedrijven-fysiek', 'stp_5_2'], ['wij-teams-live', 'stp_15']]) {
+    const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/' + starterId, { headers: auth })).json();
+    const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+    const row = page.locator('.el-step-row[data-step-id="' + stepId + '"]');
+    await expect(row).toHaveCount(1, { timeout: 8000 });
+    await row.evaluate(node => node.click());
+    // The editor says the step fits, and in its beamer preview the question and the line under the list stand clear of the list.
+    await expect(page.locator('.el-beamer-fit')).toHaveText('Past op de beamer', { timeout: 8000 });
+    await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+    await page.locator('#el-pv-beamer').click();
+    const preview = page.locator('#el-preview-container .xp-slide');
+    await expect(preview).toHaveCount(1);
+    expect(await preview.evaluate(slide => {
+      const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      const rows = [...slide.querySelectorAll('.xp-bar-row')].map(node => node.getBoundingClientRect());
+      const head = slide.querySelector('.xp-live-chart-head');
+      const status = slide.querySelector('.xp-poll-status');
+      return [lines(head).bottom <= rows[0].top, Math.max(...rows.map(box => box.bottom)) <= lines(status).top];
+    }), starterId).toEqual([true, true]);
+    await page.getByRole('tab', { name: 'Maken' }).click();
   }
 });

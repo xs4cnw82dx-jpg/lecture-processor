@@ -1097,6 +1097,45 @@ def test_the_beamer_decides_how_many_parts_a_slide_has(live_env):
         assert _patch(client, code, slideParts=wrong).status_code == 400
 
 
+def test_the_beamer_decides_the_pages_of_written_answers_and_every_screen_follows(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1')
+    etag = phone.headers['ETag']
+    pages = {'slide': 1, 'part': 0, 'starts': [0, 6, 12]}
+    shared = _patch(client, code, resultsVisible=True, cardPages=pages).json['session']
+    assert shared['cardPages'] == pages and shared['cardPage'] == 0
+    # Another screen can never ask for a page the beamer does not have; the page is kept for a reload.
+    assert _patch(client, code, cardPage=9).json['session']['cardPage'] == 2
+    assert db.get(f'elearning_live_sessions/{code}')['cardPage'] == 2
+    assert client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json['session']['cardPage'] == 2
+    # New pages from more answers keep the page the room is reading.
+    assert _patch(client, code, cardPages={**pages, 'starts': [0, 6, 12, 18]}).json['session']['cardPage'] == 2
+    # Turning pages costs the phones nothing.
+    phone_again = client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1', headers={'If-None-Match': etag})
+    assert phone_again.status_code == 200
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1',
+                      headers={'If-None-Match': phone_again.headers['ETag']}).status_code == 304
+    assert _patch(client, code, cardPage=1).json['session']['cardPage'] == 1
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_page_phone_1',
+                      headers={'If-None-Match': phone_again.headers['ETag']}).status_code == 304
+    # Hiding the results, another part or another slide starts at the first page again.
+    hidden = _patch(client, code, resultsVisible=False).json['session']
+    assert hidden['cardPage'] == 0 and hidden['cardPages'] is None
+    _patch(client, code, resultsVisible=True, cardPages=pages, cardPage=1)
+    assert _patch(client, code, slideParts={'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}, slidePart=1).json['session']['cardPage'] == 0
+    _patch(client, code, cardPages={**pages, 'part': 1}, cardPage=1)
+    moved = _patch(client, code, currentSlideIndex=2).json['session']
+    assert moved['cardPage'] == 0 and moved['cardPages'] is None
+    # A division of another slide or part changes nothing; a division that makes no sense is refused.
+    assert _patch(client, code, resultsVisible=True, cardPages={**pages, 'slide': 1}).json['session']['cardPages'] is None
+    for wrong in ({**pages, 'starts': [1, 6]}, {**pages, 'starts': [0, 6, 6]}, {**pages, 'starts': []}, {**pages, 'starts': ['0']},
+                  {**pages, 'starts': [0, elearning_live.MAX_REFLECTION_CARDS]}, {**pages, 'part': -1}, [0, 6]):
+        assert _patch(client, code, cardPages=wrong).status_code == 400
+    assert _patch(client, code, cardPage=-1).status_code == 400
+
+
 def test_a_waiting_presenter_screen_reads_nothing_until_a_session_starts(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db)
