@@ -1,0 +1,273 @@
+// "Items bewerken": every item of a balance in one table, in the language being edited, saved like any other edit.
+const { test, expect } = require('./helpers/academy-service');
+const { createRequire } = require('node:module');
+
+const Model = createRequire(__filename)('../static/js/elearning-model.js');
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+const POSTS = [
+  { shortcode: 'Cslaap001', url: 'https://www.instagram.com/p/Cslaap001/', date: '2024-02-11', title_nl: 'Slaap en pijn', title_de: 'Schlaf und Schmerz', topics: ['slaap'] },
+  { shortcode: 'Cbewegen2', url: 'https://www.instagram.com/p/Cbewegen2/', date: '2024-04-03', title_nl: 'Bewegen met pijn', title_de: 'Bewegen mit Schmerz', topics: ['bewegen'] },
+  ...['Piekeren', 'Werkdruk', 'Steun', 'Ontspanning', 'Angst', 'Moeheid'].map((title, index) => ({
+    shortcode: 'Cpost00' + index, url: 'https://www.instagram.com/p/Cpost00' + index + '/', date: '2024-0' + (index + 5) + '-01',
+    title_nl: title, title_de: title + ' DE', topics: [] })),
+];
+
+// A course with one balance of four items: two of each side.
+async function createCourse(request, origin, change) {
+  const draft = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');
+  const balance = Object.assign(Model.createBlock('balance_scale'), { id: 'blk_balance' });
+  balance.data.factors = balance.data.factors.filter(factor => !factor.hidden).slice(0, 2)
+    .concat(balance.data.factors.filter(factor => factor.category === 'resource').slice(0, 2));
+  if (change) change(balance.data);
+  draft.modules[0].steps[0].blocks = [balance];
+  const response = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: draft });
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()).expedition;
+}
+
+async function savedBalance(request, origin, course) {
+  const response = await request.get(origin + '/api/elearning/expeditions/' + course.id, { headers: AUTH });
+  return (await response.json()).expedition.modules[0].steps[0].blocks[0].data;
+}
+
+async function openItems(page, origin, course, posts = POSTS) {
+  await page.route(url => url.pathname.endsWith('/static/data/xped-instagram-posts.json'), route => (
+    posts ? route.fulfill({ json: posts }) : route.fulfill({ status: 500, body: 'unavailable' })));
+  await page.goto(origin + '/expedities/' + course.id + '/bewerken?module=' + course.modules[0].id + '&step=' + course.modules[0].steps[0].id);
+  await page.locator('.el-canvas-block-wrap').first().locator('.el-block-properties').click();
+  const open = page.locator('#el-inspector-body').getByRole('button', { name: 'Items bewerken' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
+  await expect(dialog).toBeVisible();
+  return { dialog, open, rows: dialog.locator('tbody tr.el-items-row') };
+}
+
+// A choice of a list in a row, by the list's name and the choice.
+async function choose(row, list, option) {
+  await row.getByRole('button', { name: new RegExp('^' + list) }).click();
+  const search = row.getByRole('combobox');
+  if (await search.count()) {
+    await search.fill(option);
+    await search.press('Enter');
+  } else {
+    await row.getByRole('option', { name: option, exact: true }).click();
+  }
+}
+
+test('authors edit names, questions and end labels per language, and sides and groups, in one table', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin, data => { data.factors[1].domain = 'coral'; });
+  const { dialog, open, rows } = await openItems(page, academyOrigin, course);
+  await expect(rows).toHaveCount(4);
+  await expect(dialog.getByText('Elke rij is een item dat deelnemers op hun telefoon zien.', { exact: false })).toBeVisible();
+  // The settings no longer offer a weight per item.
+  await expect(page.locator('#el-inspector-body').getByText('Gewicht van factor')).toHaveCount(0);
+
+  const first = rows.nth(0);
+  const name = first.getByRole('textbox', { name: 'Item' });
+  await expect(name).toBeFocused();
+  await name.fill('Slecht slapen door pijn');
+  const question = first.getByRole('textbox', { name: 'Vraag' });
+  // An empty question shows what participants see instead, and says so.
+  await expect(question).toHaveAttribute('placeholder', 'Hoeveel speelt dit nu mee?');
+  await question.focus();
+  await expect(first.getByText('Geen eigen vraag: deelnemers zien de standaardvraag van deze kant.')).toBeVisible();
+  await question.fill('Hoe vaak slaap je slecht?');
+  await expect(first.getByText('Geen eigen vraag', { exact: false })).toBeHidden();
+  await first.getByRole('textbox', { name: 'Wat betekent 1?' }).fill('Bijna nooit');
+  const high = first.getByRole('textbox', { name: 'Wat betekent 5?' });
+  await high.fill('Elke nacht');
+  // Enter in the last text of a row adds nothing and closes nothing.
+  await high.press('Enter');
+  await expect(high).toHaveValue('Elke nacht');
+  await expect(dialog).toBeVisible();
+
+  // An item from before the groups counts as Overige and keeps its colour until another group is picked.
+  const second = rows.nth(1);
+  await expect(second.getByRole('button', { name: /^Categorie/ })).toContainText('Overige');
+  await choose(second, 'Kant', 'Belastbaarheid');
+  await choose(rows.nth(2), 'Categorie', 'Overige');
+  await expect(rows.nth(2).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoeveel helpt dit je nu?');
+
+  // Near the limit the field says how many characters are left.
+  await first.getByRole('textbox', { name: 'Wat betekent 1?' }).fill('x'.repeat(75));
+  await expect(first.getByText('Nog 5 tekens')).toBeVisible();
+  await first.getByRole('textbox', { name: 'Wat betekent 1?' }).fill('Bijna nooit');
+  await expect(first.getByText('Nog 5 tekens')).toBeHidden();
+
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors[0].label.nl, saved.factors[0].question?.nl, saved.factors[0].lowLabel?.nl, saved.factors[0].highLabel?.nl,
+      saved.factors[1].category, saved.factors[1].domain, saved.factors[2].domain];
+  }, { timeout: 15_000 }).toEqual(['Slecht slapen door pijn', 'Hoe vaak slaap je slecht?', 'Bijna nooit', 'Elke nacht', 'resource', 'coral', 'other']);
+
+  // The same table in German: the German texts, with the Dutch ones as a hint until they are translated.
+  await dialog.getByRole('button', { name: 'DE', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'DE', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.getByRole('textbox', { name: 'Item' })).toHaveValue('Schlecht schlafen');
+  await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveValue('');
+  await expect(first.getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Hoe vaak slaap je slecht?');
+  await expect(rows.nth(3).getByRole('textbox', { name: 'Vraag' })).toHaveAttribute('placeholder', 'Wie sehr hilft Ihnen das gerade?');
+  await first.getByRole('textbox', { name: 'Vraag' }).fill('Wie oft schlafen Sie schlecht?');
+  await first.getByRole('textbox', { name: 'Wat betekent 5?' }).fill('Jede Nacht');
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    const texts = value => value && { nl: value.nl, en: value.en, de: value.de };
+    return [texts(saved.factors[0].label), texts(saved.factors[0].question), saved.factors[0].highLabel?.de];
+  }, { timeout: 15_000 }).toEqual([
+    { nl: 'Slecht slapen door pijn', en: 'Sleeping badly', de: 'Schlecht schlafen' },
+    { nl: 'Hoe vaak slaap je slecht?', en: '', de: 'Wie oft schlafen Sie schlecht?' },
+    'Jede Nacht',
+  ]);
+
+  // Escape closes the table; the slide shows the new name and the keyboard is back on the button.
+  await first.getByRole('textbox', { name: 'Item' }).press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await expect(page.locator('.el-canvas-block-wrap').first().getByText('Schlecht schlafen', { exact: true })).toBeVisible();
+});
+
+test('rows are added, hidden and removed; an item that may have answers is hidden instead', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const course = await createCourse(request, academyOrigin);
+  const asked = [];
+  await page.route(url => url.pathname.endsWith('/outline-results') && url.searchParams.has('block'), route => {
+    asked.push(new URL(route.request().url()).searchParams.get('block'));
+    return route.fulfill({ json: { answers: 3 } });
+  });
+  const { dialog, open, rows } = await openItems(page, academyOrigin, course);
+
+  // A new row continues with the side and group of the last one, and the keyboard is on its name.
+  await dialog.getByRole('button', { name: '+ Item toevoegen' }).click();
+  await expect(rows).toHaveCount(5);
+  const added = rows.nth(4);
+  await expect(added.getByRole('textbox', { name: 'Item' })).toBeFocused();
+  await page.keyboard.type('Wandelen met de hond');
+  await expect(added.getByRole('button', { name: /^Kant/ })).toContainText('Belastbaarheid');
+
+  await rows.nth(1).getByRole('switch', { name: 'Verborgen' }).check();
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors.length, saved.factors[4]?.label.nl, saved.factors[4]?.category, !!saved.factors[1].hidden];
+  }, { timeout: 15_000 }).toEqual([5, 'Wandelen met de hond', 'resource', true]);
+
+  // An item added since the last save has no answers: it goes at once, with an undo in the message.
+  await added.getByRole('button', { name: 'Wandelen met de hond verwijderen' }).click();
+  await expect(rows).toHaveCount(4);
+  expect(asked).toEqual([]);
+  await expect(page.getByRole('status').filter({ hasText: 'Item verwijderd.' })).toBeVisible();
+
+  // An item that was saved before asks first, and suggests hiding it.
+  const first = rows.nth(0);
+  const firstName = await first.getByRole('textbox', { name: 'Item' }).inputValue();
+  await first.getByRole('button', { name: firstName + ' verwijderen' }).click();
+  const notice = dialog.locator('.ac-notice').filter({ hasText: 'Dit item heeft al antwoorden. Verberg het liever: dan blijven die antwoorden in je resultaten.' });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Verbergen' })).toBeFocused();
+  await notice.getByRole('button', { name: 'Verbergen' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+  await expect(first.getByRole('switch', { name: 'Verborgen' })).toBeChecked();
+
+  // A hidden item with answers can still be removed on purpose.
+  const second = rows.nth(1);
+  const secondName = await second.getByRole('textbox', { name: 'Item' }).inputValue();
+  await second.getByRole('button', { name: secondName + ' verwijderen' }).click();
+  const hiddenNotice = dialog.locator('.ac-notice').filter({ hasText: 'Laat het verborgen staan' });
+  await expect(hiddenNotice.getByRole('button', { name: 'Verbergen' })).toHaveCount(0);
+  await hiddenNotice.getByRole('button', { name: 'Toch verwijderen' }).click();
+  await expect(rows).toHaveCount(3);
+  expect(asked).toEqual(['blk_balance']);
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors.length, !!saved.factors[0].hidden, saved.factors.some(factor => factor.label.nl === secondName)];
+  }, { timeout: 15_000 }).toEqual([3, true, false]);
+
+  // With two items left, removing stops.
+  await rows.nth(2).getByRole('button', { name: /verwijderen$/ }).click();
+  await dialog.locator('.ac-notice').getByRole('button', { name: 'Toch verwijderen' }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByRole('button', { name: /verwijderen$/ })).toBeDisabled();
+
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+});
+
+test('an item links to an Instagram post that travels with its title, and Overige has its own colour', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const course = await createCourse(request, academyOrigin);
+  const { dialog, rows } = await openItems(page, academyOrigin, course);
+  const first = rows.nth(0);
+  await expect(dialog.getByText('Deelnemers die dit item een 4 of 5 geven, zien deze post op hun eindkaart.')).toBeVisible();
+  await expect(first.getByRole('button', { name: /^Instagram-post/ })).toContainText('Geen post');
+  await expect(first.getByRole('link', { name: 'Bekijk post' })).toBeHidden();
+  await choose(first, 'Instagram-post', 'Bewegen met pijn');
+  const view = first.getByRole('link', { name: 'Bekijk post' });
+  await expect(view).toHaveAttribute('href', 'https://www.instagram.com/p/Cbewegen2/');
+  await expect(view).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(view).toHaveAttribute('target', '_blank');
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors[0].post, saved.factors[0].postTitle];
+  }, { timeout: 15_000 }).toEqual(['Cbewegen2', { nl: 'Bewegen met pijn', en: 'Bewegen met pijn', de: 'Bewegen mit Schmerz' }]);
+
+  // "Geen post" removes both.
+  await choose(first, 'Instagram-post', 'Geen post');
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors[0].post ?? null, saved.factors[0].postTitle ?? null];
+  }, { timeout: 15_000 }).toEqual([null, null]);
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+
+  // The colour of Overige, from the colours of the stations.
+  const settings = page.locator('#el-inspector-body');
+  await settings.getByRole('button', { name: /Accent \(Koraal\)/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Sociaal (Geel)' }).click();
+  await expect.poll(async () => (await savedBalance(request, academyOrigin, course)).otherColor, { timeout: 15_000 }).toBe('social');
+});
+
+test('a chosen post stays when the list of posts cannot be loaded', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const course = await createCourse(request, academyOrigin, data => {
+    data.factors[0].post = 'Cslaap001';
+    data.factors[0].postTitle = { nl: 'Slaap en pijn', en: 'Slaap en pijn', de: 'Schlaf und Schmerz' };
+  });
+  const { dialog, rows } = await openItems(page, academyOrigin, course, null);
+  await expect(dialog.getByRole('status').filter({ hasText: 'De lijst met posts kon niet worden geladen. Een gekozen post blijft bewaard.' })).toBeVisible();
+  await expect(rows.nth(0).getByRole('button', { name: /^Instagram-post/ })).toContainText('Slaap en pijn');
+  await expect(rows.nth(0).getByRole('link', { name: 'Bekijk post' })).toHaveAttribute('href', 'https://www.instagram.com/p/Cslaap001/');
+  // Editing another field keeps the post.
+  await rows.nth(0).getByRole('textbox', { name: 'Vraag' }).fill('Hoe vaak slaap je slecht?');
+  await expect.poll(async () => {
+    const saved = await savedBalance(request, academyOrigin, course);
+    return [saved.factors[0].question?.nl, saved.factors[0].post, saved.factors[0].postTitle?.de];
+  }, { timeout: 15_000 }).toEqual(['Hoe vaak slaap je slecht?', 'Cslaap001', 'Schlaf und Schmerz']);
+});
+
+test('on a phone every item is a card with its own labels and large controls', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const course = await createCourse(request, academyOrigin);
+  const { dialog, rows } = await openItems(page, academyOrigin, course);
+  await expect(dialog.locator('thead')).toBeHidden();
+  const first = rows.nth(0);
+  for (const label of ['Item', 'Kant', 'Categorie', 'Vraag', 'Wat betekent 1?', 'Wat betekent 5?', 'Instagram-post']) {
+    await expect(first.locator('label').getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect(first.getByText('Verborgen', { exact: true })).toBeVisible();
+  await expect(first.getByRole('button', { name: /verwijderen$/ })).toContainText('Verwijderen');
+  const layout = await dialog.evaluate(node => ({
+    pageWide: document.documentElement.scrollWidth > window.innerWidth,
+    dialogWide: node.scrollWidth > node.clientWidth,
+    card: getComputedStyle(node.querySelector('tbody tr')).display,
+    small: Array.from(node.querySelectorAll('tbody tr:first-child :is(input:not([type=checkbox]), textarea, button), tbody tr:first-child .el-items-switch'))
+      .filter(control => control.getClientRects().length && !control.closest('.app-select-menu'))
+      .map(control => control.getBoundingClientRect().height).filter(height => height < 43),
+  }));
+  expect(layout).toEqual({ pageWide: false, dialogWide: false, card: 'grid', small: [] });
+
+  await dialog.getByRole('button', { name: '+ Item toevoegen' }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(4).getByRole('textbox', { name: 'Item' })).toBeFocused();
+  await expect(rows.nth(4).getByRole('textbox', { name: 'Item' })).toBeInViewport();
+});

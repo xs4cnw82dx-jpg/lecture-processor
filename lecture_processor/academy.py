@@ -40,6 +40,8 @@ _STATIC_ASSETS = (
     'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'images/social/instagram-glyph-*.png', 'js/academy-*.js',
     'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js',
     'js/xped-drawing-colors.js', 'js/xped-drawing-colors.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
+    # The Instagram posts an author can link to a balance item; the editor loads the list.
+    'data/xped-instagram-posts.json',
     *(f'js/elearning-{module}{suffix}.js'
       for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player', 'report-charts')
       for suffix in ('', '.min')),

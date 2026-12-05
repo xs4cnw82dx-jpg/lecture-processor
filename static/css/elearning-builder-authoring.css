@@ -390,3 +390,181 @@
 @container xped-blocks (max-width: 560px) {
   #el-mode-edit .xped-picture-art .el-dropzone > strong { display: none; }
 }
+
+/* ---- The items of a balance (elearning-builder.js, "Items bewerken") ---- */
+[data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0 18px; justify-content: center; font-size: 15px; }
+/* A post for an item: the searchable list, a link to the post and what the post is for. */
+[data-product="academy"] .el-post-field { margin-bottom: 0; }
+[data-product="academy"] .el-post-choice { display: flex; align-items: center; gap: 10px; min-width: 0; }
+[data-product="academy"] .el-post-choice .app-select { flex: 1 1 auto; min-width: 0; }
+[data-product="academy"] .el-post-view {
+  display: inline-flex; flex: none; align-items: center; min-height: var(--ac-touch-target);
+  color: var(--theme-accent-ink); font: var(--xped-weight-semibold) 13px/1.2 var(--ac-font);
+  text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+}
+[data-product="academy"] .el-post-view:hover { text-decoration-thickness: 2px; }
+[data-product="academy"] .el-post-view svg { display: none; }
+/* Post titles are read in full in the list, also when the field is narrow. */
+[data-product="academy"] .el-post-field .app-select-menu { min-width: min(320px, calc(100vw - 24px)); }
+[data-product="academy"] .el-post-help { margin: 2px 0 0; }
+
+/* The dialog covers the whole window; only the table scrolls, in both directions. */
+[data-product="academy"] dialog.el-dialog.el-items-dialog,
+[data-product="academy"] dialog.el-dialog.el-items-dialog:modal {
+  width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: var(--theme-canvas); box-shadow: none; overflow: hidden;
+}
+[data-product="academy"] dialog.el-dialog.el-items-dialog[open] { display: flex; flex-direction: column; max-height: none; }
+[data-product="academy"] .el-items-head {
+  display: flex; flex: none; align-items: center; gap: 16px; padding: 12px 20px;
+  border-bottom: 1px solid var(--theme-line); background: var(--theme-surface);
+}
+[data-product="academy"] .el-items-heading { flex: 1 1 auto; min-width: 0; }
+[data-product="academy"] .el-items-heading h2 { margin: 0; color: var(--theme-ink); font: var(--xped-weight-semibold) var(--ac-type-section)/1.25 var(--ac-font); }
+[data-product="academy"] .el-items-where { margin: 2px 0 0; overflow: hidden; color: var(--theme-muted-strong); font-size: var(--ac-type-label); text-overflow: ellipsis; white-space: nowrap; }
+/* The language of the texts, as a pair of segments. */
+[data-product="academy"] .el-items-lang { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+[data-product="academy"] .el-items-lang-name { color: var(--theme-muted-strong); font-size: var(--ac-type-label); }
+[data-product="academy"] .el-items-lang-btn {
+  min-width: 48px; min-height: var(--ac-touch-target); padding: 0 12px; border: 1px solid var(--theme-control-border);
+  background: var(--theme-surface); color: var(--theme-ink-soft); font: var(--xped-weight-semibold) 14px/1 var(--ac-font); cursor: pointer;
+}
+[data-product="academy"] .el-items-lang-btn:first-of-type { border-radius: var(--ac-radius-control) 0 0 var(--ac-radius-control); }
+[data-product="academy"] .el-items-lang-btn:last-of-type { margin-inline-start: -9px; border-radius: 0 var(--ac-radius-control) var(--ac-radius-control) 0; }
+[data-product="academy"] .el-items-lang-btn:hover:not([aria-pressed="true"]) { background: var(--theme-surface-soft); color: var(--theme-ink); }
+[data-product="academy"] .el-items-lang-btn[aria-pressed="true"] { position: relative; border-color: var(--ac-pine); background: var(--ac-selected); color: var(--ac-selected-ink); }
+[data-product="academy"] .el-items-lang-btn:focus-visible { position: relative; outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: var(--ac-focus-offset); }
+[data-product="academy"] .el-items-close { flex: none; min-height: var(--ac-touch-target); }
+
+[data-product="academy"] .el-items-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 20px 0; }
+[data-product="academy"] .el-items-intro { display: grid; flex: none; gap: 6px; max-width: 78ch; }
+[data-product="academy"] .el-items-intro p { margin: 0; color: var(--theme-ink-soft); font-size: 15px; line-height: 1.55; }
+[data-product="academy"] .el-items-intro .el-items-posthelp { color: var(--theme-muted-strong); font-size: var(--ac-type-control); }
+[data-product="academy"] .el-items-posthelp strong { color: var(--theme-ink); font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] .el-items-failed { flex: none; max-width: 78ch; }
+[data-product="academy"] .el-items-scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface);
+}
+
+/* The table: fixed columns, a header that stays on top and an item name that stays on the left. */
+[data-product="academy"] .el-items-table { width: 100%; min-width: 1396px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+[data-product="academy"] .el-items-th {
+  position: sticky; top: 0; z-index: 3; padding: 10px 5px; border-bottom: 1px solid var(--theme-line);
+  background: var(--theme-surface-soft); color: var(--theme-muted-strong); font: var(--xped-weight-semibold) var(--ac-type-label)/1.3 var(--ac-font);
+  text-align: start; white-space: nowrap;
+}
+[data-product="academy"] .el-items-th.is-label { left: 0; z-index: 4; width: 192px; padding-inline-start: 16px; }
+[data-product="academy"] .el-items-th.is-category { width: 156px; }
+[data-product="academy"] .el-items-th.is-domain { width: 216px; }
+[data-product="academy"] .el-items-th.is-question { width: 216px; }
+[data-product="academy"] .el-items-th:is(.is-lowLabel, .is-highLabel) { width: 124px; }
+[data-product="academy"] .el-items-th.is-post { width: 210px; }
+[data-product="academy"] .el-items-th.is-hidden { width: 104px; text-align: center; }
+/* The bin needs no visible heading; screen readers still hear it. */
+[data-product="academy"] .el-items-th.is-remove { width: 60px; padding-inline-end: 12px; color: transparent; font-size: 0; }
+[data-product="academy"] .el-items-field .app-select-button { gap: 6px; padding: 0 8px 0 10px; }
+[data-product="academy"] .el-items-cell { padding: 8px 5px; border-bottom: 1px solid var(--theme-line-soft); background: var(--theme-surface); vertical-align: top; }
+[data-product="academy"] .el-items-cell.is-label {
+  position: sticky; left: 0; z-index: 1; padding-inline-start: 16px;
+  box-shadow: inset -1px 0 var(--theme-line-soft);
+}
+[data-product="academy"] .el-items-cell:is(.is-hidden, .is-remove) { text-align: center; }
+[data-product="academy"] .el-items-cell.is-remove { padding-inline-end: 12px; }
+[data-product="academy"] .el-items-row:last-child > .el-items-cell { border-bottom: 0; }
+[data-product="academy"] .el-items-row:hover > .el-items-cell { background: color-mix(in srgb, var(--theme-surface-soft) 55%, var(--theme-surface)); }
+[data-product="academy"] .el-items-row:focus-within > .el-items-cell { background: color-mix(in srgb, var(--ac-selected) 35%, var(--theme-surface)); }
+/* A hidden item stays in the table, quieter. */
+[data-product="academy"] .el-items-row.is-hidden :is(.el-items-input, .app-select-label) { color: var(--theme-muted); }
+[data-product="academy"] .el-items-row.is-hidden .xped-domain-dot { opacity: .4; }
+
+[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) { position: relative; display: grid; gap: 4px; margin: 0; }
+/* In the table the column heading names each field; the labels stay for screen readers and the cards below. */
+[data-product="academy"] .el-items-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) :is(.el-items-input, .app-select-button) { width: 100%; min-height: var(--ac-touch-target); font-size: 14px; }
+[data-product="academy"] .el-items-dialog .el-items-field .el-items-input { padding-inline: 9px; }
+[data-product="academy"] .el-items-dialog .el-items-field textarea.el-items-input { min-height: var(--ac-touch-target); padding-block: 11px; resize: none; field-sizing: content; max-height: 7.5lh; }
+[data-product="academy"] .el-items-cell.is-label .el-items-field { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+[data-product="academy"] .el-items-cell.is-label .el-items-field > :not(.xped-domain-dot) { grid-column: 2; }
+[data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 1 / span 2; align-self: start; margin-top: 16px; }
+[data-product="academy"] .el-items-cell.is-label .el-items-input { font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] :is(.el-items-hint, .el-items-note) { margin: 0; color: var(--theme-muted-strong); font-size: var(--ac-type-caption); line-height: 1.4; }
+[data-product="academy"] .el-items-hint { color: var(--theme-warning-ink); font-weight: var(--xped-weight-semibold); }
+/* In the table the note under an empty question and the characters left show under the field being edited,
+   over the row below, so no row changes height while the author moves through the table. */
+@media (min-width: 900px) {
+  [data-product="academy"] .el-items-cell :is(.el-items-hint, .el-items-note) {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: max-content; max-width: 280px; padding: 7px 10px;
+    border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); background: var(--theme-surface); box-shadow: var(--ac-shadow-popover);
+  }
+  [data-product="academy"] .el-items-field:not(:focus-within) :is(.el-items-hint, .el-items-note) { display: none; }
+  [data-product="academy"] .el-items-row:focus-within > .el-items-cell.is-label { z-index: 2; }
+}
+[data-product="academy"] .el-items-cell.is-post .el-post-choice { gap: 6px; }
+[data-product="academy"] .el-items-cell.is-post .el-post-view {
+  justify-content: center; width: var(--ac-touch-target); height: var(--ac-touch-target); border-radius: var(--ac-radius-control); color: var(--theme-accent-ink);
+}
+[data-product="academy"] .el-items-cell.is-post .el-post-view:hover { background: var(--theme-accent-soft); }
+[data-product="academy"] .el-items-cell.is-post .el-post-view svg { display: block; flex: none; width: 16px; height: 16px; }
+[data-product="academy"] .el-items-cell.is-post .el-post-view-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-product="academy"] .el-items-cell.is-post .el-post-field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A switch with room around it for a finger. */
+[data-product="academy"] .el-items-switch { display: flex; align-items: center; justify-content: center; gap: 10px; width: fit-content; min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); margin-inline: auto; cursor: pointer; }
+[data-product="academy"] .el-items-switch-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-product="academy"] .el-items-remove {
+  display: flex; align-items: center; justify-content: center; gap: 6px; margin-inline: auto;
+  min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); padding: 0 10px; color: var(--theme-danger-ink);
+}
+[data-product="academy"] .el-items-remove svg { flex: none; width: 16px; height: 16px; }
+[data-product="academy"] .el-items-remove:hover:not(:disabled) { border-color: var(--theme-danger-line); background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+[data-product="academy"] .el-items-remove[aria-busy="true"] { cursor: progress; opacity: .6; }
+[data-product="academy"] .el-items-remove-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The question before removing an item that has answers, under its row. */
+[data-product="academy"] .el-items-notice-row > td { position: sticky; left: 0; padding: 0 16px 12px; border-bottom: 1px solid var(--theme-line-soft); background: var(--theme-surface); }
+[data-product="academy"] .el-items-notice-row .ac-notice { max-width: 760px; margin: 0; }
+[data-product="academy"] .el-items-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 0 20px; }
+[data-product="academy"] .el-items-add { min-height: var(--ac-touch-target); }
+[data-product="academy"] .el-items-full { margin: 0; }
+
+/* Below 900 px every item is a card with its own labels; the whole dialog scrolls. */
+@media (max-width: 899.98px) {
+  [data-product="academy"] .el-items-head { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
+  [data-product="academy"] .el-items-heading { flex-basis: calc(100% - 140px); }
+  [data-product="academy"] .el-items-heading h2 { font-size: 18px; }
+  [data-product="academy"] .el-items-lang { order: 3; flex-basis: 100%; }
+  [data-product="academy"] .el-items-body { gap: 12px; padding: 14px 16px 0; overflow-y: auto; }
+  [data-product="academy"] .el-items-scroll { flex: none; overflow: visible; border: 0; background: transparent; }
+  [data-product="academy"] .el-items-table, [data-product="academy"] .el-items-table tbody { display: block; width: auto; min-width: 0; }
+  [data-product="academy"] .el-items-table thead { display: none; }
+  [data-product="academy"] .el-items-row {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; padding: 14px;
+    border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); box-shadow: var(--ac-shadow-raised);
+  }
+  [data-product="academy"] .el-items-row.is-hidden { background: var(--theme-surface-soft); }
+  [data-product="academy"] .el-items-row > .el-items-cell,
+  [data-product="academy"] .el-items-row:is(:hover, :focus-within) > .el-items-cell { display: block; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  [data-product="academy"] .el-items-cell.is-label { position: static; }
+  [data-product="academy"] .el-items-row > :is(.is-label, .is-question, .is-post) { grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-row > .is-hidden { display: flex; align-items: center; text-align: start; }
+  [data-product="academy"] .el-items-row > .is-remove { display: flex; justify-content: flex-end; }
+  [data-product="academy"] .el-items-row > .el-items-cell:is(.is-hidden, .is-remove) { border-top: 1px solid var(--theme-line-soft); padding-top: 10px; }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view { width: auto; padding-inline: 4px; }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view svg { display: none; }
+  [data-product="academy"] :is(.el-items-label, .el-items-cell.is-post .el-post-field > label, .el-items-cell.is-post .el-post-view-text, .el-items-switch-text, .el-items-remove-text) {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+  }
+  [data-product="academy"] .el-items-label, [data-product="academy"] .el-items-cell.is-post .el-post-field > label { color: var(--theme-ink-soft); font: var(--xped-weight-semibold) 13px/1.3 var(--ac-font); }
+  [data-product="academy"] .el-items-cell.is-label .el-items-field { grid-template-columns: auto minmax(0, 1fr); }
+  [data-product="academy"] .el-items-cell.is-label .el-items-field > .el-items-label { grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 2; margin-top: 15px; }
+  [data-product="academy"] .el-items-switch { justify-content: flex-start; margin-inline: 0; color: var(--theme-ink); font-size: 14px; }
+  [data-product="academy"] .el-items-remove { margin-inline: 0; }
+  [data-product="academy"] .el-items-notice-row { display: block; margin: -4px 0 12px; }
+  [data-product="academy"] .el-items-notice-row > td { display: block; position: static; padding: 0; border: 0; background: transparent; }
+  [data-product="academy"] .el-items-foot { position: sticky; bottom: 0; padding: 12px 0 16px; background: var(--theme-canvas); }
+}
+@media (max-width: 520px) {
+  /* One field per line; the switch and the bin share the last one. */
+  [data-product="academy"] .el-items-row > .el-items-cell:is(.is-category, .is-domain, .is-lowLabel, .is-highLabel) { grid-column: 1 / -1; }
+}
+
