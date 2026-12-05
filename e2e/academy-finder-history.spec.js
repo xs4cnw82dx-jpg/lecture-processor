@@ -141,3 +141,96 @@ test('an author can select from a long permission-scoped course and person list 
   await search.press('Enter');
   await expect(page).toHaveURL(academyOrigin + '/team?persoon=' + encodeURIComponent(people[9]));
 });
+
+test('destinations that arrive late leave the highlighted page in place', async ({page, academyOrigin}) => {
+  let release = () => {}, held = false, pending = Promise.resolve();
+  await page.route('**/api/academy/navigation', async route => {
+    held = true;
+    await pending;
+    await route.fulfill({json:payload('Een besloten wandeling')});
+  });
+  await page.goto(academyOrigin + '/expedities');
+  let finder = await showFinder(page);
+  await finder.getByRole('combobox').fill('besloten');
+  await finder.getByRole('option', {name:'Een besloten wandeling', exact:true}).click();
+  await expect(page).toHaveURL(academyOrigin + '/expedities/' + courseId);
+
+  pending = new Promise(resolve => { release = resolve; });
+  held = false;
+  finder = await showFinder(page);
+  try {
+    await expect.poll(() => held).toBe(true);
+    await page.keyboard.press('ArrowUp');
+    const selected = finder.locator('[role="option"][aria-selected="true"]');
+    await expect(selected).toHaveText('Instellingen');
+    release();
+    await expect(finder.locator('[data-ac-recent]').getByRole('option')).toHaveText('Een besloten wandeling');
+    await expect(selected).toHaveText('Instellingen');
+    await expect(finder.getByRole('combobox')).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(academyOrigin + '/instellingen');
+  } finally { release(); }
+});
+
+test('refreshing the results keeps the highlighted course until the question changes', async ({page, academyOrigin}) => {
+  const courses = Array.from({length:4}, (_, i) => ({type:'course',course:'course-' + i,title:'Leermodule ' + i,role:'translate'}));
+  let release = () => {}, pending = Promise.resolve(), requests = 0;
+  await page.route('**/api/academy/navigation', async route => {
+    requests += 1;
+    await pending;
+    await route.fulfill({json:{canCreate:false, studioAdmin:false, items:courses, people:[]}});
+  });
+  await page.goto(academyOrigin + '/expedities');
+  const finder = await showFinder(page);
+  const query = finder.getByRole('combobox');
+  const selected = finder.locator('[role="option"][aria-selected="true"]');
+  const refresh = async () => {
+    const before = requests;
+    pending = new Promise(resolve => { release = resolve; });
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => requests).toBeGreaterThan(before);
+  };
+  try {
+    await query.fill('leermodule');
+    await expect(finder.getByRole('option')).toHaveCount(4);
+    for (let i = 0; i < 3; i += 1) await query.press('ArrowDown');
+    await expect(selected).toHaveText('Leermodule 2');
+    await refresh();
+    release();
+    await expect(selected).toHaveText('Leermodule 2');
+    await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
+
+    await refresh();
+    await query.fill('leermodul');
+    release();
+    await expect(finder.getByRole('option')).toHaveCount(4);
+    await expect(selected).toHaveCount(0);
+    await expect(query).not.toHaveAttribute('aria-activedescendant', /./);
+  } finally { release(); }
+});
+
+test('signing in keeps the highlighted page, while switching accounts clears it', async ({page, academyOrigin}) => {
+  await page.route('**/api/academy/navigation', route => {
+    const member = route.request().headers().authorization.replace('Bearer ', '');
+    return route.fulfill({json:payload('Route van ' + member)});
+  });
+  await page.goto(academyOrigin + '/expedities');
+  await page.evaluate(() => window.selectFixtureMember(null));
+  const finder = await showFinder(page);
+  const query = finder.getByRole('combobox');
+  const selected = finder.locator('[role="option"][aria-selected="true"]');
+  const team = finder.getByRole('option', {name:'Team', exact:true});
+  await expect(team).toBeHidden();
+  await page.keyboard.press('ArrowUp');
+  await expect(selected).toHaveText('Instellingen');
+  await page.evaluate(() => window.selectFixtureMember('member-b'));
+  await expect(team).toBeVisible();
+  await expect(selected).toHaveText('Instellingen');
+  await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
+
+  await page.evaluate(() => window.selectFixtureMember('member-c'));
+  await expect(selected).toHaveCount(0);
+  await expect(query).not.toHaveAttribute('aria-activedescendant', /./);
+  await expect(team).toBeVisible();
+  await expect(selected).toHaveCount(0);
+});
