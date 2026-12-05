@@ -45,7 +45,7 @@ def main() -> None:
         'APP_ENV': 'test', 'SENTRY_ENVIRONMENT': 'test', 'FLASK_TESTING': '1',
         'FLASK_SECRET_KEY': 'isolated-local-ui-preview-only',
         'PUBLIC_BASE_URL': f'http://127.0.0.1:{port}',
-        'ENABLE_RUNTIME_JOB_RECOVERY': '0', 'ENABLE_BATCH_JOB_RECOVERY': '0',
+        'ENABLE_RUNTIME_JOB_RECOVERY': '0', 'ENABLE_BATCH_JOB_RECOVERY': '0', 'ENABLE_LIVE_SESSION_CLEANUP': '0',
         'GOOGLE_CALENDAR_ENABLED': '0',
     })
 

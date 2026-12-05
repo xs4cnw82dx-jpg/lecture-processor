@@ -495,6 +495,9 @@ def test_account_portability_and_cleanup_preserve_collaborators_courses(setup, m
     _post_pilot_response(client, '/api/elearning/public/' + own['share']['token'] + '/responses',
                 json={'sessionId': 'learner_001', 'answers': {'blk_mf': 'fact'}})
     db.put('elearning_assets/shared_asset', {'id': 'shared_asset', 'expedition_id': fid, 'uploaded_by': 'owner'})
+    # Which live session each presenter started last on the colleague's course: only the departing one's goes.
+    db.put('elearning_live_running/owner-on-foreign', {'expedition_id': fid, 'ownerUid': 'owner', 'code': 'ABCDE2'})
+    db.put('elearning_live_running/partner-on-foreign', {'expedition_id': fid, 'ownerUid': 'partner', 'code': 'ABCDE3'})
     exported, = accounts.collect(runtime, 'owner')
     assert exported['id'] == owned_id and exported['responses'][0]['answers'] == {'blk_mf': 'fact'}
     assert 'token' not in exported['share'] and 'lease' not in exported
@@ -503,6 +506,7 @@ def test_account_portability_and_cleanup_preserve_collaborators_courses(setup, m
     assert db.get('elearning_assets/shared_asset') == {'id': 'shared_asset', 'expedition_id': fid}
     assert not db.list('elearning_responses') and not db.list('elearning_grants') and not db.list('elearning_grant_tokens')
     assert len(db.list('elearning_share_index')) == 1 and db.get('elearning_expeditions/' + fid)['members'] == {}
+    assert [row['_id'] for row in db.list('elearning_live_running')] == ['partner-on-foreign']
     assert client.get('/api/elearning/expeditions/' + fid, headers=auth_headers('partner')).status_code == 200
 
 

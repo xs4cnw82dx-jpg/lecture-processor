@@ -8,6 +8,7 @@ the participant joined after being told so.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 import secrets
@@ -18,12 +19,21 @@ from flask import g, jsonify, make_response, request
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.rate_limit import limiter
+from lecture_processor.runtime.environment import env_truthy
 from lecture_processor.services import academy_limits, elearning_service as studio
+
+logger = logging.getLogger(__name__)
 
 _CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 # Codes never use 0, 1, I or O, which people read as each other.
 _CODE_RE = re.compile(r'^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$')
 LIVE_COLLECTION = 'elearning_live_sessions'
+# Per course and presenter: the code of the session they started last (see _start_session).
+RUNNING_COLLECTION = 'elearning_live_running'
+# An ended session is removed this many days after its last change. The answers a course collected stay in its results.
+ENDED_SESSION_DAYS = 90
+_CLEANUP_BATCH = 50
+_CLEANUP_INTERVAL_SECONDS = 3600.0
 _PARTICIPANT_TTL_SECONDS = 45.0
 MAX_PARTICIPANTS = 500
 # One network address cannot take the whole room, while a venue network still fits a large audience.
@@ -78,8 +88,12 @@ _LAST_SWEEP = [0.0]
 _PRESENTERS: dict[tuple, tuple[float, str]] = {}
 # (course, presenter) -> code of the running session, or '' when none runs.
 _RUNNING: dict[tuple, str] = {}
-# Starting a session for one course and presenter happens one at a time.
+# Starting a session for one course and presenter happens one at a time in this process.
+# The start transaction makes it hold across processes too; the lock spares it a rerun.
 _START_LOCKS = tuple(threading.Lock() for _ in range(32))
+_LAST_CLEANUP = [0.0]
+_CLEANUP_LOCK = threading.Lock()
+_cleanup_worker = None
 
 
 def _now() -> float:
@@ -93,6 +107,7 @@ def reset_memory() -> None:
         _PRESENTERS.clear()
         _RUNNING.clear()
         _LAST_SWEEP[0] = 0.0
+        _LAST_CLEANUP[0] = 0.0
 
 
 def _normalize_code(raw: str) -> str:
@@ -566,19 +581,50 @@ def _remember_running(expedition_id: str, uid: str, code: str) -> None:
         _RUNNING[(expedition_id, uid)] = code
 
 
+def _running_path(expedition_id: str, uid: str) -> str:
+    """Where the code of the session this presenter started last for this course is kept.
+
+    The id is a digest, so it is a valid document name for any sign-in id; the document
+    itself names the course and the presenter, so both can be found by a simple query.
+    """
+    key = hashlib.sha256(f'{expedition_id}\n{uid}'.encode()).hexdigest()[:40]
+    return f'{RUNNING_COLLECTION}/{key}'
+
+
+def _pointer(expedition_id: str, uid: str, code: str, at: float) -> dict:
+    return {'expedition_id': expedition_id, 'ownerUid': uid, 'code': code, 'updatedAt': at}
+
+
+def _listed_running_code(db, expedition_id: str, uid: str) -> str:
+    """The presenter's newest running session, found among all sessions of the course.
+
+    Only needed for a presenter without a pointer, such as one whose session started before
+    pointers were kept. `db` may be a transaction.
+    """
+    sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
+                       fields=['code', 'ownerUid', 'status', 'updatedAt'])
+    running = [s for s in sessions if s.get('ownerUid') == uid and _running(s)]
+    running.sort(key=lambda s: float(s.get('updatedAt') or 0), reverse=True)
+    return (running[0].get('code') or running[0]['_id']) if running else ''
+
+
+def _stored_running_code(db, expedition_id: str, uid: str) -> str:
+    """The code the presenter's pointer names, which may be a session that has ended since."""
+    pointer = db.get(_running_path(expedition_id, uid), fields=['code'])
+    if pointer is None:
+        return _listed_running_code(db, expedition_id, uid)
+    return str(pointer.get('code') or '')
+
+
 def _resumable_session(db, expedition_id: str, uid: str) -> str:
     """The code of this presenter's running session for the course, if there is one.
 
-    Sessions start in this process, so after the first look it knows the answer without a query.
+    Sessions start in this process, so after the first look it knows the answer without a read.
     """
     with _LIVE_LOCK:
         known = _RUNNING.get((expedition_id, uid))
     if known is None:
-        sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
-                           fields=['code', 'ownerUid', 'status', 'updatedAt'])
-        running = [s for s in sessions if s.get('ownerUid') == uid and _running(s)]
-        running.sort(key=lambda s: float(s.get('updatedAt') or 0), reverse=True)
-        known = (running[0].get('code') or running[0]['_id']) if running else ''
+        known = _stored_running_code(db, expedition_id, uid)
     if known:
         try:
             session, _ = _load_session(db, known)
@@ -596,21 +642,61 @@ def _live_group(exp: dict, wanted: str) -> str:
     return wanted if wanted in {group['slug'] for group in groups if not group.get('archived') and not group.get('mergedInto')} else 'default'
 
 
-def _create_session(db, session_doc: dict) -> dict:
-    """Store a new session under a code no other session has."""
+def _free_code(unit) -> str:
+    """A code that no session has, and that no answer in the course results names any more."""
     for _ in range(12):
         candidate = ''.join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
-        doc = {**session_doc, 'code': candidate}
-
-        def create(unit, path=f'{LIVE_COLLECTION}/{candidate}', doc=doc):
-            if unit.get(path, fields=['code']) is not None:
-                return False
-            unit.put(path, doc)
-            return True
-
-        if db.atomic(create):
-            return doc
+        # Old sessions are removed, but their answers keep their code: a new session never takes it over.
+        if unit.get(f'{LIVE_COLLECTION}/{candidate}', fields=['code']) is None and not unit.list(
+                'elearning_responses', 'liveSessionCode', candidate, limit=1, fields=['liveSessionCode']):
+            return candidate
     raise model.ElearningError('Could not generate a live session code. Please try again.', 503)
+
+
+def _start_session(db, new_session: dict, *, force_new: bool) -> tuple[dict, bool]:
+    """The presenter's running session for the course, or a new one: (session, True when it is new).
+
+    One transaction reads the presenter's pointer and the session it names, and writes a new
+    session together with the pointer to it. When two servers start at the same moment, the
+    transaction of one of them meets the other's pointer, runs again and resumes that session.
+    `forceNew` always starts another session; the pointer then names the newest.
+    A running session found without a pointer gets one, so later starts and checks read only that.
+    """
+    expedition_id, uid = new_session['expedition_id'], new_session['ownerUid']
+    pointer_path = _running_path(expedition_id, uid)
+
+    def start(unit):
+        pointer = unit.get(pointer_path)
+        if not force_new:
+            code = str(pointer.get('code') or '') if pointer is not None else _listed_running_code(unit, expedition_id, uid)
+            session = unit.get(f'{LIVE_COLLECTION}/{code}') if code else None
+            # An ended session, or one nobody steered for 12 hours, is never resumed.
+            if _running(session) and session.get('ownerUid') == uid and session.get('expedition_id') == expedition_id:
+                if pointer is None:
+                    unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
+                return {**session, 'code': code}, False
+        code = _free_code(unit)
+        doc = {**new_session, 'code': code}
+        unit.put(f'{LIVE_COLLECTION}/{code}', doc)
+        unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
+        return doc, True
+
+    return db.atomic(start)
+
+
+def _cached_entry(session: dict, created: bool) -> dict:
+    """This process's entry for a session the start transaction returned."""
+    with _LIVE_LOCK:
+        entry = _LIVE_CACHE.get(session['code'])
+        if entry is None or created:
+            # A resumed session gets back the answers it saved when its course is first read.
+            entry = _new_entry(session, hydrated=created)
+            _LIVE_CACHE[session['code']] = entry
+        elif int(session.get('stateVersion') or 1) > int(entry['session'].get('stateVersion') or 1):
+            # Another server changed the session since this one last saw it.
+            entry['session'] = session
+        entry['touched'] = _now()
+        return entry
 
 
 def create_or_resume_live_session(runtime, expedition_id: str):
@@ -621,18 +707,8 @@ def create_or_resume_live_session(runtime, expedition_id: str):
 
     # Two clicks, or two screens that start at the same moment, get one session.
     with _START_LOCKS[hash((expedition_id, who['id'])) % len(_START_LOCKS)]:
-        resume_code = '' if body.get('forceNew') else _resumable_session(db, expedition_id, who['id'])
-        if resume_code:
-            session_doc, entry = _load_session(db, resume_code)
-            if _running(session_doc):
-                course = _course(db, entry, exp)
-                with _LIVE_LOCK:
-                    session_doc = entry['session']
-                return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
-                               expedition=_presenter_course(course))
-
         now_ts = _now()
-        session_doc = _create_session(db, {
+        session_doc, created = _start_session(db, {
             'expedition_id': expedition_id,
             'ownerUid': who['id'],
             'cohort': _live_group(exp, requested_cohort),
@@ -646,15 +722,106 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             'stateVersion': 1,
             'createdAt': now_ts,
             'updatedAt': now_ts,
-        })
-        code = session_doc['code']
-        entry = _new_entry(session_doc, hydrated=True)
-        with _LIVE_LOCK:
-            _LIVE_CACHE[code] = entry
-        _remember_running(expedition_id, who['id'], code)
+        }, force_new=bool(body.get('forceNew')))
+        entry = _cached_entry(session_doc, created)
+        _remember_running(expedition_id, who['id'], session_doc['code'])
     course = _course(db, entry, exp)
-    return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
-                   expedition=_presenter_course(course)), 201
+    with _LIVE_LOCK:
+        session_doc = entry['session']
+    response = jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
+                       expedition=_presenter_course(course))
+    if not created:
+        return response
+    _clean_up_after(response, db)
+    return response, 201
+
+
+def remove_ended_sessions(db, *, limit: int = _CLEANUP_BATCH) -> int:
+    """Remove at most `limit` sessions that ended more than 90 days ago. Returns how many went.
+
+    A session document holds what the screens showed: the slide, the group, the clock, hidden
+    cards. The answers a course collects stand in its results (`elearning_responses`), with their
+    own code, meeting and group, and stay. Each removal checks the session again in a transaction,
+    so one that runs again stays; a run that stops halfway is continued by a later one. The
+    presenter's pointer goes along when it still names this session.
+    """
+    cutoff = _now() - ENDED_SESSION_DAYS * 86400
+    removed = 0
+    for row in db.list(LIVE_COLLECTION, 'updatedAt', cutoff, '<', limit=limit, fields=['updatedAt']):
+        code = row['_id']
+
+        def remove(unit, code=code):
+            path = f'{LIVE_COLLECTION}/{code}'
+            session = unit.get(path, fields=['status', 'updatedAt', 'expedition_id', 'ownerUid'])
+            # Ended by hand, or after 12 hours without a change: both count as ended.
+            if not session or _status(session) != 'ended' or float(session.get('updatedAt') or 0) >= cutoff:
+                return False
+            pointer_path = (_running_path(session['expedition_id'], session['ownerUid'])
+                            if session.get('expedition_id') and session.get('ownerUid') else '')
+            pointer = unit.get(pointer_path, fields=['code']) if pointer_path else None
+            unit.delete(path)
+            if pointer and pointer.get('code') == code:
+                unit.delete(pointer_path)
+            return True
+
+        if db.atomic(remove):
+            removed += 1
+            _forget(code)
+    return removed
+
+
+def _remove_ended_sessions_quietly(db) -> None:
+    try:
+        removed = remove_ended_sessions(db)
+        if removed:
+            logger.info('Removed %s live sessions that ended more than %s days ago.', removed, ENDED_SESSION_DAYS)
+    except Exception:
+        logger.warning('Removing old live sessions did not finish; a later start continues.', exc_info=True)
+
+
+def _start_removing(db) -> None:
+    """Remove old ended sessions in a short-lived thread of its own, one run at a time."""
+    global _cleanup_worker
+    if not _CLEANUP_LOCK.acquire(blocking=False):
+        return
+
+    def run():
+        try:
+            _remove_ended_sessions_quietly(db)
+        finally:
+            _CLEANUP_LOCK.release()
+
+    worker = threading.Thread(target=run, name='academy-live-cleanup', daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
+        _CLEANUP_LOCK.release()
+        logger.warning('Removing old live sessions could not start; a later start tries again.', exc_info=True)
+        return
+    _cleanup_worker = worker
+
+
+def wait_for_cleanup(timeout: float = 10.0) -> None:
+    """Wait until a removal of old sessions has finished (tests and orderly shutdown)."""
+    worker = _cleanup_worker
+    if worker is not None:
+        worker.join(timeout)
+
+
+def _clean_up_after(response, db) -> None:
+    """Once the response that starts a session is sent, remove old ended sessions; at most once an hour.
+
+    The removal runs in its own thread, so no request thread waits for it. The isolated preview
+    turns it off with ENABLE_LIVE_SESSION_CLEANUP=0.
+    """
+    if not env_truthy('ENABLE_LIVE_SESSION_CLEANUP', '1'):
+        return
+    now_ts = _now()
+    with _LIVE_LOCK:
+        if now_ts - _LAST_CLEANUP[0] < _CLEANUP_INTERVAL_SECONDS:
+            return
+        _LAST_CLEANUP[0] = now_ts
+    response.call_on_close(lambda: _start_removing(db))
 
 
 def _presenter_check_key(expedition_id: str) -> tuple | None:
