@@ -1,4 +1,4 @@
-"""What the take-home cards of the balance need from the Academy: the account glyph and the QR scripts."""
+"""What the take-home cards of the balance need from the Academy: Instagram's glyph and the QR scripts."""
 from lxml import html
 import pytest
 
@@ -11,12 +11,14 @@ def academy_client(tmp_path):
         yield app.test_client()
 
 
-def test_the_cards_glyph_is_served_as_a_picture(academy_client):
-    response = academy_client.get('/static/images/social/instagram-glyph.svg')
+@pytest.mark.parametrize('size', [128, 256])
+def test_the_glyph_for_the_links_and_the_cards_is_served(academy_client, size):
+    response = academy_client.get(f'/static/images/social/instagram-glyph-{size}.png')
     assert response.status_code == 200
-    assert response.mimetype == 'image/svg+xml'
-    # A drawing only: nothing in it runs or loads anything.
-    assert b'<script' not in response.data and b'href=' not in response.data
+    assert response.mimetype == 'image/png'
+    # A square picture of the size its name says.
+    assert response.data[:8] == b'\x89PNG\r\n\x1a\n'
+    assert int.from_bytes(response.data[16:20], 'big') == int.from_bytes(response.data[20:24], 'big') == size
 
 
 @pytest.mark.parametrize('minified', ['0', '1'], ids=['source', 'minified'])

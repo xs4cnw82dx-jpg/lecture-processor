@@ -12,7 +12,8 @@
   var BOTTOM = 1236;
   var INK = '#1e3342', NAVY = '#062940', LINE = '#e5e1d8';
   var HANDLE = '@xpeditie.pijn';
-  var GLYPH = '/static/images/social/instagram-glyph.svg';
+  // Instagram's own glyph, used as Meta's brand guidelines allow: as it is, square, with room around it, next to the account name.
+  var GLYPH = { link: '/static/images/social/instagram-glyph-128.png', card: '/static/images/social/instagram-glyph-256.png' };
   // A code to scan is at least this many pixels across on the 1080 pixel card.
   var QR_SIZE = 176;
   // Only the short code of a post: it can never lead anywhere but to that post.
@@ -133,11 +134,12 @@
 
   /* The QR maker is only fetched when a card has tips. A blocked or slow script never stops the cards:
      after five seconds they are made with the address instead of a code. */
-  var qrLoading = null;
+  var qrScripts = null;
   function qrMaker() {
     var ready = function () { return root.qrcode && root.XpedElearningQR && root.XpedElearningQR.matrix ? root.XpedElearningQR : null; };
     if (ready()) return Promise.resolve(ready());
-    if (!qrLoading) {
+    // The scripts are asked for once; a card made after a slow start waits for the same request.
+    if (!qrScripts) {
       var paths = document.body.dataset;
       var load = function (src) {
         return new Promise(function (resolve, reject) {
@@ -148,15 +150,12 @@
           document.head.append(script);
         });
       };
-      var loaded = (root.qrcode ? Promise.resolve() : load(paths.qrSrc || '/static/js/vendor/qrcode-generator-2.0.4/qrcode.min.js'))
-        .then(function () { return ready() || load(paths.qrHelperSrc || '/static/js/elearning-qr.js'); }).then(ready);
-      qrLoading = Promise.race([loaded, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })])
-        .catch(function () { return null; }).then(function (maker) {
-          if (!maker) qrLoading = null;
-          return maker;
-        });
+      qrScripts = (root.qrcode ? Promise.resolve() : load(paths.qrSrc || '/static/js/vendor/qrcode-generator-2.0.4/qrcode.min.js'))
+        .then(function () { return ready() || load(paths.qrHelperSrc || '/static/js/elearning-qr.js'); }).then(ready)
+        // A script that could not load may be asked for again by the next card.
+        .catch(function () { qrScripts = null; return null; });
     }
-    return qrLoading;
+    return Promise.race([qrScripts, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })]);
   }
 
   /* Pieces of text with a height; they move to a next card when the card is full. */
@@ -335,6 +334,13 @@
             ctx.arc(x + 16, at + 30, 5 + Balance.scoreFor(rest[side][0]) * 2, 0, Math.PI * 2);
             ctx.fillStyle = Balance.colour(Balance.groupFor(rest[side][0]), content.balance.otherColor);
             ctx.fill();
+            if (Balance.ringed(Balance.groupFor(rest[side][0]), content.balance.otherColor)) {
+              ctx.beginPath();
+              ctx.arc(x + 16, at + 30, (5 + Balance.scoreFor(rest[side][0]) * 2) * 0.55, 0, Math.PI * 2);
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = '#ffffff';
+              ctx.stroke();
+            }
             ctx.fillStyle = INK;
             lines.forEach(function (line) { at += 42; ctx.fillText(line, x + 44, at); });
             rest[side].shift();
@@ -351,15 +357,23 @@
       if (!tips.length) return;
       var text = root.XpedBalance.words(content.lang);
       var maker = await qrMaker();
-      var glyph = await image(GLYPH);
+      var glyph = await image(GLYPH.card);
       var current = page(text.tipsTitle, 'balance');
-      var rows = tips.map(function (tip) {
-        var cells = null;
-        try { cells = maker ? maker.matrix('https://www.instagram.com/p/' + tip.post + '/') : null; } catch (_) { cells = null; }
-        // Whole pixels per module, so every square of the code is sharp.
-        var unit = cells ? Math.ceil(QR_SIZE / cells.length) : 0;
+      var codes = tips.map(function (tip) {
+        try { return maker ? maker.matrix('https://www.instagram.com/p/' + tip.post + '/') : null; } catch (_) { return null; }
+      });
+      ctx.font = plain(30);
+      var footer = codes.some(Boolean) ? wrap(ctx, text.qrFooter, ROOM) : [];
+      var footerHeight = footer.length * 42 + (footer.length ? 20 : 0);
+      // Each row may use its share of the card. Its code is as large as that allows, at most 320 pixels and at
+      // least QR_SIZE, always in whole pixels per module so every square is sharp.
+      var share = Math.floor((BOTTOM - TOP - footerHeight) / tips.length);
+      var rows = tips.map(function (tip, index) {
+        var cells = codes[index];
+        var count = cells ? cells.length : 0;
+        var unit = count ? Math.max(Math.ceil(QR_SIZE / count), Math.min(Math.floor(320 / count), Math.floor(share / (count + 8)))) : 0;
         var quiet = unit * 4;
-        var box = cells ? cells.length * unit + quiet * 2 : 0;
+        var box = count ? count * unit + quiet * 2 : 0;
         var textX = LEFT + 32 + 64 + 24;
         var room = ROOM - (textX - LEFT) - (box || 32);
         ctx.font = plain(32);
@@ -369,17 +383,18 @@
         var height = Math.max(box, 48 + 46 + lines.length * 42 + fallback.length * 38 + 40);
         return { tip: tip, cells: cells, unit: unit, quiet: quiet, box: box, textX: textX, lines: lines, fallback: fallback, height: height };
       });
-      var y = TOP;
       var total = rows.reduce(function (sum, row) { return sum + row.height; }, 0);
+      // The panel and the line under it stand in the middle of the room on the card.
+      var y = TOP + Math.max(0, Math.round((BOTTOM - TOP - total - footerHeight) / 2));
       panel(ctx, LEFT, y, ROOM, total, '#ffffff');
       rows.forEach(function (row, index) {
         if (index) {
           ctx.fillStyle = LINE;
           ctx.fillRect(LEFT + 32, y, ROOM - 64 - row.box, 2);
         }
-        if (glyph) ctx.drawImage(glyph, LEFT + 32, y + row.height / 2 - 32, 64, 64);
+        if (glyph) ctx.drawImage(glyph, LEFT + 32, y + Math.round(row.height / 2) - 32, 64, 64);
         var lettering = 46 + row.lines.length * 42 + row.fallback.length * 38;
-        var at = y + (row.height - lettering) / 2;
+        var at = y + Math.round((row.height - lettering) / 2);
         ctx.font = bold(34);
         ctx.fillStyle = NAVY;
         ctx.fillText(HANDLE, row.textX, at + 34);
@@ -391,7 +406,7 @@
         ctx.fillStyle = '#005b99';
         row.fallback.forEach(function (line) { ctx.fillText(line, row.textX, at + 30); at += 38; });
         if (row.cells) {
-          var left = LEFT + ROOM - row.box + row.quiet, top = y + (row.height - row.box) / 2 + row.quiet;
+          var left = LEFT + ROOM - row.box + row.quiet, top = y + Math.round((row.height - row.box) / 2) + row.quiet;
           ctx.fillStyle = NAVY;
           row.cells.forEach(function (cells, r) {
             cells.forEach(function (dark, c) { if (dark) ctx.fillRect(left + c * row.unit, top + r * row.unit, row.unit, row.unit); });
@@ -400,11 +415,9 @@
         current.text.push(row.tip.title + ', ' + HANDLE + ', instagram.com/p/' + row.tip.post);
         y += row.height;
       });
-      if (rows.some(function (row) { return row.cells; })) {
-        ctx.font = plain(30);
-        ctx.fillStyle = '#536878';
-        wrap(ctx, text.qrFooter, ROOM).forEach(function (line) { y += 42; ctx.fillText(line, LEFT, y + 10); });
-      }
+      ctx.font = plain(30);
+      ctx.fillStyle = '#536878';
+      footer.forEach(function (line) { y += 42; ctx.fillText(line, LEFT, y + 10); });
     }
 
     pages.forEach(function (made, index) {
@@ -541,10 +554,10 @@
       link.referrerPolicy = 'no-referrer';
       link.setAttribute('aria-label', root.XpedBalance.fill(text.tipLink, { title: tip.title }));
       var glyph = el('img', 'xs-tip-glyph');
-      glyph.src = GLYPH;
+      glyph.src = GLYPH.link;
       glyph.alt = '';
-      glyph.width = 40;
-      glyph.height = 40;
+      glyph.width = 28;
+      glyph.height = 28;
       var copy = el('span', 'xs-tip-text');
       copy.append(el('span', 'xs-tip-handle', HANDLE), el('span', 'xs-tip-line', root.XpedBalance.fill(text.tipLine, { title: tip.title })));
       link.append(glyph, copy);
