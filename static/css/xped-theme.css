@@ -1237,17 +1237,22 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   border-radius: var(--xped-radius-md);
   background: var(--xped-canvas);
 }
+/* The line is trimmed to the capitals and the baseline, so the number sits in the middle of the pill.
+   Trimming works on a block box, not on the text inside a flex box. */
 .xped-scale-value-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-block;
+  box-sizing: border-box;
   min-width: 52px;
-  padding: 4px 14px;
+  padding: 9px 14px;
   border-radius: var(--xped-radius-pill);
   background: var(--xped-scale-pill);
   color: var(--xped-white);
   font-family: var(--xped-font-display);
   font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  text-box: trim-both cap alphabetic;
 }
 .xped-scale-labels {
   display: flex;
