@@ -644,6 +644,8 @@
       var seen = view;
       var firstPoll = blocks.find(function (block) { return POLLS.includes(block.type); });
       var texts = headings(loc(slide.title), firstPoll ? questionOf(firstPoll) : '');
+      // Whether the first question stands in the title or in its own card: "Vraag groot" sizes the title by it.
+      if (firstPoll) frame.dataset.question = texts.question ? 'card' : 'title';
 
       var header = el('header', 'xp-slide-header');
       if (texts.title) header.append(el('h1', 'xp-slide-title', texts.title));
@@ -717,7 +719,16 @@
       }
       function overflows() {
         return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"]), .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
-          .some(function (box) { return box.scrollHeight > box.clientHeight + 2; });
+          .some(function (box) { return box.scrollHeight > box.clientHeight + 2; }) || cardsCut();
+      }
+      /* Written cards scroll inside their own card, but the first row stays whole, clear of the fade at the
+         lower edge. Cards come with answers, so they never count when the slide is divided into parts. */
+      function cardsCut() {
+        if (frame.hasAttribute('data-measuring')) return false;
+        return Array.from(content.querySelectorAll('.xp-card-wall')).some(function (wall) {
+          var first = wall.firstElementChild;
+          return !!first && first.offsetHeight > wall.clientHeight - parseFloat(getComputedStyle(wall).paddingBottom) + 1;
+        });
       }
       // Returns the zoom at which these blocks fit, or '' when they do not.
       function fits(shown, zooms) {

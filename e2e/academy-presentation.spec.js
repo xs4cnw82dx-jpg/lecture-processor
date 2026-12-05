@@ -661,17 +661,46 @@ async function answerAs(request, origin, code, blockId, answers) {
 test('own mini-plan steps are cards under a title, and a hidden card stays hidden after a reload', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo, slideWith, code } = await startSession(page, academyOrigin, request);
   await goTo(slideWith('mini_plan'));
-  const steps = ['Elke avond stretchen', 'Vaker de trap nemen'].concat(Array.from({ length: 10 }, (_, i) => 'Mijn eigen stap nummer ' + (i + 1) + ' voor deze week'));
+  const steps = ['Elke avond stretchen', 'Vaker de trap nemen'].concat(Array.from({ length: 9 }, (_, i) => 'Mijn eigen stap nummer ' + (i + 1) + ' voor deze week'));
   await answerAs(request, academyOrigin, code, 'blk_15_1', steps.map((text, i) => ['lrn_goal_' + String(i).padStart(2, '0'), { ids: ['sug_wandelen'], custom: [text] }]));
   await page.locator('#xp-btn-results').click();
   const cards = page.locator('.xp-answer-card');
   await expect(cards).toHaveCount(steps.length, { timeout: 8000 });
   await expect(page.getByRole('heading', { name: 'Wat anderen in hun mini-plan hebben geschreven' })).toBeVisible();
-  // Many cards never split the slide or push the chosen suggestions off it.
-  expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
-  expect(await page.evaluate(() => [...document.querySelectorAll('.xp-slide-column, .xp-live-chart-card')].some(node => node.scrollHeight > node.clientHeight + 2))).toBe(false);
-  await expect(page.locator('.xp-bar-row').last()).toBeInViewport();
-  await expect(cards.first()).toBeInViewport();
+  // Room below a box inside the card wall, above the fade at its lower edge, in screen pixels.
+  const roomBelow = locator => locator.evaluate(node => {
+    const wall = node.closest('.xp-card-wall');
+    const box = wall.getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(wall).paddingBottom) * box.height / wall.offsetHeight;
+    const own = node.getBoundingClientRect();
+    return { below: box.bottom - fade - own.bottom, above: own.top - box.top };
+  });
+  for (const [width, height] of [[1280, 720], [1920, 1080], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    // Many cards never split the slide or push the chosen suggestions off it.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.xp-slide-column, .xp-live-chart-card')]
+      .some(node => node.scrollHeight > node.clientHeight + 2))).toBe(false);
+    expect(await page.evaluate(() => document.querySelector('.xp-slide').partCount())).toBe(1);
+    // The first row of cards is whole, with its button clear of the fade.
+    await expect.poll(async () => (await roomBelow(cards.first())).below, { message: width + ' px' }).toBeGreaterThanOrEqual(-0.5);
+    // A button that gets the keyboard scrolls into full view.
+    const last = cards.last().getByRole('button', { name: 'Verberg', exact: true });
+    await last.focus();
+    const room = await roomBelow(last);
+    expect(room.below, width + ' px').toBeGreaterThanOrEqual(-0.5);
+    expect(room.above, width + ' px').toBeGreaterThanOrEqual(-0.5);
+    await last.blur();
+    await page.locator('.xp-card-wall').evaluate(wall => { wall.scrollTop = 0; });
+    // Eleven cards: the last row of two stands in the middle, under the full rows.
+    expect(await page.locator('.xp-card-wall').evaluate(wall => {
+      const cards = [...wall.children].map(card => card.getBoundingClientRect());
+      const last = cards.filter(card => Math.abs(card.top - cards.at(-1).top) < 1);
+      const box = wall.getBoundingClientRect();
+      // The middle of the room inside the wall, beside a scroll bar if there is one.
+      const middle = box.left + (wall.clientLeft + wall.clientWidth / 2) * box.width / wall.offsetWidth;
+      return [last.length, Math.abs((last[0].left + last.at(-1).right) / 2 - middle) <= 1];
+    })).toEqual([2, true]);
+  }
 
   const card = cards.filter({ hasText: 'Vaker de trap nemen' });
   await card.getByRole('button', { name: 'Verberg', exact: true }).click();
@@ -709,12 +738,17 @@ test('written answers stand right under their question, in the middle, without e
         belowHead: (answers[0].top - head.bottom) / scale,
         belowCards: (card.bottom - Math.max(...answers.map(answer => answer.bottom))) / scale,
         sides: Math.abs((Math.min(...answers.map(answer => answer.left)) - wall.left) - (wall.right - Math.max(...answers.map(answer => answer.right)))) / scale,
+        // A row that is not full stands in the middle as well.
+        lastRow: Math.abs((answers.at(-1).left + answers.at(-1).right) / 2 - (wall.left + wall.right) / 2) / scale,
+        perRow: answers.filter(answer => Math.abs(answer.top - answers[0].top) < 1).length,
       };
     });
     expect(layout.aboveCard, count + ' cards').toBeLessThanOrEqual(1);
     expect(layout.belowHead, count + ' cards').toBeLessThanOrEqual(24);
     expect(layout.belowCards, count + ' cards').toBeLessThanOrEqual(40);
     expect(layout.sides, count + ' cards').toBeLessThanOrEqual(2);
+    expect(layout.lastRow, count + ' cards').toBeLessThanOrEqual(2);
+    expect(layout.perRow, count + ' cards').toBe(Math.min(count, 3));
   }
 });
 
