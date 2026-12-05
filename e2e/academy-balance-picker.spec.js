@@ -1,0 +1,261 @@
+// The balance on a phone: tiles per group, a panel under the row of a tapped tile with a score from 1 to 5,
+// items of one's own, older answers, the beamer and the posts on the take-home cards.
+const { test, expect } = require('./helpers/academy-service');
+const { createRequire } = require('node:module');
+
+const Model = createRequire(__filename)('../static/js/elearning-model.js');
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const text = nl => ({ nl, de: '', en: '' });
+
+function balanceBlock(change) {
+  const block = Object.assign(Model.createBlock('balance_scale'), { id: 'blk_balance' });
+  if (change) change(block.data);
+  return block;
+}
+const factor = (block, nl) => block.data.factors.find(item => item.label.nl === nl);
+
+async function createCourse(request, origin, block) {
+  const draft = Model.createExpeditionPreset('blank', 'Balans', 'nl');
+  draft.modules[0].steps[0].blocks = [block];
+  const created = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: draft });
+  expect(created.ok(), await created.text()).toBe(true);
+  return (await created.json()).expedition;
+}
+
+async function liveSession(request, origin, block) {
+  const course = await createCourse(request, origin, block);
+  const started = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/live-sessions', { headers: AUTH, data: {} })).json();
+  const code = started.session.code;
+  const moved = await request.patch(origin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: 1 } });
+  expect(moved.ok()).toBe(true);
+  return { course, code };
+}
+
+async function joinOnPhone(browser, origin, code, sid) {
+  const context = await browser.newContext(PHONE);
+  if (sid) await context.addInitScript(id => localStorage.setItem('xped_live_sid', id), sid);
+  const page = await context.newPage();
+  await page.goto(origin + '/doe-mee/' + code);
+  await page.locator('.xl-welcome-card .xl-cta-btn').click();
+  await expect(page.locator('.xb-picker')).toBeVisible({ timeout: 8000 });
+  return { context, page };
+}
+
+async function selfPaced(page, request, origin, block) {
+  const course = await createCourse(request, origin, block);
+  const { share } = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+  await page.goto(origin + '/start/' + share.token);
+  await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+  await expect(page.locator('.xb-picker')).toBeVisible();
+}
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('a tapped tile opens its panel under its own row, takes the focus and gives it back', async ({ academyPage: page, academyOrigin, request }) => {
+    await selfPaced(page, request, academyOrigin, balanceBlock(data => {
+      factor({ data }, 'Moe zijn').question = text('Hoe moe ben je overdag?');
+    }));
+    const group = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Gedachten en gevoel' });
+    const tiles = group.locator('.xb-tile');
+    // The first tile of the second row: the panel opens below that row and above the third.
+    const tile = tiles.nth(2);
+    await expect(tile).toHaveAttribute('aria-expanded', 'false');
+    await tile.click();
+    const sheet = page.locator('.xb-sheet.is-open');
+    await expect(tile).toHaveAttribute('aria-expanded', 'true');
+    await expect(tile).toHaveAttribute('aria-controls', await sheet.getAttribute('id'));
+    const [own, mate, below, panel] = await Promise.all([tile, tiles.nth(3), tiles.nth(4), sheet].map(node => node.boundingBox()));
+    expect(mate.y).toBeCloseTo(own.y, 0);
+    expect(panel.y).toBeGreaterThanOrEqual(own.y + own.height);
+    expect(below.y).toBeGreaterThanOrEqual(panel.y + panel.height - 1);
+    // The focus moves into the panel; the panel asks the item's own question or the side's question.
+    await expect(sheet.getByRole('radio', { name: '1' })).toBeFocused();
+    await expect(sheet.getByRole('radiogroup')).toHaveAccessibleName('Hoeveel speelt dit nu mee?');
+    await expect(sheet.locator('.xb-ends')).toHaveText('1 · Een beetje5 · Heel sterk');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.xb-sheet')).toHaveCount(0);
+    await expect(tile).toBeFocused();
+    await expect(tile).toHaveAttribute('aria-expanded', 'false');
+
+    // Another tile swaps the panel; a second tap on that tile closes it again.
+    const tired = page.getByRole('button', { name: 'Moe zijn, nog geen score' });
+    await tired.click();
+    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoe moe ben je overdag?');
+    await tiles.first().click();
+    await expect(page.locator('.xb-sheet.is-open .xb-question')).toHaveText('Hoeveel speelt dit nu mee?');
+    await expect(page.locator('.xb-sheet.is-open')).toHaveCount(1);
+    await tiles.first().click();
+    await expect(page.locator('.xb-sheet')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('a score shows on its tile, moves the scale without rebuilding the tiles and is sent as a score', async ({ academyOrigin, browser, request }) => {
+    const block = balanceBlock();
+    const { code } = await liveSession(request, academyOrigin, block);
+    const { context, page } = await joinOnPhone(browser, academyOrigin, code);
+    try {
+      const sleep = factor(block, 'Slecht slapen');
+      const tile = page.getByRole('button', { name: 'Slecht slapen, nog geen score' });
+      await tile.click();
+      const sent = page.waitForRequest(req => req.url().includes('/answer') && req.method() === 'POST');
+      await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' }).check();
+      const body = (await sent).postDataJSON();
+      expect(body.value).toEqual({ _v: 2, [sleep.id]: 4 });
+      // The same tile, with its badge: the focus stayed in the panel.
+      await expect(page.getByRole('button', { name: 'Slecht slapen, 4 van 5' })).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('.xb-tile[data-score="4"] .xb-badge')).toHaveText('4');
+      await expect(page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' })).toBeFocused();
+      await expect(page.locator('.xb-status')).toHaveText('Meer belasting');
+      await expect(page.locator('.xb-drawing .xped-balance-figure')).toHaveAttribute('data-side', 'load');
+      await expect(page.getByRole('tab', { name: 'Belasting 1' })).toBeVisible();
+      await page.locator('.xb-sheet.is-open').getByRole('button', { name: 'Klaar' }).click();
+      await expect(page.getByRole('button', { name: 'Slecht slapen, 4 van 5' })).toBeFocused();
+
+      // Weghalen takes the score away again.
+      await page.getByRole('button', { name: 'Slecht slapen, 4 van 5' }).click();
+      const removed = page.waitForRequest(req => req.url().includes('/answer') && req.method() === 'POST');
+      await page.locator('.xb-sheet.is-open').getByRole('button', { name: 'Weghalen' }).click();
+      expect((await removed).postDataJSON().value).toEqual({ _v: 2 });
+      await expect(page.getByRole('button', { name: 'Slecht slapen, nog geen score' })).toBeFocused();
+    } finally { await context.close(); }
+  });
+
+  test('an item of your own lands on the side and in the group where you added it', async ({ academyOrigin, browser, request }) => {
+    const { code } = await liveSession(request, academyOrigin, balanceBlock());
+    const { context, page } = await joinOnPhone(browser, academyOrigin, code);
+    try {
+      await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+      const social = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Omgeving en werk' });
+      await social.getByRole('button', { name: '+ Zelf toevoegen' }).click();
+      const sheet = page.locator('.xb-sheet.is-open');
+      await expect(sheet.locator('.xb-sheet-title')).toHaveText('Nieuw bij Belastbaarheid · Omgeving en werk');
+      const name = sheet.getByRole('textbox', { name: 'Wat wil je toevoegen?' });
+      await expect(name).toBeFocused();
+      await expect(name).toHaveAttribute('placeholder', 'Bijvoorbeeld: lange autoritten');
+      // Nothing filled in: both problems are named next to their field.
+      await sheet.getByRole('button', { name: 'Toevoegen' }).click();
+      await expect(name).toHaveAttribute('aria-invalid', 'true');
+      await expect(name).toHaveAccessibleDescription('Vul eerst in wat je wilt toevoegen.');
+      await expect(sheet.locator('.ac-notice[data-tone="error"]').last()).toHaveText('Kies een score van 1 tot 5.');
+      await expect(name).toBeFocused();
+      await name.fill('Koffie met een collega');
+      await sheet.getByRole('button', { name: 'Toevoegen' }).click();
+      await expect(sheet.getByRole('radio', { name: '1' })).toBeFocused();
+      await sheet.getByRole('radio', { name: '3' }).check();
+      const sent = page.waitForRequest(req => req.url().includes('/answer') && req.method() === 'POST');
+      await sheet.getByRole('button', { name: 'Toevoegen' }).click();
+      const own = (await sent).postDataJSON().value._custom;
+      expect(own).toEqual([expect.objectContaining({ label: 'Koffie met een collega', category: 'resource', domain: 'social', score: 3 })]);
+      const added = social.getByRole('button', { name: 'Koffie met een collega, 3 van 5' });
+      await expect(added).toBeFocused();
+      await expect(page.locator('.xb-status')).toHaveText('Sterke belastbaarheid');
+      // It is not on the other side.
+      await page.getByRole('tab', { name: /^Belasting/ }).click();
+      await expect(page.locator('.xb-panel.is-active').getByText('Koffie met een collega')).toHaveCount(0);
+    } finally { await context.close(); }
+  });
+
+  test('a phone that answered before scores sees a level 3 as a score of 5', async ({ academyOrigin, browser, request }) => {
+    const block = balanceBlock();
+    const { code } = await liveSession(request, academyOrigin, block);
+    const sid = 'lrn_balance_old_phone';
+    const sleep = factor(block, 'Slecht slapen'), walk = factor(block, 'Wandelen');
+    const old = await request.post(academyOrigin + '/api/elearning/public/live/' + code + '/answer', {
+      data: { sessionId: sid, blockId: block.id, value: { [sleep.id]: 3, [walk.id]: 1 } } });
+    expect(old.ok(), await old.text()).toBe(true);
+    const { context, page } = await joinOnPhone(browser, academyOrigin, code, sid);
+    try {
+      await expect(page.getByRole('button', { name: 'Slecht slapen, 5 van 5' })).toBeVisible();
+      await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+      await expect(page.getByRole('button', { name: 'Wandelen, 1 van 5' })).toBeVisible();
+      // The first change sends scores, with the old ones turned into scores.
+      await page.getByRole('button', { name: 'Wandelen, 1 van 5' }).click();
+      const sent = page.waitForRequest(req => req.url().includes('/answer') && req.method() === 'POST');
+      await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '2' }).check();
+      expect((await sent).postDataJSON().value).toEqual({ _v: 2, [sleep.id]: 5, [walk.id]: 2 });
+    } finally { await context.close(); }
+  });
+
+  test('without motion the panel is there at once', async ({ academyPage: page, academyOrigin, request }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await selfPaced(page, request, academyOrigin, balanceBlock());
+    await page.getByRole('button', { name: 'Slecht slapen, nog geen score' }).click();
+    const sheet = page.locator('.xb-sheet');
+    const [duration, height, inner] = await sheet.evaluate(node => [getComputedStyle(node).transitionDuration, node.getBoundingClientRect().height, node.firstElementChild.scrollHeight]);
+    expect(duration.split(',').every(part => parseFloat(part) === 0)).toBe(true);
+    expect(Math.abs(height - inner)).toBeLessThan(2);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test('a post for what counts a lot is a link on the closing screen, and the cards are made when the code cannot load', async ({ academyPage: page, academyOrigin, request }) => {
+    let asked = 0;
+    await page.route(/qrcode-generator/, route => { asked += 1; return route.abort(); });
+    await selfPaced(page, request, academyOrigin, balanceBlock(data => {
+      const sleep = factor({ data }, 'Slecht slapen');
+      sleep.post = 'DAbCdEfGhIj';
+      sleep.postTitle = text('Beter slapen met pijn');
+      factor({ data }, 'Werkdruk').post = 'CzYxWvUtSrQ';
+      factor({ data }, 'Moe zijn').post = 'Hidden_Low1';
+    }));
+    const score = async (name, value) => {
+      await page.getByRole('button', { name: name + ', nog geen score' }).click();
+      await page.locator('.xb-sheet.is-open').getByRole('radio', { name: String(value) }).check();
+    };
+    await score('Slecht slapen', 5);
+    await score('Werkdruk', 4);
+    await score('Moe zijn', 3);
+    await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+    await expect(page.locator('.xs-card')).toHaveCount(2, { timeout: 15_000 });
+    expect(asked).toBeGreaterThan(0);
+    const tips = page.locator('.xs-tips');
+    await expect(tips.getByRole('heading')).toHaveText('Tips bij wat voor jou veel meetelt');
+    const links = tips.getByRole('link');
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAccessibleName('Beter slapen met pijn, opent Instagram');
+    await expect(links.first()).toHaveAttribute('href', 'https://www.instagram.com/p/DAbCdEfGhIj/');
+    await expect(links.nth(1)).toHaveAccessibleName('Meer over Werkdruk, opent Instagram');
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+      expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(links.first()).toContainText('@xpeditie.pijn');
+    await expect(links.first()).toContainText('Beter slapen met pijn · Bekijk op Instagram');
+    // The card with the posts names them, with their address instead of a code.
+    const pictures = await page.locator('.xs-card img').evaluateAll(images => images.map(image => [image.naturalWidth, image.alt]));
+    expect(pictures[1][0]).toBe(1080);
+    expect(pictures[1][1]).toContain('Tips bij wat voor jou veel meetelt');
+    expect(pictures[1][1]).toContain('instagram.com/p/CzYxWvUtSrQ');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
+test('the beamer legend has the group Overige in the colour the author chose', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const block = balanceBlock(data => {
+    data.otherColor = 'social';
+    data.factors.push({ id: 'opt_care', label: text('Mantelzorg'), category: 'load', domain: 'coral' });
+  });
+  const { course, code } = await liveSession(request, academyOrigin, block);
+  for (const [index, score] of [5, 2].entries()) {
+    await request.post(academyOrigin + '/api/elearning/public/live/' + code + '/answer', {
+      data: { sessionId: 'lrn_beamer_' + index, blockId: block.id, value: { _v: 2, opt_care: score } } });
+  }
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/presenteren');
+  const legend = page.locator('.xp-balance-legend');
+  await expect(legend).toHaveText(/Lichaam\s*Gedachten en gevoel\s*Omgeving en werk\s*Overige/, { timeout: 8000 });
+  await expect(legend.locator('.xp-balance-legend-item[data-group="other"] .xb-dot')).toHaveAttribute('data-tone', 'social');
+  await page.locator('#xp-btn-group').click();
+  // The ball of Overige has the colour chosen for the group.
+  const scale = page.locator('.xp-balance-drawing svg');
+  await expect(scale.locator('.xped-balance-ball')).toHaveCount(1, { timeout: 8000 });
+  const fill = await scale.locator('.xped-balance-ball circle').getAttribute('fill');
+  const stop = await scale.evaluate((svg, id) => svg.querySelector(id + ' stop').getAttribute('stop-color'), fill.slice(4, -1));
+  expect(stop).toBe('#ffd617');
+  await expect(page.getByRole('img', { name: /Mantelzorg/ })).toBeVisible();
+});

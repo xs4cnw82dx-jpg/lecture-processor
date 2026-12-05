@@ -129,6 +129,7 @@ test('the balance on paper shows the same scale and every name', async ({page}, 
   const balance = Model.createBlock('balance_scale');
   await learner(page, [balance]);
   await page.getByRole('button',{name:/^Slecht slapen/}).click();
+  await page.getByRole('radio',{name:'2'}).check();
   await page.getByRole('button',{name:Model.ui('nl','finish')}).click();
   const card = page.locator('.xped-completion-card');
   await expect(card.getByRole('heading',{name:Model.ui('nl','myBalance')})).toBeVisible();
@@ -136,7 +137,7 @@ test('the balance on paper shows the same scale and every name', async ({page}, 
   await expect(scale).toHaveAttribute('data-side','load');
   await page.emulateMedia({media:'print'});
   await expect(scale).toBeVisible();
-  await expect(card.getByRole('listitem').filter({hasText:'Slecht slapen (een beetje)'})).toBeVisible();
+  await expect(card.getByRole('listitem').filter({hasText:'Slecht slapen, 2 van 5'})).toBeVisible();
   await page.pdf({format:'A4', printBackground:true, path:info.outputPath('visual-balance.pdf')});
 });
 
@@ -173,7 +174,7 @@ test('a learner can finish with a partially unreadable balance saved on the devi
   await learner(page, [balance]);
   await page.getByRole('button',{name:Model.ui('nl','finish')}).click();
   const result = page.locator('.xped-completion-card');
-  // A value above the highest counts as the highest, an unreadable one as not chosen.
-  await expect(result.locator('.el-summary-balance-col li')).toHaveText([first.label.nl + ' (gemiddeld)', third.label.nl + ' (veel)']);
+  // An old level 2 is a score of 3; text, readable or not, counts as nothing, as on the server.
+  await expect(result.locator('.el-summary-balance-col li')).toHaveText([first.label.nl + ', 3 van 5']);
   await expect(result).not.toContainText('NaN');
 });

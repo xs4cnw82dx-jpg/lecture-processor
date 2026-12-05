@@ -45,7 +45,7 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
     const live = await liveCourse(request, academyOrigin);
     const { context, page } = await phone(browser, { viewport: { width, height: 664 } });
     await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
-    const problems = label => page.evaluate(([name, checkSize]) => {
+    const problems = label => page.evaluate(name => {
       const visible = node => node.offsetParent && getComputedStyle(node).visibility !== 'hidden';
       return {
         name,
@@ -53,14 +53,14 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
         // "feit.option" and the like are names from the code, never text for people.
         codes: (document.body.innerText.match(/\b[a-z]+(?:\.[a-zA-Z][\w-]*)+\b/g) || []).filter(word => !word.startsWith('xped.academy')),
         // A box inside a label is tapped through its label.
-        small: checkSize ? [...document.querySelectorAll('main button, main input, main textarea, #xl-status button')].filter(node => visible(node))
-          .map(node => node.closest('label') || node).filter(node => node.offsetHeight < 44 || node.offsetWidth < 44).map(node => node.className) : [],
+        small: [...document.querySelectorAll('main button, main input, main textarea, #xl-status button')].filter(node => visible(node))
+          .map(node => node.closest('label') || node).filter(node => node.offsetHeight < 44 || node.offsetWidth < 44).map(node => node.className),
         // Only fields that take text make an iPhone zoom in.
         zooms: [...document.querySelectorAll('main input:not([type=checkbox]):not([type=radio]), main textarea')].filter(node => visible(node) && parseFloat(getComputedStyle(node).fontSize) < 16).map(node => node.className),
         // Every box has the Academy's own look.
         native: [...document.querySelectorAll('main input[type=checkbox], main input[type=radio]')].filter(node => visible(node) && getComputedStyle(node).appearance !== 'none').map(node => node.parentElement.className),
       };
-    }, [label, !label.startsWith('balance')]);
+    }, label);
     const clean = { wider: false, codes: [], small: [], zooms: [], native: [] };
     try {
       await page.goto(academyOrigin + '/doe-mee');
@@ -74,7 +74,17 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
         const question = blocks.find(block => ['mcq', 'image_choice', 'profile_form', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'].includes(block.type));
         if (question) await expect(page.locator('[data-block-id="' + question.id + '"]')).toBeVisible({ timeout: 8000 });
         else await expect(page.locator('.xl-info-card h1')).toHaveText(title.nl, { timeout: 8000 });
-        expect(await problems((question?.type === 'balance_scale' ? 'balance ' : '') + index)).toMatchObject(clean);
+        expect(await problems(String(index))).toMatchObject(clean);
+        // The balance also with a panel open, in the group that has an item of one's own.
+        if (question?.type === 'balance_scale') {
+          await page.locator('.xb-panel.is-active .xb-tile:not(.is-add)').first().click();
+          await expect(page.locator('.xb-sheet.is-open')).toBeVisible();
+          expect(await problems('balance panel ' + index)).toMatchObject(clean);
+          await page.locator('.xb-panel.is-active .xb-tile.is-add').first().click();
+          await expect(page.locator('.xb-sheet.is-open .xb-input')).toBeVisible();
+          expect(await problems('balance own item ' + index)).toMatchObject(clean);
+          await page.keyboard.press('Escape');
+        }
       }
       await live.patch({ status: 'ended' });
       await expect(page.locator('.xl-ended-card')).toBeVisible({ timeout: 8000 });

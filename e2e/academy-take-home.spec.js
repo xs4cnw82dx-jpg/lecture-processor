@@ -6,6 +6,18 @@ const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const text = nl => ({ nl, de: '', en: '' });
 const TITLE = 'Begrijp je pijn stap voor stap met een bijzonder lange titel die toch moet passen';
 
+// Every item on both sides gets a score.
+async function scoreEverything(page) {
+  for (const side of [/^Belasting /, /^Belastbaarheid /]) {
+    await page.getByRole('tab', { name: side }).click();
+    const tiles = page.locator('.xb-panel.is-active .xb-tile:not(.is-add)');
+    for (let index = 0; index < await tiles.count(); index++) {
+      await tiles.nth(index).click();
+      await page.locator('.xb-sheet.is-open .xb-score').nth(index % 5).click();
+    }
+  }
+}
+
 async function finishedCourse(page, request, origin) {
   const draft = Model.createExpeditionPreset('blank', TITLE, 'nl');
   draft.startPage.title = text('Een andere kop op de startpagina');
@@ -20,7 +32,7 @@ async function finishedCourse(page, request, origin) {
     headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
   await page.goto(origin + '/start/' + share.token);
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
-  for (const chip of await page.locator('.xb-panel .xb-chip').all()) await chip.dispatchEvent('click');
+  await scoreEverything(page);
   await page.getByRole('button', { name: 'Afronden', exact: true }).click();
   await expect(page.locator('.xs-card')).toHaveCount(3, { timeout: 15_000 });
   return created.expedition;
@@ -115,7 +127,7 @@ for (const width of [360, 390]) {
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth) found.push('the page scrolls sideways');
         // No name on the balance is cut in the middle of a word: every word fits its own line.
-        document.querySelectorAll('.xb-chip-name').forEach(node => {
+        document.querySelectorAll('.xb-tile-name').forEach(node => {
           if (!visible(node)) return;
           const range = document.createRange(), text = node.firstChild;
           for (const match of text.data.matchAll(/[^\s/-]+/g)) {
@@ -133,7 +145,8 @@ for (const width of [360, 390]) {
       expect(wrong, await page.locator('h1').first().textContent()).toEqual([]);
       if (await page.locator('.xb-tab').count()) {
         seenBalance = true;
-        await page.locator('.xb-chip').filter({ visible: true }).first().click();
+        await page.locator('.xb-tile').filter({ visible: true }).first().click();
+        await page.locator('.xb-sheet.is-open .xb-score').nth(2).click();
       }
       const next = page.getByRole('button', { name: /^(Volgende|Door naar|Afronden)/ }).filter({ visible: true });
       if (!await next.count()) break;

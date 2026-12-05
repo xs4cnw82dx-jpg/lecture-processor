@@ -1,13 +1,24 @@
 /* The balance of one person or of a group: one drawing and one way to fill it in,
-   shared by the slide, the live phone, the self-paced player and the take-home card. */
+   shared by the slide, the live phone, the self-paced player and the take-home card.
+
+   Every item has a side, Belasting (load) or Belastbaarheid (resource), and one of four groups. A person
+   gives an item a score from 1 to 5: how much it plays a role. Its points are its score. Answers from before
+   scores (levels 0 to 3) are read as score 2 * level - 1. The server has the same rules in
+   lecture_processor/domains/elearning/balance.py; both are checked against tests/fixtures/balance_v2_cases.json. */
 (function (root) {
   'use strict';
 
   var NS = 'http://www.w3.org/2000/svg';
   var MAX_TILT = 13;
   var MAX_OWN = 6;
-  var DOMAINS = ['bio', 'psycho', 'social'];
+  var MAX_SCORE = 5;
+  var GROUPS = ['bio', 'psycho', 'social', 'other'];
+  var SIDES = ['load', 'resource'];
+  // The colours an author can give the group Overige; coral when nothing (valid) was chosen.
+  var TONES = ['bio', 'psycho', 'social', 'coral', 'general'];
   var BALL = { bio: ['#1fe4a9', '#12b587'], psycho: ['#2b9be8', '#1a78bd'], social: ['#ffd617', '#dcb400'], coral: ['#f27874', '#cf544f'], general: ['#8eb1cc', '#6b8fab'] };
+  var POST = /^[A-Za-z0-9_-]{5,64}$/;
+  var RESERVED = ['_v', '_custom', '_weights'];
   var FONT = 'General Sans, Arial, sans-serif';
   var serial = 0;
 
@@ -15,26 +26,47 @@
     nl: {
       load: 'Belasting', resource: 'Belastbaarheid', heavier: 'Meer belasting', even: 'In balans', lighter: 'Sterke belastbaarheid',
       empty: 'Kies hieronder wat bij jou speelt', groupEmpty: 'Nog niemand heeft iets gekozen',
-      hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
-      bio: 'Lichaam', psycho: 'Gedachten en gevoel', social: 'Omgeving en werk', people: '{n}×',
-      add: 'Iets van jezelf toevoegen', addLoad: 'Wat belast jou?', addResource: 'Waar haal je energie uit?',
-      addButton: 'Toevoegen', remove: 'Weghalen: {name}', area: 'Waar hoort het bij?',
+      bio: 'Lichaam', psycho: 'Gedachten en gevoel', social: 'Omgeving en werk', other: 'Overige', people: '{n}×',
+      intro: 'Tik op wat bij jou speelt en geef aan hoeveel het meetelt.',
+      tileScore: '{item}, {n} van 5', tileEmpty: '{item}, nog geen score', remove: 'Weghalen', done: 'Klaar',
+      loadQuestion: 'Hoeveel speelt dit nu mee?', loadLow: 'Een beetje', loadHigh: 'Heel sterk',
+      resourceQuestion: 'Hoeveel helpt dit je nu?', resourceLow: 'Een beetje', resourceHigh: 'Heel veel',
+      addTile: '+ Zelf toevoegen', addTitle: 'Nieuw bij {side} · {group}', addName: 'Wat wil je toevoegen?',
+      addPlaceholder: 'Bijvoorbeeld: lange autoritten', addButton: 'Toevoegen',
+      needName: 'Vul eerst in wat je wilt toevoegen.', needScore: 'Kies een score van 1 tot 5.',
+      ownFull: 'Je hebt al 6 eigen items. Haal er een weg om iets nieuws toe te voegen.',
+      tipsTitle: 'Tips bij wat voor jou veel meetelt', tipLine: '{title} · Bekijk op Instagram', tipLink: '{title}, opent Instagram',
+      tipFallback: 'Meer over {item}', qrFooter: 'Scan de code of zoek @xpeditie.pijn op Instagram.', qrFallback: 'Kijk op instagram.com/p/{code}',
     },
     en: {
       load: 'Load', resource: 'Resources', heavier: 'More load', even: 'In balance', lighter: 'Strong resources',
       empty: 'Choose below what plays a part for you', groupEmpty: 'Nobody has chosen anything yet',
-      hint: 'Tap to choose. Tap again to make it weigh more.', levels: ['not chosen', 'a little', 'medium', 'a lot'],
-      bio: 'Body', psycho: 'Thoughts and feelings', social: 'Surroundings and work', people: '{n}×',
-      add: 'Add something of your own', addLoad: 'What is a load for you?', addResource: 'What gives you energy?',
-      addButton: 'Add', remove: 'Remove: {name}', area: 'Where does it belong?',
+      bio: 'Body', psycho: 'Thoughts and feelings', social: 'Surroundings and work', other: 'Other', people: '{n}×',
+      intro: 'Tap what plays a part for you and say how much it counts.',
+      tileScore: '{item}, {n} of 5', tileEmpty: '{item}, no score yet', remove: 'Remove', done: 'Done',
+      loadQuestion: 'How much does this play a part now?', loadLow: 'A little', loadHigh: 'Very strongly',
+      resourceQuestion: 'How much does this help you now?', resourceLow: 'A little', resourceHigh: 'A lot',
+      addTile: '+ Add your own', addTitle: 'New under {side} · {group}', addName: 'What would you like to add?',
+      addPlaceholder: 'For example: long drives', addButton: 'Add',
+      needName: 'First fill in what you want to add.', needScore: 'Choose a score from 1 to 5.',
+      ownFull: 'You already have 6 items of your own. Remove one to add something new.',
+      tipsTitle: 'Tips on what counts a lot for you', tipLine: '{title} · View on Instagram', tipLink: '{title}, opens Instagram',
+      tipFallback: 'More about {item}', qrFooter: 'Scan the code or search for @xpeditie.pijn on Instagram.', qrFallback: 'See instagram.com/p/{code}',
     },
     de: {
       load: 'Belastung', resource: 'Belastbarkeit', heavier: 'Mehr Belastung', even: 'Im Gleichgewicht', lighter: 'Starke Belastbarkeit',
       empty: 'Wählen Sie unten, was bei Ihnen eine Rolle spielt', groupEmpty: 'Noch niemand hat etwas gewählt',
-      hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
-      bio: 'Körper', psycho: 'Gedanken und Gefühl', social: 'Umgebung und Arbeit', people: '{n}×',
-      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was belastet Sie?', addResource: 'Woraus schöpfen Sie Energie?',
-      addButton: 'Hinzufügen', remove: 'Entfernen: {name}', area: 'Wozu gehört es?',
+      bio: 'Körper', psycho: 'Gedanken und Gefühle', social: 'Umfeld und Arbeit', other: 'Sonstiges', people: '{n}×',
+      intro: 'Tippen Sie an, was bei Ihnen eine Rolle spielt, und geben Sie an, wie stark es zählt.',
+      tileScore: '{item}, {n} von 5', tileEmpty: '{item}, noch kein Wert', remove: 'Entfernen', done: 'Fertig',
+      loadQuestion: 'Wie stark spielt das gerade mit?', loadLow: 'Ein wenig', loadHigh: 'Sehr stark',
+      resourceQuestion: 'Wie sehr hilft Ihnen das gerade?', resourceLow: 'Ein wenig', resourceHigh: 'Sehr viel',
+      addTile: '+ Selbst hinzufügen', addTitle: 'Neu bei {side} · {group}', addName: 'Was möchten Sie hinzufügen?',
+      addPlaceholder: 'Zum Beispiel: lange Autofahrten', addButton: 'Hinzufügen',
+      needName: 'Bitte geben Sie zuerst ein, was Sie hinzufügen möchten.', needScore: 'Bitte wählen Sie einen Wert von 1 bis 5.',
+      ownFull: 'Sie haben bereits 6 eigene Punkte. Entfernen Sie einen, um etwas Neues hinzuzufügen.',
+      tipsTitle: 'Tipps zu dem, was bei Ihnen stark zählt', tipLine: '{title} · Auf Instagram ansehen', tipLink: '{title}, öffnet Instagram',
+      tipFallback: 'Mehr zu {item}', qrFooter: 'Scannen Sie den Code oder suchen Sie @xpeditie.pijn auf Instagram.', qrFallback: 'Siehe instagram.com/p/{code}',
     },
   };
   var catalogue;
@@ -49,11 +81,17 @@
     catalogue = { lang: i18n.language, words: {
       load: uiText('balance.load'), resource: uiText('balance.resource'), heavier: uiText('balance.heavier'),
       even: uiText('balance.even'), lighter: uiText('balance.lighter'), empty: uiText('balance.empty'),
-      groupEmpty: uiText('balance.groupEmpty'), hint: uiText('balance.hint'),
-      levels: [uiText('balance.level0'), uiText('balance.level1'), uiText('balance.level2'), uiText('balance.level3')],
-      bio: uiText('balance.bio'), psycho: uiText('balance.psycho'), social: uiText('balance.social'), people: uiText('balance.people'),
-      add: uiText('balance.add'), addLoad: uiText('balance.addLoad'), addResource: uiText('balance.addResource'),
-      addButton: uiText('balance.addButton'), remove: uiText('balance.remove'), area: uiText('balance.area'),
+      groupEmpty: uiText('balance.groupEmpty'), bio: uiText('balance.bio'), psycho: uiText('balance.psycho'),
+      social: uiText('balance.social'), other: uiText('balance.other'), people: uiText('balance.people'),
+      intro: uiText('balance.intro'), tileScore: uiText('balance.tileScore'), tileEmpty: uiText('balance.tileEmpty'),
+      remove: uiText('balance.removeItem'), done: uiText('balance.done'),
+      loadQuestion: uiText('balance.loadQuestion'), loadLow: uiText('balance.loadLow'), loadHigh: uiText('balance.loadHigh'),
+      resourceQuestion: uiText('balance.resourceQuestion'), resourceLow: uiText('balance.resourceLow'), resourceHigh: uiText('balance.resourceHigh'),
+      addTile: uiText('balance.addTile'), addTitle: uiText('balance.addTitle'), addName: uiText('balance.addName'),
+      addPlaceholder: uiText('balance.addPlaceholder'), addButton: uiText('balance.addButton'),
+      needName: uiText('balance.needName'), needScore: uiText('balance.needScore'), ownFull: uiText('balance.ownFull'),
+      tipsTitle: uiText('balance.tipsTitle'), tipLine: uiText('balance.tipLine'), tipLink: uiText('balance.tipLink'),
+      tipFallback: uiText('balance.tipFallback'), qrFooter: uiText('balance.qrFooter'), qrFallback: uiText('balance.qrFallback'),
     } };
     return catalogue;
   }
@@ -62,47 +100,92 @@
     if (own && own.lang === (lang || 'nl')) return own.words;
     return WORDS[lang] || WORDS.nl;
   }
-
-  function level(raw) {
-    var score = Number(raw);
-    return Number.isFinite(score) ? Math.max(0, Math.min(3, Math.round(score))) : 0;
+  // Puts values in a text such as '{item}, {n} van 5'; a name with braces of its own stays as it is.
+  function fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function (all, key) { return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : all; });
   }
 
-  /* What someone chose, per side, heaviest first. A hidden factor only counts when it was already chosen. */
-  function sidesOf(data, answer, loc) {
-    var value = answer && typeof answer === 'object' ? answer : {};
-    var weights = value._weights || {};
-    var sides = { load: [], resource: [] };
-    (data.factors || []).forEach(function (factor) {
-      var score = level(value[factor.id]);
-      if (!score) return;
-      sides[factor.category === 'resource' ? 'resource' : 'load'].push({
-        key: 'f:' + factor.id, label: loc(factor.label), domain: factor.domain || 'general', level: score,
-        points: score * (Number(weights[factor.id] || factor.weight) || 1),
+  /* ---- Scores: the same rules as the server (balance.py) ---- */
+
+  function has(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
+  function isObject(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
+  // A whole number, also 3.0. Text, true and false are no number.
+  function whole(value) { return typeof value === 'number' && Number.isInteger(value) ? value : null; }
+  /* The group of an item: bio, psycho or social; coral, general, other and anything else are Overige. */
+  function groupOf(domain) { return domain === 'bio' || domain === 'psycho' || domain === 'social' ? domain : 'other'; }
+  /* The side of an item. Only `resource` is Belastbaarheid; an old category bio, psycho or social is Belasting. */
+  function sideOf(category) { return category === 'resource' ? 'resource' : 'load'; }
+  /* The colour of the group Overige, as the author chose it. */
+  function toneOf(color) { return TONES.indexOf(color) >= 0 ? color : 'coral'; }
+  function isV2(answer) { return isObject(answer) && whole(answer._v) === 2; }
+  function scoreOf(value, v2) {
+    var number = whole(value);
+    if (number === null) return null;
+    if (v2) return number >= 1 && number <= MAX_SCORE ? number : null;
+    return number >= 1 && number <= 3 ? 2 * number - 1 : null;
+  }
+
+  /* {factors: {id: score}, own: [{id, label, category, domain, score}]} of one answer, of either version. */
+  function scoresOf(answer) {
+    var found = { factors: {}, own: [] };
+    if (!isObject(answer)) return found;
+    var v2 = isV2(answer);
+    Object.keys(answer).forEach(function (key) {
+      if (RESERVED.indexOf(key) >= 0) return;
+      var score = scoreOf(answer[key], v2);
+      if (score !== null) found.factors[key] = score;
+    });
+    (Array.isArray(answer._custom) ? answer._custom : []).forEach(function (entry) {
+      if (!isObject(entry)) return;
+      var score = scoreOf(v2 ? entry.score : entry.value, v2);
+      if (score === null) return;
+      found.own.push({
+        id: typeof entry.id === 'string' ? entry.id : '', label: typeof entry.label === 'string' ? entry.label : '',
+        category: sideOf(entry.category), domain: groupOf(entry.domain), score: score,
       });
     });
-    (Array.isArray(value._custom) ? value._custom : []).forEach(function (own, index) {
-      var score = level(own.value);
-      if (!score) return;
-      sides[own.category === 'resource' ? 'resource' : 'load'].push({
-        key: 'c:' + (own.id || index) + ':' + own.label, label: own.label || '', domain: own.domain || 'general', level: score,
-        points: score * (Number(own.weight) || 1),
-      });
+    return found;
+  }
+
+  /* {load, resource}: the scores of the block's own factors and of the person's own items, added up per side. */
+  function pointsOf(data, answer) {
+    var found = scoresOf(answer);
+    var totals = { load: 0, resource: 0 };
+    ((data && data.factors) || []).forEach(function (factor) {
+      if (factor && typeof factor.id === 'string' && has(found.factors, factor.id)) totals[sideOf(factor.category)] += found.factors[factor.id];
+    });
+    found.own.forEach(function (own) { totals[own.category] += own.score; });
+    return totals;
+  }
+
+  /* What someone chose, per side, the highest score first. A hidden factor only counts when it already has a score. */
+  function sidesOf(data, answer, loc) {
+    var found = scoresOf(answer);
+    var sides = { load: [], resource: [] };
+    ((data && data.factors) || []).forEach(function (factor) {
+      if (!factor || !has(found.factors, factor.id)) return;
+      var score = found.factors[factor.id];
+      sides[sideOf(factor.category)].push({ key: 'f:' + factor.id, id: factor.id, label: loc(factor.label) || '', group: groupOf(factor.domain), score: score, points: score });
+    });
+    found.own.forEach(function (own, index) {
+      sides[own.category].push({ key: 'c:' + (own.id || index) + ':' + own.label, label: own.label, group: own.domain, score: own.score, points: own.score, own: true });
     });
     return finish(sides);
   }
 
-  /* What a group chose most. The average weight per person decides how the scale hangs. */
+  /* What a group put on the scale. A ball's size follows the points all people gave an item, the largest 5;
+     the averages per person decide how the scale hangs. The names show how many people gave a score. */
   function groupSides(data, total, loc) {
     var chosen = (total && total.factors) || {};
+    var sum = function (entry) { return Number(entry.total) || Number(entry.people) || 0; };
+    var largest = Math.max.apply(null, Object.keys(chosen).map(function (id) { return sum(chosen[id] || {}); }).concat([1]));
     var sides = { load: [], resource: [] };
-    var most = Math.max.apply(null, Object.values(chosen).map(function (entry) { return entry.people; }).concat([1]));
-    (data.factors || []).forEach(function (factor) {
-      var entry = chosen[factor.id];
+    ((data && data.factors) || []).forEach(function (factor) {
+      var entry = factor && has(chosen, factor.id) ? chosen[factor.id] : null;
       if (!entry || !entry.people) return;
-      sides[factor.category === 'resource' ? 'resource' : 'load'].push({
-        key: 'f:' + factor.id, label: loc(factor.label), domain: factor.domain || 'general', people: entry.people,
-        level: Math.max(1, Math.round(entry.people / most * 3)), points: entry.people,
+      sides[sideOf(factor.category)].push({
+        key: 'f:' + factor.id, id: factor.id, label: loc(factor.label) || '', group: groupOf(factor.domain), people: entry.people,
+        score: Math.max(1, Math.min(MAX_SCORE, Math.round(MAX_SCORE * sum(entry) / largest))), points: sum(entry),
       });
     });
     finish(sides);
@@ -112,26 +195,32 @@
   }
 
   function finish(sides) {
-    ['load', 'resource'].forEach(function (side) {
+    SIDES.forEach(function (side) {
       sides[side].sort(function (a, b) { return b.points - a.points; });
       sides[side + 'Points'] = sides[side].reduce(function (sum, item) { return sum + item.points; }, 0);
     });
     return sides;
   }
 
-  /* For a list of names: colour by colour, and within a colour from the largest ball to the smallest. */
+  /* An item kept on a phone before scores existed has a level and a colour instead of a score and a group. */
+  function scoreFor(item) {
+    if (whole(item.score) !== null) return Math.max(1, Math.min(MAX_SCORE, item.score));
+    return whole(item.level) !== null ? Math.max(1, Math.min(MAX_SCORE, 2 * item.level - 1)) : 1;
+  }
+  function groupFor(item) { return GROUPS.indexOf(item.group) >= 0 ? item.group : groupOf(item.domain); }
+
+  /* For a list of names: group by group, and within a group from the largest ball to the smallest. */
   function byColour(items) {
-    var order = Object.keys(BALL);
     return items.slice().sort(function (a, b) {
-      return order.indexOf(a.domain) - order.indexOf(b.domain) || b.level - a.level || b.points - a.points;
+      return GROUPS.indexOf(groupFor(a)) - GROUPS.indexOf(groupFor(b)) || scoreFor(b) - scoreFor(a) || b.points - a.points;
     });
   }
 
-  /* Degrees; below zero the heavy side hangs lower. The first choices move the beam only a little. */
+  /* Degrees; below zero the heavy side hangs lower. The first scores move the beam only a little. */
   function tilt(sides) {
     var total = sides.loadPoints + sides.resourcePoints;
     if (!total) return 0;
-    return (sides.resourcePoints - sides.loadPoints) / Math.max(total, 6) * MAX_TILT;
+    return (sides.resourcePoints - sides.loadPoints) / Math.max(total, 10) * MAX_TILT;
   }
 
   function sentence(sides, lang, group) {
@@ -140,6 +229,41 @@
     var difference = sides.resourcePoints - sides.loadPoints;
     if (!total) return group ? text.groupEmpty : text.empty;
     return text[Math.abs(difference) <= total * 0.05 ? 'even' : difference < 0 ? 'heavier' : 'lighter'];
+  }
+
+  /* Posts on Instagram for what counts a lot: visible factors with a score of 4 or 5 that have a post,
+     the highest score first, every post once and at most three. The title travels with the factor. */
+  function tips(block, answer, loc, lang) {
+    var data = (block && block.data) || {};
+    var found = scoresOf(answer).factors;
+    var text = words(lang);
+    var seen = {};
+    return (data.factors || []).map(function (factor, index) {
+      return { factor: factor, index: index, score: factor && has(found, factor.id) ? found[factor.id] : 0 };
+    }).filter(function (entry) {
+      return entry.factor && !entry.factor.hidden && entry.score >= 4 && typeof entry.factor.post === 'string' && POST.test(entry.factor.post);
+    }).sort(function (a, b) { return b.score - a.score || a.index - b.index; }).filter(function (entry) {
+      if (seen[entry.factor.post]) return false;
+      seen[entry.factor.post] = true;
+      return true;
+    }).slice(0, 3).map(function (entry) {
+      var label = loc(entry.factor.label) || '';
+      var title = String((entry.factor.postTitle && loc(entry.factor.postTitle)) || '').trim().slice(0, 80);
+      return { post: entry.factor.post, url: 'https://www.instagram.com/p/' + entry.factor.post + '/', title: title || fill(text.tipFallback, { item: label }), label: label, score: entry.score };
+    });
+  }
+
+  /* The colour of a ball or a dot of this group, for a canvas. */
+  function colour(group, otherColor) {
+    var name = groupOf(group) === 'other' ? toneOf(otherColor) : groupOf(group);
+    return BALL[name][0];
+  }
+  /* The attributes that give a dot its group colour in CSS. */
+  function mark(node, group, otherColor) {
+    node.dataset.group = groupOf(group);
+    if (node.dataset.group === 'other') node.dataset.tone = toneOf(otherColor);
+    else delete node.dataset.tone;
+    return node;
   }
 
   function shape(name, attributes, children) {
@@ -168,7 +292,8 @@
   function settle(items, half, drop, largest) {
     var wall = half - 12;
     for (var size = largest; size >= 6; size -= 0.5) {
-      var rest = items.map(function (item) { return { item: item, r: size * (0.62 + item.level * 0.1266) }; });
+      // A ball's radius follows the score: 0.64 of the largest for a 1, the largest for a 5.
+      var rest = items.map(function (item) { return { item: item, r: size * (0.55 + 0.09 * scoreFor(item)) }; });
       var lying = [], end = 0;
       while (rest.length) {
         var next = lying.length ? end + 2 * Math.sqrt(lying[lying.length - 1].r * rest[0].r) : rest[0].r;
@@ -218,7 +343,7 @@
       var from = was || { x: ball.x, y: Math.min(ball.y - 40, box.drop * 0.2), r: ball.r };
       now[ball.item.key] = { x: ball.x, y: ball.y, r: ball.r };
       var node = shape('g', { class: 'xped-balance-ball', transform: 'translate(' + round(ball.x) + ' ' + round(ball.y) + ') scale(' + round(ball.r) / 10 + ')' });
-      node.append(shape('circle', { r: 10, fill: paint(ball.item.domain) }), shape('ellipse', { cx: -3, cy: -4.2, rx: 2.8, ry: 1.6, fill: '#ffffff', opacity: 0.5, transform: 'rotate(-28 -3 -4.2)' }));
+      node.append(shape('circle', { r: 10, fill: paint(groupFor(ball.item)) }), shape('ellipse', { cx: -3, cy: -4.2, rx: 2.8, ry: 1.6, fill: '#ffffff', opacity: 0.5, transform: 'rotate(-28 -3 -4.2)' }));
       var holder = shape('g', {}, [node]);
       var dx = from.x - ball.x, dy = from.y - ball.y;
       // A new ball drops on the others; balls that make room roll to their new place.
@@ -261,7 +386,7 @@
     var size = Math.min(box.font, row * 0.7);
     entries.forEach(function (entry) {
       var height = row * (entry.lines.length > 1 ? 1.7 : 1);
-      group.append(shape('circle', { cx: round(from + to * size * 0.5), cy: round(top + height / 2), r: round(size * (0.17 + entry.item.level * 0.09)), fill: paint(entry.item.domain) }));
+      group.append(shape('circle', { cx: round(from + to * size * 0.5), cy: round(top + height / 2), r: round(size * (0.2 + scoreFor(entry.item) * 0.048)), fill: paint(groupFor(entry.item)) }));
       // Both lines of a name have one size.
       var fitted = Math.min(size, width / (Math.max.apply(null, entry.lines.map(function (line) { return line.length; })) * 0.49));
       entry.lines.forEach(function (line, index) {
@@ -312,15 +437,18 @@
     })).join(' '));
 
     svg.places = {};
-    var paint = function (domain) { return 'url(#' + id + (BALL[domain] ? domain : 'general') + ')'; };
+    // Overige has the colour the author chose for it.
+    var tones = { bio: 'bio', psycho: 'psycho', social: 'social', other: toneOf(options.otherColor) };
+    var paint = function (group) { return 'url(#' + id + groupOf(group) + ')'; };
     var defs = shape('defs', {}, [
       shape('linearGradient', { id: id + 'ground', x1: 0, y1: 0, x2: 0, y2: 1 }, [shape('stop', { offset: 0, 'stop-color': '#062940' }), shape('stop', { offset: 1, 'stop-color': '#0b3a59' })]),
       shape('linearGradient', { id: id + 'beam', x1: 0, y1: 0, x2: 0, y2: 1 }, [shape('stop', { offset: 0, 'stop-color': '#ffffff' }), shape('stop', { offset: 1, 'stop-color': '#cfdde6' })]),
       shape('linearGradient', { id: id + 'post', x1: 0, y1: 0, x2: 1, y2: 0 }, [shape('stop', { offset: 0, 'stop-color': '#7d93a3' }), shape('stop', { offset: 0.45, 'stop-color': '#b4c3cd' }), shape('stop', { offset: 1, 'stop-color': '#5d7687' })]),
     ]);
-    Object.keys(BALL).forEach(function (domain) {
-      defs.append(shape('radialGradient', { id: id + domain, cx: '36%', cy: '30%', r: '75%' }, [
-        shape('stop', { offset: 0, 'stop-color': BALL[domain][0] }), shape('stop', { offset: 0.62, 'stop-color': BALL[domain][0] }), shape('stop', { offset: 1, 'stop-color': BALL[domain][1] })]));
+    GROUPS.forEach(function (group) {
+      var ball = BALL[tones[group]];
+      defs.append(shape('radialGradient', { id: id + group, cx: '36%', cy: '30%', r: '75%' }, [
+        shape('stop', { offset: 0, 'stop-color': ball[0] }), shape('stop', { offset: 0.62, 'stop-color': ball[0] }), shape('stop', { offset: 1, 'stop-color': ball[1] })]));
     });
     svg.append(defs, shape('rect', { width: box.width, height: box.height, rx: options.variant === 'scale' ? 0 : 18, fill: options.variant === 'scale' ? '#082f4a' : 'url(#' + id + 'ground)' }),
       // Foot and column
@@ -369,46 +497,66 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  function newId() { return 'c_' + Math.random().toString(36).slice(2, 10); }
+  function calm() { return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 
-  /* Filling it in: two sides with buttons, and the scale above them shows what each tap does.
-     options: data, value, lang, loc, disabled, own (people may add their own), onChange, decorate(node, factor). */
+  /* Filling it in: a tab per side, the items as tiles in their groups, and under the row of a tapped tile a
+     panel with a score from 1 to 5. The scale above shows what every score does.
+     options: data, value, lang, loc, disabled, editable, own (people may add their own), colors, onChange,
+     decorate(nameNode, factor, dotNode, tileNode) for the editor. A score never rebuilds the tiles, so the
+     focus stays where it is. */
   function picker(options) {
     var text = words(options.lang);
-    var data = options.data;
-    var stored = options.value && typeof options.value === 'object' ? options.value : {};
-    var value = Object.assign({}, stored);
-    var own = Array.isArray(stored._custom) ? stored._custom.map(function (item) { return Object.assign({}, item); }) : [];
-    var angle = null, places = null;
-    var labels = { load: options.loc(data.loadLabel) || text.load, resource: options.loc(data.resourceLabel) || text.resource };
+    var data = options.data || {};
+    var loc = options.loc;
+    var editing = !!options.editable;
+    var adding = !!options.own && !options.disabled && !editing;
+    var tone = toneOf(data.otherColor);
+    var found = scoresOf(options.value);
+    var value = Object.assign({}, found.factors);
+    var own = found.own.map(function (item) { return Object.assign({}, item, { id: item.id || newId() }); });
+    var labels = { load: loc(data.loadLabel) || text.load, resource: loc(data.resourceLabel) || text.resource };
     var id = 'xb-' + Math.random().toString(36).slice(2, 8);
     var active = 'load';
+    var angle = null, places = null;
+    var sheet = null;
+    var count = 0;
 
-    var box = el('div', 'xb-picker' + (options.editable ? ' is-editing' : ''));
-    var top = el('div', 'xb-scale');
+    var box = el('div', 'xb-picker' + (editing ? ' is-editing' : ''));
+    var edge = el('div', 'xb-edge');
+    var head = el('div', 'xb-head');
+    var scale = el('div', 'xb-scale');
     var drawing = el('div', 'xb-drawing');
     var status = el('p', 'xb-status');
     status.setAttribute('role', 'status');
-    top.append(drawing, status);
+    scale.append(drawing, status);
     var tabs = el('div', 'xb-tabs');
     tabs.setAttribute('role', 'tablist');
+    head.append(scale, tabs);
     var panels = el('div', 'xb-panels');
-    var parts = {};
-    box.append(top, tabs, el('p', 'xb-hint', text.hint), panels);
+    box.append(edge, head, el('p', 'xb-intro', text.intro), panels);
+    // The scale and the tabs stay at the top while the tiles scroll; a shadow shows that they stick.
+    if (root.IntersectionObserver) {
+      new root.IntersectionObserver(function (entries) {
+        head.classList.toggle('is-stuck', !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0);
+      }).observe(edge);
+    }
 
-    ['load', 'resource'].forEach(function (side) {
+    var parts = {};
+    SIDES.forEach(function (side) {
       var tab = el('button', 'xb-tab');
       tab.type = 'button';
       tab.id = id + '-tab-' + side;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', id + '-' + side);
-      var count = el('span', 'xb-count');
-      tab.append(el('span', '', labels[side]), count);
-      tab.addEventListener('click', function () { active = side; showSide(); });
+      var counter = el('span', 'xb-count');
+      // The space lets a screen reader say 'Belasting 2'; the layout ignores it.
+      tab.append(el('span', 'xb-tab-name', labels[side]), ' ', counter);
+      tab.addEventListener('click', function () { select(side); });
       tab.addEventListener('keydown', function (event) {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
-        active = side === 'load' ? 'resource' : 'load';
-        showSide();
+        select(side === 'load' ? 'resource' : 'load');
         parts[active].tab.focus();
       });
       tabs.append(tab);
@@ -417,152 +565,342 @@
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tab.id);
       var heading = el('h4', 'xb-panel-title', labels[side]);
-      var chips = el('div', 'xb-chips');
-      panel.append(heading, chips);
-      panels.append(panel);
-      parts[side] = { tab: tab, count: count, panel: panel, chips: chips, heading: heading };
-      if (options.own && !options.disabled) panel.append(ownForm(side));
-    });
-
-    function showSide() {
-      ['load', 'resource'].forEach(function (side) {
-        var on = side === active;
-        parts[side].tab.setAttribute('aria-selected', String(on));
-        parts[side].tab.tabIndex = on ? 0 : -1;
-        parts[side].panel.classList.toggle('is-active', on);
-      });
-    }
-
-    function chip(name, domain, get, set, factor) {
-      var button = el(options.editable ? 'div' : 'button', 'xb-chip');
-      button.dataset.domain = domain;
-      var mark = el('span', 'xb-dot');
-      mark.dataset.domain = domain;
-      var label = el('span', 'xb-chip-name', name);
-      var dots = el('span', 'xb-dots');
-      dots.append(el('i'), el('i'), el('i'));
-      button.append(mark, label, dots);
-      // A phone shows two names in a row. One very long word gets the whole row, so no word is ever cut.
-      button.classList.toggle('is-long', String(name || '').split(/[\s/-]+/).some(function (word) { return word.length > 12; }));
-      function draw() {
-        var score = get();
-        button.dataset.level = String(score);
-        button.setAttribute('aria-pressed', String(score > 0));
-        button.setAttribute('aria-label', name + ', ' + text.levels[score]);
-      }
-      if (options.editable) {
-        button.dataset.level = '0';
-        options.decorate(label, factor, mark, button);
-        return button;
-      }
-      button.type = 'button';
-      button.disabled = !!options.disabled;
-      button.addEventListener('click', function () {
-        set((get() + 1) % 4);
-        draw();
-        changed();
-      });
-      draw();
-      return button;
-    }
-
-    function drawChips() {
-      ['load', 'resource'].forEach(function (side) {
-        var list = parts[side].chips;
-        list.replaceChildren();
+      panel.append(heading);
+      var groups = {};
+      GROUPS.forEach(function (group) {
+        var part = mark(el('div', 'xb-group'), group, tone);
+        var title = el('h5', 'xb-group-title');
+        var dot = mark(el('span', 'xb-dot'), group, tone);
+        dot.setAttribute('aria-hidden', 'true');
+        title.append(dot, el('span', '', text[group]));
+        var list = el('div', 'xb-tiles');
+        part.append(title, list);
         (data.factors || []).forEach(function (factor) {
-          if ((factor.category === 'resource' ? 'resource' : 'load') !== side) return;
-          if (factor.hidden && !options.editable) return;
-          list.append(chip(options.loc(factor.label), factor.domain || 'general', function () { return level(value[factor.id]); },
-            function (score) { value[factor.id] = score; }, factor));
+          if (!factor || sideOf(factor.category) !== side || groupOf(factor.domain) !== group || (factor.hidden && !editing)) return;
+          list.append(tile({ kind: 'factor', factor: factor, side: side, group: group, name: loc(factor.label) || '' }).node);
         });
         own.forEach(function (item) {
-          if ((item.category === 'resource' ? 'resource' : 'load') !== side) return;
-          var row = el('div', 'xb-own');
-          row.append(chip(item.label, item.domain || 'general', function () { return level(item.value); }, function (score) { item.value = score; }));
-          if (!options.disabled) {
-            var remove = el('button', 'xb-remove', '×');
-            remove.type = 'button';
-            remove.setAttribute('aria-label', text.remove.replace('{name}', item.label));
-            remove.addEventListener('click', function () {
-              own.splice(own.indexOf(item), 1);
-              drawChips();
-              changed();
-              parts[side].tab.focus();
-            });
-            row.append(remove);
-          }
-          list.append(row);
+          if (item.category === side && item.domain === group) list.append(tile({ kind: 'own', item: item, side: side, group: group, name: item.label }).node);
         });
+        if (adding) list.append(tile({ kind: 'add', side: side, group: group, name: text.addTile }).node);
+        // A group without items is left out, unless people can add to it.
+        part.hidden = !list.children.length;
+        groups[group] = list;
+        panel.append(part);
+      });
+      panels.append(panel);
+      parts[side] = { tab: tab, count: counter, panel: panel, heading: heading, groups: groups };
+    });
+
+    function select(side) {
+      if (side !== active && sheet) close(false);
+      active = side;
+      SIDES.forEach(function (other) {
+        var on = other === active;
+        parts[other].tab.setAttribute('aria-selected', String(on));
+        parts[other].tab.tabIndex = on ? 0 : -1;
+        parts[other].panel.classList.toggle('is-active', on);
       });
     }
 
-    function ownForm(side) {
-      var details = el('details', 'xb-add');
-      var summary = el('summary', '', text.add);
-      var form = el('form', 'xb-add-form');
-      var input = el('input', 'xb-input');
-      input.type = 'text';
-      input.maxLength = 80;
-      input.id = id + '-own-' + side;
-      input.autocomplete = 'off';
-      var label = el('label', '', side === 'load' ? text.addLoad : text.addResource);
-      label.htmlFor = input.id;
-      var chosen = 'psycho';
-      var areas = el('div', 'xb-areas');
-      areas.setAttribute('role', 'group');
-      areas.setAttribute('aria-label', text.area);
-      DOMAINS.forEach(function (domain) {
-        var area = el('button', 'xb-area');
-        area.type = 'button';
-        area.dataset.domain = domain;
-        area.setAttribute('aria-pressed', String(domain === chosen));
-        var dot = el('span', 'xb-dot');
-        dot.dataset.domain = domain;
-        area.append(dot, el('span', '', text[domain]));
-        area.addEventListener('click', function () {
-          chosen = domain;
-          areas.querySelectorAll('button').forEach(function (other) { other.setAttribute('aria-pressed', String(other.dataset.domain === domain)); });
-        });
-        areas.append(area);
+    /* One tile: a colour dot, the name and a badge with the score. In the editor its name is typed on it. */
+    function tile(entry) {
+      var add = entry.kind === 'add';
+      var node = el(editing ? 'div' : 'button', 'xb-tile' + (add ? ' is-add' : '') + (entry.kind === 'own' ? ' is-own' : ''));
+      var made = { node: node, entry: entry };
+      mark(node, entry.group, tone);
+      made.name = el('span', 'xb-tile-name', entry.name);
+      if (add) node.append(made.name);
+      else {
+        made.dot = mark(el('span', 'xb-dot'), entry.group, tone);
+        made.badge = el('span', 'xb-badge');
+        made.dot.setAttribute('aria-hidden', 'true');
+        made.badge.setAttribute('aria-hidden', 'true');
+        node.append(made.dot, made.name, made.badge);
+      }
+      // A phone shows two tiles in a row. One very long word gets the whole row, so no word is ever cut.
+      node.classList.toggle('is-long', String(entry.name || '').split(/[\s/-]+/).some(function (word) { return word.length > 12; }));
+      if (editing) {
+        if (entry.kind === 'factor' && options.decorate) options.decorate(made.name, entry.factor, made.dot, node);
+        // The editor shows the panel learners get; its texts are changed in the item table.
+        node.addEventListener('click', function () { toggle(made); });
+      } else {
+        node.type = 'button';
+        node.disabled = !!options.disabled;
+        node.setAttribute('aria-expanded', 'false');
+        node.setAttribute('aria-controls', id + '-sheet');
+        node.addEventListener('click', function () { toggle(made); });
+      }
+      node.xbTile = made;
+      paintTile(made);
+      return made;
+    }
+
+    function scoreOfTile(made) {
+      var entry = made.entry;
+      if (entry.kind === 'factor') return has(value, entry.factor.id) ? value[entry.factor.id] : 0;
+      return entry.kind === 'own' ? entry.item.score : 0;
+    }
+    function paintTile(made) {
+      if (made.entry.kind === 'add') return;
+      var score = scoreOfTile(made);
+      if (score) made.node.dataset.score = String(score);
+      else delete made.node.dataset.score;
+      made.badge.textContent = score ? String(score) : '';
+      if (!editing) made.node.setAttribute('aria-label', fill(score ? text.tileScore : text.tileEmpty, { item: made.entry.name, n: score }));
+    }
+
+    /* ---- The panel under a row ---- */
+
+    function toggle(made) {
+      if (sheet && sheet.tile === made) close(false);
+      else open(made);
+    }
+    // The last tile in the row of this tile: the panel goes right after it.
+    function rowEnd(node) {
+      var last = node;
+      Array.from(node.parentNode.children).forEach(function (other) {
+        if (other.classList.contains('xb-tile') && Math.abs(other.offsetTop - node.offsetTop) < 4) last = other;
       });
-      var add = el('button', 'xb-add-button', text.addButton);
-      add.type = 'submit';
-      form.append(label, input, areas, add);
-      form.addEventListener('submit', function (event) {
+      return last;
+    }
+    function open(made) {
+      var previous = sheet;
+      var after = rowEnd(made.node);
+      // Another tile in the same row keeps the panel where it is and only changes what it holds.
+      var keep = !!previous && previous.node.previousSibling === after;
+      if (previous) expanded(previous.tile, false);
+      var node = keep ? previous.node : el('div', 'xb-sheet');
+      if (keep) node.replaceChildren();
+      else {
+        if (previous) dismiss(previous);
+        node.id = id + '-sheet';
+        after.after(node);
+      }
+      sheet = { node: node, tile: made, after: after };
+      fillSheet(sheet);
+      pointAt(sheet);
+      expanded(made, true);
+      if (!keep) {
+        // The panel opens from no height to its own height; without motion it is there at once.
+        void node.offsetWidth;
+        node.classList.add('is-open');
+      }
+      var target = sheet.focus;
+      if (target) target.focus({ preventScroll: true });
+      var shown = sheet;
+      setTimeout(function () {
+        if (sheet === shown && node.isConnected && node.scrollIntoView) node.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+      }, calm() || keep ? 0 : 240);
+    }
+    function expanded(made, on) {
+      made.node.classList.toggle('is-open', on);
+      if (!editing) made.node.setAttribute('aria-expanded', String(on));
+    }
+    function dismiss(old) {
+      old.node.removeAttribute('id');
+      old.node.inert = true;
+      old.node.classList.remove('is-open');
+      var gone = function () { old.node.remove(); };
+      if (calm()) { gone(); return; }
+      old.node.addEventListener('transitionend', function (event) { if (event.target === old.node) gone(); });
+      setTimeout(gone, 320);
+    }
+    function close(giveBack) {
+      if (!sheet) return;
+      var was = sheet;
+      sheet = null;
+      expanded(was.tile, false);
+      dismiss(was);
+      if (giveBack && was.tile.node.isConnected) was.tile.node.focus({ preventScroll: true });
+    }
+    // The small point of the panel stands under the middle of the tapped tile, in twelfths of the row.
+    function pointAt(state) {
+      var row = state.node.parentNode.getBoundingClientRect();
+      var place = state.tile.node.getBoundingClientRect();
+      var share = row.width ? (place.left + place.width / 2 - row.left) / row.width : 0.5;
+      state.node.dataset.point = String(Math.max(1, Math.min(11, Math.round(share * 12))));
+    }
+
+    function button(className, label, onClick) {
+      var node = el('button', 'xped-btn ' + className, label);
+      node.type = 'button';
+      node.addEventListener('click', onClick);
+      return node;
+    }
+    function problem(node, field, message) {
+      node.textContent = message;
+      node.hidden = !message;
+      if (message) field.setAttribute('aria-invalid', 'true');
+      else field.removeAttribute('aria-invalid');
+    }
+
+    function fillSheet(state) {
+      var entry = state.tile.entry;
+      var side = entry.side;
+      var adder = entry.kind === 'add';
+      var key = id + '-' + (count += 1);
+      var node = state.node;
+      mark(node, entry.group, tone);
+      var clip = el('div', 'xb-sheet-clip');
+      var body = el(adder ? 'form' : 'div', 'xb-sheet-body');
+      clip.append(body);
+      node.append(clip);
+      node.onkeydown = function (event) {
+        if (event.key !== 'Escape') return;
         event.preventDefault();
-        var name = input.value.trim();
-        if (!name || own.length >= MAX_OWN) return;
-        own.push({ id: 'c_' + Math.random().toString(36).slice(2, 10), label: name, category: side, domain: chosen, value: 2, weight: 1 });
-        input.value = '';
-        details.open = false;
-        drawChips();
+        event.stopPropagation();
+        close(true);
+      };
+      var top = el('div', 'xb-sheet-head');
+      var dot = mark(el('span', 'xb-dot'), entry.group, tone);
+      dot.setAttribute('aria-hidden', 'true');
+      var heading = el('p', adder ? 'xb-sheet-title' : 'xb-question', adder
+        ? fill(text.addTitle, { side: labels[side], group: text[entry.group] })
+        : (entry.kind === 'factor' && loc(entry.factor.question)) || text[side + 'Question']);
+      heading.id = key + '-title';
+      top.append(dot, heading);
+      body.setAttribute('role', 'group');
+      body.setAttribute('aria-labelledby', heading.id);
+      body.append(top);
+      var actions = el('div', 'xb-sheet-actions');
+
+      if (adder && own.length >= MAX_OWN) {
+        var full = el('div', 'ac-notice');
+        full.dataset.tone = 'info';
+        full.setAttribute('role', 'status');
+        full.append(el('p', 'ac-notice-text', text.ownFull));
+        var ready = button('xped-btn-primary xb-done', text.done, function () { close(true); });
+        actions.append(ready);
+        body.append(full, actions);
+        state.focus = ready;
+        return;
+      }
+
+      var input, nameError, chosen = 0;
+      if (adder) {
+        var field = el('div', 'xb-field');
+        input = el('input', 'xb-input');
+        input.type = 'text';
+        input.maxLength = 80;
+        input.id = key + '-name';
+        input.autocomplete = 'off';
+        input.placeholder = text.addPlaceholder;
+        var label = el('label', 'xb-field-label', text.addName);
+        label.htmlFor = input.id;
+        nameError = el('p', 'ac-notice ac-notice-inline');
+        nameError.dataset.tone = 'error';
+        nameError.id = key + '-name-error';
+        nameError.hidden = true;
+        input.setAttribute('aria-describedby', nameError.id);
+        input.addEventListener('input', function () { if (input.value.trim()) problem(nameError, input, ''); });
+        field.append(label, input, nameError);
+        body.append(field, el('p', 'xb-ask', text[side + 'Question']));
+        body.lastChild.id = key + '-ask';
+      }
+
+      var scores = el('div', 'xb-scores');
+      scores.setAttribute('role', 'radiogroup');
+      scores.setAttribute('aria-labelledby', adder ? key + '-ask' : heading.id);
+      var ends = el('div', 'xb-ends');
+      ends.id = key + '-ends';
+      var low = (entry.kind === 'factor' && loc(entry.factor.lowLabel)) || text[side + 'Low'];
+      var high = (entry.kind === 'factor' && loc(entry.factor.highLabel)) || text[side + 'High'];
+      ends.append(el('span', '', '1 · ' + low), el('span', '', MAX_SCORE + ' · ' + high));
+      var scoreError = el('p', 'ac-notice ac-notice-inline');
+      scoreError.dataset.tone = 'error';
+      scoreError.id = key + '-score-error';
+      scoreError.hidden = true;
+      scores.setAttribute('aria-describedby', ends.id + (adder ? ' ' + scoreError.id : ''));
+      var now = scoreOfTile(state.tile);
+      var radios = [];
+      for (var n = 1; n <= MAX_SCORE; n++) {
+        var option = el('label', 'xb-score');
+        var radio = el('input', 'xb-score-input');
+        radio.type = 'radio';
+        radio.name = key + '-score';
+        radio.value = String(n);
+        radio.checked = n === now;
+        radio.disabled = editing || !!options.disabled;
+        radio.addEventListener('change', function (event) {
+          var score = Number(event.target.value);
+          if (adder) { chosen = score; problem(scoreError, scores, ''); return; }
+          if (entry.kind === 'factor') value[entry.factor.id] = score;
+          else entry.item.score = score;
+          paintTile(state.tile);
+          remove.hidden = false;
+          changed();
+        });
+        option.append(radio, el('span', 'xb-score-number', String(n)));
+        scores.append(option);
+        radios.push(radio);
+      }
+      body.append(scores, ends);
+      state.focus = adder ? input : radios[now - 1] || radios[0];
+
+      if (adder) {
+        body.append(scoreError);
+        body.noValidate = true;
+        var create = el('button', 'xped-btn xped-btn-primary xb-done', text.addButton);
+        create.type = 'submit';
+        actions.append(create);
+        body.addEventListener('submit', function (event) {
+          event.preventDefault();
+          var name = input.value.trim().slice(0, 80);
+          problem(nameError, input, name ? '' : text.needName);
+          problem(scoreError, scores, chosen ? '' : text.needScore);
+          if (!name) { input.focus(); return; }
+          if (!chosen) { radios[0].focus(); return; }
+          var item = { id: newId(), label: name, category: side, domain: entry.group, score: chosen };
+          own.push(item);
+          var made = tile({ kind: 'own', item: item, side: side, group: entry.group, name: name });
+          state.tile.node.before(made.node);
+          close(false);
+          made.node.focus({ preventScroll: true });
+          changed();
+        });
+        body.append(actions);
+        return;
+      }
+
+      var remove = button('xped-btn-secondary xb-remove', text.remove, function () {
+        if (entry.kind === 'factor') {
+          delete value[entry.factor.id];
+          paintTile(state.tile);
+          close(true);
+        } else {
+          own.splice(own.indexOf(entry.item), 1);
+          var next = parts[side].groups[entry.group].querySelector('.xb-tile.is-add');
+          close(false);
+          state.tile.node.remove();
+          if (next) next.focus({ preventScroll: true });
+        }
         changed();
-        summary.focus();
       });
-      details.append(summary, form);
-      return details;
+      // Only something with a score, or an item of one's own, can be taken away.
+      remove.hidden = editing || !now && entry.kind !== 'own';
+      actions.append(remove, button('xped-btn-primary xb-done', text.done, function () { close(true); }));
+      body.append(actions);
     }
 
     function current() {
-      var out = {};
-      (data.factors || []).forEach(function (factor) { if (value[factor.id] !== undefined) out[factor.id] = level(value[factor.id]); });
-      if (stored._weights) out._weights = stored._weights;
-      if (own.length) out._custom = own.map(function (item) { return Object.assign({}, item); });
+      var out = { _v: 2 };
+      (data.factors || []).forEach(function (factor) { if (factor && has(value, factor.id)) out[factor.id] = value[factor.id]; });
+      if (own.length) out._custom = own.map(function (item) { return { id: item.id, label: item.label, category: item.category, domain: item.domain, score: item.score }; });
       return out;
     }
 
     function draw() {
-      var sides = sidesOf(data, current(), options.loc);
+      var sides = sidesOf(data, current(), loc);
       var next = tilt(sides);
-      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, colors: options.colors || (options.data || {}).colors, from: angle === null ? next : angle, earlier: places });
+      var picture = figure(sides, { variant: 'phone', lang: options.lang, loadLabel: labels.load, resourceLabel: labels.resource, otherColor: data.otherColor,
+        colors: options.colors || data.colors, from: angle === null ? next : angle, earlier: places });
       places = picture.places;
       drawing.replaceChildren(picture);
       angle = next;
       status.textContent = sentence(sides, options.lang);
       parts.load.count.textContent = String(sides.load.length);
       parts.resource.count.textContent = String(sides.resource.length);
-      box.querySelectorAll('.xb-add').forEach(function (details) { details.hidden = own.length >= MAX_OWN; });
     }
 
     function changed() {
@@ -570,13 +908,17 @@
       if (options.onChange) options.onChange(current());
     }
 
-    drawChips();
-    showSide();
+    select('load');
     draw();
     box.headings = { load: parts.load.heading, resource: parts.resource.heading };
     return box;
   }
 
-  root.XpedBalance = { STAGE_HEIGHT: STAGE_HEIGHT, picker: picker, MAX_OWN: MAX_OWN, DOMAINS: DOMAINS, words: words, level: level, sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, colour: function (domain) { return (BALL[domain] || BALL.general)[0]; }, figure: figure };
+  root.XpedBalance = {
+    STAGE_HEIGHT: STAGE_HEIGHT, MAX_OWN: MAX_OWN, MAX_SCORE: MAX_SCORE, GROUPS: GROUPS, TONES: TONES,
+    picker: picker, words: words, fill: fill, scoresOf: scoresOf, pointsOf: pointsOf, groupOf: groupOf, sideOf: sideOf, toneOf: toneOf,
+    sidesOf: sidesOf, groupSides: groupSides, tilt: tilt, sentence: sentence, byColour: byColour, tips: tips,
+    colour: colour, mark: mark, scoreFor: scoreFor, groupFor: groupFor, figure: figure,
+  };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedBalance;
 })(typeof window === 'undefined' ? globalThis : window);
