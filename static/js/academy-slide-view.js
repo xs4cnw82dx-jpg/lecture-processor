@@ -144,6 +144,13 @@
     return target === now ? null : { currentSlideIndex: target, slidePart: delta < 0 ? 99 : 0 };
   }
 
+  /* Whether the session stands on the last page of written answers that the beamer stored for this slide part. */
+  function onLastPage(session) {
+    var pages = session.cardPages;
+    var here = !!pages && pages.slide === (Number(session.currentSlideIndex) || 0) && pages.part === (Number(session.slidePart) || 0);
+    return here && Array.isArray(pages.starts) && (Number(session.cardPage) || 0) >= pages.starts.length - 1;
+  }
+
   /* Course files need the author's sign-in, so a picture is fetched once and shown from memory. */
   function mediaSource(getClient) {
     var cache = {};
@@ -988,7 +995,7 @@
   }
 
   root.XpedSlideView = {
-    create: create, mount: mount, headings: headings, controls: controls, step: step,
+    create: create, mount: mount, headings: headings, controls: controls, step: step, onLastPage: onLastPage,
     mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
   };
 })(window);

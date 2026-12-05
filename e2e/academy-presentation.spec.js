@@ -1052,3 +1052,44 @@ test('two written questions on one slide are paged one after the other, and the 
   expect(labels.at(-1)).toMatch(/van 30$/);
   await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
 });
+
+test('quick presses past the last page with a slow connection never skip the answers of the next slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  const { goTo, code, slides } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift(
+      { id: 'stp_slow_a', title: text('Eerste vraag'), blocks: [{ id: 'blk_slow_a', type: 'reflection', data: { prompt: text('Wat neem je mee?') } }] },
+      { id: 'stp_slow_b', title: text('Tweede vraag'), blocks: [{ id: 'blk_slow_b', type: 'reflection', data: { prompt: text('Wat ga je doen?') } }] });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(1);
+  const many = (block, prefix) => answerAs(request, academyOrigin, code, block, Array.from({ length: 30 }, (_, i) => ['lrn_' + prefix + '_' + String(i).padStart(2, '0'), prefix + ' antwoord ' + (i + 1)]));
+  await many('blk_slow_a', 'eerste');
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: auth, data: { resultsVisible: true } });
+  const label = page.locator('.xp-slide-part');
+  await expect(label).toHaveText(/^Antwoorden 1–\d+ van 30$/, { timeout: 8000 });
+  const pages = await page.evaluate(() => document.querySelector('.xp-slide').pageCount());
+  expect(pages).toBeGreaterThan(2);
+
+  // Every change of the beamer reaches the server late, so the last page turn and the next slide go together.
+  await page.route('**/api/elearning/live-sessions/*', async route => {
+    if (route.request().method() === 'PATCH') await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  for (let press = 0; press < pages; press++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
+  // Wait until the server has answered every change.
+  await expect.poll(async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: auth })).json()).session.currentSlideIndex, { timeout: 10000 }).toBe(2);
+  await page.waitForTimeout(3500);
+  await page.unroute('**/api/elearning/live-sessions/*');
+  await many('blk_slow_b', 'tweede');
+
+  // The second slide starts at its first page, and the arrow shows its next answers before the third slide.
+  await page.locator('#xp-btn-results').click();
+  await expect(label).toHaveText(/^Antwoorden 1–\d+ van 30$/, { timeout: 8000 });
+  const first = await label.textContent();
+  const per = Number(first.match(/–(\d+)/)[1]);
+  await page.keyboard.press('ArrowRight');
+  await expect(label).toHaveText(new RegExp('^Antwoorden ' + (per + 1) + '–\\d+ van 30$'), { timeout: 6000 });
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
+});

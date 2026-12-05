@@ -1125,6 +1125,7 @@ def test_the_beamer_decides_the_pages_of_written_answers_and_every_screen_follow
     assert _patch(client, code, cardPage=2).json['session']['cardPage'] == 1
     assert _patch(client, code, cardPage=2, cardPageOf={'slide': 1, 'part': 1}).json['session']['cardPage'] == 1
     assert _patch(client, code, cardPage=2, cardPageOf={'slide': 2, 'part': 0}).json['session']['cardPage'] == 1
+    assert _patch(client, code, cardPage=2, cardPageOf={'slide': True, 'part': False}).json['session']['cardPage'] == 1
     # Hiding the results, another part or another slide starts at the first page again.
     hidden = _patch(client, code, resultsVisible=False).json['session']
     assert hidden['cardPage'] == 0 and hidden['cardPages'] is None

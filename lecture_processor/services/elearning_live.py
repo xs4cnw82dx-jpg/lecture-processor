@@ -1076,8 +1076,8 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     if 'cardPage' in body:
         page = _whole_number(body['cardPage'], 0, _MAX_CARD_PAGE, 'Choose a valid slide number.')
         # A page turn names its slide and part; one that arrives after the slide or part changed is ignored.
-        where = body.get('cardPageOf')
-        if isinstance(where, dict) and where.get('slide') == here['slide'] and where.get('part') == here['part']:
+        where = body.get('cardPageOf') if isinstance(body.get('cardPageOf'), dict) else {}
+        if all(type(where.get(key)) is int and where[key] == here[key] for key in ('slide', 'part')):
             updated['cardPage'] = page
     pages = updated.get('cardPages') or {}
     if pages.get('slide') == here['slide'] and pages.get('part') == here['part'] and pages.get('starts'):

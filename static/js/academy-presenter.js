@@ -79,8 +79,6 @@
     // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
     sharedPages: '',
-    // A page of written answers after which the server allowed no further page.
-    lastPage: '',
   };
 
   var View = window.XpedSlideView;
@@ -274,7 +272,6 @@
       if (!resp.ok) throw new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
-      if ('cardPage' in patch && data.session && (Number(data.session.cardPage) || 0) < patch.cardPage) state.lastPage = pageKey(data.session);
       // A newer click is already on screen; its own answer follows.
       if (!state.queued) applyPresenterState(data, seq);
     } catch (err) {
@@ -383,15 +380,12 @@
     }
   });
 
-  // The page of written answers shown now, with its slide and part.
-  function pageKey(session) {
-    return [Number(session.currentSlideIndex) || 0, Number(session.slidePart) || 0, Number(session.cardPage) || 0].join('|');
-  }
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
     var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
-    // The server kept an earlier page than the one asked for, so this page is the last one: go on instead.
-    if (patch && 'cardPage' in patch && delta > 0 && state.lastPage === pageKey(state.session)) {
+    // A beamer that follows the first one goes on after the last page that one stored. The first beamer sends
+    // its own pages with every step, so the pages it measures are the ones the server keeps.
+    if (patch && 'cardPage' in patch && delta > 0 && !leader && View.onLastPage(state.session)) {
       patch = View.step(Object.assign({}, state.session, { resultsVisible: false }), state.slides.length, state.slideNode, delta);
     }
     if (!patch) return;
