@@ -5,6 +5,7 @@ import contextlib
 from copy import deepcopy
 import io
 import logging
+import threading
 
 from openpyxl import load_workbook
 import pytest
@@ -223,18 +224,31 @@ def test_an_ended_session_is_never_resumed_and_a_running_one_is_found_without_re
     assert elearning_live.LIVE_COLLECTION not in listed
 
 
-def test_a_session_that_started_before_pointers_were_kept_is_still_resumed(studio_with):
+def test_a_session_that_started_before_pointers_were_kept_is_resumed_and_gets_its_pointer(studio_with, monkeypatch):
     db = FirestoreLikeStore()
     client = studio_with(db)
     now = elearning_live._now()
     db.put('elearning_live_sessions/EARLY2', {
         'code': 'EARLY2', 'expedition_id': 'pres-course', 'ownerUid': 'owner', 'cohort': 'default', 'status': 'active',
         'currentSlideIndex': 1, 'stateVersion': 4, 'createdAt': now - 600, 'updatedAt': now - 60})
+    pointer = elearning_live._running_path('pres-course', 'owner')
     assert client.get(START, headers=_auth()).json['session']['code'] == 'EARLY2'
+    assert db.get(pointer) is None
     elearning_live.reset_memory()
     resumed = client.post(START, headers=_auth(), json={})
     assert resumed.status_code == 200 and resumed.json['session']['code'] == 'EARLY2'
     assert _sessions(db) == ['EARLY2']
+    assert db.get(pointer)['code'] == 'EARLY2'
+
+    # From now on a start and the waiting presenter screen read the pointer, not the course's sessions.
+    listed = []
+    real_list = db.list
+    monkeypatch.setattr(db, 'list', lambda collection, *a, **kw: listed.append(collection) or real_list(collection, *a, **kw))
+    elearning_live.reset_memory()
+    assert client.post(START, headers=_auth(), json={}).json['session']['code'] == 'EARLY2'
+    elearning_live.reset_memory()
+    assert client.get(START, headers=_auth()).json['session']['code'] == 'EARLY2'
+    assert elearning_live.LIVE_COLLECTION not in listed
 
 
 def _put_session(db, code, *, status, age_days, course='pres-course'):
@@ -256,6 +270,31 @@ def test_sessions_that_ended_more_than_90_days_ago_are_removed_and_the_others_st
     assert elearning_live.remove_ended_sessions(db) == 2
     assert _sessions(db) == ['KEEPAA', 'KEEPBB', 'KEEPCC', 'KEEPDD']
     assert elearning_live.remove_ended_sessions(db) == 0
+
+
+def test_the_pointer_goes_with_the_session_it_names_and_a_newer_one_stays(studio_with):
+    db = MemoryStore()
+    client = studio_with(db)
+    pointer = elearning_live._running_path('pres-course', 'owner')
+
+    def started(**body):
+        code = client.post(START, headers=_auth(), json=body).json['session']['code']
+        client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'status': 'ended'})
+        return code
+
+    def ninety_one_days_old(code):
+        db.update_fields(f'elearning_live_sessions/{code}', {'updatedAt': elearning_live._now() - 91 * DAY})
+
+    only = started()
+    ninety_one_days_old(only)
+    assert elearning_live.remove_ended_sessions(db) == 1
+    assert _sessions(db) == [] and db.get(pointer) is None
+
+    older = started()
+    newer = started(forceNew=True)
+    ninety_one_days_old(older)
+    assert elearning_live.remove_ended_sessions(db) == 1
+    assert _sessions(db) == [newer] and db.get(pointer)['code'] == newer
 
 
 def test_a_session_that_changed_after_the_query_stays(monkeypatch):
@@ -356,28 +395,38 @@ def test_removing_old_sessions_leaves_every_report_figure_and_meeting_as_it_was(
     assert client.get(f'/api/elearning/public/live/{old}?sid=sess_phone_late_1').status_code == 404
 
 
+def _close(response):
+    """Close a response as the server does once it has sent it, and wait for what that starts."""
+    response.close()
+    elearning_live.wait_for_cleanup()
+
+
 def test_starting_a_session_removes_old_ones_once_its_response_is_sent_at_most_once_an_hour(studio_with, monkeypatch):
     db = MemoryStore()
     client = studio_with(db)
+    threads = []
+    real_remove = elearning_live.remove_ended_sessions
+    monkeypatch.setattr(elearning_live, 'remove_ended_sessions',
+                        lambda *a, **kw: threads.append(threading.current_thread()) or real_remove(*a, **kw))
     _put_session(db, 'GONEAA', status='ended', age_days=120)
     started = client.post(START, headers=_auth(), json={})
     assert started.status_code == 201 and 'GONEAA' in _sessions(db)
-    # The server closes the response once it has sent it; only then the old session goes.
-    started.close()
+    # Only once the server has sent the response does the old session go, in a thread of its own.
+    _close(started)
     assert 'GONEAA' not in _sessions(db)
+    assert len(threads) == 1 and threads[0] is not threading.current_thread()
 
     _put_session(db, 'LATERA', status='ended', age_days=120)
     resumed = client.post(START, headers=_auth(), json={})
     assert resumed.status_code == 200
-    resumed.close()
-    again = client.post(START, headers=_auth(), json={'forceNew': True})
-    again.close()
-    assert 'LATERA' in _sessions(db)
+    _close(resumed)
+    _close(client.post(START, headers=_auth(), json={'forceNew': True}))
+    assert 'LATERA' in _sessions(db) and len(threads) == 1
 
     later = elearning_live._now() + 3601
     monkeypatch.setattr(elearning_live, '_now', lambda: later)
-    client.post(START, headers=_auth(), json={'forceNew': True}).close()
-    assert 'LATERA' not in _sessions(db)
+    _close(client.post(START, headers=_auth(), json={'forceNew': True}))
+    assert 'LATERA' not in _sessions(db) and len(threads) == 2
 
 
 def test_the_isolated_preview_keeps_old_sessions(studio_with, monkeypatch):
@@ -385,7 +434,7 @@ def test_the_isolated_preview_keeps_old_sessions(studio_with, monkeypatch):
     client = studio_with(db)
     monkeypatch.setenv('ENABLE_LIVE_SESSION_CLEANUP', '0')
     _put_session(db, 'KEEPAA', status='ended', age_days=120)
-    client.post(START, headers=_auth(), json={}).close()
+    _close(client.post(START, headers=_auth(), json={}))
     assert 'KEEPAA' in _sessions(db)
 
 

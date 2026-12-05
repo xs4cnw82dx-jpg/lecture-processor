@@ -93,6 +93,7 @@ _RUNNING: dict[tuple, str] = {}
 _START_LOCKS = tuple(threading.Lock() for _ in range(32))
 _LAST_CLEANUP = [0.0]
 _CLEANUP_LOCK = threading.Lock()
+_cleanup_worker = None
 
 
 def _now() -> float:
@@ -590,6 +591,10 @@ def _running_path(expedition_id: str, uid: str) -> str:
     return f'{RUNNING_COLLECTION}/{key}'
 
 
+def _pointer(expedition_id: str, uid: str, code: str, at: float) -> dict:
+    return {'expedition_id': expedition_id, 'ownerUid': uid, 'code': code, 'updatedAt': at}
+
+
 def _listed_running_code(db, expedition_id: str, uid: str) -> str:
     """The presenter's newest running session, found among all sessions of the course.
 
@@ -655,6 +660,7 @@ def _start_session(db, new_session: dict, *, force_new: bool) -> tuple[dict, boo
     session together with the pointer to it. When two servers start at the same moment, the
     transaction of one of them meets the other's pointer, runs again and resumes that session.
     `forceNew` always starts another session; the pointer then names the newest.
+    A running session found without a pointer gets one, so later starts and checks read only that.
     """
     expedition_id, uid = new_session['expedition_id'], new_session['ownerUid']
     pointer_path = _running_path(expedition_id, uid)
@@ -666,12 +672,13 @@ def _start_session(db, new_session: dict, *, force_new: bool) -> tuple[dict, boo
             session = unit.get(f'{LIVE_COLLECTION}/{code}') if code else None
             # An ended session, or one nobody steered for 12 hours, is never resumed.
             if _running(session) and session.get('ownerUid') == uid and session.get('expedition_id') == expedition_id:
+                if pointer is None:
+                    unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
                 return {**session, 'code': code}, False
         code = _free_code(unit)
         doc = {**new_session, 'code': code}
         unit.put(f'{LIVE_COLLECTION}/{code}', doc)
-        unit.put(pointer_path, {'expedition_id': expedition_id, 'ownerUid': uid, 'code': code,
-                                'updatedAt': new_session['createdAt']})
+        unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
         return doc, True
 
     return db.atomic(start)
@@ -735,44 +742,77 @@ def remove_ended_sessions(db, *, limit: int = _CLEANUP_BATCH) -> int:
     A session document holds what the screens showed: the slide, the group, the clock, hidden
     cards. The answers a course collects stand in its results (`elearning_responses`), with their
     own code, meeting and group, and stay. Each removal checks the session again in a transaction,
-    so one that runs again stays; a run that stops halfway is continued by a later one.
+    so one that runs again stays; a run that stops halfway is continued by a later one. The
+    presenter's pointer goes along when it still names this session.
     """
     cutoff = _now() - ENDED_SESSION_DAYS * 86400
     removed = 0
     for row in db.list(LIVE_COLLECTION, 'updatedAt', cutoff, '<', limit=limit, fields=['updatedAt']):
-        path = f"{LIVE_COLLECTION}/{row['_id']}"
+        code = row['_id']
 
-        def remove(unit, path=path):
-            session = unit.get(path, fields=['status', 'updatedAt'])
+        def remove(unit, code=code):
+            path = f'{LIVE_COLLECTION}/{code}'
+            session = unit.get(path, fields=['status', 'updatedAt', 'expedition_id', 'ownerUid'])
             # Ended by hand, or after 12 hours without a change: both count as ended.
             if not session or _status(session) != 'ended' or float(session.get('updatedAt') or 0) >= cutoff:
                 return False
+            pointer_path = (_running_path(session['expedition_id'], session['ownerUid'])
+                            if session.get('expedition_id') and session.get('ownerUid') else '')
+            pointer = unit.get(pointer_path, fields=['code']) if pointer_path else None
             unit.delete(path)
+            if pointer and pointer.get('code') == code:
+                unit.delete(pointer_path)
             return True
 
         if db.atomic(remove):
             removed += 1
-            _forget(row['_id'])
+            _forget(code)
     return removed
 
 
 def _remove_ended_sessions_quietly(db) -> None:
-    if not _CLEANUP_LOCK.acquire(blocking=False):
-        return
     try:
         removed = remove_ended_sessions(db)
         if removed:
             logger.info('Removed %s live sessions that ended more than %s days ago.', removed, ENDED_SESSION_DAYS)
     except Exception:
         logger.warning('Removing old live sessions did not finish; a later start continues.', exc_info=True)
-    finally:
+
+
+def _start_removing(db) -> None:
+    """Remove old ended sessions in a short-lived thread of its own, one run at a time."""
+    global _cleanup_worker
+    if not _CLEANUP_LOCK.acquire(blocking=False):
+        return
+
+    def run():
+        try:
+            _remove_ended_sessions_quietly(db)
+        finally:
+            _CLEANUP_LOCK.release()
+
+    worker = threading.Thread(target=run, name='academy-live-cleanup', daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
         _CLEANUP_LOCK.release()
+        logger.warning('Removing old live sessions could not start; a later start tries again.', exc_info=True)
+        return
+    _cleanup_worker = worker
+
+
+def wait_for_cleanup(timeout: float = 10.0) -> None:
+    """Wait until a removal of old sessions has finished (tests and orderly shutdown)."""
+    worker = _cleanup_worker
+    if worker is not None:
+        worker.join(timeout)
 
 
 def _clean_up_after(response, db) -> None:
     """Once the response that starts a session is sent, remove old ended sessions; at most once an hour.
 
-    The isolated preview turns this off with ENABLE_LIVE_SESSION_CLEANUP=0.
+    The removal runs in its own thread, so no request thread waits for it. The isolated preview
+    turns it off with ENABLE_LIVE_SESSION_CLEANUP=0.
     """
     if not env_truthy('ENABLE_LIVE_SESSION_CLEANUP', '1'):
         return
@@ -781,7 +821,7 @@ def _clean_up_after(response, db) -> None:
         if now_ts - _LAST_CLEANUP[0] < _CLEANUP_INTERVAL_SECONDS:
             return
         _LAST_CLEANUP[0] = now_ts
-    response.call_on_close(lambda: _remove_ended_sessions_quietly(db))
+    response.call_on_close(lambda: _start_removing(db))
 
 
 def _presenter_check_key(expedition_id: str) -> tuple | None:
