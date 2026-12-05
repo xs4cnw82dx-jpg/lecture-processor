@@ -543,6 +543,8 @@ BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
 FACTOR_TEXTS = {'question': 200, 'lowLabel': 80, 'highLabel': 80}
 # The short code of an Instagram post, as in instagram.com/p/<code>.
 INSTAGRAM_POST_RE = re.compile(r'^[A-Za-z0-9_-]{5,64}$')
+# The title of that post, copied from the list of posts, so learner pages need not load the list.
+POST_TITLE_LIMIT = 80
 
 
 def safe_external_url(raw: object) -> str:
@@ -660,6 +662,9 @@ def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
         post = entry.get('post').strip() if isinstance(entry.get('post'), str) else ''
         if INSTAGRAM_POST_RE.fullmatch(post):
             factor['post'] = post
+            title = normalize_localized(entry.get('postTitle'), POST_TITLE_LIMIT, default_lang)
+            if _has_text(title):
+                factor['postTitle'] = title
         # People no longer see a hidden factor; earlier answers about it still count.
         if entry.get('hidden'):
             factor['hidden'] = True
@@ -1331,6 +1336,10 @@ def build_default_expedition(title: str = 'xPEDitie Pijn — Nieuw ontwerp', def
     })
 
 
+# Texts of a list item that are copied from elsewhere in every language, so nobody translates them.
+UNTRANSLATED_ITEM_TEXTS = frozenset({'postTitle'})
+
+
 def _walk_localized_fields(expedition: dict):
     """Yield (field_key, location_label, localized_dict) for every translatable text field."""
     yield ('startPage.eyebrow', 'Start Page · Eyebrow', expedition['startPage']['eyebrow'])
@@ -1382,6 +1391,8 @@ def _walk_localized_fields(expedition: dict):
                             if not isinstance(item, dict) or not item.get('id'):
                                 continue
                             for subkey, subval in item.items():
+                                if subkey in UNTRANSLATED_ITEM_TEXTS:
+                                    continue
                                 if isinstance(subval, dict) and all(lang in subval for lang in SUPPORTED_LANGUAGES):
                                     sf_label = FIELD_LOCATION_LABELS.get(subkey, subkey)
                                     yield (

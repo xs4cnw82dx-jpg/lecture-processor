@@ -148,6 +148,29 @@ def test_an_item_keeps_an_instagram_post_only_as_its_short_code(post, kept):
     assert factor.get('post') == kept
 
 
+def test_the_title_of_a_post_is_kept_only_next_to_a_valid_post_and_within_its_length():
+    title = _text('Slapen met pijn', 'Schlafen mit Schmerzen')
+    kept = _block(_course(_factor('f_a', post='C9xAbcD', postTitle=title)))['data']['factors'][0]
+    assert kept['post'] == 'C9xAbcD' and kept['postTitle'] == title
+    for without in ({}, {'post': ''}, {'post': 'abc'}, {'post': 'https://www.instagram.com/p/C9xAbcD/'}):
+        assert 'postTitle' not in _block(_course(_factor('f_a', postTitle=title, **without)))['data']['factors'][0]
+    assert 'postTitle' not in _block(_course(_factor('f_a', post='C9xAbcD', postTitle=_text(''))))['data']['factors'][0]
+    assert _block(_course(_factor('f_a', post='C9xAbcD', postTitle=_text('x' * 80))))['data']['factors'][0]['postTitle']['nl'] == 'x' * 80
+    with pytest.raises(model.CourseSizeLimit) as refused:
+        _course(_factor('f_a', post='C9xAbcD', postTitle=_text('x', 'x' * 81)))
+    assert refused.value.limit == 80
+    assert refused.value.field == ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'factors', 0, 'postTitle', 'de']
+
+
+def test_the_title_of_a_post_is_copied_from_the_list_of_posts_and_never_translated():
+    course = _course(_factor('f_a', post='C9xAbcD', postTitle=_text('Slapen met pijn'), question=_text('Hoe vaak?')))
+    keys = [row['key'] for row in model.extract_translation_rows(course, 'nl', 'de', canonical_source=True)]
+    assert any(key.endswith('.factors.f_a.question') for key in keys)
+    assert not any('postTitle' in key for key in keys)
+    with pytest.raises(model.ElearningError, match='Unknown translation field'):
+        model.apply_translation_patch(course, 'de', {'mod.mod_1.stp.stp_1.blk.blk_bal.factors.f_a.postTitle': 'Schlafen'})
+
+
 @pytest.mark.parametrize('domains, chosen, colour', [
     (['bio', 'psycho'], None, 'coral'),
     (['bio', 'general', 'general'], None, 'general'),

@@ -21,7 +21,7 @@
     takeaway: { label: 400, detail: 300, contact: 160, note: 300 },
     module: { title: 300, subtitle: 500, milestoneMessage: 600 },
     step: { title: 300, authorNotes: 4000, presenterNotes: 4000, phoneText: 600, branchValue: 120 },
-    entry: { label: 400, feedback: 1200, detail: 1500, citation: 800, url: 600, question: 200, lowLabel: 80, highLabel: 80 },
+    entry: { label: 400, feedback: 1200, detail: 1500, citation: 800, url: 600, question: 200, lowLabel: 80, highLabel: 80, postTitle: 80 },
     picture: { label: 400, detail: 300, alt: 400 },
     tableCell: 40,
     url: 600,
