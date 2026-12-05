@@ -4326,19 +4326,15 @@
     dot.setAttribute('aria-hidden', 'true');
     return dot;
   }
-  // What participants see when an item has no question or end labels of its own, per side and course language.
-  var BALANCE_ASK = {
-    nl: { load: ['Hoeveel speelt dit nu mee?', 'Een beetje', 'Heel sterk'], resource: ['Hoeveel helpt dit je nu?', 'Een beetje', 'Heel veel'] },
-    de: { load: ['Wie stark spielt das gerade mit?', 'Ein wenig', 'Sehr stark'], resource: ['Wie sehr hilft Ihnen das gerade?', 'Ein wenig', 'Sehr viel'] },
-  };
-  var ASK_FIELDS = ['question', 'lowLabel', 'highLabel'];
-  // The grey text of an empty field: what participants see in this language until the author writes it.
+  // The grey text of an empty field: what participants see in this language until the author writes it. The question
+  // and end labels of a side come from the same words the participants' pages use (XpedBalance.words).
+  var ASK_WORDS = { question: 'Question', lowLabel: 'Low', highLabel: 'High' };
   function balancePlaceholder(factor, key, lang, defLang) {
     var other = Model.getLocalized(factor[key], lang, defLang);
     if (String(other || '').trim()) return other;
     if (key === 'label') return uiText('balanceItems.namePlaceholder');
-    var asks = (BALANCE_ASK[lang] || BALANCE_ASK.nl)[factor.category === 'resource' ? 'resource' : 'load'];
-    return asks[ASK_FIELDS.indexOf(key)];
+    var words = window.XpedBalance && window.XpedBalance.words ? window.XpedBalance.words(lang) : {};
+    return words[(factor.category === 'resource' ? 'resource' : 'load') + ASK_WORDS[key]] || '';
   }
 
   /* The Instagram posts an author can link to an item, from the list the page names. Learner pages never load
