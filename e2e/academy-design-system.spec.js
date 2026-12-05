@@ -266,6 +266,8 @@ test('the number of a scale stands in the middle of its pill, in the editor and 
   const draft = Model.createExpeditionPreset('blank', 'Schaalcontrole', 'nl');
   const scale = Model.createBlock('scale');
   scale.data.question = { nl: 'Hoe zeker voel je je?', en: '', de: '' };
+  // Up to eleven numbers are buttons to tap; a longer scale keeps the slider with its pill.
+  scale.data.max = 20;
   draft.modules[0].steps[0].blocks = [scale];
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
   const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
@@ -278,16 +280,16 @@ test('the number of a scale stands in the middle of its pill, in the editor and 
     await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
     await page.locator('.el-step-row').first().click();
     const inEditor = page.locator('.xped-scale-value-pill').first();
-    await expect(inEditor).toHaveText('5');
+    await expect(inEditor).toHaveText('10');
     const editor = await inkOffset(inEditor);
     expect(editor.up, 'editor').toBeLessThanOrEqual(1);
     expect(editor.across, 'editor').toBeLessThanOrEqual(1);
 
     await page.goto(academyOrigin + '/start/' + share.token);
     await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
-    await page.getByRole('button', { name: 'Kies midden (5)' }).click();
+    await page.getByRole('button', { name: 'Kies midden (10)' }).click();
     const inPlayer = page.locator('.xped-scale-value-pill');
-    await expect(inPlayer).toHaveText('5');
+    await expect(inPlayer).toHaveText('10');
     const player = await inkOffset(inPlayer);
     expect(player.up, 'player').toBeLessThanOrEqual(1);
     expect(player.across, 'player').toBeLessThanOrEqual(1);

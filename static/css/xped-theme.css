@@ -1879,6 +1879,198 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   .xped-scale-wrap .xped-step-kicker-row > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .xped-scale-wrap .xped-step-kicker-row .el-btn-row { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; }
 }
+/* ==========================================================================
+   Learner controls in the Academy: one look in the player and on the live phone,
+   which builds its questions with these classes too (academy-live-participant.js).
+   - A choice is a white row with a ring, or a box when more can be chosen, at its end.
+   - Chosen is navy with a yellow check, everywhere: rows, picture cards, pills, numbers.
+   - The right answer is mint with a check; one's own wrong choice is amber with a cross.
+   - Buttons are pills of one height; rows and fields have the corners of the step card's
+     inner parts; numbers are circles, as the scores of the balance.
+   ========================================================================== */
+:is([data-product="academy"], [data-academy-player]) {
+  /* The edge of a field stands out from its card at 3:1 or more; a choice is known by its words. */
+  --xped-control-line: #8f897d;
+  --xped-check: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%);
+  --xped-cross: polygon(16% 0, 50% 34%, 84% 0, 100% 16%, 66% 50%, 100% 84%, 84% 100%, 50% 66%, 16% 100%, 0 84%, 34% 50%, 0 16%);
+}
+.xped-surface-scope[data-learner-appearance="dark"] { --xped-control-line: var(--xped-border-strong); }
+
+/* Buttons: pills of one height. Yellow stays for the way on at the end of a station. */
+:is([data-product="academy"], [data-academy-player]) .xped-btn:is(.xped-btn-primary, .xped-btn-secondary, .xped-btn-sun) {
+  min-height: 48px;
+  padding-block: 11px;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+:is([data-product="academy"], [data-academy-player]) .xped-btn-secondary { border-color: var(--xped-border-strong); }
+/* A phone keeps hover after a tap, so a tapped pill keeps its own colour there. */
+@media (hover: none) {
+  :is([data-product="academy"], [data-academy-player]) .xped-btn-primary:hover:not([disabled]) { background: var(--xped-navy); transform: none; }
+  :is([data-product="academy"], [data-academy-player]) .xped-btn-secondary:hover:not([disabled]) { border-color: var(--xped-border-strong); background: var(--xped-surface); }
+  :is([data-product="academy"], [data-academy-player]) .xped-btn-sun:hover:not([disabled]) { background: var(--xped-yellow); transform: none; }
+}
+
+/* A row to choose: multiple choice, fable or fact, steps for the mini-plan. */
+:is([data-product="academy"], [data-academy-player]) .xped-option-btn {
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 14px 12px 16px;
+  border: 1.5px solid var(--xped-border);
+  border-radius: var(--xped-radius-md);
+  background: var(--xped-surface);
+  color: var(--xped-navy);
+  font: var(--xped-weight-semibold, 700) 1rem/1.35 var(--xped-font-body);
+  text-align: start;
+  transform: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.16s ease, transform 0.14s var(--xped-spring);
+}
+/* A phone keeps hover after a tap, so only a pointer that hovers shows it. */
+:is([data-product="academy"], [data-academy-player]) .xped-option-btn:hover { border-color: var(--xped-border); background: var(--xped-surface); transform: none; }
+@media (hover: hover) {
+  :is([data-product="academy"], [data-academy-player]) button.xped-option-btn:not(.is-selected, .is-correct, .is-incorrect):hover { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
+}
+:is([data-product="academy"], [data-academy-player]) button.xped-option-btn:active:enabled { transform: scale(0.985); }
+:is([data-product="academy"], [data-academy-player]) .xped-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+.xped-option-detail { display: block; margin-top: 3px; color: var(--xped-ink-muted); font-size: 0.9375rem; font-weight: 400; line-height: 1.4; }
+/* "Juist antwoord" under the words of the right one, once it is shown. */
+:is(.xped-option-label, .xped-picture-copy) > .xped-option-key { display: block; margin-top: 3px; color: var(--xped-mint-ink); font-size: 0.875rem; font-weight: var(--xped-weight-semibold, 700); }
+:is(.xped-option-label, .xped-picture-copy) > .xped-option-key.sr-only { position: absolute; }
+.xped-option-mark { position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box; width: 24px; height: 24px; margin-inline-start: auto; border: 2px solid var(--xped-ink-muted); border-radius: 50%; background: var(--xped-surface); transition: background-color 0.15s ease, border-color 0.15s ease; }
+.xped-option-mark.is-box { border-radius: 7px; }
+:is(.xped-option-mark, .xped-picture-mark)::after { content: none; width: 12px; height: 10px; background: currentColor; clip-path: var(--xped-check); }
+:is([data-product="academy"], [data-academy-player]) .xped-option-btn.is-selected {
+  border-color: var(--xped-navy);
+  background: var(--xped-navy);
+  color: var(--xped-on-navy);
+  box-shadow: 0 6px 16px rgba(6, 41, 64, 0.14);
+}
+:is([data-product="academy"], [data-academy-player]) .is-selected > :is(.xped-option-mark, .xped-picture-mark) { border-color: var(--xped-yellow); background: var(--xped-yellow); color: var(--xped-navy-ink); }
+:is([data-product="academy"], [data-academy-player]) .is-selected > :is(.xped-option-mark, .xped-picture-mark)::after { content: ''; }
+:is([data-product="academy"], [data-academy-player]) .xped-option-btn.is-selected .xped-option-detail { color: color-mix(in srgb, var(--xped-on-navy) 82%, transparent); }
+/* The right answer and one's own wrong choice, after checking or once the presenter shows it. */
+:is([data-product="academy"], [data-academy-player]) :is(.xped-option-btn, .xped-picture-card).is-correct { border-color: var(--xped-mint); background: var(--xped-mint-soft); color: var(--xped-navy); box-shadow: none; }
+:is([data-product="academy"], [data-academy-player]) :is(.xped-option-btn, .xped-picture-card).is-incorrect { border-color: var(--xped-amber); background: var(--xped-amber-soft); color: var(--xped-amber-ink); box-shadow: none; }
+:is([data-product="academy"], [data-academy-player]) :is(.xped-option-btn, .xped-picture-card).is-muted { opacity: 0.56; }
+:is([data-product="academy"], [data-academy-player]) .is-correct > :is(.xped-option-mark, .xped-picture-mark) { border-color: var(--xped-mint); background: var(--xped-mint); color: var(--xped-on-fill); }
+:is([data-product="academy"], [data-academy-player]) .is-incorrect > :is(.xped-option-mark, .xped-picture-mark) { border-color: var(--xped-amber); background: var(--xped-amber-mark); color: var(--xped-amber-ink); }
+:is([data-product="academy"], [data-academy-player]) :is(.is-correct, .is-incorrect) > :is(.xped-option-mark, .xped-picture-mark)::after { content: ''; }
+:is([data-product="academy"], [data-academy-player]) .is-incorrect > :is(.xped-option-mark, .xped-picture-mark)::after { width: 10px; height: 10px; clip-path: var(--xped-cross); }
+:is([data-product="academy"], [data-academy-player]) .is-incorrect .xped-option-detail { color: var(--xped-amber-ink); }
+/* Fable or fact are two rows like any other choice, side by side where there is room. */
+:is([data-product="academy"], [data-academy-player]) .xped-myth-btn { justify-content: flex-start; padding: 12px 14px 12px 16px; font-size: 1rem; }
+:is([data-product="academy"], [data-academy-player]) .xped-myth-row { gap: 10px; margin-top: 14px; }
+/* Steps for the mini-plan are rows with a box. */
+:is([data-product="academy"], [data-academy-player]) .xped-plan-chip.xped-option-btn { display: flex; width: 100%; }
+
+/* Picture cards: chosen like a row. On a phone they are rows; on the smallest phones the picture stands above the words. */
+:is([data-product="academy"], [data-academy-player]) .xped-picture-card { border-width: 1.5px; transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-card:hover { border-color: var(--xped-border); }
+@media (hover: hover) {
+  :is([data-product="academy"], [data-academy-player]) button.xped-picture-card:not(.is-selected, .is-correct, .is-incorrect):hover { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
+}
+:is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-selected { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); box-shadow: 0 6px 16px rgba(6, 41, 64, 0.14); }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-selected .xped-picture-detail { color: color-mix(in srgb, var(--xped-on-navy) 82%, transparent); }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-incorrect .xped-picture-detail { color: var(--xped-amber-ink); }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-art :is(img, svg) { border-radius: var(--xped-radius-sm); }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-label { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-detail { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+@container xped-blocks (max-width: 279px) {
+  :is([data-product="academy"], [data-academy-player]) .xped-picture-card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 46px 14px 12px; }
+  :is([data-product="academy"], [data-academy-player]) .xped-picture-art { height: 100px; aspect-ratio: auto; justify-items: start; }
+  :is([data-product="academy"], [data-academy-player]) .xped-picture-art :is(img, svg) { width: auto; max-width: 100%; }
+  :is([data-product="academy"], [data-academy-player]) .xped-picture-mark { top: auto; bottom: 14px; translate: none; }
+}
+
+/* Background questions: pills, with a line between the questions. */
+:is([data-product="academy"], [data-academy-player]) .xped-profile-question { gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--xped-border); }
+:is([data-product="academy"], [data-academy-player]) .xped-profile-question > :is(strong, h3) { margin: 0; color: var(--xped-navy); font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
+:is([data-product="academy"], [data-academy-player]) .xped-profile-option { min-height: 48px; padding: 10px 18px; border-width: 1.5px; font-size: 1rem; font-weight: var(--xped-weight-semibold, 700); text-align: start; transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+:is([data-product="academy"], [data-academy-player]) .xped-profile-option:hover { border-color: var(--xped-border); }
+:is([data-product="academy"], [data-academy-player]) .xped-profile-option.is-selected { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); }
+@media (hover: hover) {
+  :is([data-product="academy"], [data-academy-player]) button.xped-profile-option:not(.is-selected):hover { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
+}
+
+/* A number to tap, as the five scores of the balance. Two even rows when the scale has more than six. */
+.xped-number-grid { display: grid; grid-template-columns: repeat(var(--xped-number-columns, 6), minmax(0, 1fr)); gap: 8px; justify-items: center; margin: 0; }
+.xped-number-grid[data-columns="2"] { --xped-number-columns: 2; }
+.xped-number-grid[data-columns="3"] { --xped-number-columns: 3; }
+.xped-number-grid[data-columns="4"] { --xped-number-columns: 4; }
+.xped-number-grid[data-columns="5"] { --xped-number-columns: 5; }
+.xped-number { display: grid; place-items: center; box-sizing: border-box; width: 100%; max-width: 52px; min-width: 44px; aspect-ratio: 1; padding: 0; border: 2px solid var(--xped-border-strong); border-radius: 50%; background: var(--xped-surface); color: var(--xped-navy); font: 700 1.125rem/1 var(--xped-font-body); font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.24s var(--xped-spring); }
+@media (hover: hover) { .xped-number:hover:enabled:not(.is-selected) { border-color: var(--xped-navy); } }
+.xped-number.is-selected { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); transform: scale(1.06); }
+.xped-number:disabled { cursor: default; }
+.xped-number-grid + .xped-scale-labels { margin-top: 10px; }
+.xped-scale-labels > :last-child { text-align: end; }
+@container xped-blocks (max-width: 309px) {
+  .xped-number-grid[data-columns="6"] { --xped-number-columns: 4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xped-number, :is([data-product="academy"], [data-academy-player]) :is(.xped-option-btn, .xped-option-mark, .xped-picture-card, .xped-profile-option) { transition: none; }
+  .xped-number.is-selected { transform: none; }
+}
+
+/* Ranking: the yellow place, the words, and two round buttons. */
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item { padding: 10px 10px 10px 14px; border-color: var(--xped-border); color: var(--xped-navy); font-size: 1rem; font-weight: var(--xped-weight-semibold, 700); line-height: 1.35; }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child { flex: 1; min-width: 0; gap: 12px; }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn { border: 1.5px solid var(--xped-border-strong); border-radius: 50%; touch-action: manipulation; }
+@media (hover: hover) { :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:hover:enabled { border-color: var(--xped-navy); } }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:disabled { opacity: 0.35; }
+
+/* One text field: in the player and on the live phone. 16 px, so a phone does not zoom in. */
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--xped-control-line);
+  border-radius: var(--xped-radius-md);
+  background: var(--xped-surface);
+  color: var(--xped-ink);
+  font: 400 max(16px, 1rem)/1.45 var(--xped-font-body);
+  box-shadow: none;
+}
+[data-academy-player] :is(.xped-textarea, .xl-textarea) { min-height: 112px; resize: vertical; }
+/* The live phone's code field has the same corners. */
+[data-academy-player] .xl-code-input { border-radius: var(--xped-radius-md); }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea)::placeholder { color: var(--xped-ink-muted); opacity: 1; }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):focus { border-color: var(--xped-blue); outline: 2px solid var(--xped-blue); outline-offset: -2px; box-shadow: none; }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):disabled { opacity: 0.6; }
+
+/* A field with the button that adds what was typed: side by side where there is room, the button under it on a phone. */
+:is([data-product="academy"], [data-academy-player]) .xped-input-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+:is([data-product="academy"], [data-academy-player]) .xped-input-actions > :is(.xped-input, .xl-text-input) { flex: 1 1 14rem; min-width: 0; }
+:is([data-product="academy"], [data-academy-player]) .xped-input-actions > .xped-btn { flex: 0 0 auto; }
+@container xped-blocks (max-width: 419px) {
+  :is([data-product="academy"], [data-academy-player]) .xped-input-actions { flex-direction: column; }
+  :is([data-product="academy"], [data-academy-player]) .xped-input-actions > :is(.xped-input, .xl-text-input) { flex: none; }
+  :is([data-product="academy"], [data-academy-player]) .xped-input-actions > .xped-btn { width: 100%; }
+}
+
+/* Words of one's own: mint pills, as the word cloud shows them on the big screen, each with a large cross. */
+:is([data-product="academy"], [data-academy-player]) .xped-word-tags.has-room { min-height: 44px; }
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 0 0 16px;
+  border-radius: var(--xped-radius-pill);
+  background: var(--xped-mint-soft);
+  color: var(--xped-mint-ink);
+  font-size: 1rem;
+  font-weight: var(--xped-weight-semibold, 700);
+  line-height: 1.3;
+}
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip > span { min-width: 0; padding-block: 10px; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip > button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: 400 22px/1 var(--xped-font-body); cursor: pointer; }
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip:not(:has(> button)) { padding-inline-end: 16px; }
+
 .xped-limit-meta { margin-top: 8px; font-size: 0.82rem; font-weight: var(--xped-weight-semibold, 600); }
 .xped-limit-meta.is-warn { color: var(--xped-warning-ink); }
 .xped-bp-copy-fallback {
@@ -1988,6 +2180,8 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .el-consent-card details p { margin: .35rem 0 0; }
 
 .xped-summary-export { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: 1.25rem; }
+/* With the take-home panel, only the field to copy by hand stays here, and only when it is needed. */
+.xped-summary-export:has(> .xped-textarea:only-child[hidden]) { display: none; }
 .xped-summary-export .xped-btn { font-size: .9rem; }
 .el-player-nav.el-summary-finish { justify-content: flex-end; }
 .xped-chart { padding: 1rem 1.25rem; border-radius: var(--xped-radius-md); background: var(--xped-canvas); }
@@ -2213,9 +2407,11 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xb-drawing { width: 100%; max-width: 260px; margin: 0 auto; }
 .xb-status { margin: 0; font-size: 0.95rem; font-weight: 700; line-height: 1.3; text-align: center; }
 /* Two tabs of one width when both names fit; a longer name takes the room it needs, and never gets cut off. */
-.xb-tabs { display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
-.xb-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
-.xb-tab-name { overflow-wrap: anywhere; }
+/* Each tab is at least as wide as its name, so a tab that does not fit beside the other goes to a line of its own,
+   also with large text; there its name may wrap. */
+.xb-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
+.xb-tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: fit-content; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; text-align: center; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
+.xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; }
 .xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
 /* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
    xped-balance.js, with dark letters on a light colour. */
@@ -2299,7 +2495,7 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 .xb-input[aria-invalid="true"] { border-color: var(--ac-notice-danger-ink); }
 .xb-sheet-body .ac-notice-inline { margin: 0; }
 .xb-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-.xb-sheet-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
+.xb-sheet-actions .xped-btn { padding-inline: 20px; }
 .xb-remove { margin-inline-end: auto; }
 .xb-remove[hidden] { display: none; }
 
@@ -2321,6 +2517,12 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
   .xb-count { min-width: 20px; padding: 0 5px; font-size: 0.78rem; line-height: 20px; }
   /* The panel keeps its five buttons, its labels and Klaar inside a small phone. */
   .xb-sheet-body { padding: 14px 12px; }
+}
+/* With large text the scale and the tabs would cover the screen, so they scroll with the page.
+   A container query measures in the picker's own text size. */
+@container xb-picker (max-width: 14em) {
+  .xb-head { position: static; }
+  .xb-head.is-stuck { box-shadow: none; }
 }
 /* On the smallest phones the names come first; the number of items is in the scale above. */
 @container xb-picker (max-width: 270px) {
@@ -2387,6 +2589,8 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xb-add-summary::-webkit-details-marker { display: none; }
 .xb-add-summary:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add[open] .xb-add-summary { border-style: solid; border-color: var(--xped-blue); }
+/* "+ Zelf toevoegen" looks as the tile of the scores view: no arrow. */
+.xb-picker .xb-add > summary.xb-add-summary::after { content: none; }
 /* The form opens at once, without the height animation of other Academy disclosures: only then can its name field take
    the focus within the tap that opens it, so a phone shows its keyboard. */
 .xb-picker .xb-add-wrap > details.xb-add::details-content { transition: none; }
@@ -2396,10 +2600,10 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 /* The four groups two by two; a long name takes a second line instead of a row of its own. */
 .xb-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .xb-area { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--xped-border-strong); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; text-align: start; cursor: pointer; touch-action: manipulation; transition: border-color 0.16s ease, background-color 0.16s ease; }
-.xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); box-shadow: inset 0 0 0 1px var(--xped-navy); }
+.xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); }
 .xb-area:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add-actions { display: flex; justify-content: flex-end; }
-.xb-add-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
+.xb-add-actions .xped-btn { padding-inline: 20px; }
 @container xb-tiles (min-width: 520px) {
   .xb-chip { flex: 0 1 calc((100% - 16px) / 3); }
 }
@@ -2434,11 +2638,13 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xs-card img { display: block; width: 100%; height: auto; border: 1px solid var(--xped-border); border-radius: var(--xped-radius-md); background: var(--xped-card-paper); -webkit-touch-callout: default; }
 .xs-keep { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; color: var(--xped-navy); cursor: pointer; }
 .xs-keep input { width: 22px; height: 22px; }
-.xs-swipe, .xs-status { margin: 0; color: var(--xped-ink-muted); line-height: 1.45; text-align: center; }
+.xs-swipe { margin: 0; color: var(--xped-ink-muted); line-height: 1.45; text-align: center; }
+/* The ways to keep the card: one stack of pills, the pictures first; under it one notice. */
+.xs-buttons, .xs-status { box-sizing: border-box; width: 100%; max-width: 360px; margin-inline: auto; }
+.xs-buttons { display: grid; gap: 10px; }
+.xs-buttons > .xped-btn { width: 100%; }
 .xs-status:empty { display: none; }
-.xs-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.xs-save, .xs-pdf { flex: 1 1 220px; max-width: 360px; min-height: 52px; padding: 10px 18px; border: 2px solid var(--xped-navy); border-radius: var(--xped-radius-md); background: var(--xped-navy); color: var(--xped-on-navy); font: inherit; font-weight: 700; cursor: pointer; }
-.xs-pdf { background: var(--xped-surface); color: var(--xped-navy); }
+.xs-save { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); }
 .xs-how { color: var(--xped-ink); line-height: 1.5; text-align: start; }
 .xs-how summary { display: flex; align-items: center; min-height: 44px; color: var(--xped-blue); font-weight: 700; cursor: pointer; }
 .xs-how ol { margin: 0 0 8px; padding-inline-start: 22px; }

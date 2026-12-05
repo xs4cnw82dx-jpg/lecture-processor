@@ -13,6 +13,15 @@
   var svgNs = 'http://www.w3.org/2000/svg';
   // The Academy names text styles in words: Tekst, Kop, Kleine kop.
   function academyLook() { return typeof document !== 'undefined' && document.documentElement.dataset.product === 'academy'; }
+  /* The Academy's learner controls (xped-theme.css): the same rows, numbers and buttons as on the live phone.
+     The editor shows them too; Lecture Processor keeps its own. */
+  function learnerControls() { return academyLook() || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-academy-player')); }
+  // A ring, or a box when more can be chosen, at the end of a row to choose; CSS draws its check or cross.
+  function choiceMark(multiple) {
+    var mark = el('span', 'xped-option-mark' + (multiple ? ' is-box' : ''));
+    mark.setAttribute('aria-hidden', 'true');
+    return mark;
+  }
   function styleName(tag) {
     if (tag === 'h2') return uiText('builder.styleHeading');
     if (tag === 'h3') return uiText('builder.styleSmallHeading');
@@ -1384,6 +1393,8 @@
     feedbackHost.setAttribute('aria-live', 'polite');
     var peerHost = el('div');
     var letters = 'ABCDEFGHIJKLMNOPQRST';
+    // A learner chooses by the words and the mark at the end; the editor names the options by their letter.
+    var learner = learnerControls() && !editable;
 
     function evaluateMultiSet(sel) {
       var correctIds = (data.options || []).filter(function (o) { return !!o.isCorrect; }).map(function (o) { return o.id; });
@@ -1416,7 +1427,12 @@
         var oldKey = child.querySelector('.xped-option-key');
         if (oldKey) oldKey.remove();
         var badge = child.querySelector('.xped-option-state');
-        if (badge) {
+        if (learner) {
+          // The mark at the end shows the check or the cross; the words say it under the answer.
+          var words = child.querySelector('.xped-option-label');
+          if (showGrade && o.isCorrect) words.appendChild(el('span', 'xped-option-key', Model.ui(lang, 'correctChoice')));
+          else if (showGrade && s) words.appendChild(el('span', 'xped-option-key sr-only', Model.ui(lang, 'incorrectChoice')));
+        } else if (badge) {
           badge.textContent = '';
           if (s) {
             var incorrect = showGrade && !o.isCorrect;
@@ -1499,16 +1515,19 @@
         btn.setAttribute('role', allowMulti ? 'checkbox' : 'radio');
         btn.setAttribute('aria-checked', selectedList.indexOf(opt.id) >= 0 ? 'true' : 'false');
       }
-      btn.appendChild(el('span', 'xped-option-letter', letter));
+      if (!learner) btn.appendChild(el('span', 'xped-option-letter', letter));
       var lblSpan = field(el('span', 'xped-option-label', Model.getLocalized(opt.label, lang, defLang)), opt.label);
       if (editable) {
         makeEditable(lblSpan, uiText('Option ') + (idx + 1), true, function (v) { onEdit(block, 'option:' + opt.id, v); }, notifyFocus);
         nameEditable(lblSpan, academyLook() ? uiText('builder.optionLetter', { letter: letter }) : uiText('Option ') + letter);
       }
       btn.appendChild(lblSpan);
-      var stateMark = el('span', 'xped-option-state');
-      stateMark.setAttribute('aria-hidden', 'true');
-      btn.appendChild(stateMark);
+      if (learner) btn.appendChild(choiceMark(allowMulti));
+      else {
+        var stateMark = el('span', 'xped-option-state');
+        stateMark.setAttribute('aria-hidden', 'true');
+        btn.appendChild(stateMark);
+      }
       if (interactive) {
         btn.addEventListener('click', function () {
           var nextSel = allowMulti
@@ -1632,14 +1651,20 @@
     }
 
     // UX-105: Neutral before answering — zero pre-answer X/Check cues!
+    var learner = learnerControls() && !editable;
     ['myth', 'fact'].forEach(function (val) {
       var btn = el('button', 'xped-option-btn xped-myth-btn');
       btn.type = 'button';
       btn.setAttribute('aria-pressed', picked === val ? 'true' : 'false');
-      var icoSlot = el('span', 'xped-myth-status-ico');
-      icoSlot.setAttribute('aria-hidden', 'true');
-      btn.appendChild(icoSlot);
-      btn.appendChild(el('span', '', Model.ui(lang, val)));
+      // A learner sees two rows like any other choice, with the mark at the end.
+      if (learner) {
+        btn.append(el('span', 'xped-option-label', Model.ui(lang, val)), choiceMark(false));
+      } else {
+        var icoSlot = el('span', 'xped-myth-status-ico');
+        icoSlot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(icoSlot);
+        btn.appendChild(el('span', '', Model.ui(lang, val)));
+      }
       if (interactive) {
         btn.addEventListener('click', function () {
           picked = val;
@@ -1673,6 +1698,75 @@
     var midV = Math.round((minV + maxV) / 2);
     var hasValue = answers[block.id] !== undefined && answers[block.id] !== null && answers[block.id] !== '';
     var curVal = hasValue ? Number(answers[block.id]) : midV;
+    var feedbackText = Model.getLocalized(data.feedback, lang, defLang);
+    function scaleEnds(id) {
+      var ends = el('div', 'xped-scale-labels');
+      ends.id = id;
+      ends.appendChild(field(el('span', '', Model.scaleEndLabel(minV, Model.getLocalized(data.minLabel, lang, defLang))), data.minLabel));
+      ends.appendChild(field(el('span', '', Model.scaleEndLabel(maxV, Model.getLocalized(data.maxLabel, lang, defLang))), data.maxLabel));
+      return ends;
+    }
+    if (learnerControls() && maxV > minV && maxV - minV <= 10) {
+      // Numbers to tap, as on the live phone and as the scores of the balance: nobody has to aim with a slider.
+      // More than six numbers stand in two even rows.
+      var count = maxV - minV + 1;
+      var numbers = el('div', 'xped-number-grid');
+      numbers.dataset.columns = String(count <= 6 ? count : Math.ceil(count / 2));
+      numbers.setAttribute('role', 'radiogroup');
+      labelControl(numbers, sq);
+      var endsId = 'scale-end-' + instanceId;
+      numbers.setAttribute('aria-describedby', endsId);
+      var chosenNumber = hasValue ? curVal : null;
+      var peerNumbers = el('div');
+      var drawNumbers = function () {
+        Array.prototype.forEach.call(numbers.children, function (number) {
+          var on = Number(number.dataset.value) === chosenNumber;
+          number.classList.toggle('is-selected', on);
+          number.setAttribute('aria-checked', String(on));
+          number.tabIndex = on || (chosenNumber === null && Number(number.dataset.value) === minV) ? 0 : -1;
+        });
+      };
+      var chooseNumber = function (value) {
+        chosenNumber = value;
+        drawNumbers();
+        onAnswer(block.id, value);
+        if (block.settings && block.settings.showPeerResults && fetchAggregate) {
+          fetchAggregate(block.id).then(function (agg) {
+            peerNumbers.textContent = '';
+            renderPeerBars(peerNumbers, block, agg, lang, defLang);
+          });
+        }
+      };
+      for (var value = minV; value <= maxV; value += 1) {
+        var number = el('button', 'xped-number', String(value));
+        number.type = 'button';
+        number.dataset.value = String(value);
+        number.setAttribute('role', 'radio');
+        number.disabled = !interactive;
+        numbers.appendChild(number);
+      }
+      if (interactive) {
+        numbers.addEventListener('click', function (event) {
+          var number = event.target.closest('.xped-number');
+          if (number) chooseNumber(Number(number.dataset.value));
+        });
+        // Arrow keys move along the numbers, as in any group of radio buttons.
+        numbers.addEventListener('keydown', function (event) {
+          var delta = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0);
+          var from = event.target.closest('.xped-number');
+          if (!delta || !from) return;
+          event.preventDefault();
+          var next = Math.min(maxV, Math.max(minV, Number(from.dataset.value) + delta));
+          chooseNumber(next);
+          numbers.querySelector('[data-value="' + next + '"]').focus();
+        });
+      }
+      drawNumbers();
+      wrap.append(numbers, scaleEnds(endsId));
+      if (feedbackText) wrap.appendChild(el('p', 'xped-caption', feedbackText));
+      wrap.appendChild(peerNumbers);
+      return wrap;
+    }
     var sw = el('div', 'xped-scale-wrap' + (!hasValue && interactive ? ' is-untouched' : ''));
     var topRow = el('div', 'xped-step-kicker-row');
     topRow.appendChild(el('span', '', Model.ui(lang, 'yourAnswer')));
@@ -1725,14 +1819,9 @@
       });
     }
     sw.appendChild(slider);
-    var lbls = el('div', 'xped-scale-labels');
-    lbls.id = lblsId;
-    lbls.appendChild(field(el('span', '', Model.scaleEndLabel(minV, Model.getLocalized(data.minLabel, lang, defLang))), data.minLabel));
-    lbls.appendChild(field(el('span', '', Model.scaleEndLabel(maxV, Model.getLocalized(data.maxLabel, lang, defLang))), data.maxLabel));
-    sw.appendChild(lbls);
+    sw.appendChild(scaleEnds(lblsId));
     wrap.appendChild(sw);
-    var sfb = Model.getLocalized(data.feedback, lang, defLang);
-    if (sfb) wrap.appendChild(el('p', 'xped-caption', sfb));
+    if (feedbackText) wrap.appendChild(el('p', 'xped-caption', feedbackText));
     wrap.appendChild(peerHostS);
     return wrap;
   }
@@ -1793,7 +1882,8 @@
       inp.setAttribute('aria-describedby', wordNotice.id);
     }
     inp.disabled = !interactive;
-    var addBtn = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addWordBtn'));
+    // Adding what was typed is the main action of the field: the same navy pill as on the live phone and in the balance.
+    var addBtn = el('button', 'xped-btn ' + (learnerControls() ? 'xped-btn-primary' : 'xped-btn-secondary'), Model.ui(lang, 'addWordBtn'));
     addBtn.type = 'button';
     addBtn.disabled = !interactive;
     var countLine = el('p', 'xped-caption xped-limit-meta');
@@ -2259,6 +2349,8 @@
     var planCount = el('p', 'xped-caption xped-limit-meta');
     planCount.setAttribute('aria-live', 'polite');
     var chips = el('div', 'xped-plan-chips');
+    // A learner ticks steps as rows with a box, as on the live phone.
+    var learner = learnerControls() && !editable;
     // Own steps stay on the screen when they are unticked, so they can be ticked again; only ticked ones are kept.
     var ownSteps = planState.custom.slice();
 
@@ -2285,11 +2377,14 @@
       (data.suggestions || []).forEach(function (sug) {
         var txt = Model.getLocalized(sug.label, lang, defLang);
         var isOn = planState.ids.indexOf(sug.id) >= 0;
-        var btn = el('button', 'xped-plan-chip' + (isOn ? ' is-selected' : ''));
+        var btn = el('button', 'xped-plan-chip' + (learner ? ' xped-option-btn' : '') + (isOn ? ' is-selected' : ''));
         btn.type = 'button';
         btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-        if (Icons) btn.appendChild(Icons.icon(isOn ? 'check' : 'plus', 14));
-        btn.appendChild(field(el('span', '', txt), sug.label));
+        if (learner) btn.append(field(el('span', 'xped-option-label', txt), sug.label), choiceMark(true));
+        else {
+          if (Icons) btn.appendChild(Icons.icon(isOn ? 'check' : 'plus', 14));
+          btn.appendChild(field(el('span', '', txt), sug.label));
+        }
         if (interactive) {
           btn.addEventListener('click', function () {
             if (planState.ids.indexOf(sug.id) >= 0) {
@@ -2309,11 +2404,14 @@
       });
       ownSteps.forEach(function (customItem) {
         var ownOn = planState.custom.indexOf(customItem) >= 0;
-        var cbtn = el('button', 'xped-plan-chip' + (ownOn ? ' is-selected' : ''));
+        var cbtn = el('button', 'xped-plan-chip' + (learner ? ' xped-option-btn' : '') + (ownOn ? ' is-selected' : ''));
         cbtn.type = 'button';
         cbtn.setAttribute('aria-pressed', ownOn ? 'true' : 'false');
-        if (Icons) cbtn.appendChild(Icons.icon(ownOn ? 'check' : 'plus', 14));
-        cbtn.appendChild(document.createTextNode(customItem));
+        if (learner) cbtn.append(el('span', 'xped-option-label', customItem), choiceMark(true));
+        else {
+          if (Icons) cbtn.appendChild(Icons.icon(ownOn ? 'check' : 'plus', 14));
+          cbtn.appendChild(document.createTextNode(customItem));
+        }
         if (interactive) {
           cbtn.addEventListener('click', function () {
             if (planState.custom.indexOf(customItem) >= 0) {
@@ -2344,7 +2442,7 @@
       cinp.maxLength = 300;
       cinp.placeholder = Model.ui(lang, 'customGoalPlaceholder');
       cinp.setAttribute('aria-label', cinp.placeholder);
-      var cadd = el('button', 'xped-btn xped-btn-secondary', Model.ui(lang, 'addGoal'));
+      var cadd = el('button', 'xped-btn ' + (learnerControls() ? 'xped-btn-primary' : 'xped-btn-secondary'), Model.ui(lang, 'addGoal'));
       cadd.type = 'button';
       cinp.disabled = cadd.disabled = !interactive;
       function addCustomGoal() {

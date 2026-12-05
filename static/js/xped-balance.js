@@ -113,15 +113,15 @@
   var CLASSIC = {
     nl: {
       hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
-      add: 'Iets van jezelf toevoegen', addLoad: 'Wat wil je toevoegen bij {side}?', addResource: 'Wat wil je toevoegen bij {side}?', area: 'Bij welke categorie past het?', removeOwn: 'Weghalen: {name}',
+      add: '+ Zelf toevoegen', addLoad: 'Wat wil je toevoegen bij {side}?', addResource: 'Wat wil je toevoegen bij {side}?', area: 'Bij welke categorie past het?', removeOwn: 'Weghalen: {name}',
     },
     en: {
       hint: 'Tap to choose. Tap again to make it count more.', levels: ['not chosen', 'a little', 'medium', 'a lot'],
-      add: 'Add something of your own', addLoad: 'What do you want to add under {side}?', addResource: 'What do you want to add under {side}?', area: 'Which category does it fit?', removeOwn: 'Remove: {name}',
+      add: '+ Add your own', addLoad: 'What do you want to add under {side}?', addResource: 'What do you want to add under {side}?', area: 'Which category does it fit?', removeOwn: 'Remove: {name}',
     },
     de: {
       hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
-      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
+      add: '+ Selbst hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
     },
   };
   var classicCatalogue;
