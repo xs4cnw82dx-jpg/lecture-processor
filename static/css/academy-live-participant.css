@@ -191,7 +191,9 @@
 .xl-control > .xped-profile-question { margin-top: 0; }
 .xl-control > .xl-word-chips:empty { display: none; }
 .xl-choice-list:not(.xped-profile-options) { display: grid; gap: 10px; }
-.xl-fields:disabled { opacity: .6; }
+/* Closed answers fade; once the right answer is shown, the question keeps its colours so the right and the
+   own answer stay readable. */
+.xl-fields:disabled:not(:has(.is-correct, .is-incorrect)) { opacity: .6; }
 .xl-question-card > .xped-feedback-box { margin-top: 0; }
 .xl-scale-readout { justify-self: center; }
 

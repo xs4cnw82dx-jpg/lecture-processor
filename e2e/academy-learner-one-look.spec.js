@@ -67,6 +67,21 @@ async function startPlayer(page, origin, live) {
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
 }
 
+// WCAG contrast of a text against what is behind it, as it is seen: faded parents fade both towards the white card.
+const readable = locator => locator.evaluate(node => {
+  const rgba = value => { const parts = (value.match(/[\d.]+/g) || []).map(Number); return parts.length === 3 ? parts.concat(1) : parts; };
+  let alpha = 1;
+  for (let parent = node; parent && !parent.matches('.xl-card'); parent = parent.parentElement) alpha *= Number(getComputedStyle(parent).opacity);
+  let host = node;
+  let back = rgba(getComputedStyle(host).backgroundColor);
+  while (host && back[3] === 0) { host = host.parentElement; back = rgba(getComputedStyle(host).backgroundColor); }
+  const seen = colour => colour.slice(0, 3).map(channel => channel * alpha + 255 * (1 - alpha));
+  const luminance = colour => colour.map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const [hi, lo] = [luminance(seen(rgba(getComputedStyle(node).color))), luminance(seen(back))].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+});
+
 // How a control looks: the colours, the corners and the size that tell a learner what it is and what is chosen.
 const look = locator => locator.evaluate(node => {
   const style = getComputedStyle(node);
@@ -147,6 +162,12 @@ test('once the right answer is shown, the phone marks its own wrong choice and s
     // The wrong choice no longer looks chosen: it has the colour of a wrong answer, as in the player.
     const [wrongLook, rightLook] = await Promise.all([look(wrong), look(right)]);
     expect(wrongLook.background).not.toBe(rightLook.background);
+    // The answers are closed now, yet the question does not fade: "Juist antwoord" stays readable.
+    await expect(wrong).toBeDisabled();
+    await expect(right).toBeDisabled();
+    for (const words of [right.locator('.xped-option-key'), wrong.locator('.xped-option-label')]) {
+      expect(await readable(words)).toBeGreaterThanOrEqual(4.5);
+    }
   } finally { await context.close(); }
 });
 

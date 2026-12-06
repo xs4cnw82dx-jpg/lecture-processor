@@ -867,7 +867,8 @@
 
     makeCards(content).then(function (made) {
       cards = made;
-      say('');
+      // Only the note that the cards are being made goes; what a tap said stays.
+      if (status.textContent === text.making) say('');
       swipe.hidden = made.length < 2;
       if (steps) text.steps.forEach(function (step) { steps.append(el('li', '', fill(step, { n: made.length }))); });
       made.forEach(function (card, index) {

@@ -113,21 +113,32 @@
   var CLASSIC = {
     nl: {
       hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
-      add: '+ Zelf toevoegen', addLoad: 'Wat wil je toevoegen bij {side}?', addResource: 'Wat wil je toevoegen bij {side}?', area: 'Bij welke categorie past het?', removeOwn: 'Weghalen: {name}',
+      add: 'Iets van jezelf toevoegen', addLoad: 'Wat wil je toevoegen bij {side}?', addResource: 'Wat wil je toevoegen bij {side}?', area: 'Bij welke categorie past het?', removeOwn: 'Weghalen: {name}',
     },
     en: {
       hint: 'Tap to choose. Tap again to make it count more.', levels: ['not chosen', 'a little', 'medium', 'a lot'],
-      add: '+ Add your own', addLoad: 'What do you want to add under {side}?', addResource: 'What do you want to add under {side}?', area: 'Which category does it fit?', removeOwn: 'Remove: {name}',
+      add: 'Add something of your own', addLoad: 'What do you want to add under {side}?', addResource: 'What do you want to add under {side}?', area: 'Which category does it fit?', removeOwn: 'Remove: {name}',
     },
     de: {
       hint: 'Tippen Sie zum Auswählen. Tippen Sie noch einmal, damit es mehr zählt.', levels: ['nicht gewählt', 'ein wenig', 'mittel', 'viel'],
-      add: '+ Selbst hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
+      add: 'Etwas Eigenes hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
     },
   };
+  // The Academy names adding something of one's own as its scores view does, also in its built-in words
+  // (the editor's preview in another language). Lecture Processor keeps the words above.
+  var ACADEMY_ADD = { nl: '+ Zelf toevoegen', en: '+ Add your own', de: '+ Selbst hinzufügen' };
+  function academyPage() {
+    var html = root.document && root.document.documentElement;
+    return !!html && (html.getAttribute('data-product') === 'academy' || html.hasAttribute('data-academy-player'));
+  }
   var classicCatalogue;
   function classicWords(lang) {
     var own = catalogueWords();
-    if (!own || own.lang !== (lang || 'nl')) return Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
+    if (!own || own.lang !== (lang || 'nl')) {
+      var built = Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
+      if (academyPage()) built.add = ACADEMY_ADD[lang] || ACADEMY_ADD.nl;
+      return built;
+    }
     if (!classicCatalogue) {
       var uiText = root.Xped.i18n.t;
       classicCatalogue = Object.assign({}, own.words, {

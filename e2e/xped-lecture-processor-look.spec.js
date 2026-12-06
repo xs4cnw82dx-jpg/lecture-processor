@@ -1,0 +1,54 @@
+// Lecture Processor's own e-learning player keeps its look and words; the Academy's learner controls
+// (xped-theme.css, academy-live-participant.js) only change Academy pages.
+const { test, expect } = require('@playwright/test');
+const Model = require('../static/js/elearning-model');
+
+const text = value => Model.loc(value, value, value);
+
+test('the Lecture Processor player keeps its own choices, scale, balance and closing buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const quiz = Model.createBlock('mcq');
+  quiz.data.question = text('Wat geeft jou rust?');
+  const scale = Model.createBlock('scale');
+  scale.data.question = text('Hoeveel vertrouwen heb je?');
+  const plan = Model.createBlock('mini_plan');
+  const balance = Model.createBlock('balance_scale');
+  balance.data.scaleStyle = 'classic';
+  const course = Model.createExpeditionPreset('blank', 'Een dag onderweg', 'nl');
+  course.modules[0].steps[0].blocks = [quiz, scale, plan, balance];
+  await page.route('https://**', route => route.abort());
+  await page.route('**/api/elearning/public/feedback', route => route.fulfill({ json: { expedition: course } }));
+  await page.goto('/elearning/p/feedback?lang=nl');
+  await expect(page.locator('html')).not.toHaveAttribute('data-academy-player');
+  await page.locator('.xped-hero-cta-row button').click();
+
+  // Choices keep their letters and have no ring; the scale keeps its slider.
+  const choices = page.locator('.xped-block-mcq .xped-option-btn');
+  await expect(choices.first().locator('.xped-option-letter')).toHaveText('A');
+  await expect(page.locator('.xped-option-mark')).toHaveCount(0);
+  await expect(page.locator('.xped-block-scale input[type=range]')).toBeVisible();
+  await expect(page.locator('.xped-number')).toHaveCount(0);
+  expect(await page.locator('.xped-block-scale .xped-scale-labels > :last-child').evaluate(node => getComputedStyle(node).textAlign)).not.toBe('end');
+
+  // The own step keeps its hint and its outlined button.
+  await expect(page.getByRole('textbox', { name: 'Of voeg je eigen kleine stap toe…' })).toBeVisible();
+  await expect(page.locator('.xped-block-mini_plan .xped-input-actions .xped-btn')).toHaveClass(/xped-btn-secondary/);
+
+  // The classic balance keeps its words, its two tabs side by side and the light chosen category.
+  const tabs = page.locator('.xb-tabs');
+  expect(await tabs.evaluate(node => getComputedStyle(node).display)).toBe('grid');
+  const add = page.locator('.xb-panel.is-active .xb-add-summary');
+  await expect(add).toHaveText('Iets van jezelf toevoegen');
+  await add.click();
+  const area = page.locator('.xb-panel.is-active .xb-area').first();
+  await area.click();
+  await expect(area).toHaveAttribute('aria-pressed', 'true');
+  await expect(area).toHaveCSS('background-color', 'rgb(230, 244, 253)');
+
+  // The closing card keeps its copy button and its yellow way back.
+  await page.getByRole('button', { name: plan.data.suggestions[0].label.nl }).click();
+  await page.getByRole('button', { name: Model.ui('nl', 'finish') }).click();
+  const card = page.locator('.xped-completion-card');
+  await expect(card.getByRole('button', { name: 'Kopieer tekst', exact: true })).toBeVisible();
+  await expect(card.locator('.xped-btn-sun')).toHaveText(Model.ui('nl', 'restart'));
+});

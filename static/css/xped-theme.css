@@ -1938,7 +1938,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 :is(.xped-option-label, .xped-picture-copy) > .xped-option-key.sr-only { position: absolute; }
 .xped-option-mark { position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box; width: 24px; height: 24px; margin-inline-start: auto; border: 2px solid var(--xped-ink-muted); border-radius: 50%; background: var(--xped-surface); transition: background-color 0.15s ease, border-color 0.15s ease; }
 .xped-option-mark.is-box { border-radius: 7px; }
-:is(.xped-option-mark, .xped-picture-mark)::after { content: none; width: 12px; height: 10px; background: currentColor; clip-path: var(--xped-check); }
+:is(.xped-option-mark, :is([data-product="academy"], [data-academy-player]) .xped-picture-mark)::after { content: none; width: 12px; height: 10px; background: currentColor; clip-path: var(--xped-check); }
 :is([data-product="academy"], [data-academy-player]) .xped-option-btn.is-selected {
   border-color: var(--xped-navy);
   background: var(--xped-navy);
@@ -2003,7 +2003,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 .xped-number.is-selected { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); transform: scale(1.06); }
 .xped-number:disabled { cursor: default; }
 .xped-number-grid + .xped-scale-labels { margin-top: 10px; }
-.xped-scale-labels > :last-child { text-align: end; }
+:is([data-product="academy"], [data-academy-player]) .xped-scale-labels > :last-child { text-align: end; }
 @container xped-blocks (max-width: 309px) {
   .xped-number-grid[data-columns="6"] { --xped-number-columns: 4; }
 }
@@ -2181,7 +2181,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .xped-summary-export { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: 1.25rem; }
 /* With the take-home panel, only the field to copy by hand stays here, and only when it is needed. */
-.xped-summary-export:has(> .xped-textarea:only-child[hidden]) { display: none; }
+:is([data-product="academy"], [data-academy-player]) .xped-summary-export:has(> .xped-textarea:only-child[hidden]) { display: none; }
 .xped-summary-export .xped-btn { font-size: .9rem; }
 .el-player-nav.el-summary-finish { justify-content: flex-end; }
 .xped-chart { padding: 1rem 1.25rem; border-radius: var(--xped-radius-md); background: var(--xped-canvas); }
@@ -2407,11 +2407,14 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 .xb-drawing { width: 100%; max-width: 260px; margin: 0 auto; }
 .xb-status { margin: 0; font-size: 0.95rem; font-weight: 700; line-height: 1.3; text-align: center; }
 /* Two tabs of one width when both names fit; a longer name takes the room it needs, and never gets cut off. */
-/* Each tab is at least as wide as its name, so a tab that does not fit beside the other goes to a line of its own,
-   also with large text; there its name may wrap. */
-.xb-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
-.xb-tab { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: fit-content; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; text-align: center; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
-.xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+.xb-tabs { display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 4px; padding: 4px; border-radius: var(--xped-radius-md); background: var(--xped-surface-soft); }
+.xb-tab { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--xped-navy); font: inherit; font-size: 1rem; font-weight: 700; white-space: nowrap; cursor: pointer; touch-action: manipulation; transition: background-color 0.16s ease, color 0.16s ease; }
+.xb-tab-name { overflow-wrap: anywhere; }
+/* In the Academy each tab is at least as wide as its name, so a tab that does not fit beside the other goes to a line
+   of its own, also with large text; there its name may wrap. */
+:is([data-product="academy"], [data-academy-player]) .xb-tabs { display: flex; flex-wrap: wrap; }
+:is([data-product="academy"], [data-academy-player]) .xb-tab { flex: 1 1 0; box-sizing: border-box; min-width: fit-content; text-align: center; white-space: normal; }
+:is([data-product="academy"], [data-academy-player]) .xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 .xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
 /* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
    xped-balance.js, with dark letters on a light colour. */
@@ -2495,7 +2498,7 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 .xb-input[aria-invalid="true"] { border-color: var(--ac-notice-danger-ink); }
 .xb-sheet-body .ac-notice-inline { margin: 0; }
 .xb-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-.xb-sheet-actions .xped-btn { padding-inline: 20px; }
+.xb-sheet-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
 .xb-remove { margin-inline-end: auto; }
 .xb-remove[hidden] { display: none; }
 
@@ -2521,8 +2524,8 @@ button.xb-tile:hover:enabled { border-color: var(--xped-border-strong); }
 /* With large text the scale and the tabs would cover the screen, so they scroll with the page.
    A container query measures in the picker's own text size. */
 @container xb-picker (max-width: 14em) {
-  .xb-head { position: static; }
-  .xb-head.is-stuck { box-shadow: none; }
+  :is([data-product="academy"], [data-academy-player]) .xb-head { position: static; }
+  :is([data-product="academy"], [data-academy-player]) .xb-head.is-stuck { box-shadow: none; }
 }
 /* On the smallest phones the names come first; the number of items is in the scale above. */
 @container xb-picker (max-width: 270px) {
@@ -2590,7 +2593,7 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 .xb-add-summary:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add[open] .xb-add-summary { border-style: solid; border-color: var(--xped-blue); }
 /* "+ Zelf toevoegen" looks as the tile of the scores view: no arrow. */
-.xb-picker .xb-add > summary.xb-add-summary::after { content: none; }
+:is([data-product="academy"], [data-academy-player]) .xb-picker .xb-add > summary.xb-add-summary::after { content: none; }
 /* The form opens at once, without the height animation of other Academy disclosures: only then can its name field take
    the focus within the tap that opens it, so a phone shows its keyboard. */
 .xb-picker .xb-add-wrap > details.xb-add::details-content { transition: none; }
@@ -2600,10 +2603,11 @@ button.xb-chip { cursor: pointer; touch-action: manipulation; -webkit-tap-highli
 /* The four groups two by two; a long name takes a second line instead of a row of its own. */
 .xb-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .xb-area { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; min-height: 48px; padding: 6px 12px; border: 1.5px solid var(--xped-border-strong); border-radius: 14px; background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; font-weight: var(--xped-weight-semibold, 600); line-height: 1.25; text-align: start; cursor: pointer; touch-action: manipulation; transition: border-color 0.16s ease, background-color 0.16s ease; }
-.xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-navy); color: var(--xped-on-navy); }
+.xb-area[aria-pressed="true"] { border-color: var(--xped-navy); background: var(--xped-blue-soft); box-shadow: inset 0 0 0 1px var(--xped-navy); }
+:is([data-product="academy"], [data-academy-player]) .xb-area[aria-pressed="true"] { background: var(--xped-navy); color: var(--xped-on-navy); box-shadow: none; }
 .xb-area:focus-visible { outline: 3px solid var(--xped-blue); outline-offset: 2px; }
 .xb-add-actions { display: flex; justify-content: flex-end; }
-.xb-add-actions .xped-btn { padding-inline: 20px; }
+.xb-add-actions .xped-btn { min-height: 44px; padding: 8px 20px; }
 @container xb-tiles (min-width: 520px) {
   .xb-chip { flex: 0 1 calc((100% - 16px) / 3); }
 }
