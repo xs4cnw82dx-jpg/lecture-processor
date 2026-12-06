@@ -7,7 +7,7 @@ import logging
 import threading
 
 from lecture_processor.domains.elearning import model
-from lecture_processor.services import elearning_live, elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_drawing_library, elearning_live, elearning_service as studio, elearning_storage
 
 logger = logging.getLogger(__name__)
 TRASH_DAYS = 30
@@ -104,7 +104,9 @@ def erase_expired(db, uid, courses):
 
     def erase():
         try:
-            elearning_storage.delete_expedition(db, eid, uid)
+            # Its drawings stay in the shared library; a failure to keep them leaves the course in the trash.
+            elearning_storage.delete_expedition(
+                db, eid, uid, before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
         except Exception:
             logger.warning('Erasing course %s from the trash did not finish; a later visit retries.', eid, exc_info=True)
         finally:

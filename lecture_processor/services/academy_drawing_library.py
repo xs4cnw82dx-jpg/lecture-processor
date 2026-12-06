@@ -1,0 +1,429 @@
+"""Every drawing in an Academy course also stands in the shared library at /tekeningen.
+
+A slide holds its own copy of a drawing. When a course is saved, made, copied or erased, each of its drawings
+that the library does not hold yet gets an entry there, in the folder "Uit cursussen". The entry belongs to its
+slide: a later version of that drawing replaces the entry's code, until an author changes the drawing itself in
+the library. From then on the entry is the library's own, and the slide's next version gets an entry of its own.
+An entry that an author removed stays removed. Lecture Processor courses never reach this code.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from functools import cached_property, lru_cache
+import hashlib
+import json
+import logging
+from pathlib import Path
+import time
+
+from google.api_core.exceptions import GoogleAPICallError
+
+from lecture_processor.domains.elearning import model
+from lecture_processor.services import elearning_service as studio
+
+logger = logging.getLogger(__name__)
+
+DRAWINGS = 'academy_drawings'
+FOLDERS = 'academy_drawing_folders'
+# One small record per drawing removed for good: the fingerprint of its code, so no course brings it back.
+ERASED = 'academy_drawings_erased'
+MARKER = 'academy_meta/drawings_from_courses'
+COURSES = 'elearning_expeditions'
+MAX_DRAWINGS = 500
+FOLDER = 'map_uit-cursussen'
+FOLDER_NAMES = {'nl': 'Uit cursussen', 'de': 'Aus Kursen'}
+# A slide whose entry an author took over in the library gets a next one, at most this many times.
+GENERATIONS = 3
+# The one pass over the courses that existed before: at most this long per visit, then the next visit continues.
+BACKFILL_SECONDS = 8.0
+# A pass that stopped without saying so (a restart) may be taken over after this long.
+CLAIM_SECONDS = 300
+_ROOT = Path(__file__).resolve().parents[2]
+_HASHES = ['markupHash', 'mobileHash']
+_STORAGE_ERRORS = (GoogleAPICallError, RuntimeError)
+
+
+@lru_cache(maxsize=4)
+def starters(root):
+    """The list of drawings that come with the Academy, read once per process."""
+    folder = Path(root, 'templates', 'xped_starters', 'drawings')
+    return folder, json.loads((folder / 'bibliotheek.json').read_text(encoding='utf-8'))
+
+
+@lru_cache(maxsize=256)
+def starter_markup(folder, name):
+    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
+
+
+def fingerprint(markup):
+    return hashlib.sha256(markup.encode('utf-8')).hexdigest()[:32] if markup else ''
+
+
+def hashes(wide, upright):
+    """What the library looks a drawing up by: its wide code and its upright code, each on its own."""
+    return {'markupHash': fingerprint(wide or ''), 'mobileHash': fingerprint(upright or '')}
+
+
+def hashes_of(row):
+    if 'markupHash' in row:
+        return {'markupHash': row['markupHash'], 'mobileHash': row.get('mobileHash', '')}
+    return hashes(row.get('svgMarkup') or '', row.get('svgMarkupMobile') or '')
+
+
+def auto_id(key, generation=1):
+    """The entry of one drawing on one slide: the same for every version, so edits do not pile up."""
+    return 'tek_auto_' + hashlib.sha256((key if generation == 1 else f'{key}:{generation}').encode('utf-8')).hexdigest()[:16]
+
+
+@lru_cache(maxsize=1)
+def _built_in():
+    """The drawings that come with the Academy, by the fingerprint of their wide code."""
+    folder, manifest = starters(str(_ROOT))
+    found = {}
+    for entry in manifest['drawings']:
+        prints = hashes(starter_markup(folder, entry['wide']), starter_markup(folder, entry['phone']))
+        found.setdefault(prints['markupHash'], set()).add(prints['mobileHash'])
+    return found
+
+
+@dataclass(frozen=True)
+class Drawing:
+    """One drawing in a course: on a slide, or as the picture of a choice."""
+    key: str
+    wide: str
+    upright: str
+    library_id: str
+    title: str
+    alt: str
+
+    @cached_property
+    def prints(self):
+        return hashes(self.wide, self.upright)
+
+    def held_by(self, row):
+        """True when an entry holds this drawing: the same wide code, and the same upright code if this one has it."""
+        prints = hashes_of(row)
+        return prints['markupHash'] == self.prints['markupHash'] and (
+            not self.upright or prints['mobileHash'] == self.prints['mobileHash'])
+
+
+def _entries(node, key):
+    value = node.get(key) if isinstance(node, dict) else None
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
+
+
+def _text(value, lang):
+    if isinstance(value, dict):
+        for code in (lang, 'nl', 'de', *value):
+            text = value.get(code)
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        return ''
+    return value.strip() if isinstance(value, str) else ''
+
+
+def _code(value):
+    return value if isinstance(value, str) and value.startswith('<svg') else ''
+
+
+def _course_id(course):
+    return str(course.get('id') or course.get('_id') or '')
+
+
+def _library_id(value):
+    try:
+        return model.identifier(value, 'drawing') if value else ''
+    except model.ElearningError:
+        return ''
+
+
+def course_drawings(course):
+    """Every drawing a course holds, with the title and description its entry starts with."""
+    if not isinstance(course, dict):
+        return []
+    course_id = _course_id(course)
+    lang = course.get('defaultLanguage') or 'nl'
+    course_title = _text(course.get('title'), lang)
+    found = []
+    for module in _entries(course, 'modules'):
+        for step in _entries(module, 'steps'):
+            step_title = _text(step.get('title'), lang)
+            for block in _entries(step, 'blocks'):
+                data = block.get('data') if isinstance(block.get('data'), dict) else {}
+                block_id = str(block.get('id') or '')
+                if not block_id:
+                    continue
+                if block.get('type') == 'custom_visual' and data.get('preset') == 'custom-svg' and _code(data.get('svgMarkup')):
+                    alt = _text(data.get('alt'), lang)
+                    title = _text(data.get('title'), lang) or step_title or alt or course_title
+                    found.append(Drawing(f'{course_id}:{block_id}', data['svgMarkup'], _code(data.get('svgMarkupMobile')),
+                                         _library_id(data.get('libraryId')), title, alt))
+                # The pictures of a picture question can be drawings too.
+                for option in _entries(data, 'options'):
+                    media = option.get('media') if isinstance(option.get('media'), dict) else {}
+                    if not _code(option.get('svgMarkup')) or media.get('kind', 'none') != 'none' or not option.get('id'):
+                        continue
+                    alt = _text(option.get('alt'), lang)
+                    title = _text(option.get('label'), lang) or step_title or alt or course_title
+                    found.append(Drawing(f"{course_id}:{block_id}:{option['id']}", option['svgMarkup'], '', '', title, alt))
+    return found
+
+
+class _Lookup:
+    """The library read one drawing at a time: a save changes few drawings, usually none."""
+
+    def __init__(self, db):
+        self.db = db
+        self._count = None
+
+    def entry(self, drawing_id):
+        row = self.db.get(f'{DRAWINGS}/{drawing_id}', fields=[*_HASHES, 'autoKey'])
+        if row is not None and 'markupHash' not in row:
+            # A drawing kept before entries had fingerprints.
+            row.update(hashes_of(self.db.get(f'{DRAWINGS}/{drawing_id}', fields=['svgMarkup', 'svgMarkupMobile']) or {}))
+        return row
+
+    def erased(self, drawing_id):
+        return self.db.get(f'{ERASED}/{drawing_id}') is not None
+
+    def elsewhere(self, drawing, own_id):
+        """True when another entry, or a drawing removed for good, holds this drawing."""
+        wide = drawing.prints['markupHash']
+        rows = [row for row in self.db.list(DRAWINGS, 'markupHash', wide, limit=20, fields=_HASHES) if row['_id'] != own_id]
+        rows += self.db.list(ERASED, 'markupHash', wide, limit=20, fields=_HASHES)
+        return any(drawing.held_by(row) for row in rows)
+
+    def count(self):
+        if self._count is None:
+            self._count = self.db.count(DRAWINGS, [])
+        return self._count
+
+    def wrote(self, drawing_id, row, added):
+        if added:
+            self._count = self.count() + 1
+
+
+class _Snapshot:
+    """The whole library in memory, for the one pass over every course: each drawing costs no lookup."""
+
+    def __init__(self, db):
+        self.rows = {}
+        for row in db.list(DRAWINGS, limit=None, fields=[*_HASHES, 'autoKey']):
+            if 'markupHash' not in row:
+                row.update(_fill(db, row['_id']) or {})
+            self.rows[row['_id']] = row
+        self.gone = {row['_id']: row for row in db.list(ERASED, limit=None)}
+
+    def entry(self, drawing_id):
+        return self.rows.get(drawing_id)
+
+    def erased(self, drawing_id):
+        return drawing_id in self.gone
+
+    def elsewhere(self, drawing, own_id):
+        return any(drawing.held_by(row) for drawing_id, row in self.rows.items() if drawing_id != own_id) or any(
+            drawing.held_by(row) for row in self.gone.values())
+
+    def count(self):
+        return len(self.rows)
+
+    def wrote(self, drawing_id, row, _added):
+        self.rows[drawing_id] = row
+
+
+def _fill(db, drawing_id):
+    """Gives a drawing kept before this version its fingerprints, so a later lookup finds it."""
+    path = f'{DRAWINGS}/{drawing_id}'
+
+    def fill(unit):
+        row = unit.get(path)
+        if not row:
+            return None
+        found = hashes_of(row)
+        if 'markupHash' not in row:
+            unit.update_fields(path, found)
+        return found
+
+    return db.atomic(fill)
+
+
+def _plan(view, drawing):
+    """Which entry should hold this drawing, or why none should change."""
+    built_in = _built_in().get(drawing.prints['markupHash'])
+    if built_in is not None and (not drawing.upright or drawing.prints['mobileHash'] in built_in):
+        return None, 'built_in'
+    if drawing.library_id:
+        picked = view.entry(drawing.library_id)
+        if picked is not None and drawing.held_by(picked):
+            return None, 'picked'
+    target = own = None
+    for generation in range(1, GENERATIONS + 1):
+        drawing_id = auto_id(drawing.key, generation)
+        row = view.entry(drawing_id)
+        if row is None:
+            if view.erased(drawing_id):
+                return None, 'removed'
+            target = drawing_id
+            break
+        if row.get('autoKey') == drawing.key:
+            target, own = drawing_id, row
+            break
+    if target is None:
+        return None, 'taken'
+    if own is not None and hashes_of(own) == drawing.prints:
+        return None, 'same'
+    if view.elsewhere(drawing, target):
+        return None, 'elsewhere'
+    if own is None and view.count() >= MAX_DRAWINGS:
+        return None, 'full'
+    return target, 'write'
+
+
+def _write(db, view, drawing, drawing_id, course, by):
+    path = f'{DRAWINGS}/{drawing_id}'
+    stamp = studio.now()
+    lang = course.get('defaultLanguage') or 'nl'
+    source = {'id': _course_id(course), 'title': _text(course.get('title'), lang)[:200]}
+    code = {'svgMarkup': drawing.wide, 'svgMarkupMobile': drawing.upright, **drawing.prints}
+
+    def write(unit):
+        current = unit.get(path)
+        if current is None:
+            if unit.get(f'{ERASED}/{drawing_id}'):
+                return 'removed', None
+            folder = unit.get(f'{FOLDERS}/{FOLDER}')
+            marker = None if folder else unit.get(MARKER) or {}
+            folder_id = FOLDER
+            if marker is not None and marker.get('folderMade'):
+                # An author removed the folder: new entries stand without one.
+                folder_id = ''
+            elif marker is not None:
+                unit.put(f'{FOLDERS}/{FOLDER}', {'name': FOLDER_NAMES['nl'], 'names': dict(FOLDER_NAMES), 'createdAt': stamp})
+                unit.put(MARKER, {**marker, 'folderMade': True})
+            doc = {'title': (drawing.title or source['title'] or 'Tekening')[:80], 'folder': folder_id, 'alt': drawing.alt[:400],
+                   **code, 'autoKey': drawing.key, 'fromCourse': source, 'createdAt': stamp, 'updatedAt': stamp,
+                   'updatedBy': by or 'xPED'}
+            unit.put(path, doc)
+            return 'added', doc
+        if current.get('autoKey') != drawing.key:
+            return 'taken', None
+        if hashes_of(current) == drawing.prints:
+            return 'same', None
+        # The newest version of the slide's drawing. Its name, folder and description stay as authors set them,
+        # and a removed entry stays removed: putting it back brings this version.
+        doc = {key: value for key, value in current.items() if key != '_id'}
+        doc.update(code, fromCourse=source, updatedAt=stamp, updatedBy=by or current.get('updatedBy') or 'xPED')
+        unit.put(path, doc)
+        return 'updated', doc
+
+    outcome, doc = db.atomic(write)
+    if doc is not None:
+        view.wrote(drawing_id, doc, outcome == 'added')
+    return outcome
+
+
+def keep(db, course, before=None, *, by='', strict=False, view=None):
+    """Keeps every drawing of `course` that is new or changed since `before` in the library.
+
+    With `strict`, a storage failure stops and is raised, so the caller does not go on without the drawings.
+    Otherwise it is logged and the rest waits for the next save. Returns how each drawing went.
+    """
+    previous = {drawing.key: (drawing.wide, drawing.upright) for drawing in course_drawings(before)} if before else {}
+    changed = [drawing for drawing in course_drawings(course) if previous.get(drawing.key) != (drawing.wide, drawing.upright)]
+    tally = Counter()
+    if not changed:
+        return tally
+    view = view or _Lookup(db)
+    for drawing in changed:
+        try:
+            drawing_id, outcome = _plan(view, drawing)
+            if drawing_id:
+                outcome = _write(db, view, drawing, drawing_id, course, by)
+        except _STORAGE_ERRORS:
+            if strict:
+                raise
+            logger.warning('The drawings of course %s could not be kept in the library now.', _course_id(course), exc_info=True)
+            tally['failed'] += 1
+            break
+        except Exception:
+            # One drawing that cannot be kept never stops the others.
+            logger.exception('A drawing of course %s could not be kept in the library.', _course_id(course))
+            tally['failed'] += 1
+            continue
+        tally[outcome] += 1
+    if tally['full']:
+        logger.warning('The drawings library holds %s drawings; %s drawing(s) of course %s were not kept.',
+                       MAX_DRAWINGS, tally['full'], _course_id(course))
+    return tally
+
+
+def keep_saved(db, course, before=None, *, by=''):
+    """After a course was saved: the save has succeeded, whatever happens here."""
+    try:
+        return keep(db, course, before, by=by)
+    except Exception:
+        logger.warning('Keeping the drawings of course %s in the library did not finish.', _course_id(course), exc_info=True)
+        return Counter()
+
+
+def keep_before_erase(db, course):
+    """Before a course is erased for good. A storage failure stops the erase, which a later attempt resumes."""
+    return keep(db, course, by=course.get('owner_email') or '', strict=True)
+
+
+def backfill(db, *, budget=None):
+    """Keeps the drawings of every course that existed before this version, also in the trash, once.
+
+    One visit claims the pass, so two visits never do it together. A visit spends at most `BACKFILL_SECONDS`
+    and remembers which courses it finished; the next visit continues with the rest. Returns True once done.
+    """
+    if (db.get(MARKER) or {}).get('backfilledAt'):
+        return True
+    stamp = studio.now()
+
+    def claim(unit):
+        marker = unit.get(MARKER) or {}
+        if marker.get('backfilledAt') or stamp - float(marker.get('backfillClaimedAt') or 0) < CLAIM_SECONDS:
+            return None
+        unit.put(MARKER, {**marker, 'backfillClaimedAt': stamp})
+        return list(marker.get('backfillDone') or [])
+
+    done = db.atomic(claim)
+    if done is None:
+        return False
+    done = set(done)
+    limit = BACKFILL_SECONDS if budget is None else budget
+    started = time.monotonic()
+    finished = []
+    complete = False
+    try:
+        view = _Snapshot(db)
+        waiting = [row['_id'] for row in db.list(COURSES, limit=None, fields=['owner_uid']) if row['_id'] not in done]
+        for course_id in waiting:
+            if finished and time.monotonic() - started > limit:
+                break
+            course = db.get(f'{COURSES}/{course_id}')
+            if course:
+                keep(db, {**course, 'id': course_id}, by=course.get('owner_email') or '', strict=True, view=view)
+            finished.append(course_id)
+        else:
+            complete = True
+    except Exception:
+        logger.warning('Keeping the drawings of earlier courses stopped; a later visit continues.', exc_info=True)
+
+    def record(unit):
+        marker = {key: value for key, value in (unit.get(MARKER) or {}).items()
+                  if key not in ('backfillClaimedAt', 'backfillDone')}
+        if complete:
+            marker['backfilledAt'] = studio.now()
+        else:
+            marker['backfillDone'] = sorted(done | set(finished))
+        unit.put(MARKER, marker)
+
+    try:
+        db.atomic(record)
+    except Exception:
+        logger.warning('The progress of keeping earlier drawings was not saved; the pass resumes later.', exc_info=True)
+        return False
+    return complete
