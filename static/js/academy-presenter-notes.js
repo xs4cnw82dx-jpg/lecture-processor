@@ -394,7 +394,7 @@
     'xpn-next': () => step(1),
     'xpn-results': () => change({ resultsVisible: !session.resultsVisible }),
     'xpn-reveal': () => change({ revealCorrect: !session.revealCorrect }),
-    'xpn-lock': () => change(View.lockChange(session)),
+    'xpn-lock': () => change(View.lockChange(slideAt(Number(session.currentSlideIndex) || 0), session)),
     'xpn-group': () => change({ spotlightSessionId: '', resultsVisible: true }),
     'xpn-spotlight': () => { if (!session.spotlightSessionId) change({ pickRandomSpotlight: true }); },
     'xpn-another': () => change({ pickRandomSpotlight: true }),

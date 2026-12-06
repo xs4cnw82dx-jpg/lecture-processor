@@ -1214,35 +1214,20 @@ def _has_right_answer(block: dict) -> bool:
     return kind == 'myth_fact' or (kind == 'mcq' and data.get('graded') is not False) or (kind == 'image_choice' and bool(data.get('graded')))
 
 
-def _blocks_on_screen(session_doc: dict, slide: dict) -> list[dict]:
-    """The blocks of the part of the slide the beamer shows now; all of them when the slide has one part."""
-    blocks = slide.get('blocks') or []
-    parts = session_doc.get('slideParts') or {}
-    if parts.get('slide') != session_doc.get('currentSlideIndex') or int(parts.get('count') or 1) < 2:
-        return blocks
-    ids = [block.get('id') for block in blocks]
-    starts = [ids.index(start) for start in parts.get('starts') or [] if start in ids]
-    if not starts:
-        return blocks
-    part = min(int(session_doc.get('slidePart') or 0), len(starts) - 1)
-    return blocks[starts[part] if part else 0:starts[part + 1] if part + 1 < len(starts) else len(blocks)]
-
-
 def _closed_questions(session_doc: dict, slide: dict | None) -> set[str]:
     """The questions on the slide that phones may not answer now.
 
-    The presenter closes all of them by hand. Showing the right answer closes the questions that have one on the
-    part of the slide on the screen, also while the results are hidden again, so nobody moves to the right answer
-    once the room has seen it. A written answer or a later part stays open. Taking the right answer away opens
-    them again; the parts of a slide share it, as they share the results.
+    The presenter closes all of them by hand. Showing the right answer closes every question on the slide that
+    has one, also while the results are hidden again, so nobody moves to the right answer once the room has seen
+    it: phones then know the right answer of each of them, whatever part of the slide the beamer shows. A written
+    answer stays open. Taking the right answer away opens them again.
     """
     questions = [block for block in (slide or {}).get('blocks') or [] if block.get('type') in _INTERACTIVE_TYPES]
     if session_doc.get('votingLocked'):
         return {block.get('id') for block in questions}
     if not session_doc.get('revealCorrect'):
         return set()
-    shown = {block.get('id') for block in _blocks_on_screen(session_doc, slide)}
-    return {block.get('id') for block in questions if block.get('id') in shown and _has_right_answer(block)}
+    return {block.get('id') for block in questions if _has_right_answer(block)}
 
 
 def _without_answer_key(slide: dict) -> dict:
@@ -1302,19 +1287,17 @@ def public_get_live_state(runtime, raw_code: str):
 
     # Made of what a phone shows only: the clock, the group, a hidden card or how the beamer divides
     # a slide change nothing on a phone, so they cost a room of phones no new download.
+    shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
+             int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
+    etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
+            f'-{int(spotlight_active)}-{int(stores)}-{status}"')
+    if request.headers.get('If-None-Match') == etag:
+        return _phone_headers(make_response('', 304), etag, entry)
+
     # A session that is over shows its closing card; the slides stay out.
     current_slide = _current_slide(session_doc, course['slides']) if status != 'ended' else None
     closed = _closed_questions(session_doc, current_slide)
     questions = [block.get('id') for block in (current_slide or {}).get('blocks') or [] if block.get('type') in _INTERACTIVE_TYPES]
-    # Which questions are closed changes with the part on the screen while the right answer is shown.
-    closed_mark = hashlib.sha256(','.join(sorted(closed)).encode()).hexdigest()[:8] if closed else '0'
-    shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
-             int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
-    etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}-{status}-{closed_mark}"')
-    if request.headers.get('If-None-Match') == etag:
-        return _phone_headers(make_response('', 304), etag, entry)
-
     reveal = bool(session_doc.get('revealCorrect') and session_doc.get('resultsVisible'))
     my_answers = {}
     if key and current_slide:

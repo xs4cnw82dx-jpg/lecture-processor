@@ -110,9 +110,15 @@
   function hasRightAnswer(block) {
     return block.type === 'myth_fact' || (block.type === 'mcq' && block.data && block.data.graded !== false) || (block.type === 'image_choice' && block.data && block.data.graded);
   }
+  /* The answers are closed by hand, or all of them by the right answer when every question on the slide has one.
+     A written answer next to such a question stays open, so the presenter can still close it by hand. */
+  function answersClosed(slide, session) {
+    var questions = (slide && slide.blocks || []).filter(function (block) { return POLLS.includes(block.type); });
+    return !!(session.votingLocked || (session.revealCorrect && questions.length && questions.every(hasRightAnswer)));
+  }
   // Opening the answers also takes the right answer away, because it keeps them closed as well.
-  function lockChange(session) {
-    return session.votingLocked || session.revealCorrect ? { votingLocked: false, revealCorrect: false } : { votingLocked: true };
+  function lockChange(slide, session) {
+    return answersClosed(slide, session) ? { votingLocked: false, revealCorrect: false } : { votingLocked: true };
   }
 
   /* What the presenter can do on this slide. The beamer and the second screen offer the same. */
@@ -121,8 +127,8 @@
     var balance = blocks.some(function (block) { return block.type === 'balance_scale'; });
     var graded = blocks.some(hasRightAnswer);
     return {
-      // The answers are closed by hand or by the right answer; the button to close them says which way to go.
-      closed: !!(session.votingLocked || session.revealCorrect),
+      // The button to close the answers says which way it goes.
+      closed: answersClosed(slide, session),
       results: !!(blocks.length && slide.hasInteractive),
       reveal: graded && !!session.resultsVisible,
       balance: balance,

@@ -1373,7 +1373,7 @@ def test_showing_the_right_answer_closes_its_question_until_it_is_taken_away(liv
     assert _answer(client, code, 'sess_reveal_phone1', block='blk_ref', value='Nog iets').status_code == 409
 
 
-def test_the_right_answer_closes_the_questions_of_the_part_on_the_screen(live_env):
+def test_the_right_answer_closes_its_questions_on_every_part_of_the_slide(live_env):
     client, db = live_env
     _seed_presentation_course(db)
     stored = db.get('elearning_expeditions/pres-course')
@@ -1382,25 +1382,29 @@ def test_the_right_answer_closes_the_questions_of_the_part_on_the_screen(live_en
         {'id': f'blk_q{n}', 'type': 'mcq', 'data': {'question': {'nl': f'Vraag {n}'}, 'options': options}} for n in (1, 2)]})
     db.put('elearning_expeditions/pres-course', model.validate_authored_expedition(stored) | {
         key: stored[key] for key in ('id', 'owner_uid', 'members', 'member_emails', 'share')})
-    code = _start(client, slide=4)
 
-    def phone():
-        return client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1').json
-
-    # One part: both questions are on the screen, so a phone of any age closes everything.
+    # A statement and a written answer in two parts: the phones know the right answer on both parts.
+    code = _start(client)
+    _patch(client, code, slideParts={'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']})
+    assert _answer(client, code, 'sess_parts_phone1', value='fact').status_code == 200
     _patch(client, code, resultsVisible=True, revealCorrect=True)
-    assert phone()['closedQuestions'] == ['blk_q1', 'blk_q2'] and phone()['votingLocked'] is True
-    # Two parts: only the question on the screen is closed; the next one opens when it is not yet shown.
-    _patch(client, code, slideParts={'slide': 4, 'count': 2, 'starts': ['blk_q1', 'blk_q2']})
-    first = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1')
-    assert first.json['closedQuestions'] == ['blk_q1'] and first.json['votingLocked'] is False
-    assert _answer(client, code, 'sess_parts_phone1', block='blk_q2', value='opt_a').status_code == 200
-    assert _answer(client, code, 'sess_parts_phone1', block='blk_q1', value='opt_b').status_code == 409
-    # The parts share the right answer as they share the results: the next part shows its own at once.
+    assert _answer(client, code, 'sess_parts_phone1', value='myth').status_code == 409
     _patch(client, code, slidePart=1)
-    moved = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1', headers={'If-None-Match': first.headers['ETag']})
-    assert moved.status_code == 200 and moved.json['closedQuestions'] == ['blk_q2']
-    assert _answer(client, code, 'sess_parts_phone1', block='blk_q2', value='opt_b').status_code == 409
+    state = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone1').json
+    assert state['currentSlide']['blocks'][0]['data']['correctAnswer'] == 'myth'
+    assert state['closedQuestions'] == ['blk_mf'] and state['votingLocked'] is False
+    assert _answer(client, code, 'sess_parts_phone1', value='myth').status_code == 409
+    assert _answer(client, code, 'sess_parts_phone1', block='blk_ref', value='Nu snap ik het').status_code == 200
+
+    # Two questions with a right answer, one per part: both close on either part, and phones of any age close all.
+    code = _start(client, slide=4, force_new=True)
+    _patch(client, code, slideParts={'slide': 4, 'count': 2, 'starts': ['blk_q1', 'blk_q2']}, resultsVisible=True, revealCorrect=True)
+    for part in (0, 1):
+        _patch(client, code, slidePart=part)
+        state = client.get(f'/api/elearning/public/live/{code}?sid=sess_parts_phone2').json
+        assert state['closedQuestions'] == ['blk_q1', 'blk_q2'] and state['votingLocked'] is True, part
+        assert {_answer(client, code, 'sess_parts_phone2', block=block, value='opt_b').status_code
+                for block in ('blk_q1', 'blk_q2')} == {409}, part
 
 
 def test_a_code_with_letters_that_codes_never_use_is_a_typing_error_and_not_a_missing_session(live_env):

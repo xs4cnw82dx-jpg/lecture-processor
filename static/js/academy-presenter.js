@@ -678,7 +678,7 @@
   });
   btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
-    patchSession(View.lockChange(state.session));
+    patchSession(View.lockChange(currentSlide(), state.session));
   });
   btnQr.addEventListener('click', openQrModal);
   btnKeys.addEventListener('click', function () { keysDialog.showModal(); });
@@ -734,7 +734,7 @@
     } else if (event.key === 'w' || event.key === 'W') {
       if (!balanceSwitch.hidden && !btnAnother.hidden && !btnAnother.disabled) pickParticipant();
     } else if (event.key === 'l' || event.key === 'L') {
-      if (!btnLock.hidden) patchSession(View.lockChange(state.session));
+      if (!btnLock.hidden) patchSession(View.lockChange(currentSlide(), state.session));
     } else if (event.key === 'b' || event.key === 'B') {
       var sources = stageEl.querySelector('.xped-sources-summary');
       if (sources) sources.click();
