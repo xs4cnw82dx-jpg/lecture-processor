@@ -512,6 +512,8 @@
     btnLock.hidden = !can.lock;
     btnLock.setAttribute('aria-pressed', String(can.closed));
     setLabel(btnLock, can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting'));
+    // Closed by the right answer rather than by hand: the button says why.
+    if (can.closed && !state.session.votingLocked) btnLock.title = uiText('presenter.closedByAnswer') + ' (L)';
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 

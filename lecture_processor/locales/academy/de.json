@@ -2426,6 +2426,7 @@
     "presenter.tryAgain": "Erneut versuchen",
     "presenter.title": "Präsentieren",
     "presenter.unlockVoting": "Antworten öffnen",
+    "presenter.closedByAnswer": "Die Antworten sind geschlossen, solange die richtige Antwort auf dem Bildschirm steht",
     "presenter.updateFailed": "Die Präsentation konnte nicht aktualisiert werden.",
     "presenter.waitingForStage": "Starten Sie die Präsentation auf dem großen Bildschirm. Dieser Bildschirm folgt automatisch.",
     "presenter.brandTitle": "xPEDition Schmerz",

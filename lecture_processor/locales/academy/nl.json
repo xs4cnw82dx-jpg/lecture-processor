@@ -2426,6 +2426,7 @@
     "presenter.tryAgain": "Opnieuw proberen",
     "presenter.title": "Presenteren",
     "presenter.unlockVoting": "Open antwoorden",
+    "presenter.closedByAnswer": "De antwoorden zijn gesloten zolang het juiste antwoord op het scherm staat",
     "presenter.updateFailed": "Kon de presentatie niet bijwerken.",
     "presenter.waitingForStage": "Start de presentatie op het grote scherm. Dit scherm volgt vanzelf.",
     "presenter.brandTitle": "xPEDitie Pijn",

@@ -175,6 +175,7 @@
     $('xpn-lock').hidden = !can.lock;
     press($('xpn-lock'), can.closed);
     $('xpn-lock').querySelector('span').textContent = can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
+    $('xpn-lock').title = can.closed && !session.votingLocked ? uiText('presenter.closedByAnswer') : '';
     // The QR code opens on the beamer, so a beamer in this browser is needed.
     $('xpn-qr').hidden = !beamerAt;
   }
