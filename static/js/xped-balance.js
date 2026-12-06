@@ -124,10 +124,21 @@
       add: 'Etwas Eigenes hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
     },
   };
+  // The Academy names adding something of one's own as its scores view does, also in its built-in words
+  // (the editor's preview in another language). Lecture Processor keeps the words above.
+  var ACADEMY_ADD = { nl: '+ Zelf toevoegen', en: '+ Add your own', de: '+ Selbst hinzufügen' };
+  function academyPage() {
+    var html = root.document && root.document.documentElement;
+    return !!html && (html.getAttribute('data-product') === 'academy' || html.hasAttribute('data-academy-player'));
+  }
   var classicCatalogue;
   function classicWords(lang) {
     var own = catalogueWords();
-    if (!own || own.lang !== (lang || 'nl')) return Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
+    if (!own || own.lang !== (lang || 'nl')) {
+      var built = Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
+      if (academyPage()) built.add = ACADEMY_ADD[lang] || ACADEMY_ADD.nl;
+      return built;
+    }
     if (!classicCatalogue) {
       var uiText = root.Xped.i18n.t;
       classicCatalogue = Object.assign({}, own.words, {

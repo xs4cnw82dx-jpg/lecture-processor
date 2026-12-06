@@ -134,10 +134,16 @@
     announcer.textContent = '';
     setTimeout(function () { announcer.textContent = text; }, 60);
   }
+  /* The line has the look of the shared notices (academy-base.css): sent is a success, no connection or an answer
+     that did not arrive a warning, closed answers and other news information. Sending is quiet. */
+  var STATUS_TONES = { sent: 'success', offline: 'warning', failed: 'warning', refused: 'warning', busy: 'quiet' };
+  statusBar.classList.add('ac-notice');
+  statusRetry.className = 'xped-btn xped-btn-secondary';
   function showStatus(kind, text) {
     var changed = statusText.textContent !== (text || '');
     statusBar.hidden = !text;
     statusBar.dataset.kind = kind || '';
+    statusBar.dataset.tone = STATUS_TONES[kind] || 'info';
     statusText.textContent = text || '';
     statusRetry.hidden = kind !== 'failed';
     if (changed) announce(text);
@@ -359,7 +365,8 @@
     input.autocomplete = 'off';
     input.autocapitalize = 'characters';
     input.spellcheck = false;
-    input.placeholder = 'K4M 8P2';
+    // Words, not letters that look like a code that is already filled in.
+    input.placeholder = uiText('live.codePlaceholder');
     input.value = state.code;
     input.setAttribute('aria-label', uiText('live.codeLabel'));
     var error = el('p', 'ac-notice ac-notice-inline');
@@ -378,7 +385,7 @@
       }
     }
     showProblem(errorText);
-    var btn = el('button', 'xl-cta-btn', uiText('live.openSession'));
+    var btn = el('button', 'xped-btn xped-btn-primary xl-cta-btn', uiText('live.openSession'));
     btn.type = 'submit';
     form.append(input, error, btn);
     // A 0, 1, I or O is pointed out while typing; the rest waits until the code is sent.
@@ -408,10 +415,10 @@
     codeBadge.hidden = true;
     var card = el('section', 'xl-card xl-wait-card');
     card.append(
-      el('div', 'xl-wait-pulse'),
       el('h1', 'xl-title', uiText('live.connecting')),
       el('p', 'xl-sub', uiText('live.connectingHelp')),
-      button('xl-text-btn', uiText('live.otherCode'), function () {
+      // The same button as on the card of a session that is over.
+      button('xped-btn xped-btn-secondary xl-other-code', uiText('live.otherCode'), function () {
         clearTimeout(state.connectTimer);
         state.code = '';
         history.replaceState(null, '', '/doe-mee');
@@ -427,7 +434,7 @@
     card.append(
       el('h1', 'xl-title', uiText('live.overTitle')),
       el('p', 'xl-sub', uiText('live.overHelp')),
-      button('xl-cta-btn', uiText('live.otherCode'), function () {
+      button('xped-btn xped-btn-secondary xl-other-code', uiText('live.otherCode'), function () {
         state.code = '';
         state.data = null;
         state.lastRenderedKey = '';
@@ -473,7 +480,7 @@
       el('h1', 'xl-title', courseTitle()),
       anonymousLine(),
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
-      button('xl-cta-btn', uiText('live.joinNow'), function () {
+      button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.joinNow'), function () {
         state.joined = true;
         state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
         state.lastRenderedKey = '';
@@ -498,23 +505,37 @@
   }
 
   /* ---- Questions ---- */
-  function choiceList(choices, selected, multiple, onChange) {
-    var list = el('div', 'xl-choice-list');
+  /* The controls have the classes of the self-paced player (xped-theme.css), so a choice, a picture card, a pill,
+     a number, a field and a button look the same on a phone in the room and on one's own. The xl- classes are
+     this page's handles. A list is made of rows, picture cards ('pictures') or pills ('pills'). */
+  function choiceList(choices, selected, multiple, onChange, kind) {
+    var list = el('div', 'xl-choice-list' + (kind === 'pictures' ? ' xped-picture-grid' : kind === 'pills' ? ' xped-profile-options' : ''));
     list.setAttribute('role', multiple ? 'group' : 'radiogroup');
+    if (kind === 'pictures') list.dataset.count = String(choices.length);
+    function mark(className) {
+      var node = el('span', 'xl-choice-mark ' + className + (multiple ? ' is-box' : ''));
+      node.setAttribute('aria-hidden', 'true');
+      return node;
+    }
     function add(choice, className) {
-      var btn = el('button', 'xl-choice-btn' + (className ? ' ' + className : ''));
+      var look = kind === 'pictures' ? 'xped-picture-card' : kind === 'pills' ? 'xped-profile-option' : 'xped-option-btn';
+      var btn = el('button', 'xl-choice-btn ' + look + (className ? ' ' + className : ''));
       btn.type = 'button';
       btn.dataset.option = choice.id;
       btn.setAttribute('role', multiple ? 'checkbox' : 'radio');
-      var mark = el('span', 'xl-choice-mark' + (multiple ? ' is-box' : ''));
-      mark.setAttribute('aria-hidden', 'true');
-      var copy = el('span', 'xl-choice-text', choice.label);
-      if (choice.detail) copy.append(el('small', '', choice.detail));
-      if (choice.art) {
-        btn.classList.add('has-picture');
-        btn.append(choice.art);
+      if (kind === 'pills') btn.textContent = choice.label;
+      else if (kind === 'pictures') {
+        var art = el('span', 'xped-picture-art');
+        if (choice.art) art.append(choice.art);
+        var copy = el('span', 'xped-picture-copy');
+        copy.append(el('strong', 'xped-picture-label', choice.label));
+        if (choice.detail) copy.append(el('span', 'xped-picture-detail', choice.detail));
+        btn.append(mark('xped-picture-mark'), art, copy);
+      } else {
+        var words = el('span', 'xl-choice-text xped-option-label', choice.label);
+        if (choice.detail) words.append(el('small', 'xped-option-detail', choice.detail));
+        btn.append(words, mark('xped-option-mark'));
       }
-      btn.append(copy, mark);
       btn.addEventListener('click', function () { onChange(choice.id); });
       list.append(btn);
       return btn;
@@ -536,7 +557,7 @@
     var choices = blk.type === 'myth_fact'
       ? [{ id: 'myth', label: uiText('live.myth') }, { id: 'fact', label: uiText('live.fact') }]
       : (blk.data.options || []).map(function (option) {
-        return { id: option.id, label: loc(option.label), detail: loc(option.detail), art: optionPicture(option) };
+        return { id: option.id, label: loc(option.label), detail: loc(option.detail), art: blk.type === 'image_choice' ? optionPicture(option) : null };
       });
     var selected = existing === undefined ? [] : [].concat(existing);
     var box = el('div', 'xl-control');
@@ -552,7 +573,9 @@
         selected = before;
         list.draw(selected);
       }
-    });
+    }, blk.type === 'image_choice' ? 'pictures' : '');
+    if (blk.type === 'myth_fact') list.node.classList.add('xped-myth-row');
+    list.node.setAttribute('aria-label', loc(blk.data.question || blk.data.statement));
     box.append(list.node);
     return box;
   }
@@ -590,7 +613,7 @@
       count.textContent = uiText('live.profileCount', { count: Object.keys(given).length, total: (blk.data.questions || []).length });
     }
     (blk.data.questions || []).forEach(function (question) {
-      var group = el('div', 'xl-profile-question');
+      var group = el('div', 'xl-profile-question xped-profile-question');
       group.append(el('h3', '', loc(question.label)));
       if (question.multiple) group.append(el('p', 'xl-hint', uiText('live.multiHint')));
       var choices = (blk.data.options || []).filter(function (option) { return option.question === question.id && !option.retired; })
@@ -603,7 +626,7 @@
         list.draw(next);
         draw();
         answer(blk, Object.assign({}, given), { wait: 450 });
-      });
+      }, 'pills');
       list.node.setAttribute('aria-label', loc(question.label));
       group.append(list.node);
       box.append(group);
@@ -613,17 +636,27 @@
     return box;
   }
 
+  // Authors often type the number themselves ("0 = nog niet"), so it is added only when it is missing (Model.scaleEndLabel).
+  function scaleEnd(value, label) {
+    var text = String(label || '').trim();
+    if (!text) return String(value);
+    return new RegExp('^' + value + '(?!\\d)').test(text) ? text : value + ' · ' + text;
+  }
+
   function scaleControl(blk, existing) {
     var min = Number(blk.data.min != null ? blk.data.min : 0);
     var max = Number(blk.data.max != null ? blk.data.max : 10);
     var box = el('div', 'xl-control');
-    var ends = el('div', 'xl-scale-ends');
-    ends.append(el('span', '', loc(blk.data.minLabel)), el('span', '', loc(blk.data.maxLabel)));
+    var ends = el('div', 'xl-scale-ends xped-scale-labels');
+    ends.append(el('span', '', scaleEnd(min, loc(blk.data.minLabel))), el('span', '', scaleEnd(max, loc(blk.data.maxLabel))));
     if (max - min <= 10) {
-      // Numbers to tap: nobody has to aim with a small slider.
+      // Numbers to tap: nobody has to aim with a small slider. More than six stand in two even rows.
       var current = existing;
-      var grid = el('div', 'xl-number-grid');
+      var count = max - min + 1;
+      var grid = el('div', 'xl-number-grid xped-number-grid');
+      grid.dataset.columns = String(count <= 6 ? count : Math.ceil(count / 2));
       grid.setAttribute('role', 'radiogroup');
+      grid.setAttribute('aria-label', loc(blk.data.question));
       var draw = function () {
         grid.querySelectorAll('button').forEach(function (btn) {
           var on = Number(btn.dataset.value) === current;
@@ -632,7 +665,7 @@
         });
       };
       for (var value = min; value <= max; value++) {
-        var btn = el('button', 'xl-number', String(value));
+        var btn = el('button', 'xl-number xped-number', String(value));
         btn.type = 'button';
         btn.dataset.value = String(value);
         btn.setAttribute('role', 'radio');
@@ -647,8 +680,8 @@
       box.append(grid, ends);
       return box;
     }
-    var readout = el('output', 'xl-scale-readout', existing != null ? String(existing) : '–');
-    var slider = el('input', 'xl-scale-slider');
+    var readout = el('output', 'xl-scale-readout xped-scale-value-pill', existing != null ? String(existing) : '–');
+    var slider = el('input', 'xl-scale-slider xped-range');
     slider.type = 'range';
     slider.min = String(min);
     slider.max = String(max);
@@ -677,7 +710,7 @@
     var words = Array.isArray(existing) ? existing.slice() : [];
     var most = Math.max(1, Number(blk.data.maxWords) || 3);
     var box = el('div', 'xl-control');
-    var form = el('form', 'xl-word-form');
+    var form = el('form', 'xl-word-form xped-input-actions');
     var input = el('input', 'xl-text-input');
     input.type = 'text';
     input.maxLength = 40;
@@ -685,14 +718,15 @@
     input.setAttribute('aria-label', loc(blk.data.question) || uiText('live.wordPlaceholder'));
     input.enterKeyHint = 'send';
     draftOf(blk, input);
-    var add = el('button', 'xl-cta-btn', uiText('live.sendAnswer'));
+    var add = el('button', 'xped-btn xped-btn-primary xl-cta-btn', uiText('live.sendAnswer'));
     add.type = 'submit';
-    var chips = el('div', 'xl-word-chips');
-    var left = el('p', 'xl-hint');
+    var chips = el('div', 'xl-word-chips xped-word-tags');
+    var left = el('p', 'xl-hint xped-limit-meta');
     function draw() {
       chips.replaceChildren.apply(chips, words.map(function (word, index) {
-        var chip = el('span', 'xl-word-chip', word);
-        var remove = button('xl-chip-remove', '×', function () { change(words.filter(function (_, i) { return i !== index; })); });
+        var chip = el('span', 'xl-word-chip xped-word-chip');
+        chip.append(el('span', '', word));
+        var remove = button('xl-chip-remove xped-word-rm', '×', function () { change(words.filter(function (_, i) { return i !== index; })); });
         remove.setAttribute('aria-label', uiText('live.removeWord', { word: word }));
         chip.append(remove);
         return chip;
@@ -722,7 +756,8 @@
     });
     form.append(input, add);
     draw();
-    box.append(form, chips, left, textHint());
+    // As in the player: the field, how many words are left, then the words.
+    box.append(form, left, chips, textHint());
     return box;
   }
 
@@ -734,7 +769,7 @@
     area.placeholder = loc(blk.data.placeholder) || uiText('live.reflectionPlaceholder');
     area.setAttribute('aria-label', loc(blk.data.prompt));
     draftOf(blk, area, typeof existing === 'string' ? existing : '');
-    var send = button('xl-cta-btn', uiText('live.sendAnswer'), async function () {
+    var send = button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.sendAnswer'), async function () {
       var text = area.value.trim();
       if (!text) return;
       // One text at a time: a second tap waits for the first.
@@ -755,13 +790,15 @@
     var ids = existing && Array.isArray(existing.ids) ? existing.ids.slice() : [];
     var own = [];
     var box = el('div', 'xl-control');
-    var count = el('p', 'xl-hint');
+    // The count turns into the shared warning when the plan is full, as in the player.
+    var count = el('p', 'xl-hint xped-limit-meta');
     count.setAttribute('role', 'status');
     function ownTicked() { return own.filter(function (entry) { return entry.on; }); }
     function total() { return ids.length + ownTicked().length; }
     function draw(full) {
       list.draw(ids.concat(ownTicked().map(function (entry) { return entry.id; })));
       count.textContent = full ? uiText('live.planFull', { max: most }) : uiText('live.planCount', { count: total(), max: most });
+      count.classList.toggle('is-warn', !!full);
     }
     function save() {
       return answer(blk, { ids: ids.slice(), custom: ownTicked().map(function (entry) { return entry.text; }) }, { wait: 450 });
@@ -785,7 +822,7 @@
     (existing && Array.isArray(existing.custom) ? existing.custom : []).forEach(function (text) { addOwn(String(text)); });
     box.append(count, list.node);
     if (blk.data.allowCustom !== false) {
-      var form = el('form', 'xl-word-form');
+      var form = el('form', 'xl-word-form xped-input-actions');
       var input = el('input', 'xl-text-input');
       input.type = 'text';
       // As long as the server keeps an own step.
@@ -793,7 +830,8 @@
       input.placeholder = uiText('live.customStepPlaceholder');
       input.setAttribute('aria-label', uiText('live.customStepPlaceholder'));
       draftOf(blk, input);
-      var add = el('button', 'xl-secondary-btn', uiText('live.addWord'));
+      // "Toevoegen" is a navy pill everywhere: here, in the player and in the balance.
+      var add = el('button', 'xped-btn xped-btn-primary', uiText('live.addWord'));
       add.type = 'submit';
       form.append(input, add);
       form.addEventListener('submit', function (event) {
@@ -833,7 +871,13 @@
     (blk.data.items || []).forEach(function (item) { labels[item.id] = loc(item.label); });
     var order = Array.isArray(existing) && existing.length ? existing.slice() : Object.keys(labels);
     var box = el('div', 'xl-control');
-    var list = el('div', 'xl-rank-list');
+    var list = el('div', 'xl-rank-list xped-options-grid');
+    var Icons = window.XpedElearningIcons;
+    function arrow(className, name, text, onClick) {
+      var node = button('xl-rank-move el-icon-btn ' + className, Icons ? '' : text, onClick);
+      if (Icons) node.append(Icons.icon(name, 18));
+      return node;
+    }
     function move(index, delta) {
       var moved = order.splice(index, 1)[0];
       order.splice(index + delta, 0, moved);
@@ -844,14 +888,19 @@
     }
     function draw() {
       list.replaceChildren.apply(list, order.map(function (id, index) {
-        var row = el('div', 'xl-rank-item');
-        var up = button('xl-rank-move is-up', '↑', function () { move(index, -1); });
-        var down = button('xl-rank-move is-down', '↓', function () { move(index, 1); });
+        // The row of the player: the yellow place and the words, then the two buttons.
+        var row = el('div', 'xl-rank-item xped-rank-item');
+        var up = arrow('is-up', 'chevronUp', '↑', function () { move(index, -1); });
+        var down = arrow('is-down', 'chevronDown', '↓', function () { move(index, 1); });
         up.disabled = index === 0;
         down.disabled = index === order.length - 1;
         up.setAttribute('aria-label', uiText('live.moveUp', { item: labels[id] || '' }));
         down.setAttribute('aria-label', uiText('live.moveDown', { item: labels[id] || '' }));
-        row.append(el('span', 'xl-rank-num', String(index + 1)), el('span', 'xl-rank-text', labels[id] || ''), up, down);
+        var words = el('div', 'el-btn-row');
+        words.append(el('span', 'xl-rank-num xped-rank-pos', String(index + 1)), el('span', 'xl-rank-text', labels[id] || ''));
+        var buttons = el('div', 'el-btn-row');
+        buttons.append(up, down);
+        row.append(words, buttons);
         return row;
       }));
     }
@@ -886,12 +935,39 @@
       var on = !!(state.data.revealCorrect && state.data.resultsVisible);
       var right = blk.type === 'myth_fact' ? [blk.data.correctAnswer || 'myth']
         : (blk.data.options || []).filter(function (option) { return option.isCorrect; }).map(function (option) { return option.id; });
+      // As in the player: the right answer in mint with a check, one's own wrong choice in amber with a cross,
+      // the other choices faded, and under the explanation what one chose.
+      var mine = [].concat((state.data.myAnswers || {})[blk.id] ?? []).filter(Boolean);
       card.querySelectorAll('.xl-choice-btn').forEach(function (btn) {
-        btn.classList.toggle('is-correct', on && right.includes(btn.dataset.option));
+        var id = btn.dataset.option;
+        var good = right.includes(id);
+        btn.classList.toggle('is-correct', on && good);
+        btn.classList.toggle('is-incorrect', on && !good && mine.includes(id));
+        btn.classList.toggle('is-muted', on && !good && !mine.includes(id));
+        var key = btn.querySelector('.xped-option-key');
+        if (key) key.remove();
+        if (on && (good || mine.includes(id))) {
+          btn.querySelector('.xped-option-label, .xped-picture-copy').append(el('span', 'xped-option-key' + (good ? '' : ' sr-only'), good ? uiText('live.rightAnswer') : uiText('live.wrongAnswer')));
+        }
       });
+      var label = function (id) {
+        if (blk.type === 'myth_fact') return uiText(id === 'fact' ? 'live.fact' : 'live.myth');
+        var option = (blk.data.options || []).find(function (item) { return item.id === id; });
+        return option ? loc(option.label) : '';
+      };
+      var exact = mine.length === right.length && mine.every(function (id) { return right.includes(id); });
+      var explanation = loc(blk.data.explanation);
+      var shown = on && (explanation || mine.length) ? [explanation].concat(mine).join('|') : '';
       var old = card.querySelector('.xl-explanation');
-      if (old && !on) old.remove();
-      if (on && !old && loc(blk.data.explanation)) card.append(el('p', 'xl-explanation', loc(blk.data.explanation)));
+      if (old && old.dataset.shown === shown) return;
+      if (old) old.remove();
+      if (!shown) return;
+      var box = el('div', 'xl-explanation xped-feedback-box ' + (!mine.length ? 'is-neutral' : exact ? 'is-correct' : 'is-gentle'));
+      box.dataset.shown = shown;
+      box.append(el('strong', 'xped-feedback-lead', mine.length && exact ? uiText('live.rightLead') : uiText('live.explanationLead')));
+      if (explanation) box.append(el('p', 'xped-feedback-text', explanation));
+      if (mine.length) box.append(el('p', 'xped-caption xl-your-choice', uiText('live.yourChoice', { choice: mine.map(label).filter(Boolean).join(', ') })));
+      card.append(box);
     });
   }
 
@@ -915,6 +991,7 @@
     viewer.showModal();
     viewerBody.scrollLeft = 0;
   }
+  doc.getElementById('xl-viewer-close').classList.add('xped-btn', 'xped-btn-secondary');
   doc.getElementById('xl-viewer-close').addEventListener('click', function () { viewer.close(); });
 
   // The privacy page leads back to this session, also when its code was typed on this page.
@@ -984,7 +1061,7 @@
       }
       if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkup) {
         var source = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkup);
-        card.append(button('xl-secondary-btn', uiText('live.showDrawing'), function () { openDrawing(source, loc(blk.data.alt)); }));
+        card.append(button('xped-btn xped-btn-secondary xl-secondary-btn', uiText('live.showDrawing'), function () { openDrawing(source, loc(blk.data.alt)); }));
       }
     });
     card.append(el('p', 'xl-hint', uiText('live.lookAtScreenHelp')));
@@ -1059,49 +1136,60 @@
 
     var actions = el('div', 'xl-ended-actions');
     var panelBox = el('div', 'xl-ended-cards');
+    // Copying the text is one of the ways to keep the card, in the same stack as the pictures and the PDF.
+    // A phone that does not let a page copy gets the text to select and copy by hand, under the stack's notice.
+    var copyProblem = null;
+    var manual = null;
+    var copy = {
+      label: uiText('live.copySummary'),
+      run: async function (say) {
+        var plain = summaryText(content.points, kept);
+        try {
+          await navigator.clipboard.writeText(plain);
+          if (copyProblem) { copyProblem.remove(); manual.remove(); }
+          copyProblem = manual = null;
+          say(uiText('live.copied'), 'success');
+        } catch (_) {
+          say('');
+          if (!copyProblem) {
+            copyProblem = el('div', 'ac-notice');
+            copyProblem.dataset.tone = 'error';
+            copyProblem.setAttribute('role', 'alert');
+            copyProblem.append(el('p', 'ac-notice-text', uiText('live.copyFailed')));
+            manual = el('textarea', 'xl-textarea');
+            manual.readOnly = true;
+            manual.rows = 8;
+            manual.setAttribute('aria-label', uiText('live.copySummary'));
+            panelBox.querySelector('.xs-status').after(copyProblem, manual);
+          }
+          manual.value = plain;
+          manual.focus();
+          manual.select();
+          // iOS selects a read-only field only with a range.
+          manual.setSelectionRange(0, manual.value.length);
+        }
+      },
+    };
     loadSummaryCard().then(function (maker) {
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
-      panelBox.replaceChildren(maker.panel(content));
-    }, function () { panelBox.replaceChildren(el('p', 'xl-sent-note', uiText('live.saveImageFailed'))); });
-    actions.append(panelBox);
-
-    var copyBtn = el('button', 'xl-ended-option', '');
-    copyBtn.type = 'button';
-    var copyTitle = el('strong', 'xl-ended-option-title', uiText('live.copySummary'));
-    var copySub = el('span', 'xl-ended-option-sub', uiText('live.copySummarySub'));
-    copyBtn.append(copyTitle, copySub);
-    // A phone that does not let a page copy gets the text to select and copy by hand.
-    var copyProblem = null;
-    var manual = null;
-    copyBtn.addEventListener('click', async function () {
-      var plain = summaryText(content.points, kept);
-      try {
-        await navigator.clipboard.writeText(plain);
-        if (copyProblem) { copyProblem.remove(); manual.remove(); }
-        copyProblem = manual = null;
-        copyTitle.textContent = uiText('live.copied');
-        setTimeout(function () { copyTitle.textContent = uiText('live.copySummary'); }, 1800);
-      } catch (_) {
-        if (!copyProblem) {
-          copyProblem = el('div', 'ac-notice');
-          copyProblem.dataset.tone = 'error';
-          copyProblem.setAttribute('role', 'alert');
-          copyProblem.append(el('p', 'ac-notice-text', uiText('live.copyFailed')));
-          manual = el('textarea', 'xl-textarea');
-          manual.readOnly = true;
-          manual.rows = 8;
-          manual.setAttribute('aria-label', uiText('live.copySummary'));
-          copyBtn.after(copyProblem, manual);
-        }
-        manual.value = plain;
-        manual.focus();
-        manual.select();
-        // iOS selects a read-only field only with a range.
-        manual.setSelectionRange(0, manual.value.length);
-      }
+      panelBox.replaceChildren(maker.panel(content, [copy]));
+    }, function () {
+      // Without the pictures the text can still be copied.
+      var note = el('p', 'ac-notice xs-status', uiText('live.saveImageFailed'));
+      note.dataset.tone = 'warning';
+      note.setAttribute('role', 'status');
+      var only = el('div', 'xs-buttons');
+      only.append(button('xped-btn xped-btn-secondary', copy.label, function () {
+        // The note about the pictures comes back when there is nothing new to say.
+        copy.run(function (words, tone) {
+          note.textContent = words || uiText('live.saveImageFailed');
+          note.dataset.tone = words ? tone || 'info' : 'warning';
+        });
+      }));
+      panelBox.replaceChildren(only, note);
     });
-    actions.append(copyBtn);
+    actions.append(panelBox);
 
     card.append(actions);
     show(card);
@@ -1174,7 +1262,6 @@
     if (!slide || state.data.slideIndex === 0) {
       var waitCard = el('section', 'xl-card xl-wait-card');
       waitCard.append(
-        el('div', 'xl-wait-pulse'),
         el('h1', 'xl-title', uiText('live.connectedTitle')),
         el('p', 'xl-sub', uiText('live.waitingForStart')),
       );

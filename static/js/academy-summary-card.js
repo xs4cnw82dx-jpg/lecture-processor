@@ -816,8 +816,11 @@
   });
 
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
-     an iPhone only opens its share screen directly after a tap. */
-  function cardsPanel(given) {
+     an iPhone only opens its share screen directly after a tap.
+     The ways to keep the card stand together, in one look on the live phone and in the player: the pictures as
+     the navy pill, then the PDF and what the page adds (`actions`, for example copying the text, as
+     { label, run(say) }) as quiet pills. One notice under them says how it went. The tips come after. */
+  function cardsPanel(given, actions) {
     var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
@@ -828,14 +831,26 @@
     var strip = el('div', 'xs-strip');
     strip.tabIndex = 0;
     var swipe = el('p', 'xs-swipe', text.swipe);
-    var save = el('button', 'xs-save', touch ? text.save : text.download);
+    var save = el('button', 'xped-btn xped-btn-primary xs-save', touch ? text.save : text.download);
     save.type = 'button';
-    var pdf = el('button', 'xs-pdf', text.pdf);
+    var pdf = el('button', 'xped-btn xped-btn-secondary xs-pdf', text.pdf);
     pdf.type = 'button';
-    var status = el('p', 'xs-status', text.making);
+    // The shared notice (academy-base.css): working, done, or what to do instead.
+    var status = el('p', 'ac-notice xs-status');
     status.setAttribute('role', 'status');
+    function say(words, tone) {
+      status.textContent = words || '';
+      status.dataset.tone = tone || 'info';
+    }
+    say(text.making);
     var buttons = el('div', 'xs-buttons');
     buttons.append(save, pdf);
+    (actions || []).forEach(function (action) {
+      var more = el('button', 'xped-btn xped-btn-secondary', action.label);
+      more.type = 'button';
+      more.addEventListener('click', function () { action.run(say, more); });
+      buttons.append(more);
+    });
     box.append(strip, swipe, buttons, status);
     if (postsOf(content.balance).length) box.append(tipLinks(postsOf(content.balance), content.lang));
     var cards = [];
@@ -852,7 +867,8 @@
 
     makeCards(content).then(function (made) {
       cards = made;
-      status.textContent = '';
+      // Only the note that the cards are being made goes; what a tap said stays.
+      if (status.textContent === text.making) say('');
       swipe.hidden = made.length < 2;
       if (steps) text.steps.forEach(function (step) { steps.append(el('li', '', fill(step, { n: made.length }))); });
       made.forEach(function (card, index) {
@@ -875,7 +891,7 @@
         }
         strip.append(figure);
       });
-    }).catch(function () { status.textContent = text.failed; }).then(function () {
+    }).catch(function () { say(text.failed, 'warning'); }).then(function () {
       // The paper page is ready before anybody prints, with its pictures loaded.
       if (box.isConnected) paperFor(box);
     });
@@ -884,18 +900,18 @@
     save.addEventListener('click', function () {
       if (!cards.length) return;
       var files = cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
-      status.textContent = files.length ? '' : text.pick;
+      say(files.length ? '' : text.pick, 'warning');
       if (!files.length) return;
-      var keep = function () { files.forEach(download); status.textContent = text.downloaded; };
+      var keep = function () { files.forEach(download); say(text.downloaded, 'success'); };
       if (!touch || !navigator.share || (navigator.canShare && !navigator.canShare({ files: files }))) { keep(); return; }
-      navigator.share({ files: files }).then(function () { status.textContent = text.saved; }, function (error) {
+      navigator.share({ files: files }).then(function () { say(text.saved, 'success'); }, function (error) {
         if (!error || error.name !== 'AbortError') keep();
       });
     });
     box._takeHome = content;
     pdf.addEventListener('click', function () {
       paperFor(box);
-      if (apple) status.textContent = text.pdfHow;
+      if (apple) say(text.pdfHow);
       root.print();
     });
     return box;

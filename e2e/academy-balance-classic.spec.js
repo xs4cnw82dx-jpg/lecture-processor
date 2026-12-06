@@ -109,7 +109,7 @@ test.describe('on a phone', () => {
           if (event.target.closest('.xb-add-summary')) window.focusInTap = document.activeElement.className;
         });
       });
-      await panel.getByText('Iets van jezelf toevoegen').tap();
+      await panel.getByText('+ Zelf toevoegen').tap();
       expect(await page.evaluate(() => window.focusInTap)).toBe('xb-input');
       const name = panel.getByRole('textbox', { name: 'Wat wil je toevoegen bij Belastbaarheid?' });
       await expect(name).toBeFocused();

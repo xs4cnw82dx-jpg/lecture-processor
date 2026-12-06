@@ -255,7 +255,7 @@ test('a code with letters that codes never have is explained, and an unknown cod
     const field = page.getByRole('textbox', { name: 'Sessiecode' });
     const notice = page.locator('#xl-code-error');
     await field.fill('AAA111');
-    await expect(notice).toHaveText('Deze code bestaat niet. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
+    await expect(notice).toHaveText('Deze code is niet gevonden. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
     await expect(notice).toHaveClass(/ac-notice/);
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await expect(field).toHaveAttribute('aria-describedby', 'xl-code-error');
@@ -266,10 +266,10 @@ test('a code with letters that codes never have is explained, and an unknown cod
     await expect(notice).toHaveText('Vul een code van 6 tekens in.');
     await field.fill('AAA222');
     await page.getByRole('button', { name: 'Open sessie' }).tap();
-    await expect(page.locator('#xl-code-error')).toHaveText('Deze sessiecode is niet gevonden.');
+    await expect(page.locator('#xl-code-error')).toHaveText('Deze code is niet gevonden. Kijk nog eens naar het scherm.');
     // A code with those letters in the address gets the same explanation.
     await page.goto(academyOrigin + '/doe-mee/AAA1O1');
-    await expect(page.locator('#xl-code-error')).toHaveText('Deze code bestaat niet. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
+    await expect(page.locator('#xl-code-error')).toHaveText('Deze code is niet gevonden. Kijk nog eens naar het scherm: een code heeft geen 0, 1, I of O.');
   } finally { await context.close(); }
 });
 
@@ -294,7 +294,7 @@ test('a server that restarts is waited for instead of called a wrong code', asyn
     await page.route(askingForState, route => (down ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' }) : route.continue()));
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await expect(page.getByRole('heading', { name: 'Verbinden…' })).toBeVisible();
-    await expect(page.getByText('Deze sessiecode is niet gevonden.')).toHaveCount(0);
+    await expect(page.getByText('Deze code is niet gevonden. Kijk nog eens naar het scherm.')).toHaveCount(0);
     down = false;
     await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible({ timeout: 12_000 });
   } finally { await context.close(); }

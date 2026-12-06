@@ -967,7 +967,8 @@
     actions.className = 'el-player-nav el-no-print';
     var homeB = document.createElement('button');
     homeB.type = 'button';
-    homeB.className = 'xped-btn xped-btn-sun';
+    // In the Academy a quiet way back, below the ways to keep the card; Lecture Processor keeps its yellow button.
+    homeB.className = document.documentElement.hasAttribute('data-academy-player') ? 'xped-btn xped-btn-secondary' : 'xped-btn xped-btn-sun';
     homeB.textContent = Model.ui(lang, 'restart');
     homeB.addEventListener('click', function () { state.view = 'start'; showCurrentView(); });
     actions.classList.add('el-summary-finish');

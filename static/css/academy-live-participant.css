@@ -1,27 +1,20 @@
+/* The live phone (/doe-mee). Its questions use the learner controls of the self-paced player
+   (xped-theme.css: rows, picture cards, pills, numbers, fields, chips and pill buttons), so both look
+   the same. This sheet holds the page itself: the header, the cards, the status line and the end. */
 .xl-live-body {
   --xl-sand: #faf8f4;
   --xl-surface: #ffffff;
   --xl-soft: #f2eee6;
   --xl-line: #e2ddd2;
-  /* Fields and buttons stand out from their card at 3:1 or more; dividing lines stay light. */
+  /* Fields stand out from their card at 3:1 or more; dividing lines stay light. */
   --xl-control-line: #8f897d;
   --xl-navy: #062940;
   --xl-ink: #122d3f;
   --xl-muted: #526776;
-  --xl-mint: #0b7a5a;
   --xl-mint-bright: #1fe4a9;
-  --xl-mint-soft: #e6f9f2;
-  --xl-mint-ink: #0b5f49;
   /* The green of "Deelname is anoniem" on the beamer (--xp-mint in academy-slide.css). */
   --xl-anonymous: #0f765e;
-  --xl-blue-ink: #00619d;
-  --xl-blue: #007acc;
-  --xl-blue-soft: #e6f3fc;
-  --xl-amber: #a86c08;
-  --xl-amber-soft: #fcf3dc;
-  --xl-sun: #ffd617;
   --xl-coral: #b84239;
-  --xl-coral-soft: #fbeae8;
   --xl-white: #ffffff;
   margin: 0;
   min-height: 100dvh;
@@ -32,6 +25,7 @@
   font-family: var(--xped-font-body, 'General Sans', system-ui, sans-serif);
 }
 
+/* The header: the course name gives way first, the code never breaks. */
 .xl-live-header {
   display: flex;
   align-items: center;
@@ -45,15 +39,25 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   color: var(--xl-navy);
 }
+.xl-live-brand strong { min-width: 0; overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+/* With large text the name of the course goes first, so the code keeps its place. The query measures in the
+   header's own text size. */
+.xl-live-header { container: xl-header / inline-size; }
+@container xl-header (max-width: 19em) {
+  .xl-live-brand strong { display: none; }
+}
 .xl-live-logo {
+  flex: none;
   width: auto;
   height: 28px;
   object-fit: contain;
 }
 .xl-code-badge {
   --code-gap: .12em;
+  flex: none;
   /* The letter gap after the last character is part of the right padding. */
   padding: 11px calc(12px - var(--code-gap)) 11px 12px;
   border-radius: var(--ac-radius-control);
@@ -62,10 +66,10 @@
   font: 700 15px/1 var(--ac-font-display, var(--xped-font-display, sans-serif));
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--code-gap);
+  white-space: nowrap;
   text-box: trim-both cap alphabetic;
 }
 .xl-code-badge[hidden],
-.xl-sent-note[hidden],
 .xl-status[hidden],
 .xl-word-form[hidden] { display: none !important; }
 
@@ -84,6 +88,7 @@
 .xl-card {
   display: grid;
   gap: 16px;
+  min-width: 0;
   padding: 22px 20px;
   background: var(--xl-surface);
   border: 1px solid var(--xl-line);
@@ -101,6 +106,7 @@
   margin: 0;
   font: 700 24px/1.2 var(--ac-font-display, var(--xped-font-display, sans-serif));
   color: var(--xl-navy);
+  overflow-wrap: break-word;
 }
 .xl-sub, .xl-privacy-line {
   margin: 0;
@@ -125,19 +131,24 @@
 .xl-info-image { display: block; width: auto; max-width: 100%; max-height: 220px; margin-inline: auto; object-fit: contain; }
 .xl-info-image.is-framed { box-sizing: border-box; width: 100%; padding: 14px; border-radius: var(--ac-radius-control); background: var(--xl-soft); }
 
-.xl-code-form, .xl-word-form {
+/* A button that fills its card; its look is the shared pill (.xped-btn). */
+.xl-cta-btn { width: 100%; }
+/* "Andere code invullen": the same quiet button on "Verbinden…" and on a session that is over. */
+.xl-other-code { justify-self: center; }
+
+.xl-code-form {
   display: grid;
   gap: 12px;
   width: 100%;
 }
+/* The code field: a field of the shared recipe, with large spaced capitals. */
 .xl-code-input {
   width: 100%;
   box-sizing: border-box;
-  min-height: 54px;
+  min-height: 56px;
   padding: 10px 16px;
-  border: 2px solid var(--xl-control-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-sand);
+  border: 1.5px solid var(--xped-control-line, var(--xl-control-line));
+  background: var(--xl-surface);
   color: var(--xl-navy);
   font: 700 24px/1.2 var(--ac-font-display, var(--xped-font-display, sans-serif));
   font-variant-numeric: tabular-nums;
@@ -145,39 +156,16 @@
   text-align: center;
   text-transform: uppercase;
 }
-.xl-text-input, .xl-textarea, .xl-select {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 50px;
-  padding: 10px 14px;
-  border: 1px solid var(--xl-control-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-surface);
-  color: var(--xl-ink);
-  font: inherit;
-  font-size: 16px;
-}
-.xl-cta-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 52px;
-  padding: 12px 20px;
-  border: 0;
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-navy);
-  color: var(--xl-white);
-  font: 700 17px/1.2 var(--xped-font-body, sans-serif);
-  cursor: pointer;
-}
-.xl-cta-btn:disabled { opacity: .5; cursor: not-allowed; }
+.xl-code-input:focus { border-color: var(--xped-blue); outline: 2px solid var(--xped-blue); outline-offset: -2px; }
+/* "6 tekens" in ordinary words, so the field does not look filled in already. */
+.xl-code-input::placeholder { color: var(--xl-muted); opacity: 1; font: 400 17px/1.2 var(--xped-font-body, sans-serif); letter-spacing: 0; text-transform: none; }
 /* The code form: the notice about a wrong code stands between the field and its button. */
 .xl-code-form .ac-notice[hidden] { display: none; }
 .xl-code-input[aria-invalid="true"] { border-color: var(--xl-coral); }
 /* A heading gets the focus by script when a new screen appears; it needs no ring of its own. */
 .xl-live-main :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 
+/* Questions */
 .xl-slide-wrap { display: grid; gap: 16px; }
 .xl-spotlight-host-banner {
   padding: 12px 16px;
@@ -194,133 +182,59 @@
   font-size: 20px;
   line-height: 1.3;
   color: var(--xl-navy);
+  overflow-wrap: break-word;
 }
-.xl-choice-list { display: grid; gap: 10px; }
 .xl-fields { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
-.xl-control { display: grid; gap: 12px; min-width: 0; }
-.xl-fields:disabled { opacity: .6; }
-.xl-choice-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  padding: 12px 16px;
-  border: 2px solid var(--xl-control-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-sand);
-  color: var(--xl-navy);
-  font: var(--xped-weight-semibold) 17px/1.35 var(--xped-font-body, sans-serif);
-  text-align: start;
-  cursor: pointer;
-  transition: border-color 140ms var(--ac-ease), background-color 140ms var(--ac-ease);
-}
-.xl-choice-btn.is-selected {
-  border-color: var(--xl-blue);
-  background: var(--xl-blue-soft);
-  color: var(--xl-navy);
-}
-.xl-choice-text { min-width: 0; overflow-wrap: anywhere; }
-.xl-choice-mark { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 26px; height: 26px; border: 2px solid var(--xl-muted); border-radius: 50%; background: var(--xl-surface); }
-.xl-choice-mark.is-box { border-radius: var(--ac-radius-control); }
-.is-selected > .xl-choice-mark { border-color: var(--xl-blue-ink); background: var(--xl-blue-ink); }
-.is-selected > .xl-choice-mark::after { content: ''; width: 13px; height: 11px; background: var(--xl-white); clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%); }
-.xl-choice-btn.is-correct { border-color: var(--xl-mint); background: var(--xl-mint-soft); }
-.xl-explanation { margin: 0; padding: 14px 16px; border-radius: var(--ac-radius-control); background: var(--xl-mint-soft); color: var(--xl-navy); font-size: 16px; line-height: 1.5; }
-.xl-sent-note { margin: 0; padding: 10px 14px; border-radius: var(--ac-radius-control); background: var(--xl-mint-soft); color: var(--xl-mint-ink); font-size: 15px; font-weight: var(--xped-weight-semibold); text-align: center; }
+/* The player's measure for its rows, pictures and fields: on a phone they are rows, with the button under a field. */
+.xl-control { container: xped-blocks / inline-size; display: grid; gap: 12px; min-width: 0; }
+.xl-control > :is(.xl-choice-list, .xped-input-actions, .xped-word-tags, .xped-limit-meta) { margin: 0; }
+.xl-control > .xped-profile-question { margin-top: 0; }
+.xl-control > .xl-word-chips:empty { display: none; }
+.xl-choice-list:not(.xped-profile-options) { display: grid; gap: 10px; }
+/* Closed answers fade; once the right answer is shown, the question keeps its colours so the right and the
+   own answer stay readable. */
+.xl-fields:disabled:not(:has(.is-correct, .is-incorrect)) { opacity: .6; }
+.xl-question-card > .xped-feedback-box { margin-top: 0; }
+.xl-scale-readout { justify-self: center; }
 
-/* Always in the same place, above the phone's own bar. A slim line; with "Opnieuw" it grows to fit the button. */
-.xl-status {
+/* Always in the same place, above the phone's own bar, in the look of the shared notices: a slim line with
+   the sign of its tone. With "Opnieuw" it grows to fit the button. */
+.xl-status.ac-notice {
   position: fixed;
   inset: auto 0 0;
   z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
+  max-width: none;
   min-height: 36px;
   box-sizing: border-box;
+  margin: 0;
   padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--xl-line);
-  background: var(--xl-surface);
-  color: var(--xl-ink);
+  border: 0;
+  border-top: 1px solid var(--ac-tone-line);
+  border-radius: 0;
+  background: var(--ac-tone-soft);
+  color: var(--ac-tone-ink);
   font-size: 14px;
   font-weight: var(--xped-weight-semibold);
-  line-height: 1.3;
+  line-height: 20px;
   text-align: center;
 }
-.xl-status[data-kind="sent"] { background: var(--xl-mint-soft); color: var(--xl-mint-ink); }
-.xl-status[data-kind="sent"] span::before { content: ''; display: inline-block; width: 11px; height: 9px; margin-inline-end: 6px; background: currentColor; clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 18%, 39% 96%); }
-.xl-status:is([data-kind="failed"], [data-kind="refused"]) { background: var(--xl-amber-soft); }
-.xl-status button { flex: none; min-height: 44px; padding: 8px 16px; border: 1px solid var(--xl-navy); border-radius: var(--ac-radius-control); background: var(--xl-surface); color: var(--xl-navy); font: var(--xped-weight-semibold) 15px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+.xl-status.ac-notice::before { position: static; flex: none; width: 18px; height: 18px; }
+/* Sending is quiet: no colour and no sign. */
+.xl-status.ac-notice[data-tone="quiet"] { --ac-tone-ink: var(--xl-ink); --ac-tone-soft: var(--xl-surface); --ac-tone-line: var(--xl-line); }
+.xl-status.ac-notice[data-tone="quiet"]::before { display: none; }
+.xl-status .xped-btn { flex: none; min-height: 44px; padding: 8px 18px; font-size: 15px; }
 
 .xl-viewer { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--xl-surface); }
 .xl-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.xl-viewer > .xl-secondary-btn { justify-self: end; margin: calc(10px + env(safe-area-inset-top)) 12px 10px; }
+.xl-viewer > .xped-btn { justify-self: end; margin: calc(10px + env(safe-area-inset-top)) 12px 10px; }
 /* Wider than the phone, so words in the drawing are readable; people slide along it. */
 .xl-viewer-body { overflow: auto; overscroll-behavior: contain; }
 .xl-viewer-image { display: block; width: max(100%, 900px); height: auto; }
 @media (orientation: landscape) { .xl-viewer-image { width: 100%; } }
-
-.xl-number-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
-.xl-number { min-height: 52px; border: 2px solid var(--xl-control-line); border-radius: var(--ac-radius-control); background: var(--xl-sand); color: var(--xl-navy); font: 700 19px/1 var(--xped-font-body, sans-serif); font-variant-numeric: tabular-nums; cursor: pointer; }
-.xl-number.is-selected { border-color: var(--xl-blue-ink); background: var(--xl-blue-ink); color: var(--xl-white); }
-.xl-scale-readout { font-size: 40px; font-weight: 700; color: var(--xl-navy); text-align: center; font-variant-numeric: tabular-nums; }
-/* A larger handle, to take hold of with a thumb. */
-.xl-scale-slider { --control-on: var(--xl-mint); min-height: 44px; }
-.xl-scale-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--xl-ink); }
-.xl-scale-ends > :last-child { text-align: end; }
-.xl-text-btn { justify-self: center; min-height: 44px; padding: 8px 12px; border: 0; background: none; color: var(--xl-blue-ink); font: var(--xped-weight-semibold) 15px/1.3 var(--xped-font-body, sans-serif); text-decoration: underline; cursor: pointer; }
-
-.xl-word-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.xl-word-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding-inline-start: 16px;
-  border-radius: var(--ac-radius-round);
-  background: var(--xl-mint-soft);
-  color: var(--xl-mint-ink);
-  font-weight: var(--xped-weight-semibold);
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.xl-chip-remove { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
-
-.xl-secondary-btn {
-  min-height: 44px;
-  padding: 10px 16px;
-  border: 1px solid var(--xl-navy);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-surface);
-  color: var(--xl-navy);
-  font: var(--xped-weight-semibold) 15px/1.2 var(--xped-font-body, sans-serif);
-  cursor: pointer;
-}
-
-.xl-rank-list { display: grid; gap: 8px; }
-.xl-rank-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--xl-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-sand);
-}
-.xl-rank-num { font-weight: 700; color: var(--xl-blue); min-width: 20px; }
-.xl-rank-text { flex: 1; font-weight: var(--xped-weight-medium); }
-.xl-rank-move {
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid var(--xl-control-line);
-  border-radius: var(--ac-radius-control);
-  background: var(--xl-surface);
-  color: var(--xl-navy);
-  font-weight: 700;
-  cursor: pointer;
-}
 
 /* Equal-weight 2-option Ended Screen */
 .xl-ended-actions { display: grid; gap: 12px; width: 100%; }
@@ -337,10 +251,6 @@
   cursor: pointer;
   transition: border-color 160ms var(--ac-ease), background-color 160ms var(--ac-ease), transform 140ms var(--ac-ease);
 }
-.xl-ended-option:hover:not(:disabled) {
-  border-color: var(--xl-blue);
-  background: var(--xl-blue-soft);
-}
 .xl-ended-option:active:not(:disabled) { transform: scale(.99); }
 .xl-ended-option-title {
   font: 700 16px/1.25 var(--xped-font-body, sans-serif);
@@ -350,12 +260,7 @@
   font-size: 13.5px;
   color: var(--xl-muted);
 }
-.xl-wait-pulse {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--xl-mint);
-}
+.xl-sent-note { margin: 0; }
 .xl-live-footer {
   padding: 14px 16px;
   text-align: center;
@@ -365,17 +270,10 @@
 /* The link stays clear of the status line, also when it holds the button to try again. */
 .xl-live-body:has(.xl-status:not([hidden])) .xl-live-footer { padding-bottom: calc(14px + 58px + env(safe-area-inset-bottom)); }
 
-/* Pictures, background questions and tables on the phone */
+/* Picture cards, drawings and tables on a slide without a question */
 .xl-choice-text small { display: block; margin-top: 3px; color: var(--xl-muted); font-size: 15px; font-weight: 400; line-height: 1.4; }
-.xl-choice-btn.has-picture { min-height: 104px; padding: 10px 14px 10px 10px; }
 .xl-choice-picture { flex: none; width: 104px; height: 88px; object-fit: contain; }
-.xl-choice-btn.has-picture .xl-choice-text, .xl-picture-row .xl-choice-text { flex: 1; }
-.xl-profile-question { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--xl-line); }
-.xl-profile-question h3 { margin: 0; color: var(--xl-navy); font-size: 18px; line-height: 1.35; }
-.xl-profile-question .xl-choice-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.xl-profile-question .xl-choice-btn { width: auto; min-height: 48px; padding: 8px 16px; border-radius: var(--ac-radius-round); font-size: 16px; }
-.xl-profile-question .xl-choice-mark { display: none; }
-.xl-profile-question .xl-choice-btn.is-selected { border-color: var(--xl-navy); background: var(--xl-navy); color: var(--xl-white); }
+.xl-picture-row .xl-choice-text { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
 .xl-picture-row { display: flex; align-items: center; gap: 14px; width: 100%; color: var(--xl-navy); font-weight: var(--xped-weight-semibold); }
 .xl-info-drawing { display: block; width: 100%; height: auto; }
 .xl-info-caption { margin: 0; color: var(--xl-ink); font-size: 16px; line-height: 1.5; }

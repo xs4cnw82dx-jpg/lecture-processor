@@ -595,34 +595,27 @@
       manual.hidden = true;
       manual.readOnly = true;
       manual.setAttribute('aria-label', Model.ui(lang, 'copySummary'));
-      var copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'xped-btn xped-btn-secondary';
-      copy.textContent = Model.ui(lang, 'copySummary');
-      copy.addEventListener('click', async function () {
+      // Copies the card as text. `say` shows how it went: the take-home panel's notice, or the line beside the button.
+      var copyText = async function (say) {
         var parts = Array.from(card.children).filter(function (part) {
-          return !part.matches('.xped-summary-export, .el-player-nav');
+          return !part.matches('.xped-summary-export, .el-player-nav, .xs-panel');
         });
         var text = parts.map(function (part) { return part.innerText.trim(); }).join('\n\n');
         try {
           await navigator.clipboard.writeText(text);
           manual.hidden = true;
-          status.textContent = Model.ui(lang, 'summaryCopied');
+          say(Model.ui(lang, 'summaryCopied'), 'success');
         } catch (_err) {
           manual.value = text;
           manual.hidden = false;
-          status.textContent = Model.ui(lang, 'summaryCopyManual');
+          say(Model.ui(lang, 'summaryCopyManual'), 'info');
           manual.focus();
           manual.select();
         }
-      });
-      var print = document.createElement('button');
-      print.type = 'button';
-      print.className = 'xped-btn xped-btn-secondary';
-      print.textContent = Model.ui(lang, 'printSummary');
-      print.addEventListener('click', function () { window.print(); });
+      };
       if (root.XpedSummaryCard) {
         var loc = function (value) { return Model.getLocalized(value, lang, defLang); };
+        // Copying stands with the pictures and the PDF, as on the live phone.
         card.appendChild(root.XpedSummaryCard.panel(Object.assign(root.XpedSummaryCard.takeaway(start, loc), {
           title: Model.courseName(exp, lang), lang: lang,
           balance: balances[0] || null,
@@ -630,9 +623,21 @@
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
           sources: sources,
-        })));
-        exportRow.append(copy, status, manual);
-      } else exportRow.append(copy, print, status, manual);
+        }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }]));
+        exportRow.append(manual);
+      } else {
+        var copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'xped-btn xped-btn-secondary';
+        copy.textContent = Model.ui(lang, 'copySummary');
+        copy.addEventListener('click', function () { copyText(function (words) { status.textContent = words; }); });
+        var print = document.createElement('button');
+        print.type = 'button';
+        print.className = 'xped-btn xped-btn-secondary';
+        print.textContent = Model.ui(lang, 'printSummary');
+        print.addEventListener('click', function () { window.print(); });
+        exportRow.append(copy, print, status, manual);
+      }
       card.appendChild(exportRow);
     }
     return card;

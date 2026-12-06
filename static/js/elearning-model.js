@@ -1285,6 +1285,8 @@
     summarySubtitle: 'Hier sehen Sie, was Sie aus der Expedition mitnehmen.',
     summaryEmpty: 'Sie haben diese Expedition abgeschlossen.',
     summaryCopyManual: 'Markieren und kopieren Sie den folgenden Text.',
+    customGoalPlaceholder: 'Oder tippen Sie Ihren eigenen kleinen Schritt…',
+    copySummary: 'Als Text kopieren',
     revealHint: 'Beantworten Sie zuerst die Frage oben, um die Erklärung zu sehen.',
     pilotTitle: 'Wie war der Pilotkurs für Sie?',
     pilotEngagement: 'Wie ansprechend fanden Sie die Gestaltung? (1–5)',
@@ -1297,10 +1299,18 @@
     goalsLimitReached: 'Sie haben {max} Schritte ausgewählt. Wählen Sie zuerst einen ab, um einen weiteren hinzuzufügen.'
   };
 
+  // The Academy's learner pages use the words of its live phone where Lecture Processor has its own.
+  var ACADEMY_LEARNER = {
+    nl: { copySummary: 'Kopieer als tekst', customGoalPlaceholder: 'Of typ je eigen kleine stap…' },
+    en: { copySummary: 'Copy as text', customGoalPlaceholder: 'Or type your own small step…' },
+  };
+
   function ui(lang, key, vars) {
     var dict = UI_STRINGS[lang] || UI_STRINGS.nl;
-    var formal = root.Xped?.i18n && lang === 'de' && ACADEMY_LEARNER_DE[key];
-    var text = formal || dict[key] || UI_STRINGS.en[key] || key;
+    var academy = root.Xped?.i18n;
+    var formal = academy && lang === 'de' && ACADEMY_LEARNER_DE[key];
+    var own = academy && (ACADEMY_LEARNER[lang] || {})[key];
+    var text = formal || own || dict[key] || UI_STRINGS.en[key] || key;
     if (vars) {
       Object.keys(vars).forEach(function (k) {
         text = text.replace('{' + k + '}', String(vars[k]));
