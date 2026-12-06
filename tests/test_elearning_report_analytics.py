@@ -427,9 +427,19 @@ def test_the_workbook_reads_like_the_lecture(setup):
     assert person['4. Balans: belasting'] == 4 and person['4. Balans: belastbaarheid'] == 1
     assert person['4. Balans: gekozen'] == 'Slecht slapen (3), Wandelen (1), =SUM(A1) (1)'
     assert person['Voltooid'] == 'n.v.t.' and dict(zip(heading, second))['Voltooid'] == 'Nee'
-    assert list(book['Uitsplitsing'].values)[1:] == [('2. Werk je?', 'Ja, ik werk', 1, 8, 1), ('2. Werk je?', 'Nee', 1, 4, 1)]
+    assert list(book['Uitsplitsing'].values)[1:] == [('2. Werk je?', 'Ja, ik werk', 1, 0.5, 8, 1), ('2. Werk je?', 'Nee', 1, 0.5, 4, 1)]
     assert list(book['Begin en nu'].values)[1:] == [('5. Waarom voel je pijn?', 'Schade', 2, 1, 0, 0), ('5. Waarom voel je pijn?', 'Geen schade', 1, 0.5, 1, 1)]
-    assert ('4. Balans', 'Slecht slapen', 'Belasting', 'Lichaam', 1, 3, 3) in list(book['Weegschaal'].values)
+    assert ('4. Balans', 'Slecht slapen', 'Belasting', 'Lichaam', 1, 1, 3, 3) in list(book['Weegschaal'].values)
+    # Every count of answers has the percentage beside it, shown as a percentage.
+    for name, count, share in (('Per vraag', 'Aantal', 'Percentage'), ('Uitsplitsing', 'Aantal mensen', 'Percentage'),
+                               ('Begin en nu', 'Begin: aantal', 'Begin: percentage'), ('Begin en nu', 'Nu: aantal', 'Nu: percentage'),
+                               ('Weegschaal', 'Aantal mensen', 'Percentage')):
+        heading = [cell.value for cell in book[name][1]]
+        column = heading.index(share) + 1
+        assert heading.index(count) + 2 == column, name
+        assert {cell.number_format for cell in list(book[name].iter_cols(min_col=column, max_col=column, min_row=2))[0] if isinstance(cell.value, (int, float))} == {'0%'}, name
+    shares = {(row[0], row[1]): (row[2], row[3]) for row in list(book['Per vraag'].values)[1:]}
+    assert shares[('1. Waarom voel je pijn?', 'Schade')] == (2, 1) and shares[('1. Waarom voel je pijn?', 'Geen schade')] == (1, 0.5)
     own = book['Open antwoorden'][2][1]
     assert own.value == '=SUM(A1)' and own.data_type == 's'
     readable = [sheet for sheet in book if sheet.title != 'Technisch']

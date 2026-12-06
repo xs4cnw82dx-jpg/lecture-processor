@@ -148,7 +148,7 @@ class _Reader:
                    ] + [read(row) for _, read in columns]
 
     def per_question(self, rows):
-        yield ['Vraag', 'Antwoord', 'Aantal', 'Aandeel', 'Antwoorden op deze vraag']
+        yield ['Vraag', 'Antwoord', 'Aantal', 'Percentage', 'Antwoorden op deze vraag']
         for number, block, text in self.questions:
             heading = f'{number}. {text}'
             answers = [answer for answer in (_answer(row, block['id']) for row in rows) if answer not in (None, '', [], {})]
@@ -181,11 +181,13 @@ class _Reader:
     def split(self, rows):
         """Every background answer with the average of every scale question, next to the number of people."""
         scales = [(f'{number}. {text}', block['id']) for number, block, text in self.questions if block['type'] == 'scale']
-        yield ['Achtergrondvraag', 'Antwoord', 'Aantal mensen'] + [cell for heading, _ in scales for cell in ('Gemiddelde: ' + heading, 'Aantal: ' + heading)]
+        yield ['Achtergrondvraag', 'Antwoord', 'Aantal mensen', 'Percentage'] + [cell for heading, _ in scales for cell in ('Gemiddelde: ' + heading, 'Aantal: ' + heading)]
         for number, block, _ in self.questions:
             if block['type'] != 'profile_form':
                 continue
             for question in block['data'].get('questions', []):
+                # The percentage is of the people who answered this background question.
+                answered = sum(1 for row in rows if isinstance(_answer(row, block['id']), dict) and _answer(row, block['id']).get(question['id']))
                 for option in block['data'].get('options', []):
                     if option.get('question') != question['id']:
                         continue
@@ -194,10 +196,10 @@ class _Reader:
                     for _, scale in scales:
                         numbers = [value for value in (_answer(row, scale) for row in people) if isinstance(value, (int, float))]
                         cells += [round(sum(numbers) / len(numbers), 2) if numbers else '', len(numbers)]
-                    yield [f"{number}. {self.label(question.get('label'))}", self.label(option.get('label')), len(people)] + cells
+                    yield [f"{number}. {self.label(question.get('label'))}", self.label(option.get('label')), len(people), _share(len(people), answered)] + cells
 
     def check_ups(self, rows):
-        yield ['Vraag', 'Antwoord', 'Begin: aantal', 'Begin: aandeel', 'Nu: aantal', 'Nu: aandeel']
+        yield ['Vraag', 'Antwoord', 'Begin: aantal', 'Begin: percentage', 'Nu: aantal', 'Nu: percentage']
         by_id = {block['id']: block for _, block, _ in self.questions}
         for number, block, text in self.questions:
             first = by_id.get((block.get('data') or {}).get('checkupOf') or '')
@@ -213,20 +215,25 @@ class _Reader:
 
     def scales(self, rows):
         """Every item of a balance with the number of people who gave it a score, their average score and their points together."""
-        yield ['Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Gemiddelde score (1–5)', 'Totaal punten']
+        yield ['Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Percentage', 'Gemiddelde score (1–5)', 'Totaal punten']
         for number, block, text in self.questions:
             if block['type'] != 'balance_scale':
                 continue
+            # The percentage is of the people who gave this balance at least one score.
+            answered = 0
             lines = {('factor', factor['id']): [self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
                                                 balance.group_of(factor.get('domain')), 0, 0]
                      for factor in block['data'].get('factors', [])}
             for row in rows:
-                for key, name, side, group, score in self.scored(block, _answer(row, block['id'])):
+                scored = list(self.scored(block, _answer(row, block['id'])))
+                answered += bool(scored)
+                for key, name, side, group, score in scored:
                     line = lines.setdefault(key, [name, side, group, 0, 0])
                     line[3] += 1
                     line[4] += score
             for name, side, group, people, points in lines.values():
-                yield [f'{number}. {text}', name, SIDE_NAMES[side], GROUP_NAMES[group], people, round(points / people, 2) if people else '', points]
+                yield [f'{number}. {text}', name, SIDE_NAMES[side], GROUP_NAMES[group], people, _share(people, answered),
+                       round(points / people, 2) if people else '', points]
 
     def open_answers(self, rows):
         yield ['Vraag', 'Antwoord', 'Groep', 'Datum']
@@ -300,7 +307,7 @@ def build(course, rows, now, chosen, add_charts):
                     sheet.cell(row=count, column=index).data_type = 's'
                 elif isinstance(cell, datetime):
                     sheet.cell(row=count, column=index).number_format = 'dd-mm-yyyy'
-                elif isinstance(cell, float) and count > 1 and 'aandeel' in str(sheet.cell(row=1, column=index).value or '').lower():
+                elif isinstance(cell, float) and count > 1 and 'percentage' in str(sheet.cell(row=1, column=index).value or '').lower():
                     sheet.cell(row=count, column=index).number_format = '0%'
                 if count < 200:
                     widths[index] = max(widths.get(index, 0), min(46, len(str(cell)) if not isinstance(cell, datetime) else 11))
@@ -321,10 +328,10 @@ def build(course, rows, now, chosen, add_charts):
         ['Expeditie', str(course.get('title') or '')], ['Gemaakt op', day(now)], ['Keuzes op de pagina', chosen or 'alle deelnemers'], ['Aantal deelnemers', len(rows)], [],
         ['Werkblad', 'Wat staat erin?'],
         ['Deelnemers', 'Eén rij per deelnemer, één kolom per vraag. Bij vragen met meer antwoorden staat er ook een kolom per antwoord met Ja of Nee.'],
-        ['Per vraag', 'Hoe vaak elk antwoord is gekozen.'],
-        ['Uitsplitsing', 'De gemiddelde scores per antwoord op de achtergrondvragen, bijvoorbeeld per opleiding.'],
+        ['Per vraag', 'Hoe vaak elk antwoord is gekozen, en welk percentage van de mensen die de vraag beantwoordden dat is.'],
+        ['Uitsplitsing', 'De gemiddelde scores per antwoord op de achtergrondvragen, bijvoorbeeld per opleiding, met het aantal en het percentage mensen per antwoord.'],
         ['Begin en nu', 'Dezelfde vraag aan het begin en aan het eind, als de expeditie zo’n vraag heeft.'],
-        ['Weegschaal', 'Per factor: hoeveel mensen er een score van 1 tot 5 aan gaven, hun gemiddelde score en hun punten samen. '
+        ['Weegschaal', 'Per factor: hoeveel mensen er een score van 1 tot 5 aan gaven, welk percentage van de mensen die de weegschaal invulden dat is, hun gemiddelde score en hun punten samen. '
                        'Op het werkblad Deelnemers staat de score van elke keuze tussen haakjes. Antwoorden van vóór de scores van 1 tot 5 '
                        'zijn omgerekend: een beetje telt als 1, gemiddeld als 3 en veel als 5.'],
         ['Open antwoorden', 'Alles wat deelnemers zelf typten.'],
