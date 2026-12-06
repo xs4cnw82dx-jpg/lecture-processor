@@ -185,3 +185,46 @@ test('the beamer settings say that they change only the beamer, in the dialog an
   await preview.click();
   await expect(page.locator('#el-preview-container .xp-slide')).toBeVisible();
 });
+
+test('the beamer preview shows the bar the room sees and the wide slide, with example results that add up', async ({ academyPage: page, academyOrigin, request }) => {
+  const { order } = await open(page, request, academyOrigin, 'stp_9');
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  await page.locator('#el-pv-beamer').click();
+  const screen = page.locator('.el-beamer-screen');
+  await expect(screen.locator('.xp-station-pill')).toHaveText('Station 2: Het slimme alarmsysteem');
+  await expect(screen.locator('.xp-slide-counter')).toHaveText((order.indexOf('stp_9') + 1) + ' / ' + order.length);
+  await expect(screen.locator('.xped-code')).toHaveText(/^[A-Z2-9]{3} [A-Z2-9]{3}$/);
+  // A 16:9 beamer loses height to the bar, so the slide is wider than 16:9, as in the room.
+  const shape = await screen.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const canvas = node.querySelector('.xp-canvas-box').getBoundingClientRect();
+    return { screen: box.width / box.height, slide: canvas.width / canvas.height, bar: node.querySelector('.xp-stage-topbar').getBoundingClientRect().height / box.height };
+  });
+  expect(Math.abs(shape.screen - 16 / 9)).toBeLessThan(0.02);
+  expect(shape.slide).toBeGreaterThan(16 / 9 + 0.05);
+  expect(shape.bar).toBeLessThan(0.09);
+  await page.getByRole('button', { name: 'Toon voorbeeldresultaten' }).click();
+  const total = Number((await screen.locator('.xp-vote-pill').textContent()).match(/\d+/)[0]);
+  const people = (await screen.locator('.xp-bar-val').allTextContents()).map(value => Number(value.match(/^\d+$/)[0]));
+  expect(people.reduce((a, b) => a + b, 0)).toBe(total);
+
+  // Written answers and background questions show example answers too.
+  for (const [stepId, check] of [['stp_over', async () => {
+    await expect(screen.locator('.xp-profile-question:not([hidden]) .xp-bar-val').first()).toHaveText(/^\d+$/);
+    // The preview turns the pages of the results before it goes to another step.
+    const label = screen.locator('.xp-slide-part');
+    await expect(label).toHaveText(/^Vra(ag|gen) 1/);
+    const first = await screen.locator('.xp-profile-question:not([hidden]) h3').first().textContent();
+    await page.locator('.el-beamer-bar').getByRole('button', { name: /Volgende/ }).click();
+    await expect(label).not.toHaveText(/^Vra(ag|gen) 1/);
+    await expect(screen.locator('.xp-profile-question:not([hidden]) h3').first()).not.toHaveText(first);
+    await expect(screen.locator('.xp-slide-counter')).toHaveText((order.indexOf('stp_over') + 1) + ' / ' + order.length);
+  }],
+    ['stp_check', async () => expect(screen.locator('.xp-picture-value').first()).toHaveText(/^Begin: \d+$/)]]) {
+    await page.getByRole('tab', { name: 'Maken' }).click();
+    await page.locator('.el-step-row').nth(order.indexOf(stepId)).click();
+    await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+    await page.getByRole('button', { name: 'Toon voorbeeldresultaten' }).click();
+    await check();
+  }
+});

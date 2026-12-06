@@ -1048,15 +1048,12 @@
     return wrap;
   }
 
-  /* A callout with a title and a message. */
+  /* A callout with a title and a message. Its coloured left edge marks it; it has no icon. */
   function renderCalloutBlock(scope) {
-    var block = scope.block, Model = scope.Model, Icons = scope.Icons, lang = scope.lang, defLang = scope.defLang,
+    var block = scope.block, Model = scope.Model, lang = scope.lang, defLang = scope.defLang,
       editable = scope.editable, onEdit = scope.onEdit, data = scope.data, field = scope.field,
       styledField = scope.styledField, wrap = scope.wrap;
     var box = el('div', 'xped-callout tone-' + (data.tone || 'tip'));
-    var iconBox = el('div', 'xped-callout-icon');
-    if (Icons) iconBox.appendChild(Icons.icon(data.tone === 'bio' ? 'spark' : 'book', 17));
-    box.appendChild(iconBox);
     var contentCol = el('div');
     var ct = styledField('title', 'h3', 'xped-callout-title', Model.getLocalized(data.title, lang, defLang));
     field(ct, data.title);

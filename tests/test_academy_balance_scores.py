@@ -314,17 +314,18 @@ def test_the_report_and_the_workbook_show_scores_for_older_and_newer_answers(set
 
     book = load_workbook(io.BytesIO(client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner')).data))
     heading, *lines = book['Weegschaal'].values
-    assert heading == ('Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Gemiddelde score (1–5)', 'Totaal punten')
-    # Every factor of the balance in its own order, then what people added, per name, side and group.
+    assert heading == ('Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Percentage', 'Gemiddelde score (1–5)', 'Totaal punten')
+    # Every factor of the balance in its own order, then what people added, per name, side and group. The percentage
+    # is of the three people who filled in the balance.
     assert lines[:3] == [
-        ('1. Balans', 'F_Sleep', 'Belasting', 'Lichaam', 2, 3.5, 7),
-        ('1. Balans', 'F_Money', 'Belasting', 'Overige', 1, 4, 4),
-        ('1. Balans', 'F_Walk', 'Belastbaarheid', 'Overige', 2, 2, 4),
+        ('1. Balans', 'F_Sleep', 'Belasting', 'Lichaam', 2, 0.667, 3.5, 7),
+        ('1. Balans', 'F_Money', 'Belasting', 'Overige', 1, 0.333, 4, 4),
+        ('1. Balans', 'F_Walk', 'Belastbaarheid', 'Overige', 2, 0.667, 2, 4),
     ]
     assert sorted(lines[3:]) == [
-        ('1. Balans', 'Koor', 'Belastbaarheid', 'Gedachten en gevoel', 1, 5, 5),
-        ('1. Balans', 'Koor', 'Belastbaarheid', 'Overige', 1, 5, 5),
-        ('1. Balans', 'Mantelzorg', 'Belasting', 'Omgeving en werk', 1, 3, 3),
+        ('1. Balans', 'Koor', 'Belastbaarheid', 'Gedachten en gevoel', 1, 0.333, 5, 5),
+        ('1. Balans', 'Koor', 'Belastbaarheid', 'Overige', 1, 0.333, 5, 5),
+        ('1. Balans', 'Mantelzorg', 'Belasting', 'Omgeving en werk', 1, 0.333, 3, 3),
     ]
     # The open answers list the same own items the report counts: an item left at level 0 is in neither.
     assert sorted(row[1] for row in list(book['Open antwoorden'].values)[1:]) == ['Koor', 'Koor', 'Mantelzorg']

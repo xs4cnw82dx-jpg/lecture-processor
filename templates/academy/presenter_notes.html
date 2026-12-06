@@ -92,7 +92,7 @@
       </div>
       <div class="xp-dock-group xp-dock-live">
         <button type="button" class="xp-dock-btn" id="xpn-results" data-icon="chart"><span class="xp-dock-label"></span></button>
-        <button type="button" class="xp-dock-btn" id="xpn-reveal" data-icon="checkCircle">{{ xped_t('presenter.revealAnswer') }}</button>
+        <button type="button" class="xp-dock-btn" id="xpn-reveal" data-icon="checkCircle"><span class="xp-dock-label">{{ xped_t('presenter.revealAnswer') }}</span></button>
         <div class="xp-dock-switch" id="xpn-balance" role="group" aria-label="{{ xped_t('presenter.balanceShows') }}">
           <button type="button" class="xp-dock-btn" id="xpn-group" data-icon="users">{{ xped_t('presenter.balanceGroup') }}</button>
           <button type="button" class="xp-dock-btn" id="xpn-spotlight" data-icon="user">{{ xped_t('presenter.spotlightActive') }}</button>
@@ -102,9 +102,24 @@
       </div>
       <div class="xp-dock-group xp-dock-tools">
         <button type="button" class="xp-dock-btn" id="xpn-qr" data-icon="qr">{{ xped_t('presenter.showQR') }}</button>
+        <button type="button" class="xp-dock-btn" id="xpn-end" data-tone="end" data-icon="flag" aria-haspopup="dialog" aria-label="{{ xped_t('presenter.endSession') }}" title="{{ xped_t('presenter.endSession') }}"><span class="xp-dock-label">{{ xped_t('presenter.endSession') }}</span></button>
       </div>
     </footer>
   </div>
+
+  <dialog id="xpn-end-dialog" class="el-dialog xp-dialog" closedby="any" aria-labelledby="xpn-end-dialog-title" aria-describedby="xpn-end-dialog-text">
+    <header class="el-dialog-header">
+      <h2 id="xpn-end-dialog-title">{{ xped_t('presenter.endConfirmTitle') }}</h2>
+      <button type="button" class="el-icon-btn" data-close-dialog aria-label="{{ xped_t('workspace.close') }}"></button>
+    </header>
+    <div class="el-dialog-body">
+      <p id="xpn-end-dialog-text">{{ xped_t('presenter.endConfirmBody') }}</p>
+      <div class="xp-dialog-actions">
+        <button type="button" class="btn" data-close-dialog autofocus>{{ xped_t('presenter.endCancel') }}</button>
+        <button type="button" class="btn danger" id="xpn-end-confirm">{{ xped_t('presenter.endSession') }}</button>
+      </div>
+    </div>
+  </dialog>
 
   <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
   <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>

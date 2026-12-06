@@ -1,7 +1,7 @@
 /* Slides on a canvas of 1280 × 720, scaled as a whole (static/js/academy-slide-view.js). On a beamer
    that is wider than 16:9 the canvas is wider too (--canvas-width), up to 1480.
    Sizes below are canvas pixels, so nothing here depends on the size of the screen. */
-:is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas) {
+:is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas, .xp-room) {
   --xp-sand: #faf8f4;
   --xp-surface: #ffffff;
   --xp-soft: #f2eee6;
@@ -26,6 +26,8 @@
   --xp-coral: #b84239;
   --xp-coral-soft: #fbeae8;
   --xp-white: #ffffff;
+  /* The bars of the answers that were not right, once the right one is shown. */
+  --xp-quiet: #cdc5b6;
 }
 
 .xp-canvas-box {
@@ -55,6 +57,79 @@
   font-weight: 700;
   color: var(--xp-navy);
 }
+
+/* The bar above the slide: where the session is, how to join, how many people take part and which slide. It
+   grows with the height of the screen, so late arrivals read the code from the back of the room on any beamer,
+   and stays slim on a small projector. --room-h is one hundredth of the screen: 1vh on the beamer, a hundredth
+   of the editor's preview there. */
+.xp-stage-topbar {
+  --bar: var(--room-h, 1vh);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--bar) * 2);
+  padding: max(4px, calc(var(--bar) * .5)) clamp(16px, 3vw, 40px);
+  background: var(--xp-surface);
+  border-bottom: 1px solid var(--xp-line);
+  color: var(--xp-ink);
+}
+.xp-stage-brand { display: flex; flex: 1 1 auto; align-items: center; gap: calc(var(--bar) * 1.6); min-width: 0; }
+.xp-stage-home { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; border-radius: var(--ac-radius-control); }
+.xp-stage-home:hover { background: var(--xp-soft); }
+.xp-stage-logo { display: block; width: auto; height: clamp(30px, calc(var(--bar) * 4.6), 60px); }
+/* A long name ends in "…" instead of being cut through a letter. */
+.xp-station-pill {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline-start: .7em;
+  border-inline-start: 3px solid var(--xp-mint);
+  color: var(--xp-navy);
+  font-size: clamp(14px, calc(var(--bar) * 2.1), 26px);
+  font-weight: var(--xped-weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xp-station-pill[data-domain="psycho"] { border-inline-start-color: var(--xp-blue); }
+.xp-station-pill[data-domain="social"] { border-inline-start-color: var(--xp-amber); }
+.xp-station-pill[data-domain="coral"] { border-inline-start-color: var(--xp-coral); }
+.xp-station-pill[data-domain="general"] { border-inline-start-color: var(--xp-navy); }
+.xp-stage-meta { display: flex; flex: none; align-items: center; gap: calc(var(--bar) * 2.2); }
+.xp-join-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .7em;
+  min-height: clamp(34px, calc(var(--bar) * 4.6), 60px);
+  padding: 0 .9em;
+  border-radius: var(--ac-radius-control);
+  background: var(--xp-navy);
+  color: var(--xp-white);
+  font-size: clamp(13px, calc(var(--bar) * 1.9), 23px);
+}
+.xp-join-pill[hidden], .xp-slide-counter[hidden] { display: none; }
+.xp-join-pill .xp-join-url { opacity: .82; }
+/* The code is the largest text of the bar. */
+.xp-join-pill strong {
+  color: var(--xp-white);
+  font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font-size: clamp(16px, calc(var(--bar) * 3.3), 40px);
+  font-weight: 700;
+}
+/* A join code: equal room left and right of the letters, and the capitals centred by height. */
+.xped-code {
+  --code-gap: .14em;
+  letter-spacing: var(--code-gap);
+  margin-inline-end: calc(-1 * var(--code-gap));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+.xp-count-pill, .xp-slide-counter { font-size: clamp(14px, calc(var(--bar) * 2.1), 26px); font-weight: var(--xped-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-count-pill { color: var(--xp-ink); }
+.xp-slide-counter { color: var(--xp-muted); }
 
 /* Start screen and closing screen. The picture takes the height that the texts leave. */
 .xp-lobby {
@@ -173,6 +248,11 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide[data-ratio="media"] .xp-slide-content[data-columns="2"]:has(> .is-media:last-child) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .xp-slide[data-ratio="media"] .xp-slide-content[data-columns="2"]:has(> .is-media:first-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .xp-slide-column { display: flex; flex-direction: column; justify-content: safe center; gap: 20px; min-width: 0; min-height: 0; overflow: hidden; }
+/* Text alone reads from the top, right under the title. */
+.xp-slide-column.is-text { justify-content: flex-start; }
+/* Text that leaves most of the room empty is shown larger (academy-slide-view.js decides). */
+.xp-slide-content[data-zoom="125"] .xp-slide-column > * { zoom: 1.25; }
+.xp-slide-content[data-zoom="112"] .xp-slide-column > * { zoom: 1.12; }
 .xp-slide-content[data-zoom="94"] .xp-slide-column > * { zoom: .94; }
 .xp-slide-content[data-zoom="88"] .xp-slide-column > * { zoom: .88; }
 .xp-slide-content[data-zoom="80"] .xp-slide-column > * { zoom: .8; }
@@ -272,6 +352,10 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
   border-radius: var(--ac-radius-surface);
 }
 .xp-live-chart-head { display: flex; align-items: baseline; gap: 24px; min-height: 36px; }
+/* Under a centred title the question and its count stand in the middle as well. */
+.xp-slide[data-align="center"] .xp-live-chart-head:has(> .xp-live-question) { flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.xp-slide[data-align="center"] .xp-live-chart-head:has(> .xp-live-question) > .xp-vote-pill { margin-inline-start: 0; }
+.xp-slide[data-align="center"] .xp-live-question { text-wrap: balance; }
 .xp-live-question { font-size: 30px; line-height: 1.25; }
 .xp-vote-pill { flex: none; margin-inline-start: auto; color: var(--xp-muted); font-size: 20px; font-weight: var(--xped-weight-semibold); font-variant-numeric: tabular-nums; }
 .xp-poll-status { min-height: 26px; color: var(--xp-muted); font-size: 18px; text-align: center; }
@@ -284,7 +368,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .is-dense > .xp-bar-row > .xp-bar-meta { display: contents; }
 .is-dense .xp-bar-label { grid-area: 1 / 1; font-size: 22px; line-height: 1.3; }
 .is-dense .xp-bar-progress { grid-area: 1 / 2; }
-.is-dense .xp-bar-val { grid-area: 1 / 3; font-size: 22px; text-align: end; }
+.is-dense .xp-bar-val { grid-area: 1 / 3; font-size: 22px; text-align: end; white-space: nowrap; }
+/* "gem. plek 1,8" is longer than a share. */
+.xp-rank-list.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 280px 180px; }
 .xp-bar-row.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); }
 .xp-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 24px; line-height: 1.35; }
 .xp-bar-label { color: var(--xp-navy); font-weight: var(--xped-weight-semibold); }
@@ -293,16 +379,31 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-bar-val { flex: none; min-height: 1.35em; color: var(--xp-mint); font-weight: 700; font-variant-numeric: tabular-nums; }
 .xp-bar-progress { height: 20px; }
 .xp-live-chart-card:not(.has-results) .xp-bar-progress { visibility: hidden; }
-.xp-bar-row[data-tone="1"] .xp-bar-progress::-webkit-progress-value { background: var(--xp-blue); }
-.xp-bar-row[data-tone="2"] .xp-bar-progress::-webkit-progress-value { background: var(--xp-sun); }
-.xp-bar-row[data-tone="3"] .xp-bar-progress::-webkit-progress-value { background: var(--xp-coral); }
+/* After "Toon juiste antwoord": the right answer in dark green with a check, the other answers quiet. */
 .xp-bar-row.is-correct .xp-bar-progress::-webkit-progress-value { background: var(--xp-mint); }
+.xp-bar-row.is-correct .xp-bar-progress::-moz-progress-bar { background: var(--xp-mint); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) .xp-bar-progress::-webkit-progress-value { background: var(--xp-quiet); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) .xp-bar-progress::-moz-progress-bar { background: var(--xp-quiet); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) :is(.xp-bar-label, .xp-bar-val) { color: var(--xp-muted); }
+.xp-bar-row.is-correct :is(.xp-bar-label, .xped-picture-label)::before,
+.xped-picture-card.is-correct .xped-picture-label::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: .34em;
+  height: .62em;
+  margin: 0 .6em .16em .12em;
+  border: solid var(--xp-mint);
+  border-width: 0 .15em .15em 0;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
 .xp-live-explanation { padding: 16px 22px; border-radius: var(--ac-radius-control); background: var(--xp-mint-soft); color: var(--xp-navy); font-size: 22px; line-height: 1.45; }
 
 .xp-scale-avg { justify-self: center; min-height: 40px; color: var(--xp-navy); font-size: 28px; font-weight: 700; }
 .xp-scale-bars { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; }
 .xp-scale-col { display: grid; justify-items: center; gap: 8px; }
-.xp-scale-count { min-height: 32px; color: var(--xp-navy); font-size: 22px; font-weight: 700; }
+.xp-scale-count { min-height: 32px; color: var(--xp-navy); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .xp-canvas .xp-scale-progress { writing-mode: vertical-lr; direction: rtl; width: 100%; height: 170px; border-radius: var(--ac-radius-control); }
 .xp-canvas .xp-scale-progress::-webkit-progress-bar, .xp-canvas .xp-scale-progress::-webkit-progress-value { border-radius: var(--ac-radius-control); }
 .xp-scale-tick { color: var(--xp-ink); font-size: 24px; font-weight: var(--xped-weight-semibold); }
@@ -321,6 +422,9 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) > :not(.xp-card-poll) { flex: none; }
 .xp-card-poll { display: flex; flex-direction: column; min-height: 0; }
 .xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
+/* Before the first answer the card takes the slide, as other questions do, with the waiting line in the middle. */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) { flex: 1 1 auto; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) > .xp-card-poll { flex: 1 1 auto; justify-content: center; }
 .xp-card-wall { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: 12px; min-height: 0; overflow: hidden; }
 .xp-answer-card[hidden] { display: none; }
 /* While another question on the slide shows its pages of cards, this one shows its question at full height. */
@@ -401,7 +505,11 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xped-picture-art svg.xped-custom-svg-art { min-height: 0; }
 .xp-canvas .xped-picture-label { color: var(--xp-navy); font: 700 26px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
 .xp-canvas .xped-picture-detail { color: var(--xp-ink); font-size: 20px; line-height: 1.4; }
-.xp-canvas .xped-picture-card.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); }
+.xp-canvas .xped-picture-card.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); box-shadow: inset 0 0 0 1px var(--xp-mint); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xped-picture-art { opacity: .4; }
+.xp-canvas .xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) :is(.xped-picture-label, .xped-picture-detail, .xp-picture-value) { color: var(--xp-muted); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xp-bar-progress::-webkit-progress-value { background: var(--xp-quiet); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xp-bar-progress::-moz-progress-bar { background: var(--xp-quiet); }
 .xp-live-chart-card[data-poll="image_choice"] { flex: 1 1 0; min-height: 0; padding: 20px 24px; gap: 10px; }
 .xp-picture-poll { display: flex; flex-direction: column; gap: 10px; }
 .xp-picture-poll > .xp-stage-block { flex: 1 1 0; }
@@ -414,23 +522,25 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-picture-result.is-start .xp-bar-progress::-webkit-progress-value { background: var(--xp-muted); }
 .xp-canvas .xp-picture-result .xp-bar-progress { height: 14px; }
 
-/* Background questions */
-.xp-profile-intro { flex: 1; order: -1; color: var(--xp-ink); font-size: 20px; line-height: 1.4; }
-/* Under its own question the introduction takes a line of its own. */
-.xp-live-chart-head:has(> .xp-live-question + .xp-profile-intro) { flex-wrap: wrap; gap: 4px 24px; }
-.xp-live-question + .xp-profile-intro { flex: 1 0 100%; order: 1; }
-.xp-profile-poll { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; align-content: start; }
-.xp-profile-poll.has-picture { position: relative; padding-right: 176px; }
-.xp-profile-picture { position: absolute; top: 0; right: 0; width: 150px; height: 150px; object-fit: contain; }
-.xp-profile-question { display: grid; align-content: start; gap: 8px; }
-.xp-canvas .xp-profile-question h3 { color: var(--xp-navy); font: 700 22px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
-.xp-profile-question .xp-bars.is-dense { gap: 4px; }
-.xp-profile-question .is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 90px 30px; gap: 12px; padding: 3px 10px; }
-.xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 18px; line-height: 1.3; }
-.xp-canvas .xp-profile-question .xp-bar-progress { height: 12px; }
-/* Background answers are never better or worse, so they share one colour. */
-.xp-profile-question .xp-bar-row .xp-bar-progress::-webkit-progress-value { background: var(--xp-mint-bright); }
-
+/* Background questions: what is asked while people answer, then the results a page of whole questions at a time.
+   The bars have the size of those of other questions. */
+.xp-live-chart-card[data-poll="profile_form"] { flex-shrink: 1; min-height: 0; }
+.xp-live-chart-card[data-poll="profile_form"] .xp-live-chart-head { align-items: center; }
+/* While the results are shown the line under the questions is empty and gives its room to them. */
+.xp-live-chart-card[data-poll="profile_form"]:has(> .xp-poll-status:empty) { grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="profile_form"] > .xp-poll-status:empty { display: none; }
+.xp-profile-poll { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+.xp-profile-questions { display: flex; flex-direction: column; gap: 26px; min-height: 0; overflow: hidden; }
+.xp-profile-question { display: grid; align-content: start; gap: 12px; }
+.xp-profile-question[hidden] { display: none; }
+.xp-canvas .xp-profile-question h3 { color: var(--xp-navy); font: 700 28px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-profile-question .xp-bars.is-dense > .xp-bar-row { padding-block: 6px; }
+.xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
+.xp-profile-poll.is-asking .xp-profile-questions { justify-content: safe center; gap: 12px; }
+/* Five to eight questions stand in two columns, so every one of them is on the slide while people answer. */
+.xp-profile-poll.is-asking .xp-profile-questions:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: safe center; gap: 12px 16px; }
+.xp-profile-poll.is-asking .xp-profile-question > .xp-bars { display: none; }
+.xp-canvas .xp-profile-poll.is-asking .xp-profile-question h3 { padding: 14px 20px; border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 26px; }
 /* Table */
 .xp-canvas .xped-table { font-size: 24px; line-height: 1.3; }
 .xp-canvas .xped-table :is(th, td) { padding: 13px 16px; }
@@ -441,6 +551,24 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xped-table-bar::-webkit-progress-value { background: var(--xp-mint-bright); }
 .xp-canvas .xp-stage-block.xped-block-data_table { padding: 12px 24px 20px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); background: var(--xp-surface); }
 .xp-canvas .xped-block-data_table > .xped-caption { margin: 16px 0 0; }
+
+/* A question with the slide, or a part of it, to itself: a larger question and answers that use the room. The
+   title stays the heading of the slide; "Vraag groot" below goes further. */
+.xp-slide[data-arrange="solo"] .xp-live-chart-card { gap: 22px; padding: 28px 34px; }
+.xp-slide[data-arrange="solo"] .xp-live-question { font-size: 36px; line-height: 1.2; letter-spacing: var(--ac-display-tracking); text-wrap: balance; }
+.xp-slide[data-arrange="solo"] .xp-vote-pill { font-size: 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-status { font-size: 20px; line-height: 26px; }
+.xp-slide[data-arrange="solo"] .xp-live-empty { font-size: 28px; }
+.xp-slide[data-arrange="solo"] .xp-live-explanation { font-size: 24px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) { gap: 16px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) > .xp-bar-row { gap: 10px; padding: 14px 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-meta { font-size: 27px; line-height: 1.3; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
+.xp-slide[data-arrange="solo"] .xp-answer-card { font-size: 23px; }
+.xp-canvas .xp-slide[data-arrange="solo"] .xp-profile-question h3 { font-size: 28px; }
+.xp-slide[data-arrange="solo"] .xp-profile-question .xp-bar-meta { font-size: 26px; }
+.xp-slide[data-arrange="solo"] .xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 25px; }
 
 /* "Vraag groot" (poll-focus): the question and its answers or results take the slide, readable from the back
    of the room. Other text and pictures of the step stand small in one row above the question. When a part of
@@ -482,7 +610,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-meta { font-size: 30px; line-height: 1.3; }
 .xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 24px; }
 .xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense { gap: 10px; }
-.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 340px 140px; padding: 9px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 340px 150px; padding: 9px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > .xp-rank-list.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 280px 200px; }
 .xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 26px; }
 
 /* Scale: the columns take the height there is */
@@ -505,7 +634,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide[data-arrange="focus"] .xped-picture-label { font-size: 30px; }
 .xp-slide[data-arrange="focus"] .xped-picture-detail { font-size: 22px; }
 .xp-slide[data-arrange="focus"] .xp-picture-value { font-size: 22px; }
-.xp-canvas .xp-slide[data-arrange="focus"] .xp-profile-question h3 { font-size: 24px; }
+.xp-canvas .xp-slide[data-arrange="focus"] .xp-profile-question h3 { font-size: 32px; }
 
 /* Mini-plan with own steps, also with "Vraag groot": beside the own steps the suggestions are narrower, so each bar
    stands under its text. Last in this file, so it wins over the rows of "Vraag groot". */

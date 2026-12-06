@@ -472,7 +472,13 @@
     // After the end the header names the course, not the last slide.
     stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
     stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
-    joinPillEl.hidden = idx === 0 || isEnded;
+    // A code that appears is shown for a moment and then steps aside (see tuckCodeLater).
+    var codeShown = !(idx === 0 || isEnded);
+    if (codeShown && joinPillEl.hidden) {
+      joinPillEl.classList.remove('is-tucked');
+      tuckCodeLater();
+    }
+    joinPillEl.hidden = !codeShown;
     joinCodeMiniEl.textContent = View.formatCode(state.session.code);
     // The start screen already counts the participants below the QR code.
     participantPillEl.hidden = idx === 0 || isEnded;
@@ -497,6 +503,7 @@
 
     btnReveal.hidden = !can.reveal;
     btnReveal.setAttribute('aria-pressed', String(!!state.session.revealCorrect));
+    setLabel(btnReveal, state.session.revealCorrect ? uiText('presenter.hideAnswer') : uiText('presenter.revealAnswer'));
 
     var one = !!state.session.spotlightSessionId;
     balanceSwitch.hidden = !can.balance;
@@ -511,12 +518,16 @@
     btnLock.hidden = !can.lock;
     btnLock.setAttribute('aria-pressed', String(can.closed));
     setLabel(btnLock, can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting'));
+    // Closed by the right answer rather than by hand: the button says why.
+    if (can.closed && !state.session.votingLocked) btnLock.title = uiText('presenter.closedByAnswer') + ' (L)';
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
-    notesBody.textContent = slide
-      ? (slide.presenterNotes || uiText('presenter.noNotesForSlide'))
-      : uiText('presenter.lobbyNotes');
+    var notes = slide ? (slide.presenterNotes || uiText('presenter.noNotesForSlide')) : uiText('presenter.lobbyNotes');
+    if (notesBody.dataset.notes !== notes) {
+      notesBody.dataset.notes = notes;
+      View.showNotes(notesBody, notes);
+    }
 
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
@@ -551,6 +562,21 @@
     fitAgain();
   }).observe(dock);
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitAgain);
+
+  /* On the slides the join code steps aside two seconds after it appears, so the room looks at the slide. Pointing at
+     its place shows it again until two seconds after the pointer leaves. A new slide leaves it away; the start screen
+     and "QR-code" always show the code to latecomers. */
+  var TUCK_AFTER = 2000;
+  var tuckTimer = 0;
+  function tuckCodeLater() {
+    clearTimeout(tuckTimer);
+    tuckTimer = setTimeout(function () { joinPillEl.classList.add('is-tucked'); }, TUCK_AFTER);
+  }
+  joinPillEl.addEventListener('mouseenter', function () {
+    clearTimeout(tuckTimer);
+    joinPillEl.classList.remove('is-tucked');
+  });
+  joinPillEl.addEventListener('mouseleave', tuckCodeLater);
 
   // Choosing the group is part of getting ready: the answers of this meeting go to that group.
   function renderGroupChoice(inLobby) {
@@ -706,6 +732,28 @@
     if (!doc.fullscreenElement) doc.documentElement.requestFullscreen().catch(function () {});
     else doc.exitFullscreen().catch(function () {});
   });
+
+  /* In full screen the buttons step away after a few seconds without the mouse, so the room sees only the slide and
+     the bar with the code. Moving the mouse or pressing Tab brings them back; the keys of a clicker do not. They
+     stay while the pointer is on them, or a dialog or list is open. */
+  var IDLE_AFTER = 3000;
+  var idleTimer = 0;
+  function wake() {
+    clearTimeout(idleTimer);
+    doc.body.classList.remove('is-idle');
+    if (doc.fullscreenElement) idleTimer = setTimeout(rest, IDLE_AFTER);
+  }
+  function rest() {
+    if (!doc.fullscreenElement) return;
+    if (dock.matches(':hover') || doc.querySelector('dialog[open], .app-select-menu.visible')) return wake();
+    // A button that is out of sight does not keep the keyboard: Space must not press it.
+    if (dock.contains(doc.activeElement)) stageEl.focus({ preventScroll: true });
+    doc.body.classList.add('is-idle');
+  }
+  doc.addEventListener('fullscreenchange', wake);
+  doc.addEventListener('mousemove', wake, { passive: true });
+  doc.addEventListener('pointerdown', wake, { passive: true });
+  doc.addEventListener('keydown', function (event) { if (event.key === 'Tab') wake(); }, true);
   // Ending stops the session for everyone in the room, so it always asks first.
   btnEnd.addEventListener('click', function () { if (!endDialog.open) endDialog.showModal(); });
   doc.getElementById('xp-end-confirm').addEventListener('click', function () {

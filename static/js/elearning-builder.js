@@ -8230,33 +8230,65 @@
     setPreviewAppearance(previewAppearance);
   }
 
-  // Invented answers of 24 people, so an author can see the results layout.
+  // Invented answers of 24 people that add up, so an author sees how each kind of question looks with results.
   function sampleResults(block) {
-    var data = block.data || {};
-    function spread(items) {
-      var pattern = [11, 6, 4, 2, 1];
-      return Object.fromEntries((items || []).map(function (item, index) { return [item.id, pattern[index % pattern.length]]; }));
-    }
-    if (block.type === 'mcq') return { count: 24, counts: spread(data.options) };
-    if (block.type === 'myth_fact') return { count: 24, counts: { myth: 15, fact: 9 } };
-    if (block.type === 'mini_plan') return { count: 24, counts: spread(data.suggestions), goals: [] };
-    if (block.type === 'ranking') return { count: 24, scores: spread(data.items) };
-    // These four show all three outline colours of the cards.
-    if (block.type === 'wordcloud') return { count: 16, words: [['begrip', 9], ['stress', 7], ['pijn', 6], ['vertrouwen', 4]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
-    if (block.type === 'balance_scale') return sampleBalance(block);
-    if (block.type === 'scale') {
-      var min = data.min ?? 0, max = data.max ?? 10, middle = Math.round((min + max) / 2);
-      return { count: 24, average: middle, buckets: Object.fromEntries([[middle, 10], [middle + 1, 7], [middle - 1, 5], [min, 2]].filter(function (pair) { return pair[0] >= min && pair[0] <= max; })) };
-    }
-    return { count: 0 };
+    return block.type === 'balance_scale' ? sampleBalance(block) : SlideView.sampleResults(block, uiText);
+  }
+
+  /* The bar the room sees above the slide on the beamer, as it stands there: the station, an example code,
+     the participants of the example results and the number of the slide. */
+  function beamerRoomBar(mod, step, language) {
+    var bar = document.createElement('header');
+    bar.className = 'xp-stage-topbar';
+    bar.setAttribute('aria-hidden', 'true');
+    var brand = document.createElement('div');
+    brand.className = 'xp-stage-brand';
+    var home = document.createElement('span');
+    home.className = 'xp-stage-home';
+    var logo = document.createElement('img');
+    logo.className = 'xp-stage-logo';
+    logo.alt = '';
+    logo.width = 92;
+    logo.height = 46;
+    logo.src = '/static/images/xped/xped-beeldmerk-kleur.webp';
+    home.append(logo);
+    var station = document.createElement('span');
+    station.className = 'xp-station-pill';
+    station.dataset.domain = Model.effectiveStepDomain(mod, step) || 'general';
+    station.textContent = Model.getLocalized(mod.title, language, state.exp.defaultLanguage) || state.exp.title || '';
+    brand.append(home, station);
+    var meta = document.createElement('div');
+    meta.className = 'xp-stage-meta';
+    var join = document.createElement('span');
+    join.className = 'xp-join-pill';
+    var address = document.createElement('span');
+    address.className = 'xp-join-url';
+    address.textContent = location.host + '/doe-mee';
+    var code = document.createElement('strong');
+    code.className = 'xped-code';
+    code.textContent = 'ABC 234';
+    join.append(address, code);
+    var people = document.createElement('span');
+    people.className = 'xp-count-pill';
+    people.textContent = uiText('presenter.participantsShort', { count: 24 });
+    var steps = (state.exp.modules || []).flatMap(function (module) { return module.steps || []; });
+    var counter = document.createElement('span');
+    counter.className = 'xp-slide-counter';
+    counter.textContent = (steps.indexOf(step) + 1) + ' / ' + steps.length;
+    meta.append(join, people, counter);
+    bar.append(brand, meta);
+    return bar;
   }
 
   // The slide exactly as the beamer shows it. A slide that needs two screens shows them one after the other.
   function renderBeamerPreview(mod, step, language, prevBtn, nextBtn) {
     beamerLang = language;
+    // What the room sees on a 16:9 beamer: the bar above the slide, and the slide as wide as that screen makes it.
+    var screen = document.createElement('div');
+    screen.className = 'xp-room el-beamer-screen';
     var host = document.createElement('div');
     host.className = 'el-beamer-host';
-    host.setAttribute('data-canvas-width', '');
+    screen.append(beamerRoomBar(mod, step, language), host);
     var bar = document.createElement('div');
     bar.className = 'el-beamer-bar';
     var results = document.createElement('button');
@@ -8264,23 +8296,42 @@
     results.className = 'el-btn';
     results.setAttribute('aria-pressed', 'false');
     results.textContent = uiText('builder.beamerResults');
-    previewContainerEl.replaceChildren(host, bar);
+    previewContainerEl.replaceChildren(screen, bar);
     if (state.beamerMount) state.beamerMount.destroy();
-    state.beamerMount = SlideView.mount(host);
+    state.beamerMount = SlideView.mount(host, { wide: true });
     var aggregates = Object.fromEntries((step.blocks || []).map(function (block) { return [block.id, sampleResults(block)]; }));
     var node = beamerSlides.renderSlide(beamerSlide(mod, step), beamerView(false));
     state.beamerMount.show(node);
+    // With the example results shown, written answers and background questions can take pages, as on the beamer.
+    var shown = false;
+    var cardPage = 0;
+    function show() {
+      var view = Object.assign(beamerView(shown), { aggregates: shown ? aggregates : {} });
+      view.session.cardPage = cardPage;
+      node.updatePolls(view);
+    }
     results.addEventListener('click', function () {
-      var on = results.getAttribute('aria-pressed') !== 'true';
-      results.setAttribute('aria-pressed', String(on));
-      node.updatePolls(Object.assign(beamerView(on), { aggregates: on ? aggregates : {} }));
+      shown = results.getAttribute('aria-pressed') !== 'true';
+      results.setAttribute('aria-pressed', String(shown));
+      cardPage = 0;
+      show();
     });
+    // "Vorige" and "Volgende" first turn the pages of this part, then go through the parts, then to another step.
     function throughParts(button, delta) {
       button.addEventListener('click', function (event) {
+        var page = node.currentPage() + delta;
+        if (page >= 0 && page < node.pageCount()) {
+          event.stopImmediatePropagation();
+          cardPage = page;
+          show();
+          return;
+        }
         var target = node.currentPart() + delta;
         if (target < 0 || target >= node.partCount()) return;
         event.stopImmediatePropagation();
+        cardPage = 0;
         node.showPart(target);
+        show();
       }, true);
     }
     throughParts(prevBtn, -1);
