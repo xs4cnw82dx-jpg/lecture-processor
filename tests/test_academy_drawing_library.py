@@ -468,3 +468,44 @@ def test_the_page_says_when_the_library_is_nearly_or_completely_full(academy, mo
     assert listing(client)['capacity']['state'] == 'full'
     refused = client.post(DRAWINGS, json={'title': 'Te veel', 'svgMarkup': WIDE}, headers=ADMIN)
     assert refused.status_code == 409 and refused.json['code'] == 'library_full'
+
+
+@twice
+def test_one_course_never_fills_the_library_past_its_limit(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    listing(client)
+    # Five places left, and a course with forty new drawings, written a few at a time.
+    monkeypatch.setattr(library, 'MAX_DRAWINGS', len(store.list('academy_drawings', limit=None)) + 5)
+    monkeypatch.setattr(library, '_WRITE_BATCH', 2)
+    blocks = [drawing_block(f'blk_{index}', WIDE.replace('#FFD617', f'#{index:06x}')) for index in range(40)]
+    course_payload = payload(blocks[:20])
+    course_payload['modules'][0]['steps'].append({'id': 's2', 'title': {'nl': 'Nog meer'}, 'blocks': blocks[20:]})
+    made = client.post(LIBRARY, json=course_payload, headers=ADMIN)
+    assert made.status_code == 201, made.json
+    course = made.json['expedition']
+    assert len(store.list('academy_drawings', limit=None)) == library.MAX_DRAWINGS
+    assert len(from_courses(store)) == 5
+    assert list(store.get(library.MARKER)['pending']) == [course['id']]
+
+
+@twice
+def test_a_course_that_keeps_failing_waits_behind_the_others(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    stuck, first, second = (made_before(client, monkeypatch, [drawing_block(markup=WIDE.replace('#FFD617', colour))], title=title)
+                            for title, colour in (('Vast', '#E06B50'), ('Eerste', '#1fe4a9'), ('Tweede', '#8E44AD')))
+    store.put(library.MARKER, {'backfilledAt': 1, 'pending': {stuck['id']: 1, first['id']: 2, second['id']: 3}})
+    original = library.keep
+
+    def keep(db, course, *args, **kwargs):
+        if course['id'] == stuck['id']:
+            raise ServiceUnavailable('offline')
+        return original(db, course, *args, **kwargs)
+    monkeypatch.setattr(library, 'keep', keep)
+    monkeypatch.setattr(library, 'BACKFILL_SECONDS', -1)
+    kept = []
+    for _ in range(3):
+        listing(client)
+        kept.append(sorted(entry['fromCourse']['title'] for entry in from_courses(store).values()))
+    # One course per visit: the failing one first, then it waits behind the others.
+    assert kept == [[], ['Eerste'], ['Eerste', 'Tweede']]
+    assert list(store.get(library.MARKER)['pending']) == [stuck['id']]

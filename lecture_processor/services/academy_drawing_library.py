@@ -52,6 +52,8 @@ _STORAGE_ERRORS = (GoogleAPICallError, RuntimeError)
 # Firestore compares one field with at most 30 values in one query.
 _IN_LIMIT = 30
 _FILL_BATCH = 50
+# Entries written in one transaction, next to the folder and the marker.
+_WRITE_BATCH = 200
 
 
 @lru_cache(maxsize=4)
@@ -277,8 +279,8 @@ def _fill(db, drawing_ids):
     return db.atomic(fill)
 
 
-def _plan(view, drawing):
-    """Which entry should hold this drawing, or why none should change."""
+def _plan(view, drawing, adding=0):
+    """Which entry should hold this drawing, or why none should change. `adding` new entries are planned already."""
     built_in = _built_in().get(drawing.prints['markupHash'])
     if built_in is not None and (not drawing.upright or drawing.prints['mobileHash'] in built_in):
         return None, 'built_in'
@@ -308,13 +310,13 @@ def _plan(view, drawing):
         return None, 'same'
     if view.elsewhere(drawing, target):
         return None, 'elsewhere'
-    if own is None and view.count() >= MAX_DRAWINGS:
-        return None, 'full'
+    if own is None:
+        return (None, 'full') if view.count() + adding >= MAX_DRAWINGS else (target, 'add')
     return target, 'write'
 
 
 def _write(db, view, plans, course):
-    """Writes the planned entries of one course in one transaction. A version older than the entry's is left out."""
+    """Writes planned entries of one course in one transaction. A version older than the entry's is left out."""
     stamp = studio.now()
     lang = course.get('defaultLanguage') or 'nl'
     source = {'id': _course_id(course), 'title': _text(course.get('title'), lang)[:200]}
@@ -382,15 +384,17 @@ def keep(db, course, before=None, *, strict=False, view=None):
         return tally
     try:
         view = view or _View.around(db, changed)
-        plans = []
+        plans, adding = [], 0
         for drawing in changed:
-            drawing_id, outcome = _plan(view, drawing)
+            # New entries of this course count against the room that is left, so one course never passes the limit.
+            drawing_id, outcome = _plan(view, drawing, adding)
             if drawing_id:
                 plans.append((drawing, drawing_id))
+                adding += outcome == 'add'
             else:
                 tally[outcome] += 1
-        if plans:
-            tally.update(_write(db, view, plans, course).values())
+        for start in range(0, len(plans), _WRITE_BATCH):
+            tally.update(_write(db, view, plans[start:start + _WRITE_BATCH], course).values())
     except _STORAGE_ERRORS:
         if strict:
             raise
@@ -474,7 +478,7 @@ def catch_up(db, *, budget=None):
     done = set(claimed.get('backfillDone') or [])
     backfilled = bool(claimed.get('backfilledAt'))
     pending = dict(claimed.get('pending') or {})
-    finished, resolved, retry = [], set(), set()
+    finished, resolved, retry, behind = [], set(), set(), set()
     try:
         if not backfilled:
             view = _View.everything(db, deadline)
@@ -488,12 +492,22 @@ def catch_up(db, *, budget=None):
                 finished.append(course_id)
             else:
                 backfilled = True
-        if backfilled and pending and time.monotonic() <= deadline:
+        # The courses to try again get this visit's time when the pass over earlier courses left some, or did nothing.
+        if backfilled and pending and (not finished or time.monotonic() <= deadline):
+            tried = 0
             for course_id in sorted(pending, key=pending.get):
-                if resolved and time.monotonic() > deadline:
+                if tried and time.monotonic() > deadline:
                     break
-                course = db.get(f'{COURSES}/{course_id}')
-                tally = keep(db, {**course, 'id': course_id}, strict=True) if course else Counter()
+                tried += 1
+                try:
+                    course = db.get(f'{COURSES}/{course_id}')
+                    tally = keep(db, {**course, 'id': course_id}, strict=True) if course else Counter()
+                except Exception:
+                    # It goes to the back of the queue, so it never keeps the others waiting.
+                    logger.warning('The drawings of course %s could not be kept again; it is tried after the others.',
+                                   course_id, exc_info=True)
+                    behind.add(course_id)
+                    continue
                 if tally['full']:
                     break
                 if not _incomplete(tally):
@@ -514,6 +528,7 @@ def catch_up(db, *, budget=None):
         waiting = {course_id: noted for course_id, noted in (current.get('pending') or {}).items()
                    if not (course_id in resolved and noted == pending.get(course_id))}
         waiting.update(dict.fromkeys(retry - waiting.keys(), stamp))
+        waiting.update({course_id: stamp for course_id in behind if waiting.get(course_id) == pending.get(course_id)})
         if waiting:
             marker['pending'] = dict(sorted(waiting.items(), key=lambda item: item[1])[-PENDING_MAX:])
         unit.put(MARKER, marker)
