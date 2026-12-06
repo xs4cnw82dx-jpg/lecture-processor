@@ -786,7 +786,7 @@ button.el-dropzone { width: 100%; font: inherit; }
 /* Callout Card — Warm Editorial Note (Never Clashes Mint-on-Mint with Feedback!) */
 .xped-callout {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 18px 20px;
   border-radius: var(--xped-radius-md);
@@ -798,18 +798,6 @@ button.el-dropzone { width: 100%; font: inherit; }
 .xped-callout.tone-bio { border-left-color: var(--xped-mint); }
 .xped-callout.tone-psycho { border-left-color: var(--xped-blue); }
 .xped-callout.tone-social { border-left-color: var(--xped-yellow); }
-.xped-callout-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--xped-surface);
-  border: 1px solid var(--xped-border);
-  display: grid;
-  place-items: center;
-  color: var(--xped-navy);
-}
-.xped-callout.tone-bio .xped-callout-icon { color: var(--xped-mint); }
-.xped-callout.tone-psycho .xped-callout-icon { color: var(--xped-blue); }
 .xped-callout-title {
   font-weight: 700;
   font-size: 0.98rem;
