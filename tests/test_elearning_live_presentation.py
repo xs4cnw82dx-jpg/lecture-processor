@@ -1416,6 +1416,21 @@ def test_a_code_with_letters_that_codes_never_use_is_a_typing_error_and_not_a_mi
     assert missing.status_code == 404 and missing.json['error'] == 'This live session was not found.'
 
 
+def test_new_codes_leave_out_characters_that_look_alike_and_older_codes_keep_working(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    codes = [_start(client, force_new=True) for _ in range(25)]
+    # 0 and O, 1 and I, and 6 and G, 5 and S, 2 and Z, 8 and B look alike on a beamer: new codes use one of each pair.
+    assert all(len(code) == 6 and not set(code) & set('0O1IGSZB') for code in codes), codes
+    # A session that started before keeps its code, and its phones keep answering.
+    letters = iter('G6GS5Z')
+    monkeypatch.setattr(elearning_live.secrets, 'choice', lambda _alphabet: next(letters))
+    older = _start(client, force_new=True)
+    assert older == 'G6GS5Z'
+    assert client.get(f'/api/elearning/public/live/{older}?sid=sess_older_code').status_code == 200
+    assert _answer(client, older, 'sess_older_code').status_code == 200
+
+
 def test_an_ended_session_sends_phones_its_closing_card_without_slides(live_env):
     client, db = live_env
     _seed_presentation_course(db)

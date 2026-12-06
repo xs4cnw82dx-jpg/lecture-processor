@@ -234,9 +234,9 @@
       return loc(block.data.question || block.data.statement || block.data.prompt || block.data.title);
     }
 
-    /* Numbers in the language of the slide: "4,7" in Dutch and German. */
+    /* Numbers in the language of the slide, with a fixed number of decimals: "4,7" and "3,0" in Dutch and German. */
     function numberText(value, digits) {
-      return new Intl.NumberFormat(options.lang() || 'nl', { maximumFractionDigits: digits || 0 }).format(value);
+      return new Intl.NumberFormat(options.lang() || 'nl', { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 }).format(value);
     }
     /* One way to write a result on every slide: the share of the people who answered, then how many people
        that is. "33% · 10" for a choice, a picture, a suggestion and a background question alike. */
@@ -332,7 +332,9 @@
       var note = el('p', 'xp-picture-hint');
       body.append(grid, note, explanation);
       // A check-up names the moment of each result: "Begin: 35% · 7" and "Nu: 33% · 6".
-      var MOMENTS = { 'is-start': 'presenter.checkupStartShare', 'is-now': 'presenter.checkupNowShare' };
+      function moment(kind, share) {
+        return kind === 'is-start' ? uiText('presenter.checkupStartShare', { share: share }) : uiText('presenter.checkupNowShare', { share: share });
+      }
       return {
         node: body,
         update: function (view, agg) {
@@ -343,7 +345,7 @@
             grid.querySelectorAll('.xp-picture-result' + (kind ? '.' + kind : '')).forEach(function (row) {
               var n = (set && set.counts && set.counts[row.closest('.xped-picture-card').dataset.option]) || 0;
               var share = set && set.count ? shareText(n, set.count) : '–';
-              row.querySelector('.xp-picture-value').textContent = !shown ? '' : kind ? uiText(MOMENTS[kind], { share: share }) : share;
+              row.querySelector('.xp-picture-value').textContent = !shown ? '' : kind ? moment(kind, share) : share;
               row.querySelector('progress').value = shown && set && set.count ? Math.round(n / set.count * 100) : 0;
             });
           });
@@ -556,8 +558,9 @@
         // "Antwoorden 7–12 van 30", or "Vraag 2 van 4" for background questions.
         label: function () {
           var now = range();
-          var keys = kind === 'questions' ? ['presenter.questionsPageOne', 'presenter.questionsPage'] : ['presenter.cardsPageOne', 'presenter.cardsPage'];
-          return now.from === now.to ? uiText(keys[0], { n: now.from, total: now.total }) : uiText(keys[1], now);
+          var one = now.from === now.to;
+          if (kind === 'questions') return one ? uiText('presenter.questionsPageOne', { n: now.from, total: now.total }) : uiText('presenter.questionsPage', now);
+          return one ? uiText('presenter.cardsPageOne', { n: now.from, total: now.total }) : uiText('presenter.cardsPage', now);
         },
       };
     }
@@ -1130,7 +1133,8 @@
   function sampleResults(block, uiText) {
     var data = block.data || {};
     var people = SAMPLE_PEOPLE;
-    var written = [1, 2, 3, 4, 5, 6].map(function (n) { return uiText('builder.sampleAnswer' + n); });
+    var written = [uiText('builder.sampleAnswer1'), uiText('builder.sampleAnswer2'), uiText('builder.sampleAnswer3'),
+      uiText('builder.sampleAnswer4'), uiText('builder.sampleAnswer5'), uiText('builder.sampleAnswer6')];
     if (block.type === 'mcq' || block.type === 'image_choice') {
       var result = { count: people, counts: sampleSpread(data.options, people) };
       // A check-up shows the start as well: 20 people, who chose the other way round.

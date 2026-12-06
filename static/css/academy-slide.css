@@ -68,7 +68,7 @@
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--bar) * 2);
-  padding: calc(var(--bar) * .9) clamp(16px, 3vw, 40px);
+  padding: max(4px, calc(var(--bar) * .5)) clamp(16px, 3vw, 40px);
   background: var(--xp-surface);
   border-bottom: 1px solid var(--xp-line);
   color: var(--xp-ink);
@@ -529,12 +529,15 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
    The bars have the size of those of other questions. */
 .xp-live-chart-card[data-poll="profile_form"] { flex-shrink: 1; min-height: 0; }
 .xp-live-chart-card[data-poll="profile_form"] .xp-live-chart-head { align-items: center; }
+/* While the results are shown the line under the questions is empty and gives its room to them. */
+.xp-live-chart-card[data-poll="profile_form"]:has(> .xp-poll-status:empty) { grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="profile_form"] > .xp-poll-status:empty { display: none; }
 .xp-profile-poll { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .xp-profile-questions { display: flex; flex-direction: column; gap: 26px; min-height: 0; overflow: hidden; }
 .xp-profile-question { display: grid; align-content: start; gap: 12px; }
 .xp-profile-question[hidden] { display: none; }
 .xp-canvas .xp-profile-question h3 { color: var(--xp-navy); font: 700 28px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
-.xp-profile-question .xp-bars.is-dense > .xp-bar-row { padding-block: 8px; }
+.xp-profile-question .xp-bars.is-dense > .xp-bar-row { padding-block: 6px; }
 .xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
 .xp-profile-poll.is-asking .xp-profile-questions { justify-content: safe center; gap: 12px; }
 .xp-profile-poll.is-asking .xp-profile-question > .xp-bars { display: none; }
@@ -564,7 +567,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 22px; }
 .xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
 .xp-slide[data-arrange="solo"] .xp-answer-card { font-size: 23px; }
-.xp-canvas .xp-slide[data-arrange="solo"] .xp-profile-question h3 { font-size: 30px; }
+.xp-canvas .xp-slide[data-arrange="solo"] .xp-profile-question h3 { font-size: 28px; }
 .xp-slide[data-arrange="solo"] .xp-profile-question .xp-bar-meta { font-size: 26px; }
 .xp-slide[data-arrange="solo"] .xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 25px; }
 

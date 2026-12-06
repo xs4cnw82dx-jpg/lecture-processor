@@ -307,8 +307,8 @@
   .xpn .xp-dock-nav { flex: 1 1 0; order: 1; }
   .xpn .xp-dock-nav .xp-dock-btn { flex: 1 1 0; }
   .xpn #xpn-next { flex-grow: 2; }
-  .xpn .xp-dock-tools { flex: none; order: 0; }
-  .xpn #xpn-end { width: 48px; padding: 0; }
+  .xpn .xp-dock-tools { flex: none; flex-wrap: nowrap; order: 0; gap: 8px; }
+  .xpn .xp-dock-tools .xp-dock-btn { width: 48px; padding: 0; font-size: 0; gap: 0; }
   .xpn #xpn-end .xp-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* Without clock and counts, the bar shows the brand again. */
   .xpn.is-ended .xpn-brand { display: flex; }

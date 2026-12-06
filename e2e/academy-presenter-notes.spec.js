@@ -214,3 +214,52 @@ test('a next session that does not start gives the button back with a notice', a
   await expect(ended.getByRole('alert')).toContainText('De presentatie kon niet starten.');
   await expect(restart).toBeEnabled();
 });
+
+test('the presenter screen counts the answers, ends the session behind the same question, and has a wide Volgende on a phone', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin);
+  const { session, slides } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
+  const live = academyOrigin + '/api/elearning/public/live/' + session.code;
+  const question = slides.findIndex(slide => slide.stepId === 'stp_9') + 1;
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + session.code, { headers: AUTH, data: { currentSlideIndex: question } });
+  for (const sid of ['lrn_count_01', 'lrn_count_02']) {
+    await request.get(live + '?sid=' + sid);
+    await request.post(live + '/answer', { data: { sessionId: sid, blockId: 'blk_9_1', value: 'opt_9_a' } });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  // The same words and count as the beamer's button.
+  await expect(page.locator('#xpn-results')).toHaveText('Toon resultaten (2)', { timeout: 8000 });
+  await expect(page.locator('#xpn-counts')).toHaveText('2 deelnemers · 2 antwoorden');
+  const next = await page.getByRole('button', { name: 'Volgende dia' }).boundingBox();
+  const back = await page.getByRole('button', { name: 'Vorige dia' }).boundingBox();
+  expect(next.width).toBeGreaterThan(back.width * 1.5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  // Ending asks first; "Nog niet" keeps the session running.
+  const end = page.getByRole('button', { name: 'Sessie afronden' });
+  expect((await end.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await end.click();
+  const dialog = page.getByRole('dialog', { name: 'Sessie afronden?' });
+  await dialog.getByRole('button', { name: 'Nog niet' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session.status).toBe('active');
+  await end.click();
+  await dialog.getByRole('button', { name: 'Sessie afronden' }).click();
+  await expect(page.getByRole('heading', { name: 'Sessie afgerond' })).toBeVisible({ timeout: 8000 });
+  await expect.poll(async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: AUTH })).json()).session.status).toBe('ended');
+});
+
+test('speaker notes on the presenter screen are parts with their lead in bold', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, api } = await presentation(request, academyOrigin);
+  const { session, slides } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: {} })).json();
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + session.code, { headers: AUTH, data: { currentSlideIndex: slides.findIndex(slide => slide.stepId === 'stp_9') + 1 } });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  const notes = page.locator('#xpn-notes');
+  await expect(notes.locator('.xp-note-lead').first()).toHaveText('DOEL:', { timeout: 8000 });
+  expect(await notes.locator('.xp-note').count()).toBeGreaterThan(2);
+  const look = await notes.locator('.xp-note-lead').first().evaluate(node => ({ weight: Number(getComputedStyle(node).fontWeight), size: getComputedStyle(node).fontSize, text: getComputedStyle(node.parentElement).fontSize }));
+  // Bold, in the size of the notes.
+  expect(look.weight).toBeGreaterThanOrEqual(700);
+  expect(look.size).toBe(look.text);
+});
