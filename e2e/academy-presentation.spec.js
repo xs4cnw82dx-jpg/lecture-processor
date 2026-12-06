@@ -1157,13 +1157,13 @@ test('quick presses past the last page with a slow connection never skip the ans
   await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
 });
 
-test('after "Toon juiste antwoord" the right answer has the one coloured bar and a check; results read "33% · 10"', async ({ academyPage: page, academyOrigin, request }) => {
+test('after "Toon juiste antwoord" the right answer has the one coloured bar and a check; results are numbers of people', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo, slideOf, code } = await startSession(page, academyOrigin, request);
   await goTo(slideOf('stp_9'));
   await answerAs(request, academyOrigin, code, 'blk_9_1', Array.from({ length: 10 }, (_, i) => ['lrn_reveal_' + i, ['opt_9_a', 'opt_9_b', 'opt_9_b', 'opt_9_c', 'opt_9_b'][i % 5]]));
   await page.locator('#xp-btn-results').click();
   const rows = page.locator('.xp-bars > .xp-bar-row');
-  await expect(rows.first().locator('.xp-bar-val')).toHaveText('20% · 2', { timeout: 8000 });
+  await expect(rows.first().locator('.xp-bar-val')).toHaveText('2', { timeout: 8000 });
   const looks = () => rows.evaluateAll(list => list.map(row => {
     const label = row.querySelector('.xp-bar-label');
     return { option: row.dataset.option, colour: getComputedStyle(label).color, check: getComputedStyle(label, '::before').content !== 'none' };
@@ -1179,7 +1179,8 @@ test('after "Toon juiste antwoord" the right answer has the one coloured bar and
   const right = after.filter(row => row.check);
   expect(right.map(row => row.option)).toEqual(['opt_9_b']);
   expect(after.filter(row => !row.check).every(row => row.colour !== right[0].colour)).toBe(true);
-  for (const value of await page.locator('.xp-bar-val').allTextContents()) expect(value).toMatch(/^\d+% · \d+$/);
+  // The room sees how many people chose each answer, without percentages.
+  expect(await page.locator('.xp-bar-val').allTextContents()).toEqual(['2', '6', '2']);
 });
 
 test('the join code in the bar above the slide grows with the screen, and the bar stays slim on a small projector', async ({ academyPage: page, academyOrigin, request }) => {
@@ -1303,8 +1304,8 @@ test('the company starter: no part of a slide stays mostly empty, its drawing ca
       const where = 'slide ' + index + ' part ' + (part + 1);
       expect(found.filled, where).toBeGreaterThan(0.3);
       expect(found.icons, where).toBe(0);
-      // The autoband drawing, alone on its part, is readable from the back of the room.
-      if (found.words.length && slides[index - 1].stepId === 'stp_1_3') expect(Math.min(...found.words), where).toBeGreaterThanOrEqual(15);
+      // Every drawing can be read from the back of the room.
+      if (found.words.length) expect(Math.min(...found.words), where).toBeGreaterThanOrEqual(15);
     }
   }
 });
@@ -1342,4 +1343,72 @@ test('the start screen and the bar above the slides count participants the same 
   await expect(page.locator('.xp-lobby-count-text')).toHaveText('2 deelnemers', { timeout: 8000 });
   await goTo(1);
   await expect(page.locator('#xp-participant-pill')).toHaveText('2 deelnemers');
+});
+
+test('with reduced motion the buttons in full screen appear and go without moving', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(4);
+  await page.locator('#xp-btn-fullscreen').click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.mouse.move(640, 300);
+  await expect(page.locator('body')).toHaveClass(/is-idle/, { timeout: 6000 });
+  expect(await page.locator('#xp-dock').evaluate(node => getComputedStyle(node).transitionDuration.split(',').every(time => parseFloat(time) === 0))).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+});
+
+test('on the slides the join code steps aside after two seconds and comes back while the pointer is on its place', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const pill = page.locator('#xp-live-join-pill');
+  const opacity = () => pill.evaluate(node => Number(getComputedStyle(node).opacity));
+  await page.mouse.move(400, 400);
+  await goTo(1);
+  // Shown when the slides start, then out of the way of the slide; the bar does not move.
+  await expect.poll(opacity).toBe(1);
+  const place = await pill.boundingBox();
+  await expect.poll(opacity, { timeout: 5000 }).toBe(0);
+  expect(await pill.boundingBox()).toEqual(place);
+  await expect(page.locator('#xp-participant-pill')).toBeVisible();
+  await expect(page.locator('#xp-slide-counter')).toHaveText(/^1 \//);
+  // A new slide leaves it away.
+  await goTo(2);
+  await page.waitForTimeout(400);
+  expect(await opacity()).toBe(0);
+  // Pointing at its place shows it until two seconds after the pointer leaves.
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
+  await expect.poll(opacity).toBe(1);
+  await page.waitForTimeout(2500);
+  expect(await opacity()).toBe(1);
+  await page.mouse.move(400, 400);
+  await expect.poll(opacity, { timeout: 5000 }).toBe(0);
+  // The QR code still shows the code to latecomers.
+  await page.locator('#xp-btn-qr').click();
+  await expect(page.locator('#xp-qr-dialog .xp-qr-code-big')).toBeVisible();
+});
+
+test('while people answer, all eight background questions stand on the beamer', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const questions = Array.from({ length: 8 }, (_, i) => ({ id: 'q_' + i, label: text('Achtergrondvraag nummer ' + (i + 1) + ' over jezelf?') }));
+  const options = questions.flatMap(question => ['Ja', 'Nee', 'Zeg ik liever niet'].map((label, i) => ({ id: question.id + '_' + i, question: question.id, label: text(label) })));
+  const { goTo, slideOf } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
+    course.modules[0].steps.unshift({ id: 'stp_eight', title: text('Vertel kort iets over jezelf'),
+      blocks: [{ id: 'blk_eight', type: 'profile_form', data: { title: text('Vertel kort iets over jezelf'), questions, options } }] });
+  });
+  for (const [width, height] of [[1280, 720], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    await goTo(slideOf('stp_eight'));
+    const seen = await page.evaluate(() => {
+      const list = document.querySelector('.xp-profile-questions').getBoundingClientRect();
+      const card = document.querySelector('.xp-live-chart-card').getBoundingClientRect();
+      return [...document.querySelectorAll('.xp-profile-question h3')].filter(node => {
+        const box = node.getBoundingClientRect();
+        return !node.closest('[hidden]') && box.height > 0 && box.top >= list.top - 1 && box.bottom <= list.bottom + 1 && box.bottom <= card.bottom;
+      }).length;
+    });
+    expect(seen, width + ' px').toBe(8);
+    // The arrow goes to the next slide: there is nothing to page while people answer.
+    expect(await page.evaluate(() => document.querySelector('.xp-slide').pageCount())).toBe(1);
+  }
 });
