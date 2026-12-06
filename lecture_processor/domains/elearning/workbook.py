@@ -266,7 +266,13 @@ def _plain(answer):
 
 
 def _share(count, total):
-    return round(count / total, 3) if total else 0
+    return round(count / total, 3) if total else 0.0
+
+
+def _is_share_column(header):
+    """Only the columns this file names as a share; a question that mentions a percentage keeps its numbers."""
+    header = str(header or '').lower()
+    return header == 'percentage' or header.endswith(': percentage')
 
 
 def day(stamp):
@@ -307,7 +313,7 @@ def build(course, rows, now, chosen, add_charts):
                     sheet.cell(row=count, column=index).data_type = 's'
                 elif isinstance(cell, datetime):
                     sheet.cell(row=count, column=index).number_format = 'dd-mm-yyyy'
-                elif isinstance(cell, float) and count > 1 and 'percentage' in str(sheet.cell(row=1, column=index).value or '').lower():
+                elif isinstance(cell, float) and count > 1 and _is_share_column(sheet.cell(row=1, column=index).value):
                     sheet.cell(row=count, column=index).number_format = '0%'
                 if count < 200:
                     widths[index] = max(widths.get(index, 0), min(46, len(str(cell)) if not isinstance(cell, datetime) else 11))

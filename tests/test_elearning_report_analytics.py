@@ -462,3 +462,14 @@ def test_erasing_one_meeting_leaves_every_other_answer(setup):
     report = _report(client, course_id)
     assert [meeting['id'] for meeting in report['meetings']] == ['live-20261203-xyz567']
     assert report['summary']['totalSessions'] == alone + 1
+
+
+def test_only_share_columns_are_shown_as_a_percentage():
+    from lecture_processor.domains.elearning.workbook import _is_share_column, _share
+
+    assert _is_share_column('Percentage') and _is_share_column('Begin: percentage') and _is_share_column('Nu: percentage')
+    # A question that mentions a percentage keeps its own numbers.
+    assert not _is_share_column('Gemiddelde: 2. Welk percentage van je dag zit je?')
+    assert not _is_share_column('3. Welk percentage van je dag zit je?') and not _is_share_column(None)
+    # Nobody answered: the share is still a number Excel shows as 0%.
+    assert _share(0, 0) == 0.0 and isinstance(_share(0, 0), float)
