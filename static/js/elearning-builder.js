@@ -8302,17 +8302,36 @@
     var aggregates = Object.fromEntries((step.blocks || []).map(function (block) { return [block.id, sampleResults(block)]; }));
     var node = beamerSlides.renderSlide(beamerSlide(mod, step), beamerView(false));
     state.beamerMount.show(node);
+    // With the example results shown, written answers and background questions can take pages, as on the beamer.
+    var shown = false;
+    var cardPage = 0;
+    function show() {
+      var view = Object.assign(beamerView(shown), { aggregates: shown ? aggregates : {} });
+      view.session.cardPage = cardPage;
+      node.updatePolls(view);
+    }
     results.addEventListener('click', function () {
-      var on = results.getAttribute('aria-pressed') !== 'true';
-      results.setAttribute('aria-pressed', String(on));
-      node.updatePolls(Object.assign(beamerView(on), { aggregates: on ? aggregates : {} }));
+      shown = results.getAttribute('aria-pressed') !== 'true';
+      results.setAttribute('aria-pressed', String(shown));
+      cardPage = 0;
+      show();
     });
+    // "Vorige" and "Volgende" first turn the pages of this part, then go through the parts, then to another step.
     function throughParts(button, delta) {
       button.addEventListener('click', function (event) {
+        var page = node.currentPage() + delta;
+        if (page >= 0 && page < node.pageCount()) {
+          event.stopImmediatePropagation();
+          cardPage = page;
+          show();
+          return;
+        }
         var target = node.currentPart() + delta;
         if (target < 0 || target >= node.partCount()) return;
         event.stopImmediatePropagation();
+        cardPage = 0;
         node.showPart(target);
+        show();
       }, true);
     }
     throughParts(prevBtn, -1);
