@@ -22,9 +22,7 @@
 .xp-presenter-state .ac-notice[hidden],
 .xp-presenter-state[hidden],
 .xp-stage-shell[hidden],
-.xp-slide-counter[hidden],
 .xp-notes-drawer[hidden],
-.xp-join-pill[hidden],
 .xp-dock-btn[hidden] { display: none !important; }
 
 .xp-stage-shell {
@@ -35,102 +33,7 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   position: relative;
 }
-
-.xp-stage-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px clamp(18px, 3vw, 40px);
-  background: var(--xp-surface);
-  border-bottom: 1px solid var(--xp-line);
-}
-.xp-stage-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.xp-stage-home {
-  display: grid;
-  place-items: center;
-  flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: var(--ac-radius-control);
-}
-.xp-stage-home:hover { background: var(--xp-soft); }
-.xp-stage-logo {
-  display: block;
-  width: auto;
-  height: 46px;
-}
-.xp-station-pill {
-  display: inline-flex;
-  align-items: center;
-  padding-inline-start: 12px;
-  border-inline-start: 3px solid var(--xp-mint);
-  color: var(--xp-navy);
-  font-weight: var(--xped-weight-semibold);
-  font-size: 14.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.xp-station-pill[data-domain="psycho"] { border-inline-start-color: var(--xp-blue); }
-.xp-station-pill[data-domain="social"] { border-inline-start-color: var(--xp-amber); }
-.xp-station-pill[data-domain="coral"] { border-inline-start-color: var(--xp-coral); }
-.xp-station-pill[data-domain="general"] { border-inline-start-color: var(--xp-navy); }
-
-.xp-stage-meta {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex: none;
-}
-.xp-join-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: var(--ac-radius-control);
-  background: var(--xp-navy);
-  color: var(--xp-white);
-  font-size: 13.5px;
-}
-.xp-join-pill .xp-join-url {
-  opacity: .78;
-}
-.xp-join-pill strong {
-  font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
-  font-weight: 700;
-  color: var(--xp-white);
-}
-/* A join code: equal room left and right of the letters, and the capitals centred by height. */
-.xped-code {
-  --code-gap: .14em;
-  letter-spacing: var(--code-gap);
-  margin-inline-end: calc(-1 * var(--code-gap));
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  white-space: nowrap;
-  text-box: trim-both cap alphabetic;
-}
-.xp-count-pill {
-  display: inline-flex;
-  align-items: center;
-  color: var(--xp-ink);
-  font-size: 13.5px;
-  font-weight: var(--xped-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-.xp-slide-counter {
-  font-size: 13.5px;
-  font-weight: var(--xped-weight-semibold);
-  color: var(--xp-muted);
-  font-variant-numeric: tabular-nums;
-}
+.xp-stage-shell > :is(.xp-stage-topbar, .xp-dock) { grid-column: 1 / -1; }
 
 .xp-stage {
   display: grid;
@@ -153,6 +56,22 @@
   color: var(--xp-white);
   border-top: 1px solid var(--xp-navy-soft);
 }
+/* A small projector keeps more of its height for the slide. */
+@media (max-height: 820px) { .xp-stage-shell > .xp-dock { padding-block: 8px; } }
+
+/* Full screen: the room sees the bar with the code and the slide. The buttons stand over the lower edge of the
+   slide while the presenter uses the mouse, and step away after three seconds without it (academy-presenter.js). */
+:root:fullscreen .xp-stage-shell { grid-template-rows: auto minmax(0, 1fr); }
+:root:fullscreen .xp-stage-shell > .xp-dock {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  box-shadow: 0 -10px 30px rgb(4 29 46 / .18);
+  transition: transform 220ms var(--ac-ease), opacity 220ms var(--ac-ease);
+}
+:root:fullscreen body.is-idle .xp-stage-shell > .xp-dock { transform: translateY(100%); opacity: 0; visibility: hidden; transition: transform 220ms var(--ac-ease), opacity 220ms var(--ac-ease), visibility 0s 220ms; }
+:root:fullscreen body.is-idle { cursor: none; }
+@media (prefers-reduced-motion: reduce) { :root:fullscreen .xp-stage-shell > .xp-dock { transition: none; } }
 .xp-dock-group {
   display: flex;
   flex-wrap: wrap;
@@ -236,42 +155,51 @@
   #xp-btn-fullscreen, #xp-btn-keys { display: none; }
 }
 
-/* Notes Drawer & 2nd Screen Window */
+/* Speaker notes beside the slide. The slide becomes smaller instead of being covered; the presenter's own screen
+   ("Tweede scherm openen") keeps them off the beamer. */
 .xp-notes-drawer {
-  position: fixed;
-  inset: auto 20px 76px auto;
-  width: min(460px, calc(100vw - 32px));
-  max-height: 56dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
   background: var(--xp-surface);
-  border: 1px solid var(--xp-line);
-  border-radius: var(--ac-radius-surface);
-  box-shadow: var(--ac-shadow-dialog);
-  z-index: var(--z-dropdown);
+  border-inline-start: 1px solid var(--xp-line);
   animation: xp-popover-in 200ms var(--ac-ease) both;
 }
+.xp-stage-shell:has(> .xp-notes-drawer:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 480px); }
+.xp-stage-shell > .xp-stage { grid-column: 1; grid-row: 2; }
+.xp-stage-shell > .xp-notes-drawer { grid-column: 2; grid-row: 2; }
 @keyframes xp-popover-in {
-  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  from { opacity: 0; transform: translateX(8px); }
   to { opacity: 1; transform: none; }
 }
+@media (prefers-reduced-motion: reduce) { .xp-notes-drawer { animation: none; } }
 .xp-notes-drawer-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--xp-line);
 }
-.xp-notes-drawer-head h2 { margin: 0; font-size: 15px; color: var(--xp-navy); }
+.xp-notes-drawer-head h2 { margin: 0; font-size: 17px; color: var(--xp-navy); }
 .xp-notes-drawer-actions { display: flex; gap: 6px; }
 .xp-notes-body {
-  padding: 16px;
+  padding: 16px 18px 24px;
   overflow-y: auto;
-  font-size: 15px;
-  line-height: 1.6;
-  white-space: pre-wrap;
+  font-size: 18px;
+  line-height: 1.55;
   color: var(--xp-ink);
+  overflow-wrap: anywhere;
+}
+/* Notes in parts: "DOEL:", "WAT JE ZEGT:" in bold at the start of each, with room between the parts. */
+:is(.xp-notes-body, .xpn-text) .xp-note { margin: 0; white-space: pre-wrap; }
+:is(.xp-notes-body, .xpn-text) .xp-note + .xp-note { margin-top: .75em; }
+:is(.xp-notes-body, .xpn-text) .xp-note-lead { color: var(--xp-navy); font-weight: 700; }
+@media (max-width: 900px) {
+  /* No room beside the slide: the notes open over it. */
+  .xp-stage-shell:has(> .xp-notes-drawer:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .xp-stage-shell > .xp-notes-drawer { position: fixed; inset: auto 16px 76px auto; z-index: var(--z-dropdown); width: min(460px, calc(100vw - 32px)); max-height: 56dvh; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); box-shadow: var(--ac-shadow-dialog); }
 }
 
 /* A choice in the dark bars: the label beside the usual Academy select. */
@@ -317,7 +245,7 @@
 .xpn-notes header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--xp-line); }
 .xpn-notes header p { margin: 4px 0 0; color: var(--xp-muted); font-size: 15px; font-weight: var(--xped-weight-medium); }
 .xpn-notes h2 { margin: 0; color: var(--xp-navy); font: 700 26px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); letter-spacing: var(--ac-heading-tracking); overflow-wrap: anywhere; }
-.xpn-text { padding: 20px 24px 28px; overflow-y: auto; color: var(--xp-ink); font-size: 20px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.xpn-text { padding: 20px 24px 28px; overflow-y: auto; color: var(--xp-ink); font-size: 20px; line-height: 1.6; overflow-wrap: anywhere; }
 .xpn-text:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 .xpn-text[data-size="18"] { font-size: 18px; }
 .xpn-text[data-size="22"] { font-size: 22px; }
@@ -375,7 +303,13 @@
   .xpn .xp-dock-switch .xp-dock-btn { white-space: normal; }
   .xpn .xp-dock-switch .el-icon { display: none; }
   .xpn .xp-dock-live:not(:has(> :not([hidden]))) { display: none; }
-  .xpn .xp-dock-tools { display: none; }
+  /* The button tapped most is the widest; ending the session is a small button at the other end, behind a question. */
+  .xpn .xp-dock-nav { flex: 1 1 0; order: 1; }
+  .xpn .xp-dock-nav .xp-dock-btn { flex: 1 1 0; }
+  .xpn #xpn-next { flex-grow: 2; }
+  .xpn .xp-dock-tools { flex: none; order: 0; }
+  .xpn #xpn-end { width: 48px; padding: 0; }
+  .xpn #xpn-end .xp-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* Without clock and counts, the bar shows the brand again. */
   .xpn.is-ended .xpn-brand { display: flex; }
   .xpn-ended { place-items: start stretch; padding: 16px; }

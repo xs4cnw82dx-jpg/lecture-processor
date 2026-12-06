@@ -158,9 +158,12 @@
     $('xpn-next').disabled = index >= slides.length;
     $('xpn-results').hidden = !can.results;
     press($('xpn-results'), !!session.resultsVisible);
-    $('xpn-results').querySelector('span').textContent = session.resultsVisible ? uiText('presenter.hideResults') : uiText('presenter.showResults');
+    // The same words and count as on the beamer.
+    $('xpn-results').querySelector('span').textContent = session.resultsVisible
+      ? uiText('presenter.hideResults') : uiText('presenter.showResultsCount', { count: live.answeredCount || 0 });
     $('xpn-reveal').hidden = !can.reveal;
     press($('xpn-reveal'), !!session.revealCorrect);
+    $('xpn-reveal').querySelector('span').textContent = session.revealCorrect ? uiText('presenter.hideAnswer') : uiText('presenter.revealAnswer');
     const one = !!session.spotlightSessionId;
     $('xpn-balance').hidden = !can.balance;
     press($('xpn-group'), !one && !!session.resultsVisible);
@@ -197,6 +200,7 @@
     $('xpn-shell').classList.toggle('is-ended', ended);
     for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
     if (ended) {
+      if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
       if (!wasEnded) $('xpn-start-problem').hidden = true;
       showEnded();
       if (!wasEnded) $('xpn-restart').focus({ preventScroll: true });
@@ -207,8 +211,9 @@
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
     const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
-    if ($('xpn-notes').textContent !== notes) {
-      $('xpn-notes').textContent = notes;
+    if ($('xpn-notes').dataset.notes !== notes) {
+      $('xpn-notes').dataset.notes = notes;
+      View.showNotes($('xpn-notes'), notes);
       $('xpn-notes').scrollTop = 0;
     }
     $('xpn-counts').textContent = uiText('presenter.participantsShort', { count: live.participantCount || 0 })
@@ -402,13 +407,21 @@
     'xpn-timer-toggle': () => change({ timer: session.timer?.running ? 'pause' : 'start' }),
     'xpn-timer-restart': () => change({ timer: 'restart' }),
     'xpn-restart': startAgain,
+    // Ending stops the session for everyone in the room, so it asks first, as on the beamer.
+    'xpn-end': () => { if (!$('xpn-end-dialog').open) $('xpn-end-dialog').showModal(); },
+    'xpn-end-confirm': () => {
+      Icons.closeDialogAnimated($('xpn-end-dialog'));
+      change({ status: 'ended' });
+    },
   };
   Object.entries(actions).forEach(([id, action]) => $(id).addEventListener('click', action));
   $('xpn-target').addEventListener('change', event => change({ timerTarget: Number(event.target.value) }));
   doc.querySelectorAll('[data-icon]').forEach(button => button.prepend(Icons.icon(button.dataset.icon, 18)));
   doc.querySelectorAll('[data-icon-end]').forEach(button => button.append(Icons.icon(button.dataset.iconEnd, 18)));
+  doc.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => Icons.closeDialogAnimated(button.closest('dialog'))));
+  Icons.wireAnimatedDialogs();
   doc.addEventListener('keydown', event => {
-    if (!session || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!session || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || doc.querySelector('dialog[open]')) return;
     if (event.target.closest('#xpn-notes') || doc.querySelector('.app-select-menu.visible')) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown') { event.preventDefault(); step(1); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); step(-1); }

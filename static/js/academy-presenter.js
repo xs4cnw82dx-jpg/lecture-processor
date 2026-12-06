@@ -497,6 +497,7 @@
 
     btnReveal.hidden = !can.reveal;
     btnReveal.setAttribute('aria-pressed', String(!!state.session.revealCorrect));
+    setLabel(btnReveal, state.session.revealCorrect ? uiText('presenter.hideAnswer') : uiText('presenter.revealAnswer'));
 
     var one = !!state.session.spotlightSessionId;
     balanceSwitch.hidden = !can.balance;
@@ -514,9 +515,11 @@
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
-    notesBody.textContent = slide
-      ? (slide.presenterNotes || uiText('presenter.noNotesForSlide'))
-      : uiText('presenter.lobbyNotes');
+    var notes = slide ? (slide.presenterNotes || uiText('presenter.noNotesForSlide')) : uiText('presenter.lobbyNotes');
+    if (notesBody.dataset.notes !== notes) {
+      notesBody.dataset.notes = notes;
+      View.showNotes(notesBody, notes);
+    }
 
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
@@ -706,6 +709,28 @@
     if (!doc.fullscreenElement) doc.documentElement.requestFullscreen().catch(function () {});
     else doc.exitFullscreen().catch(function () {});
   });
+
+  /* In full screen the buttons step away after a few seconds without the mouse, so the room sees only the slide and
+     the bar with the code. Moving the mouse or pressing Tab brings them back; the keys of a clicker do not. They
+     stay while the pointer is on them, or a dialog or list is open. */
+  var IDLE_AFTER = 3000;
+  var idleTimer = 0;
+  function wake() {
+    clearTimeout(idleTimer);
+    doc.body.classList.remove('is-idle');
+    if (doc.fullscreenElement) idleTimer = setTimeout(rest, IDLE_AFTER);
+  }
+  function rest() {
+    if (!doc.fullscreenElement) return;
+    if (dock.matches(':hover') || doc.querySelector('dialog[open], .app-select-menu.visible')) return wake();
+    // A button that is out of sight does not keep the keyboard: Space must not press it.
+    if (dock.contains(doc.activeElement)) stageEl.focus({ preventScroll: true });
+    doc.body.classList.add('is-idle');
+  }
+  doc.addEventListener('fullscreenchange', wake);
+  doc.addEventListener('mousemove', wake, { passive: true });
+  doc.addEventListener('pointerdown', wake, { passive: true });
+  doc.addEventListener('keydown', function (event) { if (event.key === 'Tab') wake(); }, true);
   // Ending stops the session for everyone in the room, so it always asks first.
   btnEnd.addEventListener('click', function () { if (!endDialog.open) endDialog.showModal(); });
   doc.getElementById('xp-end-confirm').addEventListener('click', function () {
