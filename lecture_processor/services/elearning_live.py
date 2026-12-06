@@ -25,8 +25,10 @@ from lecture_processor.services import academy_limits, elearning_service as stud
 
 logger = logging.getLogger(__name__)
 
-_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-# Codes never use 0, 1, I or O, which people read as each other.
+# New codes leave out characters that look alike on a beamer: 0 and O, 1 and I, and the letter of each pair
+# 6 and G, 5 and S, 2 and Z, 8 and B.
+_CODE_ALPHABET = 'ACDEFHJKLMNPQRTUVWXY23456789'
+# Codes never use 0, 1, I or O. Codes issued before the pairs above were left out stay valid.
 _CODE_RE = re.compile(r'^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$')
 LIVE_COLLECTION = 'elearning_live_sessions'
 # Per course and presenter: the code of the session they started last (see _start_session).
