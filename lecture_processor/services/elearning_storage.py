@@ -206,7 +206,7 @@ def serve_asset(db, meta):
     return media_cache.get_or_load(meta['id'], lambda: read_asset(db, meta))
 
 
-def delete_expedition(db, eid, uid, *, authorize=None):
+def delete_expedition(db, eid, uid, *, authorize=None, before_erase=None):
     root = 'elearning_expeditions/' + eid
 
     def close(tx):
@@ -216,7 +216,11 @@ def delete_expedition(db, eid, uid, *, authorize=None):
         if not course or course.get('owner_uid') != uid:
             raise ElearningError('This expedition is unavailable.', 404)
         tx.put(root, {**course, 'deleted': True, 'copying': False, 'lease': {}})
-    db.atomic(close)
+        return course
+    course = db.atomic(close)
+    if before_erase:
+        # Closed to everyone and still whole: the caller keeps what must outlive the course.
+        before_erase({**course, 'id': eid})
     # Each successfully deleted page disappears from the next query. The parent
     # retains ownership through interruptions, so the same request can resume.
     for collection in ('elearning_share_index', 'elearning_grant_tokens', 'elearning_grants',

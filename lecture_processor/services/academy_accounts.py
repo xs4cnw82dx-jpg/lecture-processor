@@ -14,7 +14,7 @@ from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import elearning_service as studio
-from lecture_processor.services import elearning_storage
+from lecture_processor.services import academy_drawing_library, elearning_storage
 
 
 academy_account_bp = Blueprint('academy_account', __name__)
@@ -207,7 +207,8 @@ def _move(db, course_id, uid, email, destination):
     if db.atomic(transfer) == 'unfinished':
         # Finish only an already-deleted course or a copy that never became usable.
         # The deletion tombstone prevents the copy from publishing during this step.
-        elearning_storage.delete_expedition(db, course_id, uid)
+        elearning_storage.delete_expedition(
+            db, course_id, uid, before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
 
 
 def _remove_upload_identity(db, asset_id, uid):

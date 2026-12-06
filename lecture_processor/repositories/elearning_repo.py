@@ -100,6 +100,19 @@ def document_size(value):
     return size if measured is value else _measure(encode(value))
 
 
+def _get_many(store, paths, fields=None, transaction=None):
+    found = dict.fromkeys(dict.fromkeys(paths))
+    if not found:
+        return found
+    count = 0
+    for snap in store.db.get_all([store.ref(path) for path in found], field_paths=fields, transaction=transaction):
+        count += 1
+        if snap.exists:
+            found[snap.reference.path] = decode(snap.to_dict())
+    record('reads', max(1, count))
+    return found
+
+
 class ElearningStore:
     def __init__(self, db):
         if db is None:
@@ -113,6 +126,10 @@ class ElearningStore:
         record('reads')
         snap = self.ref(path).get(field_paths=fields)
         return decode(snap.to_dict()) if snap.exists else None
+
+    def get_many(self, paths, *, fields=None):
+        """Several documents in one request: {path: document or None}."""
+        return _get_many(self, paths, fields)
 
     def put(self, path: str, value: dict) -> None:
         record('writes')
@@ -191,6 +208,9 @@ class ElearningStore:
                 record('reads')
                 snap = self.ref(path).get(transaction=transaction, field_paths=fields)
                 return decode(snap.to_dict()) if snap.exists else None
+
+            def get_many(_, paths, *, fields=None):
+                return _get_many(self, paths, fields, transaction)
 
             def response_page(_, scope, after, limit):
                 field, value = scope

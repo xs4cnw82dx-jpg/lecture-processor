@@ -67,6 +67,7 @@
     "help.drawingsTip2": "Een staande versie maakt de tekening op de telefoon groter en beter leesbaar.",
     "help.drawingsTip3": "Staan er meldingen onder het voorbeeld, zoals te kleine letters? Vraag het AI-model om precies dat aan te passen.",
     "help.drawingsTip4": "Een tekening op een dia is een kopie. Verander je hem later in Tekeningen, dan blijven bestaande dia's zoals ze waren.",
+    "help.drawingsTip5": "Een tekening die je in de editor maakt of aanpast, komt vanzelf in [Tekeningen], in de map [Uit cursussen]. Daar blijft hij, ook als je de expeditie verwijdert. Alle auteurs van de Academy zien hem.",
     "help.drawingsLink": "Naar Tekeningen"
   },
   "activity": {
@@ -2578,6 +2579,10 @@
     "drawing.folders": "Mappen met tekeningen",
     "drawing.all": "Alle tekeningen",
     "drawing.noFolder": "Zonder map",
+    "drawing.fromCourse": "Cursus: {title}",
+    "drawing.nearlyFull": "Tekeningen is bijna vol: {count} van de {max} tekeningen, de verwijderde meegeteld. Verwijder tekeningen die je niet meer nodig hebt definitief.",
+    "drawing.full": "Tekeningen is vol: er staan {max} tekeningen in, de verwijderde meegeteld. Nieuwe tekeningen, ook uit cursussen, worden pas weer bewaard als je tekeningen definitief verwijdert.",
+    "drawing.fullSave": "Tekeningen is vol. Verwijder eerst tekeningen die je niet meer nodig hebt definitief, ook onder Verwijderd.",
     "drawing.removedView": "Verwijderd",
     "drawing.removedHelp": "Verwijderde tekeningen staan hier tot je ze terugzet of definitief verwijdert. Dia's die ze gebruiken, houden hun eigen kopie.",
     "drawing.renameFolder": "Map hernoemen",

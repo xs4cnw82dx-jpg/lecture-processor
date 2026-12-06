@@ -1053,7 +1053,8 @@
       } });
     });
     var keep = tool(uiText('drawing.keep'), false, function () {
-      Studio.keep({ svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) }).then(function (saved) {
+      Studio.keep({ svgMarkup: d.svgMarkup, svgMarkupMobile: d.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) },
+        expeditionId ? { course: expeditionId, block: blockId } : null).then(function (saved) {
         if (!saved) return;
         var live = liveData();
         if (live && mutate(function () { live.libraryId = saved.id; }, { label: uiText('drawing.keep') })) showToast(uiText('drawing.kept'));

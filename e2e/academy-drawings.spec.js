@@ -167,6 +167,65 @@ test('a drawing from the library goes onto a slide, and a scale gets its own col
   await expect(tag.locator('text')).toHaveAttribute('fill', '#062940');
 });
 
+test('a drawing made on a slide is kept in the drawings by itself, in "Uit cursussen", with its course', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const title = 'Zon op de dia ' + Date.now();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
+    title, defaultLanguage: 'nl', enabledLanguages: ['nl'], modules: [{ id: 'mod_z', title: text('Station'), steps: [
+      { id: 'stp_zon', title: text('De zon komt op'), blocks: [{ id: 'blk_zon', type: 'custom_visual', data: { preset: 'custom-svg' } }] },
+    ] }] } })).json();
+  const markup = async () => {
+    const course = await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json();
+    return course.expedition.modules[0].steps[0].blocks[0].data.svgMarkup;
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.locator('.el-step-row', { hasText: 'De zon komt op' }).click();
+  await page.getByLabel('Liggende tekening voor de dia (SVG)').fill(ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6));
+  await expect.poll(markup, { timeout: 15000 }).toContain('#FFD617');
+
+  await page.goto(academyOrigin + '/tekeningen');
+  const folder = page.locator('.xd-folder', { hasText: 'Uit cursussen' });
+  await folder.click();
+  await expect(page.locator('#xd-shelf-title')).toHaveText('Uit cursussen');
+  const card = page.locator('.xd-card', { has: page.locator('.xd-card-source', { hasText: title }) });
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('strong')).toHaveText('De zon komt op');
+  await expect(card.locator('.xd-card-source')).toHaveText('Cursus: ' + title);
+  // Its picture is the drawing on the slide.
+  await expect(card.locator('.xd-card-art svg circle')).toHaveAttribute('fill', '#FFD617');
+});
+
+test('a full library says so on the page, and a drawing that does not fit is refused with that reason', async ({ academyPage: page, academyOrigin }) => {
+  let state = 'nearly';
+  // The isolated library holds a few drawings; the page is told it holds as many as the limit allows.
+  await page.route('**/api/academy/drawings?light=1', async route => {
+    const answer = await route.fetch();
+    const data = await answer.json();
+    data.capacity = { count: state === 'full' ? 500 : 485, limit: 500, state };
+    await route.fulfill({ response: answer, json: data });
+  });
+  await page.route('**/api/academy/drawings', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, json: { error: 'The library holds at most 500 drawings.', code: 'library_full' } })
+    : route.continue()));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(academyOrigin + '/tekeningen');
+  const notice = page.locator('#xd-capacity');
+  await expect(notice).toHaveAttribute('data-tone', 'warning');
+  await expect(notice).toHaveText('Tekeningen is bijna vol: 485 van de 500 tekeningen, de verwijderde meegeteld. '
+    + 'Verwijder tekeningen die je niet meer nodig hebt definitief.');
+  state = 'full';
+  await page.reload();
+  await expect(notice).toContainText('Tekeningen is vol: er staan 500 tekeningen in');
+
+  await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
+  const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
+  await paste(page, ANSWER);
+  await editor.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(editor.locator('.xd-error')).toHaveText('Tekeningen is vol. Verwijder eerst tekeningen die je niet meer nodig hebt definitief, ook onder Verwijderd.');
+  await expect(editor).toBeVisible();
+});
+
 test('an existing drawing opens with its look, its texts change line by line, and a colleague\'s change in the meantime is kept', async ({ academyPage: page, academyOrigin, request }) => {
   const code = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><rect width="1120" height="500" fill="#E06B50"/>'
     + '<text x="40" y="80" font-size="30" fill="#062940"><tspan x="40">Eerste regel</tspan><tspan x="40" dy="36">Tweede regel</tspan></text>'

@@ -67,6 +67,7 @@
     "help.drawingsTip2": "Ein Hochformat macht die Zeichnung auf dem Smartphone größer und besser lesbar.",
     "help.drawingsTip3": "Stehen unter der Vorschau Hinweise, etwa zu kleine Schrift? Bitten Sie das KI-Modell, genau das anzupassen.",
     "help.drawingsTip4": "Eine Zeichnung auf einer Folie ist eine Kopie. Ändern Sie sie später unter Zeichnungen, bleiben bestehende Folien, wie sie waren.",
+    "help.drawingsTip5": "Eine Zeichnung, die Sie im Editor erstellen oder ändern, kommt automatisch unter [Zeichnungen] in den Ordner [Aus Kursen]. Dort bleibt sie, auch wenn Sie die Expedition löschen. Alle Autorinnen und Autoren der Academy sehen sie.",
     "help.drawingsLink": "Zu den Zeichnungen"
   },
   "activity": {
@@ -2578,6 +2579,10 @@
     "drawing.folders": "Ordner mit Zeichnungen",
     "drawing.all": "Alle Zeichnungen",
     "drawing.noFolder": "Ohne Ordner",
+    "drawing.fromCourse": "Kurs: {title}",
+    "drawing.nearlyFull": "Zeichnungen ist fast voll: {count} von {max} Zeichnungen, die gelöschten mitgezählt. Löschen Sie Zeichnungen, die Sie nicht mehr brauchen, endgültig.",
+    "drawing.full": "Zeichnungen ist voll: Es sind {max} Zeichnungen gespeichert, die gelöschten mitgezählt. Neue Zeichnungen, auch aus Kursen, werden erst wieder gespeichert, wenn Sie Zeichnungen endgültig löschen.",
+    "drawing.fullSave": "Zeichnungen ist voll. Löschen Sie zuerst Zeichnungen, die Sie nicht mehr brauchen, endgültig, auch unter Gelöscht.",
     "drawing.removedView": "Gelöscht",
     "drawing.removedHelp": "Gelöschte Zeichnungen bleiben hier, bis Sie sie wiederherstellen oder endgültig löschen. Folien, die sie verwenden, behalten ihre eigene Kopie.",
     "drawing.renameFolder": "Ordner umbenennen",

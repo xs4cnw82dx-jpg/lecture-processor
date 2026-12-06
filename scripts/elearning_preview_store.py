@@ -27,6 +27,9 @@ class MemoryStore:
 
     cached = get
 
+    def get_many(self, paths, *, fields=None):
+        return {path: self.get(path, fields=fields) for path in dict.fromkeys(paths)}
+
     def put(self, path, value):
         self.data[path] = deepcopy(value)
 
@@ -61,6 +64,8 @@ class MemoryStore:
                     return selected
                 if operator in _RANGES:
                     rows = [r for r in rows if _in_range(_RANGES[operator], field_value(r), value)]
+                elif operator == 'in':
+                    rows = [r for r in rows if field_value(r) in value]
                 else:
                     rows = [r for r in rows if field_value(r) == value]
         return rows[:limit]

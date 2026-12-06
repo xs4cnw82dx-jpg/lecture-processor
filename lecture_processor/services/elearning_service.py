@@ -670,7 +670,23 @@ def create_expedition(runtime):
     }
     db = _store(runtime)
     _insert_expedition(runtime, user, db, doc)
+    _keep_drawings(db, doc, None)
     return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
+
+
+def _keep_drawings(db, course, before):
+    """An Academy course's new and changed drawings also go to the shared library. Never fails the request."""
+    if current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.services import academy_drawing_library
+        academy_drawing_library.keep_saved(db, course, before)
+
+
+def _erase_with_drawings(db):
+    """Academy only: a course's drawings go to the shared library before the course is erased."""
+    if not current_app.config.get('XPED_ACADEMY'):
+        return None
+    from lecture_processor.services import academy_drawing_library
+    return lambda course: academy_drawing_library.keep_before_erase(db, course)
 
 
 def _default_paused_message():
@@ -777,14 +793,17 @@ def save_expedition(runtime, expedition_id: str):
         unit.put(_exp_path(expedition_id), with_summary(next_exp))
         # The editor may ask for a short answer when the stored course is exactly what it sent.
         unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
-        return next_exp, role, unchanged
+        return next_exp, role, unchanged, current
 
+    db = _store(runtime)
     try:
-        saved, role, unchanged = _store(runtime).atomic(txn)
+        saved, role, unchanged, before = db.atomic(txn)
     except model.CourseSizeLimit as error:
         # The editor names the field and its limit in the author's language.
         return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
                        limit=error.limit, length=error.length), error.status
+    # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
+    _keep_drawings(db, saved, before)
     # How full the stored document is, so the editor can say so before saving stops.
     size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
     if unchanged:
@@ -799,9 +818,10 @@ def delete_expedition(runtime, expedition_id: str):
         course = _store(runtime).get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt'])
         if course and course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
             raise model.ElearningError('Move this expedition to the trash first.', 409)
+    db = _store(runtime)
     elearning_storage.delete_expedition(
-        _store(runtime), model.identifier(expedition_id), user['uid'],
-        authorize=lambda unit: _require_author(runtime, user, unit),
+        db, model.identifier(expedition_id), user['uid'],
+        authorize=lambda unit: _require_author(runtime, user, unit), before_erase=_erase_with_drawings(db),
     )
     return jsonify(deleted=True)
 
@@ -880,6 +900,7 @@ def duplicate_expedition(runtime, expedition_id: str):
         except Exception:
             elearning_storage.delete_expedition(db, new_eid, user['uid'])
             raise
+    # A copy holds the drawings of its original, whose entries already hold their code.
     result = {'expedition': _public_studio_view(doc, 'owner')}
     if academy:
         result['summary'] = {**_summary_card(doc, 'owner'), 'folderId': doc.get('folder_id', '')}

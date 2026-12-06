@@ -1,30 +1,32 @@
 """The Academy's shared drawings: SVG artwork that every author keeps, sorts into folders and places on slides.
 
 A slide gets a copy of a drawing. Changing or removing a drawing here never changes a course that uses it.
+Every drawing in a course also gets an entry here by itself (`academy_drawing_library`).
 """
-from functools import lru_cache
-import json
-from pathlib import Path
+import logging
 
 from flask import Blueprint, current_app, jsonify, request
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.blueprints.academy_language import language
 from lecture_processor.domains.elearning import model
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import elearning_service as studio
+from lecture_processor.services import academy_drawing_library as library, elearning_service as studio
+from lecture_processor.services.academy_drawing_library import (
+    DRAWINGS, ERASED, FOLDERS, GENERATIONS, auto_id, hashes, hashes_of,
+    starter_markup as _starter_markup, starters as _starters,
+)
 
+logger = logging.getLogger(__name__)
 academy_drawings_bp = Blueprint('academy_drawings', __name__, url_prefix='/api/academy')
-DRAWINGS = 'academy_drawings'
-FOLDERS = 'academy_drawing_folders'
 SEEDED = 'academy_meta/drawings_seeded'
-MAX_DRAWINGS = 500
 MAX_FOLDERS = 60
 MAX_SVG = 45000
 
 
 @academy_drawings_bp.errorhandler(model.ElearningError)
 def _declined(error):
-    return jsonify(error=str(error)), error.status
+    return jsonify(error=str(error), **({'code': error.code} if error.code else {})), error.status
 
 
 @academy_drawings_bp.errorhandler(GoogleAPICallError)
@@ -37,18 +39,6 @@ def _author():
     user = studio.identity(runtime, required=True)
     studio._require_author(runtime, user)
     return runtime, user
-
-
-@lru_cache(maxsize=4)
-def _starters(root):
-    """The list of drawings that come with the Academy, read once per process."""
-    folder = Path(root, 'templates', 'xped_starters', 'drawings')
-    return folder, json.loads((folder / 'bibliotheek.json').read_text(encoding='utf-8'))
-
-
-@lru_cache(maxsize=256)
-def _starter_markup(folder, name):
-    return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
 
 
 def _seed(db, user):
@@ -73,9 +63,10 @@ def _seed(db, user):
             if not existing[key] and key not in set(marker.get('folders') or []):
                 unit.put(f'{FOLDERS}/map_{key}', {'name': folders[key], 'createdAt': stamp})
         for entry in missing:
+            wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
                 'title': entry['title'], 'folder': f"map_{entry['folder']}", 'alt': entry['alt'][:400],
-                'svgMarkup': _starter_markup(folder, entry['wide']), 'svgMarkupMobile': _starter_markup(folder, entry['phone']),
+                'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
@@ -88,16 +79,23 @@ def _summary(row):
     """A drawing without its code: enough for the list, which loads the code of a drawing when it is shown or opened."""
     return {
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
-        'updatedAt': row.get('updatedAt'), 'updatedBy': row.get('updatedBy', ''), 'builtIn': bool(row.get('builtIn')),
+        # Who changed a drawing stays on the server: the library never shows one author's address to the others.
+        'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
         **({'deletedAt': row['deletedAt']} if row.get('deletedAt') else {}),
+        # The course a drawing came from by itself, so the library can say so.
+        **({'fromCourse': _source(row['fromCourse'])} if isinstance(row.get('fromCourse'), dict) else {}),
     }
+
+
+def _source(course):
+    return {'id': str(course.get('id') or ''), 'title': str(course.get('title') or '')}
 
 
 def _public(row):
     return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
 
 
-SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'updatedBy', 'builtIn', 'deletedAt']
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'fromCourse']
 MAX_CODES = 40
 
 
@@ -111,11 +109,16 @@ def list_drawings():
         rows = ((drawing_id, db.get(f'{DRAWINGS}/{drawing_id}')) for drawing_id in dict.fromkeys(ids))
         return jsonify(drawings=[_public({**row, '_id': drawing_id}) for drawing_id, row in rows if row])
     _seed(db, user)
+    try:
+        # The drawings of the courses from before drawings were kept by themselves, and of courses to try again.
+        library.catch_up(db)
+    except Exception:
+        logger.warning('Keeping the drawings of earlier courses did not run; a later visit tries again.', exc_info=True)
     # ?light=1 leaves out the code of every drawing; without it the list keeps its earlier, complete form.
     light = request.args.get('light') == '1'
     rows = db.list(DRAWINGS, limit=None, fields=SUMMARY_FIELDS if light else None)
     shown = _summary if light else _public
-    folders = sorted(({'id': row['_id'], 'name': row.get('name', '')} for row in db.list(FOLDERS, limit=None)),
+    folders = sorted(({'id': row['_id'], 'name': _folder_label(row)} for row in db.list(FOLDERS, limit=None)),
                      key=lambda folder: (folder['name'].casefold(), folder['id']))
     kept = [row for row in rows if not row.get('deletedAt')]
     for folder in folders:
@@ -123,9 +126,17 @@ def list_drawings():
     order = lambda row: (str(row.get('title', '')).casefold(), row['_id'])  # noqa: E731
     return jsonify(
         folders=folders,
+        # Removed drawings count too, until they are removed for good.
+        capacity=library.capacity(len(rows)),
         drawings=[shown(row) for row in sorted(kept, key=order)],
         removed=[shown(row) for row in sorted((row for row in rows if row.get('deletedAt')), key=lambda row: -row['deletedAt'])],
     )
+
+
+def _folder_label(row):
+    """A folder the Academy made has a name in each language until an author renames it."""
+    names = row.get('names') if isinstance(row.get('names'), dict) else {}
+    return names.get(language()) or row.get('name', '')
 
 
 @academy_drawings_bp.get('/drawings/<drawing_id>')
@@ -171,7 +182,27 @@ def _fields(unit, data):
     wide, removed = _svg(data, 'svgMarkup', True)
     upright, removed_upright = _svg(data, 'svgMarkupMobile', False)
     return {'title': title.strip(), 'folder': folder, 'alt': alt.strip(), 'svgMarkup': wide,
-            'svgMarkupMobile': upright}, sorted(set(removed) | set(removed_upright))
+            'svgMarkupMobile': upright, **hashes(wide, upright)}, sorted(set(removed) | set(removed_upright))
+
+
+def _slide_entry(unit, data, fields):
+    """The entry a slide's drawing already got by itself, when the author now keeps that same drawing here."""
+    origin = data.get('fromSlide')
+    if not isinstance(origin, dict):
+        return None, None
+    try:
+        key = f"{model.identifier(origin.get('course'), 'course')}:{model.identifier(origin.get('block'), 'block')}"
+    except model.ElearningError:
+        return None, None
+    for generation in range(1, GENERATIONS + 1):
+        drawing_id = auto_id(key, generation)
+        row = unit.get(f'{DRAWINGS}/{drawing_id}')
+        if row is None:
+            return None, None
+        if row.get('autoKey') == key:
+            same = hashes_of(row) == hashes(fields['svgMarkup'], fields['svgMarkupMobile'])
+            return (drawing_id, row) if same and not row.get('deletedAt') else (None, None)
+    return None, None
 
 
 @academy_drawings_bp.post('/drawings')
@@ -184,9 +215,18 @@ def create_drawing():
 
     def create(unit):
         fields, removed = _fields(unit, data)
-        if len(unit.list(DRAWINGS, limit=MAX_DRAWINGS + 1, fields=['title'])) >= MAX_DRAWINGS:
-            raise model.ElearningError(f'The library holds at most {MAX_DRAWINGS} drawings.', 409)
         stamp = studio.now()
+        adopted, current = _slide_entry(unit, data, fields)
+        if adopted:
+            # Kept by hand after it was kept by itself: one entry, now with the name and folder the author chose,
+            # that a later version of the slide no longer replaces.
+            doc = {**{key: value for key, value in current.items() if key not in ('_id', 'autoKey')}, **fields,
+                   'updatedAt': stamp, 'updatedBy': studio._verified_member_email(user)}
+            unit.put(f'{DRAWINGS}/{adopted}', doc)
+            result.update(drawing=_public({**doc, '_id': adopted}), removed=removed)
+            return
+        if len(unit.list(DRAWINGS, limit=library.MAX_DRAWINGS + 1, fields=['title'])) >= library.MAX_DRAWINGS:
+            raise model.ElearningError(f'The library holds at most {library.MAX_DRAWINGS} drawings.', 409, code='library_full')
         doc = {**fields, 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': studio._verified_member_email(user)}
         unit.put(f'{DRAWINGS}/{drawing_id}', doc)
         result.update(drawing=_public({**doc, '_id': drawing_id}), removed=removed)
@@ -210,8 +250,9 @@ def change_drawing(drawing_id):
             raise model.ElearningError('This drawing is unavailable.', 404)
         if request.method == 'DELETE':
             if current.get('deletedAt'):
-                # A second removal, from the list of removed drawings, is final.
+                # A second removal, from the list of removed drawings, is final: no course brings it back.
                 unit.delete(path)
+                unit.put(f'{ERASED}/{drawing_id}', {**hashes_of(current), 'erasedAt': studio.now()})
                 result['deleted'] = True
             else:
                 unit.put(path, {**current, 'deletedAt': studio.now(), 'deletedBy': studio._verified_member_email(user)})
@@ -226,6 +267,9 @@ def change_drawing(drawing_id):
         fields, removed = _fields(unit, data)
         doc = {**current, **fields, 'updatedAt': studio.now(), 'updatedBy': studio._verified_member_email(user)}
         doc.pop('_id', None)
+        if hashes_of(current) != hashes_of(fields):
+            # A drawing from a course that an author changes here is the library's own from now on.
+            doc.pop('autoKey', None)
         unit.put(path, doc)
         result.update(drawing=_public({**doc, '_id': drawing_id}), removed=removed)
 
@@ -301,7 +345,9 @@ def change_folder(folder_id):
     if not db.get(path):
         raise model.ElearningError('This folder is unavailable.', 404)
     if name is not None:
-        db.atomic(lambda unit: unit.put(path, {**{k: v for k, v in (unit.get(path) or {}).items() if k != '_id'}, 'name': name}))
+        # A new name holds in every language.
+        db.atomic(lambda unit: unit.put(path, {**{k: v for k, v in (unit.get(path) or {}).items() if k not in ('_id', 'names')},
+                                                'name': name}))
         return jsonify(folder={'id': folder_id, 'name': name})
     # Removing a folder keeps its drawings: they stand without a folder afterwards.
     for row in db.list(DRAWINGS, 'folder', folder_id, limit=None, fields=['folder']):

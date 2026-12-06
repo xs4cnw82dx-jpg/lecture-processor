@@ -72,7 +72,8 @@ def test_pasted_code_is_kept_without_what_is_not_allowed_and_the_author_hears_wh
                            headers=headers())
     assert response.status_code == 201
     saved = response.json['drawing']
-    assert saved['title'] == 'Zon' and saved['folder'] == folder['id'] and saved['updatedBy'] == 'author@example.test'
+    assert saved['title'] == 'Zon' and saved['folder'] == folder['id'] and 'updatedBy' not in saved
+    assert db.get('academy_drawings/' + saved['id'])['updatedBy'] == 'author@example.test'
     assert response.json['removed'] == ['class', 'script', 'style']
     assert 'script' not in saved['svgMarkup'] and 'fill="#FFD617"' in saved['svgMarkup']
     assert db.get('academy_drawings/' + saved['id'])['svgMarkup'] == saved['svgMarkup']
@@ -99,7 +100,8 @@ def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(librar
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
     url = API + '/' + made['id']
     changed = client.put(url, json={'title': 'Zon op', 'svgMarkup': WIDE.replace('#FFD617', '#1fe4a9')}, headers=headers('colleague'))
-    assert changed.status_code == 200 and changed.json['drawing']['updatedBy'] == 'colleague@example.test'
+    assert changed.status_code == 200 and 'updatedBy' not in changed.json['drawing']
+    assert db.get('academy_drawings/' + made['id'])['updatedBy'] == 'colleague@example.test'
     assert client.delete(url, headers=headers()).json == {'removed': True}
     state = listing(client)
     assert made['id'] not in [item['id'] for item in state['drawings']]
