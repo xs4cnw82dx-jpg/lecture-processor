@@ -736,6 +736,13 @@
     else if (drawing.id) showWhenSeen(art, drawing);
     var text = el('span', 'xd-card-text');
     text.append(el('strong', '', drawing.title), el('small', '', folderName || uiText('drawing.noFolder')));
+    // A drawing that came from a course by itself names that course.
+    if (drawing.fromCourse && drawing.fromCourse.title) {
+      var source = el('small', 'xd-card-source', uiText('drawing.fromCourse', { title: drawing.fromCourse.title }));
+      // A long course name is cut on the card; the whole name shows under the pointer.
+      source.title = drawing.fromCourse.title;
+      text.append(source);
+    }
     open.append(art, text);
     open.addEventListener('click', function () { onOpen(drawing); });
     item.append(open);
@@ -806,11 +813,12 @@
     });
   }
 
-  /* Keeping the drawing of a slide in the library. Resolves with the saved drawing, or null. */
-  function keep(drawing) {
+  /* Keeping the drawing of a slide in the library. Resolves with the saved drawing, or null.
+     origin ({ course, block }) names the slide, so the entry its drawing already got by itself becomes this one. */
+  function keep(drawing, origin) {
     return library.list().then(function (result) {
       return openEditor({ heading: uiText('drawing.keepTitle'), drawing: drawing, folders: result.folders, onSave: function (fields) {
-        return library.create(fields).then(function (saved) { return saved.drawing; });
+        return library.create(origin ? Object.assign({}, fields, { fromSlide: origin }) : fields).then(function (saved) { return saved.drawing; });
       } });
     });
   }
