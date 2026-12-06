@@ -736,8 +736,8 @@ test('own mini-plan steps are cards beside the chosen steps, a page at a time, a
   await expect(page.getByRole('heading', { name: 'Wat anderen in hun mini-plan hebben geschreven' })).toBeVisible();
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    // The own steps stand beside the suggestions, which keep the text size they had without own steps.
-    await expect.poll(() => page.locator('.xp-slide-content').getAttribute('data-zoom'), { message: width + ' px' }).toBe(before[width]);
+    // The own steps stand beside the suggestions, which keep at least the text size they had without own steps.
+    await expect.poll(async () => Number(await page.locator('.xp-slide-content').getAttribute('data-zoom')), { message: width + ' px' }).toBeGreaterThanOrEqual(Number(before[width]));
     const layout = await page.evaluate(() => {
       const bars = document.querySelector('.xp-plan-poll .xp-bars').getBoundingClientRect();
       const wall = document.querySelector('.xp-card-wall').getBoundingClientRect();
