@@ -483,3 +483,179 @@ test('the line that says an answer is sent is slim, and its button to try again 
     await expect(retry).toBeHidden();
   } finally { await context.close(); }
 });
+
+test('once the right answer is shown a phone keeps its answer, until the presenter takes the answer away', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const counts = async () => (await live.patch({})).aggregates.blk_9_1.counts;
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    const radios = page.locator('[data-block-id="blk_9_1"]').getByRole('radio');
+    await radios.first().tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+
+    await live.patch({ resultsVisible: true, revealCorrect: true });
+    await expect(page.locator('#xl-status-text')).toHaveText('Gesloten · het juiste antwoord staat op het scherm', { timeout: 8000 });
+    await expect(page.locator('#xl-status')).toHaveAttribute('data-kind', 'locked');
+    await expect(radios.nth(1)).toHaveClass(/is-correct/);
+    for (const radio of await radios.all()) await expect(radio).toBeDisabled();
+    // A phone that still runs older code and taps anyway is refused by the server.
+    const sid = await page.evaluate(() => localStorage.getItem('xped_live_sid'));
+    const late = await request.post(academyOrigin + '/api/elearning/public/live/' + live.code + '/answer', { data: { sessionId: sid, blockId: 'blk_9_1', value: 'opt_9_b' } });
+    expect(late.status()).toBe(409);
+    expect(await counts()).toMatchObject({ opt_9_a: 1 });
+    expect((await counts()).opt_9_b || 0).toBe(0);
+    // With the results hidden the room has still seen the answer: the answers stay closed.
+    await live.patch({ resultsVisible: false });
+    await expect(page.locator('#xl-status-text')).toHaveText('De antwoorden zijn gesloten', { timeout: 8000 });
+
+    await live.patch({ resultsVisible: true, revealCorrect: false });
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen', { timeout: 8000 });
+    await radios.nth(1).tap();
+    await expect.poll(async () => (await counts()).opt_9_b || 0).toBe(1);
+  } finally { await context.close(); }
+});
+
+test('Privacy on the phone explains what applies to participants and leads back to the session', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+  const { context, page } = await phone(browser);
+  try {
+    // The code is typed on the page, so the address of the session is only known there.
+    await page.goto(academyOrigin + '/doe-mee');
+    await page.getByRole('textbox', { name: 'Sessiecode' }).fill(live.code);
+    await page.getByRole('button', { name: 'Open sessie' }).tap();
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible();
+    const link = page.getByRole('link', { name: 'Privacy' });
+    // The word is small; a finger anywhere in the 44 by 44 px around it still opens it.
+    expect(await link.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      return [[x, y - 21], [x, y + 21], [x - 21, y], [x + 21, y]].every(([left, top]) => node.contains(document.elementFromPoint(left, top)));
+    })).toBe(true);
+    await link.tap();
+    await expect(page).toHaveURL(academyOrigin + '/doe-mee/' + live.code + '/privacy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
+    await expect(page.getByRole('heading', { name: 'Meedoen aan een live bijeenkomst' })).toBeVisible();
+    await expect(page.getByText('Terug naar de studio')).toHaveCount(0);
+    await expect(page.getByText('Instellingen')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const back = page.getByRole('link', { name: 'Terug naar de sessie' });
+    expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await back.tap();
+    // Back in the session as it was: joined, on the question that is on the screen.
+    await expect(page).toHaveURL(academyOrigin + '/doe-mee/' + live.code);
+    await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('.xl-welcome-card')).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+test('the background questions say "Deelname is anoniem" once, with the lock of the join screen', async ({ academyOrigin, browser, request }) => {
+  // An intro written before the line existed ends with the same sentence; one that says it inside a sentence keeps it.
+  // A course in German has its own texts; the phone then speaks German as well.
+  const withIntro = (language, intro) => liveCourse(request, academyOrigin, course => {
+    if (language === 'de') Object.assign(course, { defaultLanguage: 'de', enabledLanguages: ['de'] });
+    const profile = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_profile').blocks[0];
+    profile.data.intro = { nl: '', de: '', en: '', [language]: intro };
+  });
+  const cases = [
+    ['nl', 'Dit helpt ons om de resultaten te begrijpen. Deelname is anoniem.', 'Dit helpt ons om de resultaten te begrijpen.', 'Deelname is anoniem'],
+    ['nl', 'Je kunt elke vraag overslaan en je deelname is anoniem.', 'Je kunt elke vraag overslaan en je deelname is anoniem.', 'Deelname is anoniem'],
+    ['de', 'Das hilft uns, die Ergebnisse zu verstehen. Die Teilnahme ist anonym.', 'Das hilft uns, die Ergebnisse zu verstehen.', 'Die Teilnahme ist anonym'],
+    ['de', 'Sie können jede Frage überspringen, und die Teilnahme ist anonym.', 'Sie können jede Frage überspringen, und die Teilnahme ist anonym.', 'Die Teilnahme ist anonym'],
+  ];
+  for (const [language, written, intro, line] of cases) {
+    const live = await withIntro(language, written);
+    await live.patch({ currentSlideIndex: live.index('blk_profile') });
+    const { context, page } = await phone(browser);
+    await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    try {
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.locator('.xl-welcome-card .xl-cta-btn').tap();
+      const card = page.locator('[data-block-id="blk_profile"]');
+      await expect(card.locator('.xl-info-text'), language + ': ' + intro).toHaveText(intro);
+      await expect(card.locator('.xl-anonymous')).toHaveText(line);
+      await expect(card.locator('.xl-anonymous svg')).toHaveCount(1);
+    } finally { await context.close(); }
+  }
+});
+
+test('the right answer closes only its own question: a written answer on the same slide still goes', async ({ academyOrigin, browser, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const live = await liveCourse(request, academyOrigin, course => {
+    course.modules[0].steps.push({ id: 'stp_mixed', title: text('Fabel of feit, en waarom'), blocks: [
+      { id: 'blk_mixed_mf', type: 'myth_fact', data: { statement: text('Rust is altijd beter dan bewegen.'), correctAnswer: 'myth', explanation: text('Bewegen helpt meestal.') } },
+      { id: 'blk_mixed_why', type: 'reflection', data: { prompt: text('Waarom denk je dat?') } },
+    ] });
+  });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ currentSlideIndex: live.index('blk_mixed_mf') });
+    const statement = page.locator('[data-block-id="blk_mixed_mf"]');
+    const why = page.locator('[data-block-id="blk_mixed_why"]');
+    await statement.getByRole('radio', { name: 'Feit' }).tap();
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
+    await live.patch({ resultsVisible: true, revealCorrect: true });
+    await expect(statement.locator('[data-closed-note]')).toHaveText('Gesloten · het juiste antwoord staat op het scherm', { timeout: 8000 });
+    await expect(statement.getByRole('radio', { name: 'Fabel' })).toBeDisabled();
+    await expect(why.locator('textarea')).toBeEnabled();
+    await expect(why.locator('[data-closed-note]')).toHaveCount(0);
+    await why.locator('textarea').fill('Omdat ik dan minder pijn voel.');
+    await why.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    const aggregates = (await live.patch({})).aggregates;
+    expect(aggregates.blk_mixed_why.count).toBe(1);
+    expect(aggregates.blk_mixed_mf.counts).toMatchObject({ fact: 1 });
+    // Taking the right answer away opens the question again.
+    await live.patch({ revealCorrect: false });
+    await expect(statement.locator('[data-closed-note]')).toHaveCount(0, { timeout: 8000 });
+    await expect(statement.getByRole('radio', { name: 'Fabel' })).toBeEnabled();
+  } finally { await context.close(); }
+});
+
+test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores and the ends of a scale, and says so when copying fails', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: academyOrigin });
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const status = page.locator('#xl-status-text');
+    await live.patch({ currentSlideIndex: live.index('blk_3_1') });
+    await page.locator('[data-block-id="blk_3_1"]').getByRole('radio', { name: 'Fabel' }).tap();
+    await expect(status).toContainText('Verstuurd');
+    await live.patch({ currentSlideIndex: live.index('blk_13_1') });
+    await page.locator('[data-block-id="blk_13_1"]').getByRole('radio', { name: '3' }).tap();
+    await expect(status).toContainText('Verstuurd');
+    await live.patch({ currentSlideIndex: live.index('blk_11_1') });
+    const tile = page.locator('.xb-panel.is-active .xb-tile:not(.is-add)').first();
+    const item = (await tile.innerText()).trim();
+    await tile.click();
+    await page.locator('.xb-sheet.is-open').getByRole('radio', { name: '4' }).check();
+    await page.locator('.xb-sheet.is-open').getByRole('button', { name: 'Klaar' }).click();
+    await expect(status).toContainText('Verstuurd', { timeout: 8000 });
+    await live.patch({ status: 'ended' });
+    const copy = page.getByRole('button', { name: /Kopieer als tekst/ });
+    await copy.tap();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text).not.toMatch(/[?.!]:\n/);
+    expect(text).toContain('Meer pijn betekent altijd meer schade in je lichaam.\n- Fabel');
+    expect(text).toMatch(/\nBelasting:\n- .+, 4 van 5/);
+    expect(text).toContain(item.split('\n')[0]);
+    expect(text).toMatch(/\n- 3 \(0 = .+, 10 = .+\)/);
+
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('Clipboard disabled')) }));
+    await copy.tap();
+    const notice = page.getByRole('alert').filter({ hasText: 'Kopiëren is niet gelukt.' });
+    await expect(notice).toHaveClass(/ac-notice/);
+    await expect(notice).toHaveAttribute('data-tone', 'error');
+    const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await expect(manual).toBeFocused();
+    await expect(manual).toHaveValue(text);
+  } finally { await context.close(); }
+});

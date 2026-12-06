@@ -448,11 +448,11 @@ test('showing results is instant, leaves the title where it was and keeps open s
   await page.locator('#xp-btn-results').click();
   await expect(page.locator('.xp-live-chart-card')).toHaveClass(/has-results/);
   expect(await titleTop()).toBe(before);
+  await page.locator('#xp-btn-lock').click();
+  await expect(page.locator('.xp-poll-status')).toHaveText('De antwoorden zijn gesloten');
   await page.locator('#xp-btn-reveal').click();
   await expect(page.locator('.xp-live-explanation')).toBeVisible();
   expect(await titleTop()).toBe(before);
-  await page.locator('#xp-btn-lock').click();
-  await expect(page.locator('.xp-poll-status')).toHaveText('De antwoorden zijn gesloten');
   // Now the server answers each click, the last one last.
   const lastClick = page.waitForResponse(response => response.request().method() === 'PATCH' && (response.request().postData() || '').includes('votingLocked'));
   answer();
@@ -475,6 +475,62 @@ test('showing results is instant, leaves the title where it was and keeps open s
   await page.locator('#xp-btn-next').click();
   await expect(page.locator('.xp-slide-title')).toHaveText(slides[myth].title.nl);
   expect(await page.evaluate(() => window.drawn.length)).toBe(1);
+});
+
+test('the beamer, the presenter screen and the phones agree that the right answer closes the answers', async ({ academyPage: page, academyOrigin, request }) => {
+  const text = nl => ({ nl, de: '', en: '' });
+  const { goTo, slideWith, slideOf, code, expedition } = await startSession(page, academyOrigin, request, 'wij-teams-live', starter => {
+    starter.modules[starter.modules.length - 1].steps.push({ id: 'stp_mixed', title: text('Fabel of feit, en waarom'), blocks: [
+      { id: 'blk_mixed_mf', type: 'myth_fact', data: { statement: text('Rust is altijd beter dan bewegen.'), correctAnswer: 'myth' } },
+      { id: 'blk_mixed_why', type: 'reflection', data: { prompt: text('Waarom denk je dat?') } },
+    ] });
+  });
+  await goTo(slideWith('myth_fact'));
+  const notes = await page.context().newPage();
+  await signIn(notes, academyOrigin);
+  await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
+  const status = page.locator('.xp-poll-status');
+  const lock = page.locator('#xp-btn-lock');
+  const notesLock = notes.locator('#xpn-lock');
+  const phone = async () => (await (await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=sess_agree_phone1')).json()).votingLocked;
+  await expect(status).toHaveText('Deelnemers kunnen nu antwoorden op hun telefoon');
+  await page.locator('#xp-btn-results').click();
+  await page.locator('#xp-btn-reveal').click();
+  await expect(page.locator('.xp-live-explanation')).toBeVisible();
+  // With the results hidden again, the room has still seen the answer: every screen says the answers are closed.
+  await page.locator('#xp-btn-results').click();
+  await expect(status).toHaveText('De antwoorden zijn gesloten');
+  for (const button of [lock, notesLock]) {
+    await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 8000 });
+    await expect(button).toContainText('Open antwoorden');
+  }
+  expect(await phone()).toBe(true);
+  // "Open antwoorden" opens them for real, and takes the right answer away.
+  await lock.click();
+  await expect(status).toHaveText('Deelnemers kunnen nu antwoorden op hun telefoon');
+  for (const button of [lock, notesLock]) {
+    await expect(button).toHaveAttribute('aria-pressed', 'false', { timeout: 8000 });
+    await expect(button).toContainText('Sluit antwoorden');
+  }
+  await expect.poll(phone).toBe(false);
+
+  // Next to a written answer the right answer closes only its own question: the button still closes the rest.
+  await goTo(slideOf('stp_mixed'));
+  await page.locator('#xp-btn-results').click();
+  await page.locator('#xp-btn-reveal').click();
+  await expect(page.locator('[data-block-id="blk_mixed_mf"] .xp-poll-status')).toHaveText('De antwoorden zijn gesloten');
+  for (const button of [lock, notesLock]) {
+    await expect(button).toHaveAttribute('aria-pressed', 'false', { timeout: 8000 });
+    await expect(button).toContainText('Sluit antwoorden');
+  }
+  await lock.click();
+  for (const button of [lock, notesLock]) await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 8000 });
+  const auth = { Authorization: 'Bearer academy-preview-token' };
+  await expect.poll(async () => {
+    const { session } = await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: auth })).json();
+    return [session.revealCorrect, session.votingLocked];
+  }).toEqual([true, true]);
+  await notes.close();
 });
 
 test('a refused change goes back and can be tried again', async ({ academyPage: page, academyOrigin, request }) => {

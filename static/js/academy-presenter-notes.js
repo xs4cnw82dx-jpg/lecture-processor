@@ -170,8 +170,8 @@
     $('xpn-another').hidden = !can.another;
     $('xpn-another').disabled = people < 2;
     $('xpn-lock').hidden = !can.lock;
-    press($('xpn-lock'), !!session.votingLocked);
-    $('xpn-lock').querySelector('span').textContent = session.votingLocked ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
+    press($('xpn-lock'), can.closed);
+    $('xpn-lock').querySelector('span').textContent = can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
     // The QR code opens on the beamer, so a beamer in this browser is needed.
     $('xpn-qr').hidden = !beamerAt;
   }
@@ -394,7 +394,7 @@
     'xpn-next': () => step(1),
     'xpn-results': () => change({ resultsVisible: !session.resultsVisible }),
     'xpn-reveal': () => change({ revealCorrect: !session.revealCorrect }),
-    'xpn-lock': () => change({ votingLocked: !session.votingLocked }),
+    'xpn-lock': () => change(View.lockChange(slideAt(Number(session.currentSlideIndex) || 0), session)),
     'xpn-group': () => change({ spotlightSessionId: '', resultsVisible: true }),
     'xpn-spotlight': () => { if (!session.spotlightSessionId) change({ pickRandomSpotlight: true }); },
     'xpn-another': () => change({ pickRandomSpotlight: true }),

@@ -1207,6 +1207,29 @@ def _current_slide(session_doc: dict, slides: list[dict]) -> dict | None:
     return slides[slide_idx - 1] if 1 <= slide_idx <= len(slides) else None
 
 
+def _has_right_answer(block: dict) -> bool:
+    """A question whose right answer the presenter can show, as the beamer's button for it decides."""
+    data = block.get('data') if isinstance(block.get('data'), dict) else {}
+    kind = block.get('type')
+    return kind == 'myth_fact' or (kind == 'mcq' and data.get('graded') is not False) or (kind == 'image_choice' and bool(data.get('graded')))
+
+
+def _closed_questions(session_doc: dict, slide: dict | None) -> set[str]:
+    """The questions on the slide that phones may not answer now.
+
+    The presenter closes all of them by hand. Showing the right answer closes every question on the slide that
+    has one, also while the results are hidden again, so nobody moves to the right answer once the room has seen
+    it: phones then know the right answer of each of them, whatever part of the slide the beamer shows. A written
+    answer stays open. Taking the right answer away opens them again.
+    """
+    questions = [block for block in (slide or {}).get('blocks') or [] if block.get('type') in _INTERACTIVE_TYPES]
+    if session_doc.get('votingLocked'):
+        return {block.get('id') for block in questions}
+    if not session_doc.get('revealCorrect'):
+        return set()
+    return {block.get('id') for block in questions if _has_right_answer(block)}
+
+
 def _without_answer_key(slide: dict) -> dict:
     """The slide for a phone before the presenter shows the right answer: which choice is right stays out."""
     blocks = []
@@ -1273,6 +1296,8 @@ def public_get_live_state(runtime, raw_code: str):
 
     # A session that is over shows its closing card; the slides stay out.
     current_slide = _current_slide(session_doc, course['slides']) if status != 'ended' else None
+    closed = _closed_questions(session_doc, current_slide)
+    questions = [block.get('id') for block in (current_slide or {}).get('blocks') or [] if block.get('type') in _INTERACTIVE_TYPES]
     reveal = bool(session_doc.get('revealCorrect') and session_doc.get('resultsVisible'))
     my_answers = {}
     if key and current_slide:
@@ -1292,7 +1317,9 @@ def public_get_live_state(runtime, raw_code: str):
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
         currentSlide=current_slide if not current_slide or reveal else _without_answer_key(current_slide),
-        votingLocked=bool(session_doc.get('votingLocked')),
+        # Closed by the presenter, or every question by its right answer: a phone of any age disables them all.
+        votingLocked=bool(session_doc.get('votingLocked') or (questions and closed >= set(questions))),
+        closedQuestions=sorted(closed),
         resultsVisible=bool(session_doc.get('resultsVisible')),
         revealCorrect=bool(session_doc.get('revealCorrect')),
         spotlightActive=spotlight_active,
@@ -1410,6 +1437,8 @@ def public_submit_live_answer(runtime, raw_code: str):
     target_block = next((b for b in (current_slide.get('blocks') or []) if b.get('id') == block_id), None)
     if not target_block or target_block.get('type') not in _INTERACTIVE_TYPES:
         raise model.ElearningError('This question is not on the current slide.', 400)
+    if block_id in _closed_questions(session_doc, current_slide):
+        raise model.ElearningError('Answers to this question are closed.', 409)
 
     clean_value = studio._learner_answer(target_block, body.get('value'))
     if clean_value is None:

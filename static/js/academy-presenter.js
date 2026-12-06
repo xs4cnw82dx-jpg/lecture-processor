@@ -509,8 +509,8 @@
     else setLabel(btnSpotlight, uiText('presenter.spotlightActive'));
 
     btnLock.hidden = !can.lock;
-    btnLock.setAttribute('aria-pressed', String(!!state.session.votingLocked));
-    setLabel(btnLock, state.session.votingLocked ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting'));
+    btnLock.setAttribute('aria-pressed', String(can.closed));
+    setLabel(btnLock, can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting'));
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
@@ -678,7 +678,7 @@
   });
   btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
-    patchSession({ votingLocked: !state.session.votingLocked });
+    patchSession(View.lockChange(currentSlide(), state.session));
   });
   btnQr.addEventListener('click', openQrModal);
   btnKeys.addEventListener('click', function () { keysDialog.showModal(); });
@@ -734,7 +734,7 @@
     } else if (event.key === 'w' || event.key === 'W') {
       if (!balanceSwitch.hidden && !btnAnother.hidden && !btnAnother.disabled) pickParticipant();
     } else if (event.key === 'l' || event.key === 'L') {
-      if (!btnLock.hidden) patchSession({ votingLocked: !state.session.votingLocked });
+      if (!btnLock.hidden) patchSession(View.lockChange(currentSlide(), state.session));
     } else if (event.key === 'b' || event.key === 'B') {
       var sources = stageEl.querySelector('.xped-sources-summary');
       if (sources) sources.click();

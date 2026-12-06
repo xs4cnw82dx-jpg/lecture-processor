@@ -1,10 +1,14 @@
 """Public page URLs for the standalone Academy. The shared APIs keep their contracts."""
+import re
+
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from lecture_processor.blueprints import elearning
 from lecture_processor.runtime.container import get_runtime
 
 academy_pages = Blueprint('academy', __name__)
+# Six letters and digits, as a live session code is typed; the join page explains a code that cannot exist.
+_SESSION_CODE = re.compile(r'[A-Za-z0-9]{6}')
 
 # Bookmarks, printed QR codes and previously created translator links.
 _LEGACY_ENDPOINTS = {
@@ -97,6 +101,14 @@ def live_join(code=''):
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
     )
+
+
+@academy_pages.get('/doe-mee/privacy')
+@academy_pages.get('/doe-mee/<code>/privacy')
+def live_privacy(code=''):
+    """Privacy for people who take part in a live session, in the session's own look, with the way back to it."""
+    code = code.upper() if _SESSION_CODE.fullmatch(code) else ''
+    return render_template('academy/live_privacy.html', academy_view='live_join', live_code=code)
 
 
 @academy_pages.get('/telefoonvoorbeeld/<side>')

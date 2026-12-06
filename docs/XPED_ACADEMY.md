@@ -60,6 +60,10 @@ Codes never contain 0, 1, I or O. The join page says so when someone types one, 
 
 Each phone sends one request per question at a time, so the last tap is the answer the server keeps. A new question moves the focus to its heading and is read out by a region that is always on the page.
 
+Showing the right answer closes every question on the slide that has one (fabel of feit, and choices with a right answer), on every part of the slide and also while the results are hidden again, because phones then know each right answer: the server refuses new and changed answers to them, and phones name them in `closedQuestions`. A written answer on the same slide stays open. A phone with older code reads only `votingLocked`, which is on when the presenter closed the answers or when every question on the slide is closed. The beamer and the presenter screen say a closed question is closed; their button to close the answers reads "Open antwoorden" when every question is closed, and then also takes the right answer away. Next to an open written answer it still reads "Sluit antwoorden". Taking the right answer away by itself opens its questions as well, unless the presenter closed them.
+
+"Privacy" on a phone opens `/doe-mee/<code>/privacy`: what applies to participants, in the look of the phone page, with a button back to the session. The phone keeps its place there, because it restores a joined session from its own storage.
+
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.
