@@ -56,6 +56,12 @@
   color: var(--xp-white);
   border-top: 1px solid var(--xp-navy-soft);
 }
+/* On the slides the join code steps aside after two seconds and comes back while the pointer is on its place
+   (academy-presenter.js). It keeps its room, so nothing in the bar moves. */
+.xp-stage-topbar .xp-join-pill { transition: opacity 240ms var(--ac-ease); }
+.xp-stage-topbar .xp-join-pill.is-tucked { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .xp-stage-topbar .xp-join-pill { transition: none; } }
+
 /* A small projector keeps more of its height for the slide. */
 @media (max-height: 820px) { .xp-stage-shell > .xp-dock { padding-block: 8px; } }
 
@@ -71,7 +77,10 @@
 }
 :root:fullscreen body.is-idle .xp-stage-shell > .xp-dock { transform: translateY(100%); opacity: 0; visibility: hidden; transition: transform 220ms var(--ac-ease), opacity 220ms var(--ac-ease), visibility 0s 220ms; }
 :root:fullscreen body.is-idle { cursor: none; }
-@media (prefers-reduced-motion: reduce) { :root:fullscreen .xp-stage-shell > .xp-dock { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  :root:fullscreen .xp-stage-shell > .xp-dock,
+  :root:fullscreen body.is-idle .xp-stage-shell > .xp-dock { transition: none; }
+}
 .xp-dock-group {
   display: flex;
   flex-wrap: wrap;

@@ -472,7 +472,13 @@
     // After the end the header names the course, not the last slide.
     stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
     stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
-    joinPillEl.hidden = idx === 0 || isEnded;
+    // A code that appears is shown for a moment and then steps aside (see tuckCodeLater).
+    var codeShown = !(idx === 0 || isEnded);
+    if (codeShown && joinPillEl.hidden) {
+      joinPillEl.classList.remove('is-tucked');
+      tuckCodeLater();
+    }
+    joinPillEl.hidden = !codeShown;
     joinCodeMiniEl.textContent = View.formatCode(state.session.code);
     // The start screen already counts the participants below the QR code.
     participantPillEl.hidden = idx === 0 || isEnded;
@@ -556,6 +562,21 @@
     fitAgain();
   }).observe(dock);
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitAgain);
+
+  /* On the slides the join code steps aside two seconds after it appears, so the room looks at the slide. Pointing at
+     its place shows it again until two seconds after the pointer leaves. A new slide leaves it away; the start screen
+     and "QR-code" always show the code to latecomers. */
+  var TUCK_AFTER = 2000;
+  var tuckTimer = 0;
+  function tuckCodeLater() {
+    clearTimeout(tuckTimer);
+    tuckTimer = setTimeout(function () { joinPillEl.classList.add('is-tucked'); }, TUCK_AFTER);
+  }
+  joinPillEl.addEventListener('mouseenter', function () {
+    clearTimeout(tuckTimer);
+    joinPillEl.classList.remove('is-tucked');
+  });
+  joinPillEl.addEventListener('mouseleave', tuckCodeLater);
 
   // Choosing the group is part of getting ready: the answers of this meeting go to that group.
   function renderGroupChoice(inLobby) {
