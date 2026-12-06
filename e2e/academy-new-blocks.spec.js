@@ -71,9 +71,9 @@ test('the picture question comes back at the end and the beamer shows begin and 
     await expect(phone.locator('#xl-status-text')).toContainText('Verstuurd');
     await patch({ resultsVisible: true, revealCorrect: true });
     const cards = page.locator('.xp-slide .xped-picture-card');
-    await expect(cards.nth(0)).toContainText('Begin: 100% · 1', { timeout: 8000 });
-    await expect(cards.nth(0)).toContainText('Nu: 0% · 0');
-    await expect(cards.nth(2)).toContainText('Nu: 100% · 1');
+    await expect(cards.nth(0)).toContainText('Begin: 1', { timeout: 8000 });
+    await expect(cards.nth(0)).toContainText('Nu: 0');
+    await expect(cards.nth(2)).toContainText('Nu: 1');
     await expect(cards.nth(2)).toHaveClass(/is-correct/);
     await expect(page.locator('.xp-live-explanation')).toHaveText('Pijn is altijd echt.');
     // Nothing on the slide lies over something else.

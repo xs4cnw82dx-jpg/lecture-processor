@@ -238,11 +238,10 @@
     function numberText(value, digits) {
       return new Intl.NumberFormat(options.lang() || 'nl', { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 }).format(value);
     }
-    /* One way to write a result on every slide: the share of the people who answered, then how many people
-       that is. "33% · 10" for a choice, a picture, a suggestion and a background question alike. */
-    function shareText(n, people) {
-      var percent = new Intl.NumberFormat(options.lang() || 'nl', { style: 'percent', maximumFractionDigits: 0 }).format(people ? n / people : 0);
-      return uiText('presenter.resultShare', { percent: percent, count: numberText(n) });
+    /* One way to write a result on every slide: how many people chose it, "12". The length of a bar shows the share;
+       percentages are in the Excel export of the results. */
+    function countText(n) {
+      return numberText(n);
     }
 
     /* Horizontal bars. The same rows show the choices before the results and the counts after. All bars have one
@@ -301,7 +300,7 @@
           bars.rows.forEach(function (item) {
             var n = counts[item.entry.id] || 0;
             // With several answers allowed, a share of the participants says more than a share of the clicks.
-            bars.set(item, shown ? shareText(n, people) : '', shown ? n : 0, people);
+            bars.set(item, shown ? countText(n) : '', shown ? n : 0, people);
             item.row.classList.toggle('is-correct', revealed && item.entry.isCorrect);
           });
           explanation.hidden = !(revealed && explanation.textContent);
@@ -331,9 +330,9 @@
       var explanation = el('p', 'xp-live-explanation', loc(block.data.explanation));
       var note = el('p', 'xp-picture-hint');
       body.append(grid, note, explanation);
-      // A check-up names the moment of each result: "Begin: 35% · 7" and "Nu: 33% · 6".
-      function moment(kind, share) {
-        return kind === 'is-start' ? uiText('presenter.checkupStartShare', { share: share }) : uiText('presenter.checkupNowShare', { share: share });
+      // A check-up names the moment of each result: "Begin: 7" and "Nu: 9".
+      function moment(kind, count) {
+        return kind === 'is-start' ? uiText('presenter.checkupStartCount', { count: count }) : uiText('presenter.checkupNowCount', { count: count });
       }
       return {
         node: body,
@@ -344,8 +343,8 @@
             var set = sets[kind];
             grid.querySelectorAll('.xp-picture-result' + (kind ? '.' + kind : '')).forEach(function (row) {
               var n = (set && set.counts && set.counts[row.closest('.xped-picture-card').dataset.option]) || 0;
-              var share = set && set.count ? shareText(n, set.count) : '–';
-              row.querySelector('.xp-picture-value').textContent = !shown ? '' : kind ? moment(kind, share) : share;
+              var count = set && set.count ? countText(n) : '–';
+              row.querySelector('.xp-picture-value').textContent = !shown ? '' : kind ? moment(kind, count) : count;
               row.querySelector('progress').value = shown && set && set.count ? Math.round(n / set.count * 100) : 0;
             });
           });
@@ -386,12 +385,14 @@
         update: function (view, agg) {
           var shown = !!view.session.resultsVisible;
           body.classList.toggle('is-asking', !shown);
+          // While people answer, the room sees every question at once; pages are for the results.
+          pages.whole = !shown;
           var people = (agg && agg.count) || 0;
           lists.forEach(function (list) {
             var counts = (agg && agg.questions && agg.questions[list.id]) || {};
             list.bars.rows.forEach(function (item) {
               var n = shown ? counts[item.entry.id] || 0 : 0;
-              list.bars.set(item, shown ? shareText(n, people) : '', n, people);
+              list.bars.set(item, shown ? countText(n) : '', n, people);
             });
           });
         },
@@ -407,15 +408,12 @@
       var columns = [];
       for (var value = min; value <= max; value++) {
         var column = el('div', 'xp-scale-col');
-        var result = el('span', 'xp-scale-result');
-        var share = el('span', 'xp-scale-share');
         var count = el('span', 'xp-scale-count');
-        result.append(share, count);
         var bar = el('progress', 'xp-scale-progress');
         bar.setAttribute('aria-hidden', 'true');
-        column.append(result, bar, el('span', 'xp-scale-tick', String(value)));
+        column.append(count, bar, el('span', 'xp-scale-tick', String(value)));
         grid.append(column);
-        columns.push({ value: value, share: share, count: count, bar: bar });
+        columns.push({ value: value, count: count, bar: bar });
       }
       var ends = el('div', 'xp-scale-ends');
       ends.append(el('span', '', Model.scaleEndLabel(min, loc(block.data.minLabel))), el('span', '', Model.scaleEndLabel(max, loc(block.data.maxLabel))));
@@ -425,15 +423,12 @@
         update: function (view, agg) {
           var shown = view.session.resultsVisible;
           var buckets = (agg && agg.buckets) || {};
-          var people = Object.values(buckets).reduce(function (sum, n) { return sum + n; }, 0);
           var most = Math.max.apply(null, Object.values(buckets).concat([1]));
           average.textContent = shown && agg && agg.average != null
             ? uiText('presenter.groupAverage', { value: numberText(agg.average, 1) }) : '';
           columns.forEach(function (item) {
             var n = shown ? buckets[String(item.value)] || 0 : 0;
-            // A column is too narrow for one line: its share above its number of people.
-            item.share.textContent = n ? new Intl.NumberFormat(options.lang() || 'nl', { style: 'percent', maximumFractionDigits: 0 }).format(n / people) : '';
-            item.count.textContent = n ? numberText(n) : '';
+            item.count.textContent = n ? countText(n) : '';
             item.bar.max = most;
             item.bar.value = n;
           });
@@ -482,7 +477,7 @@
           var people = (agg && agg.count) || 0;
           bars.rows.forEach(function (item) {
             var n = counts[item.entry.id] || 0;
-            bars.set(item, shown ? shareText(n, people) : '', n, people);
+            bars.set(item, shown ? countText(n) : '', n, people);
           });
           var goals = view.session.resultsVisible ? (agg && agg.goals) || [] : [];
           wall.show(goals);
@@ -900,6 +895,8 @@
       function cardsCut() {
         if (frame.hasAttribute('data-measuring')) return false;
         return Array.from(content.querySelectorAll('.xp-card-wall, .xp-profile-questions')).some(function (wall) {
+          // The questions that are asked all stand on the slide at once.
+          if (wall.closest('.is-asking')) return wall.scrollHeight > wall.clientHeight + 1;
           var first = wall.firstElementChild;
           return !!first && first.offsetHeight > wall.clientHeight - parseFloat(getComputedStyle(wall).paddingBottom) + 1;
         });
@@ -933,7 +930,7 @@
         if (!frame.isConnected || !parts.length || frame.parentElement.classList.contains('is-measuring')) return;
         polls.forEach(function (poll) { poll.update(seen); });
         // The text size is chosen with the first card of each question, so more answers never make it smaller.
-        cardWalls().forEach(function (wall) { wall.first(); });
+        cardWalls().forEach(function (wall) { if (wall.whole) wall.measure(); else wall.first(); });
         content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
         // Text that fills less than half of the room, such as one callout or story in a part of its own, is
         // shown larger, as far as it fits.
@@ -970,7 +967,9 @@
           walls.forEach(function (wall) { wall.measure(); });
           together = walls.every(function (wall) { return wall.fits(); });
         }
-        if (walls.length === 1) {
+        if (walls.length === 1 && walls[0].whole) {
+          pages.push({ wall: walls[0], page: 0, start: 0 });
+        } else if (walls.length === 1) {
           walls[0].paginate(sharedPages).forEach(function (start, index) { pages.push({ wall: walls[0], page: index, start: start }); });
         } else if (together) {
           if (walls.length) pages.push({ wall: null, page: 0, start: 0 });
@@ -991,7 +990,7 @@
         page = Math.max(0, Math.min(pages.length - 1, Number(seen.session.cardPage) || 0));
         var now = pages[page];
         walls.forEach(function (wall) {
-          if (!now || !now.wall) wall.measure();
+          if (!now || !now.wall || wall.whole) wall.measure();
           else if (wall === now.wall) wall.showPage(now.page);
           else wall.collapse();
         });
