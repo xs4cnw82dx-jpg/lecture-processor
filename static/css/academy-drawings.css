@@ -10,6 +10,7 @@
 .ac-drawings-heading p { margin: 0; max-width: 62ch; color: var(--theme-muted-strong); }
 .ac-drawings-actions { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); }
 .ac-drawings-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+.xd-capacity { margin: 0 0 var(--ac-space-6); }
 .ac-drawings-body { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: var(--ac-space-6); align-items: start; }
 
 .xd-folders ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

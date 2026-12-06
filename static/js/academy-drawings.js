@@ -18,6 +18,7 @@
   const removedHelp = document.getElementById('xd-removed-help');
   const signIn = document.getElementById('xd-signin');
   const retry = document.getElementById('xd-retry');
+  const capacity = document.getElementById('xd-capacity');
   const ALL = '*';
   const LOOSE = '';
   const REMOVED = '-';
@@ -213,6 +214,15 @@
     }
   }
 
+  /* A full library keeps no new drawing, also none from a course: the page says so before it happens. */
+  function showCapacity(state) {
+    const full = state && state.state === 'full';
+    capacity.hidden = !state || !state.state;
+    if (capacity.hidden) return;
+    const numbers = { count: xped.i18n.number(state.count), max: xped.i18n.number(state.limit) };
+    capacity.querySelector('.ac-notice-text').textContent = full ? uiText('drawing.full', numbers) : uiText('drawing.nearlyFull', numbers);
+  }
+
   // The first complete list. Buttons that need it wait for it instead of doing nothing.
   let markLoaded;
   const loaded = new Promise(resolve => { markLoaded = resolve; });
@@ -229,6 +239,7 @@
       return;
     }
     if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
+    showCapacity(data.capacity);
     drawFolders();
     drawShelf();
     markLoaded();

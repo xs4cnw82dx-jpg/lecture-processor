@@ -658,6 +658,9 @@
         if (failure && failure.code === 'drawing_changed') {
           conflict.hidden = false;
           conflict.querySelector('button')?.focus();
+        } else if (failure && failure.code === 'library_full') {
+          error.textContent = uiText('drawing.fullSave');
+          error.hidden = false;
         } else {
           error.textContent = uiText('drawing.saveFailed');
           error.hidden = false;
