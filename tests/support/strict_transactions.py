@@ -27,6 +27,9 @@ class _Transaction:
     def get(self, path, *, fields=None):
         return self._read().get(path, fields=fields)
 
+    def get_many(self, paths, *, fields=None):
+        return self._read().get_many(paths, fields=fields)
+
     def list(self, *args, **kwargs):
         return self._read().list(*args, **kwargs)
 

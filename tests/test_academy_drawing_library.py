@@ -1,4 +1,5 @@
 """Every drawing in an Academy course also stands in the shared library, and stays there when the course is erased."""
+import json
 import logging
 
 import pytest
@@ -78,7 +79,7 @@ def test_a_drawing_made_in_the_editor_is_kept_once_and_its_edits_update_that_ent
     assert entry_id == library.auto_id(f"{course['id']}:blk_zon")
     assert (entry['title'], entry['alt'], entry['folder']) == ('Het alarm', 'Een gele zon.', library.FOLDER)
     assert entry['fromCourse'] == {'id': course['id'], 'title': 'Pijn begrijpen'}
-    assert entry['updatedBy'] == 'studio-owner@example.test'
+    assert entry['updatedBy'] == 'xPED'
 
     # The page shows it in "Uit cursussen", with the course it came from.
     shown = listing(client)
@@ -142,6 +143,7 @@ def test_starter_drawings_that_come_with_the_academy_and_copies_of_a_course_add_
     assert client.post(LIBRARY, json=other, headers=ADMIN).status_code == 201
     assert client.post(f"{LIBRARY}/{first['id']}/duplicate", headers=ADMIN, json={}).status_code == 201
     assert from_courses(store) == kept
+    assert not store.get(library.MARKER).get('pending')
 
 
 @twice
@@ -176,8 +178,13 @@ def test_a_removed_entry_stays_removed_and_putting_it_back_brings_the_newest_ver
     assert from_courses(store) == {}
     assert client.post(f"/api/academy/courses/{copy['id']}/trash", headers=ADMIN, json={}).status_code == 200
     assert client.delete(f"{LIBRARY}/{copy['id']}", headers=ADMIN).status_code == 200
-    edit(client, course['id'], set_markup('blk_zon', WIDE.replace('#FFD617', '#E06B50')))
     assert from_courses(store) == {}
+    # A different drawing on the same slide is kept, in an entry of its own.
+    edit(client, course['id'], set_markup('blk_zon', WIDE.replace('#FFD617', '#E06B50')))
+    [(new_id, entry)] = from_courses(store).items()
+    assert new_id == library.auto_id(f"{course['id']}:blk_zon", 2) and '#E06B50' in entry['svgMarkup']
+    edit(client, course['id'], set_markup('blk_zon', GREEN))
+    assert '#1fe4a9' not in json.dumps(from_courses(store))
 
 
 @twice
@@ -246,7 +253,7 @@ def test_the_pass_over_earlier_courses_continues_on_the_next_visit_and_runs_one_
     for colour in ('#E06B50', '#1fe4a9', '#8E44AD'):
         made_before(client, monkeypatch, [drawing_block(markup=WIDE.replace('#FFD617', colour))])
     now = service.now()
-    store.put(library.MARKER, {'backfillClaimedAt': now})
+    store.put(library.MARKER, {'passClaimedAt': now})
     # Another visit is busy with the pass: this one leaves it alone.
     listing(client)
     assert from_courses(store) == {}
@@ -308,7 +315,7 @@ def test_a_full_or_unreachable_library_never_stops_a_save(academy, monkeypatch, 
 
     def unavailable(*_args, **_kwargs):
         raise ServiceUnavailable('offline')
-    monkeypatch.setattr(library._Lookup, 'entry', unavailable)
+    monkeypatch.setattr(library._View, 'around', unavailable)
     saved = edit(client, course['id'], set_markup('blk_zon', GREEN))
     assert '#1fe4a9' in blocks_of(saved)[0]['data']['svgMarkup']
     assert from_courses(store) == {}
@@ -336,3 +343,128 @@ def test_lecture_processor_courses_never_reach_the_library(setup):
     assert client.post(url + '/duplicate', headers=auth_headers(), json={}).status_code == 201
     assert client.delete(url, headers=auth_headers()).status_code == 200
     assert not [path for path in db.data if path.startswith('academy_')]
+
+
+@twice
+def test_shared_entries_and_the_list_name_no_author(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = create(client, [drawing_block()])
+    edit(client, course['id'], set_markup('blk_zon', GREEN))
+    client.post(DRAWINGS, json={'title': 'Met de hand', 'svgMarkup': UPRIGHT}, headers=ADMIN)
+    assert '@' not in json.dumps(from_courses(store))
+    for path in (DRAWINGS, DRAWINGS + '?light=1'):
+        assert '@' not in client.get(path, headers=ADMIN).get_data(as_text=True)
+
+
+@twice
+def test_making_a_course_with_many_drawings_costs_the_same_few_requests(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    listing(client)
+    calls, inside = [], []
+    for name in ('get', 'get_many', 'list', 'count', 'atomic'):
+        def counted(*args, _name=name, _original=getattr(store, name), **kwargs):
+            # One request each; what the memory store does inside a batched read or a count is not another one.
+            if not inside:
+                calls.append(_name)
+            if _name in ('get_many', 'count'):
+                inside.append(_name)
+            try:
+                return _original(*args, **kwargs)
+            finally:
+                if _name in ('get_many', 'count'):
+                    inside.pop()
+        monkeypatch.setattr(store, name, counted)
+
+    def requests(count):
+        calls.clear()
+        blocks = [drawing_block(f'blk_{index}', WIDE.replace('#FFD617', f'#{index:06x}')) for index in range(count)]
+        create(client, blocks)
+        return len(calls)
+    requests(1)  # The first entry also makes the folder.
+    assert requests(2) == requests(12)
+    # Twelve different drawings: the courses share their first ones, which are kept once.
+    assert len(from_courses(store)) == 12
+
+
+@twice
+def test_a_slide_whose_entries_were_all_taken_over_still_keeps_each_new_version(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = create(client, [drawing_block()])
+    colours = ['#E06B50', '#8E44AD', '#1fe4a9', '#0C4D7A']
+    for index, colour in enumerate(colours[:3]):
+        entry_id = library.auto_id(f"{course['id']}:blk_zon", index + 1)
+        # An author changes the slide's entry in the library, which makes it the library's own.
+        assert client.put(f'{DRAWINGS}/{entry_id}', json={'title': 'Eigen', 'svgMarkup': UPRIGHT.replace('#FFD617', colour)},
+                          headers=ADMIN).status_code == 200
+        edit(client, course['id'], set_markup('blk_zon', WIDE.replace('#FFD617', colours[index + 1])))
+    assert '#0C4D7A' in json.dumps(from_courses(store))
+
+
+@twice
+def test_an_older_save_never_replaces_a_newer_version(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = create(client, [drawing_block()])
+    older = client.get(f"{LIBRARY}/{course['id']}", headers=ADMIN).json['expedition']
+    newer = edit(client, course['id'], set_markup('blk_zon', GREEN))
+    set_markup('blk_zon', WIDE.replace('#FFD617', '#E06B50'))(older)
+    # The first of two overlapping saves reaches the library last.
+    assert library.keep(store, older, newer)['older'] == 1
+    [entry] = from_courses(store).values()
+    assert '#1fe4a9' in entry['svgMarkup'] and entry['courseRevision'] == newer['revision']
+
+
+@twice
+def test_drawings_that_could_not_be_kept_are_tried_again_on_the_next_visit(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    listing(client)
+    built_in = len(store.list('academy_drawings', limit=None))
+    monkeypatch.setattr(library, 'MAX_DRAWINGS', built_in)
+    full = create(client, [drawing_block()], title='Vol')
+    assert list(store.get(library.MARKER)['pending']) == [full['id']]
+    # While there is no room, a visit leaves it waiting and costs no pass.
+    listing(client)
+    assert from_courses(store) == {} and 'passClaimedAt' not in store.get(library.MARKER)
+
+    def unavailable(*_args, **_kwargs):
+        raise ServiceUnavailable('offline')
+    monkeypatch.setattr(library, 'MAX_DRAWINGS', 500)
+    with monkeypatch.context() as patch:
+        patch.setattr(library._View, 'around', unavailable)
+        offline = create(client, [drawing_block(markup=GREEN)], title='Offline')
+    assert set(store.get(library.MARKER)['pending']) == {full['id'], offline['id']}
+
+    listing(client)
+    assert sorted(entry['fromCourse']['title'] for entry in from_courses(store).values()) == ['Offline', 'Vol']
+    assert 'pending' not in store.get(library.MARKER)
+
+
+@twice
+def test_the_first_visit_gives_older_entries_their_fingerprints_a_few_at_a_time(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    made_before(client, monkeypatch, [drawing_block(markup=GREEN)])
+    for index in range(3):
+        store.put(f'academy_drawings/tek_oud{index}', {'title': 'Oud', 'folder': '', 'createdAt': 1, 'updatedAt': 1,
+                                                       'svgMarkup': model.sanitize_svg_markup(WIDE.replace('Zon', f'Zon {index}'))})
+    monkeypatch.setattr(library, '_FILL_BATCH', 1)
+    monkeypatch.setattr(library, 'BACKFILL_SECONDS', -1)
+    seen = []
+    for _ in range(4):
+        listing(client)
+        seen.append((sum('markupHash' in store.get(f'academy_drawings/tek_oud{index}') for index in range(3)),
+                     len(from_courses(store))))
+    # The built-in drawings got theirs when they were added. Each visit does at least one batch, and once all
+    # have theirs, at least one course.
+    assert seen == [(1, 0), (2, 0), (3, 1), (3, 1)]
+
+
+@twice
+def test_the_page_says_when_the_library_is_nearly_or_completely_full(academy, monkeypatch):  # noqa: F811
+    client, store = academy.client, academy.store
+    assert listing(client)['capacity']['state'] == ''
+    count = len(store.list('academy_drawings', limit=None))
+    monkeypatch.setattr(library, 'MAX_DRAWINGS', count + library.NEARLY_FULL)
+    assert listing(client)['capacity'] == {'count': count, 'limit': count + library.NEARLY_FULL, 'state': 'nearly'}
+    monkeypatch.setattr(library, 'MAX_DRAWINGS', count)
+    assert listing(client)['capacity']['state'] == 'full'
+    refused = client.post(DRAWINGS, json={'title': 'Te veel', 'svgMarkup': WIDE}, headers=ADMIN)
+    assert refused.status_code == 409 and refused.json['code'] == 'library_full'

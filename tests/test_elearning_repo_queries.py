@@ -74,3 +74,22 @@ def test_many_deletions_go_in_batches_of_at_most_450(firestore):
     assert [len(writes) for writes in transport.commits] == [450, 450, 100]
     assert all(write.delete.endswith(f'/elearning_responses/r{n}')
                for n, write in enumerate(write for writes in transport.commits for write in writes))
+
+
+def test_several_documents_are_read_in_one_request_and_a_missing_one_is_none(firestore):
+    transport, store = firestore
+    transport.store({'academy_drawings/tek_a': {'markupHash': 'abc'}})
+    found = store.get_many(['academy_drawings/tek_a', 'academy_drawings/tek_weg', 'academy_drawings/tek_a'],
+                           fields=['markupHash'])
+    assert found == {'academy_drawings/tek_a': {'markupHash': 'abc'}, 'academy_drawings/tek_weg': None}
+    [request] = transport.batch_gets
+    assert [name.rpartition('/documents/')[2] for name in request['documents']] == ['academy_drawings/tek_a', 'academy_drawings/tek_weg']
+    assert list(request['mask'].field_paths) == ['markupHash']
+    assert store.get_many([]) == {} and len(transport.batch_gets) == 1
+
+
+def test_a_listing_can_ask_for_several_values_of_one_field(firestore):
+    transport, store = firestore
+    transport.answer('academy_drawings', {'tek_a': {'markupHash': 'abc'}})
+    assert store.list('academy_drawings', 'markupHash', ['abc', 'def'], 'in', limit=None)[0]['_id'] == 'tek_a'
+    assert transport.filters() == [('markupHash', 'IN', ['abc', 'def'])]

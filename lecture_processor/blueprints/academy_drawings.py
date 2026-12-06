@@ -13,7 +13,7 @@ from lecture_processor.domains.elearning import model
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_drawing_library as library, elearning_service as studio
 from lecture_processor.services.academy_drawing_library import (
-    DRAWINGS, ERASED, FOLDERS, GENERATIONS, MAX_DRAWINGS, auto_id, hashes, hashes_of,
+    DRAWINGS, ERASED, FOLDERS, GENERATIONS, auto_id, hashes, hashes_of,
     starter_markup as _starter_markup, starters as _starters,
 )
 
@@ -26,7 +26,7 @@ MAX_SVG = 45000
 
 @academy_drawings_bp.errorhandler(model.ElearningError)
 def _declined(error):
-    return jsonify(error=str(error)), error.status
+    return jsonify(error=str(error), **({'code': error.code} if error.code else {})), error.status
 
 
 @academy_drawings_bp.errorhandler(GoogleAPICallError)
@@ -79,7 +79,8 @@ def _summary(row):
     """A drawing without its code: enough for the list, which loads the code of a drawing when it is shown or opened."""
     return {
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
-        'updatedAt': row.get('updatedAt'), 'updatedBy': row.get('updatedBy', ''), 'builtIn': bool(row.get('builtIn')),
+        # Who changed a drawing stays on the server: the library never shows one author's address to the others.
+        'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
         **({'deletedAt': row['deletedAt']} if row.get('deletedAt') else {}),
         # The course a drawing came from by itself, so the library can say so.
         **({'fromCourse': _source(row['fromCourse'])} if isinstance(row.get('fromCourse'), dict) else {}),
@@ -94,7 +95,7 @@ def _public(row):
     return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
 
 
-SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'updatedBy', 'builtIn', 'deletedAt', 'fromCourse']
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'fromCourse']
 MAX_CODES = 40
 
 
@@ -109,8 +110,8 @@ def list_drawings():
         return jsonify(drawings=[_public({**row, '_id': drawing_id}) for drawing_id, row in rows if row])
     _seed(db, user)
     try:
-        # Once: the drawings of the courses made before drawings were kept by themselves.
-        library.backfill(db)
+        # The drawings of the courses from before drawings were kept by themselves, and of courses to try again.
+        library.catch_up(db)
     except Exception:
         logger.warning('Keeping the drawings of earlier courses did not run; a later visit tries again.', exc_info=True)
     # ?light=1 leaves out the code of every drawing; without it the list keeps its earlier, complete form.
@@ -125,6 +126,8 @@ def list_drawings():
     order = lambda row: (str(row.get('title', '')).casefold(), row['_id'])  # noqa: E731
     return jsonify(
         folders=folders,
+        # Removed drawings count too, until they are removed for good.
+        capacity=library.capacity(len(rows)),
         drawings=[shown(row) for row in sorted(kept, key=order)],
         removed=[shown(row) for row in sorted((row for row in rows if row.get('deletedAt')), key=lambda row: -row['deletedAt'])],
     )
@@ -222,8 +225,8 @@ def create_drawing():
             unit.put(f'{DRAWINGS}/{adopted}', doc)
             result.update(drawing=_public({**doc, '_id': adopted}), removed=removed)
             return
-        if len(unit.list(DRAWINGS, limit=MAX_DRAWINGS + 1, fields=['title'])) >= MAX_DRAWINGS:
-            raise model.ElearningError(f'The library holds at most {MAX_DRAWINGS} drawings.', 409)
+        if len(unit.list(DRAWINGS, limit=library.MAX_DRAWINGS + 1, fields=['title'])) >= library.MAX_DRAWINGS:
+            raise model.ElearningError(f'The library holds at most {library.MAX_DRAWINGS} drawings.', 409, code='library_full')
         doc = {**fields, 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': studio._verified_member_email(user)}
         unit.put(f'{DRAWINGS}/{drawing_id}', doc)
         result.update(drawing=_public({**doc, '_id': drawing_id}), removed=removed)

@@ -10,7 +10,7 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 from google.cloud.firestore_v1 import _helpers
 from google.cloud.firestore_v1.types import (
-    AggregationResult, CommitResponse, Document, RunAggregationQueryResponse, RunQueryResponse,
+    AggregationResult, BatchGetDocumentsResponse, CommitResponse, Document, RunAggregationQueryResponse, RunQueryResponse,
 )
 
 PROJECT = 'demo-academy'
@@ -22,8 +22,8 @@ class FirestoreTransport:
     def __init__(self):
         self.client = firestore.Client(project=PROJECT, credentials=AnonymousCredentials())
         self.client._firestore_api_internal = self
-        self.queries, self.commits = [], []
-        self._answers, self._counts = [], []
+        self.queries, self.commits, self.batch_gets = [], [], []
+        self._answers, self._counts, self._documents = [], [], {}
         retry = SimpleNamespace(_predicate=lambda error: isinstance(error, _RESUMED))
         self._transport = SimpleNamespace(run_query=SimpleNamespace(_retry=retry))
 
@@ -33,6 +33,18 @@ class FirestoreTransport:
 
     def answer_count(self, value):
         self._counts.append(value)
+
+    def store(self, documents):
+        """Documents that reads by path find: {path: fields}."""
+        self._documents.update(documents)
+
+    def batch_get_documents(self, request, **_options):
+        self.batch_gets.append(request)
+        prefix = f'projects/{PROJECT}/databases/(default)/documents/'
+        for name in request['documents']:
+            fields = self._documents.get(name.removeprefix(prefix))
+            yield (BatchGetDocumentsResponse(missing=name) if fields is None else
+                   BatchGetDocumentsResponse(found=Document(name=name, fields=_helpers.encode_dict(fields))))
 
     def run_query(self, request, **_options):
         self.queries.append(request['structured_query'])
