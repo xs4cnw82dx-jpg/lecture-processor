@@ -117,3 +117,45 @@ test('a workbook size limit leaves the filtered CSV download ready for the keybo
   expect((await download).suggestedFilename()).toMatch(/\.csv$/);
   expect(csvRequests).toEqual(['coaches']);
 });
+
+for (const width of [375, 1280]) {
+  test('a sparse report keeps the answered-question filter next to the first result at ' + width + ' px', async ({academyPage: page, academyOrigin, request}) => {
+    const headers = { Authorization: 'Bearer academy-preview-token' };
+    const api = academyOrigin + '/api/elearning/expeditions';
+    const modules = [1, 2, 3].map(n => ({
+      id: 'm' + n, title: loc('Station ' + n), domain: 'bio', steps: [{
+        id: 's' + n, title: loc('Stap ' + n), blocks: [{
+          id: 'q' + n, type: 'myth_fact', data: { statement: loc('Stelling ' + n), correctAnswer: 'myth' },
+        }],
+      }],
+    }));
+    const { expedition } = await (await request.post(api, { headers, data: { title: 'Drie stations', defaultLanguage: 'nl', modules } })).json();
+    const { share } = await (await request.post(api + '/' + expedition.id + '/sharing', {
+      headers, data: { action: 'update_public', enabled: true, collectResponses: true },
+    })).json();
+    const learner = academyOrigin + '/api/elearning/public/' + share.token;
+    const { collectionVersion } = (await (await request.get(learner)).json()).expedition.shareOptions;
+    const saved = await request.post(learner + '/responses', { data: {
+      sessionId: 'lrn_sparse_group', consent: true, collectionVersion, visitedStepIds: ['s1'], answers: { q1: 'myth' },
+    } });
+    expect(saved.ok()).toBe(true);
+
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+    await page.getByRole('tab', { name: 'Vragen' }).click();
+    const toggle = page.getByRole('checkbox', { name: 'Alleen vragen met antwoorden' });
+    const cards = page.locator('#el-resp-blocks > .ac-question:visible');
+    await expect(toggle).toBeChecked();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('Stelling 1');
+    const report = await page.locator('#el-response-report').boundingBox();
+    const label = await page.getByText('Alleen vragen met antwoorden', { exact: true }).boundingBox();
+    const first = await cards.first().boundingBox();
+    expect(label.y - report.y).toBeLessThan(32);
+    expect(first.y - label.y - label.height).toBeLessThan(32);
+    await toggle.uncheck();
+    await expect(cards).toHaveCount(3);
+    await toggle.check();
+    await expect(cards).toHaveCount(1);
+  });
+}
