@@ -88,10 +88,14 @@ def test_erasing_one_meeting_removes_its_cached_count_and_comment_on_other_worke
     for group, session in [('west', meeting), ('oost', 'live-20261202-def567')]:
         store.put('elearning_responses/' + group, {
             'expedition_id': course['id'], 'meeting': session, 'cohort': group,
-            'started_at': time.time(), 'pilotFeedback': {'comment': group}})
+            'started_at': time.time(), 'pilotFeedback': {'comment': group},
+            'stepComments': [{'stepId': 's1', 'comment': group + ' step note'}]})
+
     def overview(group):
         return client.get('/api/academy/overview?cohort=' + group, headers=ADMIN).json
+
     assert overview('west')['current']['sessions'] == overview('oost')['current']['sessions'] == 1
+    assert {item['comment'] for item in overview('west')['feedback']} == {'west', 'west step note'}
     with monkeypatch.context() as writer:
         writer.setattr(academy_overview, '_periods', OrderedDict())
         response = client.post(f"{LIBRARY}/{course['id']}/meetings/erase", headers=ADMIN,
@@ -99,7 +103,7 @@ def test_erasing_one_meeting_removes_its_cached_count_and_comment_on_other_worke
     assert response.status_code == 200
     west = overview('west')
     assert west['current']['sessions'] == 0 and west['feedback'] == []
-    assert [item['comment'] for item in overview('oost')['feedback']] == ['oost']
+    assert {item['comment'] for item in overview('oost')['feedback']} == {'oost', 'oost step note'}
 
 
 def test_cached_overview_keeps_the_pooled_median_and_moves_sessions_after_a_group_merge(academy):
@@ -206,3 +210,103 @@ def test_workbook_also_limits_optional_detail_rows(academy, monkeypatch):
     store.put('elearning_responses/reviewer', row)
     response = client.get(url, headers=ADMIN)
     assert response.status_code == 422 and response.json['error_code'] == 'workbook_too_large'
+
+
+def test_stale_group_lists_and_targeted_edits_keep_other_editors_groups_and_links(academy):
+    client = academy.client
+    course = make_course(client)
+    api = f"{LIBRARY}/{course['id']}"
+    editor = who('editor')
+    assert client.post(api + '/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'editor@example.test', 'role': 'edit',
+    }).status_code == 200
+
+    def save(body, author=ADMIN):
+        return client.post(api + '/groups', headers=author, json=body)
+
+    def edit(slug, field, previous, value, author=ADMIN):
+        return save({'update': {'slug': slug, 'field': field, 'previous': previous, 'value': value}}, author)
+
+    west = save({'add': 'West'}).json['added']
+    assert save({'add': 'Oost'}, editor).status_code == 200
+    old = save({'groups': [{**west, 'name': 'West 1'}]})
+    assert {g['name'] for g in old.json['groups']} == {'West 1', 'Oost'}
+    assert edit('west', 'archived', False, True, editor).status_code == 200
+    renamed = edit('west', 'name', 'West 1', 'West 2').json['groups'][0]
+    assert renamed == {'slug': 'west', 'name': 'West 2', 'archived': True}
+    assert edit('west', 'name', 'West 1', 'Other name', editor).status_code == 409
+    assert edit('west', 'name', 'West 1', 'West 2').status_code == 200
+    assert save({'remove': 'west', 'previous': west}, editor).status_code == 409
+    assert edit('west', 'archived', True, False).status_code == 200
+
+    first, second = 'live-20261202-abc234', 'live-20261203-xyz567'
+    assert save({'meetings': {first: 'west'}}, editor).status_code == 200
+    linked = save({'meetings': {second: 'oost'}, 'previousMeetings': {second: ''}})
+    assert linked.json['meetings'] == {first: 'west', second: 'oost'}
+    assert save({'meetings': {first: 'oost'}, 'previousMeetings': {first: ''}}).status_code == 409
+    unlinked = save({'meetings': {first: ''}, 'previousMeetings': {first: 'west'}})
+    assert unlinked.json['meetings'] == {second: 'oost'}
+    assert edit('west', 'mergedInto', '', 'oost', editor).status_code == 200
+    assert edit('oost', 'mergedInto', '', 'west').status_code == 409
+    assert edit('west', 'mergedInto', 'oost', '', editor).status_code == 200
+    assert save({'remove': 'oost'}).status_code == 409
+    assert [g['slug'] for g in save({'remove': 'west'}).json['groups']] == ['oost']
+
+
+def test_sharing_and_reports_keep_each_others_group_changes_and_respect_removal_safeguards(academy):
+    client = academy.client
+    course = make_course(client, collectResponses=False)
+    api = f"{LIBRARY}/{course['id']}"
+    editor = who('editor')
+
+    def share(body, author=ADMIN):
+        return client.post(api + '/sharing', headers=author, json={'action': 'update_public', **body})
+
+    def report(body):
+        return client.post(api + '/groups', headers=editor, json=body)
+
+    assert client.post(api + '/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'editor@example.test', 'role': 'edit',
+    }).status_code == 200
+    created = share({'groupChange': {'add': 'West'}, 'collectResponses': True}).json['share']
+    assert created['collectResponses'] is True
+    west = {'slug': 'west', 'name': 'West'}
+    assert created['groups'] == [west]
+    assert report({'add': 'Oost'}).status_code == 200
+    # Older Sharing clients send all the groups they knew about.
+    assert share({'groups': [west]}).json['share']['groups'] == [west, {'slug': 'oost', 'name': 'Oost'}]
+    change = {'slug': 'west', 'field': 'name', 'previous': 'West', 'value': 'Nieuw West'}
+    assert report({'update': change}).status_code == 200
+    assert share({'groupChange': {'update': {**change, 'value': 'Oud West'}}}).status_code == 409
+    assert share({'groupChange': {'remove': 'west', 'previous': west}}).status_code == 409
+    assert share({'groupChange': {'remove': 'oost'}}, editor).status_code == 403
+    meeting = 'live-20261202-abc234'
+    assert report({'meetings': {meeting: 'oost'}}).status_code == 200
+    assert share({'groupChange': {'remove': 'oost'}}).status_code == 409
+    assert report({'meetings': {meeting: ''}}).status_code == 200
+    removed = share({'groupChange': {'remove': 'oost'}}).json['share']
+    assert removed['groups'] == [{'slug': 'west', 'name': 'Nieuw West'}]
+    assert removed['collectionVersion'] == created['collectionVersion']
+
+
+def test_step_comment_snapshot_and_cached_overview_agree_after_another_tab_saves(academy, monkeypatch):
+    client = academy.client
+    course = make_course(client, enabled=True, collectResponses=True, allowStepComments=True)
+    learner = dict(sessionId='lrn_step_notes', cohort='west')
+    notes = [{'stepId': 's1', 'comment': 'First note'}, {'stepId': 's2', 'comment': 'Second note'}]
+
+    def save(items):
+        return submit(client, course['share']['token'], **learner, stepComments=items)
+
+    def overview():
+        data = client.get('/api/academy/overview?cohort=west', headers=ADMIN).json
+        return sorted(item['comment'] for item in data['feedback'])
+
+    assert save(notes).status_code == 200
+    assert overview() == ['First note', 'Second note']
+    with monkeypatch.context() as writer:
+        writer.setattr(academy_overview, '_periods', OrderedDict())
+        assert save(notes[:1]).status_code == 200
+    report = client.get(f"{LIBRARY}/{course['id']}/responses?cohort=west", headers=ADMIN).json
+    # Append-only learners retain both notes. Older replacement snapshots can remove one.
+    assert overview() == sorted(item['comment'] for item in report['stepComments'])

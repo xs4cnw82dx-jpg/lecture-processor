@@ -373,7 +373,7 @@ def test_groups_can_be_linked_merged_and_archived_without_touching_an_answer(set
     assert (people('?cohort=noord'), people('?cohort=zuid')) == (2, 1)
     assert save({'groups': [groups[0], {**groups[1], 'mergedInto': 'noord'}]}).status_code == 200
     assert (people('?cohort=noord'), people('?cohort=zuid')) == (3, 0)
-    assert save({'groups': [{**groups[0], 'archived': True}]}).status_code == 409
+    assert save({'remove': 'zuid'}).status_code == 409
     assert save({'groups': [{**groups[0], 'archived': True}, {**groups[1], 'mergedInto': 'noord'}]}).status_code == 200
     report = _report(client, course_id)
     assert report['cohorts'] == ['noord'] and report['cohortMeta']['noord'] == {'name': 'Noord', 'tone': 0, 'configured': True, 'archived': True}

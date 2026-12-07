@@ -142,6 +142,14 @@ for (const width of [375, 1280]) {
 
     await page.setViewportSize({ width, height: 900 });
     await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+    const kpis = page.locator('#el-resp-kpis');
+    await expect(kpis.getByRole('heading').first()).toBeVisible();
+    const spareHeight = await kpis.evaluate(el => el.getBoundingClientRect().bottom - el.lastElementChild.getBoundingClientRect().bottom);
+    expect(spareHeight).toBeLessThan(32);
+    await page.getByRole('tab', {name:'Vergelijken'}).click();
+    const manage = page.locator('#ac-report-compare').getByRole('button', {name:'Groepen beheren'});
+    await expect(manage).toBeVisible();
+    expect((await manage.boundingBox()).height).toBeLessThan(60);
     await page.getByRole('tab', { name: 'Vragen' }).click();
     const toggle = page.getByRole('checkbox', { name: 'Alleen vragen met antwoorden' });
     const cards = page.locator('#el-resp-blocks > .ac-question:visible');

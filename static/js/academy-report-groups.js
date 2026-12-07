@@ -203,10 +203,11 @@
       select.value = meeting.group;
       if (select.value !== meeting.group) { select.append(new Option(options.groupName(meeting.group), meeting.group)); select.value = meeting.group; }
       select.addEventListener('change', function () {
-        var linked = Object.assign({}, data.linkedMeetings);
-        if (select.value === 'default') delete linked[meeting.id]; else linked[meeting.id] = select.value;
+        var linked = {}, previous = {};
+        linked[meeting.id] = select.value;
+        previous[meeting.id] = (data.linkedMeetings || {})[meeting.id] || '';
         select.disabled = true;
-        save({ meetings: linked }).catch(function (error) { select.disabled = false; select.value = meeting.group; refreshSelect(select); Xped.ux.toast(error.message, { type: 'error' }); });
+        save({ meetings: linked, previousMeetings: previous }).catch(function (error) { select.disabled = false; select.value = meeting.group; refreshSelect(select); Xped.ux.toast(error.message, { type: 'error' }); });
       });
       var view = el('button', 'btn small', uiText('report.viewMeeting'));
       view.type = 'button';
@@ -269,13 +270,10 @@
     var summary = {};
     (data.cohortSummary || []).forEach(function (row) { summary[row.slug] = row; });
     var all = data.groups || [];
-    var replace = function (slug, change) {
-      return all.map(function (group) { return group.slug === slug ? Object.assign({}, group, change) : group; });
-    };
     var run = function (change, button) {
       dialogError.hidden = true;
       if (button) button.disabled = true;
-      save({ groups: change }).catch(function (error) {
+      save(change).catch(function (error) {
         if (button) button.disabled = false;
         dialogError.textContent = error.message;
         dialogError.hidden = false;
@@ -283,6 +281,10 @@
     };
     dialogList.replaceChildren();
     all.forEach(function (group) {
+      var update = function (field, value, button) {
+        var previous = group[field] ?? (field === 'archived' ? false : '');
+        run({ update: { slug: group.slug, field: field, previous: previous, value: value } }, button);
+      };
       var row = el('li', 'ac-group-row' + (group.archived || group.mergedInto ? ' is-archived' : ''));
       var numbers = summary[group.slug] || {};
       var name = own(el('input'));
@@ -290,7 +292,7 @@
       name.value = group.name;
       name.maxLength = 48;
       name.setAttribute('aria-label', uiText('report.groupNameOf', { name: group.name }));
-      name.addEventListener('change', function () { if (name.value.trim() && name.value.trim() !== group.name) run(replace(group.slug, { name: name.value.trim() })); });
+      name.addEventListener('change', function () { if (name.value.trim() && name.value.trim() !== group.name) update('name', name.value.trim()); });
       var facts = group.mergedInto ? uiText('report.mergedWith', { name: options.groupName(group.mergedInto) })
         : uiText('report.countMeetings', { count: numbers.meetings || 0 }) + ' · ' + uiText('report.countPeople', { count: numbers.sessions || 0 })
           + (numbers.lastAt ? ' · ' + uiText('report.lastActivity', { date: i18n.date(new Date(numbers.lastAt * 1000), { day: 'numeric', month: 'short', year: 'numeric' }) }) : '');
@@ -301,20 +303,29 @@
         node.addEventListener('click', function () { onClick(node); });
         tools.append(node);
       };
-      if (group.mergedInto) button(uiText('report.splitGroup'), function (node) { run(replace(group.slug, { mergedInto: '' }), node); });
+      if (group.mergedInto) button(uiText('report.splitGroup'), function (node) { update('mergedInto', '', node); });
       else {
-        button(group.archived ? uiText('report.restoreGroup') : uiText('report.archiveGroup'), function (node) { run(replace(group.slug, { archived: !group.archived }), node); });
+        button(group.archived ? uiText('report.restoreGroup') : uiText('report.archiveGroup'), function (node) { update('archived', !group.archived, node); });
         var others = activeGroups().filter(function (other) { return other.slug !== group.slug; });
         if (others.length) {
           var merge = el('select');
           merge.setAttribute('aria-label', uiText('report.mergeGroup') + ' · ' + group.name);
           merge.append(new Option(uiText('report.mergeGroup'), ''));
           others.forEach(function (other) { merge.append(new Option(other.name, other.slug)); });
-          merge.addEventListener('change', function () { if (merge.value) run(replace(group.slug, { mergedInto: merge.value })); });
+          merge.addEventListener('change', function () { if (merge.value) update('mergedInto', merge.value); });
           tools.append(merge);
           appSelect(merge);
         }
-        if (!numbers.sessions) button(uiText('report.deleteGroup'), function (node) { run(all.filter(function (other) { return other !== group; }), node); });
+        if (!numbers.sessions) button(uiText('report.deleteGroup'), function (node) {
+          node.hidden = true;
+          var confirm = el('button', 'btn small danger', uiText('Confirm removal'));
+          var cancel = el('button', 'btn small', uiText('Cancel'));
+          confirm.type = cancel.type = 'button';
+          confirm.addEventListener('click', function () { run({ remove: group.slug, previous: group }, confirm); });
+          cancel.addEventListener('click', function () { confirm.remove(); cancel.remove(); node.hidden = false; node.focus(); });
+          tools.append(confirm, cancel);
+          cancel.focus();
+        });
       }
       row.append(name, el('small', '', facts), tools);
       dialogList.append(row);

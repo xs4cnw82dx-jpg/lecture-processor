@@ -512,8 +512,7 @@
 .ac-tile-of .el-split-bar { height: 6px; margin: 8px 0 6px; color: var(--ac-series-2); }
 
 /* Sections and tables */
-#el-response-report { display: grid; gap: 16px; }
-#el-response-report:is([data-tab="questions"], [data-tab="comments"]) { align-content: start; }
+#el-response-report { display: grid; align-content: start; gap: 16px; }
 #el-response-report > * { margin: 0; }
 #el-response-report[hidden] { display: none; }
 #el-response-report > .el-exp-card { padding: 22px 24px; }
