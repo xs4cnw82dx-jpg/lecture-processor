@@ -372,6 +372,8 @@ test('steps and stations with answers ask first, the last station stays, and foc
 
   await inspector.getByRole('button', { name: 'Station verwijderen' }).click();
   const stationWarning = page.getByRole('dialog', { name: 'Station verwijderen?' });
+  // Moving the steps keeps the answers; deleting them as well warns first.
+  await stationWarning.getByRole('radio', { name: 'Samen met het station verwijderen' }).check();
   await expect(stationWarning).toContainText('1 deelnemer heeft vragen in dit station beantwoord');
   await stationWarning.getByRole('button', { name: 'Station verwijderen' }).click();
   await expect(page.locator('.el-step-row')).toHaveCount(1);

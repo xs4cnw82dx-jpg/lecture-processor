@@ -882,6 +882,56 @@
 .ac-step-tools[hidden] { display: none; }
 [data-product="academy"] .ac-step-tools .el-btn { display: inline-flex; align-items: center; }
 #ac-step-settings.has-comments::after { content: ''; width: 8px; height: 8px; border-radius: var(--ac-radius-round); background: var(--ac-pine); }
+/* Deleting this step sits next to its settings: a square button in the danger tone. */
+[data-product="academy"] .ac-step-tools .ac-step-delete { justify-content: center; width: var(--ac-control-h-sm); padding: 0; }
+@media (max-width: 720px) {
+  /* The bar keeps one row on a phone: the place of the step wraps within its own room. */
+  [data-product="academy"] .el-stage-bar:has(> .ac-step-tools:not([hidden])) { flex-wrap: nowrap; }
+}
+/* On a narrow canvas the bar stays one row as well: the width switch keeps its icons (its buttons keep
+   their names), and the place of the step wraps between words. */
+[data-product="academy"] #el-mode-edit .el-stage-bar { container: el-stage-bar / inline-size; }
+[data-product="academy"] #el-mode-edit .el-stage-crumb { min-width: 64px; overflow-wrap: break-word; }
+@container el-stage-bar (max-width: 560px) {
+  [data-product="academy"] #el-mode-edit .el-vp-switch .el-vp-btn { gap: 0; padding-inline: 9px; font-size: 0; }
+}
+/* The outline's own menu (right-click, the menu key, Shift+F10): the action menu of the library,
+   opened beside the pointer or below the step or station. */
+[data-product="academy"] .ac-outline-menu {
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-dropdown);
+  max-width: min(320px, calc(100vw - 16px));
+  margin: 0;
+  overflow: visible;
+  color: var(--theme-ink);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+}
+[data-product="academy"] :is(.el-step-line.has-menu:not(.is-active) .el-step-row, .el-module-head.has-menu) { background: var(--theme-surface-soft); }
+[data-product="academy"] .el-module-head.has-menu { border-radius: var(--ac-radius-control); }
+[data-product="academy"] .ac-outline-menu .el-dd-item { flex-wrap: wrap; column-gap: 9px; row-gap: 0; }
+[data-product="academy"] .ac-outline-menu .el-dd-item-desc { padding-inline-start: 24px; }
+[data-product="academy"] .ac-outline-menu .el-dd-item[aria-disabled="true"] { cursor: not-allowed; }
+[data-product="academy"] .ac-outline-menu .el-dd-item[aria-disabled="true"]:hover { background: transparent; }
+[data-product="academy"] .ac-outline-menu .el-dd-item[aria-disabled="true"] > :not(.el-dd-item-desc) { opacity: .5; }
+/* Deleting a station: what happens to its steps, as choices in the confirmation. */
+[data-product="academy"] #el-confirm-dialog.has-choices #el-confirm-message { margin: 0; color: var(--theme-ink); font-size: 15px; font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] .ac-removal-choices { display: grid; gap: 8px; min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
+[data-product="academy"] .ac-removal-choices legend { margin-bottom: 8px; padding: 0; color: var(--theme-ink-soft); font: var(--xped-weight-medium) 13px/1.45 var(--ac-font); }
+[data-product="academy"] .ac-removal-option { border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); transition: border-color var(--ac-motion-fast) ease, background-color var(--ac-motion-fast) ease; }
+[data-product="academy"] .ac-removal-option:has(input:checked) { border-color: var(--ac-checkbox-on); background: var(--theme-surface-soft); }
+[data-product="academy"] .ac-removal-option > label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; cursor: pointer; }
+[data-product="academy"] .ac-removal-option:has(input:disabled) > label { cursor: not-allowed; }
+[data-product="academy"] .ac-removal-option input { margin: 1px 0 0; }
+[data-product="academy"] .ac-removal-option > label > span { display: grid; gap: 2px; }
+[data-product="academy"] .ac-removal-option strong { font-size: 14px; font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] .ac-removal-option small { color: var(--theme-muted-strong); font-size: 13px; line-height: 1.4; }
+[data-product="academy"] .ac-removal-option .ac-removal-target { margin: -2px 12px 12px 42px; }
+[data-product="academy"] .ac-station-removal > .ac-notice { margin-top: 12px; }
+[data-product="academy"] #el-confirm-dialog.has-choices .el-btn-row { justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--theme-line-soft); }
 #ac-step-dialog-name { margin: 0 0 4px; color: var(--theme-muted-strong); font-size: 15px; }
 #ac-step-dialog-body > section { padding: 18px 0 6px; border-block-start: 1px solid var(--theme-line); }
 #ac-step-dialog-body > section:first-child { border: 0; padding-top: 8px; }
