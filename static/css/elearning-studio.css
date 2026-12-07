@@ -1196,6 +1196,25 @@ button.el-dropzone {
   gap: 10px;
 }
 
+.el-tr-conflict {
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  color: var(--xped-navy);
+  background: var(--xped-surface);
+  border: 1px solid var(--xped-border);
+  border-radius: 14px;
+}
+.el-tr-conflict h2, .el-tr-conflict h3, .el-tr-conflict p, .el-tr-conflict dd { margin: 0; }
+.el-tr-conflict h2 { font-size: 1.25rem; }
+.el-tr-conflict > p { margin-block: .35rem 1rem; color: var(--xped-ink-muted); }
+.el-tr-conflict article + article { border-top: 1px solid var(--xped-border); margin-top: 1rem; padding-top: 1rem; }
+.el-tr-conflict h3 { font-size: 1rem; }
+.el-tr-conflict dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .6rem; }
+.el-tr-conflict dl > div { background: var(--xped-canvas); padding: .65rem .8rem; border-radius: 8px; min-width: 0; }
+.el-tr-conflict dt { font-weight: 650; color: var(--xped-ink-muted); font-size: .82rem; }
+.el-tr-conflict dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.el-tr-conflict .el-btn-row { flex-wrap: wrap; }
+
 /* Dashboard Illustrated Empty State */
 .el-library-header { margin-bottom: 16px; }
 .el-library-cover {
