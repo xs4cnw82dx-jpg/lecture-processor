@@ -20,6 +20,7 @@
   const signIn = document.getElementById('xd-signin');
   const retry = document.getElementById('xd-retry');
   const capacity = document.getElementById('xd-capacity');
+  const folderRecovery = document.getElementById('xd-folder-recovery');
   const ALL = '*';
   const LOOSE = '';
   const REMOVED = '-';
@@ -257,6 +258,21 @@
     capacity.querySelector('.ac-notice-text').textContent = full ? uiText('drawing.full', numbers) : uiText('drawing.nearlyFull', numbers);
   }
 
+  function showFolderRecovery(folders) {
+    folderRecovery.hidden = !folders.length;
+    const actions = folderRecovery.querySelector('.ac-notice-actions');
+    actions.replaceChildren(...folders.map(folder => {
+      const finish = el('button', 'btn small', uiText('drawing.finishFolderRemoval', { name: folder.name }));
+      finish.type = 'button';
+      finish.addEventListener('click', () => run(finish, async () => {
+        await Studio.library.removeFolder(folder.id);
+        await load();
+        (actions.querySelector('button') || folderList.querySelector('[aria-current]')).focus();
+      }));
+      return finish;
+    }));
+  }
+
   // The first complete list. Buttons that need it wait for it instead of doing nothing.
   let markLoaded;
   const loaded = new Promise(resolve => { markLoaded = resolve; });
@@ -273,7 +289,9 @@
       if (data) throw failure;
       return;
     }
-    if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
+    if (view === LOOSE && !data.drawings.some(item => !folderName(item.folder))) view = ALL;
+    else if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
+    showFolderRecovery(data.closingFolders || []);
     showCapacity(data.capacity);
     drawFolders();
     drawShelf();

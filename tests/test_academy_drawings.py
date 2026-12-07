@@ -227,6 +227,24 @@ def test_new_catalog_entries_do_not_repopulate_a_removed_default_folder(library,
     assert bool(db.get(folder_path)) == closing
 
 
+def test_interrupted_folder_removals_are_discoverable_and_free_their_slots(library):
+    client, db = library
+    before = listing(client)
+    made = client.post(FOLDERS, json={'name': 'In behandeling'}, headers=headers()).json['folder']
+    drawing = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE, 'folder': made['id']}, headers=headers()).json['drawing']
+    db.update_fields('academy_drawing_folders/' + made['id'], {'deleting': True})
+    for index in range(60 - len(before['folders']) - 1):
+        db.put(f'academy_drawing_folders/map_oud_{index}', {'name': str(index), 'deleting': True})
+    assert client.post(FOLDERS, json={'name': 'Nieuwe map'}, headers=headers()).status_code == 201
+    state = listing(client)
+    assert made['id'] not in {row['id'] for row in state['folders']}
+    assert {'id': made['id'], 'name': made['name']} in state['closingFolders']
+    assert client.delete(FOLDERS + '/' + made['id'], headers=headers()).status_code == 200
+    after = listing(client)
+    assert made['id'] not in {row['id'] for row in after['closingFolders']}
+    assert next(row for row in after['drawings'] if row['id'] == drawing['id'])['folder'] == ''
+
+
 def test_a_drawing_changed_by_someone_else_after_it_was_opened_is_not_overwritten(library):
     client, db = library
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']

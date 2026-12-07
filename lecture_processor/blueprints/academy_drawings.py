@@ -148,15 +148,16 @@ def list_drawings():
     light = request.args.get('light') == '1'
     rows = db.list(DRAWINGS, limit=None, fields=SUMMARY_FIELDS if light else None)
     shown = _summary if light else _public
-    folders = sorted(({'id': row['_id'], 'name': _folder_label(row)}
-                      for row in db.list(FOLDERS, limit=None) if not row.get('deleting')),
-                     key=lambda folder: (folder['name'].casefold(), folder['id']))
+    folders, closing = [], []
+    for row in sorted(db.list(FOLDERS, limit=None), key=lambda row: (_folder_label(row).casefold(), row['_id'])):
+        target = closing if row.get('deleting') else folders
+        target.append({'id': row['_id'], 'name': _folder_label(row)})
     kept = [row for row in rows if not row.get('deletedAt')]
     for folder in folders:
         folder['count'] = sum(1 for row in kept if row.get('folder') == folder['id'])
     order = lambda row: (str(row.get('title', '')).casefold(), row['_id'])  # noqa: E731
     return jsonify(
-        folders=folders,
+        folders=folders, closingFolders=closing,
         # Removed drawings count too, until they are removed for good.
         capacity=library.capacity(len(rows)),
         drawings=[shown(row) for row in sorted(kept, key=order)],
@@ -363,7 +364,8 @@ def create_folder():
     folder_id = model.new_id('map')
 
     def create(unit):
-        if len(unit.list(FOLDERS, limit=MAX_FOLDERS + 1, fields=['name'])) >= MAX_FOLDERS:
+        folders = unit.list(FOLDERS, limit=None, fields=['deleting'])
+        if sum(not row.get('deleting') for row in folders) >= MAX_FOLDERS:
             raise model.ElearningError(f'There can be at most {MAX_FOLDERS} folders.', 409)
         unit.put(f'{FOLDERS}/{folder_id}', {'name': name, 'createdAt': studio.now()})
 
