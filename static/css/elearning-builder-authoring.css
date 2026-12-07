@@ -417,6 +417,20 @@
 @container xped-blocks (max-width: 560px) {
   #el-mode-edit .xped-picture-art .el-dropzone > strong { display: none; }
 }
+/* Academy: an empty picture is a calm tile. A small icon in the middle, its words below it once the tile
+   has room, and the hint as well in a large tile. A drawing or picture in the box still fills it. */
+[data-product="academy"] #el-mode-edit .xped-picture-art:has(> .el-upload-control) { container: xped-picture-slot / inline-size; }
+[data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone { justify-content: center; gap: 6px; padding: 10px 12px; }
+[data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone:focus-visible { outline-offset: -4px; }
+[data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone > svg { flex: none; width: 24px; height: 24px; border-radius: 0; color: var(--xped-ink-muted); }
+[data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone > :is(strong, span) { display: none; max-width: 100%; overflow-wrap: break-word; text-wrap: balance; }
+@container xped-picture-slot (min-width: 140px) {
+  [data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone > svg { width: 28px; height: 28px; }
+  [data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone > strong { display: block; color: var(--xped-navy); font-size: 13px; font-weight: var(--xped-weight-medium); line-height: 1.3; }
+}
+@container xped-picture-slot (min-width: 180px) {
+  [data-product="academy"] #el-mode-edit .xped-picture-art .el-dropzone > span { display: block; color: var(--xped-ink-muted); font-size: 12px; line-height: 1.4; }
+}
 
 /* ---- The items of a balance (elearning-builder.js, "Items bewerken") ---- */
 [data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0 18px; justify-content: center; font-size: 15px; }
