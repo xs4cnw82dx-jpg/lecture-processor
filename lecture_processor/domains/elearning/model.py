@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import math
 import re
 import secrets
+from collections import Counter
 from contextvars import ContextVar
 from copy import deepcopy
 from urllib.parse import parse_qs, urlparse
@@ -13,7 +15,7 @@ from xml.etree import ElementTree as ET
 
 # The four groups of a balance item, kept next to VALID_DOMAINS, which stations and callouts also use.
 from lecture_processor.domains.elearning.balance import BALANCE_GROUPS as BALANCE_GROUPS, group_of, side_of
-from lecture_processor.domains.shared import sanitize_csv_row
+from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
 
 SCHEMA_VERSION = 1
 SUPPORTED_LANGUAGES = ('nl', 'en', 'de')
@@ -264,11 +266,38 @@ def drawing_markups(course: object) -> frozenset:
     return frozenset(found)
 
 
-def validate_authored_expedition(raw: object, stored: object = None) -> dict:
+def _structure_ids(course):
+    for module in course.get('modules') or []:
+        yield module.get('id')
+        for step in module.get('steps') or []:
+            yield step.get('id')
+            for block in step.get('blocks') or []:
+                yield block.get('id')
+
+
+def require_unique_structure(course: dict, stored=None) -> None:
+    duplicates = {key: count for key, count in Counter(_structure_ids(course)).items() if count > 1}
+    if duplicates:
+        # Older courses can still be edited in place, including reducing their existing collisions.
+        original = Counter(_structure_ids(stored or {}))
+        if any(count > original[key] for key, count in duplicates.items()):
+            raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
+
+
+def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is."""
     token = _stored_drawings.set(drawing_markups(stored))
     try:
-        return _normalize_with_size_policy(raw, 'write')
+        # Older authoring clients send only the plain course title when editing a step.
+        if isinstance(raw, dict) and isinstance(stored, dict) and isinstance(raw.get('title'), str):
+            titles = dict(stored.get('localizedTitle') or {})
+            if isinstance(raw.get('localizedTitle'), dict):
+                titles.update(raw['localizedTitle'])
+            raw = {**raw, 'localizedTitle': titles}
+        course = _normalize_with_size_policy(raw, 'write')
+        if unique_ids:
+            require_unique_structure(course, stored)
+        return course
     finally:
         _stored_drawings.reset(token)
 
@@ -1260,7 +1289,8 @@ def normalize_expedition_payload(raw: object) -> dict:
         plain_title = title_loc.get(default_lang) or next((title_loc[lang] for lang in SUPPORTED_LANGUAGES if title_loc[lang]), 'Untitled Expedition')
     else:
         plain_title = safe_text(title_raw, 200).strip() or 'Untitled Expedition'
-        title_loc = normalize_localized({default_lang: plain_title}, 200, default_lang)
+        title_loc = normalize_localized(raw.get('localizedTitle'), 200, default_lang)
+        title_loc[default_lang] = plain_title
 
     raw_glossary = raw.get('glossary') if isinstance(raw.get('glossary'), list) else []
     glossary = []
@@ -1517,6 +1547,71 @@ def set_localized_text(loc, lang, value, *, source_lang=None):
             loc.pop('_review')
 
 
+def selected_translation_fields(course, keys):
+    fields = {}
+    for key, _, loc in _walk_localized_fields(course):
+        if key in keys:
+            if key in fields:
+                raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
+            fields[key] = loc
+    return fields
+
+
+def translation_conflicts(course, target, texts, media, originals):
+    """Compare only submitted fields, inside the transaction that will write them."""
+    source = course.get('defaultLanguage', 'nl')
+    conflicts = {'text': [], 'media': []}
+
+    if originals is not None and (not isinstance(originals, dict) or any(not isinstance(group, dict) for group in originals.values())):
+        raise ElearningError('Reload the translation editor and try saving again.', 400)
+
+    def check(group, key, current_source, current_target, desired, needs_review=False):
+        baseline = ((originals or {}).get(group) or {}).get(key)
+        if isinstance(baseline, dict) and 'source' in baseline and 'target' in baseline:
+            same_source = baseline['source'] == current_source or (group == 'text' and source == target and desired == current_source)
+            if same_source and (baseline['target'] == current_target or desired == current_target):
+                return
+        elif originals is None and (not current_target or (desired == current_target and not needs_review)):
+            # A legacy translator can fill an empty field or retry the same value.
+            return
+        conflicts[group].append(key)
+
+    if texts:
+        fields = selected_translation_fields(course, texts)
+        for key, value in texts.items():
+            if key not in fields:
+                conflicts['text'].append(key)
+            else:
+                loc = fields[key]
+                check('text', key, loc.get(source, ''), loc.get(target, ''), value, (loc.get('_review') or {}).get(target))
+    if media:
+        start = course.get('startPage') or {}
+        assets = {'startPage.heroMedia': ('image', start.get('heroMedia'), start.get('heroMediaOverrides') or {})}
+        for module in course.get('modules', []):
+            for step in module.get('steps', []):
+                for block in step.get('blocks', []):
+                    if block['id'] in media:
+                        if block['id'] in assets:
+                            raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
+                        data = block['data']
+                        assets[block['id']] = (block['type'], data.get('url') if block['type'] == 'video' else data.get('media'),
+                                              data.get('mediaOverrides') or {})
+        for key, value in media.items():
+            if key not in assets:
+                conflicts['media'].append(key)
+                continue
+            kind, original, overrides = assets[key]
+            saved = overrides.get(target)
+            if kind == 'video':
+                saved = (saved.get('url') if isinstance(saved, dict) else saved) or None
+                desired = (value.get('url') if isinstance(value, dict) else value) or None
+            else:
+                ref = safe_media_ref(value)
+                desired = ref if ref['kind'] != 'none' else None
+            check('media', key, original, saved, desired)
+    return conflicts
+
+
 def apply_translation_patch(
     expedition: dict,
     target_lang: str,
@@ -1598,10 +1693,15 @@ def apply_translation_patch(
     return updated
 
 
-def translation_rows_to_csv(rows: list[dict], target_lang: str) -> str:
+def csv_field_version(text: str) -> str:
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def translation_rows_to_csv(rows: list[dict], target_lang: str, *, with_versions=False) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(['field_key', 'location', 'nl', 'en', f'target_{target_lang}', 'status'])
+    writer.writerow(['field_key', 'location', 'nl', 'en', f'target_{target_lang}', 'status',
+                     *(['source_version', 'target_version'] if with_versions else [])])
     for row in rows:
         writer.writerow(sanitize_csv_row([
             row['key'],
@@ -1610,26 +1710,33 @@ def translation_rows_to_csv(rows: list[dict], target_lang: str) -> str:
             row.get('en', ''),
             row.get('target', ''),
             row.get('status', ''),
+            *([csv_field_version(row['source']), csv_field_version(sanitize_csv_cell(row['target']))] if with_versions else []),
         ]))
     return buf.getvalue()
 
 
-def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, str]:
+def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tuple]:
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Invalid target language.', 400)
     reader = csv.DictReader(io.StringIO(csv_text.lstrip('\ufeff')))
     target_col = f'target_{tgt}'
-    updates: dict[str, str] = {}
+    updates = {}
     try:
         for row in reader:
             key = str(row.get('field_key') or '').strip()
             if not key:
                 continue
             if target_col in row and row[target_col] is not None:
-                updates[key] = str(row[target_col])
+                value = str(row[target_col])
             elif tgt in row and row[tgt] is not None:
-                updates[key] = str(row[tgt])
+                value = str(row[tgt])
+            else:
+                continue
+            version = row.get('target_version')
+            # A later, unedited row in an older course may share the same key.
+            if key not in updates or not version or csv_field_version(value) != version:
+                updates[key] = (value, row.get('source_version'), version)
     except csv.Error:
         # For example a cell beyond the csv module's field limit or a stray NUL byte.
         raise ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400) from None

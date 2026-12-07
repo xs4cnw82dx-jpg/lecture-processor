@@ -152,13 +152,18 @@ def test_editing_published_course_preserves_source_and_requires_review_of_stale_
     assert offered() == ['nl', 'de']
 
     # Editing the source invalidates the translated field, even when written in the translation workspace.
-    edited = client.post(endpoint + '/translations', headers=auth,
-                         json={'targetLanguage': source, 'textUpdates': {'startPage.title': 'Gewijzigd'}})
+    previous = course['startPage']['title'][source]
+    edited = client.post(endpoint + '/translations', headers=auth, json={
+        'targetLanguage': source, 'textUpdates': {'startPage.title': 'Gewijzigd'},
+        'originals': {'text': {'startPage.title': {'source': previous, 'target': previous}}},
+    })
     assert edited.status_code == 200
     assert edited.json['expedition']['startPage']['title']['_review'] == {target: True}
     assert offered() == [source]
-    approved = client.post(endpoint + '/translations', headers=auth,
-                           json={'targetLanguage': target, 'textUpdates': {'startPage.title': 'Vertaling'}})
+    approved = client.post(endpoint + '/translations', headers=auth, json={
+        'targetLanguage': target, 'textUpdates': {'startPage.title': 'Vertaling'},
+        'originals': {'text': {'startPage.title': {'source': 'Gewijzigd', 'target': 'Vertaling'}}},
+    })
     assert approved.status_code == 200
     assert offered() == ['nl', 'de']
 
