@@ -1,0 +1,86 @@
+<svg viewBox="0 0 960 440" xmlns="http://www.w3.org/2000/svg" font-family="General Sans, sans-serif">
+  <rect width="960" height="440" rx="16" fill="#FAF7F2"/>
+  <text x="480" y="42" text-anchor="middle" font-family="Nohemi, General Sans, sans-serif" font-size="23" font-weight="700" fill="#062940">Hoe sterk is jouw onderrug echt?</text>
+  <line x1="474" y1="68" x2="474" y2="404" stroke="#DDD5C8" stroke-width="1.5" stroke-dasharray="4 5"/>
+
+  <g transform="translate(52, 70)">
+    <text x="192" y="16" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1.2" fill="#007ACC">ANATOMIE</text>
+    <text x="192" y="38" text-anchor="middle" font-size="17" font-weight="700" fill="#062940">Wervelkolom + sterk spiersysteem</text>
+
+    <path d="M144 62 L158 84 M192 54 L192 84 M240 62 L226 84" stroke="#F0B900" stroke-width="2.5" stroke-linecap="round"/>
+    <polygon points="160,88 150,82 160,77" fill="#F0B900"/>
+    <polygon points="192,89 186,79 198,79" fill="#F0B900"/>
+    <polygon points="224,88 224,77 234,82" fill="#F0B900"/>
+
+    <path d="M118 96 C100 160 102 228 120 288 L264 288 C282 228 284 160 266 96 Z" fill="#DCEFFA" fill-opacity="0.45"/>
+
+    <g>
+      <path d="M125 94 C92 126 92 254 125 286 C131 244 129 136 125 94 Z" fill="#007ACC" stroke="#062940" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M121 118 C100 162.0 100 218.0 121 262" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.55" stroke-linecap="round"/>
+      <path d="M124 126 C106 168.0 106 212.0 124 254" fill="none" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.45" stroke-linecap="round"/>
+    </g>
+    <g>
+      <path d="M259 94 C292 126 292 254 259 286 C253 244 255 136 259 94 Z" fill="#5AC0F2" stroke="#062940" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M263 118 C284 162.0 284 218.0 263 262" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.55" stroke-linecap="round"/>
+      <path d="M260 126 C278 168.0 278 212.0 260 254" fill="none" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.45" stroke-linecap="round"/>
+    </g>
+
+    <path d="M138 102 C131 162 133 224 142 282" fill="none" stroke="#526778" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <path d="M246 102 C253 162 251 224 242 282" fill="none" stroke="#526778" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+    <path d="M164 96 C168 102 168 114 164 120 L220 120 C216 114 216 102 220 96 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <text x="192" y="112" text-anchor="middle" font-size="11.5" font-weight="700" fill="#062940">L1</text>
+    <rect x="168" y="124" width="48" height="8.5" rx="4.2" fill="#1FE4A9"/>
+
+    <path d="M162 137 C166 143 166 155 162 161 L222 161 C218 155 218 143 222 137 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <text x="192" y="153" text-anchor="middle" font-size="11.5" font-weight="700" fill="#062940">L2</text>
+    <rect x="166" y="165" width="52" height="8.5" rx="4.2" fill="#1FE4A9"/>
+
+    <path d="M160 178 C164 184 164 196 160 202 L224 202 C220 196 220 184 224 178 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <text x="192" y="194" text-anchor="middle" font-size="11.5" font-weight="700" fill="#062940">L3</text>
+    <rect x="164" y="206" width="56" height="8.5" rx="4.2" fill="#1FE4A9"/>
+
+    <path d="M158 219 C162 225 162 237 158 243 L226 243 C222 237 222 225 226 219 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <text x="192" y="235" text-anchor="middle" font-size="11.5" font-weight="700" fill="#062940">L4</text>
+    <rect x="162" y="247" width="60" height="8.5" rx="4.2" fill="#1FE4A9"/>
+
+    <path d="M156 260 C160 266 160 278 156 285 L228 285 C224 278 224 266 228 260 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+    <text x="192" y="277" text-anchor="middle" font-size="11.5" font-weight="700" fill="#062940">L5</text>
+
+    <text x="86" y="180" text-anchor="end" font-size="13" font-weight="700" fill="#007ACC">Diepe rugspieren</text>
+    <text x="86" y="197" text-anchor="end" font-size="12" fill="#526778">&amp; spierbundels</text>
+    <text x="298" y="180" font-size="13" font-weight="700" fill="#062940">Sterke banden</text>
+    <text x="298" y="197" font-size="12" fill="#526778">&amp; fascia</text>
+
+    <text x="192" y="324" text-anchor="middle" font-size="12.5" fill="#526778">Schijven, spieren en banden verdelen elke tilbeweging</text>
+  </g>
+
+  <g transform="translate(514, 72)">
+    <text x="0" y="16" font-size="12" font-weight="700" letter-spacing="1.2" fill="#007ACC">BELASTBAARHEID IN CIJFERS</text>
+    <text x="0" y="54" font-family="Nohemi, General Sans, sans-serif" font-size="35" font-weight="700" fill="#062940">4.000 – 10.000+ N</text>
+    <text x="0" y="78" font-size="13.5" fill="#526778">Drukkracht van een losse onderrug (400 tot 1.000+ kg)</text>
+    <line x1="0" y1="96" x2="396" y2="96" stroke="#DDD5C8" stroke-width="1.5"/>
+
+    <g transform="translate(0, 128)">
+      <text x="0" y="0" font-size="13.5" font-weight="700" fill="#062940">Zware krat of doos (20 kg)</text>
+      <text x="396" y="0" text-anchor="end" font-size="13" font-weight="700" fill="#A87300">~200 N</text>
+      <rect x="0" y="10" width="396" height="12" rx="6" fill="#EAE3D7"/>
+      <rect x="0" y="10" width="42" height="12" rx="6" fill="#F0B900"/>
+
+      <text x="0" y="62" font-size="13.5" font-weight="700" fill="#062940">Losse wervelkolom zonder spieren</text>
+      <text x="396" y="62" text-anchor="end" font-size="13" font-weight="700" fill="#007ACC">4.000 – 10.000+ N</text>
+      <rect x="0" y="72" width="396" height="12" rx="6" fill="#EAE3D7"/>
+      <rect x="0" y="72" width="268" height="12" rx="6" fill="#5AC0F2"/>
+
+      <text x="0" y="124" font-size="13.5" font-weight="700" fill="#062940">Met actieve rugspieren en banden</text>
+      <text x="396" y="124" text-anchor="end" font-size="13" font-weight="700" fill="#007ACC">Nog veel sterker</text>
+      <rect x="0" y="134" width="396" height="12" rx="6" fill="#EAE3D7"/>
+      <rect x="0" y="134" width="376" height="12" rx="6" fill="#007ACC"/>
+      <polyline points="382,136 388,140 382,144" fill="none" stroke="#007ACC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <line x1="0" y1="298" x2="396" y2="298" stroke="#DDD5C8" stroke-width="1.5"/>
+    <text x="0" y="324" font-size="14.5" font-weight="700" fill="#062940">Je rug is gebouwd voor kracht én beweging.</text>
+  </g>
+  <g transform="translate(888, 16) scale(0.39)" opacity="0.95"><path fill="#FFD617" d="m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z"/><path fill="#1FE4A9" d="m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1"/><path fill="#007ACC" d="m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z"/></g>
+</svg>
