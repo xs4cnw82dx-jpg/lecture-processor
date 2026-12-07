@@ -21,3 +21,8 @@ def navigation():
 @overview_bp.get('/overview')
 def overview():
     return jsonify(academy_overview.dashboard(get_runtime(), request.args))
+
+
+@overview_bp.get('/translations')
+def translations():
+    return jsonify(academy_overview.translations(get_runtime()))

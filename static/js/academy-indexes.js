@@ -104,7 +104,7 @@
       const metrics = course.metrics || {};
       const sessions = Number(metrics.sessions) || 0;
       const done = sessions && metrics.completion != null
-        ? progress(Number(metrics.completed) || 0, sessions, percent(metrics.completion)) : node('span', '—');
+        ? progress(Number(metrics.completed) || 0, metrics.ownPaceSessions, percent(metrics.completion)) : node('span', '—');
       const open = node('a', uiText('indexes.open'), 'btn small');
       open.href = href;
       open.setAttribute('aria-label', uiText('indexes.seeResults') + ' · ' + (course.title || ''));
@@ -155,8 +155,7 @@
     status.hidden = false;
     status.textContent = uiText('indexes.loading');
     try {
-      // The overview's own summary: one request, and the same figures as on the overview page.
-      const response = await api.authFetch('/api/academy/overview');
+      const response = await api.authFetch(isResults ? '/api/academy/overview' : '/api/academy/translations');
       if (!response.ok) throw new Error('list');
       const data = await response.json();
       if (revision !== request || auth.currentUser?.uid !== user.uid) return;

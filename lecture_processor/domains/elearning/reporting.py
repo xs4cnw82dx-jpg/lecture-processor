@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 import io
 import json
 import math
+from tempfile import SpooledTemporaryFile
 from zoneinfo import ZoneInfo
 
 from werkzeug.utils import secure_filename
@@ -65,13 +66,12 @@ def period_bounds(args, now):
     return start, end
 
 
-def place_rows(course, rows):
+def iter_placed_rows(course, rows):
     """Give every session the group and the live meeting it belongs to now. Nothing stored changes."""
     share = course.get('share') or {}
     groups = model.normalize_cohort_groups(share.get('groups'))
     merged = {group['slug']: group['mergedInto'] for group in groups if group.get('mergedInto')}
     linked = model.normalize_meetings(share.get('meetings'), groups)
-    placed = []
     for row in rows:
         group = str(row.get('cohort') or 'default')
         meeting = str(row.get('meeting') or '')
@@ -86,8 +86,11 @@ def place_rows(course, rows):
         while group in merged and group not in passed:
             passed.add(group)
             group = merged[group]
-        placed.append({**row, 'cohort': group, 'meeting': meeting})
-    return placed
+        yield {**row, 'cohort': group, 'meeting': meeting}
+
+
+def place_rows(course, rows):
+    return list(iter_placed_rows(course, rows))
 
 
 def meeting_summary(rows):
@@ -370,6 +373,11 @@ def _local_label(value, default_lang='nl'):
     return ''
 
 
+def pilot_comment(feedback):
+    value = feedback.get('comment') if isinstance(feedback, dict) else None
+    return value.strip() if isinstance(value, str) else ''
+
+
 def _step_comments(row):
     return [note for note in row.get('stepComments') or [] if isinstance(note, dict) and note.get('comment')]
 
@@ -400,7 +408,7 @@ def _export_rows(course, rows):
         yield data
 
 
-def _add_charts(book, course, rows, now):
+def _add_charts(dash, course, rows, now):
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.chart import BarChart, Reference
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -421,7 +429,6 @@ def _add_charts(book, course, rows, now):
     bold_font = Font(name='Calibri', size=10, bold=True, color='062940')
 
     # Sheet 2: Visual Dashboard & Prebuilt Charts
-    dash = book.create_sheet('Grafieken & Overzicht')
     dash.views.sheetView[0].showGridLines = True
     def_lang = course.get('defaultLanguage', 'nl')
     day_str = local_day(now).isoformat()
@@ -451,7 +458,7 @@ def _add_charts(book, course, rows, now):
     own_pace = [r for r in rows if not r.get('meeting')]
     completed_sessions = sum(1 for r in own_pace if r.get('completed'))
     completion_pct = round((completed_sessions / len(own_pace)), 3) if own_pace else ''
-    active_med = round((summary_metrics['activeSeconds']['median'] / 60.0), 1) if summary_metrics.get('activeSeconds') else 0.0
+    active_med = round((summary_metrics['activeSeconds']['median'] / 60.0), 1) if summary_metrics.get('activeSeconds') else None
     clarities = [r['pilotFeedback']['clarity'] for r in rows if isinstance(r.get('pilotFeedback'), dict) and r['pilotFeedback'].get('clarity')]
     engagements = [r['pilotFeedback']['engagement'] for r in rows if isinstance(r.get('pilotFeedback'), dict) and r['pilotFeedback'].get('engagement')]
 
@@ -527,7 +534,7 @@ def _add_charts(book, course, rows, now):
     cur_row += 1
     for st in stations:
         set_text(dash, cur_row, 1, _local_label(st['moduleTitle'], def_lang) or st['moduleId'])
-        med_min = round(st['time']['median'] / 60.0, 1) if st.get('time') else 0.0
+        med_min = round(st['time']['median'] / 60.0, 1) if st.get('time') else None
         dash.cell(row=cur_row, column=2, value=med_min).number_format = '0.0'
         dash.cell(row=cur_row, column=3, value=st.get('estimatedMinutes') or 0).number_format = '0.0'
         dash.cell(row=cur_row, column=4, value=st.get('reached', 0))
@@ -606,16 +613,22 @@ def _file_name(course, rows, now):
 def export_file(course, rows, extension, now, chosen=''):
     from lecture_processor.domains.elearning import workbook
 
-    if extension == 'xlsx':
-        payload = io.BytesIO()
-        workbook.build(course, rows, now, chosen, lambda book: _add_charts(book, course, rows, now)).save(payload)
+    payload = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
+    try:
+        if extension == 'xlsx':
+            workbook.write(course, rows, now, chosen, payload)
+            media = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        else:
+            text = io.TextIOWrapper(payload, encoding='utf-8-sig', newline='')
+            try:
+                writer = csv.writer(text, delimiter=';')
+                for row in workbook.csv_rows(course, rows):
+                    writer.writerow(sanitize_csv_row(row))
+            finally:
+                text.detach()
+            media = 'text/csv; charset=utf-8'
         payload.seek(0)
-        media = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    else:
-        text = io.StringIO(newline='')
-        writer = csv.writer(text, delimiter=';')
-        for row in workbook.csv_rows(course, rows):
-            writer.writerow(sanitize_csv_row(row))
-        payload = io.BytesIO(text.getvalue().encode('utf-8-sig'))
-        media = 'text/csv; charset=utf-8'
-    return payload, media, f'{_file_name(course, rows, now)}.{extension}'
+        return payload, media, f'{_file_name(course, rows, now)}.{extension}'
+    except BaseException:
+        payload.close()
+        raise
