@@ -194,7 +194,9 @@ def test_a_removed_entry_stays_removed_and_putting_it_back_brings_the_newest_ver
 
     # Removed for good: no copy, erase or later version of the course brings it back.
     client.delete(f'{DRAWINGS}/{entry_id}', headers=ADMIN)
-    assert client.delete(f'{DRAWINGS}/{entry_id}', headers=ADMIN).json == {'deleted': True}
+    trashed = listing(client)['removed'][0]
+    assert client.delete(f'{DRAWINGS}/{entry_id}/purge', headers=ADMIN,
+                         json={'trashVersion': trashed['trashVersion']}).json == {'deleted': True}
     copy = client.post(f"{LIBRARY}/{course['id']}/duplicate", headers=ADMIN, json={}).json['expedition']
     assert from_courses(store) == {}
     assert client.post(f"/api/academy/courses/{copy['id']}/trash", headers=ADMIN, json={}).status_code == 200
@@ -290,20 +292,23 @@ def test_the_pass_over_earlier_courses_continues_on_the_next_visit_and_runs_one_
 
 
 @twice
-def test_erasing_a_course_keeps_its_drawings_in_the_library(academy, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize('sends_timestamp', [False, True], ids=['old-page', 'current-page'])
+def test_erasing_a_course_keeps_its_drawings_in_the_library(academy, monkeypatch, sends_timestamp):  # noqa: F811
     client, store = academy.client, academy.store
     course = made_before(client, monkeypatch, [drawing_block(markup=GREEN)], title='Tijdelijk')
     assert client.post(f"/api/academy/courses/{course['id']}/trash", headers=ADMIN, json={}).status_code == 200
+    path = f"elearning_expeditions/{course['id']}"
+    request_options = {'json': {'trashedAt': store.get(path)['trashedAt']}} if sends_timestamp else {}
 
     # The library cannot be reached: the course stays in the trash, and erasing it later still works.
     def unavailable(*_args, **_kwargs):
         raise ServiceUnavailable('offline')
     with monkeypatch.context() as patch:
         patch.setattr(library, '_write', unavailable)
-        assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN).status_code == 503
-    assert store.get(f"elearning_expeditions/{course['id']}")
+        assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN, **request_options).status_code == 503
+    assert store.get(path)['deleted'] is True
 
-    assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN).status_code == 200
+    assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN, **request_options).status_code == 200
     assert store.get(f"elearning_expeditions/{course['id']}") is None
     [entry] = from_courses(store).values()
     assert entry['fromCourse']['title'] == 'Tijdelijk' and '#1fe4a9' in entry['svgMarkup']

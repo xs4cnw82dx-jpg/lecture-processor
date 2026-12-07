@@ -140,6 +140,37 @@ def test_unticking_every_option_takes_the_answer_back_and_an_empty_choice_is_nev
     assert stats['count'] == 0 and stats.get('gradedAnswers', 0) == 0
 
 
+@pytest.mark.parametrize('kind', ['mcq', 'image_choice'])
+def test_report_grades_choice_questions_by_their_selection_mode(academy, kind):
+    client = academy.client
+    course = make_course(client, enabled=True, collectResponses=True)
+    options = [{'id': key, 'label': _text(key), 'isCorrect': key in ('a', 'b')} for key in ('a', 'b', 'c')]
+    choices = [
+        {'id': 'single', 'type': kind, 'data': {'graded': True, 'options': options}},
+        {'id': 'multi', 'type': kind, 'settings': {'allowMultiple': True}, 'data': {'graded': True, 'options': options}},
+        {'id': 'ungraded', 'type': kind, 'data': {'graded': False, 'options': options}},
+        {'id': 'legacy', 'type': kind, 'data': {'options': options}},
+    ]
+    store_edit(academy.store, course['id'], lambda c: c['modules'][0]['steps'][0].update(blocks=choices))
+    for index, (single, multiple) in enumerate([
+        ('a', ['b', 'a']), (['b'], ['a']), ('c', ['a', 'b', 'c']), ([], []),
+    ]):
+        response = submit(client, course['share']['token'], sessionId=f'learner_choice_{index}',
+                          answers={'single': single, 'multi': multiple, 'ungraded': single, 'legacy': single})
+        assert response.status_code == 200, response.json
+
+    report = _report(client, course['id'])
+    stats = report['blockStats']
+    assert (stats['single']['correctAnswers'], stats['single']['gradedAnswers']) == (2, 3)
+    assert (stats['multi']['correctAnswers'], stats['multi']['gradedAnswers']) == (1, 3)
+    assert 'gradedAnswers' not in stats['ungraded']
+    # Before courses stored the flag, a text question with a key was graded; picture questions were opt-in.
+    if kind == 'mcq':
+        assert (stats['legacy']['correctAnswers'], stats['legacy']['gradedAnswers']) == (2, 3)
+    else:
+        assert 'gradedAnswers' not in stats['legacy']
+
+
 def test_hidden_characters_cannot_turn_a_learner_answer_into_a_spreadsheet_formula(academy):
     client, store = academy.client, academy.store
     course = make_course(client)

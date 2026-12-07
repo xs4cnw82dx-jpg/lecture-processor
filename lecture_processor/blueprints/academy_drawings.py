@@ -99,13 +99,19 @@ def _seed(db, user):
     db.atomic(add)
 
 
+def _trash_version(row):
+    # Older trash entries have only a timestamp. A new trash cycle always gets a fresh ID.
+    # Course saves can update the artwork while it is in the trash.
+    return f"{row.get('trashId') or row['deletedAt']}:{row.get('updatedAt', '')}"
+
+
 def _summary(row):
     """A drawing without its code: enough for the list, which loads the code of a drawing when it is shown or opened."""
     return {
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
         # Who changed a drawing stays on the server: the library never shows one author's address to the others.
         'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
-        **({'deletedAt': row['deletedAt']} if row.get('deletedAt') else {}),
+        **({'deletedAt': row['deletedAt'], 'trashVersion': _trash_version(row)} if row.get('deletedAt') else {}),
         # The course a drawing came from by itself, so the library can say so.
         **({'fromCourse': _source(row['fromCourse'])} if isinstance(row.get('fromCourse'), dict) else {}),
     }
@@ -119,7 +125,7 @@ def _public(row):
     return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
 
 
-SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'fromCourse']
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse']
 MAX_CODES = 40
 
 
@@ -273,14 +279,10 @@ def change_drawing(drawing_id):
         if not current:
             raise model.ElearningError('This drawing is unavailable.', 404)
         if request.method == 'DELETE':
-            if current.get('deletedAt'):
-                # A second removal, from the list of removed drawings, is final: no course brings it back.
-                unit.delete(path)
-                unit.put(f'{ERASED}/{drawing_id}', {**hashes_of(current), 'erasedAt': studio.now()})
-                result['deleted'] = True
-            else:
-                unit.put(path, {**current, 'deletedAt': studio.now(), 'deletedBy': studio._verified_member_email(user)})
-                result['removed'] = True
+            if not current.get('deletedAt'):
+                unit.update_fields(path, {'deletedAt': studio.now(), 'deletedBy': studio._verified_member_email(user),
+                                          'trashId': model.new_id('trash')})
+            result['removed'] = True
             return
         if current.get('deletedAt'):
             raise model.ElearningError('Put this drawing back before you change it.', 409)
@@ -304,6 +306,31 @@ def change_drawing(drawing_id):
     return jsonify(result)
 
 
+@academy_drawings_bp.delete('/drawings/<drawing_id>/purge')
+def purge_drawing(drawing_id):
+    runtime, _ = _author()
+    drawing_id = model.identifier(drawing_id, 'drawing')
+    version = studio.payload().get('trashVersion')
+    if not isinstance(version, str) or not version:
+        raise model.ElearningError('Confirm the drawing in the trash first.', 400)
+    path = f'{DRAWINGS}/{drawing_id}'
+    erased = f'{ERASED}/{drawing_id}'
+
+    def purge(unit):
+        current = unit.get(path)
+        if current is None:
+            if (unit.get(erased) or {}).get('trashVersion') == version:
+                return
+            raise model.ElearningError('This drawing is unavailable.', 404)
+        if not current.get('deletedAt') or _trash_version(current) != version:
+            raise model.ElearningError('The drawing changed after you opened the trash.', 409, code='drawing_trash_changed')
+        unit.delete(path)
+        unit.put(erased, {**hashes_of(current), 'erasedAt': studio.now(), 'trashVersion': version})
+
+    studio._store(runtime).atomic(purge)
+    return jsonify(deleted=True)
+
+
 def _changed_since(current, base):
     """True when the drawing was saved after the version the author started from. Older pages send no version."""
     if base is None:
@@ -325,7 +352,7 @@ def restore_drawing(drawing_id):
         current = unit.get(path)
         if not current:
             raise model.ElearningError('This drawing is unavailable.', 404)
-        doc = {key: value for key, value in current.items() if key not in ('deletedAt', 'deletedBy', '_id')}
+        doc = {key: value for key, value in current.items() if key not in ('deletedAt', 'deletedBy', 'trashId', '_id')}
         # A drawing whose folder is gone comes back without a folder.
         if doc.get('folder') and not unit.get(f"{FOLDERS}/{doc['folder']}"):
             doc['folder'] = ''
