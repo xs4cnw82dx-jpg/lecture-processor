@@ -378,14 +378,6 @@ def pilot_comment(feedback):
     return value.strip() if isinstance(value, str) else ''
 
 
-def step_comments_removed(previous, current):
-    if not previous or current[:len(previous)] == previous:
-        return False
-    def counts(notes):
-        return Counter((note.get('stepId'), note['comment']) for note in notes if isinstance(note, dict) and note.get('comment'))
-    return bool(counts(previous) - counts(current))
-
-
 def _step_comments(row):
     return [note for note in row.get('stepComments') or [] if isinstance(note, dict) and note.get('comment')]
 

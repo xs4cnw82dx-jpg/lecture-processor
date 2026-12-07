@@ -7,7 +7,7 @@ import time
 from openpyxl import load_workbook
 
 from lecture_processor.domains.elearning import workbook
-from lecture_processor.services import academy_overview
+from lecture_processor.services import academy_overview, elearning_service
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit, who
 
 academy = academy_fixture
@@ -54,10 +54,12 @@ def test_legacy_empty_pilot_comments_do_not_appear_in_overview_feedback(academy)
 
 def test_replacing_feedback_updates_other_workers_without_rescanning_unchanged_comments(academy, monkeypatch):
     client, store = academy.client, academy.store
-    course = make_course(client, enabled=True, collectResponses=True, collectPilotFeedback=True)
+    course = make_course(client, enabled=True, collectResponses=True, collectPilotFeedback=True, showPeerResults=True)
     token = course['share']['token']
-    learner = dict(sessionId='lrn_pilot_rating', cohort='west')
-    assert submit(client, token, **learner, pilotFeedback={'comment': 'Earlier text'}).status_code == 200
+    learner = dict(sessionId='lrn_pilot_rating', cohort='west', peerDisclosureTypes={'wc1': 'wordcloud'})
+    assert submit(client, token, **learner, pilotFeedback={'comment': 'Earlier text'}, answers={'wc1': ['Rust']}).status_code == 200
+    words_url = f'/api/elearning/public/{token}/aggregates/wc1'
+    assert client.get(words_url).json['aggregate']['words'] == [{'word': 'rust', 'count': 1}]
     observed = []
     scans = store.dashboard_sessions
     def count(*args, **kwargs):
@@ -75,8 +77,11 @@ def test_replacing_feedback_updates_other_workers_without_rescanning_unchanged_c
     assert len(overview()['feedback']) == 1 and len(observed) == 1
     with monkeypatch.context() as writer:
         writer.setattr(academy_overview, '_periods', OrderedDict())
-        assert submit(client, token, **learner, pilotFeedback={'clarity': 4}).status_code == 200
+        writer.setattr(elearning_service, '_peer_rows', OrderedDict())
+        writer.setattr(elearning_service, '_peer_cache', OrderedDict())
+        assert submit(client, token, **learner, pilotFeedback={'clarity': 4}, answers={'wc1': []}).status_code == 200
     assert overview()['feedback'] == [] and len(observed) == 2
+    assert client.get(words_url).json['aggregate']['words'] == []
     feedback = client.get(f"{LIBRARY}/{course['id']}/responses?cohort=west", headers=ADMIN).json['pilotFeedback']
     assert len(feedback) == 1 and feedback[0]['clarity'] == 4 and not feedback[0]['comment']
 
@@ -308,5 +313,4 @@ def test_step_comment_snapshot_and_cached_overview_agree_after_another_tab_saves
         writer.setattr(academy_overview, '_periods', OrderedDict())
         assert save(notes[:1]).status_code == 200
     report = client.get(f"{LIBRARY}/{course['id']}/responses?cohort=west", headers=ADMIN).json
-    # Append-only learners retain both notes. Older replacement snapshots can remove one.
-    assert overview() == sorted(item['comment'] for item in report['stepComments'])
+    assert overview() == sorted(item['comment'] for item in report['stepComments']) == ['First note', 'Second note']
