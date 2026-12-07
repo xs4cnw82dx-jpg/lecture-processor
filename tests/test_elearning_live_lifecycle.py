@@ -200,6 +200,83 @@ def test_force_new_starts_another_session_and_the_next_start_resumes_the_newest(
     assert resumed.status_code == 200 and resumed.json['session']['code'] == second
 
 
+def test_a_warm_presenter_change_reads_current_course_access_once(studio_with, monkeypatch):
+    db = FirestoreLikeStore()
+    client = studio_with(db)
+    code = client.post(START, headers=_auth(), json={}).json['session']['code']
+    read = db.get
+    reads = []
+
+    def remember(path, **options):
+        reads.append((path, options.get('fields')))
+        return read(path, **options)
+
+    monkeypatch.setattr(db, 'get', remember)
+    changed = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'votingLocked': True})
+    assert changed.status_code == 200 and changed.json['session']['votingLocked'] is True
+    course_reads = [fields for path, fields in reads if path == 'elearning_expeditions/pres-course']
+    assert len(course_reads) == 1 and course_reads[0] and 'modules' not in course_reads[0]
+    assert sum(path == studio._author_key('owner@example.test') for path, _ in reads) == 1
+
+
+def test_a_retried_moderation_change_preserves_a_second_presenters_decision(studio_with):
+    db = FirestoreLikeStore()
+    client = studio_with(db)
+    code = client.post(START, headers=_auth(), json={}).json['session']['code']
+    session = f'elearning_live_sessions/{code}'
+    db.before_commit = lambda: db.update_fields(session, {'hiddenReflections': ['first-answer'], 'stateVersion': 2})
+    changed = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'toggleHideReflection': 'second-answer'})
+    assert changed.status_code == 200 and db.reruns == 1
+    assert changed.json['session']['hiddenReflections'] == ['first-answer', 'second-answer']
+    assert db.get(session)['stateVersion'] == 3
+
+
+@pytest.mark.parametrize(('course_id', 'different_start'), [('pres-course', True), ('second-course', False)])
+def test_replacing_a_cached_meeting_cannot_apply_its_old_presenters_change(studio_with, course_id, different_start):
+    db = FirestoreLikeStore()
+    client = studio_with(db)
+    if course_id != 'pres-course':
+        _seed_presentation_course(db, eid=course_id)
+    code = client.post(START, headers=_auth(), json={}).json['session']['code']
+    path = f'elearning_live_sessions/{code}'
+    original = db.get(path)
+    replacement = {**original, 'expedition_id': course_id, 'createdAt': original['createdAt'] + int(different_start)}
+    db.put(path, replacement)
+    url = f'/api/elearning/live-sessions/{code}'
+    assert client.patch(url, headers=_auth(), json={'votingLocked': True}).status_code == 404
+    assert db.get(path) == replacement
+    resolved = client.get(url + '/presenter-state', headers=_auth())
+    assert resolved.status_code == 200 and resolved.json['session']['expedition_id'] == course_id
+    assert resolved.json['session']['createdAt'] == replacement['createdAt']
+    assert client.patch(url, headers=_auth(), json={'votingLocked': True}).status_code == 200
+    assert db.get(path)['votingLocked'] is True
+
+
+def test_revoked_presenter_is_rejected_before_body_validation_and_course_loading(studio_with, monkeypatch):
+    db = FirestoreLikeStore()
+    client = studio_with(db)
+    path = 'elearning_expeditions/pres-course'
+    db.update_fields(path, {'members': {'editor@example.test': 'edit'}})
+    code = client.post(START, headers=_auth('editor'), json={}).json['session']['code']
+    url = f'/api/elearning/live-sessions/{code}'
+    assert client.get(url + '/presenter-state', headers=_auth('editor')).status_code == 200
+    db.before_commit = lambda: db.update_fields(path, {'members': {}})
+    assert client.patch(url, headers=_auth('editor'), json={'votingLocked': True}).status_code == 403
+    assert db.reruns == 1 and db.get(f'elearning_live_sessions/{code}')['votingLocked'] is False
+    elearning_live.reset_memory()
+    full_course_reads = []
+    read = db.get
+
+    def remember(key, **options):
+        if key == path and not options.get('fields'):
+            full_course_reads.append(key)
+        return read(key, **options)
+
+    monkeypatch.setattr(db, 'get', remember)
+    assert client.patch(url, headers=_auth('editor'), data='{', content_type='application/json').status_code == 403
+    assert full_course_reads == []
+
+
 def test_an_ended_session_is_never_resumed_and_a_running_one_is_found_without_reading_old_sessions(studio_with, monkeypatch):
     db = FirestoreLikeStore()
     client = studio_with(db)
@@ -387,7 +464,9 @@ def test_removing_old_sessions_leaves_every_report_figure_and_meeting_as_it_was(
     # The meeting of the removed session can still be linked to a group and erased.
     meeting = next(item['id'] for item in before['report']['meetings'] if item['id'].endswith(old.lower()))
     group = client.post(COURSE + '/groups', headers=_auth(), json={'add': 'Noord'}).json['added']
-    linked = client.post(COURSE + '/groups', headers=_auth(), json={'groups': [group], 'meetings': {meeting: group['slug']}})
+    linked = client.post(COURSE + '/groups', headers=_auth(), json={
+        'meetings': {meeting: group['slug']}, 'previousMeetings': {meeting: ''},
+    })
     assert linked.status_code == 200 and linked.json['meetings'] == {meeting: group['slug']}
     erased = client.post(COURSE + '/meetings/erase', headers=_auth(), json={'meeting': meeting, 'participants': 3})
     assert erased.status_code == 200 and erased.json == {'erased': 3}

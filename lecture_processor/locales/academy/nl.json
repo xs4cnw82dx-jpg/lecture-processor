@@ -1849,6 +1849,7 @@
     "Try again": "Opnieuw proberen",
     "Two items have the same ID. Give each station, step and block its own ID.": "Twee onderdelen hebben dezelfde ID. Geef elk station, elke stap en elk blok een eigen ID.",
     "This translation refers to more than one course item. Ask an author to correct the duplicated items.": "Deze vertaling verwijst naar meerdere onderdelen. Vraag een auteur om de dubbele onderdelen te corrigeren.",
+    "builder.legacyTranslationReload": "Kopieer eerst je niet-opgeslagen vertalingen. Laad daarna de vertaaleditor opnieuw, vergelijk je tekst met de opgeslagen versie en sla je wijzigingen op.",
     "Reload the translation editor and try saving again.": "Laad de vertaaleditor opnieuw en probeer nogmaals op te slaan.",
     "Another editor changed this translation. Compare both versions before saving.": "Iemand anders heeft deze vertaling gewijzigd. Vergelijk beide versies voordat je opslaat.",
     "A translation in this file changed. Export a fresh CSV and copy your edited cells into it.": "Een vertaling in dit bestand is inmiddels gewijzigd. Exporteer een nieuwe CSV en kopieer je gewijzigde cellen daarin.",

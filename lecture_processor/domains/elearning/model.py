@@ -266,22 +266,41 @@ def drawing_markups(course: object) -> frozenset:
     return frozenset(found)
 
 
-def _structure_ids(course):
-    for module in course.get('modules') or []:
-        yield module.get('id')
-        for step in module.get('steps') or []:
-            yield step.get('id')
-            for block in step.get('blocks') or []:
-                yield block.get('id')
+def _structure_items(course):
+    for mi, module in enumerate(course.get('modules') or []):
+        yield (mi,), module.get('id')
+        for si, step in enumerate(module.get('steps') or []):
+            yield (mi, si), step.get('id')
+            for bi, block in enumerate(step.get('blocks') or []):
+                yield (mi, si, bi), block.get('id')
 
 
 def require_unique_structure(course: dict, stored=None) -> None:
-    duplicates = {key: count for key, count in Counter(_structure_ids(course)).items() if count > 1}
-    if duplicates:
-        # Older courses can still be edited in place, including reducing their existing collisions.
-        original = Counter(_structure_ids(stored or {}))
-        if any(count > original[key] for key, count in duplicates.items()):
-            raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
+    counts = Counter(key for _, key in _structure_items(course))
+    duplicates = {key for key, count in counts.items() if count > 1}
+    if not duplicates:
+        return
+    original = dict(_structure_items(stored or {}))
+    previous = Counter(original.values())
+    current = dict(_structure_items(course))
+    parents = current.copy()
+    for slot, key in current.items():
+        old = original.get(slot)
+        # Repairing a repeated station/step ID in place also renames its children's container.
+        if (len(slot) < 3 and key not in previous and previous[old] > max(1, counts[old])
+                and parents.get(slot[:-1]) == original.get(slot[:-1])):
+            parents[slot] = old
+
+    def affected(items, containers):
+        for slot, key in items.items():
+            if key in duplicates:
+                parent = containers.get(slot[:-1])
+                # A uniquely identified step can move intact. A repeated step needs its station too.
+                station = containers[slot[:1]] if len(slot) == 3 and previous[parent] > 1 else None
+                yield (key, len(slot), parent, station)
+
+    if Counter(affected(current, parents)) - Counter(affected(original, original)):
+        raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
 
 
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
@@ -1719,26 +1738,44 @@ def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tup
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Invalid target language.', 400)
-    reader = csv.DictReader(io.StringIO(csv_text.lstrip('\ufeff')))
+    stream = io.StringIO(csv_text.lstrip('\ufeff'), newline=None)
     target_col = f'target_{tgt}'
+    # Match the column names, never punctuation in someone's translation. Excel can include a separator hint.
+    hint = stream.readline().strip().lower()
+    start = stream.tell() if hint in ('sep=;', 'sep=,') else 0
+    delimiters = (hint[-1],) if start else (',', ';')
     updates = {}
     try:
+        for delimiter in delimiters:
+            stream.seek(start)
+            reader = csv.DictReader(stream, delimiter=delimiter, strict=True)
+            try:
+                headers = reader.fieldnames or []
+            except csv.Error:
+                continue  # A fully quoted header can be invalid under the other delimiter.
+            if 'field_key' in headers and (target_col in headers or tgt in headers):
+                break
+        else:
+            return {}
+        target_col = target_col if target_col in headers else tgt
+        versioned = 'source_version' in headers or 'target_version' in headers
+        required = ('field_key', target_col, 'source_version', 'target_version') if versioned else ('field_key', target_col)
+        if any(headers.count(name) != 1 for name in required):
+            raise csv.Error('Missing or repeated translation column')
         for row in reader:
-            key = str(row.get('field_key') or '').strip()
+            if None in row or any(row[name] is None for name in required):
+                raise csv.Error('Extra or missing translation cell')
+            key = row['field_key'].strip()
             if not key:
                 continue
-            if target_col in row and row[target_col] is not None:
-                value = str(row[target_col])
-            elif tgt in row and row[tgt] is not None:
-                value = str(row[tgt])
-            else:
-                continue
-            version = row.get('target_version')
+            value = row[target_col]
+            source, version = row.get('source_version'), row.get('target_version')
+            if versioned and not all(re.fullmatch(r'[0-9a-f]{64}', digest) for digest in (source, version)):
+                raise csv.Error('Invalid translation version')
             # A later, unedited row in an older course may share the same key.
             if key not in updates or not version or csv_field_version(value) != version:
-                updates[key] = (value, row.get('source_version'), version)
+                updates[key] = (value, source, version)
     except csv.Error:
-        # For example a cell beyond the csv module's field limit or a stray NUL byte.
         raise ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400) from None
     return updates
 

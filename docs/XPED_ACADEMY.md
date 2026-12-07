@@ -68,6 +68,8 @@ A phone keeps its answers, drafts and take-home card of a meeting for 7 days fro
 
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
+To change a meeting link, send its new group in `meetings` and its last known group in `previousMeetings`, both keyed by the meeting ID. An empty string represents an unlinked meeting. Older report tabs prompt the editor to reopen the report before changing links.
+
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.
 
 A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step. A picture, or a drawing with an upright version for phones (`svgMarkupMobile`), keeps its caption under it on the phone, as on the big screen. A wide drawing without that version opens on request with “Bekijk de tekening”.

@@ -81,6 +81,29 @@ test('adding a group from an older report keeps a colleague’s new group', asyn
   await expect(dialog.getByRole('textbox', { name: 'Naam van groep Groningen' })).toBeVisible();
 });
 
+test('a late response protects its group and explains the alternatives in German', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: AUTH, data: { title: 'Gruppenergebnisse' },
+  })).json();
+  const api = academyOrigin + '/api/elearning/expeditions/' + expedition.id;
+  const { share } = await (await request.post(api + '/sharing', { headers: AUTH, data: {
+    action: 'update_public', enabled: true, collectResponses: true, groups: [{ name: 'West' }],
+  } })).json();
+  await page.context().addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  await page.getByRole('button', { name: 'Gruppen verwalten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gruppen verwalten' });
+  await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
+  const learner = academyOrigin + '/api/elearning/public/' + share.token;
+  const { collectionVersion } = (await (await request.get(learner)).json()).expedition.shareOptions;
+  expect((await request.post(learner + '/responses', { data: {
+    sessionId: 'lrn_late_group', cohort: 'west', consent: true, collectionVersion,
+  } })).ok()).toBe(true);
+  await dialog.getByRole('button', { name: 'Entfernen bestätigen' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Diese Gruppe hat Ergebnisse. Archivieren Sie die Gruppe oder führen Sie sie mit einer anderen Gruppe zusammen.');
+  expect((await (await request.get(api + '/responses', { headers: AUTH })).json()).cohortMeta.west.name).toBe('West');
+});
+
 test('Sharing preserves a report editor’s newer group and reports conflicting renames', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
     headers: AUTH, data: { title: 'Samen groepen beheren' },

@@ -99,6 +99,11 @@ class MemoryStore:
         rows = sorted(self.list('elearning_responses', *scope, limit=None), key=lambda row: row['_id'])
         return [row for row in rows if row['_id'] > after][:limit]
 
+    def group_has_responses(self, scope, slug):
+        field, value = scope
+        return any(row.get(field) == value and row.get('cohort') == slug
+                   for path, row in self.data.items() if path.rpartition('/')[0] == 'elearning_responses')
+
     def atomic(self, operation):
         with self.lock:
             before = deepcopy(self.data)

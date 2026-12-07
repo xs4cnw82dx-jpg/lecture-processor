@@ -1,5 +1,6 @@
 """Course writes, translator collaboration and the content returned to each role."""
 import csv
+import hashlib
 import io
 from copy import deepcopy
 
@@ -143,6 +144,79 @@ def test_stored_triple_can_be_repaired_one_collision_at_a_time(academy):
     assert client.post(url + '/duplicate', headers=ADMIN, json={}).status_code == 201
 
 
+@pytest.mark.parametrize('destination', ['step', 'station', 'another step', 'same-count-or-reduced'])
+def test_a_legacy_id_collision_cannot_spread_to_a_different_part_of_the_course(academy, destination):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    legacy = academy.store.get(path)
+    original = legacy['modules'][0]['steps'][0]
+    original['blocks'].extend([deepcopy(original['blocks'][0]), deepcopy(original['blocks'][0])])
+    other_step = {**deepcopy(original), 'id': 'elsewhere-step', 'blocks': []}
+    legacy['modules'].append({**deepcopy(legacy['modules'][0]), 'id': 'elsewhere', 'steps': [other_step]})
+    academy.store.put(path, legacy)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    incoming = client.get(url, headers=ADMIN).json['expedition']
+    original = incoming['modules'][0]['steps'][0]
+    moved = original['blocks'].pop()
+    elsewhere = incoming['modules'][1]
+    if destination == 'step':
+        elsewhere['steps'][0]['id'] = moved['id']
+    elif destination == 'station':
+        elsewhere['id'] = moved['id']
+    else:
+        elsewhere['steps'][0]['blocks'].append(moved)
+        if destination == 'same-count-or-reduced':
+            original['blocks'].pop()
+    refused = edit(client, url, incoming, lease)
+    assert refused.status_code == 400, refused.json
+    stored = academy.store.get(path)
+    assert stored['revision'] == legacy['revision']
+    assert stored['modules'][1]['steps'][0]['blocks'] == []
+
+
+def test_reordering_and_moving_an_intact_step_with_a_legacy_collision_remains_possible(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    legacy = academy.store.get(path)
+    step = legacy['modules'][0]['steps'][0]
+    step['blocks'].append(deepcopy(step['blocks'][0]))
+    legacy['modules'].append({**deepcopy(legacy['modules'][0]), 'id': 'elsewhere', 'steps': []})
+    academy.store.put(path, legacy)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course = client.get(url, headers=ADMIN).json['expedition']
+    first, second = course['modules']
+    step = first['steps'].pop()
+    step['blocks'].reverse()
+    step['title']['nl'] = 'Verplaatst en hernoemd'
+    second['steps'].append(step)
+    course['modules'].reverse()
+    saved = edit(client, url, course, lease)
+    assert saved.status_code == 200, saved.json
+    assert saved.json['expedition']['modules'][0]['steps'][0]['title']['nl'] == 'Verplaatst en hernoemd'
+
+
+def test_a_duplicated_parent_can_be_repaired_before_its_children(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    legacy = academy.store.get(path)
+    steps = legacy['modules'][0]['steps']
+    steps.append(deepcopy(steps[0]))
+    academy.store.put(path, legacy)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course = client.get(url, headers=ADMIN).json['expedition']
+    second = course['modules'][0]['steps'][1]
+    second['id'] = 'repaired-step'
+    saved = edit(client, url, course, lease)
+    assert saved.status_code == 200, saved.json
+    course = saved.json['expedition']
+    for block in course['modules'][0]['steps'][1]['blocks']:
+        block['id'] += '-repaired'
+    assert edit(client, url, course, lease).status_code == 200
+
+
 @pytest.mark.parametrize('access', ['member', 'link'])
 def test_translator_get_save_and_import_include_content_without_private_notes(academy, access):
     client = academy.client
@@ -264,7 +338,8 @@ def test_stale_uploaded_asset_is_left_pending_until_a_translator_explicitly_uses
     assert 'pending_session' not in academy.store.get('elearning_assets/other-image')
 
 
-def test_exported_translation_file_does_not_replace_edits_since_its_export(academy):
+@pytest.mark.parametrize('delimiter', [',', ';'])
+def test_exported_translation_file_does_not_replace_edits_since_its_export(academy, delimiter):
     client = academy.client
     url, _ = create(client)
     export = client.get(url + '/translations/export.csv?target=de', headers=ADMIN)
@@ -273,7 +348,7 @@ def test_exported_translation_file_does_not_replace_edits_since_its_export(acade
         if row['field_key'] == 'startPage.title':
             row['target_de'] = 'Guten Tag'
     out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=rows[0].keys())
+    writer = csv.DictWriter(out, fieldnames=rows[0].keys(), delimiter=delimiter, quoting=csv.QUOTE_ALL)
     writer.writeheader()
     writer.writerows(rows)
     def upload():
@@ -290,3 +365,90 @@ def test_exported_translation_file_does_not_replace_edits_since_its_export(acade
     translate('startPage.title', 'Neu', 'Welkom', 'Guten Tag')
     assert upload().status_code == 409
     assert client.get(url, headers=ADMIN).json['expedition']['startPage']['title']['de'] == 'Neu'
+
+
+@pytest.mark.parametrize('encoding', ['utf-8-sig', 'cp1252'])
+@pytest.mark.parametrize('separator_hint', ['', 'sep=;\r\n'])
+def test_excel_translation_file_can_use_semicolons_quotes_and_line_breaks(academy, separator_hint, encoding):
+    client = academy.client
+    url, _ = create(client)
+    endpoint = url + '/translations'
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    row = next(item for item in rows if item['field_key'] == 'startPage.title')
+    row['target_de'] = 'Grüße; "Öl", 3 €\nZeile zwei'
+    out = io.StringIO(newline='')
+    writer = csv.DictWriter(out, fieldnames=row, delimiter=';', quoting=csv.QUOTE_ALL)
+    writer.writeheader()
+    writer.writerow(row)
+    data = (separator_hint + out.getvalue()).encode(encoding)
+    def upload():
+        return client.post(endpoint + '/import?target=de', headers=ADMIN,
+                           data={'file': (io.BytesIO(data), 'vertalingen.csv')})
+    accepted = upload()
+    assert accepted.status_code == 200, accepted.json
+    assert accepted.json['expedition']['startPage']['title']['de'] == row['target_de']
+    assert upload().status_code == 200
+    refreshed = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    versions = {item['field_key']: item for item in csv.DictReader(io.StringIO(refreshed.data.decode('utf-8-sig')))}
+    assert versions['startPage.title']['target_version'] == hashlib.sha256(row['target_de'].encode('utf-8')).hexdigest()
+
+
+@pytest.mark.parametrize('prefix,invalid', [(b'', b'\x81'), (b'\xef\xbb\xbf', b'\xfc')])
+def test_undecodable_csv_upload_is_rejected_without_writing_replacement_characters(academy, prefix, invalid):
+    client = academy.client
+    url, course = create(client)
+    endpoint = url + '/translations'
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    row = next(item for item in rows if item['field_key'] == 'startPage.title')
+    row['target_de'] = 'BADBYTE'
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=row, delimiter=';')
+    writer.writeheader()
+    writer.writerow(row)
+    raw = prefix + out.getvalue().encode('utf-8').replace(b'BADBYTE', invalid)
+    refused = client.post(endpoint + '/import?target=de', headers=ADMIN, data={'file': (io.BytesIO(raw), 'bad.csv')})
+    assert refused.status_code == 400 and 'could not be read' in refused.json['error']
+    unchanged = client.get(url, headers=ADMIN).json['expedition']
+    assert unchanged['revision'] == course['revision'] and unchanged['startPage']['title']['de'] == 'Hallo'
+
+
+@pytest.mark.parametrize('malformation', ['missing version header', 'missing version cell', 'extra cell'])
+def test_incomplete_translation_spreadsheet_cannot_write_a_partial_result(academy, malformation):
+    client = academy.client
+    url, course = create(client)
+    endpoint = url + '/translations'
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.reader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    headings = rows[0]
+    row = next(item for item in rows[1:] if item[0] == 'startPage.title')
+    row[headings.index('target_de')] = 'Nieuwe vertaling'
+    if malformation == 'missing version header':
+        index = headings.index('source_version')
+        headings.pop(index)
+        row.pop(index)
+    elif malformation == 'missing version cell':
+        row[headings.index('source_version')] = ''
+    else:
+        row.append('Een extra cel door een verkeerd scheidingsteken')
+    out = io.StringIO()
+    csv.writer(out).writerows([headings, row])
+    refused = client.post(endpoint + '/import?target=de', headers=ADMIN, json={'csv': out.getvalue()})
+    assert refused.status_code == 400, refused.json
+    assert client.get(url, headers=ADMIN).json['expedition']['revision'] == course['revision']
+
+
+@pytest.mark.parametrize('language,notice', [('nl', 'Kopieer'), ('de', 'Kopieren Sie')])
+def test_old_translation_tab_gets_localized_recovery_before_reloading(academy, language, notice):
+    client = academy.client
+    client.set_cookie('xped-language', language)
+    url, course = create(client)
+    response = client.post(url + '/translations', headers=ADMIN, json={
+        'targetLanguage': 'de', 'textUpdates': {'startPage.title': 'Unsaved text'},
+    })
+    assert response.status_code == 409
+    assert notice in response.json['error']
+    assert response.json['conflicts']['text'] == ['startPage.title']
+    stored = client.get(url, headers=ADMIN).json['expedition']
+    assert stored['revision'] == course['revision'] and stored['startPage']['title']['de'] == 'Hallo'

@@ -303,9 +303,27 @@ def test_adding_a_group_reads_no_sessions_and_a_group_with_results_cannot_be_rem
     assert noord.status_code == zuid.status_code == 200 and 'elearning_responses' not in scans
     noord, zuid = noord.json['added'], zuid.json['added']
     assert submit(client, course['share']['token'], sessionId='learner_noord', cohort=noord['slug']).status_code == 200
+    scans.clear()
     assert client.post(groups, headers=ADMIN, json={'remove': noord['slug']}).status_code == 409
     kept = client.post(groups, headers=ADMIN, json={'remove': zuid['slug']})
     assert kept.status_code == 200 and kept.json['groups'] == [noord]
+    assert 'elearning_responses' not in scans
+
+
+def test_group_removal_checks_only_the_current_course_and_statistics_generation(academy):
+    client, store = academy.client, academy.store
+    eid = make_course(client)['id']
+    groups = f'{LIBRARY}/{eid}/groups'
+    for name in ('West', 'Oost'):
+        assert client.post(groups, headers=ADMIN, json={'add': name}).status_code == 200
+    _row(store, 'other-course', 'outside', cohort='west')
+    _row(store, eid, 'old', cohort='west', statisticsScope='previous')
+    _row(store, eid, 'current', cohort='oost', statisticsScope='current')
+    store.update_fields('elearning_expeditions/' + eid, {'_statisticsReset': {'version': 'current'}})
+
+    assert client.post(groups, headers=ADMIN, json={'remove': 'oost'}).status_code == 409
+    result = client.post(groups, headers=ADMIN, json={'remove': 'west'})
+    assert result.status_code == 200 and [g['slug'] for g in result.json['groups']] == ['oost']
 
 
 def test_deleting_a_folder_only_touches_the_authors_own_courses(academy, monkeypatch):

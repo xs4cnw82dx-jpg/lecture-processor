@@ -12,6 +12,7 @@ test.beforeEach(async ({page, academyOrigin}) => {
       currentUser:user(sessionStorage.getItem('fixture-member') || 'member-a'),
       onAuthStateChanged(fn) { observers.add(fn); queueMicrotask(() => fn(this.currentUser)); return () => observers.delete(fn); },
     };
+    window.fixtureAuthObserverCount = () => observers.size;
     window.selectFixtureMember = uid => {
       auth.currentUser = user(uid);
       sessionStorage.setItem('fixture-member', uid || '');
@@ -280,9 +281,12 @@ test('refreshing the results keeps the highlighted course until the question cha
 });
 
 test('signing in keeps the highlighted page, while switching accounts clears it', async ({page, academyOrigin}) => {
-  await page.route('**/api/academy/navigation', route => {
+  let release;
+  const nextMember = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/academy/navigation', async route => {
     const member = route.request().headers().authorization.replace('Bearer ', '');
-    return route.fulfill({json:payload('Route van ' + member)});
+    if (member === 'member-c') await nextMember;
+    return route.fulfill({json:payload('Route van ' + member, member !== 'member-c')});
   });
   await page.goto(academyOrigin + '/expedities');
   await page.evaluate(() => window.selectFixtureMember(null));
@@ -298,9 +302,152 @@ test('signing in keeps the highlighted page, while switching accounts clears it'
   await expect(selected).toHaveText('Instellingen');
   await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
 
-  await page.evaluate(() => window.selectFixtureMember('member-c'));
-  await expect(selected).toHaveCount(0);
+  try {
+    await page.evaluate(() => window.selectFixtureMember('member-c'));
+    await expect(selected).toHaveCount(0);
+    await expect(team).toBeHidden();
+    const reports = finder.locator('[data-ac-pages] > a[href="/resultaten"]');
+    await expect(reports).toBeHidden();
+    release();
+    await expect(reports).toBeVisible();
+    await expect(team).toBeHidden();
+    await expect(query).not.toHaveAttribute('aria-activedescendant', /./);
+  } finally { release(); }
+});
+
+test('refreshing a long list preserves where the reader scrolled and the keyboard choice', async ({ page, academyOrigin }) => {
+  const items = Array.from({ length: 22 }, (_, i) => ({
+    type: 'course', course: 'pad-' + i, title: 'Wandelpad ' + i, role: 'translate',
+  }));
+  let release, started;
+  const refresh = new Promise(resolve => { release = resolve; });
+  const refreshing = new Promise(resolve => { started = resolve; });
+  let hold = false, outage = false;
+  await page.route('**/api/academy/navigation', async route => {
+    if (outage) return route.fulfill({ status: 503, json: {} });
+    if (hold) { started(); await refresh; }
+    return route.fulfill({ json: { canCreate: false, studioAdmin: false, items, people: [] } });
+  });
+  try {
+    await page.goto(academyOrigin + '/expedities');
+    const finder = await showFinder(page);
+    const query = finder.getByRole('combobox');
+    const list = finder.getByRole('listbox');
+    const selected = finder.locator('[aria-selected="true"]');
+    await query.fill('wandelpad');
+    await expect(finder.getByRole('option')).toHaveCount(items.length);
+    await query.press('ArrowDown');
+    await expect(selected).toHaveText('Wandelpad 0');
+    await list.hover();
+    await page.mouse.wheel(0, 550);
+    const scrollTop = () => list.evaluate(el => el.scrollTop);
+    await expect.poll(scrollTop).toBeGreaterThan(200);
+    const readingAt = await scrollTop();
+    hold = true;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await refreshing;
+    expect(await scrollTop()).toBe(readingAt);
+    items[0].title = 'Wandelpad vernieuwd';
+    release();
+    await expect(selected).toHaveText(items[0].title);
+    expect(await scrollTop()).toBe(readingAt);
+    await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
+    await query.press('ArrowDown');
+    await expect(selected).toHaveText('Wandelpad 1');
+    await expect.poll(scrollTop).toBeLessThan(readingAt);
+
+    await page.mouse.wheel(0, 550);
+    await expect.poll(scrollTop).toBeGreaterThan(200);
+    const beforeOutage = await scrollTop();
+    outage = true;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const retry = finder.getByRole('button', { name: 'Opnieuw proberen' });
+    await expect(retry).toBeVisible();
+    await expect(finder.getByRole('option')).toHaveCount(0);
+    outage = false;
+    await retry.click();
+    await expect(selected).toHaveText('Wandelpad 1');
+    expect(await scrollTop()).toBe(beforeOutage);
+  } finally { release(); }
+});
+
+test('a destination withdrawn by a successful refresh needs a new keyboard selection when it returns', async ({ page, academyOrigin }) => {
+  let items = [{ type: 'course', course: 'noord', title: 'Wandelpad Noord', role: 'translate' }];
+  await page.route('**/api/academy/navigation', route => route.fulfill({ json: { canCreate: false, studioAdmin: false, items, people: [] } }));
+  await page.goto(academyOrigin + '/expedities');
+  const finder = await showFinder(page);
+  const query = finder.getByRole('combobox');
+  await query.fill('wandelpad');
+  const choice = finder.getByRole('option', { name: 'Wandelpad Noord' });
+  await expect(choice).toBeVisible();
+  await query.press('ArrowDown');
+  await expect(choice).toHaveAttribute('aria-selected', 'true');
+  const removed = items.pop();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(finder.locator('[data-ac-no-results]')).toBeVisible();
   await expect(query).not.toHaveAttribute('aria-activedescendant', /./);
-  await expect(team).toBeVisible();
-  await expect(selected).toHaveCount(0);
+  items.push(removed);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(choice).toBeVisible();
+  await expect(choice).toHaveAttribute('aria-selected', 'false');
+  await query.press('ArrowDown');
+  await expect(choice).toHaveAttribute('aria-selected', 'true');
+});
+
+test('reopening search does not register additional account observers', async ({ page, academyOrigin }) => {
+  await page.route('**/api/academy/navigation', route => route.fulfill({ json: payload('Zonroute') }));
+  await page.goto(academyOrigin + '/expedities');
+  const open = async () => {
+    const finder = await showFinder(page);
+    await finder.getByRole('combobox').fill('zonroute');
+    await expect(finder.getByRole('option', { name: 'Zonroute', exact: true })).toBeVisible();
+  };
+  await open();
+  const observers = await page.evaluate(() => window.fixtureAuthObserverCount());
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#ac-search')).toBeHidden();
+    await open();
+  }
+  expect(await page.evaluate(() => window.fixtureAuthObserverCount())).toBe(observers);
+});
+
+test('a permission change immediately clears previous results and replaces an older in-flight refresh', async ({ page, academyOrigin }) => {
+  const allowed = { canCreate:true, studioAdmin:true, courses:[{id:courseId, role:'owner'}] };
+  const withdrawn = { canCreate:false, studioAdmin:false, courses:[] };
+  const reportAccess = detail => page.evaluate(access => window.dispatchEvent(new CustomEvent('academy:workspace-access', { detail: access })), detail);
+  let releaseOld, releaseNew, startedOld, startedNew;
+  const old = new Promise(resolve => { releaseOld = resolve; });
+  const latest = new Promise(resolve => { releaseNew = resolve; });
+  const oldStarted = new Promise(resolve => { startedOld = resolve; });
+  const newStarted = new Promise(resolve => { startedNew = resolve; });
+  let version = 'initial';
+  await page.route('**/api/academy/navigation', async route => {
+    const answer = version;
+    if (answer === 'old') { startedOld(); await old; }
+    if (answer === 'withdrawn') { startedNew(); await latest; }
+    return route.fulfill({ json: answer === 'withdrawn' ? payload('', false) : payload('Besloten pad') });
+  });
+  try {
+    await page.goto(academyOrigin + '/expedities');
+    await reportAccess(allowed);
+    const finder = await showFinder(page);
+    const query = finder.getByRole('combobox');
+    await query.fill('besloten');
+    const choice = finder.getByRole('option', { name:'Besloten pad', exact:true });
+    await expect(choice).toBeVisible();
+    version = 'old';
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await oldStarted;
+    version = 'withdrawn';
+    await reportAccess(withdrawn);
+    await newStarted;
+    await expect(choice).toHaveCount(0);
+    releaseOld();
+    releaseNew();
+    await expect(finder.locator('[data-ac-no-results]')).toBeVisible();
+    await expect(choice).toHaveCount(0);
+    await query.fill('team');
+    await expect(finder.getByRole('option', { name:'Team', exact:true })).toHaveCount(0);
+  } finally { releaseOld(); releaseNew(); }
 });

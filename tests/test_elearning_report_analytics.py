@@ -368,7 +368,9 @@ def test_groups_can_be_linked_merged_and_archived_without_touching_an_answer(set
         return client.post(f'/api/elearning/expeditions/{course_id}/groups', json=body, headers=auth_headers('owner'))
 
     groups = [{'slug': 'noord', 'name': 'Noord'}, {'slug': 'zuid', 'name': 'Zuid'}]
-    assert save({'groups': groups, 'meetings': {'live-20261202-abc234': 'noord', 'made-up': 'noord'}}).json['meetings'] == {'live-20261202-abc234': 'noord'}
+    meeting = 'live-20261202-abc234'
+    assert save({'groups': groups, 'meetings': {meeting: 'noord'},
+                 'previousMeetings': {meeting: ''}}).json['meetings'] == {meeting: 'noord'}
     people = lambda query='': _report(client, course_id, query)['summary']['totalSessions']  # noqa: E731
     assert (people('?cohort=noord'), people('?cohort=zuid')) == (2, 1)
     assert save({'groups': [groups[0], {**groups[1], 'mergedInto': 'noord'}]}).status_code == 200

@@ -301,9 +301,10 @@ def _load_session(db, code: str) -> tuple[dict, dict]:
         return entry['session'], entry
 
 
-def _forget(code: str) -> None:
+def _forget(code: str, entry: dict | None = None) -> None:
     with _LIVE_LOCK:
-        _LIVE_CACHE.pop(code, None)
+        if entry is None or _LIVE_CACHE.get(code) is entry:
+            _LIVE_CACHE.pop(code, None)
 
 
 def _fresh(cached: dict | None, now_ts: float, stamp: tuple | None) -> bool:
@@ -1123,43 +1124,34 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     return updated
 
 
-def _store_update(runtime, db, code: str, updated: dict) -> None:
-    """Write only what a presenter can change.
-
-    The cached copy never restores a session that was deleted with its course, nor the
-    identity of a presenter whose account was removed meanwhile.
-    """
+def update_live_session(runtime, raw_code: str):
+    """PATCH /api/elearning/live-sessions/<code> (current owner/edit access only)."""
+    code = _normalize_code(raw_code)
+    db = studio._store(runtime)
+    cached_session, entry = _load_session(db, code)
     path = f'{LIVE_COLLECTION}/{code}'
+    expedition_id = cached_session['expedition_id']
 
     def store(tx):
-        # A cached check can serve polls, but a change must commit with today's permissions.
-        studio.access(runtime, updated['expedition_id'], required='edit', unit=tx, course_fields=())
-        if tx.get(path, fields=['code']) is None:
-            return False
-        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
-        return True
-
-    if not db.atomic(store):
-        _forget(code)
-        raise model.ElearningError('This live session was not found.', 404)
-
-
-def update_live_session(runtime, raw_code: str):
-    """PATCH /api/elearning/live-sessions/<code> (owner/edit only)."""
-    code = _normalize_code(raw_code)
-    _, entry = _load_session(studio._store(runtime), code)
-    db, course, _ = _presenter_access(runtime, entry)
-    body = studio.payload()
-    if 'cohort' in body:
-        # Read the groups again: a group made on the start screen a moment ago is not in the cached course.
-        exp = db.get(studio._exp_path(course['exp']['id']), fields=['id', 'share']) or course['exp']
-        body = {**body, 'cohort': _live_group(exp, str(body['cohort'] or ''))}
-    # Presenter changes apply one at a time to the latest session, so none is lost.
-    with entry['update_lock']:
-        with _LIVE_LOCK:
-            current = dict(entry['session'])
+        current = tx.get(path)
+        if current is None or current.get('expedition_id') != expedition_id or current.get('createdAt') != cached_session.get('createdAt'):
+            return None
+        # Check before parsing the change or loading course content, on every Firestore retry.
+        _, stub, _role, _who, _lang = studio.access(runtime, expedition_id, required='edit', unit=tx, course_fields=_STAMP_FIELDS)
+        body = studio.payload()
+        course = _course(db, entry, stamp=_stamp(stub))
+        if 'cohort' in body:
+            body = {**body, 'cohort': _live_group(stub, str(body['cohort'] or ''))}
         updated = _apply_update(body, current, entry, course['slides'])
-        _store_update(runtime, db, code, updated)
+        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
+        return course, updated
+
+    with entry['update_lock']:
+        stored = db.atomic(store)
+        if stored is None:
+            _forget(code, entry)
+            raise model.ElearningError('This live session was not found.', 404)
+        course, updated = stored
         with _LIVE_LOCK:
             entry['session'] = updated
     if _running(updated) and updated.get('ownerUid'):

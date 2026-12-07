@@ -223,6 +223,13 @@ class ElearningStore:
                 record('reads', max(1, len(page)))
                 return page
 
+            def group_has_responses(_, scope, slug):
+                field, value = scope
+                query = apply_where(self.db.collection('elearning_responses'), field, '==', value)
+                query = apply_where(query, 'cohort', '==', slug)
+                record('reads')
+                return bool(query.select([]).limit(1).get(transaction=transaction))
+
             def list(_, collection: str, field=None, value=None, operator: str = '==', limit: int | None = None, fields=None):
                 """Query inside the transaction, so a concurrent change to a returned document conflicts."""
                 query = self.db.collection(collection)

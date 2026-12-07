@@ -4,18 +4,21 @@
   const dialog = document.getElementById('ac-search');
   if (!dialog) return;
   const query = document.getElementById('ac-jump');
+  const list = document.getElementById('ac-finder-options');
   const extra = dialog.querySelector('[data-ac-matches]');
   const recentGroup = dialog.querySelector('[data-ac-recent]');
   const noResults = dialog.querySelector('[data-ac-no-results]');
   const loadError = dialog.querySelector('[data-ac-directory-error]');
+  const errorText = loadError.querySelector('.ac-notice-text');
   const pages = Array.from(dialog.querySelectorAll('[data-ac-pages] > a'));
   const { t: uiText, language } = window.Xped.i18n;
   const normalize = value => String(value || '').trim().toLocaleLowerCase(language)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const historyKey = 'xped.finder.history';
   let optionSerial = 0;
-  let account, uid, salt = '', history = [], entries = [], pending, ready = false, failed = false;
+  let account, client, uid, workspaceAccess, salt = '', history = [], entries = [], pending, ready = false, failed = false;
   let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
+  let recoveryScroll = 0;
 
   function writeHistory() {
     try {
@@ -43,6 +46,7 @@
     const previousUid = uid;
     uid = nextUid;
     clearResults(!previousUid);
+    workspaceAccess = null;
     history = [];
     salt = '';
     readHistory();
@@ -72,21 +76,31 @@
     if (option) highlighted = destination(option);
   }
 
-  function restoreHighlight() {
+  function restoreHighlight(confirmed) {
     const option = highlighted && Array.from(dialog.querySelectorAll('[role="option"]'))
       .find(item => !item.closest('[hidden]') && destination(item) === highlighted);
-    if (!option) return;
+    if (!option) {
+      if (confirmed) highlighted = '';
+      return;
+    }
     option.setAttribute('aria-selected', 'true');
     query.setAttribute('aria-activedescendant', option.id);
-    option.scrollIntoView({block:'nearest'});
+  }
+
+  function showLoadError(show) {
+    if (loadError.hidden === !show) return;
+    loadError.hidden = !show;
+    errorText.textContent = show ? uiText('finder.directoryFailed') : '';
   }
 
   function clearResults(keepHighlight) {
     if (keepHighlight) rememberHighlight(); else highlighted = '';
+    recoveryScroll = 0;
     entries = [];
     ready = false;
     failed = false;
-    loadError.hidden = true;
+    showLoadError(false);
+    pending?.abort();
     pending = null;
     query.removeAttribute('aria-activedescendant');
     extra.replaceChildren();
@@ -190,7 +204,9 @@
     return history.map(ref => authorized.get(ref)).filter(Boolean);
   }
 
-  function render() {
+  function render(confirmed = false) {
+    const scrollTop = confirmed && recoveryScroll ? recoveryScroll : list.scrollTop;
+    if (confirmed) recoveryScroll = 0;
     rememberHighlight();
     query.removeAttribute('aria-activedescendant');
     pages.forEach(page => page.setAttribute('aria-selected', 'false'));
@@ -219,25 +235,36 @@
         addItem(groups.get(entry.group), entry);
       }
     }
-    loadError.hidden = !failed;
+    showLoadError(failed);
     noResults.hidden = failed || pages.some(page => !page.hidden) || !!extra.childElementCount || !!recent.length || !!pending;
-    restoreHighlight();
+    restoreHighlight(confirmed);
+    list.scrollTop = scrollTop;
   }
 
   async function load() {
-    clearResults(true);
-    if (!dialog.open || !uid || uid !== account?.currentUser?.uid) { render(); return; }
-    const request = {};
+    if (!dialog.open) return;
+    const currentUid = account?.currentUser?.uid || null;
+    if (uid !== currentUid) changeMember(currentUid);
+    if (!uid) { render(); return; }
+    if (pending) return;
+    const request = new AbortController();
     pending = request;
     const member = uid;
-    render();
+    failed = false;
+    // Keep this member's visible list and reading position during a routine refresh.
+    // A changed identity or workspace scope clears it before starting a new request.
+    if (ready) noResults.hidden = true; else render();
     try {
-      const response = await window.Xped.auth.createAuthClient(account).authFetch('/api/academy/navigation');
+      client ||= window.Xped.auth.createAuthClient(account);
+      const response = await client.authFetch('/api/academy/navigation', {signal:request.signal});
       if (pending !== request || account.currentUser?.uid !== member) return;
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) { roleNav(false, false, []); history = []; writeHistory(); }
-        failed = true;
-        return;
+        if (response.status === 401 || response.status === 403) {
+          roleNav(false, false, []); history = []; writeHistory();
+          ready = false; recoveryScroll = 0;
+          highlighted = ''; query.removeAttribute('aria-activedescendant');
+        }
+        throw new Error('Directory unavailable');
       }
       const payload = await response.json();
       const found = await destinations(payload, salt);
@@ -247,8 +274,17 @@
       ready = true;
       history = authorizedRecents().map(entry => entry.ref);
       writeHistory();
-    } catch (_) { if (pending === request) failed = true; }
-    finally { if (pending === request) { pending = null; render(); } }
+    } catch (_) {
+      if (pending === request) {
+        if (ready) recoveryScroll = list.scrollTop;
+        entries = []; ready = false; failed = true;
+      }
+    } finally {
+      if (pending === request) {
+        pending = null;
+        if (account.currentUser?.uid !== member) load(); else render(ready);
+      }
+    }
   }
 
   try {
@@ -265,12 +301,25 @@
   }).observe(dialog, {attributes:true, attributeFilter:['open']});
   window.addEventListener('academy:workspace-access', event => {
     const {canCreate, studioAdmin, courses} = event.detail;
+    const scope = JSON.stringify([canCreate, studioAdmin, courses.map(course => [course.id, course.role]).sort()]);
+    const changed = workspaceAccess == null ? ready : workspaceAccess !== scope;
+    workspaceAccess = scope;
     roleNav(canCreate, studioAdmin, courses.map(course => course.role));
-    if (dialog.open) load();
+    if (dialog.open) {
+      if (changed) clearResults(true);
+      if (pending) render(); else load();
+    }
   });
   loadError.querySelector('button').addEventListener('click', () => { query.focus(); void load(); });
+  const forgetScroll = () => { recoveryScroll = 0; };
+  list.addEventListener('pointerdown', forgetScroll);
+  list.addEventListener('wheel', forgetScroll, {passive:true});
+  query.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') forgetScroll();
+  });
   query.addEventListener('input', () => {
     highlighted = '';
+    forgetScroll();
     query.removeAttribute('aria-activedescendant');
     render();
   });

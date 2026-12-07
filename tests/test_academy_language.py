@@ -198,7 +198,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
                     expected.add(call.args[0].value)
 
     # The API returns stable English messages shared with LP. Only the Academy UI
-    # translates these known messages; an author's custom pause note stays literal.
+    # translates these known messages. An old tab can also receive localized recovery copy directly.
     error_sources = (
         'lecture_processor/domains/elearning/model.py',
         'lecture_processor/domains/elearning/workbook.py',
@@ -220,7 +220,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
             if not call.args:
                 continue
             name = getattr(call.func, 'id', None) or getattr(call.func, 'attr', None)
-            if name == 'ElearningError' and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+            if name in ('ElearningError', 'academy_translate') and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
                 expected.add(call.args[0].value)
 
     def signature(text):

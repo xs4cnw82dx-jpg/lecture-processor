@@ -245,7 +245,7 @@ def test_stale_group_lists_and_targeted_edits_keep_other_editors_groups_and_link
     assert edit('west', 'archived', True, False).status_code == 200
 
     first, second = 'live-20261202-abc234', 'live-20261203-xyz567'
-    assert save({'meetings': {first: 'west'}}, editor).status_code == 200
+    assert save({'meetings': {first: 'west'}, 'previousMeetings': {first: ''}}, editor).status_code == 200
     linked = save({'meetings': {second: 'oost'}, 'previousMeetings': {second: ''}})
     assert linked.json['meetings'] == {first: 'west', second: 'oost'}
     assert save({'meetings': {first: 'oost'}, 'previousMeetings': {first: ''}}).status_code == 409
@@ -286,12 +286,47 @@ def test_sharing_and_reports_keep_each_others_group_changes_and_respect_removal_
     assert share({'groupChange': {'remove': 'west', 'previous': west}}).status_code == 409
     assert share({'groupChange': {'remove': 'oost'}}, editor).status_code == 403
     meeting = 'live-20261202-abc234'
-    assert report({'meetings': {meeting: 'oost'}}).status_code == 200
+    assert report({'meetings': {meeting: 'oost'}, 'previousMeetings': {meeting: ''}}).status_code == 200
     assert share({'groupChange': {'remove': 'oost'}}).status_code == 409
-    assert report({'meetings': {meeting: ''}}).status_code == 200
+    assert report({'meetings': {meeting: ''}, 'previousMeetings': {meeting: 'oost'}}).status_code == 200
     removed = share({'groupChange': {'remove': 'oost'}}).json['share']
     assert removed['groups'] == [{'slug': 'west', 'name': 'Nieuw West'}]
     assert removed['collectionVersion'] == created['collectionVersion']
+
+
+def test_legacy_meeting_unlink_prompts_for_reload_and_keeps_concurrent_links(academy):
+    client = academy.client
+    eid = make_course(client)['id']
+    url = f'{LIBRARY}/{eid}/groups'
+    first, second = 'live-20261202-abc234', 'live-20261203-xyz567'
+
+    def save(body):
+        return client.post(url, headers=ADMIN, json=body)
+
+    assert save({'add': 'West'}).status_code == 200
+    assert save({'meetings': {first: 'west'}, 'previousMeetings': {first: ''}}).status_code == 200
+    assert save({'meetings': {second: 'west'}, 'previousMeetings': {second: ''}}).status_code == 200
+    # A cached report used to express “unlink” by omitting the selected meeting.
+    for snapshot in ({}, {second: 'west'}):
+        response = save({'meetings': snapshot})
+        assert response.status_code == 409 and 'Open the report again' in response.json['error']
+    assert save({}).json['meetings'] == {first: 'west', second: 'west'}
+    updated = save({'meetings': {first: ''}, 'previousMeetings': {first: 'west'}})
+    assert updated.status_code == 200 and updated.json['meetings'] == {second: 'west'}
+    assert save({'add': 'Oost'}).status_code == 200
+    assert save({'meetings': {second: 'oost'}, 'previousMeetings': {second: 'west'}}).status_code == 200
+    assert save({'meetings': {second: 'west'}, 'previousMeetings': {first: 'west'}}).status_code == 409
+    # Adding a link in an old tab must not replay its stale assignment for another meeting.
+    assert save({'meetings': {first: 'west', second: 'west'}}).status_code == 409
+    assert save({}).json['meetings'] == {second: 'oost'}
+    assert save({'meetings': {second: 'oost'}}).status_code == 200  # An unchanged legacy snapshot is harmless.
+    assert save({'meetings': {second: ''}, 'previousMeetings': {second: 'oost'}}).status_code == 200
+    # A cached assignment or a new selection is indistinguishable after the stored link was removed.
+    for snapshot in ({first: 'west', second: 'oost'}, {second: 'oost'}):
+        assert save({'meetings': snapshot}).status_code == 409
+        assert save({}).json['meetings'] == {}
+    fresh = save({'meetings': {first: 'west'}, 'previousMeetings': {first: ''}})
+    assert fresh.status_code == 200 and fresh.json['meetings'] == {first: 'west'}
 
 
 def test_step_comment_snapshot_and_cached_overview_agree_after_another_tab_saves(academy, monkeypatch):
