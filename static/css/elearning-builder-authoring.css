@@ -354,22 +354,48 @@
 /* Saving again is a short button that never wraps; its name and tip say how many changes wait. */
 [data-product="academy"] .el-topbar .el-save-retry { display: inline-flex; flex: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; }
 [data-product="academy"] .el-topbar .el-save-retry[hidden] { display: none; }
+.ac-editor-status { display: contents; }
 /* The visibility of the course and its save state read as one line: Privé · Opgeslagen. */
 [data-product="academy"] #el-share-visibility:not([hidden]) + .el-save-chip::before { content: "·"; margin-inline-end: 5px; color: var(--theme-muted); }
 [data-product="academy"] .el-save-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+@media (min-width: 721px) {
+  [data-product="academy"] .el-topbar:has(.el-save-retry:not([hidden])) {
+    min-height: 58px; height: auto; padding-block: 4px;
+  }
+  [data-product="academy"] .el-title-wrap:has(.el-save-retry:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2px;
+  }
+  [data-product="academy"] .ac-editor-status:has(.el-save-retry:not([hidden])) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  }
+}
+
 @media (max-width: 720px) {
-  [data-product="academy"] .el-topbar .el-save-retry { width: 36px; padding: 0; justify-content: center; }
-  [data-product="academy"] .el-topbar .el-save-retry .el-save-retry-label { display: none; }
-  /* A phone: the name on the first line, ending in "…", and privacy and saving on the second. A text field
-     cannot end in "…", so the name stands over it until the author taps it to write. */
-  [data-product="academy"] .el-topbar .el-title-wrap:not(.is-writing-title) { grid-template-columns: auto auto minmax(0, 1fr); }
-  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { grid-row: 1; color: transparent; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 4px 6px;
+  }
+  [data-product="academy"] .el-topbar-left:not(:has(.is-writing-title)) { display: contents; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .ac-editor-menu { grid-area: 1 / 1; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .ac-editor-crumbs { grid-area: 1 / 2; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .el-topbar-right { grid-area: 1 / 4; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .el-topbar-center { grid-area: 3 / 1 / auto / -1; }
+  [data-product="academy"] .el-topbar .el-title-wrap:not(.is-writing-title) { display: contents; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) :is(.el-title-input, .el-title-shown) {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { color: transparent; }
   [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-shown {
-    display: block; grid-row: 1; grid-column: 1 / -1; align-self: center; min-width: 0; padding: 4px 5px;
+    display: block; align-self: center; min-width: 0; padding: 4px 5px;
     overflow: hidden; color: var(--theme-ink); font: 600 15px/1.35 var(--ac-font); text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
   }
-  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-save-chip { max-width: 100%; }
+  [data-product="academy"] .ac-editor-status {
+    grid-area: 2 / 1 / auto / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  }
+  [data-product="academy"] .el-title-wrap.is-writing-title .ac-editor-status { display: none; }
+  [data-product="academy"] .ac-editor-status .el-save-chip { overflow: visible; text-overflow: clip; white-space: normal; }
   [data-product="academy"] .ac-editor-notice { margin-inline: 10px; }
 }
 
@@ -587,3 +613,8 @@
   /* One field per line; the switch and the bin share the last one. */
   [data-product="academy"] .el-items-row > .el-items-cell:is(.is-category, .is-domain, .is-lowLabel, .is-highLabel) { grid-column: 1 / -1; }
 }
+
+.el-picker-split:has(.el-picker-preview-pane[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.el-picker-preview-pane[hidden] { display: none; }
+.el-picker-empty { display: grid; justify-items: start; gap: 10px; padding: 16px; }
+.el-picker-empty p { margin: 0; }
