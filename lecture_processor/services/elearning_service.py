@@ -1792,6 +1792,24 @@ def _empty_text_answer(kind, value):
     return False
 
 
+def _wordcloud_terms(value):
+    entries = value if isinstance(value, list) else str(value or '').split(',')
+    for entry in entries:
+        word = model.safe_text(entry, 40).strip().lower()
+        if word:
+            yield word
+
+
+def _shared_answer_withdrawn(previous, current):
+    if current is None:
+        return True
+    if 'wordcloud' not in previous or previous == current:
+        return False
+    old_words = Counter(_wordcloud_terms(previous['wordcloud']))
+    new_words = Counter(_wordcloud_terms(current.get('wordcloud')))
+    return not old_words <= new_words
+
+
 def _clean_report_rows(course, rows):
     """Earlier clients stored withdrawn text and word lists. Numeric zero is still an answer."""
     text_blocks = {block['id']: block['type'] for module in course.get('modules', []) for step in module.get('steps', [])
@@ -1971,8 +1989,7 @@ def public_submit_response(runtime, share_token: str):
                       'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
         # All workers stop serving the old words or counts as soon as the withdrawal commits.
         version = exp.get('_peerWithdrawalVersion', 0)
-        if any(bid not in peer_answers or ('wordcloud' in previous and previous != peer_answers[bid])
-               for bid, previous in (old.get('peerAnswers') or {}).items()):
+        if any(_shared_answer_withdrawn(previous, peer_answers.get(bid)) for bid, previous in (old.get('peerAnswers') or {}).items()):
             version += 1
             tx.update_fields(_exp_path(exp['id']), {'_peerWithdrawalVersion': version})
         return (exp['id'], (field, scope), version), doc_id, peer_answers
@@ -2019,11 +2036,7 @@ def _aggregate_block(block: dict, values: list) -> dict:
     if btype == 'wordcloud':
         words = Counter()
         for val in values:
-            entries = val if isinstance(val, list) else str(val or '').split(',')
-            for w in entries:
-                cleaned = model.safe_text(w, 40).strip().lower()
-                if cleaned:
-                    words[cleaned] += 1
+            words.update(_wordcloud_terms(val))
         return {'type': btype, 'count': count, 'words': [{'word': w, 'count': c} for w, c in words.most_common(40)]}
     if btype == 'ranking':
         rank_totals: Counter = Counter()

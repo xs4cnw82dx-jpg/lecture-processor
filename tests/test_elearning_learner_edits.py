@@ -167,6 +167,37 @@ def test_withdrawn_words_disappear_for_readers_on_another_worker(setup, monkeypa
     assert words_on_screen() == [word.lower() for word in remaining_words]
 
 
+def test_word_additions_and_reordering_reuse_the_scan_but_removing_an_occurrence_refreshes_it(setup, monkeypatch):  # noqa: F811
+    client, db = setup
+    course = _create_sample(client)
+    course['modules'][0]['steps'][0]['blocks'] = [
+        {'id': 'words', 'type': 'wordcloud', 'data': {}, 'settings': {'showPeerResults': True}},
+    ]
+    path = studio._exp_path(course['id'])
+    db.put(path, course)
+    url = '/api/elearning/public/' + course['share']['token']
+    body = {'sessionId': 'lrn_adding_words', 'peerDisclosureTypes': {'words': 'wordcloud'}}
+    monkeypatch.setattr(studio, 'PEER_RESULT_SECONDS', 0)
+    scans, listing = [], db.list
+    def scan(collection, *args, **kwargs):
+        scans.append(collection)
+        return listing(collection, *args, **kwargs)
+    monkeypatch.setattr(db, 'list', scan)
+    def display(entries):
+        assert _post_pilot_response(client, url + '/responses', json={**body, 'answers': {'words': entries}}).status_code == 200
+        words = client.get(url + '/aggregates/words').json['aggregate']['words']
+        return {word['word']: word['count'] for word in words}
+
+    assert display(['Zon']) == {'zon': 1}
+    assert display(['Zon', 'Lucht', 'Zon']) == {'zon': 2, 'lucht': 1}
+    assert display(['lucht', 'ZON', 'Zon']) == {'zon': 2, 'lucht': 1}
+    assert db.get(path).get('_peerWithdrawalVersion', 0) == 0
+    assert scans.count('elearning_responses') == 1
+    assert display(['Lucht', 'Zon']) == {'zon': 1, 'lucht': 1}
+    assert db.get(path)['_peerWithdrawalVersion'] == 1
+    assert scans.count('elearning_responses') == 2
+
+
 @pytest.mark.parametrize('feedback', [{'comment': '  '}, {}, {'clarity': None, 'engagement': None}, {'clarity': 9, 'comment': []}])
 def test_feedback_needs_a_rating_or_text_and_legacy_empty_feedback_is_hidden(setup, feedback):  # noqa: F811
     client, db = setup
