@@ -75,6 +75,16 @@ def listing(client, **cookies):
 
 
 @twice
+def test_course_saving_during_folder_removal_keeps_its_new_drawing_without_that_folder(academy):  # noqa: F811
+    store = academy.store
+    store.put('academy_drawing_folders/' + library.FOLDER, {'name': 'Uit cursussen', 'deleting': True})
+    course = create(academy.client, [drawing_block()])
+    [row] = from_courses(store).values()
+    assert row['folder'] == '' and row['fromCourse']['id'] == course['id']
+    assert store.get('academy_drawing_folders/' + library.FOLDER)['deleting']
+
+
+@twice
 def test_a_drawing_made_in_the_editor_is_kept_once_and_its_edits_update_that_entry(academy):  # noqa: F811
     client, store = academy.client, academy.store
     course = create(client, [drawing_block()])

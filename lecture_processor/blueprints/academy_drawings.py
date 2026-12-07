@@ -73,13 +73,17 @@ def _seed(db, user):
         existing = {key: unit.get(f'{FOLDERS}/map_{key}') for key in needed}
         current = {entry['key']: unit.get(f"{DRAWINGS}/tek_{entry['key']}") for entry in newer}
         stamp = studio.now()
+        previous_folders = set(marker.get('folders') or [])
+        available = {key for key, row in existing.items() if row and not row.get('deleting')}
         for key in needed:
-            if not existing[key] and key not in set(marker.get('folders') or []):
+            if not existing[key] and key not in previous_folders:
                 unit.put(f'{FOLDERS}/map_{key}', {'name': folders[key], 'createdAt': stamp})
+                available.add(key)
         for entry in missing:
             wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
-                'title': entry['title'], 'folder': f"map_{entry['folder']}", 'alt': entry['alt'][:400],
+                'title': entry['title'], 'folder': f"map_{entry['folder']}" if entry['folder'] in available else '',
+                'alt': entry['alt'][:400],
                 'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
@@ -94,7 +98,7 @@ def _seed(db, user):
                                                        **hashes(wide, upright), 'updatedAt': stamp})
         versions.update({entry['key']: _version(entry) for entry in missing + newer})
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
-                          'folders': sorted(set(marker.get('folders') or []) | needed), 'versions': versions})
+                          'folders': sorted(previous_folders | needed), 'versions': versions})
 
     db.atomic(add)
 
@@ -136,8 +140,10 @@ def list_drawings():
     if request.args.get('ids') is not None:
         # The code of the drawings a page shows now, for their pictures.
         ids = [model.identifier(value, 'drawing') for value in request.args['ids'].split(',') if value][:MAX_CODES]
-        rows = ((drawing_id, db.get(f'{DRAWINGS}/{drawing_id}')) for drawing_id in dict.fromkeys(ids))
-        return jsonify(drawings=[_public({**row, '_id': drawing_id}) for drawing_id, row in rows if row])
+        paths = {f'{DRAWINGS}/{drawing_id}': drawing_id for drawing_id in ids}
+        rows = db.get_many(list(paths))
+        return jsonify(drawings=[_public({**row, '_id': drawing_id}) for path, drawing_id in paths.items()
+                                 if (row := rows.get(path)) is not None])
     _seed(db, user)
     try:
         # The drawings of the courses from before drawings were kept by themselves, and of courses to try again.
@@ -148,14 +154,16 @@ def list_drawings():
     light = request.args.get('light') == '1'
     rows = db.list(DRAWINGS, limit=None, fields=SUMMARY_FIELDS if light else None)
     shown = _summary if light else _public
-    folders = sorted(({'id': row['_id'], 'name': _folder_label(row)} for row in db.list(FOLDERS, limit=None)),
-                     key=lambda folder: (folder['name'].casefold(), folder['id']))
+    folders, closing = [], []
+    for row in sorted(db.list(FOLDERS, limit=None), key=lambda row: (_folder_label(row).casefold(), row['_id'])):
+        target = closing if row.get('deleting') else folders
+        target.append({'id': row['_id'], 'name': _folder_label(row)})
     kept = [row for row in rows if not row.get('deletedAt')]
     for folder in folders:
         folder['count'] = sum(1 for row in kept if row.get('folder') == folder['id'])
     order = lambda row: (str(row.get('title', '')).casefold(), row['_id'])  # noqa: E731
     return jsonify(
-        folders=folders,
+        folders=folders, closingFolders=closing,
         # Removed drawings count too, until they are removed for good.
         capacity=library.capacity(len(rows)),
         drawings=[shown(row) for row in sorted(kept, key=order)],
@@ -204,7 +212,8 @@ def _fields(unit, data):
     folder = data.get('folder') or ''
     if folder:
         folder = model.identifier(folder, 'folder')
-        if not unit.get(f'{FOLDERS}/{folder}'):
+        selected = unit.get(f'{FOLDERS}/{folder}')
+        if not selected or selected.get('deleting'):
             raise model.ElearningError('This folder is unavailable.', 404)
     alt = data.get('alt') or ''
     if not isinstance(alt, str) or len(alt) > 400:
@@ -244,6 +253,7 @@ def create_drawing():
     result = {}
 
     def create(unit):
+        studio._require_author(runtime, user, unit)
         fields, removed = _fields(unit, data)
         stamp = studio.now()
         adopted, current = _slide_entry(unit, data, fields)
@@ -275,6 +285,7 @@ def change_drawing(drawing_id):
     result = {}
 
     def change(unit):
+        studio._require_author(runtime, user, unit)
         current = unit.get(path)
         if not current:
             raise model.ElearningError('This drawing is unavailable.', 404)
@@ -354,8 +365,10 @@ def restore_drawing(drawing_id):
             raise model.ElearningError('This drawing is unavailable.', 404)
         doc = {key: value for key, value in current.items() if key not in ('deletedAt', 'deletedBy', 'trashId', '_id')}
         # A drawing whose folder is gone comes back without a folder.
-        if doc.get('folder') and not unit.get(f"{FOLDERS}/{doc['folder']}"):
-            doc['folder'] = ''
+        if doc.get('folder'):
+            folder = unit.get(f"{FOLDERS}/{doc['folder']}")
+            if not folder or folder.get('deleting'):
+                doc['folder'] = ''
         unit.put(path, doc)
         result['drawing'] = _public({**doc, '_id': drawing_id})
 
@@ -378,7 +391,8 @@ def create_folder():
     folder_id = model.new_id('map')
 
     def create(unit):
-        if len(unit.list(FOLDERS, limit=MAX_FOLDERS + 1, fields=['name'])) >= MAX_FOLDERS:
+        folders = unit.list(FOLDERS, limit=None, fields=['deleting'])
+        if sum(not row.get('deleting') for row in folders) >= MAX_FOLDERS:
             raise model.ElearningError(f'There can be at most {MAX_FOLDERS} folders.', 409)
         unit.put(f'{FOLDERS}/{folder_id}', {'name': name, 'createdAt': studio.now()})
 
@@ -393,16 +407,32 @@ def change_folder(folder_id):
     path = f'{FOLDERS}/{folder_id}'
     name = _folder_name() if request.method == 'PATCH' else None
     db = studio._store(runtime)
-    if not db.get(path):
-        raise model.ElearningError('This folder is unavailable.', 404)
+    def claim(unit):
+        folder = unit.get(path)
+        if not folder:
+            if name is None:
+                return False
+            raise model.ElearningError('This folder is unavailable.', 404)
+        if name is None:
+            unit.update_fields(path, {'deleting': True})
+        elif folder.get('deleting'):
+            raise model.ElearningError('This folder is being removed.', 409)
+        else:
+            unit.update_fields(path, {'name': name}, remove=('names',))
+        return True
+
+    if not db.atomic(claim):
+        return jsonify(ok=True)
     if name is not None:
-        # A new name holds in every language.
-        db.atomic(lambda unit: unit.put(path, {**{k: v for k, v in (unit.get(path) or {}).items() if k not in ('_id', 'names')},
-                                                'name': name}))
         return jsonify(folder={'id': folder_id, 'name': name})
-    # Removing a folder keeps its drawings: they stand without a folder afterwards.
+    # Each drawing may have moved again after the query. A failed cleanup resumes on the next DELETE.
+    def unfile(unit, drawing_path):
+        current = unit.get(drawing_path, fields=['folder'])
+        if current and current.get('folder') == folder_id:
+            unit.update_fields(drawing_path, {'folder': ''})
+
     for row in db.list(DRAWINGS, 'folder', folder_id, limit=None, fields=['folder']):
         drawing_path = f"{DRAWINGS}/{row['_id']}"
-        db.atomic(lambda unit, drawing_path=drawing_path: unit.update_fields(drawing_path, {'folder': ''}))
+        db.atomic(lambda unit, path=drawing_path: unfile(unit, path))
     db.delete(path)
     return jsonify(ok=True)

@@ -106,6 +106,8 @@ test('permanent removal checks the same drawing is still in the trash', async ({
   await purge.click();
   await confirm.click();
   await expect(card).toHaveCount(0);
+  await expect(page.locator('#xd-empty')).toContainText('Geen verwijderde tekeningen');
+  await expect(page.locator('#xd-removed-help')).toBeHidden();
   expect((await request.get(url, { headers: AUTH })).status()).toBe(404);
 });
 
