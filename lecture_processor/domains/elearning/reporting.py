@@ -373,6 +373,11 @@ def _local_label(value, default_lang='nl'):
     return ''
 
 
+def pilot_comment(feedback):
+    value = feedback.get('comment') if isinstance(feedback, dict) else None
+    return value.strip() if isinstance(value, str) else ''
+
+
 def _step_comments(row):
     return [note for note in row.get('stepComments') or [] if isinstance(note, dict) and note.get('comment')]
 

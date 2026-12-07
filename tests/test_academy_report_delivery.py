@@ -1,4 +1,5 @@
 """Reporting through the API with synthetic courses, participants and storage."""
+from collections import OrderedDict
 from datetime import datetime
 import io
 import time
@@ -7,7 +8,7 @@ from openpyxl import load_workbook
 
 from lecture_processor.domains.elearning import workbook
 from lecture_processor.services import academy_overview
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, who
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit, who
 
 academy = academy_fixture
 
@@ -40,6 +41,65 @@ def test_empty_dashboard_periods_also_have_a_cache_limit(academy, monkeypatch):
         response = academy.client.get(f'/api/academy/overview?days={days}', headers=ADMIN)
         assert response.status_code == 200 and response.json['current']['sessions'] == 0
     assert scans == [eid] * 4
+
+
+def test_legacy_empty_pilot_comments_do_not_appear_in_overview_feedback(academy):
+    course = make_course(academy.client)
+    for n, feedback in enumerate(({'comment': '  '}, {'comment': []}, {'clarity': 4})):
+        academy.store.put(f'elearning_responses/legacy{n}', {
+            'expedition_id': course['id'], 'cohort': 'west', 'started_at': time.time(), 'pilotFeedback': feedback})
+    data = academy.client.get('/api/academy/overview?cohort=west', headers=ADMIN).json
+    assert data['current']['sessions'] == 3 and data['feedback'] == []
+
+
+def test_replacing_feedback_updates_other_workers_without_rescanning_unchanged_comments(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True, collectPilotFeedback=True)
+    token = course['share']['token']
+    learner = dict(sessionId='lrn_pilot_rating', cohort='west')
+    assert submit(client, token, **learner, pilotFeedback={'comment': 'Earlier text'}).status_code == 200
+    observed = []
+    scans = store.dashboard_sessions
+    def count(*args, **kwargs):
+        observed.append(args[0])
+        return scans(*args, **kwargs)
+    monkeypatch.setattr(store, 'dashboard_sessions', count)
+    def overview():
+        return client.get('/api/academy/overview?cohort=west', headers=ADMIN).json
+    assert [item['comment'] for item in overview()['feedback']] == ['Earlier text']
+    # The writer shares only storage with the worker that cached the overview.
+    with monkeypatch.context() as writer:
+        writer.setattr(academy_overview, '_periods', OrderedDict())
+        assert submit(client, token, **learner, completed=True).status_code == 200
+        assert submit(client, token, **learner, pilotFeedback={'comment': 'Earlier text', 'clarity': 3}).status_code == 200
+    assert len(overview()['feedback']) == 1 and len(observed) == 1
+    with monkeypatch.context() as writer:
+        writer.setattr(academy_overview, '_periods', OrderedDict())
+        assert submit(client, token, **learner, pilotFeedback={'clarity': 4}).status_code == 200
+    assert overview()['feedback'] == [] and len(observed) == 2
+    feedback = client.get(f"{LIBRARY}/{course['id']}/responses?cohort=west", headers=ADMIN).json['pilotFeedback']
+    assert len(feedback) == 1 and feedback[0]['clarity'] == 4 and not feedback[0]['comment']
+
+
+def test_erasing_one_meeting_removes_its_cached_count_and_comment_on_other_workers(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = make_course(client)
+    meeting = 'live-20261202-abc234'
+    for group, session in [('west', meeting), ('oost', 'live-20261202-def567')]:
+        store.put('elearning_responses/' + group, {
+            'expedition_id': course['id'], 'meeting': session, 'cohort': group,
+            'started_at': time.time(), 'pilotFeedback': {'comment': group}})
+    def overview(group):
+        return client.get('/api/academy/overview?cohort=' + group, headers=ADMIN).json
+    assert overview('west')['current']['sessions'] == overview('oost')['current']['sessions'] == 1
+    with monkeypatch.context() as writer:
+        writer.setattr(academy_overview, '_periods', OrderedDict())
+        response = client.post(f"{LIBRARY}/{course['id']}/meetings/erase", headers=ADMIN,
+                               json={'meeting': meeting, 'participants': 1})
+    assert response.status_code == 200
+    west = overview('west')
+    assert west['current']['sessions'] == 0 and west['feedback'] == []
+    assert [item['comment'] for item in overview('oost')['feedback']] == ['oost']
 
 
 def test_cached_overview_keeps_the_pooled_median_and_moves_sessions_after_a_group_merge(academy):

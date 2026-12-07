@@ -144,10 +144,11 @@ def _read_period(db, exp, previous, begin, stop):
 
 def _course_period(db, exp, previous, begin, stop, configured):
     share = exp.get('share') or {}
-    # Group moves do not bump the content revision. A move, a course edit or a statistics reset
-    # must immediately regroup the new summary, even within the short cache lifetime.
+    # Group moves, removed comments and meeting erasure can change a summary without
+    # editing course content. Every worker reads the current assignments and erasure marker.
     links = model.normalize_meetings(share.get('meetings'), configured)
-    key = (exp['id'], exp.get('revision'), exp.get('title'), reporting.response_generation(exp), previous, begin, stop,
+    key = (exp['id'], exp.get('revision'), exp.get('title'), reporting.response_generation(exp), exp.get('_overviewChange'),
+           previous, begin, stop,
            tuple((g['slug'], g.get('mergedInto')) for g in configured), tuple(sorted(links.items())))
     with _period_loaders[hash(key) % len(_period_loaders)]:
         with _session_lock:
@@ -187,9 +188,9 @@ def _drop(exp, incoming, lost):
 
 
 def _feedback(eid, title, row):
-    pilot = row.get('pilotFeedback') or {}
-    if pilot.get('comment'):
-        yield dict(id=eid, title=title, comment=pilot['comment'], at=row.get('updated_at') or row['started_at'])
+    comment = reporting.pilot_comment(row.get('pilotFeedback'))
+    if comment:
+        yield dict(id=eid, title=title, comment=comment, at=row.get('updated_at') or row['started_at'])
     for sc in row.get('stepComments') or []:
         if sc.get('comment'):
             yield dict(id=eid, title=title, comment=sc['comment'], step=sc.get('stepTitle') or '',

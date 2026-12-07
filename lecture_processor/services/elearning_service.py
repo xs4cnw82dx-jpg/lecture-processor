@@ -91,7 +91,7 @@ SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
                   'enabledLanguages', 'deliveryMode', 'archivedAt', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
-                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
+                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates', '_overviewChange')
 
 
 def now() -> float:
@@ -108,6 +108,12 @@ def _store(runtime) -> ElearningStore:
 
 def _exp_path(expedition_id: str) -> str:
     return 'elearning_expeditions/' + model.identifier(expedition_id, 'expedition id')
+
+
+def _invalidate_overview(unit, expedition_id):
+    # Every worker reads this marker with the course card. Change it in the same
+    # transaction that removes a comment or deletes a batch of meeting responses.
+    unit.update_fields(_exp_path(expedition_id), {'_overviewChange': secrets.token_hex(16)})
 
 
 def _grant_path(token: str) -> str:
@@ -1913,6 +1919,10 @@ def public_submit_response(runtime, share_token: str):
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
                                  'createdAt': _comment_time(saved_times.get((sid, comment), item.get('createdAt')),
                                                             started_at, ts)})
+        if isinstance(pilot, dict) and current_app.config.get('XPED_ACADEMY'):
+            old_comment = reporting.pilot_comment(old.get('pilotFeedback'))
+            if old_comment and old_comment != reporting.pilot_comment(feedback):
+                _invalidate_overview(tx, exp['id'])
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
@@ -2357,6 +2367,7 @@ def erase_meeting(runtime, expedition_id: str):
 
         def erase(unit, page=page):
             access(runtime, expedition_id, required='owner', unit=unit, course_fields=('id', 'title'))
+            _invalidate_overview(unit, expedition_id)
             for row in page:
                 unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
 
