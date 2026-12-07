@@ -7,13 +7,14 @@
   const extra = dialog.querySelector('[data-ac-matches]');
   const recentGroup = dialog.querySelector('[data-ac-recent]');
   const noResults = dialog.querySelector('[data-ac-no-results]');
+  const loadError = dialog.querySelector('[data-ac-directory-error]');
   const pages = Array.from(dialog.querySelectorAll('[data-ac-pages] > a'));
   const { t: uiText, language } = window.Xped.i18n;
   const normalize = value => String(value || '').trim().toLocaleLowerCase(language)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const historyKey = 'xped.finder.history';
   let optionSerial = 0;
-  let account, uid, salt = '', history = [], entries = [], pending, ready = false;
+  let account, uid, salt = '', history = [], entries = [], pending, ready = false, failed = false;
 
   function writeHistory() {
     try {
@@ -66,6 +67,8 @@
   function clearResults() {
     entries = [];
     ready = false;
+    failed = false;
+    loadError.hidden = true;
     pending = null;
     query.removeAttribute('aria-activedescendant');
     extra.replaceChildren();
@@ -197,7 +200,8 @@
         addItem(groups.get(entry.group), entry);
       }
     }
-    noResults.hidden = pages.some(page => !page.hidden) || !!extra.childElementCount || !!recent.length || !!pending;
+    loadError.hidden = !failed;
+    noResults.hidden = failed || pages.some(page => !page.hidden) || !!extra.childElementCount || !!recent.length || !!pending;
   }
 
   async function load() {
@@ -212,6 +216,7 @@
       if (pending !== request || account.currentUser?.uid !== member) return;
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) { roleNav(false, false, []); history = []; writeHistory(); }
+        failed = true;
         return;
       }
       const payload = await response.json();
@@ -222,7 +227,7 @@
       ready = true;
       history = authorizedRecents().map(entry => entry.ref);
       writeHistory();
-    } catch (_) { /* The local page shortcuts remain available. */ }
+    } catch (_) { if (pending === request) failed = true; }
     finally { if (pending === request) { pending = null; render(); } }
   }
 
@@ -243,6 +248,7 @@
     roleNav(canCreate, studioAdmin, courses.map(course => course.role));
     if (dialog.open) load();
   });
+  loadError.querySelector('button').addEventListener('click', () => { query.focus(); void load(); });
   query.addEventListener('input', render);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && dialog.open) load();
