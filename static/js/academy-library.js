@@ -54,7 +54,7 @@
     filters.hidden = !courses.length && !archivedFilter.value;
     if (archivedFilter.value === 'trash') return [];
     return courses.filter(course => Boolean(course.archived) === Boolean(archivedFilter.value)
-      && (!kindFilter.value || kindOf(course) === kindFilter.value || (kindOf(course) === 'hybrid' && !archivedFilter.value && kindFilter.value !== 'hybrid')));
+      && (!kindFilter.value || kindOf(course) === kindFilter.value || kindOf(course) === 'hybrid'));
   }
   function emptyText() { return archivedFilter.value === 'trash' ? '' : archivedFilter.value ? uiText('library.noneArchived') : uiText('library.noneOfKind'); }
   // A view without courses is an empty state with the way back, not a grey line.
@@ -405,24 +405,34 @@
   }
 
   let trashed = [];
+  const search = document.getElementById('el-dash-search');
+  search.addEventListener('input', () => { if (archivedFilter.value === 'trash') drawTrash(); });
+  document.getElementById('ac-trash-clear').addEventListener('click', () => {
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    search.focus();
+  });
   // Below the list when there is something in it, and a view of its own from the account menu.
   function drawTrash() {
     const alone = archivedFilter.value === 'trash';
+    const query = alone ? search.value.trim() : '';
+    const courses = query ? trashed.filter(course => (course.title || '').toLocaleLowerCase(language)
+      .includes(query.toLocaleLowerCase(language))) : trashed;
     trash.classList.toggle('is-alone', alone);
     trash.hidden = !alone && !trashed.length;
     if (alone) trash.open = true;
     else if (!trashed.length) trash.open = false;
-    document.getElementById('ac-trash-empty').hidden = trashed.length > 0;
+    if (alone) search.hidden = !trashed.length && !query;
+    document.getElementById('ac-trash-empty').hidden = courses.length > 0;
+    document.getElementById('ac-trash-empty-title').textContent = query ? uiText('library.noMatch', { query }) : uiText('library.trashEmptyTitle');
+    document.getElementById('ac-trash-empty-help').hidden = Boolean(query);
+    document.getElementById('ac-trash-clear').hidden = !query;
     trash.querySelector('.ac-trash-help').hidden = !trashed.length;
     // Folders and kinds say nothing about what is in the trash.
     document.body.classList.toggle('is-trash-view', alone);
-  }
-  function showTrash(courses, api, reload) {
-    trashApi = api;
-    reloadLibrary = reload;
-    trashed = courses;
-    drawTrash();
-    document.getElementById('ac-trash-title').textContent = uiText('trash.title', { count: courses.length });
+    document.getElementById('ac-trash-title').textContent = query
+      ? uiText('library.filteredCount', { count: trashed.length, visible: window.Xped.i18n.number(courses.length) })
+      : uiText('trash.title', { count: courses.length });
     // The trash is the same table as the library, with its own two actions per row.
     const host = document.getElementById('ac-trash-list');
     if (!courses.length) { host.replaceChildren(); return; }
@@ -448,7 +458,7 @@
       if (!course.erasing) {
         restore.type = 'button';
         restore.setAttribute('aria-label', uiText('trash.restore') + ' · ' + course.title);
-        restore.addEventListener('click', async () => { restore.disabled = true; await putBack(course, api, reload); restore.disabled = false; });
+        restore.addEventListener('click', async () => { restore.disabled = true; await putBack(course, trashApi, reloadLibrary); restore.disabled = false; });
       }
       const erase = node('button', uiText('trash.erase'), 'btn small danger');
       erase.type = 'button';
@@ -464,6 +474,12 @@
       });
     }
     host.replaceChildren(table);
+  }
+  function showTrash(courses, api, reload) {
+    trashApi = api;
+    reloadLibrary = reload;
+    trashed = courses;
+    drawTrash();
   }
   document.getElementById('ac-erase-cancel').addEventListener('click', () => window.XpedElearningIcons.closeDialogAnimated(eraseDialog));
   eraseForm.addEventListener('submit', async event => {

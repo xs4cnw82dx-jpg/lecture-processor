@@ -80,5 +80,9 @@
     <div data-ac-matches></div>
   </div>
   <p hidden role="status" data-ac-no-results>{{ xped_t('shell.noPages') }}</p>
+  <div data-ac-directory-error hidden class="ac-finder-error">
+    <p class="ac-notice" data-tone="warning" role="status"><span class="ac-notice-text">{{ xped_t('finder.directoryFailed') }}</span></p>
+    <button class="btn small" type="button">{{ xped_t('indexes.retry') }}</button>
+  </div>
 </dialog>
 {% endif %}

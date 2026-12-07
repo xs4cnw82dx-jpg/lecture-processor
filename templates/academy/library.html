@@ -61,7 +61,11 @@
       <details class="ac-trash" id="ac-trash" hidden>
         <summary><span id="ac-trash-title"></span></summary>
         <p class="ac-trash-help">{{ xped_t('trash.help') }}</p>
-        <div class="ac-empty" id="ac-trash-empty" hidden><p class="ac-empty-title">{{ xped_t('library.trashEmptyTitle') }}</p><p class="ac-empty-text">{{ xped_t('library.trashEmpty') }}</p></div>
+        <div class="ac-empty" id="ac-trash-empty" hidden>
+          <p class="ac-empty-title" id="ac-trash-empty-title">{{ xped_t('library.trashEmptyTitle') }}</p>
+          <p class="ac-empty-text" id="ac-trash-empty-help">{{ xped_t('library.trashEmpty') }}</p>
+          <button type="button" class="btn small" id="ac-trash-clear" hidden>{{ xped_t('Clear search') }}</button>
+        </div>
         <div id="ac-trash-list"></div>
       </details>
     </main>

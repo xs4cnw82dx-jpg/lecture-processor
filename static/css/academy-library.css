@@ -106,6 +106,7 @@
   [data-product="academy"] .ac-library-table .el-exp-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 12px; }
   .ac-library-table td[data-column=title], .ac-library-table td[data-column=actions] { grid-column: 1/-1; }
   .ac-library-table td[data-column=actions] { grid-row: auto; }
+  .ac-library-table td[data-column=state] { grid-column: 1 / -1; }
   [data-product="academy"] .ac-library-table .el-exp-card-actions { justify-content: start; flex-wrap: wrap; }
 }
 
@@ -160,6 +161,10 @@
 .ac-kind-choice span { display: grid; gap: 2px; }
 .ac-kind-choice small { color: var(--theme-muted-strong); font-size: 14px; line-height: 1.4; }
 @media (max-width: 640px) { .ac-library-filters { width: 100%; } .ac-library-filters > * { flex: 1 1 140px; min-width: 0; } }
+@media (max-width: 540px) {
+  .ac-library-filters:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ac-library-filters .app-select, .ac-library-filters .app-select-button { width: 100%; }
+}
 
 /* ---- One bar: folder, pins and folder menu, then kind, view and search ---- */
 .ac-library-bar {
