@@ -122,15 +122,16 @@ def test_a_course_is_erased_after_thirty_days_when_its_owner_opens_the_library(a
     assert not [c for c in courses if store.get('elearning_expeditions/' + c['id'])]
 
 
-@pytest.mark.parametrize('automatic', [False, True], ids=['manual', 'expired'])
+@pytest.mark.parametrize('erase_request', ['old-page', 'current-page', 'expired'])
 @pytest.mark.parametrize('retrash', [False, True], ids=['restored', 'trashed-again'])
-def test_restoring_a_course_supersedes_an_erase_that_has_not_closed_it(academy, monkeypatch, automatic, retrash):  # noqa: F811
+def test_restoring_a_course_supersedes_an_erase_that_has_not_closed_it(academy, monkeypatch, erase_request, retrash):  # noqa: F811
     client, store = academy.client, academy.store
     course = make_course(client)
     eid = course['id']
     stamp = service.now()
     monkeypatch.setattr(service, 'now', lambda: stamp)
     assert client.post(_trash(course), headers=ADMIN, json={}).status_code == 200
+    erase_options = {'json': {'trashedAt': stamp}} if erase_request == 'current-page' else {}
     store.put('elearning_responses/test-result', {'expedition_id': eid})
     stamp += (academy_trash.TRASH_DAYS + 1) * 86400
 
@@ -143,12 +144,11 @@ def test_restoring_a_course_supersedes_an_erase_that_has_not_closed_it(academy, 
         return original(*args, **kwargs)
 
     monkeypatch.setattr(academy_trash.elearning_storage, 'delete_expedition', restore_before_close)
-    if automatic:
+    if erase_request == 'expired':
         assert client.get(LIBRARY, headers=ADMIN).status_code == 200
         academy_trash.wait_for_erasing()
     else:
-        # Older library pages send the delete without the timestamp of their open dialog.
-        assert client.delete(f'{LIBRARY}/{eid}', headers=ADMIN).status_code == 409
+        assert client.delete(f'{LIBRARY}/{eid}', headers=ADMIN, **erase_options).status_code == 409
     kept = store.get('elearning_expeditions/' + eid)
     assert kept and not kept.get('deleted')
     assert kept.get('trashedAt') == (stamp if retrash else None)
