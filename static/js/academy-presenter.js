@@ -72,7 +72,7 @@
     slideNode: null,
     part: 0,
     // Changes waiting for the running request, and the last state the server confirmed.
-    queued: null,
+    queued: [],
     busy: false,
     confirmed: null,
     slideDir: 'next',
@@ -242,17 +242,20 @@
     }
     broadcastNotes();
     if (state.busy) {
-      // A hidden card toggles, so that change is never merged with another one.
-      if ('toggleHideReflection' in patch) return;
-      state.queued = Object.assign(state.queued || {}, patch);
+      // Settings may share a request. Send each moderation click separately and in order.
+      var last = state.queued[state.queued.length - 1];
+      if (last && !('toggleHideReflection' in last) && !('toggleHideReflection' in patch)) {
+        Object.assign(last, patch);
+      } else {
+        state.queued.push(patch);
+      }
       return;
     }
     state.busy = true;
     var next = patch;
     while (next && state.session) {
-      state.queued = null;
       await sendPatch(next);
-      next = state.queued;
+      next = state.queued.shift();
     }
     state.busy = false;
   }
@@ -273,9 +276,11 @@
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
       // A newer click is already on screen; its own answer follows.
-      if (!state.queued) applyPresenterState(data, seq);
+      if (!state.queued.length) applyPresenterState(data, seq);
     } catch (err) {
-      state.queued = null;
+      // Roll back dependent settings but still send deliberate moderation clicks.
+      state.queued = state.queued.filter(function (change) { return 'toggleHideReflection' in change; })
+        .map(function (change) { return { toggleHideReflection: change.toggleHideReflection }; });
       state.sharedParts = '';
       state.sharedPages = '';
       state.session = state.confirmed.session;
@@ -738,6 +743,7 @@
      stay while the pointer is on them, or a dialog or list is open. */
   var IDLE_AFTER = 3000;
   var idleTimer = 0;
+  var navigatingWithTab = false;
   function wake() {
     clearTimeout(idleTimer);
     doc.body.classList.remove('is-idle');
@@ -745,15 +751,26 @@
   }
   function rest() {
     if (!doc.fullscreenElement) return;
+    // Let keyboard users pause on a control. Leaving the dock starts a fresh idle timer.
+    if (navigatingWithTab && dock.contains(doc.activeElement)) return;
     if (dock.matches(':hover') || doc.querySelector('dialog[open], .app-select-menu.visible')) return wake();
-    // A button that is out of sight does not keep the keyboard: Space must not press it.
+    // A pointer click may leave the last button focused as the toolbar hides.
     if (dock.contains(doc.activeElement)) stageEl.focus({ preventScroll: true });
     doc.body.classList.add('is-idle');
   }
   doc.addEventListener('fullscreenchange', wake);
+  dock.addEventListener('focusout', function (event) { if (!dock.contains(event.relatedTarget)) wake(); });
   doc.addEventListener('mousemove', wake, { passive: true });
-  doc.addEventListener('pointerdown', wake, { passive: true });
-  doc.addEventListener('keydown', function (event) { if (event.key === 'Tab') wake(); }, true);
+  doc.addEventListener('pointerdown', function () {
+    navigatingWithTab = false;
+    wake();
+  }, { passive: true });
+  doc.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab') {
+      navigatingWithTab = true;
+      wake();
+    }
+  }, true);
   // Ending stops the session for everyone in the room, so it always asks first.
   btnEnd.addEventListener('click', function () { if (!endDialog.open) endDialog.showModal(); });
   doc.getElementById('xp-end-confirm').addEventListener('click', function () {
@@ -817,6 +834,7 @@
   }
   function signInAgain() {
     state.session = null;
+    state.queued = [];
     showProblem(uiText('presenter.signInAgain'), false);
   }
 
@@ -842,6 +860,7 @@
         throw Object.assign(new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.startFailed')), { shown: true });
       }
       await fontsReady();
+      if (state.session && state.session.code !== data.session.code) state.queued = [];
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};

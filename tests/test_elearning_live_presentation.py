@@ -890,6 +890,78 @@ def test_phones_only_see_languages_a_learner_would_see(live_env):
     assert phone['currentSlide']['title'] == {'nl': 'Stelling'}
 
 
+def test_phone_prejoin_and_meeting_header(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    phone = f'/api/elearning/public/live/{code}'
+    assert client.get(phone).json['participantNum'] is None
+    headers = {'X-Xped-Participant': 'synthetic_phone_001'}
+    joined = client.get(phone, headers=headers).json
+    assert joined['participantNum'] == 1
+    assert client.post(phone + '/answer', headers=headers, json={'blockId': 'blk_mf', 'value': 'myth'}).json['ok']
+    assert client.get(phone, headers=headers).json['myAnswers'] == {'blk_mf': 'myth'}
+    assert client.get(phone).json['myAnswers'] == {}
+
+
+def test_phone_from_an_older_meeting_keeps_its_answers_with_a_scoped_token(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    phone = f'/api/elearning/public/live/{code}'
+    old = 'older_phone_membership'
+    assert client.post(phone + '/answer', json={'sessionId': old, 'blockId': 'blk_mf', 'value': 'fact'}).json['ok']
+    migrated = client.get(phone, headers={'X-Xped-Participant': old, 'X-Xped-Renew-Participant': '1'}).json
+    assert migrated['myAnswers'] == {'blk_mf': 'fact'}
+    scoped = migrated['participantToken']
+    assert old not in scoped
+    resumed = client.get(phone, headers={'X-Xped-Participant': scoped}).json
+    assert (resumed['participantNum'], resumed['myAnswers']) == (migrated['participantNum'], migrated['myAnswers'])
+
+
+@pytest.mark.parametrize(('language', 'expected'), [('de', 'de'), ('en', 'nl'), (None, 'nl')])
+def test_live_results_record_the_available_language_the_phone_displayed(live_env, language, expected):
+    client, db = live_env
+    course = _seed_presentation_course(db, collect=True)
+    course['enabledLanguages'] = ['nl', 'de']
+    for _, _, field in model._walk_localized_fields(course):
+        if field.get('nl'):
+            field['de'] = 'Geprüfter Text'
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client)
+    phone = f'/api/elearning/public/live/{code}'
+    assert client.get(phone).json['enabledLanguages'] == ['nl', 'de']
+    body = {'sessionId': 'synthetic_phone_001', 'blockId': 'blk_mf', 'value': 'fact',
+            'consent': True, 'collectionVersion': 'v1'}
+    if language:
+        body['language'] = language
+    assert client.post(phone + '/answer', json=body).json['stored']
+    row, = [value for path, value in db.data.items() if path.startswith('elearning_responses/')]
+    assert row['language'] == expected
+
+
+def test_presenter_changes_follow_the_current_editor_role(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    course['members']['translator@example.test'] = 'edit'
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client)
+    session = f'/api/elearning/live-sessions/{code}'
+    headers = _auth('translator')
+    assert client.get(session + '/presenter-state', headers=headers).status_code == 200
+    db.update_fields('elearning_expeditions/pres-course', {'members': {'translator@example.test': 'translate'}})
+    assert client.patch(session, headers=headers, json={'votingLocked': True}).status_code == 403
+    assert db.get('elearning_live_sessions/' + code)['votingLocked'] is False
+
+
+def test_waiting_presenter_gets_just_the_course_title_after_authorization(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    url = '/api/elearning/expeditions/pres-course/live-sessions?context=1'
+    assert client.get(url, headers=_auth()).json == {'session': None, 'expedition': {'title': 'Live Pijnlezing'}}
+    assert client.get(url, headers=_auth('outsider')).status_code == 403
+
+
 def test_a_slide_number_that_is_not_finite_is_rejected(live_env):
     client, db = live_env
     _seed_presentation_course(db)

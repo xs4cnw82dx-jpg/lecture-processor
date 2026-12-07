@@ -16,7 +16,8 @@ import threading
 import time
 from collections import Counter
 
-from flask import g, jsonify, make_response, request
+from flask import current_app, g, jsonify, make_response, request
+from itsdangerous import BadData, URLSafeTimedSerializer
 
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.domains.rate_limit import limiter
@@ -87,7 +88,7 @@ _MAX_SLIDE_PART = 99
 # Written answers are shown a page of whole cards at a time; a page holds at least one card. The cards of all
 # questions of a slide part count together.
 _MAX_CARD_PAGE = 999
-_RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset', 'defaultLanguage']
+_RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset']
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
 
@@ -131,6 +132,24 @@ def participant_key(code: str, sid: str) -> str:
     """A per-session participant id that cannot be turned back into the phone's own id."""
     digest = hashlib.sha256(f'{code}:{sid}'.encode()).hexdigest()[:20]
     return f'live-{code.lower()}-{digest}'
+
+
+def _phone_signer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt='academy-live-phone-v1')
+
+
+def _phone_key(code: str, credential: str) -> str:
+    # An upgraded phone from an older meeting carries its signed participant key.
+    # The unsigned key is also visible to the presenter, so cannot prove membership.
+    if credential.startswith('v1.'):
+        if len(credential) > 256:
+            return ''
+        try:
+            key = _phone_signer().loads(credential[3:], max_age=7 * 86400)
+        except BadData:
+            return ''
+        return key if isinstance(key, str) and key.startswith(f'live-{code.lower()}-') else ''
+    return participant_key(code, credential) if model.valid_session_id(credential) else ''
 
 
 def _status(session: dict) -> str:
@@ -713,7 +732,7 @@ def _free_code(unit) -> str:
     raise model.ElearningError('Could not generate a live session code. Please try again.', 503)
 
 
-def _start_session(db, new_session: dict, *, force_new: bool) -> tuple[dict, bool]:
+def _start_session(runtime, db, new_session: dict, *, force_new: bool) -> tuple[dict, bool]:
     """The presenter's running session for the course, or a new one: (session, True when it is new).
 
     One transaction reads the presenter's pointer and the session it names, and writes a new
@@ -726,6 +745,7 @@ def _start_session(db, new_session: dict, *, force_new: bool) -> tuple[dict, boo
     pointer_path = _running_path(expedition_id, uid)
 
     def start(unit):
+        studio.access(runtime, expedition_id, required='edit', unit=unit, course_fields=())
         pointer = unit.get(pointer_path)
         if not force_new:
             code = str(pointer.get('code') or '') if pointer is not None else _listed_running_code(unit, expedition_id, uid)
@@ -768,7 +788,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     # Two clicks, or two screens that start at the same moment, get one session.
     with _START_LOCKS[hash((expedition_id, who['id'])) % len(_START_LOCKS)]:
         now_ts = _now()
-        session_doc, created = _start_session(db, {
+        session_doc, created = _start_session(runtime, db, {
             'expedition_id': expedition_id,
             'ownerUid': who['id'],
             'cohort': _live_group(exp, requested_cohort),
@@ -892,7 +912,7 @@ def _presenter_check_key(expedition_id: str) -> tuple | None:
     return hashlib.sha256(f'{signed}\n{grant}'.encode()).hexdigest(), expedition_id
 
 
-def _authorize_presenter(runtime, expedition_id: str) -> tuple:
+def _authorize_presenter(runtime, expedition_id: str, *, with_title: bool = False) -> tuple:
     """Return (db, small course read or None, user id) for somebody who may steer this course's sessions.
 
     A presenter screen asks every two seconds. Who was allowed in the last 30 seconds is not
@@ -903,9 +923,10 @@ def _authorize_presenter(runtime, expedition_id: str) -> tuple:
     now_ts = _now()
     with _LIVE_LOCK:
         known = _PRESENTERS.get(key) if key else None
-    if known and known[0] > now_ts:
+    if not with_title and request.method == 'GET' and known and known[0] > now_ts:
         return db, None, known[1]
-    db, stub, _role, who, _ = studio.access(runtime, expedition_id, required='edit', course_fields=_STAMP_FIELDS)
+    fields = (*_STAMP_FIELDS, 'title') if with_title else _STAMP_FIELDS
+    db, stub, _role, who, _ = studio.access(runtime, expedition_id, required='edit', course_fields=fields)
     if key:
         signed_in = getattr(g, 'elearning_user', None) or {}
         until = min(now_ts + _PRESENTER_CHECK_SECONDS, float(signed_in.get('exp') or math.inf))
@@ -1102,7 +1123,7 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     return updated
 
 
-def _store_update(db, code: str, updated: dict) -> None:
+def _store_update(runtime, db, code: str, updated: dict) -> None:
     """Write only what a presenter can change.
 
     The cached copy never restores a session that was deleted with its course, nor the
@@ -1111,6 +1132,8 @@ def _store_update(db, code: str, updated: dict) -> None:
     path = f'{LIVE_COLLECTION}/{code}'
 
     def store(tx):
+        # A cached check can serve polls, but a change must commit with today's permissions.
+        studio.access(runtime, updated['expedition_id'], required='edit', unit=tx, course_fields=())
         if tx.get(path, fields=['code']) is None:
             return False
         tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
@@ -1136,7 +1159,7 @@ def update_live_session(runtime, raw_code: str):
         with _LIVE_LOCK:
             current = dict(entry['session'])
         updated = _apply_update(body, current, entry, course['slides'])
-        _store_update(db, code, updated)
+        _store_update(runtime, db, code, updated)
         with _LIVE_LOCK:
             entry['session'] = updated
     if _running(updated) and updated.get('ownerUid'):
@@ -1181,9 +1204,12 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
 
 def get_running_session(runtime, expedition_id: str):
     """GET /api/elearning/expeditions/<id>/live-sessions: the presenter's own running session, for a second screen."""
-    db, stub, uid = _authorize_presenter(runtime, expedition_id)
+    with_title = request.args.get('context') == '1'
+    db, stub, uid = _authorize_presenter(runtime, expedition_id, with_title=with_title)
     code = _resumable_session(db, expedition_id, uid)
     if not code:
+        if with_title:
+            return jsonify(session=None, expedition={'title': stub.get('title', '')})
         return jsonify(session=None)
     _, entry = _load_session(db, code)
     # The whole course is read only when a session runs and its copy here is out of date.
@@ -1269,9 +1295,11 @@ def public_get_live_state(runtime, raw_code: str):
     _, entry = _load_session(db, code)
     if entry.get('closed'):
         return _closed_reply(code)
-    sid = str(request.args.get('sid') or '').strip()
-    key = participant_key(code, sid) if model.valid_session_id(sid) else ''
-    participant_meta = _touch_participant(runtime, entry, key, _network())
+    # Already-open older phones still send their original query parameter.
+    sid = str(request.headers.get('X-Xped-Participant') or request.args.get('sid') or '').strip()
+    key = _phone_key(code, sid)
+    renew = bool(key and not sid.startswith('v1.') and request.headers.get('X-Xped-Renew-Participant') == '1')
+    participant_meta = _touch_participant(runtime, entry, key, _network()) if key else None
     try:
         course = _course(db, entry)
     except model.ElearningError:
@@ -1293,7 +1321,7 @@ def public_get_live_state(runtime, raw_code: str):
              int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
     etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
             f'-{int(spotlight_active)}-{int(stores)}-{status}"')
-    if request.headers.get('If-None-Match') == etag:
+    if not renew and request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)
 
     # A session that is over shows its closing card; the slides stay out.
@@ -1315,6 +1343,7 @@ def public_get_live_state(runtime, raw_code: str):
         status=status,
         title=course['exp'].get('title', ''),
         defaultLanguage=audience.get('defaultLanguage', 'nl'),
+        enabledLanguages=audience.get('enabledLanguages') or [audience.get('defaultLanguage', 'nl')],
         startPage=audience.get('startPage') or {},
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),
@@ -1330,6 +1359,7 @@ def public_get_live_state(runtime, raw_code: str):
         myAnswers=my_answers,
         storesAnswers=stores,
         collectionVersion=course['collectionVersion'] if stores else '',
+        **({'participantToken': 'v1.' + _phone_signer().dumps(key)} if renew else {}),
     ))
     return _phone_headers(resp, etag, entry)
 
@@ -1355,14 +1385,13 @@ def _results_check(db, entry: dict, course: dict) -> dict:
             'collects': options['collectResponses'],
             'version': options['collectionVersion'],
             'scope': reporting.response_scope({**course, 'id': exp_id}),
-            'language': course.get('defaultLanguage', 'nl'),
         }
         entry['results'] = known
         return known
 
 
 def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
-                     block_id: str, value, consent_version: str) -> bool:
+                     block_id: str, value, consent_version: str, language) -> bool:
     """Add one answer to the course results if the course still collects under the version the phone saw.
 
     Each consent version gets its own row, so answers given under earlier settings keep their own consent.
@@ -1379,10 +1408,13 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
     field, scope = check['scope']
     doc_id = f'{scope}__{session_id}'
     path = 'elearning_responses/' + doc_id
+    audience = course['audience']
+    available = audience.get('enabledLanguages') or []
 
     def save(tx):
         # Only this participant's own row is read: their earlier answers stay in it.
         old = tx.get(path) or {}
+        shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
         answers[block_id] = value
         visited = list(old.get('visitedStepIds') or [])
@@ -1390,7 +1422,7 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
             visited.append(step_id)
         tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': session_id,
                       'liveParticipant': key, 'cohort': cohort, 'meeting': meeting,
-                      'language': check['language'],
+                      'language': shown_language if shown_language in available else audience.get('defaultLanguage', 'nl'),
                       'answers': answers, 'peerAnswers': {}, 'consentVersion': consent_version,
                       'consented_at': old.get('consented_at', ts), 'visitedStepIds': visited,
                       'completed': False, 'pilotFeedback': None, 'stepComments': [],
@@ -1413,10 +1445,10 @@ def public_submit_live_answer(runtime, raw_code: str):
         raise model.ElearningError('Voting is locked for this slide.', 409)
 
     body = studio.payload()
-    sid = str(body.get('sessionId') or '').strip()
-    if not model.valid_session_id(sid):
+    sid = str(request.headers.get('X-Xped-Participant') or body.get('sessionId') or '').strip()
+    key = _phone_key(code, sid)
+    if not key:
         raise model.ElearningError('Invalid learner session id.', 400)
-    key = participant_key(code, sid)
     allowed, retry = limiter.check_rate_limit(
         key='elearning:live-phone:' + key, limit=PHONE_ANSWERS_PER_MINUTE, window_seconds=60,
         runtime=runtime, local_only=True,
@@ -1455,7 +1487,7 @@ def public_submit_live_answer(runtime, raw_code: str):
     # The version is new each time the settings change, so another version than the course's is never stored.
     if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
         stored = _save_to_results(db, entry, course, code, key, session_doc,
-                                  current_slide['stepId'], block_id, clean_value, consent_version)
+                                  current_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
 
     with _LIVE_LOCK:
         answers = entry['answers'].setdefault(block_id, {})

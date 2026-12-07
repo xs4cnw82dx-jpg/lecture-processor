@@ -3,7 +3,7 @@ const { test, expect } = require('./helpers/academy-service');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
 // A course with every kind of question a phone can answer, next to the starter's own slides.
-async function liveCourse(request, origin, change) {
+async function liveCourse(request, origin, change, { collect = false } = {}) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const text = nl => ({ nl, de: '', en: '' });
   starter.modules.push({ id: 'mod_more', title: text('Extra vragen'), domain: 'general', estimatedMinutes: 5, visibleToLearners: true, steps: [
@@ -25,6 +25,12 @@ async function liveCourse(request, origin, change) {
   const created = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter });
   expect(created.ok(), await created.text()).toBe(true);
   const { expedition } = await created.json();
+  if (collect) {
+    const sharing = await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+      headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true },
+    });
+    expect(sharing.ok()).toBe(true);
+  }
   const started = await (await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH, data: {} })).json();
   const patch = async data => {
     const response = await request.patch(origin + '/api/elearning/live-sessions/' + started.session.code, { headers: AUTH, data });
@@ -93,6 +99,134 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
   });
 }
 
+test('opening a meeting is anonymous and joining gives only that meeting a phone identity', async ({ academyOrigin, browser, request }) => {
+  const first = await liveCourse(request, academyOrigin, undefined, { collect: true });
+  const second = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  const polls = [];
+  page.on('request', req => {
+    if (req.method() === 'GET' && req.url().includes('/api/elearning/public/live/')) {
+      polls.push({ url: new URL(req.url()), member: req.headers()['x-xped-participant'] });
+    }
+  });
+  try {
+    await page.goto(academyOrigin + '/doe-mee');
+    await page.evaluate(() => localStorage.setItem('xped_live_sid', 'old_unjoined_phone'));
+    for (const meeting of [first, second]) {
+      await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
+      const join = page.getByRole('button', { name: 'Doe mee' });
+      await expect(join).toBeVisible();
+      if (meeting === first) await expect(page.locator('.xl-privacy-line')).toContainText('de taal van de getoonde vragen en het uur waarin je antwoordt');
+      expect((await meeting.patch({})).participantCount).toBe(0);
+      expect(polls.at(-1).member).toBeUndefined();
+      expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), meeting.code)).toBeNull();
+      await join.click();
+      await expect.poll(async () => (await meeting.patch({})).participantCount).toBe(1);
+    }
+    expect(polls.every(poll => !poll.url.search)).toBe(true);
+    expect(new Set(polls.map(poll => poll.member).filter(Boolean)).size).toBe(2);
+    expect(polls.every(poll => poll.member !== 'old_unjoined_phone')).toBe(true);
+    const expires = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).expiresAt, second.code);
+    expect(expires).toBeGreaterThan(Date.now());
+    await page.reload();
+    await expect(page.locator('.xl-wait-card')).toBeVisible();
+    expect(await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).expiresAt, second.code)).toBe(expires);
+    await page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true }).click();
+    await page.getByRole('button', { name: 'Wis van dit apparaat' }).click();
+    await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible();
+    await expect(page.locator('#xl-status-text')).toHaveText('Deze bijeenkomst is van dit apparaat gewist.');
+    expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), second.code)).toBeNull();
+    await page.goto(academyOrigin + '/doe-mee/' + first.code);
+    await expect(page.locator('.xl-wait-card')).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('single choice uses one Tab stop and arrow keys select and send an answer', async ({ academyOrigin, browser, request }) => {
+  const meeting = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser);
+  try {
+    await meeting.patch({ currentSlideIndex: meeting.index('blk_9_1') });
+    await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    const radios = page.locator('[data-block-id="blk_9_1"]').getByRole('radio');
+    await radios.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(radios.nth(1)).toBeFocused();
+    await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    expect(await radios.evaluateAll(options => options.filter(option => option.tabIndex === 0).length)).toBe(1);
+    await page.keyboard.press('Home');
+    await expect(radios.first()).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('ArrowUp');
+    await expect(radios.last()).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await radios.evaluateAll(options => options.includes(document.activeElement))).toBe(false);
+    await page.locator('#xl-forget summary').click();
+    const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
+    await expect.poll(() => erase.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 3));
+    })).toBe(true);
+  } finally { await context.close(); }
+});
+
+test('a bilingual phone sends the language of the question it shows', async ({ academyOrigin, browser, request }) => {
+  const meeting = await liveCourse(request, academyOrigin, course => {
+    course.enabledLanguages = ['nl', 'de'];
+    function translate(value) {
+      if (!value || typeof value !== 'object') return;
+      if (typeof value.nl === 'string' && value.nl) value.de = 'Geprüfter Text';
+      for (const child of Object.values(value)) translate(child);
+    }
+    translate(course);
+  }, { collect: true });
+  const { context, page } = await phone(browser);
+  try {
+    await context.addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
+    await meeting.patch({ currentSlideIndex: meeting.index('blk_9_1') });
+    await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
+    await expect(page.locator('.xl-privacy-line')).toContainText('die Sprache der angezeigten Fragen und die Stunde, in der Sie antworten');
+    await page.getByRole('button', { name: 'Mitmachen' }).click();
+    const question = page.locator('[data-block-id="blk_9_1"]');
+    await expect(question.getByRole('heading')).toHaveText('Geprüfter Text');
+    const submission = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/answer'));
+    await question.getByRole('radio').first().click();
+    expect((await submission).postDataJSON().language).toBe('de');
+    await page.getByText('Diese Veranstaltung vom Gerät löschen', { exact: true }).click();
+    await page.getByRole('button', { name: 'Vom Gerät löschen' }).click();
+    await expect(page.locator('#xl-status-text')).toHaveText('Diese Veranstaltung wurde von diesem Gerät gelöscht.');
+  } finally { await context.close(); }
+});
+
+test('upgrading a phone keeps its older meeting answers and the original local deadline', async ({ academyOrigin, browser, request }) => {
+  const meeting = await liveCourse(request, academyOrigin);
+  await meeting.patch({ currentSlideIndex: meeting.index('blk_9_1') });
+  const { context, page } = await phone(browser);
+  const old = 'older_phone_membership';
+  const at = Date.now() - 3 * 86400000;
+  try {
+    await request.post(academyOrigin + '/api/elearning/public/live/' + meeting.code + '/answer', {
+      data: { sessionId: old, blockId: 'blk_9_1', value: 'opt_9_b' },
+    });
+    await page.goto(academyOrigin + '/doe-mee');
+    await page.evaluate(({ code, old, at }) => {
+      localStorage.setItem('xped_live_sid', old);
+      localStorage.setItem('xped-live:' + code, JSON.stringify({ at, kept: {}, drafts: {} }));
+    }, { code: meeting.code, old, at });
+    await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
+    await expect(page.locator('[data-option="opt_9_b"]')).toHaveAttribute('aria-checked', 'true');
+    const stored = await page.evaluate(code => ({
+      legacy: localStorage.getItem('xped_live_sid'), meeting: JSON.parse(localStorage.getItem('xped-live:' + code)),
+    }), meeting.code);
+    expect(stored.legacy).toBeNull();
+    expect(stored.meeting.sid).not.toBe(old);
+    expect(stored.meeting.expiresAt).toBe(at + 7 * 86400000);
+    await page.reload();
+    await expect(page.locator('[data-option="opt_9_b"]')).toHaveAttribute('aria-checked', 'true');
+    expect((await meeting.patch({})).participantCount).toBe(1);
+  } finally { await context.close(); }
+});
+
 test('one tap is enough, and a reload loses neither the place nor the closing card', async ({ academyOrigin, browser, request }) => {
   const live = await liveCourse(request, academyOrigin);
   const { context, page } = await phone(browser);
@@ -126,11 +260,10 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     const kept = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).kept.blk_15_1.items, live.code);
     expect(kept).toContain(label('sug_praten'));
     await expect.poll(() => page.locator('.xl-ended-cards .xs-card img').evaluateAll(pictures => pictures.length > 0 && pictures.every(picture => picture.complete))).toBe(true);
-    // The closing screen has no button to clear the phone; what it keeps goes away on its own after 7 days.
-    await expect(page.locator('.xl-ended-card .xl-text-btn')).toHaveCount(0);
+    await expect(page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toBeVisible();
     await page.evaluate(code => {
       const saved = JSON.parse(localStorage.getItem('xped-live:' + code));
-      localStorage.setItem('xped-live:' + code, JSON.stringify({ ...saved, at: Date.now() - 8 * 86400000 }));
+      localStorage.setItem('xped-live:' + code, JSON.stringify({ ...saved, expiresAt: Date.now() - 1 }));
     }, live.code);
     await page.reload();
     await expect.poll(() => page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
@@ -502,7 +635,7 @@ test('once the right answer is shown a phone keeps its answer, until the present
     await expect(radios.nth(1)).toHaveClass(/is-correct/);
     for (const radio of await radios.all()) await expect(radio).toBeDisabled();
     // A phone that still runs older code and taps anyway is refused by the server.
-    const sid = await page.evaluate(() => localStorage.getItem('xped_live_sid'));
+    const sid = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).sid, live.code);
     const late = await request.post(academyOrigin + '/api/elearning/public/live/' + live.code + '/answer', { data: { sessionId: sid, blockId: 'blk_9_1', value: 'opt_9_b' } });
     expect(late.status()).toBe(409);
     expect(await counts()).toMatchObject({ opt_9_a: 1 });

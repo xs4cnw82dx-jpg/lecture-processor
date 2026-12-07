@@ -8,7 +8,7 @@
   var SUPPORTED_LANGS = ['nl', 'de', 'en'];
   var QUESTIONS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   // What this phone keeps of a session, so a reload loses nothing.
-  var KEEP_DAYS = 7;
+  var KEEP_TIME = 7 * 86400000;
   // Codes never use 0, 1, I or O, which people read as each other.
   var CODE_LETTERS = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/;
   // The server says how long a phone waits between two questions; in a larger room, longer.
@@ -31,23 +31,23 @@
     try {
       if (value === null) localStorage.removeItem(key);
       else localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) { /* A private window keeps nothing; the session itself still works. */ }
+      return true;
+    } catch (_) { return false; }
   }
 
-  var sid = '';
-  try {
-    sid = localStorage.getItem('xped_live_sid') || '';
-    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(sid)) {
-      sid = 'lrn_' + crypto.randomUUID();
-      localStorage.setItem('xped_live_sid', sid);
-    }
-  } catch (_) {
-    sid = sid || 'lrn_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  function newPhoneId() {
+    return 'lrn_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), function (byte) {
+      return byte.toString(16).padStart(2, '0');
+    }).join('');
   }
 
   var state = {
     code: initialCode,
     joined: false,
+    sid: '',
+    legacySid: '',
+    expiresAt: 0,
+    persisted: false,
     data: null,
     etag: '',
     pollTimer: null,
@@ -85,37 +85,87 @@
     var courseLang = state.course.defaultLanguage || 'nl';
     if (typeof val === 'string') return val;
     if (!val || typeof val !== 'object') return '';
-    var order = [i18n.language || courseLang, courseLang].concat(SUPPORTED_LANGS);
+    var order = [displayLanguage(), courseLang].concat(SUPPORTED_LANGS);
     for (var i = 0; i < order.length; i += 1) {
       if (String(val[order[i]] || '').trim()) return val[order[i]];
     }
     return '';
   }
+  function displayLanguage() {
+    var course = state.course;
+    return (course.enabledLanguages || []).includes(i18n.language) ? i18n.language : course.defaultLanguage || 'nl';
+  }
 
   /* ---- What this phone remembers ---- */
   function keepKey() { return 'xped-live:' + state.code; }
+  function deadline(saved) {
+    // Older versions only recorded the last save. Use that known date once when upgrading.
+    return Number(saved && (saved.expiresAt || (saved.at && saved.at + KEEP_TIME))) || 0;
+  }
   function forgetOld() {
     try {
+      var hasOlderMeeting = false;
       Object.keys(localStorage).filter(function (key) { return key.indexOf('xped-live:') === 0; }).forEach(function (key) {
         var saved = read(key);
-        if (!saved || Date.now() - saved.at > KEEP_DAYS * 86400000) localStorage.removeItem(key);
+        if (deadline(saved) <= Date.now()) localStorage.removeItem(key);
+        else if (!saved.sid) hasOlderMeeting = true;
       });
+      if (!hasOlderMeeting) localStorage.removeItem('xped_live_sid');
     } catch (_) { /* no storage */ }
   }
+  function leaveLocalRecord(erased) {
+    state.joined = false;
+    stopPolling();
+    window.location.replace('/doe-mee/' + encodeURIComponent(state.code) + (erased ? '?erased=1' : ''));
+  }
+  function checkRecord(checkStorage) {
+    if (!state.joined) return false;
+    if (checkStorage !== false && state.persisted) {
+      var saved = read(keepKey());
+      if (!saved || (state.sid && saved.sid && state.sid !== saved.sid)) {
+        leaveLocalRecord(false);
+        return false;
+      }
+    }
+    if (state.expiresAt <= Date.now()) {
+      write(keepKey(), null);
+      leaveLocalRecord(false);
+      return false;
+    }
+    return true;
+  }
+  function watchDeadline() {
+    setTimeout(checkRecord, Math.max(0, state.expiresAt - Date.now()));
+  }
   function remember() {
-    if (!state.joined) return;
-    write(keepKey(), { at: Date.now(), consentVersion: state.consentVersion, kept: state.kept, drafts: state.drafts, course: state.course });
+    if (!checkRecord()) return;
+    // While an older phone exchanges its credential, keep its existing record intact.
+    if (state.legacySid) return;
+    state.persisted = write(keepKey(), { expiresAt: state.expiresAt, sid: state.sid, consentVersion: state.consentVersion,
+      kept: state.kept, drafts: state.drafts, course: state.course });
   }
   function restore() {
     var saved = read(keepKey());
-    if (!saved || typeof saved !== 'object') return false;
+    if (deadline(saved) <= Date.now()) return false;
+    if (!saved.sid && saved.at) {
+      try { state.legacySid = localStorage.getItem('xped_live_sid') || ''; } catch (_) { /* no storage */ }
+    }
+    state.sid = saved.sid || (state.legacySid ? '' : newPhoneId());
+    state.expiresAt = deadline(saved);
     state.joined = true;
+    state.persisted = true;
     state.consentVersion = String(saved.consentVersion || '');
     state.kept = saved.kept || {};
     state.drafts = saved.drafts || {};
     state.course = saved.course && typeof saved.course === 'object' ? saved.course : {};
+    watchDeadline();
     return true;
   }
+  // Erasure in a second tab or in the browser's settings applies to this open copy too.
+  window.addEventListener('storage', function (event) {
+    if (event.key === null || event.key === keepKey()) checkRecord();
+  });
+  window.addEventListener('pageshow', function (event) { if (event.persisted) checkRecord(); });
   // What the closing card needs of the course: its title, its language and its start page.
   function learnCourse(data) {
     if (typeof data.title !== 'string') return;
@@ -123,6 +173,7 @@
     state.course = {
       title: data.title,
       defaultLanguage: data.defaultLanguage || 'nl',
+      enabledLanguages: data.enabledLanguages || [data.defaultLanguage || 'nl'],
       startPage: { title: start.title, heroMedia: start.heroMedia, takeaway: start.takeaway },
     };
   }
@@ -228,14 +279,15 @@
   }
 
   async function post(blockId, item) {
+    if (!checkRecord()) return false;
     showAnswerStatus();
     var data = {};
     try {
       var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code) + '/answer', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Xped-Participant': state.sid || state.legacySid },
         body: JSON.stringify({
-          sessionId: sid,
+          language: displayLanguage(),
           blockId: blockId,
           value: item.value,
           consent: Boolean(state.consentVersion),
@@ -339,6 +391,7 @@
   function show() {
     var nodes = Array.from(arguments);
     mainEl.replaceChildren.apply(mainEl, nodes);
+    doc.getElementById('xl-forget').hidden = !state.joined || !!window.XpedPhonePreview;
   }
 
   // What is wrong with a typed code before it is looked up: too few characters, or ones that codes never have.
@@ -401,9 +454,7 @@
         input.focus();
         return;
       }
-      state.code = cleaned;
-      history.replaceState(null, '', '/doe-mee/' + encodeURIComponent(cleaned));
-      start();
+      window.location.replace('/doe-mee/' + encodeURIComponent(cleaned));
     });
     card.append(form);
     show(card);
@@ -420,9 +471,7 @@
       // The same button as on the card of a session that is over.
       button('xped-btn xped-btn-secondary xl-other-code', uiText('live.otherCode'), function () {
         clearTimeout(state.connectTimer);
-        state.code = '';
-        history.replaceState(null, '', '/doe-mee');
-        renderCodeEntry();
+        window.location.replace('/doe-mee');
       }),
     );
     show(card);
@@ -435,11 +484,7 @@
       el('h1', 'xl-title', uiText('live.overTitle')),
       el('p', 'xl-sub', uiText('live.overHelp')),
       button('xped-btn xped-btn-secondary xl-other-code', uiText('live.otherCode'), function () {
-        state.code = '';
-        state.data = null;
-        state.lastRenderedKey = '';
-        history.replaceState(null, '', '/doe-mee');
-        renderCodeEntry();
+        window.location.replace('/doe-mee');
       }),
     );
     show(card);
@@ -481,13 +526,21 @@
       anonymousLine(),
       el('p', 'xl-privacy-line', state.data.storesAnswers ? uiText('live.storedNotice') : uiText('live.noNameNotice')),
       button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.joinNow'), function () {
-        state.joined = true;
-        state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
+        // A second tab may have joined since this tab opened the invitation.
+        if (!restore()) {
+          state.sid = newPhoneId();
+          state.expiresAt = Date.now() + KEEP_TIME;
+          state.joined = true;
+          state.consentVersion = state.data.storesAnswers ? String(state.data.collectionVersion || '') : '';
+          watchDeadline();
+        }
         state.lastRenderedKey = '';
         remember();
         keepAwake();
         renderLiveView();
-        startPolling();
+        // The anonymous preview may have an identical ETag to the newly joined screen.
+        state.etag = '';
+        fetchState(true).then(function () { if (state.joined && state.data.status !== 'ended') startPolling(); });
       }),
     );
     show(card);
@@ -523,6 +576,7 @@
       btn.type = 'button';
       btn.dataset.option = choice.id;
       btn.setAttribute('role', multiple ? 'checkbox' : 'radio');
+      if (!multiple) btn.tabIndex = -1;
       if (kind === 'pills') btn.textContent = choice.label;
       else if (kind === 'pictures') {
         var art = el('span', 'xped-picture-art');
@@ -547,10 +601,31 @@
         btn.classList.toggle('is-selected', on);
         btn.setAttribute('aria-checked', String(on));
       });
+      if (!multiple) setRadioTabStop(list);
     }
     draw(selected);
     return { node: list, draw: draw, add: add };
   }
+
+  function setRadioTabStop(group) {
+    var chosen = group.querySelector('[aria-checked="true"]') || group.querySelector('[role="radio"]');
+    group.querySelectorAll('[role="radio"]').forEach(function (option) { option.tabIndex = option === chosen ? 0 : -1; });
+  }
+  mainEl.addEventListener('keydown', function (event) {
+    var current = event.target.closest('[role="radio"]');
+    if (!current || event.altKey || event.ctrlKey || event.metaKey) return;
+    var keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    var options = Array.from(current.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]:not(:disabled)'));
+    var index = options.indexOf(current);
+    if (index < 0) return;
+    var next = (index + (keys.indexOf(event.key) < 2 ? -1 : 1) + options.length) % options.length;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = options.length - 1;
+    event.preventDefault();
+    options[next].focus();
+    options[next].click();
+  });
 
   function choiceControl(blk, existing) {
     var multiple = blk.type !== 'myth_fact' && !!(blk.settings && blk.settings.allowMultiple);
@@ -663,6 +738,7 @@
           btn.classList.toggle('is-selected', on);
           btn.setAttribute('aria-checked', String(on));
         });
+        setRadioTabStop(grid);
       };
       for (var value = min; value <= max; value++) {
         var btn = el('button', 'xl-number xped-number', String(value));
@@ -996,6 +1072,25 @@
 
   // The privacy page leads back to this session, also when its code was typed on this page.
   var privacyLink = doc.getElementById('xl-privacy-link');
+  var forgetPanel = doc.getElementById('xl-forget');
+  function showEraseActions() {
+    if (forgetPanel.open) forgetPanel.querySelector('.xl-forget-confirm').scrollIntoView({ block: 'nearest' });
+  }
+  forgetPanel.addEventListener('toggle', showEraseActions);
+  // When the disclosure animates, the page can only scroll its full height after it opens.
+  forgetPanel.addEventListener('transitionend', function (event) {
+    if (event.target === forgetPanel || event.target === forgetPanel.querySelector('summary')) showEraseActions();
+  });
+  doc.getElementById('xl-forget-confirm').addEventListener('click', function () {
+    write(keepKey(), null);
+    forgetOld();
+    leaveLocalRecord(true);
+  });
+  doc.getElementById('xl-forget-cancel').addEventListener('click', function () {
+    var controls = doc.getElementById('xl-forget');
+    controls.open = false;
+    controls.querySelector('summary').focus();
+  });
   if (privacyLink) {
     privacyLink.addEventListener('click', function () {
       privacyLink.href = '/doe-mee/' + (CODE_LETTERS.test(state.code) ? encodeURIComponent(state.code) + '/' : '') + 'privacy';
@@ -1320,7 +1415,12 @@
     try {
       var headers = {};
       if (!initial && state.etag) headers['If-None-Match'] = state.etag;
-      var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code) + '?sid=' + encodeURIComponent(sid), {
+      if (state.joined) {
+        if (!checkRecord(false)) return 'refused';
+        headers['X-Xped-Participant'] = state.sid || state.legacySid;
+        if (state.legacySid) headers['X-Xped-Renew-Participant'] = '1';
+      }
+      var resp = await fetch('/api/elearning/public/live/' + encodeURIComponent(state.code), {
         headers: headers,
         cache: 'no-store',
       });
@@ -1347,8 +1447,13 @@
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
+      if (state.legacySid && data.participantToken) {
+        state.sid = data.participantToken;
+        state.legacySid = '';
+      }
       learnCourse(data);
       remember();
+      if (data.participantToken) forgetOld();
       renderLiveView();
       return 'ok';
     } catch (_) {
@@ -1415,6 +1520,7 @@
 
   doc.addEventListener('visibilitychange', function () {
     if (doc.hidden) return;
+    if (state.joined && !checkRecord()) return;
     if (state.polling) {
       clearTimeout(state.pollTimer);
       fetchState(false).then(scheduleNextPoll);
@@ -1446,6 +1552,10 @@
   }
 
   forgetOld();
+  if (new URLSearchParams(location.search).get('erased') === '1') {
+    history.replaceState(null, '', location.pathname);
+    showStatus('note', uiText('live.erased'));
+  }
   if (state.code) start();
   else renderCodeEntry();
 })();

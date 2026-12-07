@@ -194,3 +194,9 @@ Isolated browser verification covered answering a question incorrectly, collapsi
 At 375 pixels, the Academy editor now gives the save status and retry button a full row. During verification, the German retry button also overlapped the desktop mode tabs. Both languages passed a real save failure and retry at phone and desktop widths. The phone and desktop headers were inspected in light and dark. Keyboard checks covered the block picker’s empty state, returning to its search field, and skipping to the visible editing, translation or preview pane. Delayed phone preview errors no longer replace the wide preview. The wide consent view was checked against the learner’s active-time disclosure.
 
 On the learner page, a 61st step comment stays in its text box with a readable notice. The notice was inspected at 375 and 1,280 pixels in light and dark. Isolated browser checks also covered the mobile Home button, moving and removing a saved step, and completing a course with optional feedback. Production checks are tracked separately for each release.
+
+## Live meetings and presenter controls
+
+The participant consent warning leaves space between its icon and every line of text. On a phone, arrow keys select and send a single answer. A participant can erase the saved copy of one meeting from the footer. The presenter’s full-screen controls keep keyboard focus while the presenter uses them. The notes screen identifies the course after sign-in and follows the projector when the meeting starts.
+
+Isolated browser checks covered the Dutch and German screens at 375 and 1,280 pixels with light and dark system preferences. The checks included the pending restart button, a failed restart and retry, and returning from the waiting screen to the active presentation. Production checks are tracked separately for each release.
