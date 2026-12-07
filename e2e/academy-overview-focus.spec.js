@@ -1,6 +1,6 @@
 const { test, expect, prepareAcademyPage } = require('./helpers/academy-preview');
 
-const totals = {sessions:12, completed:7, completion:58.3, measured:6, medianSeconds:270, active:2};
+const totals = {sessions:12, ownPaceSessions:12, completed:7, completion:58.3, measured:6, medianSeconds:270, active:2};
 const overview = {
   canCreate:true, studioAdmin:true, period:{from:'2026-11-01', to:'2026-11-28'}, cohorts:['default'],
   current:totals, previous:totals, feedback:[],

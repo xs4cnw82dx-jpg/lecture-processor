@@ -64,3 +64,18 @@ test('a meeting moves to another group and groups are merged and archived on the
   await dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Archiveren' }).click();
   await expect(dialog.locator('.ac-group-row').first().getByRole('button', { name: 'Terugzetten' })).toBeVisible();
 });
+
+test('adding a group from an older report keeps a colleague’s new group', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: AUTH, data: { title: 'Collega’s' },
+  })).json();
+  const api = academyOrigin + '/api/elearning/expeditions/' + expedition.id;
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  await page.getByRole('button', { name: 'Groepen beheren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Groepen beheren' });
+  expect((await request.post(api + '/groups', { headers: AUTH, data: { add: 'Groningen' } })).ok()).toBe(true);
+  await dialog.getByLabel('Nieuwe groep').fill('Drenthe');
+  await dialog.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Naam van groep Drenthe' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Naam van groep Groningen' })).toBeVisible();
+});

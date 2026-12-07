@@ -513,6 +513,7 @@
 
 /* Sections and tables */
 #el-response-report { display: grid; gap: 16px; }
+#el-response-report[data-tab="comments"] { align-content: start; }
 #el-response-report > * { margin: 0; }
 #el-response-report[hidden] { display: none; }
 #el-response-report > .el-exp-card { padding: 22px 24px; }

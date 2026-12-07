@@ -2264,8 +2264,15 @@ def get_responses(runtime, expedition_id: str):
                 'pending': bool(reset.get('pending')),
                 'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
+    course = {'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])}
+    if academy:
+        share = exp.get('share') or {}
+        course.update(role=role, deliveryMode=exp.get('deliveryMode', 'elearning'), coverMedia=model.course_cover(exp),
+                      shareEnabled=bool(share.get('enabled')), collectResponses=model.collects_responses(share),
+                      hasPublished=bool(share.get('enabled') or exp.get('publicRevisionWeeks')),
+                      collectPilotFeedback=model.response_collection_options(share)['collectPilotFeedback'])
     return jsonify(
-        expedition={'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])},
+        expedition=course,
         summary={
             'totalSessions': len(rows),
             'completedSessions': completed_count,
@@ -2386,7 +2393,15 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
         finally:
             if extension == 'xlsx':
                 _excel_export.release()
-        return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
+        try:
+            size = buf.seek(0, io.SEEK_END)
+            buf.seek(0)
+            response = send_file(buf, mimetype=media, as_attachment=True, download_name=filename, conditional=False)
+            response.content_length = size
+            return response.make_conditional(request, accept_ranges=True, complete_length=size)
+        except BaseException:
+            buf.close()
+            raise
     all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
     rows = [
         r for r in all_rows

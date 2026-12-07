@@ -332,7 +332,7 @@
     var name = newName.value.trim();
     if (!name) return;
     dialogError.hidden = true;
-    save({ groups: (data.groups || []).concat([{ name: name }]) }).then(function () { newName.value = ''; newName.focus(); }, function (error) {
+    save({ add: name }).then(function () { newName.value = ''; newName.focus(); }, function (error) {
       dialogError.textContent = error.message;
       dialogError.hidden = false;
     });

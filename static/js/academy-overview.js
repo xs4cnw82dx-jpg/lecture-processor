@@ -106,17 +106,18 @@
     const completion = el('completion'), distribution = el('distribution'), kpis = el('kpis');
     const sample = uiText('overview.sample', { count: current.sessions });
     const legend = node('div',null,'ao-split-counts');
-    const openCount = current.sessions - current.completed;
+    const ownPace = current.ownPaceSessions;
+    const openCount = ownPace - current.completed;
     legend.append(node('span',uiText('overview.completedCount', { count: number(current.completed) })),
       node('span',uiText('overview.openCount', { count: number(openCount) })));
     completion.replaceChildren();
-    if (current.sessions) {
+    if (ownPace) {
       // Before anyone finishes, a sentence says so instead of a large dash.
       const big = current.completed > 0 && current.completion != null
         ? node('div',percent(current.completion),'ao-metric-big') : node('p',uiText('overview.noneCompleted'),'ao-metric-note');
       completion.append(big,
-        bar(current.completed,current.sessions,uiText('overview.completion')),legend,
-        node('p',sample,'ao-caption'));
+        bar(current.completed,ownPace,uiText('overview.completion')),legend,
+        node('p',uiText('overview.ownPaceSample', {count: ownPace}),'ao-caption'));
     } else {
       completion.append(node('p',uiText('overview.completionUnavailable')));
     }
@@ -268,7 +269,7 @@
       ['dueDate', uiText('overview.column.dueDate')], headings.find(([k]) => k === 'updatedAt'),
     ];
     let rows = [...data.courses];
-    if (metricFilter) rows = rows.filter(c => metricFilter === 'medianSeconds' ? c.metrics?.measured > 0 : metricFilter === 'completion' ? c.metrics?.completed > 0 : c.metrics?.sessions > 0);
+    if (metricFilter) rows = rows.filter(c => metricFilter === 'medianSeconds' ? c.metrics?.measured > 0 : metricFilter === 'completion' ? c.metrics?.completion != null : c.metrics?.sessions > 0);
     rows.sort((a,b) => {
       const x=sortValue(a,sorting), y=sortValue(b,sorting);
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;

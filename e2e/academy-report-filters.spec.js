@@ -62,3 +62,58 @@ test('a gateway error while loading results is explained in Dutch', async ({acad
   await expect(notice.getByRole('alert').or(notice)).toContainText('De reacties konden niet worden geladen.');
   await expect(notice.getByRole('button', {name:'Opnieuw proberen'})).toBeVisible();
 });
+
+for (const language of ['nl', 'de']) {
+  test('the empty feedback tab distinguishes settings and filters in ' + language, async ({ academyPage: page, academyOrigin }) => {
+    await page.setViewportSize({ width: language === 'nl' ? 375 : 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: language === 'nl' ? 'dark' : 'light' });
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    let enabled = false;
+    const workspaceRequests = [];
+    page.on('request', request => { if (request.url().endsWith('/workspace')) workspaceRequests.push(request.url()); });
+    await page.route('**/api/elearning/expeditions/visual/responses*', route => {
+      const data = reportData();
+      data.pilotFeedback = [];
+      Object.assign(data.expedition, { role: 'owner', collectPilotFeedback: enabled, shareEnabled: true,
+        collectResponses: true, deliveryMode: 'presentation', coverMedia: { kind: 'none' } });
+      return route.fulfill({ json: data });
+    });
+    const path = academyOrigin + '/expedities/visual/resultaten?tab=comments';
+    await page.goto(path);
+    const feedback = page.locator('#el-resp-feedback');
+    await expect(feedback).toContainText(language === 'nl' ? 'Feedback na afloop staat uit' : 'Abschlussfeedback ist ausgeschaltet');
+    await expect(page.locator('#academy-report-present')).toBeVisible();
+    expect(workspaceRequests).toEqual([]);
+    enabled = true;
+    await page.reload();
+    await expect(feedback).toContainText(language === 'nl' ? 'Nog niemand heeft feedback gegeven' : 'Bisher hat niemand Feedback gegeben');
+    await page.goto(path + '&language=de');
+    await expect(feedback).toContainText(language === 'nl' ? 'Geen feedback voor deze selectie' : 'Kein Feedback für diese Auswahl');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+    const bottomPadding = await feedback.evaluate(el => el.closest('section').getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+    expect(bottomPadding).toBeLessThan(32);
+    await feedback.getByRole('button').click();
+    await expect(feedback).toContainText(language === 'nl' ? 'Nog niemand heeft feedback gegeven' : 'Bisher hat niemand Feedback gegeben');
+  });
+}
+
+test('a workbook size limit leaves the filtered CSV download ready for the keyboard', async ({academyPage: page, academyOrigin}) => {
+  await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: reportData() }));
+  await page.route('**/responses/export.xlsx?*', route => route.fulfill({ status: 422, json: {
+    error_code: 'workbook_too_large', error: 'This workbook is too large. Download the CSV or choose a shorter period.',
+  } }));
+  const csvRequests = [];
+  await page.route('**/responses/export.csv?*', route => {
+    csvRequests.push(new URL(route.request().url()).searchParams.get('cohort'));
+    return route.fulfill({ body: 'Nr;Groep\n1;coaches\n', contentType: 'text/csv' });
+  });
+  await page.goto(academyOrigin + '/expedities/visual/resultaten?cohort=coaches');
+  await page.locator('.academy-report-exports > summary').click();
+  await page.locator('#el-resp-export-xlsx').click();
+  await expect(page.getByText('Dit Excel-bestand is te groot. Download de CSV of kies een kortere periode.')).toBeVisible();
+  await expect(page.locator('#el-resp-export-csv')).toBeFocused();
+  const download = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+  expect(csvRequests).toEqual(['coaches']);
+});
