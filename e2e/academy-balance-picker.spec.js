@@ -32,12 +32,19 @@ async function liveSession(request, origin, block) {
   return { course, code };
 }
 
-async function joinOnPhone(browser, origin, code, sid) {
+async function openOnPhone(browser, origin, code, previousId) {
   const context = await browser.newContext(PHONE);
-  if (sid) await context.addInitScript(id => localStorage.setItem('xped_live_sid', id), sid);
   const page = await context.newPage();
+  if (previousId) {
+    // Earlier phones kept the device credential and a record for each meeting they had joined.
+    await page.goto(origin + '/doe-mee');
+    await page.evaluate(({ code, previousId }) => {
+      localStorage.setItem('xped_live_sid', previousId);
+      localStorage.setItem('xped-live:' + code, JSON.stringify({ at: Date.now(), consentVersion: '', kept: {}, drafts: {} }));
+    }, { code, previousId });
+  }
   await page.goto(origin + '/doe-mee/' + code);
-  await page.locator('.xl-welcome-card .xl-cta-btn').click();
+  if (!previousId) await page.locator('.xl-welcome-card .xl-cta-btn').click();
   await expect(page.locator('.xb-picker')).toBeVisible({ timeout: 8000 });
   return { context, page };
 }
@@ -204,7 +211,7 @@ test.describe('on a phone, scores, own items and tips', () => {
   test('a score shows on its tile, moves the scale without rebuilding the tiles and is sent as a score', async ({ academyOrigin, browser, request }) => {
     const block = balanceBlock();
     const { code } = await liveSession(request, academyOrigin, block);
-    const { context, page } = await joinOnPhone(browser, academyOrigin, code);
+    const { context, page } = await openOnPhone(browser, academyOrigin, code);
     try {
       const sleep = factor(block, 'Slecht slapen');
       const tile = page.getByRole('button', { name: 'Slecht slapen, nog geen score' });
@@ -234,7 +241,7 @@ test.describe('on a phone, scores, own items and tips', () => {
 
   test('an item of your own lands on the side and in the group where you added it', async ({ academyOrigin, browser, request }) => {
     const { code } = await liveSession(request, academyOrigin, balanceBlock());
-    const { context, page } = await joinOnPhone(browser, academyOrigin, code);
+    const { context, page } = await openOnPhone(browser, academyOrigin, code);
     try {
       await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
       const social = page.locator('.xb-panel.is-active .xb-group').filter({ hasText: 'Omgeving en werk' });
@@ -275,7 +282,7 @@ test.describe('on a phone, scores, own items and tips', () => {
     const old = await request.post(academyOrigin + '/api/elearning/public/live/' + code + '/answer', {
       data: { sessionId: sid, blockId: block.id, value: { [sleep.id]: 3, [walk.id]: 1 } } });
     expect(old.ok(), await old.text()).toBe(true);
-    const { context, page } = await joinOnPhone(browser, academyOrigin, code, sid);
+    const { context, page } = await openOnPhone(browser, academyOrigin, code, sid);
     try {
       await expect(page.getByRole('button', { name: 'Slecht slapen, 5 van 5' })).toBeVisible();
       await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();

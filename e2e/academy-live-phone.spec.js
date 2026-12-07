@@ -104,6 +104,8 @@ test('opening a meeting is anonymous and joining gives only that meeting a phone
     }
   });
   try {
+    await page.goto(academyOrigin + '/doe-mee');
+    await page.evaluate(() => localStorage.setItem('xped_live_sid', 'old_unjoined_phone'));
     for (const meeting of [first, second]) {
       await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
       const join = page.getByRole('button', { name: 'Doe mee' });
@@ -116,6 +118,7 @@ test('opening a meeting is anonymous and joining gives only that meeting a phone
     }
     expect(polls.every(poll => !poll.url.search)).toBe(true);
     expect(new Set(polls.map(poll => poll.member).filter(Boolean)).size).toBe(2);
+    expect(polls.every(poll => poll.member !== 'old_unjoined_phone')).toBe(true);
     const expires = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).expiresAt, second.code);
     expect(expires).toBeGreaterThan(Date.now());
     await page.reload();
