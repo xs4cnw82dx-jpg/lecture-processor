@@ -52,7 +52,8 @@ def test_an_improved_drawing_replaces_its_earlier_version_once_unless_an_author_
     for entry in IMPROVED:
         row = db.get('academy_drawings/tek_' + entry['key'])
         if entry['key'] == edited:
-            assert row['svgMarkup'] == OLD and row['title'] == 'Mijn versie'
+            # Saving cleans the code, as every save does; the earlier drawing stays.
+            assert row['svgMarkup'] == model.sanitize_svg_markup(OLD) and row['title'] == 'Mijn versie'
             continue
         assert row['svgMarkup'] == file_markup(entry)
         assert row['markupHash'] == auto.fingerprint(file_markup(entry))
