@@ -41,23 +41,37 @@ def _author():
     return runtime, user
 
 
+def _version(entry):
+    """The version of a drawing that comes with the Academy: 1 unless its manifest says it was improved."""
+    return int(entry.get('version') or 1)
+
+
 def _seed(db, user):
-    """Adds the drawings that come with the Academy once. Removing one later keeps it removed."""
+    """Adds the drawings that come with the Academy once. Removing one later keeps it removed.
+
+    A drawing whose manifest `version` went up gets its new code once, but only while it is still the Academy's own:
+    an author who changed it keeps the change. Its title, folder and description stay as they are."""
     folder, manifest = _starters(current_app.root_path)
     keys = {entry['key'] for entry in manifest['drawings']}
-    # Once every drawing was added, a visit only reads the marker: no files, no cleaning, no transaction.
-    if keys <= set((db.get(SEEDED) or {}).get('keys') or []):
+    improved = {entry['key']: _version(entry) for entry in manifest['drawings'] if _version(entry) > 1}
+    marker = db.get(SEEDED) or {}
+    known = marker.get('versions') or {}
+    # Once every drawing was added and brought up to date, a visit only reads the marker: no files, no transaction.
+    if keys <= set(marker.get('keys') or []) and all(int(known.get(key) or 1) >= version for key, version in improved.items()):
         return
 
     def add(unit):
         marker = unit.get(SEEDED) or {}
         done = set(marker.get('keys') or [])
+        versions = dict(marker.get('versions') or {})
         missing = [entry for entry in manifest['drawings'] if entry['key'] not in done]
-        if not missing:
+        newer = [entry for entry in manifest['drawings'] if entry['key'] in done and int(versions.get(entry['key']) or 1) < _version(entry)]
+        if not missing and not newer:
             return
         needed = {entry['folder'] for entry in missing}
         folders = {entry['key']: entry['name'] for entry in manifest['folders']}
         existing = {key: unit.get(f'{FOLDERS}/map_{key}') for key in needed}
+        current = {entry['key']: unit.get(f"{DRAWINGS}/tek_{entry['key']}") for entry in newer}
         stamp = studio.now()
         for key in needed:
             if not existing[key] and key not in set(marker.get('folders') or []):
@@ -69,8 +83,18 @@ def _seed(db, user):
                 'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
+        for entry in newer:
+            row = current[entry['key']]
+            # Only the Academy's own copy changes; one an author edited, or that is gone, stays as it is.
+            if not row or row.get('builtIn') != entry['key'] or row.get('updatedBy') != 'xPED':
+                continue
+            wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
+            kept = {name: value for name, value in row.items() if name != '_id'}
+            unit.put(f"{DRAWINGS}/tek_{entry['key']}", {**kept, 'svgMarkup': wide, 'svgMarkupMobile': upright,
+                                                       **hashes(wide, upright), 'updatedAt': stamp})
+        versions.update({entry['key']: _version(entry) for entry in missing + newer})
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
-                          'folders': sorted(set(marker.get('folders') or []) | needed)})
+                          'folders': sorted(set(marker.get('folders') or []) | needed), 'versions': versions})
 
     db.atomic(add)
 
