@@ -16,6 +16,7 @@ for (const language of ['nl', 'de']) {
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await search.fill('xped-xyz');
+    await expect(empty.getByRole('heading')).toHaveText(language === 'nl' ? 'Geen tekening gevonden' : 'Keine Zeichnung gefunden');
     await expect(empty).toContainText('xped-xyz');
     await expect(empty).toContainText(name);
     for (const width of [375, 1280]) {

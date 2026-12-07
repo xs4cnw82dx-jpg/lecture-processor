@@ -38,6 +38,24 @@ test('trash search filters and counts its own list, then clears without leaving 
   await expect(trash.locator('tbody tr')).toHaveCount(2);
 });
 
+test('the expanded trash below active courses filters on the same search', async ({ page, academyOrigin }) => {
+  await page.goto(academyOrigin + '/expedities');
+  const search = page.locator('#el-dash-search');
+  const trash = page.locator('#ac-trash');
+  await search.fill('Tweede');
+  await trash.locator('summary').click();
+  await expect(trash.locator('tbody tr')).toHaveCount(1, { timeout: 3000 });
+  await expect(trash.locator('summary')).toContainText('Prullenbak (1 van 2)');
+  await expect(trash.locator('tbody')).toHaveText(/Tweede archiefstuk/);
+  await search.fill('onbekend');
+  await expect(trash.locator('tbody tr')).toHaveCount(0);
+  await expect(trash.locator('summary')).toContainText('Prullenbak (0 van 2)');
+  await trash.getByRole('button', { name: 'Zoekopdracht wissen' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(trash.locator('tbody tr')).toHaveCount(2);
+});
+
 for (const language of ['nl', 'de']) {
   test('phone library controls and roles have room in ' + language, async ({ page, academyOrigin }, info) => {
     await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);

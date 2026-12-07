@@ -406,7 +406,7 @@
 
   let trashed = [];
   const search = document.getElementById('el-dash-search');
-  search.addEventListener('input', () => { if (archivedFilter.value === 'trash') drawTrash(); });
+  search.addEventListener('input', drawTrash);
   document.getElementById('ac-trash-clear').addEventListener('click', () => {
     search.value = '';
     search.dispatchEvent(new Event('input'));
@@ -415,9 +415,10 @@
   // Below the list when there is something in it, and a view of its own from the account menu.
   function drawTrash() {
     const alone = archivedFilter.value === 'trash';
-    const query = alone ? search.value.trim() : '';
+    const query = search.value.trim();
+    const term = query.toLocaleLowerCase(language);
     const courses = query ? trashed.filter(course => (course.title || '').toLocaleLowerCase(language)
-      .includes(query.toLocaleLowerCase(language))) : trashed;
+      .includes(term)) : trashed;
     trash.classList.toggle('is-alone', alone);
     trash.hidden = !alone && !trashed.length;
     if (alone) trash.open = true;
@@ -430,9 +431,13 @@
     trash.querySelector('.ac-trash-help').hidden = !trashed.length;
     // Folders and kinds say nothing about what is in the trash.
     document.body.classList.toggle('is-trash-view', alone);
-    document.getElementById('ac-trash-title').textContent = query
-      ? uiText('library.filteredCount', { count: trashed.length, visible: window.Xped.i18n.number(courses.length) })
-      : uiText('trash.title', { count: courses.length });
+    const title = document.getElementById('ac-trash-title');
+    if (query) {
+      const counts = { count: trashed.length, visible: window.Xped.i18n.number(courses.length) };
+      title.textContent = alone ? uiText('library.filteredCount', counts) : uiText('trash.filteredTitle', counts);
+    } else {
+      title.textContent = uiText('trash.title', { count: courses.length });
+    }
     // The trash is the same table as the library, with its own two actions per row.
     const host = document.getElementById('ac-trash-list');
     if (!courses.length) { host.replaceChildren(); return; }
