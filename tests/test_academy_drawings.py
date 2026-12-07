@@ -206,6 +206,27 @@ def test_removing_a_folder_preserves_a_concurrent_move_and_can_resume(library, m
     assert client.delete(FOLDERS + '/' + old, headers=headers()).status_code == 200
 
 
+@pytest.mark.parametrize('closing', [True, False])
+def test_new_catalog_entries_do_not_repopulate_a_removed_default_folder(library, closing):
+    client, db = library
+    listing(client)
+    entry = MANIFEST['drawings'][0]
+    key, folder = entry['key'], 'map_' + entry['folder']
+    # A later manifest adds one entry to a folder the author has removed or is removing.
+    marker = db.get('academy_meta/drawings_seeded')
+    marker['keys'].remove(key)
+    db.put('academy_meta/drawings_seeded', marker)
+    db.delete('academy_drawings/tek_' + key)
+    folder_path = 'academy_drawing_folders/' + folder
+    if closing:
+        db.update_fields(folder_path, {'deleting': True})
+    else:
+        db.delete(folder_path)
+    assert listing(client)
+    assert db.get('academy_drawings/tek_' + key)['folder'] == ''
+    assert bool(db.get(folder_path)) == closing
+
+
 def test_a_drawing_changed_by_someone_else_after_it_was_opened_is_not_overwritten(library):
     client, db = library
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']

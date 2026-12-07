@@ -73,13 +73,17 @@ def _seed(db, user):
         existing = {key: unit.get(f'{FOLDERS}/map_{key}') for key in needed}
         current = {entry['key']: unit.get(f"{DRAWINGS}/tek_{entry['key']}") for entry in newer}
         stamp = studio.now()
+        previous_folders = set(marker.get('folders') or [])
+        available = {key for key, row in existing.items() if row and not row.get('deleting')}
         for key in needed:
-            if not existing[key] and key not in set(marker.get('folders') or []):
+            if not existing[key] and key not in previous_folders:
                 unit.put(f'{FOLDERS}/map_{key}', {'name': folders[key], 'createdAt': stamp})
+                available.add(key)
         for entry in missing:
             wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
-                'title': entry['title'], 'folder': f"map_{entry['folder']}", 'alt': entry['alt'][:400],
+                'title': entry['title'], 'folder': f"map_{entry['folder']}" if entry['folder'] in available else '',
+                'alt': entry['alt'][:400],
                 'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
@@ -94,7 +98,7 @@ def _seed(db, user):
                                                        **hashes(wide, upright), 'updatedAt': stamp})
         versions.update({entry['key']: _version(entry) for entry in missing + newer})
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
-                          'folders': sorted(set(marker.get('folders') or []) | needed), 'versions': versions})
+                          'folders': sorted(previous_folders | needed), 'versions': versions})
 
     db.atomic(add)
 
