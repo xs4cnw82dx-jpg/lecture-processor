@@ -391,7 +391,6 @@
   function show() {
     var nodes = Array.from(arguments);
     mainEl.replaceChildren.apply(mainEl, nodes);
-    doc.getElementById('xl-forget').hidden = !state.joined || !!window.XpedPhonePreview;
   }
 
   // What is wrong with a typed code before it is looked up: too few characters, or ones that codes never have.
@@ -1072,25 +1071,6 @@
 
   // The privacy page leads back to this session, also when its code was typed on this page.
   var privacyLink = doc.getElementById('xl-privacy-link');
-  var forgetPanel = doc.getElementById('xl-forget');
-  function showEraseActions() {
-    if (forgetPanel.open) forgetPanel.querySelector('.xl-forget-confirm').scrollIntoView({ block: 'nearest' });
-  }
-  forgetPanel.addEventListener('toggle', showEraseActions);
-  // When the disclosure animates, the page can only scroll its full height after it opens.
-  forgetPanel.addEventListener('transitionend', function (event) {
-    if (event.target === forgetPanel || event.target === forgetPanel.querySelector('summary')) showEraseActions();
-  });
-  doc.getElementById('xl-forget-confirm').addEventListener('click', function () {
-    write(keepKey(), null);
-    forgetOld();
-    leaveLocalRecord(true);
-  });
-  doc.getElementById('xl-forget-cancel').addEventListener('click', function () {
-    var controls = doc.getElementById('xl-forget');
-    controls.open = false;
-    controls.querySelector('summary').focus();
-  });
   if (privacyLink) {
     privacyLink.addEventListener('click', function () {
       privacyLink.href = '/doe-mee/' + (CODE_LETTERS.test(state.code) ? encodeURIComponent(state.code) + '/' : '') + 'privacy';
@@ -1287,8 +1267,51 @@
     actions.append(panelBox);
 
     card.append(actions);
+    // The editor's phone preview keeps nothing, so it has nothing to wipe.
+    if (!window.XpedPhonePreview) card.append(eraseDisclosure());
     show(card);
     focusHeading();
+  }
+
+  /* Wiping this meeting from the phone. It is offered only on the closing card, under the take-home
+     actions, so it never sits under the questions while the session runs. */
+  function eraseDisclosure() {
+    var panel = el('details', 'xl-forget');
+    panel.id = 'xl-forget';
+    var summary = el('summary', '', uiText('live.eraseMeeting'));
+    var confirm = el('div', 'xl-forget-confirm');
+    var buttons = el('div', 'xl-forget-actions');
+    function close() {
+      panel.open = false;
+      summary.focus();
+    }
+    var cancel = button('xped-btn xped-btn-secondary', uiText('live.eraseCancel'), close);
+    cancel.id = 'xl-forget-cancel';
+    var wipe = button('xped-btn xped-btn-primary', uiText('live.eraseConfirm'), function () {
+      write(keepKey(), null);
+      forgetOld();
+      leaveLocalRecord(true);
+    });
+    wipe.id = 'xl-forget-confirm';
+    buttons.append(cancel, wipe);
+    confirm.append(el('p', 'xl-forget-help', uiText('live.eraseHelp')), buttons);
+    panel.append(summary, confirm);
+    // The buttons stay clear of the status line at the foot of the screen.
+    function showActions() {
+      if (panel.open) confirm.scrollIntoView({ block: 'nearest' });
+    }
+    panel.addEventListener('toggle', showActions);
+    // When the disclosure animates, the page can only scroll its full height after it opens.
+    panel.addEventListener('transitionend', function (event) {
+      if (event.target === panel || event.target === summary) showActions();
+    });
+    // Escape closes it again, like "Annuleren".
+    panel.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !panel.open) return;
+      event.preventDefault();
+      close();
+    });
+    return panel;
   }
 
   var summaryCardPromise = null;

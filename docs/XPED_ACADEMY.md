@@ -64,6 +64,8 @@ Showing the right answer closes every question on the slide that has one (fabel 
 
 "Privacy" on a phone opens `/doe-mee/<code>/privacy`: what applies to participants, in the look of the phone page, with a button back to the session. The phone keeps its place there, because it restores a joined session from its own storage.
 
+A phone keeps its answers, drafts and take-home card of a meeting for 7 days from joining. "Wis deze bijeenkomst van dit apparaat" erases them earlier. The phone offers it only on its closing card, under the take-home actions, once the session has ended; while the slides run it is not on the page.
+
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.

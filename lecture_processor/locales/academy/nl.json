@@ -49,7 +49,7 @@
     "privacy.liveTitle": "Meedoen aan een live bijeenkomst",
     "privacy.liveAnonymous": "Je doet mee zonder account, naam of e-mailadres. Je antwoorden verschijnen zonder naam op het scherm. Voordat je meedoet, lees je of de cursus antwoorden bewaart. Bij bewaarde antwoorden staan de taal van de getoonde vragen en het uur waarin je antwoordt. Je naam, e-mailadres, IP-adres en apparaatgegevens worden niet bij je antwoorden bewaard.",
     "privacy.liveLimits": "Tijdens de bijeenkomst gebruikt de server je IP-adres kort in het geheugen om te tellen hoeveel telefoons via één netwerk meedoen. De hostingpartij kan IP-adressen in technische logboeken bewaren. In een kleine groep kan iemand die jou kent een combinatie van antwoorden soms toch herkennen. Vul alleen in wat je wilt delen.",
-    "privacy.livePhone": "Je telefoon bewaart je antwoorden 7 dagen vanaf het moment dat je meedoet. Open je de bijeenkomst opnieuw, dan blijft de einddatum gelijk. Na die datum ruimt de deelnamepagina je gegevens op zodra deze open is. Je kunt ze eerder wissen via ‘Wis deze bijeenkomst van dit apparaat’ onderaan de bijeenkomst.",
+    "privacy.livePhone": "Je telefoon bewaart je antwoorden 7 dagen vanaf het moment dat je meedoet. Open je de bijeenkomst opnieuw, dan blijft de einddatum gelijk. Na die datum ruimt de deelnamepagina je gegevens op zodra deze open is. Je kunt ze eerder wissen: kies aan het einde van de bijeenkomst op het slotscherm ‘Wis deze bijeenkomst van dit apparaat’.",
     "privacy.liveQuestions": "Voor vragen over de bijeenkomst of je antwoorden kun je terecht bij de spreker.",
     "privacy.liveContact": "Voor andere privacyverzoeken mail je naar",
     "help.drawings": "Tekeningen maken met AI",

@@ -267,13 +267,43 @@
   font-size: 13px;
 }
 .xl-live-footer a { color: var(--xl-muted); }
-.xl-forget { max-width: 32rem; margin: 8px auto 0; color: var(--xl-muted); }
-.xl-forget summary { width: fit-content; max-width: 100%; margin: auto; padding: 12px 6px; min-height: 44px; cursor: pointer; font-size: 15px; }
-.xl-forget-confirm { padding: 16px; border: 1px solid var(--xl-line); border-radius: var(--ac-radius-surface); background: var(--xl-surface); text-align: start; color: var(--xl-ink); scroll-margin-block-end: calc(64px + env(safe-area-inset-bottom)); }
-.xl-forget-confirm p { margin: 0 0 12px; font-size: 16px; line-height: 1.5; }
-.xl-forget-confirm div { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Wiping the meeting from this phone: a quiet line at the foot of the closing card, under a rule that
+   sets it apart from the take-home actions and as wide as their buttons. */
+.xl-forget {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 360px;
+  padding-top: 8px;
+  border-top: 1px solid var(--xl-line);
+  color: var(--xl-muted);
+}
+.xl-forget summary {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: auto;
+  padding: 11px 6px;
+  font-size: 15px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.xl-forget summary:hover, .xl-forget[open] summary { color: var(--xl-ink); }
+.xl-forget-confirm {
+  margin-top: 4px;
+  padding: 16px;
+  border: 1px solid var(--xl-line);
+  border-radius: var(--ac-radius-control);
+  background: var(--xl-sand);
+  text-align: start;
+  color: var(--xl-ink);
+  scroll-margin-block-end: calc(64px + env(safe-area-inset-bottom));
+}
+.xl-forget-help { margin: 0 0 14px; font-size: 16px; line-height: 1.5; }
+.xl-forget-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.xl-forget-actions .xped-btn { flex: 1 1 auto; }
 @media (max-width: 430px) {
-  .xl-forget-confirm button { flex: 1 1 100%; }
+  .xl-forget-actions .xped-btn { flex-basis: 100%; }
 }
 /* The link stays clear of the status line, also when it holds the button to try again. */
 .xl-live-body:has(.xl-status:not([hidden])) .xl-live-footer { padding-bottom: calc(14px + 58px + env(safe-area-inset-bottom)); }

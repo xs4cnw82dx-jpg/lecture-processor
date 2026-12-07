@@ -131,9 +131,13 @@ test('opening a meeting is anonymous and joining gives only that meeting a phone
     await page.reload();
     await expect(page.locator('.xl-wait-card')).toBeVisible();
     expect(await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).expiresAt, second.code)).toBe(expires);
+    // Erasing the meeting from the phone is offered on the closing card, not while it runs.
+    await expect(page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toHaveCount(0);
+    await second.patch({ status: 'ended' });
+    await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible({ timeout: 8000 });
     await page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true }).click();
     await page.getByRole('button', { name: 'Wis van dit apparaat' }).click();
-    await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Deze sessie is afgelopen' })).toBeVisible();
     await expect(page.locator('#xl-status-text')).toHaveText('Deze bijeenkomst is van dit apparaat gewist.');
     expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), second.code)).toBeNull();
     await page.goto(academyOrigin + '/doe-mee/' + first.code);
@@ -161,12 +165,6 @@ test('single choice uses one Tab stop and arrow keys select and send an answer',
     await expect(radios.last()).toBeFocused();
     await page.keyboard.press('Tab');
     expect(await radios.evaluateAll(options => options.includes(document.activeElement))).toBe(false);
-    await page.locator('#xl-forget summary').click();
-    const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
-    await expect.poll(() => erase.evaluate(button => {
-      const box = button.getBoundingClientRect();
-      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 3));
-    })).toBe(true);
   } finally { await context.close(); }
 });
 
@@ -192,6 +190,9 @@ test('a bilingual phone sends the language of the question it shows', async ({ a
     const submission = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/answer'));
     await question.getByRole('radio').first().click();
     expect((await submission).postDataJSON().language).toBe('de');
+    await expect(page.getByText('Diese Veranstaltung vom Gerät löschen', { exact: true })).toHaveCount(0);
+    await meeting.patch({ status: 'ended' });
+    await expect(page.getByRole('heading', { name: 'Danke fürs Mitmachen!' })).toBeVisible({ timeout: 8000 });
     await page.getByText('Diese Veranstaltung vom Gerät löschen', { exact: true }).click();
     await page.getByRole('button', { name: 'Vom Gerät löschen' }).click();
     await expect(page.locator('#xl-status-text')).toHaveText('Diese Veranstaltung wurde von diesem Gerät gelöscht.');
@@ -267,6 +268,66 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     }, live.code);
     await page.reload();
     await expect.poll(() => page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
+  } finally { await context.close(); }
+});
+
+test('the phone offers to erase the meeting only on its closing card, with its buttons in reach', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 812 } });
+  const option = page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true });
+  const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
+  const questions = ['mcq', 'image_choice', 'profile_form', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'];
+  const info = live.slides.findIndex(slide => !slide.blocks.some(block => questions.includes(block.type))) + 1;
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible();
+    await expect(option).toHaveCount(0);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await expect(page.locator('.xl-wait-card')).toBeVisible();
+    await expect(option).toHaveCount(0);
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    await page.locator('[data-block-id="blk_9_1"]').getByRole('radio').first().tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    await expect(option).toHaveCount(0);
+    await live.patch({ currentSlideIndex: info });
+    await expect(page.locator('.xl-info-card')).toBeVisible({ timeout: 8000 });
+    await expect(option).toHaveCount(0);
+
+    await live.patch({ status: 'ended' });
+    await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible({ timeout: 8000 });
+    // On the closing card, under the take-home actions.
+    await expect(page.locator('.xl-ended-card').getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toBeVisible();
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    await expect(copy).toBeVisible({ timeout: 15000 });
+    expect((await option.boundingBox()).y).toBeGreaterThan((await copy.boundingBox()).y);
+    expect((await option.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(erase).toBeHidden();
+
+    // Opened, its buttons show in full, clear of the status line at the foot of the screen.
+    await option.click();
+    await expect.poll(() => erase.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 3));
+    })).toBe(true);
+    for (const name of ['Annuleren', 'Wis van dit apparaat']) {
+      expect((await page.getByRole('button', { name }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+    // Escape and "Annuleren" close it again and leave the focus on the option.
+    await page.keyboard.press('Escape');
+    await expect(erase).toBeHidden();
+    await expect(option).toBeFocused();
+    await option.click();
+    await page.getByRole('button', { name: 'Annuleren' }).click();
+    await expect(erase).toBeHidden();
+    await expect(option).toBeFocused();
+    expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).not.toBeNull();
+
+    await option.click();
+    await erase.click();
+    await expect(page.getByRole('heading', { name: 'Deze sessie is afgelopen' })).toBeVisible();
+    await expect(page.locator('#xl-status-text')).toHaveText('Deze bijeenkomst is van dit apparaat gewist.');
+    expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
+    await expect(option).toHaveCount(0);
   } finally { await context.close(); }
 });
 
@@ -673,6 +734,8 @@ test('Privacy on the phone explains what applies to participants and leads back 
     await expect(page).toHaveURL(academyOrigin + '/doe-mee/' + live.code + '/privacy');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
     await expect(page.getByRole('heading', { name: 'Meedoen aan een live bijeenkomst' })).toBeVisible();
+    // It sends people to the closing card for erasing, where the phone offers it.
+    await expect(page.getByText('aan het einde van de bijeenkomst op het slotscherm ‘Wis deze bijeenkomst van dit apparaat’')).toBeVisible();
     await expect(page.getByText('Terug naar de studio')).toHaveCount(0);
     await expect(page.getByText('Instellingen')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
