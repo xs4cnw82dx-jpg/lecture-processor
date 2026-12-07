@@ -3420,13 +3420,13 @@
     return wrap;
   }
 
-  function fieldSelect(label, value, options, onChange) {
+  function fieldSelect(label, value, options, onChange, { anchored = false } = {}) {
     var wrap = document.createElement('div');
     wrap.className = 'el-field';
     var lab = document.createElement('label');
     lab.textContent = label;
-    if (academyUi && options.length >= 8) {
-      // Use the same searchable list as the library when a course has many destinations.
+    // The shared picker opens within the viewport and adds a search field to longer lists.
+    if (academyUi && (anchored || options.length >= 8)) {
       var select = document.createElement('select');
       select.dataset.appSelect = '';
       select.setAttribute('aria-label', label);
@@ -3894,7 +3894,7 @@
           }, { label: uiText('move block to another step') });
           showToast(uiText('Block moved to ') + (Model.getLocalized(targetStep.title, lang, defLang) || uiText('step')));
         };
-      }));
+      }, { anchored: true }));
       var mvControls = document.createElement('div');
       mvControls.className = 'el-field';
       mvControls.hidden = true;
