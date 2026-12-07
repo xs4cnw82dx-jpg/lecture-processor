@@ -74,7 +74,13 @@
     // Changes waiting for the running request, and the last state the server confirmed.
     queued: [],
     busy: false,
+    sending: null,
     confirmed: null,
+    generation: 0,
+    intent: 0,
+    retryVersion: null,
+    restartAfterSave: false,
+    accountUid: '',
     slideDir: 'next',
     // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
@@ -224,8 +230,39 @@
     if (share) patchSession(share);
   }
 
+  function clearSaveFeedback() {
+    state.retryVersion = null;
+    if (window.Xped.ux && window.Xped.ux.clearToasts) window.Xped.ux.clearToasts('presenter-save');
+  }
+
+  function resetSessionWork() {
+    state.generation++;
+    stopPolling();
+    clearSaveFeedback();
+    if (newGroupDialog.open) newGroupDialog.close();
+    newGroupForm.querySelector('[type=submit]').disabled = false;
+    state.session = null;
+    state.expedition = null;
+    state.slides = [];
+    state.participantCount = state.answeredCount = 0;
+    state.participants = [];
+    state.aggregates = {};
+    state.spotlightParticipantNum = state.spotlightAnswer = null;
+    state.confirmed = null;
+    state.sending = null;
+    state.queued = [];
+    state.busy = state.starting = state.pollInFlight = state.restartAfterSave = false;
+  }
+
   async function patchSession(patch) {
     if (!state.session) return;
+    var generation = state.generation;
+    var layoutOnly = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages'; });
+    var intent = 0;
+    if (!layoutOnly) {
+      clearSaveFeedback();
+      intent = ++state.intent;
+    }
     if (!state.busy) state.confirmed = { session: state.session, aggregates: state.aggregates };
     var before = state.session;
     state.session = predict(state.session, patch);
@@ -241,26 +278,36 @@
       Object.assign(state.session, share);
     }
     broadcastNotes();
+    var change = { patch: patch, intent: intent };
     if (state.busy) {
       // Settings may share a request. Send each moderation click separately and in order.
       var last = state.queued[state.queued.length - 1];
-      if (last && !('toggleHideReflection' in last) && !('toggleHideReflection' in patch)) {
-        Object.assign(last, patch);
+      if (last && !('toggleHideReflection' in last.patch) && !('toggleHideReflection' in patch)) {
+        last.patch = Object.assign({}, last.patch, patch);
+        if (intent) last.intent = intent;
       } else {
-        state.queued.push(patch);
+        state.queued.push(change);
       }
       return;
     }
     state.busy = true;
-    var next = patch;
+    var next = change;
     while (next && state.session) {
-      await sendPatch(next);
+      state.sending = next.patch;
+      await sendPatch(next, generation);
+      if (generation !== state.generation) return;
       next = state.queued.shift();
     }
+    state.sending = null;
     state.busy = false;
+    if (state.restartAfterSave) {
+      state.restartAfterSave = false;
+      if (state.session && state.session.status === 'ended') startAgain();
+    }
   }
 
-  async function sendPatch(patch) {
+  async function sendPatch(change, generation) {
+    var patch = change.patch;
     var seq = ++state.requestSeq;
     try {
       var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code), {
@@ -270,6 +317,7 @@
       });
       var data = {};
       try { data = await resp.json(); } catch (_) { data = {}; }
+      if (generation !== state.generation) return;
       if (resp.status === 401 || resp.status === 403) return signInAgain();
       // A busy or unreachable server says so in English; this screen says it in the presenter's words.
       if (!resp.ok) throw new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
@@ -278,25 +326,36 @@
       // A newer click is already on screen; its own answer follows.
       if (!state.queued.length) applyPresenterState(data, seq);
     } catch (err) {
+      if (generation !== state.generation) return;
       // Roll back dependent settings but still send deliberate moderation clicks.
-      state.queued = state.queued.filter(function (change) { return 'toggleHideReflection' in change; })
-        .map(function (change) { return { toggleHideReflection: change.toggleHideReflection }; });
+      state.queued = state.queued.filter(function (item) { return 'toggleHideReflection' in item.patch; })
+        .map(function (item) { return { patch: { toggleHideReflection: item.patch.toggleHideReflection }, intent: item.intent }; });
       state.sharedParts = '';
       state.sharedPages = '';
       state.session = state.confirmed.session;
       state.aggregates = state.confirmed.aggregates;
+      // The end may have reached the server even when its reply was lost.
+      if (patch.status === 'ended' && state.session.status !== 'ended') startPolling();
       renderAll();
       broadcastNotes();
       // Telling the division of a slide is not something the presenter did, so it fails without a message.
-      var quiet = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages'; });
-      if (!quiet && window.Xped && window.Xped.ux) {
-        window.Xped.ux.toast(err.message, { type: 'error', action: { label: uiText('presenter.retry'), onClick: function () { patchSession(patch); } } });
+      if (change.intent && window.Xped.ux) {
+        var options = { type: 'error', scope: 'presenter-save' };
+        // A missing acknowledgement can mean a toggle or timer restart already happened.
+        if (change.intent === state.intent && !('toggleHideReflection' in patch) && !patch.pickRandomSpotlight && patch.timer !== 'restart') {
+          state.retryVersion = state.session.stateVersion;
+          options.action = { label: uiText('presenter.retry'), onClick: function () {
+            if (generation === state.generation && change.intent === state.intent && state.retryVersion !== null) patchSession(patch);
+          } };
+        }
+        window.Xped.ux.toast(err.message, options);
       }
     }
   }
 
   function applyPresenterState(data, seq) {
     if (seq < state.appliedSeq) return;
+    if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
     state.appliedSeq = seq;
     state.session = data.session;
     state.participantCount = Number(data.participantCount) || 0;
@@ -314,6 +373,7 @@
 
   async function pollState() {
     if (!state.session || state.busy || state.pollInFlight) return true;
+    var generation = state.generation;
     var seq = ++state.requestSeq;
     state.pollInFlight = true;
     try {
@@ -323,6 +383,7 @@
         '/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state',
         { headers: headers, cache: 'no-store' },
       );
+      if (generation !== state.generation) return true;
       if (resp.status === 304) return true;
       if (resp.status === 401 || resp.status === 403) {
         signInAgain();
@@ -339,14 +400,14 @@
       var nextEtag = resp.headers.get('ETag') || '';
       var data = await resp.json();
       // A click made meanwhile is newer than this answer.
-      if (state.busy || seq < state.appliedSeq) return true;
+      if (generation !== state.generation || state.busy || seq < state.appliedSeq) return true;
       state.etag = nextEtag;
       applyPresenterState(data, seq);
       return true;
     } catch (_) {
       return false; /* transient network blip on hall Wi-Fi */
     } finally {
-      state.pollInFlight = false;
+      if (generation === state.generation) state.pollInFlight = false;
     }
   }
 
@@ -364,8 +425,10 @@
     }
     // Background tabs and failing networks poll less often.
     var delay = doc.hidden ? 10000 : Math.min(15000, 1500 * Math.pow(2, state.pollFailures));
+    var generation = state.generation;
     state.pollTimer = setTimeout(async function () {
       var ok = await pollState();
+      if (generation !== state.generation) return;
       state.pollFailures = ok ? 0 : Math.min(state.pollFailures + 1, 4);
       scheduleNextPoll();
     }, delay);
@@ -381,7 +444,8 @@
   doc.addEventListener('visibilitychange', function () {
     if (!doc.hidden && state.polling) {
       clearTimeout(state.pollTimer);
-      pollState().then(scheduleNextPoll);
+      var generation = state.generation;
+      pollState().then(function () { if (generation === state.generation) scheduleNextPoll(); });
     }
   });
 
@@ -440,7 +504,19 @@
     return '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(state.session.meeting || '');
   }
   // A session that runs elsewhere already, for example started on the presenter's phone, is taken over.
-  function startAgain() { initSession(false); }
+  function startAgain() {
+    // The optimistic closing screen can appear before the old meeting has finished saving.
+    if ((state.sending && state.sending.status === 'ended') || state.queued.some(function (item) { return item.patch.status === 'ended'; })) {
+      state.restartAfterSave = true;
+      var restart = stageEl.querySelector('.xp-ended-actions button');
+      if (restart) {
+        restart.disabled = true;
+        restart.setAttribute('aria-busy', 'true');
+      }
+      return;
+    }
+    initSession(false);
+  }
 
   function pollView() {
     return {
@@ -686,26 +762,31 @@
     doc.getElementById('xp-group-error').hidden = true;
     if (groupSelect.value !== '+') return;
     groupSelect.value = 'default';
-    renderGroupChoice(!(Number(state.session.currentSlideIndex) || 0));
+    if (state.session) renderGroupChoice(!(Number(state.session.currentSlideIndex) || 0));
     window.Xped.ux.refreshEnhancedSelect(groupSelect);
   });
   newGroupForm.addEventListener('submit', async function (event) {
     event.preventDefault();
+    var generation = state.generation;
     var button = newGroupForm.querySelector('[type=submit]');
     button.disabled = true;
     try {
       var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/groups', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ add: doc.getElementById('xp-group-name').value.trim() }) });
       var result = await resp.json().catch(function () { return {}; });
+      if (generation !== state.generation) return;
       if (!resp.ok) throw new Error(result.error ? uiText(result.error) : uiText('presenter.updateFailed'));
       state.expedition.groups = result.groups.filter(function (group) { return !group.archived && !group.mergedInto; });
       groupSelect.value = 'default';
       newGroupDialog.close();
       patchSession({ cohort: result.added.slug });
     } catch (err) {
+      if (generation !== state.generation) return;
       doc.getElementById('xp-group-error').textContent = err.message;
       doc.getElementById('xp-group-error').hidden = false;
-    } finally { button.disabled = false; }
+    } finally {
+      if (generation === state.generation) button.disabled = false;
+    }
   });
   btnAnother.addEventListener('click', pickParticipant);
   btnLock.addEventListener('click', function () {
@@ -833,15 +914,16 @@
     if (canRetry) retryEl.focus({ preventScroll: true });
   }
   function signInAgain() {
-    state.session = null;
-    state.queued = [];
+    resetSessionWork();
     showProblem(uiText('presenter.signInAgain'), false);
   }
 
-  async function initSession(forceNew) {
-    if (state.starting) return;
+  async function initSession(forceNew, accountChanged) {
+    if (state.starting && !accountChanged) return;
+    var ended = !accountChanged && state.session && state.session.status === 'ended' ? state.session : null;
+    resetSessionWork();
+    var generation = state.generation;
     state.starting = true;
-    stopPolling();
     loadingEl.hidden = false;
     shellEl.hidden = true;
     loadingText.hidden = false;
@@ -855,18 +937,20 @@
       });
       // A server that is restarting answers with a page, not with JSON.
       var data = await resp.json().catch(function () { return {}; });
+      if (generation !== state.generation) return;
       if (resp.status === 401) return signInAgain();
       if (!resp.ok) {
         throw Object.assign(new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.startFailed')), { shown: true });
       }
       await fontsReady();
-      if (state.session && state.session.code !== data.session.code) state.queued = [];
+      if (generation !== state.generation) return;
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
       state.etag = '';
       state.stageKey = '';
       state.sharedParts = '';
+      state.sharedPages = '';
       state.slideDir = 'still';
       state.appliedSeq = ++state.requestSeq;
       loadingEl.hidden = true;
@@ -877,9 +961,13 @@
       startPolling();
       await pollState();
     } catch (err) {
-      showProblem(err && err.shown ? err.message : uiText('presenter.startFailed'), true);
+      if (generation === state.generation) {
+        // The presenter notes tab can ask the projector to retry this meeting's restart.
+        state.session = ended;
+        showProblem(err && err.shown ? err.message : uiText('presenter.startFailed'), true);
+      }
     } finally {
-      state.starting = false;
+      if (generation === state.generation) state.starting = false;
     }
   }
   retryEl.addEventListener('click', function () { initSession(false); });
@@ -889,14 +977,21 @@
     state.client = window.Xped.auth.createAuthClient(auth);
     window.Xped.bootstrap.onAuthStateReady(auth, function (user) {
       if (!user || !user.emailVerified) {
+        resetSessionWork();
+        state.accountUid = '';
         loadingEl.hidden = false;
         shellEl.hidden = true;
+        problemEl.hidden = true;
+        loadingText.hidden = false;
         signinEl.hidden = false;
         loadingText.textContent = uiText('presenter.signInPrompt');
         return;
       }
       signinEl.hidden = true;
-      initSession(false);
+      if (state.accountUid !== user.uid) {
+        state.accountUid = user.uid;
+        initSession(false, true);
+      }
     });
   } catch (_) {
     loadingText.textContent = uiText('presenter.authUnavailable');

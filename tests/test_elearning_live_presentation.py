@@ -413,7 +413,9 @@ def test_a_new_hide_is_kept_when_the_hidden_list_is_full(live_env):
     code = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']
     client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 3, 'resultsVisible': True})
     # The presenter already took the most cards a session keeps off the screen.
-    elearning_live._LIVE_CACHE[code]['session']['hiddenReflections'] = [f'blk_ref:old_{index}' for index in range(elearning_live.MAX_HIDDEN_CARDS)]
+    db.update_fields(f'elearning_live_sessions/{code}', {
+        'hiddenReflections': [f'blk_ref:old_{index}' for index in range(elearning_live.MAX_HIDDEN_CARDS)],
+    })
     assert client.get(f'/api/elearning/public/live/{code}?sid=sess_goal_late_33').status_code == 200
     assert client.post(f'/api/elearning/public/live/{code}/answer', json={
         'sessionId': 'sess_goal_late_33', 'blockId': 'blk_plan', 'value': {'ids': [], 'custom': ['Later naar bed']},

@@ -1,5 +1,6 @@
 """The real e-learning query layer against an in-process Firestore transport."""
 from google.api_core.exceptions import FailedPrecondition
+from google.cloud.firestore_v1.types import BeginTransactionResponse
 import pytest
 
 from lecture_processor.repositories.elearning_repo import ElearningStore
@@ -66,6 +67,28 @@ def test_a_count_is_answered_by_the_index(firestore):
     transport.answer_count(7)
     assert store.count('elearning_responses', [('expedition_id', '==', 'exp_1'), ('completed', '==', True)]) == 7
     assert transport.filters() == [('expedition_id', 'EQUAL', 'exp_1'), ('completed', 'EQUAL', True)]
+
+
+@pytest.mark.parametrize(('scope', 'has_results'), [
+    (('expedition_id', 'exp_1'), False),
+    (('statisticsScope', 'reset-2'), True),
+])
+def test_group_removal_checks_at_most_one_document_name_in_its_transaction(firestore, monkeypatch, scope, has_results):
+    transport, store = firestore
+    transaction = b'group-removal'
+    monkeypatch.setattr(transport, 'begin_transaction',
+                        lambda **kw: BeginTransactionResponse(transaction=transaction), raising=False)
+    run_query = transport.run_query
+
+    def query(request, **options):
+        assert request['transaction'] == transaction
+        return run_query(request, **options)
+
+    monkeypatch.setattr(transport, 'run_query', query)
+    transport.answer('elearning_responses', {'match': {}} if has_results else {})
+    assert store.atomic(lambda unit: unit.group_has_responses(scope, 'west')) is has_results
+    assert transport.filters() == [(scope[0], 'EQUAL', scope[1]), ('cohort', 'EQUAL', 'west')]
+    assert transport.selected() == ['__name__'] and transport.queries[-1].limit == 1
 
 
 def test_many_deletions_go_in_batches_of_at_most_450(firestore):

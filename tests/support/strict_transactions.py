@@ -36,6 +36,9 @@ class _Transaction:
     def response_page(self, *args, **kwargs):
         return self._read().response_page(*args, **kwargs)
 
+    def group_has_responses(self, scope, slug):
+        return self._read().group_has_responses(scope, slug)
+
     def put(self, path, value):
         self._write().put(path, value)
 

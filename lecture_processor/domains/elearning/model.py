@@ -266,22 +266,55 @@ def drawing_markups(course: object) -> frozenset:
     return frozenset(found)
 
 
-def _structure_ids(course):
-    for module in course.get('modules') or []:
-        yield module.get('id')
-        for step in module.get('steps') or []:
-            yield step.get('id')
-            for block in step.get('blocks') or []:
-                yield block.get('id')
+def _structure_id(item):
+    return str(item.get('id') or '').strip()
+
+
+def _structure_children(item, key):
+    children = item.get(key)
+    return children if isinstance(children, list) else []
+
+
+def _structure_items(course):
+    for mi, module in enumerate(_structure_children(course, 'modules')):
+        yield (mi,), _structure_id(module)
+        for si, step in enumerate(_structure_children(module, 'steps')):
+            yield (mi, si), _structure_id(step)
+            for bi, block in enumerate(_structure_children(step, 'blocks')):
+                yield (mi, si, bi), _structure_id(block)
+
+
+def _valid_structure_id(key):
+    return bool(_ID_RE.fullmatch(str(key or '')))
 
 
 def require_unique_structure(course: dict, stored=None) -> None:
-    duplicates = {key: count for key, count in Counter(_structure_ids(course)).items() if count > 1}
-    if duplicates:
-        # Older courses can still be edited in place, including reducing their existing collisions.
-        original = Counter(_structure_ids(stored or {}))
-        if any(count > original[key] for key, count in duplicates.items()):
-            raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
+    counts = Counter(key for _, key in _structure_items(course))
+    duplicates = {key for key, count in counts.items() if count > 1}
+    if not duplicates:
+        return
+    original = dict(_structure_items(stored or {}))
+    previous = Counter(original.values())
+    current = dict(_structure_items(course))
+    parents = current.copy()
+    for slot, key in current.items():
+        old = original.get(slot)
+        # Repairing an invalid or repeated parent ID in place also renames its children's container.
+        if (len(slot) < 3 and slot in original and key not in previous
+                and (not _valid_structure_id(old) or previous[old] > max(1, counts[old]))
+                and parents.get(slot[:-1]) == original.get(slot[:-1])):
+            parents[slot] = old
+
+    def affected(items, containers):
+        for slot, key in items.items():
+            if key in duplicates:
+                parent = containers.get(slot[:-1])
+                # A uniquely identified step can move intact. A repeated step needs its station too.
+                station = containers[slot[:1]] if len(slot) == 3 and previous[parent] > 1 else None
+                yield (key, len(slot), parent, station)
+
+    if Counter(affected(current, parents)) - Counter(affected(original, original)):
+        raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
 
 
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
@@ -1399,19 +1432,29 @@ def _walk_localized_fields(expedition: dict):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
 
     for m_idx, mod in enumerate(expedition.get('modules', [])):
-        m_prefix = f"mod.{mod['id']}"
+        # An old item without an ID has no translation key. Saving it supplies a new ID.
+        module_id = _structure_id(mod)
+        if not module_id:
+            continue
+        m_prefix = f'mod.{module_id}'
         m_label = f'Station {m_idx + 1}'
         yield (f'{m_prefix}.title', f'{m_label} · Title', mod['title'])
         yield (f'{m_prefix}.subtitle', f'{m_label} · Subtitle', mod['subtitle'])
         yield (f'{m_prefix}.milestoneMessage', f'{m_label} · Milestone', mod['milestoneMessage'])
         for s_idx, step in enumerate(mod.get('steps', [])):
-            s_prefix = f"{m_prefix}.stp.{step['id']}"
+            step_id = _structure_id(step)
+            if not step_id:
+                continue
+            s_prefix = f'{m_prefix}.stp.{step_id}'
             s_label = f'{m_label} · Step {s_idx + 1}'
             yield (f'{s_prefix}.title', f'{s_label} · Title', step['title'])
             if step.get('phoneText'):
                 yield (f'{s_prefix}.phoneText', f'{s_label} · Phone', step['phoneText'])
             for b_idx, blk in enumerate(step.get('blocks', [])):
-                b_prefix = f"{s_prefix}.blk.{blk['id']}"
+                block_id = _structure_id(blk)
+                if not block_id:
+                    continue
+                b_prefix = f'{s_prefix}.blk.{block_id}'
                 b_name = BLOCK_LOCATION_LABELS.get(blk['type'], blk['type'])
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
                 data = blk.get('data') or {}
@@ -1480,8 +1523,126 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False) -> di
     return coverage
 
 
-def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang: str, *, canonical_source=False) -> dict:
+def _localized_entries(value, path=()):
+    if isinstance(value, dict):
+        if any(isinstance(value.get(lang), str) for lang in SUPPORTED_LANGUAGES):
+            yield path, value
+        else:
+            for key, child in value.items():
+                if isinstance(child, (dict, list)):
+                    yield from _localized_entries(child, (*path, key))
+    elif isinstance(value, list):
+        for child in value:
+            yield from _localized_entries(child, path)
+
+
+def _source_text_counts(items, source):
+    counts = {}
+    for item in items:
+        for path, loc in _localized_entries(item):
+            counts.setdefault(path, Counter())[loc.get(source, '')] += 1
+    return counts
+
+
+def _previous_with_repaired_ids(previous, updated, submitted):
+    """Use unambiguous repaired IDs to compare translations without modifying the stored course."""
+    known_ids = {key for _, key in _structure_items(previous)}
+    if all(_valid_structure_id(key) for key in known_ids):
+        return previous
+    current = dict(_structure_items(updated))
+    current_counts = Counter(current.values())
+    generated = {current[slot] for slot, key in _structure_items(submitted or {})
+                 if slot in current and not _valid_structure_id(key)}
+    comparison = deepcopy(previous)
+    source = normalize_lang(updated.get('defaultLanguage'))
+
+    def evidence(item):
+        # A retained translation or a stable child can identify an item even when its Dutch text or position changed.
+        texts = sorted((field, lang, loc[lang]) for field, loc in _localized_entries(item) for lang in SUPPORTED_LANGUAGES
+                       if lang != source and isinstance(loc.get(lang), str) and loc[lang])
+        child_ids = tuple(sorted(key for child in (_structure_children(item, 'steps') or _structure_children(item, 'blocks'))
+                                 if _valid_structure_id(key := _structure_id(child))))
+        return item.get('type'), tuple(texts), child_ids
+
+    def align(old_parent, new_parent, level):
+        children = ('modules', 'steps', 'blocks')[level]
+        old_items = _structure_children(old_parent, children)
+        new_items = _structure_children(new_parent, children)
+        old_counts = Counter(_structure_id(item) for item in old_items)
+        new_by_id = {item['id']: item for item in new_items}
+        new_counts = Counter(item['id'] for item in new_items)
+        unidentified = Counter(item.get('type') for item in old_items if not _valid_structure_id(_structure_id(item)))
+        generated_here = Counter(item.get('type') for item in new_items if item['id'] in generated)
+        old_evidence = {}
+        new_evidence = {}
+        if unidentified:
+            for item in old_items:
+                old_evidence.setdefault(evidence(item), []).append(item)
+            for item in new_items:
+                new_evidence.setdefault(evidence(item), []).append(item)
+        for index, old_item in enumerate(old_items):
+            key = _structure_id(old_item)
+            if _valid_structure_id(key):
+                if old_counts[key] != 1 or new_counts[key] != 1:
+                    continue
+                new_item = new_by_id[key]
+            else:
+                kind = old_item.get('type')
+                signature = evidence(old_item)
+                matches = new_evidence.get(signature, [])
+                if any(signature[1:]) and len(old_evidence[signature]) == 1 and len(matches) == 1:
+                    new_item = matches[0]
+                elif (index < len(new_items) and unidentified[kind] == generated_here[kind] == 1
+                      and new_items[index]['id'] in generated):
+                    # The submitted item itself lacked a valid ID. An explicitly identified copy never qualifies.
+                    new_item = new_items[index]
+                else:
+                    continue
+                new_id = new_item['id']
+                if new_item.get('type') != kind or new_id in known_ids or current_counts[new_id] != 1:
+                    continue
+                old_item['id'] = new_id
+            if level < 2:
+                align(old_item, new_item, level + 1)
+
+        for signature, candidates in new_evidence.items():
+            originals = old_evidence.get(signature, [])
+            anonymous = [item for item in originals if not _valid_structure_id(_structure_id(item))]
+            if len(originals) < 2 or not anonymous:
+                continue
+            candidates = [item for item in candidates if item['id'] not in known_ids and current_counts[item['id']] == 1]
+            repaired = {item['id'] for item in candidates if item['id'] in generated} or {item['id'] for item in candidates}
+            previous_text = _source_text_counts(anonymous, source)
+            replacements = {}
+            # With no surviving IDs, A,B becoming A,A proves a source changed, even after reordering.
+            # Both copies of A need checking. Simply adding another A leaves every old wording present.
+            if len(anonymous) >= 2:
+                after = _source_text_counts((item for item in candidates if item['id'] in repaired), source)
+                for path, before in previous_text.items():
+                    counts = after.get(path, Counter())
+                    removed = before - counts
+                    if removed:
+                        for text in counts - before:
+                            replacements[path, text] = next(iter(removed))
+            for item in candidates:
+                baseline = deepcopy(item)
+                for path, loc in _localized_entries(baseline):
+                    alternatives = previous_text.get(path)
+                    text = loc.get(source, '')
+                    if alternatives and text not in alternatives:
+                        loc[source] = next(iter(alternatives))
+                    elif item['id'] in repaired and (path, text) in replacements:
+                        loc[source] = replacements[path, text]
+                old_items.append(baseline)
+
+    align(comparison, updated, 0)
+    return comparison
+
+
+def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang: str, *, canonical_source=False, submitted=None) -> dict:
     """When source text changes in edited_lang, flag existing other-language translations for review."""
+    if canonical_source:
+        previous_exp = _previous_with_repaired_ids(previous_exp, next_exp, submitted)
     prev_map = {k: deepcopy(v) for k, _, v in _walk_localized_fields(previous_exp)}
     safe_lang = normalize_lang(edited_lang)
     source = normalize_lang(next_exp.get('defaultLanguage')) if canonical_source else None
@@ -1719,26 +1880,44 @@ def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tup
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Invalid target language.', 400)
-    reader = csv.DictReader(io.StringIO(csv_text.lstrip('\ufeff')))
+    stream = io.StringIO(csv_text.lstrip('\ufeff'), newline=None)
     target_col = f'target_{tgt}'
+    # Match the column names, never punctuation in someone's translation. Excel can include a separator hint.
+    hint = stream.readline().strip().lower()
+    start = stream.tell() if hint in ('sep=;', 'sep=,') else 0
+    delimiters = (hint[-1],) if start else (',', ';')
     updates = {}
     try:
+        for delimiter in delimiters:
+            stream.seek(start)
+            reader = csv.DictReader(stream, delimiter=delimiter, strict=True)
+            try:
+                headers = reader.fieldnames or []
+            except csv.Error:
+                continue  # A fully quoted header can be invalid under the other delimiter.
+            if 'field_key' in headers and (target_col in headers or tgt in headers):
+                break
+        else:
+            return {}
+        target_col = target_col if target_col in headers else tgt
+        versioned = 'source_version' in headers or 'target_version' in headers
+        required = ('field_key', target_col, 'source_version', 'target_version') if versioned else ('field_key', target_col)
+        if any(headers.count(name) != 1 for name in required):
+            raise csv.Error('Missing or repeated translation column')
         for row in reader:
-            key = str(row.get('field_key') or '').strip()
+            if None in row or any(row[name] is None for name in required):
+                raise csv.Error('Extra or missing translation cell')
+            key = row['field_key'].strip()
             if not key:
                 continue
-            if target_col in row and row[target_col] is not None:
-                value = str(row[target_col])
-            elif tgt in row and row[tgt] is not None:
-                value = str(row[tgt])
-            else:
-                continue
-            version = row.get('target_version')
+            value = row[target_col]
+            source, version = row.get('source_version'), row.get('target_version')
+            if versioned and not all(re.fullmatch(r'[0-9a-f]{64}', digest) for digest in (source, version)):
+                raise csv.Error('Invalid translation version')
             # A later, unedited row in an older course may share the same key.
             if key not in updates or not version or csv_field_version(value) != version:
-                updates[key] = (value, row.get('source_version'), version)
+                updates[key] = (value, source, version)
     except csv.Error:
-        # For example a cell beyond the csv module's field limit or a stray NUL byte.
         raise ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400) from None
     return updates
 

@@ -68,6 +68,8 @@ A phone keeps its answers, drafts and take-home card of a meeting for 7 days fro
 
 The presenter chooses the group on the start screen. A meeting without a group keeps its own line in the results and can be linked to a group there later. “Nieuwe groep…” adds a group with `POST /api/elearning/expeditions/<id>/groups` and `{add: name}`. Every presenter response names the `meeting` of the session, and the link to the results uses it (`/resultaten?meeting=<id>`).
 
+To change a meeting link, send its new group in `meetings` and its last known group in `previousMeetings`, both keyed by the meeting ID. An empty string represents an unlinked meeting. Older report tabs prompt the editor to reopen the report before changing links.
+
 The bar with buttons is one row. `fitDock()` in `academy-presenter.js` measures it and hides labels step by step, again for every slide; a button without its label keeps its name for a screen reader and a tooltip. Going back is always an arrow, so the button for the next slide never moves. Only below 900 pixels may the bar wrap.
 
 A step may have its own text for the phone (`phoneText`). Without it the phone shows the first sentences of the step. A picture, or a drawing with an upright version for phones (`svgMarkupMobile`), keeps its caption under it on the phone, as on the big screen. A wide drawing without that version opens on request with “Bekijk de tekening”.
@@ -75,6 +77,8 @@ A step may have its own text for the phone (`phoneText`). Without it the phone s
 ## Saving in the editor
 
 The editor stops each text at the length the server keeps (`Model.LIMITS` in `static/js/elearning-model.js` mirrors `lecture_processor/domains/elearning/model.py`), and a refused save names the field with `field`, `limit` and `length`. Every save reply includes `documentBytes` and `documentLimit`, the stored size of the course and its limit of about 1 MB, and the editor shows a warning from 80%. When a save meets a conflict (409) because a colleague or translator saved or the editing turn ran out, the editor takes the turn again, merges the changes and saves once more by itself; a second conflict in a row waits for the author.
+
+Translation CSV exports use UTF-8. Imports accept commas or semicolons and preserve quoted text and line breaks. When an older Excel file could be read as either Windows or Mac text, the editor shows both readings before importing. A file with stale translations is rejected before any row is changed.
 
 ## Steps and stations in the editor
 

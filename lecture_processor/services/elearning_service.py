@@ -20,6 +20,7 @@ from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
 from google.cloud.firestore_v1.field_path import FieldPath
 from itsdangerous import BadData, URLSafeTimedSerializer
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
@@ -59,6 +60,7 @@ MAX_STEP_COMMENTS = 60
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
+MAX_TRANSLATION_CSV_BYTES = 2 * 1024 * 1024
 ALLOWED_AUDIO_MIMES = {
     'audio/mpeg': 'mp3',
     'audio/mp3': 'mp3',
@@ -803,7 +805,7 @@ def save_expedition(runtime, expedition_id: str):
         next_exp.update(normalized)
         elearning_storage.attach_new_media(unit, current, next_exp)
         model.mark_translations_for_review(
-            current, next_exp, edited_lang, canonical_source=current_app.config.get('XPED_ACADEMY'),
+            current, next_exp, edited_lang, canonical_source=current_app.config.get('XPED_ACADEMY'), submitted=body,
         )
         next_exp['revision'] = int(current.get('revision', 1)) + 1
         next_exp['updated_at'] = now()
@@ -1319,8 +1321,12 @@ def save_translations(runtime, expedition_id: str):
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
     if conflicts:
-        return jsonify(error='Another editor changed this translation. Compare both versions before saving.',
-                       conflicts=conflicts, expedition=_public_studio_view(saved, role, grant_lang)), 409
+        details = {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}
+        if payload().get('originals') is None:
+            # Older tabs show the response in a toast and have neither a comparison view nor the new catalog.
+            from lecture_processor.blueprints.academy_language import translate as academy_translate
+            return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
+        return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409
     return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
 
 
@@ -1344,10 +1350,32 @@ def export_translations_csv(runtime, expedition_id: str):
 
 
 def _uploaded_csv_text():
-    if 'file' in request.files:
-        raw_bytes = request.files['file'].read(2 * 1024 * 1024)
-        return raw_bytes.decode('utf-8-sig', errors='replace')
-    return str(payload().get('csv') or '')
+    if 'file' not in request.files:
+        return str(payload().get('csv') or '')
+    uploaded_file = request.files['file']
+    raw = uploaded_file.read(MAX_TRANSLATION_CSV_BYTES + 1)
+    if len(raw) > MAX_TRANSLATION_CSV_BYTES:
+        raise RequestEntityTooLarge()
+    academy = current_app.config.get('XPED_ACADEMY')
+    chosen = (request.form.get('encoding') or uploaded_file.mimetype_params.get('charset') or '').lower()
+    codecs = {'utf-8': 'utf-8-sig', 'windows-1252': 'cp1252', 'macintosh': 'mac_roman'}
+    has_bom = raw.startswith(b'\xef\xbb\xbf')
+    if has_bom:
+        encodings = ('utf-8-sig',)  # A UTF-8 declaration takes precedence over a legacy choice.
+    elif academy and chosen:
+        encodings = ('utf-8', codecs[chosen]) if chosen in codecs else ()
+    else:
+        encodings = ('utf-8',) if academy else ('utf-8', 'cp1252')
+    for encoding in encodings:
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    if academy and not chosen and not has_bom:
+        # Older tabs cannot ask which legacy Excel format produced these bytes.
+        from lecture_processor.blueprints.academy_language import translate as academy_translate
+        raise model.ElearningError(academy_translate('builder.legacyCsvEncoding'), 400)
+    raise model.ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400)
 
 
 def import_translations_csv(runtime, expedition_id: str):
@@ -2450,14 +2478,6 @@ def get_responses(runtime, expedition_id: str):
     )
 
 
-def _groups_with_results(db, course):
-    """Groups that sessions belong to. A merged group still carries answers of its own,
-    and a linked meeting counts for its group."""
-    rows = db.list('elearning_responses', *reporting.response_scope(course), limit=None,
-                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])
-    return {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
-
-
 def _group_conflict():
     return model.ElearningError('This group or meeting link has changed. Reload the page and try again.', 409)
 
@@ -2507,20 +2527,30 @@ def _edit_one_group(groups, change):
     return model.normalize_cohort_groups([{**g, field: value} if g is current else g for g in groups], strict=True)
 
 
-def _update_meeting_links(current, changes, previous, groups):
+def _update_meeting_links(current, body, groups):
     links = model.normalize_meetings(current, groups)
-    if not isinstance(changes, dict) or not isinstance(previous, dict):
+    if 'meetings' not in body:
+        return links
+    changes = body['meetings']
+    if not isinstance(changes, dict):
+        raise _group_conflict()
+    if 'previousMeetings' not in body:
+        # A cached full map cannot distinguish the intended edit from another
+        # editor's addition, removal or reassignment. Its original UI translates this prompt.
+        if changes != links:
+            raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+        return links
+    previous = body['previousMeetings']
+    if not isinstance(previous, dict) or previous.keys() != changes.keys():
         raise _group_conflict()
     slugs = {g['slug'] for g in groups}
     for meeting, target in changes.items():
         valid = model.MEETING_ID_RE.fullmatch(meeting) and isinstance(target, str) and (target in slugs or target in ('', 'default'))
         if not valid:
-            if meeting in previous:
-                raise _group_conflict()
-            continue  # Older bulk requests may contain unsupported entries.
+            raise _group_conflict()
         value = '' if target == 'default' else target
         old = links.get(meeting, '')
-        if meeting in previous and old != previous[meeting] and old != value:
+        if old != previous[meeting] and old != value:
             raise _group_conflict()
         if value:
             links[meeting] = value
@@ -2546,7 +2576,7 @@ def _apply_group_changes(unit, exp, expedition_id, body):
         groups = _edit_one_group(groups, body['update'])
     elif 'groups' in body:
         groups = _upsert_groups(groups, body['groups'])
-    links = _update_meeting_links(share.get('meetings'), body.get('meetings', {}), body.get('previousMeetings', {}), groups)
+    links = _update_meeting_links(share.get('meetings'), body, groups)
     if 'remove' in body:
         slug = body['remove']
         group = next((g for g in groups if g['slug'] == slug), None)
@@ -2555,7 +2585,10 @@ def _apply_group_changes(unit, exp, expedition_id, body):
                 raise _group_conflict()
             if slug in links.values() or any(g.get('mergedInto') == slug for g in groups):
                 raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
-            if slug in _groups_with_results(unit, {**exp, 'id': expedition_id}):
+            # With linked meetings and merged sources excluded, a named group
+            # can only have results through a participant's own stored cohort.
+            scope = reporting.response_scope({**exp, 'id': expedition_id})
+            if unit.group_has_responses(scope, slug):
                 raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
             groups = [g for g in groups if g['slug'] != slug]
     return {'groups': groups, 'meetings': links}, added

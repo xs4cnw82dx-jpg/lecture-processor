@@ -53,16 +53,26 @@ def test_language_preference_is_personal_and_cannot_recreate_a_deleted_profile(s
     endpoint = '/api/academy/preferences'
     auth = {'Authorization': 'Bearer academy-preview-token'}
     assert client.get(endpoint).status_code == 401
-    assert client.get(endpoint, headers=auth).json == {'language': None}
+    assert client.get(endpoint, headers=auth).json == {'language': None, 'studioAdmin': True}
     store.put('academy_users/studio-owner', {'existing': 'preserved'})
     assert client.put(endpoint, headers=auth, json={'language': 'en'}).status_code == 400
     assert client.put(endpoint, headers=auth, json={'language': 'de'}).status_code == 200
-    assert client.get(endpoint, headers=auth).json == {'language': 'de'}
+    assert client.get(endpoint, headers=auth).json == {'language': 'de', 'studioAdmin': True}
     assert store.get('academy_users/studio-owner') == {'existing': 'preserved', 'language': 'de'}
     store.delete('academy_users/studio-owner')
     store.put('account_deletions/studio-owner', {'status': 'deleted'})
     assert client.put(endpoint, headers=auth, json={'language': 'nl'}).status_code == 409
     assert store.get('academy_users/studio-owner') is None
+
+
+def test_sidebar_access_uses_the_verified_account_without_reading_workspace_or_preferences(studio, monkeypatch):
+    client, _ = studio
+    endpoint = '/api/academy/preferences?fields=studioAdmin'
+    def unexpected_store(_runtime):
+        pytest.fail('A role-only request opened the course store')
+    monkeypatch.setattr(elearning_service, '_store', unexpected_store)
+    assert client.get(endpoint).status_code == 401
+    assert client.get(endpoint, headers={'Authorization': 'Bearer academy-preview-token'}).json == {'studioAdmin': True}
 
 
 def test_learners_get_only_complete_reviewed_languages_and_may_request_an_offered_language(studio):
@@ -198,7 +208,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
                     expected.add(call.args[0].value)
 
     # The API returns stable English messages shared with LP. Only the Academy UI
-    # translates these known messages; an author's custom pause note stays literal.
+    # translates these known messages. An old tab can also receive localized recovery copy directly.
     error_sources = (
         'lecture_processor/domains/elearning/model.py',
         'lecture_processor/domains/elearning/workbook.py',
@@ -220,7 +230,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
             if not call.args:
                 continue
             name = getattr(call.func, 'id', None) or getattr(call.func, 'attr', None)
-            if name == 'ElearningError' and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+            if name in ('ElearningError', 'academy_translate') and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
                 expected.add(call.args[0].value)
 
     def signature(text):

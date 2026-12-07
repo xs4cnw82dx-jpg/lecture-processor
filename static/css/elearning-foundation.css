@@ -929,6 +929,8 @@
 [data-product="academy"] .ac-removal-option > label > span { display: grid; gap: 2px; }
 [data-product="academy"] .ac-removal-option strong { font-size: 14px; font-weight: var(--xped-weight-semibold); }
 [data-product="academy"] .ac-removal-option small { color: var(--theme-muted-strong); font-size: 13px; line-height: 1.4; }
+#el-tr-encoding-help { margin: 0; }
+#el-tr-encoding-dialog small[translate="no"] { white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-product="academy"] .ac-removal-option .ac-removal-target { margin: -2px 12px 12px 42px; }
 [data-product="academy"] .ac-station-removal > .ac-notice { margin-top: 12px; }
 [data-product="academy"] #el-confirm-dialog.has-choices .el-btn-row { justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--theme-line-soft); }

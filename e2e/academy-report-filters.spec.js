@@ -97,26 +97,32 @@ for (const language of ['nl', 'de']) {
   });
 }
 
-test('a workbook size limit leaves the filtered CSV download ready for the keyboard', async ({academyPage: page, academyOrigin}) => {
-  await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: reportData() }));
-  await page.route('**/responses/export.xlsx?*', route => route.fulfill({ status: 422, json: {
-    error_code: 'workbook_too_large', error: 'This workbook is too large. Download the CSV or choose a shorter period.',
-  } }));
-  const csvRequests = [];
-  await page.route('**/responses/export.csv?*', route => {
-    csvRequests.push(new URL(route.request().url()).searchParams.get('cohort'));
-    return route.fulfill({ body: 'Nr;Groep\n1;coaches\n', contentType: 'text/csv' });
+for (const [language, message] of [
+  ['nl', 'Dit Excel-bestand is te groot. Download de CSV of kies een kortere periode.'],
+  ['de', 'Diese Excel-Datei ist zu groß. Laden Sie die CSV-Datei herunter oder wählen Sie einen kürzeren Zeitraum.'],
+]) {
+  test('a workbook size limit leaves the filtered CSV download ready for the keyboard in ' + language, async ({academyPage: page, academyOrigin}) => {
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: reportData() }));
+    await page.route('**/responses/export.xlsx?*', route => route.fulfill({ status: 422, json: {
+      error_code: 'workbook_too_large', error: 'This workbook is too large. Download the CSV or choose a shorter period.',
+    } }));
+    const csvRequests = [];
+    await page.route('**/responses/export.csv?*', route => {
+      csvRequests.push(new URL(route.request().url()).searchParams.get('cohort'));
+      return route.fulfill({ body: 'Nr;Groep\n1;coaches\n', contentType: 'text/csv' });
+    });
+    await page.goto(academyOrigin + '/expedities/visual/resultaten?cohort=coaches');
+    await page.locator('.academy-report-exports > summary').click();
+    await page.locator('#el-resp-export-xlsx').click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.locator('#el-resp-export-csv')).toBeFocused();
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+    expect(csvRequests).toEqual(['coaches']);
   });
-  await page.goto(academyOrigin + '/expedities/visual/resultaten?cohort=coaches');
-  await page.locator('.academy-report-exports > summary').click();
-  await page.locator('#el-resp-export-xlsx').click();
-  await expect(page.getByText('Dit Excel-bestand is te groot. Download de CSV of kies een kortere periode.')).toBeVisible();
-  await expect(page.locator('#el-resp-export-csv')).toBeFocused();
-  const download = page.waitForEvent('download');
-  await page.keyboard.press('Enter');
-  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
-  expect(csvRequests).toEqual(['coaches']);
-});
+}
 
 for (const width of [375, 1280]) {
   test('a sparse report keeps the answered-question filter next to the first result at ' + width + ' px', async ({academyPage: page, academyOrigin, request}) => {
