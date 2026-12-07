@@ -18,6 +18,10 @@
       </div>
     </div>
     <div class="ac-notice xd-capacity" data-tone="warning" role="status" id="xd-capacity" hidden><p class="ac-notice-text"></p></div>
+    <div class="ac-notice xd-folder-recovery" data-tone="warning" id="xd-folder-recovery" hidden>
+      <p class="ac-notice-text" role="status">{{ xped_t('drawing.folderRemovalInterrupted') }}</p>
+      <div class="ac-notice-actions"></div>
+    </div>
     <div class="ac-drawings-body">
       <nav class="xd-folders" aria-label="{{ xped_t('drawing.folders') }}">
         <ul id="xd-folder-list"></ul>
@@ -34,6 +38,13 @@
         </div>
         <p class="xd-help" id="xd-removed-help" hidden>{{ xped_t('drawing.removedHelp') }}</p>
         <p role="status" class="ac-index-status" id="xd-status">{{ xped_t('drawing.loading') }}</p>
+        <div class="ac-empty" id="xd-empty" hidden>
+          <div role="status">
+            <h3 class="ac-empty-title"></h3>
+            <p class="ac-empty-text"></p>
+          </div>
+          <div class="ac-empty-actions"><button type="button" class="btn small"></button></div>
+        </div>
         <ul class="xd-grid" id="xd-grid" hidden></ul>
         <a class="btn" id="xd-signin" href="/inloggen?next={{ request.path|urlencode }}" hidden>{{ xped_t('indexes.signIn') }}</a>
         <button class="btn" id="xd-retry" type="button" hidden>{{ xped_t('drawing.retry') }}</button>

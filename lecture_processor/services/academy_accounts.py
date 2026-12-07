@@ -239,6 +239,17 @@ def _reassign_live_session(db, code, uid, destination):
     db.atomic(reassign)
 
 
+def _remove_drawing_attribution(db, drawing_id, email):
+    path = f'{academy_drawing_library.DRAWINGS}/{drawing_id}'
+    def scrub(tx):
+        fields = ['updatedBy', 'deletedBy']
+        row = tx.get(path, fields=fields) or {}
+        matching = [key for key in fields if row.get(key) == email]
+        if matching:
+            tx.update_fields(path, {}, remove=matching)
+    db.atomic(scrub)
+
+
 def _transfer_page(db, uid, email, destination):
     # Each successful operation removes its own query match. A retry or another
     # tab can resume without a cursor, collection-wide batch, or duplicate copy.
@@ -262,6 +273,14 @@ def _transfer_page(db, uid, email, destination):
     remaining -= len(assets)
     if not remaining:
         return False
+    if email:
+        for field in ('updatedBy', 'deletedBy'):
+            rows = db.list(academy_drawing_library.DRAWINGS, field, email, fields=[field], limit=remaining)
+            for row in rows:
+                _remove_drawing_attribution(db, row['_id'], email)
+            remaining -= len(rows)
+            if not remaining:
+                return False
     # Courses moved above, so each session's course now names its new owner.
     sessions = db.list(LIVE_SESSIONS, 'ownerUid', uid, limit=remaining, fields=['ownerUid'])
     for session in sessions:
