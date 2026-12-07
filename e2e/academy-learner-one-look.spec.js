@@ -338,7 +338,8 @@ test('the ways to keep the card stand together, with copying, live and in the pl
       await expect(notice).toHaveClass(/ac-notice/);
       if (surface === 'player') {
         // The way back is a quiet button below the card's own buttons.
-        expect((await look(page.getByRole('button', { name: 'Terug naar startpagina' }))).background).toBe(pdf.background);
+        const returnFromCard = page.locator('#el-player-main').getByRole('button', { name: 'Terug naar startpagina', exact: true });
+        expect((await look(returnFromCard)).background).toBe(pdf.background);
       }
     } finally { await context.close(); }
   }

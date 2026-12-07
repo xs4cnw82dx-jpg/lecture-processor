@@ -495,6 +495,7 @@ test('a late feedback receipt belongs to the sharing session that submitted it',
   const finish = page.getByRole('button', { name: Model.ui('nl', 'finish') });
   const submit = page.getByRole('button', { name: Model.ui('nl', 'pilotSubmit') });
   await finish.click();
+  await page.getByRole('textbox', { name: Model.ui('nl', 'pilotComment') }).fill('Duidelijke uitleg');
   await submit.click();
   await expect.poll(() => Boolean(heldFeedback)).toBe(true);
   const firstSession = heldFeedback.request().postDataJSON().sessionId;
