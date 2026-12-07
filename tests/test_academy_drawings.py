@@ -95,30 +95,42 @@ def test_a_drawing_that_cannot_be_kept_is_refused_with_a_reason(library, body, r
     assert reason in response.json['error']
 
 
-def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(library):
+def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(library, monkeypatch):
     client, db = library
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
     url = API + '/' + made['id']
     changed = client.put(url, json={'title': 'Zon op', 'svgMarkup': WIDE.replace('#FFD617', '#1fe4a9')}, headers=headers('colleague'))
     assert changed.status_code == 200 and 'updatedBy' not in changed.json['drawing']
     assert db.get('academy_drawings/' + made['id'])['updatedBy'] == 'colleague@example.test'
+    monkeypatch.setattr(studio, 'now', lambda: 1600000000.0)
     assert client.delete(url, headers=headers()).json == {'removed': True}
     state = listing(client)
     assert made['id'] not in [item['id'] for item in state['drawings']]
     assert [item['title'] for item in state['removed']] == ['Zon op']
+    assert client.delete(url, headers=headers('colleague')).json == {'removed': True}
+    old = {'trashVersion': state['removed'][0]['trashVersion']}
+    assert listing(client)['removed'][0]['trashVersion'] == old['trashVersion']
     assert client.put(url, json={'title': 'Nee', 'svgMarkup': WIDE}, headers=headers()).status_code == 409
     assert client.post(url + '/restore', headers=headers()).json['drawing']['title'] == 'Zon op'
+    assert client.delete(url + '/purge', headers=headers(), json=old).status_code == 409
     assert client.delete(url, headers=headers()).status_code == 200
-    assert client.delete(url, headers=headers()).json == {'deleted': True}
+    assert client.delete(url + '/purge', headers=headers(), json={}).status_code == 400
+    assert client.delete(url + '/purge', headers=headers(), json=old).status_code == 409
+    current = {'trashVersion': listing(client)['removed'][0]['trashVersion']}
+    assert client.delete(url + '/purge', headers=headers('visitor'), json=current).status_code == 403
+    assert client.delete(url + '/purge', headers=headers(), json=current).json == {'deleted': True}
+    assert client.delete(url + '/purge', headers=headers(), json=current).json == {'deleted': True}
     assert db.get('academy_drawings/' + made['id']) is None
 
 
-def test_a_drawing_of_the_academy_stays_away_once_it_was_removed_for_good(library):
-    client, _ = library
+def test_a_drawing_already_in_the_trash_can_be_removed_for_good(library):
+    client, db = library
     first = listing(client)['drawings'][0]
     url = API + '/' + first['id']
-    client.delete(url, headers=headers())
-    client.delete(url, headers=headers())
+    path = 'academy_drawings/' + first['id']
+    db.put(path, dict(db.get(path), deletedAt=1234567890.125))
+    removed = listing(client)['removed'][0]
+    assert client.delete(url + '/purge', json={'trashVersion': removed['trashVersion']}, headers=headers()).status_code == 200
     assert first['id'] not in [item['id'] for item in listing(client)['drawings'] + listing(client)['removed']]
 
 
@@ -159,6 +171,90 @@ def test_a_second_visit_reads_no_starter_files_and_writes_nothing(library, monke
     monkeypatch.setattr(db, 'atomic', lambda operation: writes.append(operation))
     assert len(client.get(API + '?light=1', headers=headers()).json['drawings']) == len(MANIFEST['drawings'])
     assert writes == []
+
+
+def test_thumbnail_requests_use_one_ordered_batch(library, monkeypatch):
+    client, db = library
+    ids = [row['id'] for row in listing(client)['drawings'][:2]]
+    paths = []
+    get_many = db.get_many
+
+    def batch(requested, **kwargs):
+        requested = list(requested)
+        paths.append(requested)
+        return dict(reversed(list(get_many(requested, **kwargs).items())))
+
+    monkeypatch.setattr(db, 'get_many', batch)
+    requested = [ids[1], 'tek_missing', ids[0], ids[1]]
+    result = client.get(API, query_string={'ids': ','.join(requested)}, headers=headers())
+    assert [row['id'] for row in result.json['drawings']] == [ids[1], ids[0]]
+    assert paths == [['academy_drawings/' + key for key in requested[:3]]]
+
+
+def test_removing_a_folder_preserves_a_concurrent_move_and_can_resume(library, monkeypatch):
+    client, db = library
+    old = client.post(FOLDERS, json={'name': 'Oud'}, headers=headers()).json['folder']['id']
+    new = client.post(FOLDERS, json={'name': 'Nieuw'}, headers=headers()).json['folder']['id']
+    fields = {'title': 'Zon', 'svgMarkup': WIDE, 'folder': old}
+    drawing = client.post(API, json=fields, headers=headers()).json['drawing']['id']
+    other = client.post(API, json=dict(fields, title='Maan'), headers=headers()).json['drawing']['id']
+    store_list = db.list
+    def concurrent_move(collection, *args, **kwargs):
+        found = store_list(collection, *args, **kwargs)
+        if collection == 'academy_drawings' and args[:2] == ('folder', old):
+            db.update_fields('academy_drawings/' + drawing, {'folder': new})
+        return found
+
+    monkeypatch.setattr(db, 'list', concurrent_move)
+    assert client.delete(FOLDERS + '/' + old, headers=headers()).status_code == 200
+    assert db.get('academy_drawings/' + drawing)['folder'] == new
+    assert db.get('academy_drawings/' + other)['folder'] == ''
+    # A previous request closed this folder and was interrupted before unfiling its drawings.
+    db.put('academy_drawing_folders/' + old, {'name': 'Oud', 'deleting': True})
+    db.update_fields('academy_drawings/' + other, {'folder': old, 'deletedAt': 1})
+    assert client.post(API, json=fields, headers=headers()).status_code == 404
+    assert client.patch(FOLDERS + '/' + old, json={'name': 'Te laat'}, headers=headers()).status_code == 409
+    assert client.post(API + '/' + other + '/restore', headers=headers()).json['drawing']['folder'] == ''
+    assert client.delete(FOLDERS + '/' + old, headers=headers()).status_code == 200
+
+
+@pytest.mark.parametrize('closing', [True, False])
+def test_new_catalog_entries_do_not_repopulate_a_removed_default_folder(library, closing):
+    client, db = library
+    listing(client)
+    entry = MANIFEST['drawings'][0]
+    key, folder = entry['key'], 'map_' + entry['folder']
+    # A later manifest adds one entry to a folder the author has removed or is removing.
+    marker = db.get('academy_meta/drawings_seeded')
+    marker['keys'].remove(key)
+    db.put('academy_meta/drawings_seeded', marker)
+    db.delete('academy_drawings/tek_' + key)
+    folder_path = 'academy_drawing_folders/' + folder
+    if closing:
+        db.update_fields(folder_path, {'deleting': True})
+    else:
+        db.delete(folder_path)
+    assert listing(client)
+    assert db.get('academy_drawings/tek_' + key)['folder'] == ''
+    assert bool(db.get(folder_path)) == closing
+
+
+def test_interrupted_folder_removals_are_discoverable_and_free_their_slots(library):
+    client, db = library
+    before = listing(client)
+    made = client.post(FOLDERS, json={'name': 'In behandeling'}, headers=headers()).json['folder']
+    drawing = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE, 'folder': made['id']}, headers=headers()).json['drawing']
+    db.update_fields('academy_drawing_folders/' + made['id'], {'deleting': True})
+    for index in range(60 - len(before['folders']) - 1):
+        db.put(f'academy_drawing_folders/map_oud_{index}', {'name': str(index), 'deleting': True})
+    assert client.post(FOLDERS, json={'name': 'Nieuwe map'}, headers=headers()).status_code == 201
+    state = listing(client)
+    assert made['id'] not in {row['id'] for row in state['folders']}
+    assert {'id': made['id'], 'name': made['name']} in state['closingFolders']
+    assert client.delete(FOLDERS + '/' + made['id'], headers=headers()).status_code == 200
+    after = listing(client)
+    assert made['id'] not in {row['id'] for row in after['closingFolders']}
+    assert next(row for row in after['drawings'] if row['id'] == drawing['id'])['folder'] == ''
 
 
 def test_a_drawing_changed_by_someone_else_after_it_was_opened_is_not_overwritten(library):

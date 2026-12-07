@@ -203,6 +203,30 @@ def test_an_empty_account_can_delete_when_no_recipient_is_available(accounts, mo
     destination.assert_not_called()
 
 
+def test_account_removal_scrubs_only_its_drawing_attribution_and_resumes(accounts, monkeypatch):
+    client, store, claims, remote, _ = accounts
+    email = claims['email']
+    collection = 'academy_drawings'
+    for i in range(14):
+        store.put(f'{collection}/{i}', {'title': str(i), 'updatedBy': email, 'deletedBy': email, 'deletedAt': 12})
+    store.put(f'{collection}/mixed', {'title': 'Team', 'builtIn': 'x', 'updatedBy': email, 'deletedBy': 'other@example.test'})
+    store.put(f'{collection}/seed', {'title': 'Starter', 'updatedBy': 'xPED'})
+    listed = store.list
+    def edited_after_listing(name, *args, **kwargs):
+        found = listed(name, *args, **kwargs)
+        if name == collection and any(row['_id'] == '5' for row in found):
+            store.update_fields(f'{collection}/5', {'updatedBy': 'new@example.test'})
+        return found
+    monkeypatch.setattr(store, 'list', edited_after_listing)
+    assert submit(client).status_code == 202
+    remote.assert_not_called()
+    assert submit(client).json == {'complete': True}
+    assert all(email not in row.values() for row in store.list(collection))
+    assert store.get(f'{collection}/5') == {'title': '5', 'updatedBy': 'new@example.test', 'deletedAt': 12}
+    assert store.get(f'{collection}/mixed') == {'title': 'Team', 'builtIn': 'x', 'deletedBy': 'other@example.test'}
+    assert store.get(f'{collection}/seed')['updatedBy'] == 'xPED'
+
+
 def test_course_created_just_before_the_tombstone_is_picked_up_on_retry(accounts, monkeypatch):
     from lecture_processor.services import academy_accounts as service
     client, store, claims, remote, _ = accounts
