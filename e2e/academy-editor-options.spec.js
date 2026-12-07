@@ -148,3 +148,28 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     }, { timeout: 15_000 }).toBe('Promotie');
   });
 }
+
+for (const width of [1280, 375]) {
+  test('a pointer can move a video to the next step from the bottom of the inspector at ' + width, async ({ academyPage: page, academyOrigin, request }) => {
+    await page.setViewportSize({ width, height: width === 1280 ? 850 : 812 });
+    await page.addInitScript(() => sessionStorage.setItem('xped-small-screen', '1'));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const video = Model.createBlock('video');
+    const textBlock = Model.createBlock('richtext');
+    const course = await createCourse(request, academyOrigin, [video, textBlock]);
+    await openStep(page, academyOrigin, course, 0);
+    const settings = page.locator('#el-inspector-body');
+    await settings.locator('.el-more-options summary').click();
+    const picker = settings.getByRole('button', { name: /Blok naar een andere stap verplaatsen/ });
+    await picker.click();
+    const option = page.getByRole('option', { name: /Stap 2/ });
+    await expect(option).toBeInViewport({ ratio: 1 });
+    await option.click();
+    await settings.getByRole('button', { name: 'Blok hierheen verplaatsen' }).click();
+    await expect.poll(async () => {
+      const response = await request.get(academyOrigin + '/api/elearning/expeditions/' + course.id, { headers: AUTH });
+      const { expedition } = await response.json();
+      return expedition.modules[0].steps.map(step => step.blocks.map(block => block.id));
+    }).toEqual([[], [textBlock.id, video.id]]);
+  });
+}

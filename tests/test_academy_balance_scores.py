@@ -268,7 +268,8 @@ def test_translators_get_the_question_and_end_labels_of_every_item(setup):
     assert (stored_factor['question']['de'], stored_factor['lowLabel']['de'], stored_factor['highLabel']['de']) == (
         'Wie oft schlafen Sie schlecht?', 'Fast nie', 'Jede Nacht')
     too_long = client.post(course + '/translations', headers=auth_headers('owner'), json={
-        'targetLanguage': 'de', 'textUpdates': {prefix + 'lowLabel': 'x' * 81}})
+        'targetLanguage': 'de', 'textUpdates': {prefix + 'lowLabel': 'x' * 81},
+        'originals': {'text': {prefix + 'lowLabel': {'source': stored_factor['lowLabel']['nl'], 'target': 'Fast nie'}}}})
     assert too_long.status_code == 400 and '80' in too_long.json['error']
 
 

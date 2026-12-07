@@ -74,6 +74,8 @@
     trActiveContext: { type: 'startPage', moduleId: '', stepId: '', blockId: '' },
     trPendingTexts: {},
     trPendingMedia: {},
+    trOriginals: { text: {}, media: {} },
+    trConflict: null,
     trSaveTimer: null,
     selectedTarget: { type: 'startPage' },
     selectedBlockId: '',
@@ -2966,7 +2968,7 @@
           showToast(uiText('Block deleted.'), function () {
             var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
             var s = m && (m.steps || []).find(function (x) { return x.id === targetStepId; });
-            if (!s || s.blocks.some(function (b) { return b.id === removed.id; })) return;
+            if (!s || blockPlace(removed.id)) return;
             mutate(function () {
               var ins = Math.min(liveIdx, s.blocks.length);
               s.blocks.splice(ins, 0, removed);
@@ -3418,13 +3420,13 @@
     return wrap;
   }
 
-  function fieldSelect(label, value, options, onChange) {
+  function fieldSelect(label, value, options, onChange, { anchored = false } = {}) {
     var wrap = document.createElement('div');
     wrap.className = 'el-field';
     var lab = document.createElement('label');
     lab.textContent = label;
-    if (academyUi && options.length >= 8) {
-      // Use the same searchable list as the library when a course has many destinations.
+    // The shared picker opens within the viewport and adds a search field to longer lists.
+    if (academyUi && (anchored || options.length >= 8)) {
       var select = document.createElement('select');
       select.dataset.appSelect = '';
       select.setAttribute('aria-label', label);
@@ -3892,7 +3894,7 @@
           }, { label: uiText('move block to another step') });
           showToast(uiText('Block moved to ') + (Model.getLocalized(targetStep.title, lang, defLang) || uiText('step')));
         };
-      }));
+      }, { anchored: true }));
       var mvControls = document.createElement('div');
       mvControls.className = 'el-field';
       mvControls.hidden = true;
@@ -6316,6 +6318,7 @@
   }
 
   function scheduleTranslateAutosave() {
+    if (state.trConflict) { renderTranslationConflict(); return; }
     translateAutosaveEl.textContent = uiText('Saving…');
     translateAutosaveEl.className = 'el-status-inline';
     clearTimeout(state.trSaveTimer);
@@ -6331,14 +6334,133 @@
     return writing;
   }
 
+  function translationPayload(target, texts, media) {
+    var payload = { targetLanguage: target, textUpdates: texts, mediaUpdates: media };
+    if (academyUi) payload.originals = state.trOriginals;
+    return payload;
+  }
+
+  function applyPendingTranslations(course, target) {
+    Model.extractTranslationRows(course, state.trSource, target).forEach(function (row) {
+      if (Object.hasOwn(state.trPendingTexts, row.key)) row.locObj[target] = state.trPendingTexts[row.key];
+    });
+    Model.extractMediaTranslationRows(course, target).forEach(function (row) {
+      if (!Object.hasOwn(state.trPendingMedia, row.blockId)) return;
+      var url = state.trPendingMedia[row.blockId];
+      if (url) (row.block.data.mediaOverrides ||= {})[target] = Object.assign({ url: url }, Model.parseVideoUrl(url));
+      else if (row.block.data.mediaOverrides) delete row.block.data.mediaOverrides[target];
+    });
+  }
+
+  function refreshTranslationContent() {
+    var active = document.activeElement;
+    var row = active.closest('.el-tr-row');
+    var selector = row && active.tagName === 'TEXTAREA'
+      ? '[data-field-key="' + CSS.escape(row.dataset.fieldKey) + '"] textarea'
+      : (active.id.startsWith('el-media-translation-') ? '#' + CSS.escape(active.id) : '');
+    var start = selector && active.selectionStart, end = selector && active.selectionEnd;
+    renderTranslateMode(row?.dataset.fieldKey);
+    var replacement = selector && document.querySelector(selector);
+    if (replacement) {
+      replacement.focus({ preventScroll: true });
+      replacement.setSelectionRange(start, end);
+    }
+  }
+
+  function renderTranslationConflict() {
+    var problem = state.trConflict;
+    var panel = document.getElementById('el-tr-conflict');
+    if (!panel) return;
+    panel.hidden = !problem;
+    if (!problem) return;
+    var host = document.getElementById('el-tr-conflict-fields');
+    host.replaceChildren();
+    var latest = problem.expedition;
+    var target = state.trTarget;
+    var textRows = new Map(Model.extractTranslationRows(latest, latest.defaultLanguage, target).map(row => [row.key, row]));
+    var mediaRows = new Map(Model.extractMediaTranslationRows(latest, target).map(row => [row.blockId, row]));
+    function field(group, key) {
+      var isText = group === 'text';
+      var row = isText ? textRows.get(key) : mediaRows.get(key);
+      var pending = isText ? state.trPendingTexts : state.trPendingMedia;
+      var section = document.createElement('article');
+      var heading = document.createElement('h3');
+      heading.textContent = row ? translationLocation(row.location) : uiText('builder.removedTranslationField');
+      section.appendChild(heading);
+      var values = document.createElement('dl');
+      function value(label, content, lang) {
+        var cell = document.createElement('div'), term = document.createElement('dt'), description = document.createElement('dd');
+        term.textContent = label;
+        if (content) description.lang = lang;
+        description.textContent = content || uiText('builder.emptyTranslation');
+        cell.append(term, description);
+        values.appendChild(cell);
+      }
+      if (row) {
+        value(isText ? uiText('builder.translationSourceNow') : uiText('builder.translationSourceMedia'), isText ? row.source : row.sourceUrl, latest.defaultLanguage);
+        value(uiText('builder.translationSavedNow'), isText ? row.target : row.targetUrl, target);
+      }
+      value(uiText('builder.translationYourDraft'), pending[key], target);
+      section.appendChild(values);
+      var buttons = document.createElement('div');
+      buttons.className = 'el-btn-row';
+      function choice(label, keep) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'el-btn el-btn-sm' + (keep ? ' el-btn-primary' : '');
+        button.textContent = label;
+        button.addEventListener('click', function () {
+          if (keep) {
+            state.trOriginals[group][key] = isText ? { source: row.source, target: row.target }
+              : { source: row.sourceUrl, target: row.targetUrl || null };
+          } else {
+            delete pending[key];
+            delete state.trOriginals[group][key];
+          }
+          problem.conflicts[group] = problem.conflicts[group].filter(other => other !== key);
+          if (problem.conflicts.text.length || problem.conflicts.media.length) {
+            renderTranslationConflict();
+            host.querySelector('button').focus();
+            return;
+          }
+          acceptedCourse = clone(latest);
+          state.exp = latest;
+          applyPendingTranslations(state.exp, target);
+          state.undoStack = [];
+          state.redoStack = [];
+          updateUndoButtons();
+          state.trConflict = null;
+          renderTranslationConflict();
+          renderTranslateMode();
+          var save = document.getElementById('el-tr-save-btn');
+          save.focus();
+          if (hasPendingTranslations()) saveTranslationsNow();
+          else {
+            save.textContent = uiText('Save now');
+            translateAutosaveEl.textContent = uiText('Saved');
+            translateAutosaveEl.className = 'el-status-inline is-live';
+          }
+        });
+        buttons.appendChild(button);
+      }
+      choice(uiText('builder.useSavedTranslation'), false);
+      if (row) choice(uiText('builder.keepDraftTranslation'), true);
+      section.appendChild(buttons);
+      host.appendChild(section);
+    }
+    problem.conflicts.text.forEach(key => field('text', key));
+    problem.conflicts.media.forEach(key => field('media', key));
+  }
+
   async function persistTranslations(options) {
     if (leavingAccount || !hasPendingTranslations()) return true;
+    if (state.trConflict) return false;
     var target = state.trTarget;
     var previousRevision = state.exp.revision;
     var texts = Object.assign({}, state.trPendingTexts);
     var media = Object.assign({}, state.trPendingMedia);
     try {
-      var body = JSON.stringify({ targetLanguage: target, textUpdates: texts, mediaUpdates: media });
+      var body = JSON.stringify(translationPayload(target, texts, media));
       var keepalive = !!(options && options.keepalive) && keepaliveFits(body);
       if (keepalive) translationsSentOnHide = translationsMark(target, texts, media);
       translationSaving = true;
@@ -6346,35 +6468,33 @@
         method: 'POST', body: body, keepalive: keepalive,
       }).finally(function () { translationSaving = false; });
       acceptedCourse = clone(res.expedition);
-      var receivedOtherEdits = res.expedition.revision !== previousRevision + 1;
+      var receivedOtherEdits = res.expedition.revision !== previousRevision + (res.unchanged ? 0 : 1);
       if (receivedOtherEdits) {
         // Whole-course undo snapshots cannot be replayed over another contributor's structural changes.
         state.undoStack = [];
         state.redoStack = [];
-        var localRows = Model.extractTranslationRows(res.expedition, state.trSource, target);
-        localRows.forEach(function (row) {
-          if (Object.hasOwn(state.trPendingTexts, row.key)) row.locObj[target] = state.trPendingTexts[row.key];
-        });
-        Model.extractMediaTranslationRows(res.expedition, target).forEach(function (r) {
-          if (!Object.hasOwn(state.trPendingMedia, r.blockId)) return;
-          var url = state.trPendingMedia[r.blockId];
-          if (url) (r.block.data.mediaOverrides ||= {})[target] = Object.assign({ url: url }, Model.parseVideoUrl(url));
-          else if (r.block.data.mediaOverrides) delete r.block.data.mediaOverrides[target];
-        });
+        applyPendingTranslations(res.expedition, target);
         state.exp = res.expedition;
       } else {
         state.exp.revision = res.expedition.revision;
       }
       syncReviewFlags(res.expedition);
-      refreshTranslationStatuses();
+      if (academyUi && receivedOtherEdits) refreshTranslationContent();
+      else refreshTranslationStatuses();
       // UX-066: Preserve structural undo history by rebasing localized strings instead of wiping undoStack
       rebaseUndoStacksWithTranslations(state.exp, target, texts, media);
       updateUndoButtons();
       Object.keys(texts).forEach(function (key) {
-        if (state.trPendingTexts[key] === texts[key]) delete state.trPendingTexts[key];
+        if (state.trPendingTexts[key] === texts[key]) {
+          delete state.trPendingTexts[key];
+          delete state.trOriginals.text[key];
+        } else if (state.trOriginals.text[key]) state.trOriginals.text[key].target = texts[key];
       });
       Object.keys(media).forEach(function (key) {
-        if (state.trPendingMedia[key] === media[key]) delete state.trPendingMedia[key];
+        if (state.trPendingMedia[key] === media[key]) {
+          delete state.trPendingMedia[key];
+          delete state.trOriginals.media[key];
+        } else if (state.trOriginals.media[key]) state.trOriginals.media[key].target = media[key] || null;
       });
       if (!hasPendingTranslations()) {
         translateAutosaveEl.textContent = uiText('Saved');
@@ -6385,6 +6505,15 @@
       return true;
     } catch (err) {
       translationsSentOnHide = '';
+      if (academyUi && err.status === 409 && err.data?.conflicts) {
+        clearTimeout(state.trSaveTimer);
+        state.trConflict = err.data;
+        translateAutosaveEl.textContent = uiText('builder.translationDecisionNeeded');
+        translateAutosaveEl.className = 'el-status-inline is-warn';
+        document.getElementById('el-tr-save-btn').textContent = uiText('builder.compareTranslations');
+        renderTranslationConflict();
+        return false;
+      }
       translateAutosaveEl.textContent = uiText('Unsaved translation');
       translateAutosaveEl.className = 'el-status-inline is-warn';
       document.getElementById('el-tr-save-btn').textContent = uiText('Retry save');
@@ -6444,6 +6573,9 @@
       lbl.htmlFor = inp.id;
       inp.addEventListener('input', function () {
         var val = inp.value.trim();
+        if (academyUi && !Object.hasOwn(state.trOriginals.media, mr.blockId)) {
+          state.trOriginals.media[mr.blockId] = { source: mr.sourceUrl, target: mr.block.data.mediaOverrides?.[state.trTarget]?.url || null };
+        }
         state.trPendingMedia[mr.blockId] = val;
         var overrides = mr.block.data.mediaOverrides || (mr.block.data.mediaOverrides = {});
         if (val) overrides[state.trTarget] = Object.assign({ url: val }, Model.parseVideoUrl(val));
@@ -6534,7 +6666,7 @@
     }
   });
 
-  function renderTranslateMode() {
+  function renderTranslateMode(keepFieldKey) {
     if (!state.exp) return;
     if (state.trSource === state.trTarget) state.trSource = courseLanguages.find(function (lang) { return lang !== state.trTarget; });
     trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
@@ -6573,7 +6705,7 @@
       if (!group.classList.contains('app-details-animating')) state.trCollapsedGroups[group.dataset.groupKey] = !group.open;
     });
     translateRowsEl.textContent = '';
-    var filtered = rows.filter(function (r) { return state.trFilter === 'all' || r.status === state.trFilter; });
+    var filtered = rows.filter(function (r) { return r.key === keepFieldKey || state.trFilter === 'all' || r.status === state.trFilter; });
     if (!filtered.length) {
       // UX-063: Celebratory completion state for Missing/Review filters
       var box = document.createElement('div');
@@ -6711,6 +6843,9 @@
         var targetLang = state.trTarget;
         function updateLocalizedText(value) {
           var activeRow = rowExp === state.exp ? row : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).find(function (item) { return item.key === row.key; });
+          if (academyUi && activeRow && !Object.hasOwn(state.trOriginals.text, row.key)) {
+            state.trOriginals.text[row.key] = { source: activeRow.locObj[state.exp.defaultLanguage] || '', target: activeRow.locObj[targetLang] || '' };
+          }
           if (activeRow) activeRow.locObj[targetLang] = value;
           state.trPendingTexts[row.key] = value;
         }
@@ -8428,7 +8563,10 @@
     });
   }
 
-  document.getElementById('el-tr-save-btn').addEventListener('click', saveTranslationsNow);
+  document.getElementById('el-tr-save-btn').addEventListener('click', function () {
+    if (state.trConflict) document.getElementById('el-tr-conflict-heading').focus();
+    else saveTranslationsNow();
+  });
   document.getElementById('el-tr-export-csv').addEventListener('click', async function () {
     try {
       var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/export.csv?source=' + encodeURIComponent(state.trSource) + '&target=' + encodeURIComponent(state.trTarget);
@@ -8760,8 +8898,8 @@
   // A phone shows no question when the page goes away: send what is pending at once. A hidden tab may still
   // run, so it saves through the queue, after any save under way, and reads the answer. A page that goes away
   // sends what did not go out yet in a request of its own that can outlive it (up to about 60 KB), with the
-  // current editing turn and revision; the server refuses it when another save came first. Translations have no
-  // revision check, so they are not sent beside a translation save that is under way.
+  // current editing turn and revision. Translation changes carry the original field values in Academy;
+  // sending the same edit alongside an in-flight save would still create a redundant request.
   // Coming back, the editing turn is renewed, since timers sleep in a hidden tab.
   function translationsMark(target, texts, media) { return JSON.stringify([target, texts, media]); }
   function sendPendingNow(goingAway) {
@@ -8777,12 +8915,12 @@
       } else writing = writing.then(function () { return saveNow({ keepalive: true }); });
     }
     var mark = translationsMark(state.trTarget, state.trPendingTexts, state.trPendingMedia);
-    if (hasPendingTranslations() && translationsSentOnHide !== mark && !(goingAway && translationSaving)) {
+    if (hasPendingTranslations() && !state.trConflict && translationsSentOnHide !== mark && !(goingAway && translationSaving)) {
       clearTimeout(state.trSaveTimer);
       if (!goingAway) writing = writing.then(function () { return persistTranslations({ keepalive: true }); });
       else {
         translationsSentOnHide = mark;
-        sendDirectly(base + '/translations', 'POST', { targetLanguage: state.trTarget, textUpdates: state.trPendingTexts, mediaUpdates: state.trPendingMedia });
+        sendDirectly(base + '/translations', 'POST', translationPayload(state.trTarget, state.trPendingTexts, state.trPendingMedia));
       }
     }
   }

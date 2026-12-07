@@ -32,6 +32,13 @@
         <button type="button" class="el-btn el-btn-primary el-btn-sm" id="el-tr-save-btn">{{ tr("Save Now") }}</button>
       </div>
     </div>
+    {% if config.XPED_ACADEMY %}
+    <section class="el-tr-conflict" id="el-tr-conflict" aria-labelledby="el-tr-conflict-heading" hidden>
+      <h2 id="el-tr-conflict-heading" tabindex="-1">{{ tr("builder.compareTranslations") }}</h2>
+      <p>{{ tr("builder.compareTranslationsHelp") }}</p>
+      <div id="el-tr-conflict-fields"></div>
+    </section>
+    {% endif %}
     <p class="el-tr-shortcut-hint"><kbd>{{ tr("Ctrl") }}</kbd>/<kbd>{{ tr("Cmd") }}</kbd> + <kbd>{{ tr("Enter") }}</kbd> {{ tr("moves to the next missing translation.") }}</p>
 
     <details class="el-tr-glossary" id="el-tr-glossary">
