@@ -137,7 +137,10 @@
       "alt": "Diagram dat een slijtende autoband vergelijkt met een levend gewricht met kraakbeen, spieren, kapsels en banden.",
       "wide": "eerder/autoband-en-gewricht-oud.svg",
       "phone": "",
-      "version": 2
+      "version": 2,
+      "previous": [
+        "eerder/vorige/autoband-en-gewricht-oud-1.svg"
+      ]
     },
     {
       "key": "vijf-stappen-poortwachter",
@@ -170,7 +173,10 @@
       "alt": "Diagram van de vijf lendenwervels met het actieve spiersysteem en een balkvergelijking van krachten in Newton",
       "wide": "eerder/sterke-rug.svg",
       "phone": "",
-      "version": 2
+      "version": 2,
+      "previous": [
+        "eerder/vorige/sterke-rug-1.svg"
+      ]
     },
     {
       "key": "poortwachter-ruggenmerg",
@@ -179,7 +185,10 @@
       "alt": "Schema van de poortwachterstheorie in het ruggenmerg met opstijgende prikkels, een bewegende poort, dalende banen uit het brein en remming door beweging",
       "wide": "eerder/poortwachter-ruggenmerg.svg",
       "phone": "",
-      "version": 2
+      "version": 2,
+      "previous": [
+        "eerder/vorige/poortwachter-ruggenmerg-1.svg"
+      ]
     },
     {
       "key": "doorbijten-of-doseren",
@@ -188,7 +197,10 @@
       "alt": "Grafiek met twee lijnen: een grillige rode zaagtandlijn voor doorbijten en instorten, en een rustig stijgende groene lijn voor tijd-contingent opbouwen",
       "wide": "eerder/doorbijten-of-doseren.svg",
       "phone": "",
-      "version": 2
+      "version": 2,
+      "previous": [
+        "eerder/vorige/doorbijten-of-doseren-1.svg"
+      ]
     }
   ]
 }

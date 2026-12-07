@@ -101,12 +101,15 @@ def _candidates(drawing):
 
 @lru_cache(maxsize=1)
 def _built_in():
-    """The drawings that come with the Academy, by the fingerprint of their wide code."""
+    """The drawings that come with the Academy, by the fingerprint of their wide code. An earlier version of an
+    improved drawing counts too: courses made before the improvement still hold it."""
     folder, manifest = starters(str(_ROOT))
     found = {}
     for entry in manifest['drawings']:
         prints = hashes(starter_markup(folder, entry['wide']), starter_markup(folder, entry['phone']))
         found.setdefault(prints['markupHash'], set()).add(prints['mobileHash'])
+        for name in entry.get('previous') or []:
+            found.setdefault(hashes(starter_markup(folder, name), '')['markupHash'], set()).add('')
     return found
 
 

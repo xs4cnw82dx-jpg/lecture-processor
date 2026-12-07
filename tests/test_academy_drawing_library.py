@@ -1,6 +1,8 @@
 """Every drawing in an Academy course also stands in the shared library, and stays there when the course is erased."""
+import copy
 import json
 import logging
+from pathlib import Path
 
 import pytest
 from google.api_core.exceptions import ServiceUnavailable
@@ -13,6 +15,7 @@ from tests.test_elearning_api import _create_sample, auth_headers
 from tests.test_elearning_api import setup as setup_fixture
 
 DRAWINGS = '/api/academy/drawings'
+DRAWINGS_ROOT = Path(__file__).resolve().parents[1] / 'templates/xped_starters/drawings'
 UPRIGHT = WIDE.replace('0 0 1120 500', '0 0 720 900').replace('width="1120" height="500"', 'width="720" height="900"')
 GREEN = WIDE.replace('#FFD617', '#1fe4a9')
 setup = setup_fixture
@@ -139,6 +142,17 @@ def test_starter_drawings_that_come_with_the_academy_and_copies_of_a_course_add_
     other = client.get('/api/academy/starters/bedrijven-fysiek', headers=ADMIN).json['expedition']
     # Its four drawings are the library's own too.
     assert client.post(LIBRARY, json=other, headers=ADMIN).status_code == 201
+    assert from_courses(store) == {}
+    # So are the versions courses made from it before its drawings were improved still hold.
+    earlier = copy.deepcopy(other)
+    slides = [block['data'] for module in earlier['modules'] for step in module['steps'] for block in step['blocks']
+              if block['type'] == 'custom_visual' and block['data'].get('preset') == 'custom-svg']
+    previous = [name for entry in json.loads((DRAWINGS_ROOT / 'bibliotheek.json').read_text(encoding='utf-8'))['drawings']
+                for name in entry.get('previous') or []]
+    assert len(slides) == len(previous) == 4
+    for data, name in zip(slides, sorted(previous)):
+        data['svgMarkup'] = (DRAWINGS_ROOT / name).read_text(encoding='utf-8')
+    assert client.post(LIBRARY, json=earlier, headers=ADMIN).status_code == 201
     assert from_courses(store) == {}
     # A course whose drawing was changed keeps that drawing once; copies of it add nothing.
     drawing = next(block['data'] for module in other['modules'] for step in module['steps'] for block in step['blocks']

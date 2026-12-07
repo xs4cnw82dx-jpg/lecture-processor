@@ -41,10 +41,10 @@ def test_an_improved_drawing_replaces_its_earlier_version_once_unless_an_author_
     edited = IMPROVED[0]['key']
     for entry in IMPROVED:
         path = 'academy_drawings/tek_' + entry['key']
-        row = dict(db.get(path), svgMarkup=OLD, **auto.hashes(OLD, ''), title='Eigen titel' if entry['key'] != edited else 'Mijn versie')
-        if entry['key'] == edited:
-            row['updatedBy'] = 'author@example.test'
-        db.put(path, row)
+        db.put(path, dict(db.get(path), svgMarkup=OLD, **auto.hashes(OLD, '')))
+    # An author renames one of them in the library, which makes it theirs.
+    renamed = client.put(API + '/tek_' + edited, json={'title': 'Mijn versie', 'svgMarkup': OLD}, headers=headers())
+    assert renamed.status_code == 200
     marker = db.get(SEEDED)
     db.put(SEEDED, {key: value for key, value in marker.items() if key != 'versions'})
 
@@ -56,8 +56,8 @@ def test_an_improved_drawing_replaces_its_earlier_version_once_unless_an_author_
             continue
         assert row['svgMarkup'] == file_markup(entry)
         assert row['markupHash'] == auto.fingerprint(file_markup(entry))
-        # The title and folder an author may have given it stay.
-        assert row['title'] == 'Eigen titel' and row['folder'] == 'map_' + entry['folder'] and row['updatedBy'] == 'xPED'
+        # Only the code changes: its title, folder and description stay as they were.
+        assert row['title'] == entry['title'] and row['folder'] == 'map_' + entry['folder'] and row['updatedBy'] == 'xPED'
     assert all(db.get(SEEDED)['versions'][entry['key']] == 2 for entry in IMPROVED)
 
     # It happens once: a later visit writes nothing, also after the earlier code came back by hand.
