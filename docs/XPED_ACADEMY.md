@@ -76,6 +76,10 @@ A step may have its own text for the phone (`phoneText`). Without it the phone s
 
 The editor stops each text at the length the server keeps (`Model.LIMITS` in `static/js/elearning-model.js` mirrors `lecture_processor/domains/elearning/model.py`), and a refused save names the field with `field`, `limit` and `length`. Every save reply includes `documentBytes` and `documentLimit`, the stored size of the course and its limit of about 1 MB, and the editor shows a warning from 80%. When a save meets a conflict (409) because a colleague or translator saved or the editing turn ran out, the editor takes the turn again, merges the changes and saves once more by itself; a second conflict in a row waits for the author.
 
+## Steps and stations in the editor
+
+The bar above the canvas has a button to delete the current step; the only step of a station stays. A right-click on a step or station in the outline, or the menu key or Shift+F10 on it, opens a menu to duplicate or delete it. Deleting a station asks what happens to its steps: they move to the end of another station (the last one unless the author picks another), keeping their answers, or they are deleted with it. A copy comes right after its original with "(kopie)" or "(Kopie)" after its names, and its station, steps and blocks get new ids, as the server requires. Jumps and check-ups inside the copy point to the copy. Results stay with the original blocks.
+
 ## Phone preview
 
 The editor's phone preview loads the participant's own pages, `/telefoonvoorbeeld/presentatie` and `/telefoonvoorbeeld/zelf`, in a frame with the size of a real phone. These pages are empty until the editor fills them with `GET /api/elearning/expeditions/<id>/participant-view`, the saved draft as participants would receive it. `static/js/academy-phone-frame.js` replaces `fetch` and `localStorage` inside the frame, so nothing is sent or kept. They are the only pages that may be shown in a frame, and only by the Academy itself.
