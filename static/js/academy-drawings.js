@@ -10,6 +10,7 @@
   const Studio = window.XpedDrawingStudio;
   const status = document.getElementById('xd-status');
   const grid = document.getElementById('xd-grid');
+  const empty = document.getElementById('xd-empty');
   const folderList = document.getElementById('xd-folder-list');
   const shelfTitle = document.getElementById('xd-shelf-title');
   const search = document.getElementById('xd-search');
@@ -137,10 +138,17 @@
       choice.dataset.folder = id;
       if (view === id) choice.setAttribute('aria-current', 'true');
       choice.append(el('span', 'xd-folder-name', name), el('span', 'xd-folder-count', count));
-      choice.addEventListener('click', () => { view = id; drawFolders(); drawShelf(); });
+      choice.addEventListener('click', () => selectFolder(id));
       row.append(choice);
       return row;
     }));
+  }
+
+  function selectFolder(id) {
+    view = id;
+    drawFolders();
+    drawShelf();
+    folderList.querySelector('[aria-current]').focus();
   }
 
   function drawShelf() {
@@ -148,11 +156,11 @@
     const own = view !== ALL && view !== LOOSE && !removedView;
     shelfTitle.textContent = removedView ? uiText('drawing.removedView') : view === ALL ? uiText('drawing.all') : view === LOOSE ? uiText('drawing.noFolder') : folderName(view);
     rename.hidden = removeFolder.hidden = !own;
-    removedHelp.hidden = !removedView;
     const words = search.value.trim().toLowerCase();
     const source = removedView ? data.removed : data.drawings;
     const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !folderName(item.folder) : item.folder === view))
       && (!words || item.title.toLowerCase().includes(words)));
+    removedHelp.hidden = !removedView || !list.length;
     grid.replaceChildren(...list.map(item => {
       const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
       if (removedView) {
@@ -174,8 +182,34 @@
       return card;
     }));
     grid.hidden = !list.length;
-    status.hidden = Boolean(list.length);
-    status.textContent = words ? uiText('drawing.emptySearch') : uiText('drawing.empty');
+    status.hidden = true;
+    empty.hidden = Boolean(list.length);
+    if (!list.length) showEmpty(search.value.trim(), own);
+  }
+
+  function showEmpty(query, inFolder) {
+    const title = empty.querySelector('h3');
+    const text = empty.querySelector('p');
+    const action = empty.querySelector('button');
+    const scope = shelfTitle.textContent;
+    if (query) {
+      title.textContent = uiText('drawing.emptySearch');
+      text.textContent = uiText('drawing.emptySearchIn', { query, name: scope });
+      action.textContent = uiText('drawing.clearSearch');
+      action.onclick = () => { search.value = ''; drawShelf(); search.focus(); };
+    } else if (view === REMOVED) {
+      title.textContent = uiText('drawing.emptyTrash');
+      text.textContent = uiText('drawing.removedHelp');
+      action.textContent = uiText('drawing.all');
+      action.onclick = () => selectFolder(ALL);
+    } else {
+      title.textContent = inFolder ? uiText('drawing.emptyFolderTitle') : uiText('drawing.empty');
+      text.textContent = inFolder ? uiText('drawing.emptyFolderBody', { name: scope }) : uiText('drawing.emptyLibraryBody');
+      const full = data.capacity && data.capacity.state === 'full';
+      if (full) text.textContent = uiText('drawing.fullSave');
+      action.textContent = full ? uiText('drawing.removedView') : inFolder ? uiText('drawing.createInFolder') : uiText('drawing.createFirst');
+      action.onclick = full ? () => selectFolder(REMOVED) : () => open(null, action);
+    }
   }
 
   /* Opens a drawing, with its code, in the editor. The card waits while the code loads. */
@@ -232,6 +266,7 @@
       data = await Studio.library.list();
     } catch (failure) {
       status.hidden = false;
+      empty.hidden = true;
       grid.hidden = true;
       status.textContent = failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.loadFailed');
       retry.hidden = failure.status === 403;
@@ -279,6 +314,9 @@
   auth.onAuthStateChanged(user => {
     signIn.hidden = Boolean(user);
     if (!user) {
+      empty.hidden = true;
+      grid.hidden = true;
+      status.hidden = false;
       status.textContent = uiText('drawing.signIn');
       return;
     }

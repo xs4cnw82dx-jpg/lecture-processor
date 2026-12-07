@@ -161,6 +161,51 @@ def test_a_second_visit_reads_no_starter_files_and_writes_nothing(library, monke
     assert writes == []
 
 
+def test_thumbnail_requests_use_one_ordered_batch(library, monkeypatch):
+    client, db = library
+    ids = [row['id'] for row in listing(client)['drawings'][:2]]
+    paths = []
+    get_many = db.get_many
+
+    def batch(requested, **kwargs):
+        requested = list(requested)
+        paths.append(requested)
+        return dict(reversed(list(get_many(requested, **kwargs).items())))
+
+    monkeypatch.setattr(db, 'get_many', batch)
+    requested = [ids[1], 'tek_missing', ids[0], ids[1]]
+    result = client.get(API, query_string={'ids': ','.join(requested)}, headers=headers())
+    assert [row['id'] for row in result.json['drawings']] == [ids[1], ids[0]]
+    assert paths == [['academy_drawings/' + key for key in requested[:3]]]
+
+
+def test_removing_a_folder_preserves_a_concurrent_move_and_can_resume(library, monkeypatch):
+    client, db = library
+    old = client.post(FOLDERS, json={'name': 'Oud'}, headers=headers()).json['folder']['id']
+    new = client.post(FOLDERS, json={'name': 'Nieuw'}, headers=headers()).json['folder']['id']
+    fields = {'title': 'Zon', 'svgMarkup': WIDE, 'folder': old}
+    drawing = client.post(API, json=fields, headers=headers()).json['drawing']['id']
+    other = client.post(API, json=dict(fields, title='Maan'), headers=headers()).json['drawing']['id']
+    store_list = db.list
+    def concurrent_move(collection, *args, **kwargs):
+        found = store_list(collection, *args, **kwargs)
+        if collection == 'academy_drawings' and args[:2] == ('folder', old):
+            db.update_fields('academy_drawings/' + drawing, {'folder': new})
+        return found
+
+    monkeypatch.setattr(db, 'list', concurrent_move)
+    assert client.delete(FOLDERS + '/' + old, headers=headers()).status_code == 200
+    assert db.get('academy_drawings/' + drawing)['folder'] == new
+    assert db.get('academy_drawings/' + other)['folder'] == ''
+    # A previous request closed this folder and was interrupted before unfiling its drawings.
+    db.put('academy_drawing_folders/' + old, {'name': 'Oud', 'deleting': True})
+    db.update_fields('academy_drawings/' + other, {'folder': old, 'deletedAt': 1})
+    assert client.post(API, json=fields, headers=headers()).status_code == 404
+    assert client.patch(FOLDERS + '/' + old, json={'name': 'Te laat'}, headers=headers()).status_code == 409
+    assert client.post(API + '/' + other + '/restore', headers=headers()).json['drawing']['folder'] == ''
+    assert client.delete(FOLDERS + '/' + old, headers=headers()).status_code == 200
+
+
 def test_a_drawing_changed_by_someone_else_after_it_was_opened_is_not_overwritten(library):
     client, db = library
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
