@@ -303,7 +303,7 @@
       clr.textContent = uiText('Clear search');
       clr.addEventListener('click', function () {
         searchInput.value = '';
-        renderExpeditions(allExpeditions);
+        searchInput.dispatchEvent(new Event('input'));
         searchInput.focus();
       });
       noMatch.append(nh, clr);
