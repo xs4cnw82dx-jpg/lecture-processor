@@ -2596,7 +2596,7 @@
     "drawing.signIn": "Log in om de tekeningen te zien.",
     "drawing.retry": "Opnieuw",
     "drawing.empty": "Nog geen tekeningen hier",
-    "drawing.folderRemovalInterrupted": "Het verwijderen van een map is onderbroken. Rond het verwijderen af om de tekeningen zonder map te bewaren.",
+    "drawing.folderRemovalInterrupted": "Het verwijderen is onderbroken. Kies een map om verder te gaan. De tekeningen blijven bewaard zonder map.",
     "drawing.finishFolderRemoval": "Verwijderen van ‘{name}’ afronden",
     "drawing.emptySearch": "Geen tekening gevonden.",
     "drawing.emptySearchIn": "Geen titel in ‘{name}’ bevat ‘{query}’. Probeer een ander woord of wis je zoekopdracht.",

@@ -2596,7 +2596,7 @@
     "drawing.signIn": "Melden Sie sich an, um die Zeichnungen zu sehen.",
     "drawing.retry": "Erneut versuchen",
     "drawing.empty": "Hier sind noch keine Zeichnungen",
-    "drawing.folderRemovalInterrupted": "Das Entfernen eines Ordners wurde unterbrochen. Schließen Sie den Vorgang ab, um die Zeichnungen ohne Ordner zu behalten.",
+    "drawing.folderRemovalInterrupted": "Das Entfernen wurde unterbrochen. Wählen Sie einen Ordner, um fortzufahren. Die Zeichnungen bleiben ohne Ordner erhalten.",
     "drawing.finishFolderRemoval": "Entfernen von „{name}“ abschließen",
     "drawing.emptySearch": "Keine Zeichnung gefunden.",
     "drawing.emptySearchIn": "Kein Titel in „{name}“ enthält „{query}“. Versuchen Sie einen anderen Suchbegriff oder löschen Sie die Suche.",
