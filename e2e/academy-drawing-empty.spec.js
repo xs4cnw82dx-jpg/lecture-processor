@@ -71,6 +71,9 @@ test('a fresh visit offers to finish an interrupted folder removal', async ({ ac
 
 test('filing the final loose drawing returns the author to all drawings', async ({ academyPage: page, academyOrigin, request }) => {
   const headers = { Authorization: 'Bearer academy-preview-token' };
+  const folderName = 'Opgeborgen schetsen ' + Date.now();
+  const addedFolder = await request.post(academyOrigin + '/api/academy/drawing-folders', { headers, data: { name: folderName } });
+  expect(addedFolder.ok()).toBe(true);
   const { drawing } = await (await request.post(academyOrigin + '/api/academy/drawings', { headers, data: {
     title: 'Laatste losse schets', svgMarkup: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20"/></svg>',
   } })).json();
@@ -85,7 +88,7 @@ test('filing the final loose drawing returns the author to all drawings', async 
   await page.locator('.xd-card-open', { hasText: drawing.title }).click();
   const editor = page.getByRole('dialog');
   await editor.locator('.app-select-button').click();
-  await page.getByRole('option', { name: 'Plaatjesvraag', exact: true }).click();
+  await page.getByRole('option', { name: folderName, exact: true }).click();
   await editor.getByRole('button', { name: 'Opslaan', exact: true }).click();
   await expect(page.locator('.xd-folder[data-folder="*"]')).toHaveAttribute('aria-current', 'true', { timeout: 5000 });
   await expect(page.locator('.xd-card-open', { hasText: drawing.title })).toBeVisible();
