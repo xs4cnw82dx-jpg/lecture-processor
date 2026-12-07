@@ -265,6 +265,12 @@ def _grant_claims():
     return claims if isinstance(claims, dict) else None
 
 
+def check_academy_account_in_transaction(unit, uid):
+    marker = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + uid)
+    if marker and marker.get('status') != 'cancelled':
+        raise model.ElearningError('This account is being removed.', 409)
+
+
 def access(runtime, expedition_id: str, required: str = 'translate', unit=None, *, course_fields=None):
     """Authorize the caller for a course and return (store, course, role, who, translator language).
 
@@ -284,9 +290,7 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
     uid = user['uid'] if user else ''
     email = _verified_member_email(user)
     if unit and uid and current_app.config.get('XPED_ACADEMY'):
-        marker = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + uid)
-        if marker and marker.get('status') != 'cancelled':
-            raise model.ElearningError('This account is being removed.', 409)
+        check_academy_account_in_transaction(unit, uid)
     role = ''
     grant_lang = ''
     who = {
@@ -819,16 +823,30 @@ def save_expedition(runtime, expedition_id: str):
 
 def delete_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
-    if current_app.config.get('XPED_ACADEMY'):
-        # Erasing is the second step. An interrupted removal keeps its own marker and may resume.
-        course = _store(runtime).get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt'])
-        if course and course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
-            raise model.ElearningError('Move this expedition to the trash first.', 409)
     db = _store(runtime)
-    elearning_storage.delete_expedition(
+    erase_if = None
+    if current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.services import academy_trash
+
+        body = payload() if request.get_data() else {}
+        if 'trashedAt' in body:
+            trashed_at = body['trashedAt']
+        else:
+            # Older library pages confirm without a timestamp. Capture the entry this request started on.
+            course = db.get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt']) or {}
+            if course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
+                raise model.ElearningError('Move this expedition to the trash first.', 409)
+            trashed_at = course.get('trashedAt')
+
+        def erase_if(course):
+            return academy_trash.same_trash_entry(course, trashed_at)
+
+    erased = elearning_storage.delete_expedition(
         db, model.identifier(expedition_id), user['uid'],
-        authorize=lambda unit: _require_author(runtime, user, unit), before_erase=_erase_with_drawings(db),
+        authorize=lambda unit: _require_author(runtime, user, unit), erase_if=erase_if, before_erase=_erase_with_drawings(db),
     )
+    if not erased:
+        raise model.ElearningError('This trash entry changed. Reopen the trash before erasing the expedition.', 409)
     return jsonify(deleted=True)
 
 

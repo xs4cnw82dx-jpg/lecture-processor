@@ -39,6 +39,28 @@ function payload(title, admin = true) {
     people:admin ? [memberEmail] : []};
 }
 
+test('Finder explains an unavailable directory and retries the same search', async ({page, academyOrigin}) => {
+  let available = false;
+  await page.route('**/api/academy/navigation', route => available
+    ? route.fulfill({json:payload('Een besloten wandeling')}) : route.fulfill({status:503, json:{}}));
+  await page.goto(academyOrigin + '/expedities');
+  const finder = await showFinder(page);
+  const search = finder.getByRole('combobox');
+  await search.fill('besloten');
+  const retry = finder.getByRole('button', {name:'Opnieuw proberen'});
+  await expect(retry).toBeVisible();
+  await expect(finder.locator('[data-ac-no-results]')).toBeHidden();
+  await search.fill('instelling');
+  await expect(finder.getByRole('option', {name:'Instellingen', exact:true})).toBeVisible();
+  await search.fill('besloten');
+  available = true;
+  await retry.click();
+  await expect(search).toHaveValue('besloten');
+  await expect(search).toBeFocused();
+  await expect(finder.getByRole('option', {name:'Een besloten wandeling', exact:true})).toBeVisible();
+  await expect(retry).toBeHidden();
+});
+
 test('Finder reopens recent destinations in the same tab using current names and permissions', async ({page, academyOrigin}) => {
   let title = 'Een besloten wandeling';
   let admin = true;
