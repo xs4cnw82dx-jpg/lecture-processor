@@ -519,6 +519,41 @@ for (const width of [390, 1440]) {
   });
 }
 
+for (const language of ['nl', 'de']) {
+  test('the consent notice keeps its icon clear of every line in ' + language, async ({ page }, info) => {
+    const course = { title: language === 'de' ? 'Einwilligung' : 'Toestemming', defaultLanguage: language };
+    const headers = { Authorization: 'Bearer academy-preview-token' };
+    const { expedition } = await (await page.request.post(academy + '/api/elearning/expeditions', { headers, data: course })).json();
+    const { share } = await (await page.request.post(academy + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+      headers, data: { action: 'update_public', enabled: true, collectResponses: true },
+    })).json();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(academy + '/start/' + share.token + '?lang=' + language);
+    await page.locator('.xped-hero-cta-row button').click();
+    const consent = page.locator('.el-consent-card');
+    await consent.locator('button[type=submit]').click();
+    const notice = consent.getByRole('alert');
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveText(language === 'nl' ? /Kies/ : /Wählen/);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 812 });
+      const gap = await notice.evaluate(element => {
+        const icon = getComputedStyle(element, '::before');
+        const iconEnd = element.getBoundingClientRect().left + element.clientLeft + parseFloat(icon.left) + parseFloat(icon.width);
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return Math.min(...Array.from(text.getClientRects(), line => line.left - iconEnd));
+      });
+      expect(gap).toBeGreaterThanOrEqual(4);
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', theme);
+        await notice.screenshot({ animations: 'disabled', path: info.outputPath('consent-' + width + '-' + theme + '.png') });
+      }
+    }
+  });
+}
+
 test('an author previews and replaces an existing private course cover', async ({ page }) => {
   const Model = require('../static/js/elearning-model');
   const course = {

@@ -11,6 +11,62 @@ async function presentation(request, origin, groups = []) {
 }
 const seconds = text => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
 
+for (const width of [375, 1280]) for (const scheme of ['light', 'dark']) {
+  test('the waiting notes screen identifies the course and returns to it at ' + width + ' in ' + scheme, async ({ academyPage: page, academyOrigin, request }, testInfo) => {
+    const de = scheme === 'dark';
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: 820 });
+    await page.context().addCookies([{ name: 'xped-language', value: de ? 'de' : 'nl', url: academyOrigin }]);
+    const title = 'Pijn begrijpen · Een ochtend over bewegen en herstel';
+    const course = await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { title, deliveryMode: 'presentation' } });
+    const url = academyOrigin + '/expedities/' + (await course.json()).expedition.id;
+    await page.goto(url + '/presentator');
+    const wait = page.getByRole('main', { name: de ? 'Sprechernotizen' : 'Spreeknotities' });
+    await expect(wait.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(wait.getByText(title, { exact: true })).toBeVisible();
+    await expect(wait.getByRole('status')).toContainText(de ? 'Warten auf die Präsentation' : 'Wachten op de presentatie');
+    const back = wait.getByRole('link', { name: de ? 'Zurück zur Expedition' : 'Terug naar expeditie', exact: true });
+    await expect(back).toHaveAttribute('href', new URL(url).pathname);
+    await back.focus();
+    await expect(back).toBeFocused();
+    expect(await wait.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await testInfo.attach('presenter-notes-waiting', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url);
+  });
+}
+
+test('waiting notes keep course context private and remove it when access ends', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await presentation(request, academyOrigin);
+  const url = academyOrigin + '/expedities/' + expedition.id;
+  const queries = [];
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  let allowed = true;
+  await page.route('**/live-sessions*', async route => {
+    const first = !queries.length;
+    queries.push(new URL(route.request().url()).searchParams.get('context'));
+    if (first) await hold;
+    if (!allowed) return route.fulfill({ status: 403, json: { error: 'Forbidden' } });
+    await route.continue();
+  });
+  await page.clock.install();
+  await page.goto(url + '/presentator');
+  await expect.poll(() => queries.length).toBe(1);
+  const waiting = page.locator('#xpn-wait');
+  await expect(waiting.getByText(expedition.title, { exact: true })).toHaveCount(0);
+  release();
+  await expect(waiting.getByText(expedition.title, { exact: true })).toBeVisible();
+  await page.clock.runFor(19000);
+  await expect.poll(() => queries).toEqual(['1', null]);
+  await expect(waiting.getByText(expedition.title, { exact: true })).toBeVisible();
+  allowed = false;
+  await page.clock.runFor(19000);
+  await expect(waiting.getByRole('link', { name: 'Inloggen', exact: true })).toBeVisible();
+  await expect(waiting.getByText(expedition.title, { exact: true })).toHaveCount(0);
+  await expect(waiting.getByRole('link', { name: 'Naar de expedities' })).toHaveAttribute('href', '/expedities');
+});
+
 test('the presenter screen shows now and next, steers the beamer and keeps its clock after a reload', async ({ academyPage: beamer, academyOrigin, request }) => {
   const { expedition, total } = await presentation(request, academyOrigin);
   const notes = await beamer.context().newPage();
@@ -18,9 +74,11 @@ test('the presenter screen shows now and next, steers the beamer and keeps its c
   await notes.setViewportSize({ width: 1512, height: 860 });
   await notes.goto(academyOrigin + '/expedities/' + expedition.id + '/presentator');
   await expect(notes.getByText('Start de presentatie op het grote scherm.')).toBeVisible();
+  await notes.getByRole('link', { name: 'Terug naar expeditie', exact: true }).focus();
 
   await beamer.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
   await expect(notes.getByRole('heading', { name: 'Presentatorscherm' })).toBeVisible({ timeout: 8000 });
+  await expect(notes.getByRole('heading', { name: 'Presentatorscherm' })).toBeFocused();
   await expect(notes.locator('#xpn-now .xp-lobby-title')).toBeVisible();
   await expect(notes.locator('#xpn-timer')).toHaveText('00:00');
   await expect(notes.getByRole('button', { name: 'Start' })).toBeVisible();
@@ -203,16 +261,31 @@ test('a next session that does not start gives the button back with a notice', a
   await beamer.locator('#xp-end-confirm').click();
   const ended = notes.getByRole('region', { name: 'Sessie afgerond' });
   await expect(ended).toBeVisible();
-  // The beamer takes the request, and then cannot reach the server.
-  await beamer.route('**/live-sessions', route => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' }) : route.continue()));
+  // Keep the first request in flight until the remote's pending state has been observed.
+  let releaseFirst;
+  const firstResponse = new Promise(resolve => { releaseFirst = resolve; });
+  let starts = 0;
+  await beamer.route('**/live-sessions', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    starts += 1;
+    if (starts > 1) return route.continue();
+    await firstResponse;
+    return route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' });
+  });
   const restart = ended.getByRole('button', { name: 'Nieuwe sessie starten' });
-  await restart.click();
-  await expect(restart).toBeDisabled();
+  try {
+    await restart.click();
+    await expect.poll(() => starts).toBe(1);
+    await expect(restart).toBeDisabled();
+    await notes.keyboard.press('Enter');
+  } finally { releaseFirst(); }
   await expect(beamer.getByRole('alert')).toContainText('De presentatie kon niet starten.');
   await notes.clock.runFor(10_000);
   await expect(ended.getByRole('alert')).toContainText('De presentatie kon niet starten.');
   await expect(restart).toBeEnabled();
+  await restart.click();
+  await expect(ended).toBeHidden();
+  expect(starts).toBe(2);
 });
 
 test('the presenter screen counts the answers, ends the session behind the same question, and has a wide Volgende on a phone', async ({ academyPage: page, academyOrigin, request }) => {

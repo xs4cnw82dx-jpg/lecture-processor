@@ -38,7 +38,8 @@
       const slide = data.slides[at.slide - 1] || null;
       return {
         code: CODE, status: at.view === 'summary' ? 'ended' : 'active', title: data.expedition.title, defaultLanguage: data.expedition.defaultLanguage,
-        startPage: data.expedition.startPage || {}, slideIndex: at.view === 'start' ? 0 : at.slide, totalSlides: data.slides.length,
+        enabledLanguages: data.expedition.enabledLanguages, startPage: data.expedition.startPage || {},
+        slideIndex: at.view === 'start' ? 0 : at.slide, totalSlides: data.slides.length,
         currentSlide: at.view === 'start' ? null : slide, votingLocked: false, resultsVisible: false, revealCorrect: false,
         spotlightActive: false, isSpotlightHost: false, participantNum: 1, myAnswers: answers, storesAnswers: false, collectionVersion: '',
       };
@@ -48,7 +49,7 @@
       setMediaSource: options.setMediaSource,
       storage() {
         return side === 'presentatie' && at.view !== 'start'
-          ? { ['xped-live:' + CODE]: JSON.stringify({ at: Date.now(), consentVersion: '', kept: {}, drafts: {} }) } : {};
+          ? { ['xped-live:' + CODE]: JSON.stringify({ expiresAt: Date.now() + 86400000, sid: 'preview_phone', kept: {}, drafts: {} }) } : {};
       },
       respond(url, request) {
         if (url.includes('/live/') && url.includes('/answer')) {

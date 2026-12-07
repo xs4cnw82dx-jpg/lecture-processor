@@ -745,12 +745,15 @@
   }
   function rest() {
     if (!doc.fullscreenElement) return;
+    // Let keyboard users pause on a control. Leaving the dock starts a fresh idle timer.
+    if (dock.contains(doc.activeElement) && doc.activeElement.matches(':focus-visible')) return;
     if (dock.matches(':hover') || doc.querySelector('dialog[open], .app-select-menu.visible')) return wake();
-    // A button that is out of sight does not keep the keyboard: Space must not press it.
+    // A pointer click may leave the last button focused as the toolbar hides.
     if (dock.contains(doc.activeElement)) stageEl.focus({ preventScroll: true });
     doc.body.classList.add('is-idle');
   }
   doc.addEventListener('fullscreenchange', wake);
+  dock.addEventListener('focusout', function (event) { if (!dock.contains(event.relatedTarget)) wake(); });
   doc.addEventListener('mousemove', wake, { passive: true });
   doc.addEventListener('pointerdown', wake, { passive: true });
   doc.addEventListener('keydown', function (event) { if (event.key === 'Tab') wake(); }, true);

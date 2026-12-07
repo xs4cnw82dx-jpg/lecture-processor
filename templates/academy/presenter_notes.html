@@ -11,17 +11,35 @@
   <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}" data-elearning-styles>
 </head>
 <body class="xp-notes-window-body xped-surface-scope" data-expedition-id="{{ expedition_id }}" data-xped-theme="xped-warm-sand">
-  <div id="xpn-wait" class="xp-presenter-state">
-    <p role="status">{{ xped_t('presenter.waitingForStage') }}</p>
-    <a id="xpn-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
-    <a class="btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}">{{ xped_t('presenter.backToCourse') }}</a>
-  </div>
+  <main id="xpn-wait" class="xp-presenter-state xpn-wait" aria-labelledby="xpn-wait-heading">
+    <div class="xpn-wait-card">
+      <img class="xpn-wait-brand" src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.webp') }}" width="92" height="46" alt="xPED Academy">
+      <header>
+        <h1 id="xpn-wait-heading">{{ xped_t('presenter.notesTitle') }}</h1>
+        <p id="xpn-wait-course" class="xpn-wait-course" hidden>
+          <span>{{ xped_t('presenter.waitCourse') }}</span>
+          <strong id="xpn-course-title" translate="no" dir="auto"></strong>
+        </p>
+      </header>
+      <div class="xpn-wait-status" role="status" aria-atomic="true">
+        <span class="xpn-wait-icon" data-icon="monitor" aria-hidden="true"></span>
+        <div>
+          <strong id="xpn-wait-label" hidden>{{ xped_t('presenter.waitLabel') }}</strong>
+          <p id="xpn-wait-text">{{ xped_t('presenter.checkingStage') }}</p>
+        </div>
+      </div>
+      <nav class="xpn-wait-actions">
+        <a id="xpn-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
+        <a id="xpn-back" class="btn" data-icon="arrowLeft" href="{{ url_for('academy.library') }}" data-library-url="{{ url_for('academy.library') }}" data-course-url="{{ url_for('academy.course', expedition_id=expedition_id) }}"><span>{{ xped_t('presenter.backToLibrary') }}</span></a>
+      </nav>
+    </div>
+  </main>
 
   <div id="xpn-shell" class="xpn" hidden>
     <header class="xpn-head">
       <div class="xpn-brand">
         <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.webp') }}" alt="" width="92" height="46">
-        <h1>{{ xped_t('presenter.secondScreen') }}</h1>
+        <h1 id="xpn-active-heading" tabindex="-1">{{ xped_t('presenter.secondScreen') }}</h1>
       </div>
       <div class="xpn-clock" id="xpn-clock">
         <p class="xpn-time">

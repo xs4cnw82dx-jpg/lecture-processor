@@ -338,7 +338,7 @@ button:disabled { cursor: default; }
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.ac-notice.ac-notice-inline::before,
+:root .ac-notice.ac-notice-inline::before,
 :root :is(.app-validation-error, .el-insp-error, .el-fmt-link-err,
   .el-colour-warning, .academy-media-small, .ac-review-flag, .xped-limit-meta.is-warn, .el-beamer-fit.is-split, .el-status-inline.is-warn)::before {
   inset-inline-start: 9px;

@@ -16,6 +16,8 @@
   const SEARCH_EVERY = 15000;
 
   let client;
+  let presenterUid = '';
+  let contextLoaded = false;
   let session;
   let expedition = {};
   let slides = [];
@@ -187,7 +189,6 @@
     const results = $('xpn-results-link');
     results.hidden = !stored;
     results.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(session.meeting || '');
-    $('xpn-restart').disabled = !!restarting;
   }
 
   function render() {
@@ -195,6 +196,7 @@
     const index = Number(session.currentSlideIndex) || 0;
     const slide = ended ? null : slideAt(index);
     const wasEnded = !$('xpn-ended').hidden;
+    const focusLeftWaitingScreen = !$('xpn-wait').hidden && $('xpn-wait').contains(doc.activeElement);
     $('xpn-wait').hidden = true;
     $('xpn-shell').hidden = false;
     $('xpn-ended').hidden = !ended;
@@ -202,11 +204,15 @@
     for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
     if (ended) {
       if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
-      if (!wasEnded) $('xpn-start-problem').hidden = true;
+      if (!wasEnded) {
+        $('xpn-start-problem').hidden = true;
+        $('xpn-restart').disabled = false;
+      }
       showEnded();
       if (!wasEnded) $('xpn-restart').focus({ preventScroll: true });
       return;
     }
+    if (focusLeftWaitingScreen) $('xpn-active-heading').focus({ preventScroll: true });
     clearTimeout(restarting);
     restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
@@ -228,21 +234,38 @@
     session = undefined;
     $('xpn-wait').hidden = false;
     $('xpn-shell').hidden = true;
-    $('xpn-wait').querySelector('p').textContent = text || uiText('presenter.waitingForStage');
+    $('xpn-wait-label').hidden = !!text;
+    const message = text || uiText('presenter.waitingForStage');
+    if ($('xpn-wait-text').textContent !== message) $('xpn-wait-text').textContent = message;
   }
-  function signInAgain() {
+
+  function setCourseContext(allowed, title) {
+    contextLoaded = allowed;
+    const name = typeof title === 'string' ? title.trim() : '';
+    $('xpn-course-title').textContent = name;
+    $('xpn-wait-course').hidden = !name;
+    const back = $('xpn-back');
+    back.href = allowed ? back.dataset.courseUrl : back.dataset.libraryUrl;
+    back.querySelector('span').textContent = allowed ? uiText('presenter.backToCourse') : uiText('presenter.backToLibrary');
+  }
+
+  function signInAgain(status) {
     clearTimeout(polling);
     polling = 0;
-    showWait(uiText('presenter.signInAgain'));
+    presenterUid = '';
+    setCourseContext(false);
+    showWait(status === 403 ? uiText('presenter.notesNoAccess') : uiText('presenter.signInAgain'));
     $('xpn-signin').hidden = false;
   }
 
   /* --- Where it comes from --- */
 
   async function request(url, options) {
+    const uid = presenterUid;
     const response = await client.authFetch(url, { cache: 'no-store', ...options });
+    const data = response.status === 304 ? null : await response.json().catch(() => ({}));
+    if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
     if (response.status === 304) return null;
-    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       // A busy or unreachable server says so in English; this screen says it in the presenter's words.
       const said = data.error && response.status < 500 && response.status !== 429;
@@ -257,7 +280,9 @@
     render();
   }
   async function adopt(data) {
+    const uid = presenterUid;
     await fontsReady();
+    if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
     slides = data.slides || [];
     expedition = data.expedition || {};
     session = data.session;
@@ -266,8 +291,9 @@
   }
   async function findSession() {
     lastSearch = Date.now();
-    const { data } = await request(courseApi + '/live-sessions');
-    if (!data.session) return false;
+    const { data } = await request(courseApi + '/live-sessions' + (contextLoaded ? '' : '?context=1'));
+    if (data.expedition) setCourseContext(true, data.expedition.title);
+    if (!data.session) { showWait(); return false; }
     await adopt(data);
     return true;
   }
@@ -298,14 +324,24 @@
       }
       if (session.status === 'ended') return;
     } catch (error) {
-      if (error.status === 401 || error.status === 403) return signInAgain();
-      if (error.status === 404) showWait();
+      if (error.accountChanged) return;
+      if (error.status === 401 || error.status === 403) return signInAgain(error.status);
+      if (error.status === 404) {
+        const wasPresenting = !!session;
+        setCourseContext(false);
+        showWait(wasPresenting ? uiText('presenter.checkingStage') : uiText('presenter.notesUnavailable'));
+        if (!wasPresenting) return;
+        lastSearch = 0;
+      } else if (!session) {
+        showWait(uiText('presenter.notesRetry'));
+        lastSearch = 0;
+      }
       wait = 4000;
     }
     schedule(wait);
   }
   doc.addEventListener('visibilitychange', () => {
-    if (doc.hidden || !client || $('xpn-signin').hidden === false) return;
+    if (doc.hidden || !client || !presenterUid) return;
     if (!session || session.status !== 'ended') poll();
   });
 
@@ -314,10 +350,12 @@
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
       if (msg.type === 'ack') waiting.get(msg.id)?.();
-      if (msg.type !== 'state' || !client) return;
+      if (msg.type !== 'state' || !client || !presenterUid) return;
       beamerAt = Date.now();
       if (!session || session.code !== msg.session.code) {
-        try { await findSession(); } catch (_) { return; }
+        try {
+          if (!await findSession() || session.code !== msg.session.code) return;
+        } catch (_) { return; }
       }
       etag = '';
       apply({ ...msg, serverNow: 0 });
@@ -348,7 +386,8 @@
       etag = result.etag;
       apply(result.data);
     } catch (error) {
-      if (error.status === 401 || error.status === 403) return signInAgain();
+      if (error.accountChanged) return;
+      if (error.status === 401 || error.status === 403) return signInAgain(error.status);
       window.Xped.ux.toast(error.message, { type: 'error' });
     }
   }
@@ -369,6 +408,7 @@
     $('xpn-start-problem').hidden = false;
   }
   async function startAgain() {
+    if (session?.status !== 'ended' || $('xpn-restart').disabled) return;
     const before = session?.code;
     $('xpn-restart').disabled = true;
     $('xpn-start-problem').hidden = true;
@@ -390,7 +430,8 @@
       render();
       poll();
     } catch (error) {
-      if (error.status === 401 || error.status === 403) return signInAgain();
+      if (error.accountChanged) return;
+      if (error.status === 401 || error.status === 403) return signInAgain(error.status);
       startFailed(error.status >= 400 && error.status < 500 && error.status !== 429 ? error.message : '');
     }
   }
@@ -444,17 +485,23 @@
   showSize(size);
   setInterval(showClock, 500);
 
-  const waitText = $('xpn-wait').querySelector('p');
   try {
     const auth = window.Xped.bootstrap.getAuth();
     client = window.Xped.auth.createAuthClient(auth);
     window.Xped.bootstrap.onAuthStateReady(auth, user => {
-      const known = !!(user && user.emailVerified);
-      $('xpn-signin').hidden = known;
-      if (!known) { waitText.textContent = uiText('presenter.signInPrompt'); return; }
+      const uid = user?.emailVerified ? user.uid : '';
+      if (uid !== presenterUid) {
+        clearTimeout(polling);
+        polling = lastSearch = 0;
+        presenterUid = uid;
+        setCourseContext(false);
+        showWait(uiText('presenter.checkingStage'));
+      }
+      $('xpn-signin').hidden = !!uid;
+      if (!uid) { showWait(uiText('presenter.signInPrompt')); return; }
       poll().then(() => channel?.postMessage({ type: 'hello' }));
     });
   } catch (_) {
-    waitText.textContent = uiText('presenter.authUnavailable');
+    showWait(uiText('presenter.authUnavailable'));
   }
 })();

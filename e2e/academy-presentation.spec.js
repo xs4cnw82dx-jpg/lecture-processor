@@ -1222,6 +1222,29 @@ test('in full screen the buttons step away after a few seconds without the mouse
   await page.evaluate(() => document.exitFullscreen());
 });
 
+test('a keyboard pause on Notes keeps Space on that control in full screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(4);
+  await page.clock.install();
+  await page.locator('#xp-btn-fullscreen').click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.mouse.move(640, 300);
+  await page.keyboard.press('Shift+Tab');
+  const notes = page.locator('#xp-btn-notes');
+  await expect(notes).toBeFocused();
+  await page.clock.fastForward(4000);
+  await expect(notes).toBeFocused({ timeout: 1000 });
+  await expect(page.locator('#xp-dock')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(notes).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(/^4 \//);
+  await page.locator('#xp-stage').focus();
+  await page.clock.fastForward(4000);
+  await expect(page.locator('#xp-dock')).toBeHidden();
+  await page.evaluate(() => document.exitFullscreen());
+});
+
 test('a question alone on a slide uses the room, and "Vraag groot" is larger still', async ({ academyPage: page, academyOrigin, request }) => {
   const text = nl => ({ nl, de: '', en: '' });
   const question = { type: 'myth_fact', data: { statement: text('Meer pijn betekent altijd meer schade.'), correctAnswer: 'myth' } };

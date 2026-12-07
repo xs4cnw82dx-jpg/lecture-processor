@@ -19,6 +19,47 @@
   text-align: center;
 }
 .xp-presenter-state .ac-notice { width: min(520px, calc(100vw - 32px)); text-align: start; }
+.xpn-wait {
+  padding: clamp(16px, 5vw, 48px);
+  grid-template-columns: minmax(0, 38rem);
+  color: var(--theme-ink);
+  background: var(--theme-canvas);
+  text-align: start;
+}
+.xpn-wait-card {
+  display: grid;
+  justify-items: start;
+  gap: clamp(20px, 3vw, 28px);
+  width: 100%;
+  padding: clamp(20px, 5vw, 44px);
+  border: 1px solid var(--theme-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--theme-surface);
+  box-shadow: var(--ac-shadow-raised);
+}
+.xpn-wait-brand { width: 60px; height: auto; }
+.xpn-wait-card header, .xpn-wait-status > div { min-width: 0; }
+.xpn-wait-card h1 {
+  margin: 0;
+  color: var(--theme-ink);
+  font: 700 clamp(28px, 4vw, 40px)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif));
+  letter-spacing: var(--ac-heading-tracking);
+  overflow-wrap: anywhere;
+}
+.xpn-wait-course { display: grid; gap: 2px; margin: 14px 0 0; }
+.xpn-wait-course span { color: var(--theme-muted); font-size: var(--ac-type-label); }
+.xpn-wait-course strong { color: var(--theme-ink); font-size: 17px; overflow-wrap: anywhere; }
+.xpn-wait-status {
+  width: 100%; display: flex; align-items: flex-start; gap: 12px;
+  padding: 16px; border: 1px solid var(--theme-accent-line); border-radius: var(--ac-radius-surface);
+  color: var(--theme-ink); background: var(--theme-accent-soft);
+}
+.xpn-wait-icon { display: flex; flex: none; align-items: center; height: 24px; color: var(--theme-accent-ink); }
+.xpn-wait-status strong { color: var(--theme-accent-ink); line-height: 1.5; }
+.xpn-wait-status p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.xpn-wait-status strong:not([hidden]) + p { margin-top: 4px; }
+.xpn-wait-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+[data-product="academy"] .xpn-wait-actions .btn { min-height: var(--ac-touch-target); white-space: normal; }
 .xp-presenter-state .ac-notice[hidden],
 .xp-presenter-state[hidden],
 .xp-stage-shell[hidden],
