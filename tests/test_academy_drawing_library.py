@@ -137,9 +137,16 @@ def test_starter_drawings_that_come_with_the_academy_and_copies_of_a_course_add_
     assert from_courses(store) == {}
 
     other = client.get('/api/academy/starters/bedrijven-fysiek', headers=ADMIN).json['expedition']
+    # Its four drawings are the library's own too.
+    assert client.post(LIBRARY, json=other, headers=ADMIN).status_code == 201
+    assert from_courses(store) == {}
+    # A course whose drawing was changed keeps that drawing once; copies of it add nothing.
+    drawing = next(block['data'] for module in other['modules'] for step in module['steps'] for block in step['blocks']
+                   if block['type'] == 'custom_visual' and block['data'].get('preset') == 'custom-svg')
+    drawing['svgMarkup'] = drawing['svgMarkup'].replace('</svg>', '<circle cx="9" cy="9" r="4" fill="#0f7a5c"/></svg>')
     first = client.post(LIBRARY, json=other, headers=ADMIN).json['expedition']
     kept = from_courses(store)
-    assert len(kept) == 4 and {entry['fromCourse']['id'] for entry in kept.values()} == {first['id']}
+    assert len(kept) == 1 and {entry['fromCourse']['id'] for entry in kept.values()} == {first['id']}
     assert client.post(LIBRARY, json=other, headers=ADMIN).status_code == 201
     assert client.post(f"{LIBRARY}/{first['id']}/duplicate", headers=ADMIN, json={}).status_code == 201
     assert from_courses(store) == kept
