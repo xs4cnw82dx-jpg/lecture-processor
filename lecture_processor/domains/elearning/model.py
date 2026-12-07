@@ -7,6 +7,7 @@ import io
 import math
 import re
 import secrets
+from collections import Counter
 from contextvars import ContextVar
 from copy import deepcopy
 from urllib.parse import parse_qs, urlparse
@@ -265,19 +266,22 @@ def drawing_markups(course: object) -> frozenset:
     return frozenset(found)
 
 
-def require_unique_structure(course: dict) -> None:
-    seen = set()
-    def check(item):
-        if item['id'] in seen:
-            raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
-        seen.add(item['id'])
+def _structure_ids(course):
+    for module in course.get('modules') or []:
+        yield module.get('id')
+        for step in module.get('steps') or []:
+            yield step.get('id')
+            for block in step.get('blocks') or []:
+                yield block.get('id')
 
-    for module in course['modules']:
-        check(module)
-        for step in module['steps']:
-            check(step)
-            for block in step['blocks']:
-                check(block)
+
+def require_unique_structure(course: dict, stored=None) -> None:
+    duplicates = {key: count for key, count in Counter(_structure_ids(course)).items() if count > 1}
+    if duplicates:
+        # Older courses can still be edited in place, including reducing their existing collisions.
+        original = Counter(_structure_ids(stored or {}))
+        if any(count > original[key] for key, count in duplicates.items()):
+            raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
 
 
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
@@ -292,7 +296,7 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             raw = {**raw, 'localizedTitle': titles}
         course = _normalize_with_size_policy(raw, 'write')
         if unique_ids:
-            require_unique_structure(course)
+            require_unique_structure(course, stored)
         return course
     finally:
         _stored_drawings.reset(token)
@@ -1543,6 +1547,16 @@ def set_localized_text(loc, lang, value, *, source_lang=None):
             loc.pop('_review')
 
 
+def selected_translation_fields(course, keys):
+    fields = {}
+    for key, _, loc in _walk_localized_fields(course):
+        if key in keys:
+            if key in fields:
+                raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
+            fields[key] = loc
+    return fields
+
+
 def translation_conflicts(course, target, texts, media, originals):
     """Compare only submitted fields, inside the transaction that will write them."""
     source = course.get('defaultLanguage', 'nl')
@@ -1563,7 +1577,7 @@ def translation_conflicts(course, target, texts, media, originals):
         conflicts[group].append(key)
 
     if texts:
-        fields = {key: loc for key, _, loc in _walk_localized_fields(course)}
+        fields = selected_translation_fields(course, texts)
         for key, value in texts.items():
             if key not in fields:
                 conflicts['text'].append(key)
@@ -1576,7 +1590,9 @@ def translation_conflicts(course, target, texts, media, originals):
         for module in course.get('modules', []):
             for step in module.get('steps', []):
                 for block in step.get('blocks', []):
-                    if block['type'] in ('video', 'image', 'audio'):
+                    if block['id'] in media:
+                        if block['id'] in assets:
+                            raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
                         data = block['data']
                         assets[block['id']] = (block['type'], data.get('url') if block['type'] == 'video' else data.get('media'),
                                               data.get('mediaOverrides') or {})
@@ -1717,7 +1733,10 @@ def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tup
                 value = str(row[tgt])
             else:
                 continue
-            updates[key] = (value, row.get('source_version'), row.get('target_version'))
+            version = row.get('target_version')
+            # A later, unedited row in an older course may share the same key.
+            if key not in updates or not version or csv_field_version(value) != version:
+                updates[key] = (value, row.get('source_version'), version)
     except csv.Error:
         # For example a cell beyond the csv module's field limit or a stray NUL byte.
         raise ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400) from None

@@ -3,6 +3,35 @@ const Model = require('../static/js/elearning-model');
 
 const headers = { Authorization: 'Bearer academy-preview-token' };
 
+for (const filter of ['Nog te vertalen', 'Te beoordelen']) {
+  test('typing continues in a focused field after a concurrent save under ' + filter, async ({ academyPage: page, academyOrigin, request }) => {
+    const draft = Model.createExpeditionPreset('blank', 'Taal', 'nl', { academy: true });
+    const review = filter === 'Te beoordelen';
+    draft.startPage.title = { nl: 'Titel', de: 'Titel' };
+    draft.startPage.subtitle = { nl: 'Ondertitel', de: review ? 'Alt' : '', _review: review ? { de: true } : {} };
+    const created = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
+    const id = (await created.json()).expedition.id;
+    const course = academyOrigin + '/api/elearning/expeditions/' + id;
+    const grant = await request.post(course + '/sharing', { headers, data: { action: 'create_grant', targetLanguage: 'de' } });
+    await page.goto(academyOrigin + (await grant.json()).grant.urlPath);
+    const picker = page.locator('#el-tr-filter-host');
+    await picker.getByRole('button').or(picker.getByRole('combobox')).first().click();
+    await page.getByRole('option', { name: filter, exact: true }).click();
+    const field = page.locator('[data-field-key="startPage.subtitle"] textarea');
+    await expect(field).toBeVisible();
+    expect((await request.post(course + '/translations', { headers, data: { targetLanguage: 'de', textUpdates: { 'startPage.title': 'Geändert' },
+      originals: { text: { 'startPage.title': { source: 'Titel', target: 'Titel' } } } } })).status()).toBe(200);
+    await field.fill('Unter');
+    await expect(page.locator('#el-tr-autosave')).toHaveText('Opgeslagen');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('titel');
+    await expect(field).toHaveValue('Untertitel');
+    await expect.poll(async () => (await (await request.get(course, { headers })).json()).expedition.startPage.subtitle.de).toBe('Untertitel');
+    await page.locator('#el-tr-save-btn').focus();
+    await expect(field).toHaveCount(0);
+  });
+}
+
 for (const { source, target } of [{ source: 'de', target: 'nl' }, { source: 'nl', target: 'de' }]) {
   test('a translator of a ' + source + ' course works on ' + target + ' and cannot pick the source language', async ({ academyPage: page, academyOrigin, request }) => {
     const draft = Model.createExpeditionPreset('blank', 'Taalcursus', source, { academy: true });

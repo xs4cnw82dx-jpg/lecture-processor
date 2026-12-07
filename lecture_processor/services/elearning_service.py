@@ -1288,7 +1288,6 @@ def save_translations(runtime, expedition_id: str):
         text_updates = body.get('textUpdates') if isinstance(body.get('textUpdates'), dict) else {}
         media_updates = body.get('mediaUpdates') if isinstance(body.get('mediaUpdates'), dict) else {}
         if current_app.config.get('XPED_ACADEMY'):
-            model.require_unique_structure(current)
             conflicts = model.translation_conflicts(current, target_lang, text_updates, media_updates, body.get('originals'))
             if any(conflicts.values()):
                 return current, role, grant_lang, conflicts, False
@@ -1353,14 +1352,18 @@ def import_translations_csv(runtime, expedition_id: str):
         if not updates:
             raise model.ElearningError('No translation rows found for the target language.', 400)
         academy = current_app.config.get('XPED_ACADEMY')
-        if academy:
-            model.require_unique_structure(current)
-        current_rows = {row['key']: row for row in model.extract_translation_rows(
-            current, source_lang=current.get('defaultLanguage', 'nl'), target_lang=target_lang)}
+        current_rows = {}
+        ambiguous = set()
+        for row in model.extract_translation_rows(current, source_lang=current.get('defaultLanguage', 'nl'), target_lang=target_lang):
+            if row['key'] in current_rows:
+                ambiguous.add(row['key'])
+            current_rows[row['key']] = row
         filtered = {}
         for key, (value, source_version, target_version) in updates.items():
             if academy and target_version and model.csv_field_version(value) == target_version:
                 continue  # The spreadsheet did not edit this row.
+            if academy and key in ambiguous:
+                raise model.ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
             row = current_rows.get(key)
             if row is None and not (academy and target_version):
                 continue
@@ -1377,6 +1380,9 @@ def import_translations_csv(runtime, expedition_id: str):
             raise model.ElearningError('No matching translation keys found in this CSV.', 400)
         if not filtered:
             return current, 0, role, grant_lang
+        if academy:
+            # A second item may still be blank in every language and absent from exported rows.
+            model.selected_translation_fields(current, filtered)
         patched = model.apply_translation_patch(
             current, target_lang, filtered, canonical_source=current_app.config.get('XPED_ACADEMY'),
         )

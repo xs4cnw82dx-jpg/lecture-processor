@@ -81,7 +81,65 @@ def test_all_structure_writes_reject_duplicate_ids_and_legacy_course_can_be_repa
     assert client.get(url, headers=ADMIN).status_code == 200
     assert client.get(url + '/content-export', headers=ADMIN).json['course']['modules']
     assert client.post(url + '/duplicate', headers=ADMIN, json={}).status_code == 400
+    broken['startPage']['title']['nl'] = 'Een gewone bewerking'
+    saved = edit(client, url, broken, lease)
+    assert saved.status_code == 200, saved.json
+    course['revision'] = saved.json['expedition']['revision']
+    broken['revision'] = course['revision']
+    for duplicate in (mod['id'] if kind in ('station', 'across-kinds') else step['id'] if kind == 'step' else 'video', 'design'):
+        worse = deepcopy(broken)
+        worse['modules'][0]['steps'].append({'id': duplicate, 'title': {'nl': 'Meer'}, 'blocks': []})
+        assert edit(client, url, worse, lease).status_code == 400
     assert edit(client, url, course, lease).status_code == 200
+    assert client.post(url + '/duplicate', headers=ADMIN, json={}).status_code == 201
+
+
+def test_legacy_duplicates_leave_unrelated_translation_and_csv_writable_and_refuse_ambiguous_targets(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    legacy = academy.store.get(path)
+    legacy['startPage']['subtitle'] = {'nl': 'Begin', 'en': '', 'de': ''}
+    blocks = legacy['modules'][0]['steps'][0]['blocks']
+    blocks[0]['data']['title'] = {'nl': 'Beeld', 'en': '', 'de': ''}
+    blocks.append(deepcopy(blocks[0]))
+    academy.store.put(path, legacy)
+    endpoint = url + '/translations'
+    saved = client.post(endpoint, headers=ADMIN, json={'targetLanguage': 'de', 'textUpdates': {'startPage.title': 'Willkommen'},
+                        'originals': {'text': {'startPage.title': {'source': 'Welkom', 'target': 'Hallo'}}}})
+    assert saved.status_code == 200, saved.json
+    csv_result = client.post(endpoint + '/import?target=de', headers=ADMIN, json={'csv': 'field_key,target_de\nstartPage.subtitle,Anfang\n'})
+    assert csv_result.status_code == 200 and csv_result.json['expedition']['startPage']['subtitle']['de'] == 'Anfang'
+    ambiguous = 'mod.station.stp.step.blk.video.title'
+    for update in ({'textUpdates': {ambiguous: 'Bild'}}, {'mediaUpdates': {'video': 'https://youtu.be/bbbbbbbbbbb'}}):
+        response = client.post(endpoint, headers=ADMIN, json={'targetLanguage': 'de', **update})
+        assert response.status_code == 409 and 'more than one' in response.json['error']
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    next(row for row in rows if row['field_key'] == ambiguous)['target_de'] = 'Bild'
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=rows[0].keys())
+    writer.writeheader()
+    writer.writerows(rows)
+    refused = client.post(endpoint + '/import?target=de', headers=ADMIN, json={'csv': out.getvalue()})
+    assert refused.status_code == 409 and 'more than one' in refused.json['error']
+    assert academy.store.get(path)['revision'] == csv_result.json['expedition']['revision']
+
+
+def test_stored_triple_can_be_repaired_one_collision_at_a_time(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    legacy = academy.store.get(path)
+    blocks = legacy['modules'][0]['steps'][0]['blocks']
+    blocks.extend([deepcopy(blocks[0]), deepcopy(blocks[0])])
+    academy.store.put(path, legacy)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    for new_id in ('video-two', 'video-three'):
+        loaded = client.get(url, headers=ADMIN).json['expedition']
+        ids = loaded['modules'][0]['steps'][0]['blocks']
+        next(block for block in reversed(ids) if block['id'] == 'video')['id'] = new_id
+        assert edit(client, url, loaded, lease).status_code == 200
     assert client.post(url + '/duplicate', headers=ADMIN, json={}).status_code == 201
 
 

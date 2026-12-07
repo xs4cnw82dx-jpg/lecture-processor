@@ -2968,7 +2968,7 @@
           showToast(uiText('Block deleted.'), function () {
             var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
             var s = m && (m.steps || []).find(function (x) { return x.id === targetStepId; });
-            if (!s || s.blocks.some(function (b) { return b.id === removed.id; })) return;
+            if (!s || blockPlace(removed.id)) return;
             mutate(function () {
               var ins = Math.min(liveIdx, s.blocks.length);
               s.blocks.splice(ins, 0, removed);
@@ -6359,7 +6359,7 @@
       ? '[data-field-key="' + CSS.escape(row.dataset.fieldKey) + '"] textarea'
       : (active.id.startsWith('el-media-translation-') ? '#' + CSS.escape(active.id) : '');
     var start = selector && active.selectionStart, end = selector && active.selectionEnd;
-    renderTranslateMode();
+    renderTranslateMode(row?.dataset.fieldKey);
     var replacement = selector && document.querySelector(selector);
     if (replacement) {
       replacement.focus({ preventScroll: true });
@@ -6666,7 +6666,7 @@
     }
   });
 
-  function renderTranslateMode() {
+  function renderTranslateMode(keepFieldKey) {
     if (!state.exp) return;
     if (state.trSource === state.trTarget) state.trSource = courseLanguages.find(function (lang) { return lang !== state.trTarget; });
     trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
@@ -6705,7 +6705,7 @@
       if (!group.classList.contains('app-details-animating')) state.trCollapsedGroups[group.dataset.groupKey] = !group.open;
     });
     translateRowsEl.textContent = '';
-    var filtered = rows.filter(function (r) { return state.trFilter === 'all' || r.status === state.trFilter; });
+    var filtered = rows.filter(function (r) { return r.key === keepFieldKey || state.trFilter === 'all' || r.status === state.trFilter; });
     if (!filtered.length) {
       // UX-063: Celebratory completion state for Missing/Review filters
       var box = document.createElement('div');
