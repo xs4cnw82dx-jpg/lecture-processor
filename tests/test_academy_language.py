@@ -198,6 +198,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
         'lecture_processor/domains/elearning/model.py',
         'lecture_processor/domains/elearning/workbook.py',
         'lecture_processor/blueprints/academy_collaboration.py',
+        'lecture_processor/blueprints/academy_folders.py',
         'lecture_processor/services/academy_accounts.py',
         'lecture_processor/services/elearning_service.py',
         'lecture_processor/services/elearning_storage.py',

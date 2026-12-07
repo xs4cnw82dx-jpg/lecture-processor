@@ -155,6 +155,8 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
   background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-sheet-shadow);
 }
 .ac-search-dialog::backdrop { background: var(--ac-shade); }
+.ac-finder-error:not([hidden]) { display: grid; gap: var(--ac-space-2); justify-items: start; padding: var(--ac-space-3); }
+.ac-finder-error .ac-notice { margin: 0; width: 100%; }
 .ac-search-input { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--theme-line); }
 .ac-search-input input { flex: 1; min-width: 0; min-height: var(--ac-control-h-md); border: 0; background: transparent; color: inherit; }
 .ac-search-results { display: grid; gap: 2px; padding: 8px; }
