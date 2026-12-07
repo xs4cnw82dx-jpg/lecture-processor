@@ -90,6 +90,11 @@ def _due(course):
     return course.get('deleted') or studio.now() - course['trashedAt'] > TRASH_DAYS * 86400
 
 
+def same_trash_entry(course, trashed_at):
+    # A restore followed by another move starts a new retention period. An already closed course may resume.
+    return course.get('trashedAt') == trashed_at and bool(trashed_at or course.get('deleted'))
+
+
 def erase_expired(db, uid, courses):
     """Start erasing one due course in the background; the library answers without waiting.
 
@@ -106,7 +111,9 @@ def erase_expired(db, uid, courses):
         try:
             # Its drawings stay in the shared library; a failure to keep them leaves the course in the trash.
             elearning_storage.delete_expedition(
-                db, eid, uid, before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
+                db, eid, uid,
+                erase_if=lambda course: same_trash_entry(course, due['trashedAt']) and _due(course),
+                before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
         except Exception:
             logger.warning('Erasing course %s from the trash did not finish; a later visit retries.', eid, exc_info=True)
         finally:

@@ -151,24 +151,44 @@ def _profile_key(email):
     return studio.academy_member_profile_key(email)
 
 
-def _member_course_ids(unit, admin_uid, email, selected=()):
-    """Read the admin's courses inside the transaction and return those the member is on.
+def _team_membership_updates(runtime, unit, admin, email, selected=(), member_role=None):
+    """Prepare the admin's membership changes before the first transaction write."""
+    studio.check_academy_account_in_transaction(unit, admin['uid'])
+    # The owner's query also includes trashed courses and courses with only a pending undo.
+    # Only revocation may use these rows. Every requested grant checks normal owner access.
+    courses = {
+        row['_id']: row for row in unit.list('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
+                                            fields=['members', '_memberUndo', 'deleted', 'copying'])
+        if not row.get('deleted') and not row.get('copying')
+    }
+    for cid in selected:
+        _, course, _, _, _ = studio.access(runtime, cid, required='owner', unit=unit, course_fields=('_memberUndo',))
+        courses[cid] = course
 
-    Courses in the trash count too: someone removed from the team must not regain access on a restore.
+    writes = []
+    selected_ids = set(selected)
+    for cid, course in courses.items():
+        members = dict(course.get('members') or {})
+        if cid in selected_ids:
+            if email not in members and len(members) >= 20:
+                raise model.ElearningError('Een expeditie heeft al 20 teamleden.', 409)
+            members[email] = member_role
+        else:
+            members.pop(email, None)
 
-    Reading them in the same transaction as the membership writes means a course the
-    member joins meanwhile cannot be missed: the two changes conflict and one retries.
-    """
-    found = []
-    for course in unit.list('elearning_expeditions', 'owner_uid', admin_uid, limit=None,
-                            fields=['id', 'members', 'deleted', 'copying']):
-        if course.get('deleted') or course.get('copying'):
+        old_undo = course.get('_memberUndo')
+        cancelled = studio._take_member_undo(course, email) if old_undo else None
+        if members == (course.get('members') or {}) and not cancelled:
             continue
-        course_id = course.get('id') or course['_id']
-        if course_id in selected or email in (course.get('members') or {}):
-            found.append(course_id)
-    found.extend(course_id for course_id in selected if course_id not in found)
-    return found
+        changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
+        remove = ()
+        if old_undo and old_undo != course.get('_memberUndo'):
+            if '_memberUndo' in course:
+                changes['_memberUndo'] = course['_memberUndo']
+            else:
+                remove = ('_memberUndo',)
+        writes.append((studio._exp_path(cid), changes, remove))
+    return writes
 
 
 @collaboration.route('/courses/<expedition_id>/trash', methods=('GET', 'POST', 'DELETE'))
@@ -390,33 +410,8 @@ def update_team_member():
             # Its recovery writes wait until every course below has been read.
             recover = studio.check_invitation(runtime, unit, email)
         if update_role:
-            target_set = set(course_ids)
             member_role = 'translate' if role == 'translate' else 'edit'
-            for cid in _member_course_ids(unit, admin['uid'], email, course_ids):
-                _, course, _, _, _ = studio.access(
-                    runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
-                )
-                members = dict(course.get('members') or {})
-                changed = False
-                if cid in target_set:
-                    if len(members) >= 20 and email not in members:
-                        raise model.ElearningError('Een expeditie heeft al 20 teamleden.', 409)
-                    if members.get(email) != member_role:
-                        members[email] = member_role
-                        changed = True
-                elif email in members:
-                    members.pop(email, None)
-                    changed = True
-                if changed:
-                    changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
-                    remove = ()
-                    if '_memberUndo' in course:
-                        studio._take_member_undo(course, email)
-                        if '_memberUndo' in course:
-                            changes['_memberUndo'] = course['_memberUndo']
-                        else:
-                            remove = ('_memberUndo',)
-                    writes.append((studio._exp_path(cid), changes, remove))
+            writes = _team_membership_updates(runtime, unit, admin, email, course_ids, member_role)
         recover()
         if update_role:
             if role == 'author':
@@ -445,23 +440,7 @@ def delete_team_member():
     db = studio._store(runtime)
 
     def apply(unit):
-        writes = []
-        for cid in _member_course_ids(unit, admin['uid'], email):
-            _, course, _, _, _ = studio.access(
-                runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
-            )
-            members = dict(course.get('members') or {})
-            if email in members:
-                members.pop(email, None)
-                changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
-                remove = ()
-                if '_memberUndo' in course:
-                    studio._take_member_undo(course, email)
-                    if '_memberUndo' in course:
-                        changes['_memberUndo'] = course['_memberUndo']
-                    else:
-                        remove = ('_memberUndo',)
-                writes.append((studio._exp_path(cid), changes, remove))
+        writes = _team_membership_updates(runtime, unit, admin, email)
         unit.delete(studio._author_key(email))
         unit.delete(_profile_key(email))
         for path, changes, remove in writes:

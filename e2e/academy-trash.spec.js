@@ -20,3 +20,25 @@ test('the owner can delete from the course page and undo it in the library', asy
   await expect(row).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('an open erase dialog cannot erase a newly trashed version of the course', async ({ academyPage: page, academyOrigin, request }) => {
+  const headers = { Authorization: 'Bearer academy-preview-token' };
+  const title = 'Opnieuw in de prullenbak';
+  const created = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: { title } });
+  expect(created.ok()).toBe(true);
+  const { expedition } = await created.json();
+  const trash = academyOrigin + '/api/academy/courses/' + expedition.id + '/trash';
+  expect((await request.post(trash, { headers, data: {} })).ok()).toBe(true);
+  await page.goto(academyOrigin + '/expedities?toon=prullenbak');
+  await page.getByRole('button', { name: 'Definitief verwijderen · ' + title }).click();
+  const dialog = page.getByRole('dialog', { name: 'Definitief verwijderen?' });
+  await dialog.getByRole('checkbox').check();
+
+  // The dialog stays open on this screen while the owner restores and re-trashes from another screen.
+  expect((await request.delete(trash, { headers })).ok()).toBe(true);
+  expect((await request.post(trash, { headers, data: {} })).ok()).toBe(true);
+  await dialog.getByRole('button', { name: 'Definitief verwijderen', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Open de prullenbak opnieuw');
+  expect((await request.delete(trash, { headers })).ok()).toBe(true);
+  expect((await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers })).ok()).toBe(true);
+});

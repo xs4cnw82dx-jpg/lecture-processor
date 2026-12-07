@@ -435,6 +435,77 @@ def test_a_named_invitation_keeps_the_avatar_already_chosen_for_that_person(stud
     ('/api/academy/team/member/delete', {}),
     ('/api/academy/team/member/update', {'role': 'translate'}),
 ])
+def test_team_access_change_includes_trashed_courses(studio, endpoint, body):
+    client, active = studio
+    email = 'editor@example.test'
+    library = '/api/elearning/expeditions'
+    retired = client.post(library, headers=ADMIN, json={'title': 'Afgeronde route'}).json['expedition']
+    assert client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'email': email, 'role': 'author', 'courses': [active['id'], retired['id']],
+    }).status_code == 201
+    trash = f"/api/academy/courses/{retired['id']}/trash"
+    assert client.post(trash, headers=ADMIN).status_code == 200
+
+    data = {'email': email, **body}
+    if body:
+        data['courses'] = [active['id']]
+    change = client.post(endpoint, headers=ADMIN, json=data)
+    assert change.status_code == 200, change.json
+    assert client.get(library, headers=EDITOR).json['canCreate'] is False
+    assert client.delete(trash, headers=ADMIN).status_code == 200
+    remaining = {row['id']: row['role'] for row in client.get(library, headers=EDITOR).json['expeditions']}
+    assert remaining == ({active['id']: 'translate'} if body else {})
+
+
+@pytest.mark.parametrize('endpoint', ['/api/academy/team/member/delete', '/api/academy/team/member/update'])
+def test_team_access_change_cancels_only_its_members_pending_undo(studio, monkeypatch, endpoint):
+    client, course = studio
+    stamp = service.now()
+    monkeypatch.setattr(service, 'now', lambda: stamp)
+    email, colleague = 'editor@example.test', 'colleague@example.test'
+    library = '/api/elearning/expeditions'
+    kept = client.post(library, headers=ADMIN, json={'title': 'Actieve route'}).json['expedition']
+    sharing = f"{library}/{course['id']}/sharing"
+    undo = {}
+    for member in (email, colleague):
+        assert client.post(sharing, headers=ADMIN, json={'action': 'add_member', 'email': member, 'role': 'edit'}).status_code == 200
+        undo[member] = client.post(sharing, headers=ADMIN, json={'action': 'remove_member', 'email': member}).json['undo']
+    # This course now has no members, but the owner's undo window is still open.
+    trash = f"/api/academy/courses/{course['id']}/trash"
+    assert client.post(trash, headers=ADMIN).status_code == 200
+    data = {'email': email}
+    if endpoint.endswith('update'):
+        data.update(role='translate', courses=[kept['id']])
+    assert client.post(endpoint, headers=ADMIN, json=data).status_code == 200
+    assert client.delete(trash, headers=ADMIN).status_code == 200
+    for member, status in ((email, 409), (colleague, 200)):
+        result = client.post(sharing, headers=ADMIN, json={'action': 'restore_member', 'email': member, 'undo': undo[member]})
+        assert result.status_code == status
+
+
+def test_team_changes_only_apply_to_the_admins_courses_and_never_grant_into_trash(studio):
+    client, course = studio
+    email = 'editor@example.test'
+    library, team = '/api/elearning/expeditions', '/api/academy/team'
+    assert client.post(team + '/invitations', headers=ADMIN, json={'role': 'author', 'email': 'translator@example.test'}).status_code == 201
+    other = client.post(library, headers=TRANSLATOR, json={'title': 'Andere auteur'}).json['expedition']
+    other_sharing = f"{library}/{other['id']}/sharing"
+    assert client.post(other_sharing, headers=TRANSLATOR, json={'action': 'add_member', 'email': email, 'role': 'edit'}).status_code == 200
+    assert client.post(team + '/invitations', headers=ADMIN, json={'role': 'author', 'email': email}).status_code == 201
+
+    assert client.post(f"/api/academy/courses/{course['id']}/trash", headers=ADMIN).status_code == 200
+    for course_id, status in ((course['id'], 404), (other['id'], 403)):
+        result = client.post(team + '/member/update', headers=ADMIN, json={'email': email, 'role': 'translate', 'courses': [course_id]})
+        assert result.status_code == status
+    assert client.get(library, headers=EDITOR).json['canCreate'] is True
+    assert client.post(team + '/member/delete', headers=ADMIN, json={'email': email}).status_code == 200
+    assert client.get(other_sharing, headers=TRANSLATOR).json['members'] == [{'email': email, 'role': 'edit'}]
+
+
+@pytest.mark.parametrize('endpoint, body', [
+    ('/api/academy/team/member/delete', {}),
+    ('/api/academy/team/member/update', {'role': 'translate'}),
+])
 def test_member_changes_include_a_course_the_member_joined_while_the_request_ran(studio, monkeypatch, endpoint, body):
     client, course = studio
     email = 'busy@example.test'

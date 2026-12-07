@@ -194,7 +194,9 @@ def test_a_removed_entry_stays_removed_and_putting_it_back_brings_the_newest_ver
 
     # Removed for good: no copy, erase or later version of the course brings it back.
     client.delete(f'{DRAWINGS}/{entry_id}', headers=ADMIN)
-    assert client.delete(f'{DRAWINGS}/{entry_id}', headers=ADMIN).json == {'deleted': True}
+    trashed = listing(client)['removed'][0]
+    assert client.delete(f'{DRAWINGS}/{entry_id}/purge', headers=ADMIN,
+                         json={'trashVersion': trashed['trashVersion']}).json == {'deleted': True}
     copy = client.post(f"{LIBRARY}/{course['id']}/duplicate", headers=ADMIN, json={}).json['expedition']
     assert from_courses(store) == {}
     assert client.post(f"/api/academy/courses/{copy['id']}/trash", headers=ADMIN, json={}).status_code == 200
