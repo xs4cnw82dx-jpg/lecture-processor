@@ -1536,6 +1536,14 @@ def _localized_entries(value, path=()):
             yield from _localized_entries(child, path)
 
 
+def _source_text_counts(items, source):
+    counts = {}
+    for item in items:
+        for path, loc in _localized_entries(item):
+            counts.setdefault(path, Counter())[loc.get(source, '')] += 1
+    return counts
+
+
 def _previous_with_repaired_ids(previous, updated, submitted):
     """Use unambiguous repaired IDs to compare translations without modifying the stored course."""
     known_ids = {key for _, key in _structure_items(previous)}
@@ -1599,22 +1607,32 @@ def _previous_with_repaired_ids(previous, updated, submitted):
 
         for signature, candidates in new_evidence.items():
             originals = old_evidence.get(signature, [])
-            if len(originals) < 2 or not any(not _valid_structure_id(_structure_id(item)) for item in originals):
+            anonymous = [item for item in originals if not _valid_structure_id(_structure_id(item))]
+            if len(originals) < 2 or not anonymous:
                 continue
-            # Several siblings may share all their translations. Build a comparison for a clearly changed
-            # field, keeping each candidate's own flags and leaving existing or copied text untouched.
-            previous_text = {}
-            for item in originals:
-                for path, loc in _localized_entries(item):
-                    previous_text.setdefault(path, set()).add(loc.get(source, ''))
+            candidates = [item for item in candidates if item['id'] not in known_ids and current_counts[item['id']] == 1]
+            repaired = {item['id'] for item in candidates if item['id'] in generated} or {item['id'] for item in candidates}
+            previous_text = _source_text_counts(anonymous, source)
+            replacements = {}
+            # With no surviving IDs, A,B becoming A,A proves a source changed, even after reordering.
+            # Both copies of A need checking. Simply adding another A leaves every old wording present.
+            if len(repaired) == len(anonymous) >= 2:
+                after = _source_text_counts((item for item in candidates if item['id'] in repaired), source)
+                for path, before in previous_text.items():
+                    counts = after.get(path, Counter())
+                    removed = before - counts
+                    if removed:
+                        for text in counts - before:
+                            replacements[path, text] = next(iter(removed))
             for item in candidates:
-                if item['id'] in known_ids or current_counts[item['id']] != 1:
-                    continue
                 baseline = deepcopy(item)
                 for path, loc in _localized_entries(baseline):
                     alternatives = previous_text.get(path)
-                    if alternatives and loc.get(source, '') not in alternatives:
+                    text = loc.get(source, '')
+                    if alternatives and text not in alternatives:
                         loc[source] = next(iter(alternatives))
+                    elif item['id'] in repaired and (path, text) in replacements:
+                        loc[source] = replacements[path, text]
                 old_items.append(baseline)
 
     align(comparison, updated, 0)

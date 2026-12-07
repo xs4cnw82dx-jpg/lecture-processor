@@ -376,8 +376,15 @@ def test_two_unidentified_steps_keep_their_own_review_state_through_edits_and_re
     assert flags == {'Schritt': change_sources, 'Zweiter': change_sources, 'Kopie': False}
 
 
-@pytest.mark.parametrize('edited_count', [0, 1, 2])
-def test_identical_german_text_on_unidentified_steps_only_flags_changed_sources(academy, edited_count):
+@pytest.mark.parametrize('submitted_titles,expected_reviews', [
+    (['Stap', 'Tweede stap'], [False, False]),
+    (['Eerste wijziging', 'Tweede stap'], [True, False]),
+    (['Eerste wijziging', 'Tweede wijziging'], [True, True]),
+    (['Stap', 'Stap'], [True, True]),
+    (['Stap', 'Tweede stap', 'Stap'], [False, False, False]),
+])
+@pytest.mark.parametrize('client_ids', [False, True])
+def test_identical_translations_on_old_steps_preserve_or_request_review_after_reordering(academy, submitted_titles, expected_reviews, client_ids):
     client = academy.client
     url, course = create(client)
     path = 'elearning_expeditions/' + course['id']
@@ -392,14 +399,18 @@ def test_identical_german_text_on_unidentified_steps_only_flags_changed_sources(
     lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
     payload = client.get(url, headers=ADMIN).json['expedition']
     authored = payload['modules'][0]['steps']
-    for step in authored[:edited_count]:
-        step['title']['nl'] += ' gewijzigd'
+    if len(submitted_titles) > len(authored):
+        authored.append({**deepcopy(authored[0]), 'id': 'copied-step'})
+    for index, (step, title) in enumerate(zip(authored, submitted_titles)):
+        step['title']['nl'] = title
+        if client_ids and not step.get('id'):
+            step['id'] = f'stp_client_{index}'
     authored.reverse()
     result = edit(client, url, payload, lease)
     assert result.status_code == 200, result.json
-    for saved in result.json['expedition']['modules'][0]['steps']:
-        title = saved['title']
-        assert bool(title.get('_review', {}).get('de')) == title['nl'].endswith('gewijzigd')
+    saved = result.json['expedition']['modules'][0]['steps']
+    assert [step['title']['nl'] for step in saved] == submitted_titles[::-1]
+    assert [bool(step['title'].get('_review', {}).get('de')) for step in saved] == expected_reviews[::-1]
 
 
 def test_a_legacy_source_comparison_preserves_the_original_stored_model():
