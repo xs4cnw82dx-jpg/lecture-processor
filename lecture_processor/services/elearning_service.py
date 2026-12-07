@@ -94,7 +94,7 @@ SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
                   'enabledLanguages', 'deliveryMode', 'archivedAt', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
-                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
+                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates', '_overviewChange')
 
 
 def now() -> float:
@@ -111,6 +111,12 @@ def _store(runtime) -> ElearningStore:
 
 def _exp_path(expedition_id: str) -> str:
     return 'elearning_expeditions/' + model.identifier(expedition_id, 'expedition id')
+
+
+def _invalidate_overview(unit, expedition_id):
+    # Every worker reads this marker with the course card. Change it in the same
+    # transaction that removes a comment or deletes a batch of meeting responses.
+    unit.update_fields(_exp_path(expedition_id), {'_overviewChange': secrets.token_hex(16)})
 
 
 def _grant_path(token: str) -> str:
@@ -1096,7 +1102,11 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 share['collectPilotFeedback'] = bool(body['collectPilotFeedback'])
             if 'allowStepComments' in body:
                 share['allowStepComments'] = bool(body['allowStepComments'])
-            if 'groups' in body:
+            if current_app.config.get('XPED_ACADEMY') and ('groupChange' in body or 'groups' in body):
+                group_changes = body.get('groupChange', {'groups': body.get('groups')})
+                changes, _ = _apply_group_changes(unit, exp, expedition_id, group_changes)
+                share.update(changes)
+            elif 'groups' in body:
                 share['groups'] = model.normalize_cohort_groups(body['groups'], strict=True)
             # Group names and links only label sessions. Changing them must not
             # invalidate the consent of learners who are already responding.
@@ -2027,6 +2037,10 @@ def public_submit_response(runtime, share_token: str):
                                  'createdAt': _comment_time(item.get('createdAt'), started_at, ts)})
         if not old and not _once(new_session, lambda: may_start(exp['id'])):
             raise model.ElearningError('Please wait a moment before trying again.', 429)
+        if isinstance(pilot, dict) and current_app.config.get('XPED_ACADEMY'):
+            old_comment = reporting.pilot_comment(old.get('pilotFeedback'))
+            if old_comment and old_comment != reporting.pilot_comment(feedback):
+                _invalidate_overview(tx, exp['id'])
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers, 'peerReflectionsChecked': True,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
@@ -2406,8 +2420,15 @@ def get_responses(runtime, expedition_id: str):
                 'pending': bool(reset.get('pending')),
                 'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
+    course = {'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])}
+    if academy:
+        share = exp.get('share') or {}
+        course.update(role=role, deliveryMode=exp.get('deliveryMode', 'elearning'), coverMedia=model.course_cover(exp),
+                      shareEnabled=bool(share.get('enabled')), collectResponses=model.collects_responses(share),
+                      hasPublished=bool(share.get('enabled') or exp.get('publicRevisionWeeks')),
+                      collectPilotFeedback=model.response_collection_options(share)['collectPilotFeedback'])
     return jsonify(
-        expedition={'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])},
+        expedition=course,
         summary={
             'totalSessions': len(rows),
             'completedSessions': completed_count,
@@ -2437,44 +2458,120 @@ def _groups_with_results(db, course):
     return {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
 
 
+def _group_conflict():
+    return model.ElearningError('This group or meeting link has changed. Reload the page and try again.', 409)
+
+
+def _upsert_groups(groups, incoming):
+    """Older clients submit a list. Only named rows and supplied fields change."""
+    if incoming is None:
+        return groups
+    if not isinstance(incoming, list):
+        raise model.ElearningError('Groups must be a list.', 400)
+    result = list(groups)
+    positions = {group['slug']: i for i, group in enumerate(groups)}
+    names = {group['name'].lower(): group['slug'] for group in groups}
+    for incoming_group in incoming:
+        if not isinstance(incoming_group, dict):
+            raise model.ElearningError('Each group needs a name.', 400)
+        slug = str(incoming_group.get('slug') or names.get(str(incoming_group.get('name', '')).strip().lower(), ''))
+        index = positions.pop(slug, None)
+        if index is None:
+            result.append(incoming_group)
+        else:
+            result[index] = {**result[index], **incoming_group}
+    return model.normalize_cohort_groups(result, strict=True)
+
+
+def _edit_one_group(groups, change):
+    if not isinstance(change, dict):
+        raise _group_conflict()
+    field = change.get('field')
+    defaults = {'name': '', 'archived': False, 'mergedInto': ''}
+    if not isinstance(field, str) or field not in defaults:
+        raise _group_conflict()
+    if 'previous' not in change or type(change.get('value')) is not type(defaults[field]):
+        raise _group_conflict()
+    current = next((g for g in groups if g['slug'] == change.get('slug')), None)
+    if current is None:
+        raise _group_conflict()
+    value = change['value']
+    old = current.get(field, defaults[field])
+    if old == value:
+        return groups
+    if old != change['previous']:
+        raise _group_conflict()
+    if field == 'mergedInto' and value and not any(g['slug'] == value and g != current and not g.get('archived')
+                                                   and not g.get('mergedInto') for g in groups):
+        raise _group_conflict()
+    return model.normalize_cohort_groups([{**g, field: value} if g is current else g for g in groups], strict=True)
+
+
+def _update_meeting_links(current, changes, previous, groups):
+    links = model.normalize_meetings(current, groups)
+    if not isinstance(changes, dict) or not isinstance(previous, dict):
+        raise _group_conflict()
+    slugs = {g['slug'] for g in groups}
+    for meeting, target in changes.items():
+        valid = model.MEETING_ID_RE.fullmatch(meeting) and isinstance(target, str) and (target in slugs or target in ('', 'default'))
+        if not valid:
+            if meeting in previous:
+                raise _group_conflict()
+            continue  # Older bulk requests may contain unsupported entries.
+        value = '' if target == 'default' else target
+        old = links.get(meeting, '')
+        if meeting in previous and old != previous[meeting] and old != value:
+            raise _group_conflict()
+        if value:
+            links[meeting] = value
+        else:
+            links.pop(meeting, None)
+    if len(links) > model.MAX_LINKED_MEETINGS:
+        raise model.ElearningError('You can link up to 500 meetings per expedition.', 400)
+    return links
+
+
+def _apply_group_changes(unit, exp, expedition_id, body):
+    """Apply group and meeting edits to the state currently held by the course."""
+    if not isinstance(body, dict):
+        raise _group_conflict()
+    share = exp.get('share') or {}
+    groups = model.normalize_cohort_groups(share.get('groups'))
+    added = None
+    if 'add' in body:
+        known = {g['slug'] for g in groups}
+        groups = model.normalize_cohort_groups([*groups, {'name': body['add']}], strict=True)
+        added = next(g for g in groups if g['slug'] not in known)
+    elif 'update' in body:
+        groups = _edit_one_group(groups, body['update'])
+    elif 'groups' in body:
+        groups = _upsert_groups(groups, body['groups'])
+    links = _update_meeting_links(share.get('meetings'), body.get('meetings', {}), body.get('previousMeetings', {}), groups)
+    if 'remove' in body:
+        slug = body['remove']
+        group = next((g for g in groups if g['slug'] == slug), None)
+        if group:
+            if 'previous' in body and group != body['previous']:
+                raise _group_conflict()
+            if slug in links.values() or any(g.get('mergedInto') == slug for g in groups):
+                raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
+            if slug in _groups_with_results(unit, {**exp, 'id': expedition_id}):
+                raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
+            groups = [g for g in groups if g['slug'] != slug]
+    return {'groups': groups, 'meetings': links}, added
+
+
 def update_groups(runtime, expedition_id: str):
-    """Rename, archive and merge groups and link meetings to them. Answers themselves never change."""
     identity(runtime, required=True)
-    group_fields = ('id', 'share', '_statisticsReset')
-    db, course, _, _, _ = access(runtime, expedition_id, required='edit', course_fields=group_fields)
     body = payload()
-    used = None
-    if 'add' not in body and 'groups' in body:
-        current = {group['slug'] for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups'))}
-        if current - {group['slug'] for group in model.normalize_cohort_groups(body['groups'], strict=True)}:
-            used = _groups_with_results(db, {**course, 'id': expedition_id})
 
     def change(unit):
-        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit, course_fields=group_fields)
-        share = dict(exp.get('share') or {})
-        groups = model.normalize_cohort_groups(share.get('groups'))
-        if 'add' in body:
-            # One new group, for example from the start screen of a presentation.
-            known = {group['slug'] for group in groups}
-            groups = model.normalize_cohort_groups([*groups, {'name': body['add']}], strict=True)
-            added = next(group for group in groups if group['slug'] not in known)
-            unit.update_fields(_exp_path(expedition_id), {'share': {**share, 'groups': groups}})
-            return jsonify(groups=groups, added=added)
-        if 'groups' in body:
-            updated = model.normalize_cohort_groups(body['groups'], strict=True)
-            for slug in {group['slug'] for group in groups} - {group['slug'] for group in updated}:
-                if used is None:
-                    # Someone added a group after this page loaded its list.
-                    raise model.ElearningError('The statistics have changed. Open the report again.', 409)
-                if slug in used:
-                    raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
-            groups = updated
-        share['groups'] = groups
-        share['meetings'] = model.normalize_meetings(body['meetings'] if 'meetings' in body else share.get('meetings'), groups)
-        unit.update_fields(_exp_path(expedition_id), {'share': share})
-        return jsonify(groups=groups, meetings=share['meetings'])
+        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit, course_fields=('id', 'share', '_statisticsReset'))
+        changes, added = _apply_group_changes(unit, exp, expedition_id, body)
+        unit.update_fields(_exp_path(expedition_id), {'share': {**(exp.get('share') or {}), **changes}})
+        return jsonify(**changes, **({'added': added} if added else {}))
 
-    return db.atomic(change)
+    return _store(runtime).atomic(change)
 
 
 def erase_meeting(runtime, expedition_id: str):
@@ -2492,6 +2589,7 @@ def erase_meeting(runtime, expedition_id: str):
 
         def erase(unit, page=page):
             access(runtime, expedition_id, required='owner', unit=unit, course_fields=('id', 'title'))
+            _invalidate_overview(unit, expedition_id)
             for row in page:
                 unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
 
@@ -2528,7 +2626,15 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
         finally:
             if extension == 'xlsx':
                 _excel_export.release()
-        return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
+        try:
+            size = buf.seek(0, io.SEEK_END)
+            buf.seek(0)
+            response = send_file(buf, mimetype=media, as_attachment=True, download_name=filename, conditional=False)
+            response.content_length = size
+            return response.make_conditional(request, accept_ranges=True, complete_length=size)
+        except BaseException:
+            buf.close()
+            raise
     all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     rows = [
         r for r in all_rows

@@ -201,6 +201,7 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
     # translates these known messages; an author's custom pause note stays literal.
     error_sources = (
         'lecture_processor/domains/elearning/model.py',
+        'lecture_processor/domains/elearning/workbook.py',
         'lecture_processor/blueprints/academy_collaboration.py',
         'lecture_processor/blueprints/academy_folders.py',
         'lecture_processor/services/academy_accounts.py',

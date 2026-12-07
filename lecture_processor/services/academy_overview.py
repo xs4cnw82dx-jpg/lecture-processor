@@ -2,7 +2,6 @@
 from collections import Counter, OrderedDict
 from datetime import date, timedelta
 from heapq import nlargest
-from statistics import median
 from threading import Lock
 import time
 
@@ -15,33 +14,19 @@ FIELDS = ['started_at', 'updated_at', 'completed', 'cohort', 'visitedStepIds', '
           'activeTimeDisclosure', 'pilotFeedback', 'stepComments', 'liveSessionCode', 'meeting']
 
 
-# Switching the group or returning to the dashboard asks for the same sessions again.
-# Access to each course is still decided on every request, before these rows are used.
+# Authorization is checked on every request. Cached periods contain counts, time histograms
+# and up to six comments per group. No participant records or answer lists are retained.
 SESSION_ROWS_SECONDS = 45
-_SESSION_ROWS_LIMIT = 8000
-_session_rows = OrderedDict()
+_PERIOD_CACHE_LIMIT = 128
+_PERIOD_CACHE_VALUES = 80_000
+_periods = OrderedDict()
 _session_lock = Lock()
+_period_loaders = [Lock() for _ in range(16)]
 
 
 def clear_session_rows():
     with _session_lock:
-        _session_rows.clear()
-
-
-def _period_sessions(db, exp, eid, previous, stop):
-    key = (eid, reporting.response_generation(exp) or '', previous, stop)
-    with _session_lock:
-        entry = _session_rows.get(key)
-        if entry and entry[0] > time.monotonic():
-            return entry[1]
-    rows = list(db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp)))
-    with _session_lock:
-        _session_rows.pop(key, None)
-        _session_rows[key] = (time.monotonic() + SESSION_ROWS_SECONDS, rows)
-        # Bound the memory by sessions, not by courses: one busy course can outweigh many quiet ones.
-        while _session_rows and sum(len(kept) for _, kept in _session_rows.values()) > _SESSION_ROWS_LIMIT:
-            _session_rows.popitem(last=False)
-    return rows
+        _periods.clear()
 
 
 def _midnight(day):
@@ -65,44 +50,137 @@ def _period(args, today):
 
 
 class PeriodStatistics:
-    """Retain numeric observations needed for an exact median, without retaining learner records."""
+    """Merge course and group counts without losing the exact median across courses."""
     def __init__(self):
-        self.total = 0
-        self.completed = 0
-        self.own_pace = 0
+        self.total = self.completed = self.own_pace = 0
         self.active = set()
-        self.times = []
+        self.times = Counter()
 
-    def add(self, eid, row, step_ids):
+    def add(self, eid, row, active_seconds):
         self.total += 1
         self.active.add(eid)
-        # People in a live meeting never finish a course on their own, so they do not lower its completion.
         if not row.get('meeting'):
             self.own_pace += 1
             self.completed += bool(row.get('completed'))
-        # Count only steps learners can still see, as the course report does.
-        measurements = {sid: seconds for sid, seconds in reporting.measured_seconds(row).items() if sid in step_ids}
-        if measurements:
-            self.times.append(sum(measurements.values()))
+        if active_seconds:
+            self.times[active_seconds] += 1
+
+    def merge(self, other):
+        self.total += other.total
+        self.completed += other.completed
+        self.own_pace += other.own_pace
+        self.active.update(other.active)
+        self.times.update(other.times)
 
     def summary(self):
-        return dict(sessions=self.total, completed=self.completed,
+        measured = self.times.total()
+        middle = None
+        if measured:
+            low, high = (measured - 1) // 2, measured // 2
+            count, left = 0, None
+            for seconds, frequency in sorted(self.times.items()):
+                count += frequency
+                if count > low and left is None:
+                    left = seconds
+                if count > high:
+                    middle = round((left + seconds) / 2)
+                    break
+        return dict(sessions=self.total, ownPaceSessions=self.own_pace, completed=self.completed,
                     completion=round(100 * self.completed / self.own_pace, 1) if self.own_pace else None,
-                    medianSeconds=round(median(self.times)) if self.times else None,
-                    measured=len(self.times), active=len(self.active))
+                    medianSeconds=middle, measured=measured, active=len(self.active))
+
+
+class CoursePeriod:
+    def __init__(self):
+        self.current, self.previous = PeriodStatistics(), PeriodStatistics()
+        self.reached, self.incoming, self.lost = Counter(), Counter(), Counter()
+        self.feedback = []
+
+    def merge(self, other):
+        self.current.merge(other.current)
+        self.previous.merge(other.previous)
+        self.reached.update(other.reached)
+        self.incoming.update(other.incoming)
+        self.lost.update(other.lost)
+        self.feedback = nlargest(6, (*self.feedback, *other.feedback), key=lambda item: item['at'])
+
+    def size(self):
+        return (1 + len(self.current.times) + len(self.previous.times) + len(self.reached)
+                + len(self.incoming) + len(self.lost) + len(self.feedback))
+
+
+def _read_period(db, exp, previous, begin, stop):
+    eid = exp['id']
+    stations = {step['id']: station['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)
+                for step in station.get('steps') or []}
+    following = dict(zip(stations, list(stations)[1:]))
+    first = next(iter(stations), None)
+    groups = {}
+    rows = db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp))
+    for row in reporting.iter_placed_rows(exp, rows):
+        name = row['cohort']
+        if name not in groups:
+            groups[name] = CoursePeriod()
+        group = groups[name]
+        seconds = sum(t for sid, t in reporting.measured_seconds(row).items() if sid in stations)
+        if row['started_at'] < begin:
+            group.previous.add(eid, row, seconds)
+            continue
+        group.current.add(eid, row, seconds)
+        visited = stations.keys() & (row.get('visitedStepIds') or ())
+        group.reached.update({stations[sid] for sid in visited})
+        if first and not row.get('meeting'):
+            # A self-paced learner enters the first transition and those following their visited steps.
+            targets = [first, *(following[sid] for sid in visited if sid in following)]
+            group.incoming.update(targets)
+            group.lost.update(sid for sid in targets if sid not in visited)
+        for item in _feedback(eid, exp.get('title', ''), row):
+            group.feedback = nlargest(6, (*group.feedback, item), key=lambda entry: entry['at'])
+    total = CoursePeriod()
+    for group in groups.values():
+        total.merge(group)
+    return total, groups
+
+
+def _course_period(db, exp, previous, begin, stop, configured):
+    share = exp.get('share') or {}
+    # Group moves, removed comments and meeting erasure can change a summary without
+    # editing course content. Every worker reads the current assignments and erasure marker.
+    links = model.normalize_meetings(share.get('meetings'), configured)
+    key = (exp['id'], exp.get('revision'), exp.get('title'), reporting.response_generation(exp), exp.get('_overviewChange'),
+           previous, begin, stop,
+           tuple((g['slug'], g.get('mergedInto')) for g in configured), tuple(sorted(links.items())))
+    with _period_loaders[hash(key) % len(_period_loaders)]:
+        with _session_lock:
+            entry = _periods.get(key)
+            if entry and entry[0] > time.monotonic():
+                _periods.move_to_end(key)
+                return entry[2]
+        value = _read_period(db, exp, previous, begin, stop)
+        total, groups = value
+        size = total.size() + sum(group.size() for group in groups.values())
+        with _session_lock:
+            now = time.monotonic()
+            for old in [old for old, (until, _, _) in _periods.items() if until <= now]:
+                del _periods[old]
+            if size <= _PERIOD_CACHE_VALUES:
+                _periods[key] = (now + SESSION_ROWS_SECONDS, size, value)
+                while len(_periods) > _PERIOD_CACHE_LIMIT or sum(entry[1] for entry in _periods.values()) > _PERIOD_CACHE_VALUES:
+                    _periods.popitem(last=False)
+        return value
 
 
 def _stations(exp):
     return [dict(title=m.get('title') or {}, steps=len(m.get('steps') or [])) for m in exp.get('modules') or []]
 
 
-def _drop(exp, transitions):
+def _drop(exp, incoming, lost):
     best, change = None, 0
     for station in exp.get('modules') or []:
         if not station.get('visibleToLearners', True):
             continue
         for step in station.get('steps') or []:
-            reached, left = transitions[step['id']]
+            reached, left = incoming[step['id']], lost[step['id']]
             decline = left / reached if reached else 0
             if decline > change:
                 change, best = decline, dict(title=step.get('title') or {}, percent=round(decline * 100, 1))
@@ -110,9 +188,9 @@ def _drop(exp, transitions):
 
 
 def _feedback(eid, title, row):
-    pilot = row.get('pilotFeedback') or {}
-    if pilot.get('comment'):
-        yield dict(id=eid, title=title, comment=pilot['comment'], at=row.get('updated_at') or row['started_at'])
+    comment = reporting.pilot_comment(row.get('pilotFeedback'))
+    if comment:
+        yield dict(id=eid, title=title, comment=comment, at=row.get('updated_at') or row['started_at'])
     for sc in row.get('stepComments') or []:
         if sc.get('comment'):
             yield dict(id=eid, title=title, comment=sc['comment'], step=sc.get('stepTitle') or '',
@@ -142,6 +220,25 @@ def navigation(runtime):
     return dict(canCreate=can_create, studioAdmin=admin, items=items, people=sorted(people) if admin else [])
 
 
+def _translation_date(course):
+    target = 'nl' if course.get('defaultLanguage') == 'de' else 'de'
+    return (course.get('_translationDates') or {}).get(target)
+
+
+def translations(runtime):
+    _, _, _, courses = studio.accessible_expeditions(runtime)
+    items = []
+    for eid, course, role in courses:
+        if course.get('deleted') or course.get('archivedAt'):
+            continue
+        summary = studio.current_summary(course)
+        items.append(dict(id=eid, title=course.get('title', ''), role=role,
+                          defaultLanguage=course.get('defaultLanguage', 'nl'), enabledLanguages=course.get('enabledLanguages') or ['nl'],
+                          languageCoverage=summary['languageCoverage'] if summary else studio._coverage(course),
+                          dueDate=_translation_date(course)))
+    return dict(courses=items)
+
+
 def dashboard(runtime, args):
     user, db, can_create, courses = studio.accessible_expeditions(runtime)
     start, end = _period(args, reporting.local_day(studio.now()))
@@ -161,49 +258,25 @@ def dashboard(runtime, args):
         if role == 'owner' and exp.get('owner_uid') == user.get('uid'):
             entry['ownerName'] = (user.get('name') or '').strip()
         entries.append(entry)
+        entry['dueDate'] = _translation_date(exp)
         if role == 'translate':
-            target = 'nl' if exp.get('defaultLanguage') == 'de' else 'de'
-            entry['dueDate'] = (exp.get('_translationDates') or {}).get(target)
             continue
-        for configured_group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups')):
-            if not configured_group.get('archived') and not configured_group.get('mergedInto'):
-                options.add(configured_group['slug'])
-        sessions = reporting.place_rows(exp, _period_sessions(db, exp, eid, previous, stop))
-        group = PeriodStatistics()
-        ids = [step['id'] for station in exp.get('modules') or [] if station.get('visibleToLearners', True)
-               for step in station.get('steps') or []]
-        station_for_step = {step['id']: station['id'] for station in exp.get('modules') or []
-                            if station.get('visibleToLearners', True) for step in station.get('steps') or []}
-        visible = set(ids)
-        station_visits = Counter()
-        incoming, lost = Counter(), Counter()
-        for row in sessions:
-            name = row.get('cohort') or 'default'
-            options.add(name)
-            if cohort and cohort != name:
-                continue
-            if row['started_at'] < begin:
-                prior.add(eid, row, visible)
-                continue
-            group.add(eid, row, visible)
-            current.add(eid, row, visible)
-            visited = set(row.get('visitedStepIds') or [])
-            station_visits.update({station_for_step[sid] for sid in visited if sid in station_for_step})
-            # Compare the same sessions at both ends of each transition. A live participant reaches
-            # only the slides they answered, so, as in the report, they never count as dropping off.
-            for idx, sid in enumerate(ids if not row.get('meeting') else ()):
-                if idx == 0 or ids[idx - 1] in visited:
-                    incoming[sid] += 1
-                    lost[sid] += sid not in visited
-            comments = list(_feedback(eid, entry['title'], row))
-            if comments:
-                feedback = nlargest(6, (*feedback, *comments), key=lambda item: item['at'])
-        if group.total:
+        configured = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
+        options.update(g['slug'] for g in configured if not g.get('archived') and not g.get('mergedInto'))
+        total, groups = _course_period(db, exp, previous, begin, stop, configured)
+        options.update(groups)
+        group = groups.get(cohort) if cohort else total
+        if group is None:
+            group = CoursePeriod()
+        current.merge(group.current)
+        prior.merge(group.previous)
+        if group.current.total:
             for station, summary in zip(exp.get('modules') or [], entry['stations']):
                 if station.get('visibleToLearners', True) and station.get('steps'):
-                    summary['reached'] = station_visits[station['id']] / group.total
-        entry['metrics'] = group.summary()
-        entry['drop'] = _drop(exp, {sid: (incoming[sid], lost[sid]) for sid in ids})
+                    summary['reached'] = group.reached[station['id']] / group.current.total
+        entry['metrics'] = group.current.summary()
+        entry['drop'] = _drop(exp, group.incoming, group.lost)
+        feedback = nlargest(6, (*feedback, *group.feedback), key=lambda item: item['at'])
 
     return dict(canCreate=can_create, studioAdmin=studio._is_studio_admin(runtime, user),
                 courses=sorted(entries, key=lambda c: c['updatedAt'], reverse=True),

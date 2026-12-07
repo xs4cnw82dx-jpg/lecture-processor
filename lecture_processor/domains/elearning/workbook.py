@@ -5,8 +5,14 @@ participant number only counts within one download.
 """
 from collections import Counter
 from datetime import datetime
+from itertools import chain, islice
+from pathlib import Path
 
 from lecture_processor.domains.elearning import balance, model, reporting
+
+MAX_XLSX_CELLS = 500_000
+_EXCEL_COLUMNS = 16_384
+_EXCEL_ROWS = 1_048_576
 
 YES, NO = 'Ja', 'Nee'
 SIDE_NAMES = {'load': 'Belasting', 'resource': 'Belastbaarheid'}
@@ -290,46 +296,126 @@ def csv_rows(course, rows):
         yield [cell.date().isoformat() if isinstance(cell, datetime) else cell for cell in row]
 
 
-def build(course, rows, now, chosen, add_charts):
+def _too_large():
+    return model.ElearningError('This workbook is too large. Download the CSV or choose a shorter period.',
+                                422, code='workbook_too_large')
+
+
+def write(course, rows, now, chosen, destination):
     from openpyxl import Workbook
+
+    reader = _Reader(course)
+    # These two sheets always have one row per participant. Reject a wide export before
+    # constructing it. The writer also counts the actual rows of the optional detail sheets.
+    main_width = len(next(reader.people(())))
+    technical_width = len(next(reporting._export_rows(course, ())))
+    if max(main_width, technical_width) > _EXCEL_COLUMNS or (1 + len(rows)) * (main_width + technical_width) > MAX_XLSX_CELLS:
+        raise _too_large()
+    book = Workbook(write_only=True)
+    try:
+        _write_sheets(book, reader, course, rows, now, chosen)
+        book.save(destination)
+    finally:
+        # openpyxl deletes its temporary worksheet files on a successful save. Remove
+        # any it started before a budget rejection or another interrupted export.
+        for sheet in book:
+            writer = sheet._writer
+            if writer and Path(writer.out).exists():
+                if not sheet.closed:
+                    sheet.close()
+                writer.cleanup()
+
+
+def _write_sheets(book, reader, course, rows, now, chosen):
+    from openpyxl.cell import Cell, WriteOnlyCell
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.worksheet import Worksheet
 
-    reader = _Reader(course)
-    book = Workbook()
+    remaining = MAX_XLSX_CELLS
     navy = PatternFill('solid', fgColor='062940')
     white = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
+    header_alignment = Alignment(vertical='center', wrap_text=True)
 
-    def fill(sheet, lines, empty=True):
-        widths = {}
-        count = 0
-        for count, line in enumerate(lines, start=1):
-            line = [ILLEGAL_CHARACTERS_RE.sub('', cell) if isinstance(cell, str) else cell for cell in line]
-            sheet.append(line)
-            for index, cell in enumerate(line, start=1):
-                if isinstance(cell, str):
-                    # What people typed is text, never a formula, also after removing hidden characters.
-                    sheet.cell(row=count, column=index).data_type = 's'
-                elif isinstance(cell, datetime):
-                    sheet.cell(row=count, column=index).number_format = 'dd-mm-yyyy'
-                elif isinstance(cell, float) and count > 1 and _is_share_column(sheet.cell(row=1, column=index).value):
-                    sheet.cell(row=count, column=index).number_format = '0%'
-                if count < 200:
-                    widths[index] = max(widths.get(index, 0), min(46, len(str(cell)) if not isinstance(cell, datetime) else 11))
-        if count <= 1 and empty:
-            sheet.append(['Nog geen antwoorden'])
-        for cell in sheet[1]:
-            cell.fill, cell.font = navy, white
-            cell.alignment = Alignment(vertical='center', wrap_text=True)
+    def charge(width, height=1):
+        nonlocal remaining
+        remaining -= width * height
+        if remaining < 0 or width > _EXCEL_COLUMNS or height > _EXCEL_ROWS:
+            raise _too_large()
+
+    def fill(name, lines, *, empty=True, freeze='A2', hidden=False):
+        sheet = book.create_sheet(name)
+        if hidden:
+            sheet.sheet_state = 'hidden'
+        sheet.freeze_panes = freeze
         sheet.row_dimensions[1].height = 32
-        sheet.freeze_panes = 'A2'
-        sheet.auto_filter.ref = sheet.dimensions
-        for index, width in widths.items():
-            sheet.column_dimensions[get_column_letter(index)].width = max(10, min(46, width + 3))
+        headers = next(lines)
+        width = len(headers)
+        charge(width)
+        # Excel writes column widths before the first row. Sample at most 199 rows
+        # and a bounded number of cells before streaming the rest straight to disk.
+        sample = list(islice(lines, min(198, 8192 // max(1, width))))
+        widths = [min(46, len(str(label))) for label in headers]
+        percentage_columns = {i for i, label in enumerate(headers) if _is_share_column(label)}
+        for line in sample:
+            for i, value in enumerate(line):
+                widths[i] = max(widths[i], min(46, 11 if isinstance(value, datetime) else len(str(value))))
+        for i, size in enumerate(widths, 1):
+            sheet.column_dimensions[get_column_letter(i)].width = max(10, min(46, size + 3))
 
-    info = book.active
-    info.title = 'Uitleg'
+        def cell(value):
+            if isinstance(value, str):
+                written = WriteOnlyCell(sheet, ILLEGAL_CHARACTERS_RE.sub('', value))
+                written.data_type = 's'
+                return written
+            return WriteOnlyCell(sheet, value)
+
+        title = [cell(label) for label in headers]
+        for heading in title:
+            heading.fill, heading.font, heading.alignment = navy, white, header_alignment
+        sheet.append(title)
+        count = 1
+        for line in chain(sample, lines):
+            count += 1
+            if count > _EXCEL_ROWS:
+                raise _too_large()
+            charge(len(line))
+            values = []
+            for i, value in enumerate(line):
+                if isinstance(value, str):
+                    value = cell(value)
+                elif isinstance(value, datetime):
+                    value = cell(value)
+                    value.number_format = 'dd-mm-yyyy'
+                elif isinstance(value, float) and i in percentage_columns:
+                    value = cell(value)
+                    value.number_format = '0%'
+                values.append(value)
+            sheet.append(values)
+        if count == 1 and empty:
+            charge(1)
+            sheet.append(['Nog geen antwoorden'])
+            count += 1
+        sheet.auto_filter.ref = f'A1:{get_column_letter(width)}{count}'
+
+    def append_summary(source):
+        # The small introduction and chart tables need merged cells and column references
+        # while being laid out. They share the workbook styles with the streamed sheets.
+        charge(source.max_column, source.max_row)
+        target = book.create_sheet(source.title)
+        target.merged_cells = source.merged_cells
+        target.views = source.views
+        for key, dim in source.column_dimensions.items():
+            target.column_dimensions[key].width = dim.width
+        for key, dim in source.row_dimensions.items():
+            target.row_dimensions[key].height = dim.height
+        for chart in source._charts:
+            target.add_chart(chart)
+        for line in source.rows:
+            target.append([c if isinstance(c, Cell) else None for c in line])
+
+    info = Worksheet(book, 'Uitleg')
     for line in [
         ['Expeditie', str(course.get('title') or '')], ['Gemaakt op', day(now)], ['Keuzes op de pagina', chosen or 'alle deelnemers'], ['Aantal deelnemers', len(rows)], [],
         ['Werkblad', 'Wat staat erin?'],
@@ -356,20 +442,18 @@ def build(course, rows, now, chosen, add_charts):
     info.column_dimensions['A'].width = 26
     info.column_dimensions['B'].width = 90
 
-    fill(book.create_sheet('Deelnemers'), reader.people(rows))
-    book['Deelnemers'].freeze_panes = 'C2'
-    fill(book.create_sheet('Per vraag'), reader.per_question(rows))
+    append_summary(info)
+    fill('Deelnemers', reader.people(rows), freeze='C2')
+    fill('Per vraag', reader.per_question(rows))
     if any(block['type'] == 'profile_form' for _, block, _ in reader.questions):
-        fill(book.create_sheet('Uitsplitsing'), reader.split(rows))
+        fill('Uitsplitsing', reader.split(rows))
     if any((block.get('data') or {}).get('checkupOf') for _, block, _ in reader.questions):
-        fill(book.create_sheet('Begin en nu'), reader.check_ups(rows))
+        fill('Begin en nu', reader.check_ups(rows))
     if any(block['type'] == 'balance_scale' for _, block, _ in reader.questions):
-        fill(book.create_sheet('Weegschaal'), reader.scales(rows))
-    fill(book.create_sheet('Open antwoorden'), reader.open_answers(rows))
-    fill(book.create_sheet('Opmerkingen'), reader.comments(rows), empty=False)
-    add_charts(book)
-    # For whoever links this to other data: the ids of questions and steps, still without a person or a time.
-    technical = book.create_sheet('Technisch')
-    fill(technical, reporting._export_rows(course, rows), empty=False)
-    technical.sheet_state = 'hidden'
-    return book
+        fill('Weegschaal', reader.scales(rows))
+    fill('Open antwoorden', reader.open_answers(rows))
+    fill('Opmerkingen', reader.comments(rows), empty=False)
+    charts = Worksheet(book, 'Grafieken & Overzicht')
+    reporting._add_charts(charts, course, rows, now)
+    append_summary(charts)
+    fill('Technisch', reporting._export_rows(course, rows), empty=False, hidden=True)

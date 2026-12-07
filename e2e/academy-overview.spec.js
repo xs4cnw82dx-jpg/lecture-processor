@@ -1,6 +1,6 @@
 const { test, expect, prepareAcademyPage } = require('./helpers/academy-preview');
 
-const totals = {sessions: 12, completed: 7, completion: 58.3, measured: 6, medianSeconds: 270, active: 2};
+const totals = {sessions: 12, ownPaceSessions: 12, completed: 7, completion: 58.3, measured: 6, medianSeconds: 270, active: 2};
 const course = (id,title,role='owner') => ({id,title,role,enabledLanguages:['nl','de'],defaultLanguage:'nl',
   languageCoverage:{nl:{translated:10,total:10},de:{translated:5,total:10,needsReview:1}},
   stations:[{title:{nl:'Start'},steps:3}],estimate:12,updatedAt:1787350000,metrics:totals,owner:'studio@example.test',shareEnabled:true});
@@ -164,4 +164,22 @@ test('five populated course rows fit beneath the summary at desktop size', async
   await expect(fifth).toBeVisible();
   const row = await fifth.boundingBox();
   expect(row.y + row.height).toBeLessThanOrEqual(900);
+});
+
+test('completion counts self-paced sessions and includes zero completion in the metric filter', async ({ page, academyOrigin }) => {
+  const mixed = { ...course('mixed', 'Gemengde route'), metrics: { ...totals, sessions: 8, ownPaceSessions: 2, completed: 1, completion: 50 } };
+  const zero = { ...course('zero', 'Net gestart'), metrics: { ...totals, sessions: 2, ownPaceSessions: 2, completed: 0, completion: 0 } };
+  const live = { ...course('live', 'Alleen bijeenkomst'), metrics: { ...totals, sessions: 3, ownPaceSessions: 0, completed: 0, completion: null } };
+  let courses = [mixed, zero, live];
+  let current = { ...totals, sessions: 13, ownPaceSessions: 4, completed: 1, completion: 25 };
+  await page.route('**/api/academy/overview*', route => route.fulfill({ json: overview(courses, { current }) }));
+  await page.goto(academyOrigin);
+  await expect(page.locator('#ao-completion')).toContainText('3 nog bezig');
+  await page.locator('[data-metric="completion"]').click();
+  await expect(page.locator('#ao-rows')).toContainText('Net gestart');
+  await expect(page.locator('#ao-rows')).not.toContainText('Alleen bijeenkomst');
+  courses = [live];
+  current = live.metrics;
+  await page.reload();
+  await expect(page.locator('#ao-completion')).toContainText('geen zelfstandig gestarte sessies');
 });

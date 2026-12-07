@@ -88,7 +88,7 @@
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
   // The hero matches the other course tabs: status, size of the route, one main button and the picture.
-  var heroRequest = null;
+  var heroCoverKey = '';
   var heroCoverURL = '';
   function showHeroRoute(modules) {
     var steps = modules.reduce(function (count, mod) { return count + (mod.steps || []).length; }, 0);
@@ -97,7 +97,7 @@
     strip.replaceChildren();
     if (window.XpedAcademyControls && modules.length) strip.append(window.XpedAcademyControls.routeStrip(modules, { size: 'regular' }));
   }
-  async function showHeroCover(cover) {
+  async function showHeroCover(cover, key) {
     var box = document.getElementById('academy-report-cover');
     var image = document.getElementById('academy-report-cover-image');
     if (!cover || cover.kind === 'none') return;
@@ -110,48 +110,47 @@
       var response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(cover.assetId));
       if (!response.ok) return;
       var blob = await response.blob();
-      if (!blob.type.startsWith('image/')) return;
+      if (key !== heroCoverKey || !blob.type.startsWith('image/')) return;
       source = heroCoverURL = URL.createObjectURL(blob);
     } else return;
-    image.onload = function () { box.classList.remove('is-empty'); box.hidden = false; };
+    image.onload = function () { if (key === heroCoverKey) { box.classList.remove('is-empty'); box.hidden = false; } };
     image.src = source;
   }
-  function loadHero() {
-    if (heroRequest) return heroRequest;
-    heroRequest = (async function () {
-      var response = await client.authFetch('/api/academy/courses/' + encodeURIComponent(expeditionId) + '/workspace');
-      var result = await readJson(response);
-      if (!response.ok || !result || !result.course) throw new Error('hero');
-      var course = result.course;
-      var mark = document.getElementById('academy-report-status');
-      var courseState = i18n.courseStatus({ shareEnabled: !!(course.share && course.share.enabled), collectResponses: course.share && course.share.collectResponses, hasPublished: course.hasPublished });
-      mark.textContent = courseState[1];
-      mark.classList.toggle('is-live', !!(course.share && course.share.enabled));
-      mark.hidden = false;
-      var edit = document.getElementById('academy-report-editor');
-      var present = document.getElementById('academy-report-present');
-      var presenting = course.deliveryMode === 'presentation';
-      present.hidden = !['owner', 'edit'].includes(course.role);
-      present.classList.toggle('is-secondary', !presenting);
-      edit.classList.toggle('is-secondary', presenting && !present.hidden);
-      if (presenting && !present.hidden) edit.before(present);
-      // The picture box matches the course page: editors see it, with its button, also while it is empty.
-      var editable = ['owner', 'edit'].includes(course.role);
-      document.getElementById('academy-report-cover-edit').hidden = !editable;
-      if (editable) document.getElementById('academy-report-cover').hidden = false;
-      await showHeroCover(result.cover);
-    })().catch(function () { /* The report stays complete without the hero's extras. */ });
-    return heroRequest;
+  function renderHero(course) {
+    var mark = document.getElementById('academy-report-status');
+    mark.textContent = i18n.courseStatus(course)[1];
+    mark.classList.toggle('is-live', !!course.shareEnabled);
+    mark.hidden = false;
+    var edit = document.getElementById('academy-report-editor');
+    var present = document.getElementById('academy-report-present');
+    var presenting = course.deliveryMode === 'presentation';
+    var editable = ['owner', 'edit'].includes(course.role);
+    present.hidden = !editable;
+    present.classList.toggle('is-secondary', !presenting);
+    edit.classList.toggle('is-secondary', presenting && editable);
+    if (presenting && editable) edit.before(present);
+    else present.before(edit);
+    document.getElementById('academy-report-cover-edit').hidden = !editable;
+    var key = JSON.stringify(course.coverMedia || null);
+    if (key === heroCoverKey) return;
+    clearCover();
+    heroCoverKey = key;
+    document.getElementById('academy-report-cover').hidden = !editable;
+    showHeroCover(course.coverMedia, key).catch(function () { /* Keep the header usable if its image is unavailable. */ });
   }
-  function clearHero() {
-    heroRequest = null;
+  function clearCover() {
+    heroCoverKey = '';
     if (heroCoverURL) { URL.revokeObjectURL(heroCoverURL); heroCoverURL = ''; }
     var box = document.getElementById('academy-report-cover');
     var image = document.getElementById('academy-report-cover-image');
     box.hidden = true;
     box.classList.add('is-empty');
+    image.onload = null;
     image.removeAttribute('src');
     image.removeAttribute('srcset');
+  }
+  function clearHero() {
+    clearCover();
     document.getElementById('academy-report-cover-edit').hidden = true;
     document.getElementById('academy-report-status').hidden = true;
     document.getElementById('academy-report-present').hidden = true;
@@ -995,7 +994,7 @@
       document.getElementById('academy-report-actions').hidden = false;
       document.getElementById('academy-report-tabs').hidden = false;
       showHeroRoute(data.expedition.modules || []);
-      loadHero();
+      renderHero(data.expedition);
       document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
@@ -1355,7 +1354,21 @@
       feedbackEl.textContent = '';
       var fb = data.pilotFeedback || [];
       if (!fb.length) {
-        feedbackEl.replaceChildren(emptyCard(uiText('report.noFeedbackTitle'), uiText('No pilot usability feedback submitted yet.')));
+        var empty;
+        if (qs.size) {
+          empty = emptyCard(uiText('report.feedbackFiltered'), uiText('report.feedbackFilteredHelp'));
+          var clear = document.createElement('button');
+          clear.type = 'button';
+          clear.className = 'btn small';
+          clear.textContent = uiText('report.clearFilters');
+          clear.addEventListener('click', clearFilters);
+          empty.append(clear);
+        } else if (data.expedition.collectPilotFeedback) {
+          empty = emptyCard(uiText('report.feedbackWaiting'), uiText('report.feedbackWaitingHelp'));
+        } else {
+          empty = emptyCard(uiText('report.feedbackDisabled'), uiText('report.feedbackDisabledHelp'));
+        }
+        feedbackEl.replaceChildren(empty);
       } else {
         fb.forEach(function (item) {
           var row = document.createElement('div');
@@ -1495,7 +1508,15 @@
       var qs = filtered ? filterQuery() : new URLSearchParams();
       var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses/export.' + extension + (qs.size ? '?' + qs : '');
       var resp = await client.authFetch(url);
-      if (!resp.ok) throw new Error(uiText('Could not export responses.'));
+      if (!resp.ok) {
+        var problem = await readJson(resp);
+        if (problem && problem.error_code === 'workbook_too_large') {
+          var menu = exportFilteredBtn.closest('details');
+          menu.open = true;
+          exportFilteredBtn.focus();
+        }
+        throw new Error(serverError(problem, uiText('Could not export responses.')));
+      }
       var suffix = filtered && qs.size ? ('-' + Array.from(qs.values()).join('-')) : '';
       await platformDownload.downloadResponseBlob(resp, 'xped-responses-' + expeditionId + suffix + '.' + extension);
     } catch (err) {
@@ -1516,6 +1537,7 @@
   });
 
   function clearReport() {
+    clearHero();
     hasLoadedOnce = false;
     document.getElementById('academy-report-actions').hidden = true;
     document.getElementById('academy-report-tabs').hidden = true;
@@ -1537,7 +1559,6 @@
   function accountChanged(user) {
     ++requestId;
     clearReport();
-    clearHero();
     closeReset();
     updateReset(null);
     actions.hidden = !user;
