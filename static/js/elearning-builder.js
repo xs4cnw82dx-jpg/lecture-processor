@@ -1639,23 +1639,22 @@
     state.previewPos = { view: 'start', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
   }
 
-  // Questions people already answered are not deleted by one click, and neither is a whole station.
-  // kind: 'block', 'step' or 'station'.
-  async function answersMayGo(blocks, kind) {
+  // How many participants answered questions among these blocks. 0 when the course collects no answers.
+  async function answeredCount(blocks) {
     var asked = blocks.filter(function (block) {
       return ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'].includes(block.type);
     });
-    var count = 0;
-    if (academyUi && expeditionId && asked.length && state.exp.share && state.exp.share.collectResponses) {
-      try {
-        var query = asked.map(function (block) { return 'block=' + encodeURIComponent(block.id); }).join('&');
-        count = (await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?' + query)).answers || 0;
-      } catch (_) { /* Offline: undo still brings it back. */ }
-    }
-    if (kind === 'station' && academyUi) {
-      return showConfirmDialog(uiText('builder.deleteStationTitle'), count ? uiText('builder.deleteStationAnswered', { count: count })
-        : uiText('builder.deleteStation'), uiText('Delete Station'));
-    }
+    if (!academyUi || !expeditionId || !asked.length || !state.exp.share || !state.exp.share.collectResponses) return 0;
+    try {
+      var query = asked.map(function (block) { return 'block=' + encodeURIComponent(block.id); }).join('&');
+      return (await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/outline-results?' + query)).answers || 0;
+    } catch (_) { return 0; /* Offline: undo still brings it back. */ }
+  }
+
+  // Questions people already answered are not deleted by one click. kind: 'block' or 'step'.
+  // In the Academy a station asks its own question first (askStationRemoval).
+  async function answersMayGo(blocks, kind) {
+    var count = await answeredCount(blocks);
     if (!count) return true;
     if (kind === 'step') return showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'));
     return showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'));
@@ -1680,15 +1679,24 @@
     return found;
   }
 
-  function showConfirmDialog(title, message, okLabel) {
+  // `choices`: an optional part with choices between the message and the buttons; the keyboard starts at
+  // its checked choice. It stays while the dialog fades out and goes when the dialog asks something else.
+  function showConfirmDialog(title, message, okLabel, choices) {
     return new Promise(function (resolve) {
       var dlg = document.getElementById('el-confirm-dialog');
       if (!dlg) { resolve(false); return; }
       document.getElementById('el-confirm-title').textContent = title;
-      document.getElementById('el-confirm-message').textContent = message;
+      var messageEl = document.getElementById('el-confirm-message');
+      messageEl.textContent = message;
       var okBtn = document.getElementById('el-confirm-ok');
       var cancelBtn = document.getElementById('el-confirm-cancel');
       okBtn.textContent = okLabel || uiText('Confirm');
+      dlg.querySelectorAll('.el-confirm-choices').forEach(function (old) { old.remove(); });
+      dlg.classList.toggle('has-choices', !!choices);
+      if (choices) {
+        choices.classList.add('el-confirm-choices');
+        messageEl.after(choices);
+      }
       var settled = false;
       function done(result) {
         if (settled) return;
@@ -1706,6 +1714,7 @@
       cancelBtn.addEventListener('click', onCancel);
       dlg.addEventListener('close', onClose);
       dlg.showModal();
+      if (choices) choices.querySelector('input:checked')?.focus();
     });
   }
 
@@ -2635,6 +2644,11 @@
     tools.hidden = !pair.step || state.selectedTarget.type !== 'step' || !canEditStructure();
     var share = state.exp.share || {};
     document.getElementById('ac-step-settings').classList.toggle('has-comments', !!(share.collectResponses && share.allowStepComments));
+    // The only step of a station stays; the button says why on hover and focus.
+    var sole = !!pair.mod && (pair.mod.steps || []).length <= 1;
+    if (sole) stepDeleteBtn.setAttribute('aria-disabled', 'true');
+    else stepDeleteBtn.removeAttribute('aria-disabled');
+    stepDeleteBtn.dataset.academyTip = sole ? soleStepText() : uiText('Delete Step');
     if (stepDialog.open) renderStepDialog();
   }
   function renderStepDialog() {
@@ -2693,10 +2707,27 @@
     section(uiText('builder.stepStatus')).appendChild(stepStatusField(pair.step));
     if (at >= 0) Array.from(stepDialogBody.querySelectorAll(focusable))[at]?.focus();
   }
+  // Deleting this step, next to its settings.
+  var stepDeleteBtn = document.createElement('button');
   if (stepDialog) {
     document.getElementById('ac-step-settings').prepend(Icons.icon('sliders', 16));
     document.getElementById('ac-step-settings').addEventListener('click', function () { renderStepDialog(); stepDialog.showModal(); });
     document.getElementById('ac-step-done').addEventListener('click', function () { stepDialog.close(); });
+    stepDeleteBtn.type = 'button';
+    stepDeleteBtn.id = 'ac-step-delete';
+    stepDeleteBtn.className = 'el-btn el-btn-sm el-btn-danger ac-step-delete';
+    stepDeleteBtn.setAttribute('aria-label', uiText('Delete Step'));
+    stepDeleteBtn.appendChild(Icons.icon('trash', 16));
+    stepDeleteBtn.addEventListener('click', function (event) {
+      // The second click of a double click would delete the next step as well.
+      if (event.detail > 1 || stepDeleteBtn.getAttribute('aria-disabled') === 'true') return;
+      var pair = currentModuleAndStep();
+      if (!pair.step) return;
+      deleteStep(pair.mod.id, pair.step.id, function () {
+        (stepDeleteBtn.getAttribute('aria-disabled') === 'true' ? document.getElementById('ac-step-settings') : stepDeleteBtn).focus();
+      });
+    });
+    document.getElementById('ac-step-tools').appendChild(stepDeleteBtn);
   }
 
   function buildBeamerSettings(step) {
@@ -5833,7 +5864,7 @@
     buildStepSettings(mod, step);
     buildJumpRules(mod, step, lang, defLang);
     buildMoveStep(mod, step, lang, defLang);
-    buildStepDangerRow(mod, step, lang, defLang);
+    buildStepDangerRow(mod, step);
   }
 
   /* A colour choice that opens the menu of domain colours. */
@@ -6079,7 +6110,7 @@
   }
 
   /* Deleting this step or its station, each with an undo, and why a button is off. */
-  function buildStepDangerRow(mod, step, lang, defLang) {
+  function buildStepDangerRow(mod, step) {
     // UX-019: Explain & disable Delete Step when station has only 1 step + offer quick Add step
     var dangerRow = document.createElement('div');
     dangerRow.className = 'el-btn-row el-danger-row';
@@ -6089,33 +6120,7 @@
     delStep.textContent = uiText('Delete Step');
     var soleStep = (mod.steps || []).length <= 1;
     delStep.disabled = soleStep;
-    delStep.addEventListener('click', async function () {
-      if ((mod.steps || []).length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
-      // The course as it is now: a colleague's save may have arrived during the question.
-      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-      var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === step.id; });
-      if (!liveStep || liveMod.steps.length <= 1) return;
-      var removedIdx = liveMod.steps.indexOf(liveStep);
-      var removedStep = clone(liveStep);
-      var targetModId = liveMod.id;
-      if (!mutate(function () {
-        liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
-        // Keep incoming rules repairable. A scoped undo immediately restores their destination.
-        state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
-      }, { label: uiText('delete step') })) return;
-      focusOutlineSelection();
-      var affected = liveMod.steps.filter(function (other) {
-        return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
-      }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
-      showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
-        var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
-        if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
-        mutate(function () {
-          m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
-          state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
-        }, { label: uiText('restore step') });
-      });
-    });
+    delStep.addEventListener('click', function () { deleteStep(mod.id, step.id); });
 
     var delMod = document.createElement('button');
     delMod.type = 'button';
@@ -6124,26 +6129,7 @@
     // A course keeps at least one station.
     var soleStation = academyUi && state.exp.modules.length <= 1;
     delMod.disabled = soleStation;
-    delMod.addEventListener('click', async function () {
-      var stationBlocks = (mod.steps || []).flatMap(function (s) { return s.blocks || []; });
-      if ((academyUi && state.exp.modules.length <= 1) || !await answersMayGo(stationBlocks, 'station')) return;
-      var liveMod = state.exp.modules.find(function (m) { return m.id === mod.id; });
-      if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
-      var removedModIdx = state.exp.modules.indexOf(liveMod);
-      var removedMod = clone(liveMod);
-      if (!mutate(function () {
-        state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
-        state.selectedTarget = { type: 'startPage' };
-      }, { label: uiText('delete station') })) return;
-      document.getElementById('el-nav-start-page').focus();
-      showToast(uiText('Station deleted.'), function () {
-        if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
-        mutate(function () {
-          state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
-          state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
-        }, { label: uiText('restore station') });
-      });
-    });
+    delMod.addEventListener('click', function () { deleteStation(mod.id); });
     dangerRow.appendChild(delStep);
     dangerRow.appendChild(delMod);
     inspectorBodyEl.appendChild(dangerRow);
@@ -6173,6 +6159,586 @@
       soleNote.appendChild(quickAdd);
       inspectorBodyEl.appendChild(soleNote);
     }
+  }
+
+  /* ---- Deleting and duplicating steps and stations ----
+     The inspector, the bar above the canvas and the menu of the outline use the same actions. */
+  // The server keeps at most this many (MAX_MODULES and MAX_STEPS_PER_MODULE in model.py).
+  var MAX_STATIONS = 30;
+  var MAX_STEPS_PER_STATION = 40;
+
+  function moduleById(id) {
+    return (state.exp?.modules || []).find(function (mod) { return mod.id === id; }) || null;
+  }
+
+  // Where a step stands in the course as it is now.
+  function stepPlace(id) {
+    var found = null;
+    (state.exp?.modules || []).some(function (mod) {
+      var index = (mod.steps || []).findIndex(function (step) { return step.id === id; });
+      if (index >= 0) found = { mod: mod, index: index };
+      return index >= 0;
+    });
+    return found;
+  }
+
+  function soleStepText() {
+    return uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ').trim();
+  }
+
+  /* Check-ups: a picture question that repeats an earlier one (data.checkupOf). The editor drops the link of a
+     check-up whose question no longer comes before it (Model.syncCheckups), so an undo puts the links back. */
+  function checkupLinks() {
+    var links = {};
+    (state.exp.modules || []).forEach(function (mod) {
+      (mod.steps || []).forEach(function (step) {
+        (step.blocks || []).forEach(function (block) {
+          if (block.type === 'image_choice' && block.data && block.data.checkupOf) links[block.id] = block.data.checkupOf;
+        });
+      });
+    });
+    return links;
+  }
+  // Inside a change: links whose check-up and question both exist come back; syncCheckups then checks their order.
+  function restoreCheckupLinks(links) {
+    if (!academyUi) return;
+    Object.keys(links).forEach(function (id) {
+      var block = findLiveBlock(id);
+      if (block && block.data && !block.data.checkupOf && findLiveBlock(links[id])) block.data.checkupOf = links[id];
+    });
+  }
+  // The check-ups that would lose their question with the steps in this order, as Model.syncCheckups decides.
+  function lostCheckups(steps) {
+    var earlier = {};
+    var lost = [];
+    steps.forEach(function (step) {
+      (step.blocks || []).forEach(function (block) {
+        if (block.type !== 'image_choice' || !block.data) return;
+        if (block.data.checkupOf && earlier[block.data.checkupOf]) return;
+        if (block.data.checkupOf) lost.push(step);
+        earlier[block.id] = true;
+      });
+    });
+    return lost;
+  }
+
+  // Whether a copy is still exactly as it was made, whatever the order of its keys.
+  function sameContent(a, b) {
+    function stable(value) {
+      if (Array.isArray(value)) return value.map(stable);
+      if (!value || typeof value !== 'object') return value;
+      return Object.keys(value).sort().reduce(function (out, key) { out[key] = stable(value[key]); return out; }, {});
+    }
+    return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+  }
+
+  // `focusAfter` gives the keyboard a place once the step is gone; by default the step now chosen in the outline.
+  async function deleteStep(modId, stepId, focusAfter) {
+    var mod = moduleById(modId);
+    var step = mod && (mod.steps || []).find(function (s) { return s.id === stepId; });
+    if (!step || mod.steps.length <= 1 || !await answersMayGo(step.blocks || [], 'step')) return;
+    // The course as it is now: a colleague's save may have arrived during the question.
+    var liveMod = moduleById(modId);
+    var liveStep = liveMod && liveMod.steps.find(function (s) { return s.id === stepId; });
+    if (!liveStep || liveMod.steps.length <= 1) return;
+    var lang = state.editLang;
+    var defLang = state.exp.defaultLanguage || 'nl';
+    var removedIdx = liveMod.steps.indexOf(liveStep);
+    var removedStep = clone(liveStep);
+    var targetModId = liveMod.id;
+    var links = checkupLinks();
+    // Deleting another step than the chosen one keeps the choice.
+    var wasChosen = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === liveStep.id;
+    if (!mutate(function () {
+      liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
+      // Keep incoming rules repairable. A scoped undo immediately restores their destination.
+      if (wasChosen) state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
+    }, { label: uiText('delete step') })) return;
+    if (focusAfter) focusAfter();
+    else if (wasChosen) focusOutlineSelection();
+    else {
+      // The keyboard continues at the step that took its place in the outline.
+      var neighbour = liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)];
+      outlineModulesEl.querySelector('.el-step-row[data-step-id="' + CSS.escape(neighbour.id) + '"]')?.focus();
+    }
+    var affected = liveMod.steps.filter(function (other) {
+      return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
+    }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
+    showToast(affected.length ? uiText('Step deleted. Review the jump from {steps}.', { steps: affected.join(', ') }) : uiText('Step deleted.'), function () {
+      var m = (state.exp.modules || []).find(function (x) { return x.id === targetModId; });
+      if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
+      mutate(function () {
+        m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
+        restoreCheckupLinks(links);
+        if (wasChosen) state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
+      }, { label: uiText('restore step') });
+    });
+  }
+
+  // In the Academy the author first chooses: move the steps to another station, or delete them too.
+  async function deleteStation(modId) {
+    var mod = moduleById(modId);
+    if (!mod || (academyUi && state.exp.modules.length <= 1)) return;
+    var choice = academyUi ? await askStationRemoval(mod) : { mode: 'delete' };
+    if (!choice) return;
+    var liveMod = moduleById(modId);
+    if (!liveMod || (academyUi && state.exp.modules.length <= 1)) return;
+    if (choice.mode === 'move') {
+      moveStepsAndDeleteStation(liveMod, choice.targetId);
+      return;
+    }
+    var removedModIdx = state.exp.modules.indexOf(liveMod);
+    var removedMod = clone(liveMod);
+    var links = checkupLinks();
+    if (!mutate(function () {
+      state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
+      state.selectedTarget = { type: 'startPage' };
+    }, { label: uiText('delete station') })) return;
+    document.getElementById('el-nav-start-page').focus();
+    showToast(uiText('Station deleted.'), function () {
+      if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
+      mutate(function () {
+        state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
+        restoreCheckupLinks(links);
+        state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
+      }, { label: uiText('restore station') });
+    });
+  }
+
+  /* What happens to the steps of a station that goes: they move to the end of another station (the last one,
+     unless the author picks another), or they go too. Steps without blocks go by default.
+     Resolves { mode: 'move', targetId } or { mode: 'delete' }, or null when the author cancels. */
+  async function askStationRemoval(mod) {
+    var steps = mod.steps || [];
+    var count = steps.length;
+    var answers = await answeredCount(steps.flatMap(function (step) { return step.blocks || []; }));
+    var targets = state.exp.modules.map(function (other, index) { return { id: other.id, title: outlineModuleTitle(other, index), room: (other.steps || []).length + count <= MAX_STEPS_PER_STATION, self: other === mod }; })
+      .filter(function (other) { return !other.self && other.room; });
+    var box = document.createElement('div');
+    box.className = 'ac-station-removal';
+    var group = document.createElement('fieldset');
+    group.className = 'ac-removal-choices';
+    var legend = document.createElement('legend');
+    legend.textContent = uiText('builder.deleteStationSteps', { count: count });
+    group.appendChild(legend);
+    function option(value, label, help) {
+      var card = document.createElement('div');
+      card.className = 'ac-removal-option';
+      var lab = document.createElement('label');
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'ac-station-steps';
+      input.value = value;
+      var text = document.createElement('span');
+      // The choice is named by its title and described by its note.
+      var heading = document.createElement('strong');
+      heading.id = 'ac-removal-' + value;
+      heading.textContent = label;
+      var note = document.createElement('small');
+      note.id = 'ac-removal-' + value + '-note';
+      note.textContent = help;
+      input.setAttribute('aria-labelledby', heading.id);
+      input.setAttribute('aria-describedby', note.id);
+      text.append(heading, note);
+      lab.append(input, text);
+      card.appendChild(lab);
+      group.appendChild(card);
+      return { card: card, input: input };
+    }
+    var move = option('move', uiText('builder.moveSteps'), targets.length ? uiText('builder.moveStepsHelp', { count: count }) : uiText('builder.moveStepsNoRoom'));
+    var select = null;
+    if (targets.length) {
+      var where = fieldSelect(uiText('builder.moveStepsTo'), targets[targets.length - 1].id, targets.map(function (other) { return [other.id, other.title]; }), function () {
+        move.input.checked = true;
+        sync();
+      }, { anchored: true });
+      where.classList.add('ac-removal-target');
+      select = where.querySelector('select');
+      move.card.appendChild(where);
+    } else move.input.disabled = true;
+    var remove = option('delete', uiText('builder.deleteSteps'), uiText('builder.deleteStation'));
+    var hasContent = steps.some(function (step) { return (step.blocks || []).length; });
+    (select && hasContent ? move : remove).input.checked = true;
+    box.appendChild(group);
+    // Moving keeps every answer; deleting the steps takes them out of the results.
+    var warning = null;
+    if (answers) {
+      warning = document.createElement('div');
+      warning.className = 'ac-notice';
+      warning.dataset.tone = 'warning';
+      warning.setAttribute('role', 'status');
+      var warningText = document.createElement('p');
+      warningText.className = 'ac-notice-text';
+      warningText.textContent = uiText('builder.deleteStationAnswered', { count: answers });
+      warning.appendChild(warningText);
+      box.appendChild(warning);
+    }
+    // Moving the steps to the end of a station can put a check-up before its question, which ends the link.
+    var cut = document.createElement('div');
+    cut.className = 'ac-notice ac-removal-checkups';
+    cut.dataset.tone = 'warning';
+    cut.setAttribute('role', 'status');
+    var cutText = document.createElement('p');
+    cutText.className = 'ac-notice-text';
+    cut.appendChild(cutText);
+    box.appendChild(cut);
+    function cutCheckups(targetId) {
+      var order = [];
+      state.exp.modules.forEach(function (other) {
+        if (other === mod) return;
+        order = order.concat(other.steps || []);
+        if (other.id === targetId) order = order.concat(steps);
+      });
+      var lost = lostCheckups(order);
+      var names = [];
+      lost.forEach(function (step) {
+        var title = outlineStepTitle(step);
+        if (!names.includes(title)) names.push(title);
+      });
+      return { count: lost.length, names: names };
+    }
+    function sync() {
+      if (warning) warning.hidden = !remove.input.checked;
+      var lost = move.input.checked && select ? cutCheckups(select.value) : { count: 0 };
+      cut.hidden = !lost.count;
+      if (lost.count) cutText.textContent = uiText('builder.moveCutsCheckups', { count: lost.count, steps: lost.names.join(', ') });
+    }
+    group.addEventListener('change', sync);
+    sync();
+    var name = outlineModuleTitle(mod, state.exp.modules.indexOf(mod));
+    if (!await showConfirmDialog(uiText('builder.deleteStationTitle'), name, uiText('Delete Station'), box)) return null;
+    return move.input.checked && select ? { mode: 'move', targetId: select.value } : { mode: 'delete' };
+  }
+
+  function moveStepsAndDeleteStation(station, targetId) {
+    var target = moduleById(targetId);
+    var moving = (station.steps || []).slice();
+    if (!moving.length || target === station) return;
+    // A colleague's save may have removed or filled the station while the question was open.
+    if (!target) {
+      showToast(uiText('builder.moveTargetGone'), 'error');
+      return;
+    }
+    if (target.steps.length + moving.length > MAX_STEPS_PER_STATION) {
+      showToast(uiText('builder.moveTargetFull', { station: outlineModuleTitle(target, state.exp.modules.indexOf(target)), max: MAX_STEPS_PER_STATION }), 'error');
+      return;
+    }
+    var removedModIdx = state.exp.modules.indexOf(station);
+    var removedMod = clone(station);
+    var links = checkupLinks();
+    if (!mutate(function () {
+      target.steps = target.steps.concat(moving);
+      state.exp.modules = state.exp.modules.filter(function (m) { return m !== station; });
+      state.collapsedModules[target.id] = false;
+      state.selectedTarget = { type: 'step', moduleId: target.id, stepId: moving[0].id };
+      state.selectedBlockId = '';
+    }, { label: uiText('delete station') })) return;
+    focusOutlineSelection();
+    var targetTitle = outlineModuleTitle(target, state.exp.modules.indexOf(target));
+    showToast(uiText('builder.stationDeletedMoved', { count: moving.length, station: targetTitle }), function () {
+      if (moduleById(removedMod.id)) return;
+      // A step that is now the only one of another station stays there.
+      var movable = removedMod.steps.some(function (saved) {
+        var place = stepPlace(saved.id);
+        return !place || place.mod.steps.length > 1;
+      });
+      if (!movable) return;
+      mutate(function () {
+        var restored = clone(removedMod);
+        // Each step returns to its old place: as it is now, or as it was when it has been deleted since.
+        restored.steps = removedMod.steps.map(function (saved) {
+          var place = stepPlace(saved.id);
+          if (!place) return clone(saved);
+          if (place.mod.steps.length <= 1) return null;
+          return place.mod.steps.splice(place.index, 1)[0];
+        }).filter(Boolean);
+        state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, restored);
+        restoreCheckupLinks(links);
+        state.collapsedModules[restored.id] = false;
+        state.selectedTarget = { type: 'step', moduleId: restored.id, stepId: restored.steps[0].id };
+        state.selectedBlockId = '';
+      }, { label: uiText('restore station') });
+    });
+  }
+
+  // A copy is named after its original, in each language that has a name.
+  var COPY_MARK = { nl: ' (kopie)', de: ' (Kopie)', en: ' (copy)' };
+  function copyTitle(title, limit) {
+    var named = typeof title === 'string' ? { nl: title } : Object.assign({}, title);
+    Object.keys(COPY_MARK).forEach(function (lang) {
+      var text = typeof named[lang] === 'string' ? named[lang].trim() : '';
+      if (!text) return;
+      var mark = COPY_MARK[lang];
+      named[lang] = Array.from(text).slice(0, Math.max(0, limit - mark.length)).join('').trimEnd() + mark;
+    });
+    return named;
+  }
+
+  /* Copies of steps with their own ids for every step and block, as the server requires. Jumps and check-ups
+     that point inside the copies follow them; answers stay with the original blocks. */
+  function copySteps(steps) {
+    var stepIds = {};
+    var blockIds = {};
+    var copies = clone(steps);
+    copies.forEach(function (step) {
+      stepIds[step.id] = Model.uid('stp');
+      step.id = stepIds[step.id];
+      (step.blocks || []).forEach(function (block) {
+        blockIds[block.id] = Model.uid('blk');
+        block.id = blockIds[block.id];
+      });
+    });
+    copies.forEach(function (step) {
+      (step.branching || []).forEach(function (rule) {
+        if (blockIds[rule.blockId]) rule.blockId = blockIds[rule.blockId];
+        if (stepIds[rule.targetStepId]) rule.targetStepId = stepIds[rule.targetStepId];
+      });
+      (step.blocks || []).forEach(function (block) {
+        if (block.data && blockIds[block.data.checkupOf]) block.data.checkupOf = blockIds[block.data.checkupOf];
+      });
+    });
+    return copies;
+  }
+
+  // The copy comes right after its original and is chosen.
+  function duplicateStep(modId, stepId) {
+    var mod = moduleById(modId);
+    var index = mod ? mod.steps.findIndex(function (step) { return step.id === stepId; }) : -1;
+    if (index < 0 || mod.steps.length >= MAX_STEPS_PER_STATION) return;
+    var copy = copySteps([mod.steps[index]])[0];
+    copy.title = copyTitle(copy.title, Model.LIMITS.step.title);
+    if (!mutate(function () {
+      mod.steps.splice(index + 1, 0, copy);
+      state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: copy.id };
+      state.selectedBlockId = '';
+    }, { label: uiText('builder.duplicateStepChange') })) return;
+    var made = clone(copy);
+    focusOutlineSelection();
+    showToast(uiText('builder.stepDuplicated'), function () {
+      var place = stepPlace(copy.id);
+      if (!place || place.mod.steps.length <= 1) return;
+      // Later work in the copy is not thrown away by this undo.
+      if (!sameContent(place.mod.steps[place.index], made)) {
+        showToast(uiText('builder.copyChanged'));
+        return;
+      }
+      mutate(function () {
+        place.mod.steps.splice(place.index, 1);
+        var original = stepPlace(stepId);
+        state.selectedTarget = original ? { type: 'step', moduleId: original.mod.id, stepId: stepId }
+          : { type: 'step', moduleId: place.mod.id, stepId: place.mod.steps[0].id };
+        state.selectedBlockId = '';
+      }, { label: uiText('builder.removeCopyChange') });
+    });
+  }
+
+  function duplicateStation(modId) {
+    var index = state.exp.modules.findIndex(function (mod) { return mod.id === modId; });
+    if (index < 0 || state.exp.modules.length >= MAX_STATIONS) return;
+    var copy = clone(state.exp.modules[index]);
+    copy.id = Model.uid('mod');
+    copy.title = copyTitle(copy.title, Model.LIMITS.module.title);
+    copy.steps = copySteps(copy.steps || []);
+    if (!copy.steps.length) return;
+    if (!mutate(function () {
+      state.exp.modules.splice(index + 1, 0, copy);
+      state.collapsedModules[copy.id] = false;
+      state.selectedTarget = { type: 'step', moduleId: copy.id, stepId: copy.steps[0].id };
+      state.selectedBlockId = '';
+    }, { label: uiText('builder.duplicateStationChange') })) return;
+    var made = clone(copy);
+    outlineModulesEl.querySelector('[data-mod-id="' + CSS.escape(copy.id) + '"] .el-module-title-btn')?.focus();
+    showToast(uiText('builder.stationDuplicated'), function () {
+      if (!moduleById(copy.id) || state.exp.modules.length <= 1) return;
+      // Later work in the copy, such as a step moved into it, is not thrown away by this undo.
+      if (!sameContent(moduleById(copy.id), made)) {
+        showToast(uiText('builder.copyChanged'));
+        return;
+      }
+      mutate(function () {
+        state.exp.modules = state.exp.modules.filter(function (mod) { return mod.id !== copy.id; });
+        var original = moduleById(modId);
+        state.selectedTarget = original && original.steps.length ? { type: 'step', moduleId: modId, stepId: original.steps[0].id } : { type: 'startPage' };
+        state.selectedBlockId = '';
+      }, { label: uiText('builder.removeCopyChange') });
+    });
+  }
+
+  /* ---- The outline's own menu: right-click, the menu key or Shift+F10 on a step or a station ----
+     It is another way to the same actions; the buttons stay. A long press opens it where the browser
+     reports one as a context menu (Android). On iOS a long press starts dragging, so it is left to that. */
+  var outlineMenu = null;
+  function closeOutlineMenu(restoreFocus) {
+    var open = outlineMenu;
+    if (!open) return;
+    outlineMenu = null;
+    document.removeEventListener('pointerdown', open.outside, true);
+    document.removeEventListener('scroll', open.dismiss, true);
+    window.removeEventListener('resize', open.dismiss);
+    window.removeEventListener('blur', open.dismiss);
+    try { if (open.panel.matches(':popover-open')) open.panel.hidePopover(); } catch (_e) { /* Already closed. */ }
+    ux.setLayoutStyles(open.panel, { left: '', top: '' });
+    open.panel.remove();
+    if (open.row) open.row.classList.remove('has-menu');
+    if (!restoreFocus) return;
+    var origin = open.origin.isConnected ? open.origin : outlineModulesEl.querySelector(open.originSelector);
+    if (origin) origin.focus();
+  }
+
+  // The step or station an element of the outline belongs to.
+  function outlineTarget(node) {
+    var line = node.closest && node.closest('.el-step-line');
+    var group = node.closest && node.closest('[data-mod-id]');
+    if (!group || !outlineModulesEl.contains(group)) return null;
+    if (line) {
+      var stepId = line.dataset.lineStepId;
+      return { kind: 'step', modId: group.dataset.modId, stepId: stepId, main: line.querySelector('.el-step-row'),
+        selector: '.el-step-row[data-step-id="' + CSS.escape(stepId) + '"]' };
+    }
+    if (!node.closest('.el-module-head')) return null;
+    return { kind: 'station', modId: group.dataset.modId, main: group.querySelector('.el-module-title-btn'),
+      selector: '[data-mod-id="' + CSS.escape(group.dataset.modId) + '"] .el-module-title-btn' };
+  }
+
+  function outlineMenuItems(target) {
+    var mod = moduleById(target.modId);
+    if (!mod) return null;
+    if (target.kind === 'step') {
+      var step = mod.steps.find(function (s) { return s.id === target.stepId; });
+      if (!step) return null;
+      return { title: outlineStepTitle(step), items: [
+        { label: uiText('builder.duplicateStep'), icon: 'copy', why: mod.steps.length >= MAX_STEPS_PER_STATION ? uiText('builder.stepLimit', { max: MAX_STEPS_PER_STATION }) : '',
+          run: function () { duplicateStep(mod.id, step.id); } },
+        { label: uiText('Delete Step'), icon: 'trash', danger: true, why: mod.steps.length <= 1 ? soleStepText() : '',
+          run: function () { deleteStep(mod.id, step.id); } },
+      ] };
+    }
+    return { title: outlineModuleTitle(mod, state.exp.modules.indexOf(mod)), items: [
+      { label: uiText('builder.duplicateStation'), icon: 'copy', why: state.exp.modules.length >= MAX_STATIONS ? uiText('builder.stationLimit', { max: MAX_STATIONS }) : '',
+        run: function () { duplicateStation(mod.id); } },
+      { label: uiText('Delete Station'), icon: 'trash', danger: true, why: state.exp.modules.length <= 1 ? uiText('builder.soleStation') : '',
+        run: function () { deleteStation(mod.id); } },
+    ] };
+  }
+
+  // point: where the pointer was; without it the menu opens below the item.
+  function openOutlineMenu(target, origin, point) {
+    closeOutlineMenu(false);
+    var content = outlineMenuItems(target);
+    if (!content) return;
+    var panel = document.createElement('div');
+    panel.className = 'el-dd-menu ac-outline-menu';
+    panel.id = 'ac-outline-menu';
+    panel.setAttribute('role', 'menu');
+    panel.setAttribute('aria-label', uiText('builder.outlineActions', { title: content.title }));
+    content.items.forEach(function (item, index) {
+      if (index && item.danger) {
+        var line = document.createElement('div');
+        line.className = 'el-dd-sep';
+        line.setAttribute('role', 'separator');
+        panel.appendChild(line);
+      }
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'el-dd-item' + (item.danger ? ' is-danger' : '');
+      button.setAttribute('role', 'menuitem');
+      button.tabIndex = -1;
+      button.appendChild(Icons.icon(item.icon, 15));
+      var label = document.createElement('span');
+      label.textContent = item.label;
+      button.appendChild(label);
+      if (item.why) {
+        // A choice that cannot be made now stays in the menu and says why.
+        button.setAttribute('aria-disabled', 'true');
+        var why = document.createElement('span');
+        why.className = 'el-dd-item-desc';
+        why.id = 'ac-outline-menu-why-' + index;
+        why.textContent = item.why;
+        button.appendChild(why);
+        button.setAttribute('aria-describedby', why.id);
+      }
+      button.addEventListener('click', function () {
+        if (item.why) return;
+        closeOutlineMenu(true);
+        item.run();
+      });
+      panel.appendChild(button);
+    });
+    // A context menu reported from inside the menu (the menu key on an item) opens nothing else.
+    panel.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+    panel.addEventListener('keydown', function (event) {
+      var items = Array.from(panel.querySelectorAll('[role="menuitem"]'));
+      var at = items.indexOf(document.activeElement);
+      var next = null;
+      if (event.key === 'ArrowDown') next = items[(at + 1) % items.length];
+      else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+      else if (event.key === 'Home') next = items[0];
+      else if (event.key === 'End') next = items[items.length - 1];
+      else if (event.key === 'Escape' || event.key === 'Tab' || (event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeOutlineMenu(true);
+        return;
+      }
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+    });
+    var open = {
+      panel: panel, origin: origin, originSelector: target.selector, key: target.kind + ':' + (target.stepId || target.modId), openedAt: Date.now(),
+      outside: function (event) { if (!panel.contains(event.target)) closeOutlineMenu(false); },
+      // Scrolling closes the menu once it moves the step or station away from it.
+      dismiss: function (event) {
+        if (event && event.type === 'scroll' && open.row && Math.abs(open.row.getBoundingClientRect().top - open.rowTop) < 12) return;
+        closeOutlineMenu(false);
+      },
+    };
+    outlineMenu = open;
+    document.body.appendChild(panel);
+    if (typeof panel.showPopover === 'function') {
+      panel.popover = 'manual';
+      panel.showPopover();
+    }
+    // Within the window: beside the pointer, or below the item; above it when there is no room below.
+    var row = (target.kind === 'step' ? origin.closest('.el-step-line') : origin.closest('.el-module-head')) || origin;
+    // The step or station stays marked while its menu is open.
+    row.classList.add('has-menu');
+    open.row = row;
+    var box = row.getBoundingClientRect();
+    open.rowTop = box.top;
+    var width = panel.offsetWidth;
+    var height = panel.offsetHeight;
+    var x = point ? point.x : box.left + 12;
+    var y = point ? point.y : box.bottom + 4;
+    if (y + height > window.innerHeight - 8) y = (point ? point.y : box.top - 4) - height;
+    x = Math.max(8, Math.min(x, window.innerWidth - width - 8));
+    y = Math.max(8, Math.min(y, window.innerHeight - height - 8));
+    ux.setLayoutStyles(panel, { left: Math.round(x) + 'px', top: Math.round(y) + 'px' });
+    document.addEventListener('pointerdown', open.outside, true);
+    document.addEventListener('scroll', open.dismiss, true);
+    window.addEventListener('resize', open.dismiss);
+    window.addEventListener('blur', open.dismiss);
+    panel.querySelector('[role="menuitem"]').focus();
+  }
+
+  if (academyUi) {
+    outlineModulesEl.addEventListener('contextmenu', function (event) {
+      var target = canEditStructure() && !state.dragPayload ? outlineTarget(event.target) : null;
+      if (!target || !target.main) return;
+      event.preventDefault();
+      // The keyboard opened this menu a moment ago; some systems report the same key as a context menu too.
+      if (outlineMenu && Date.now() - outlineMenu.openedAt < 500 && outlineMenu.key === target.kind + ':' + (target.stepId || target.modId)) return;
+      var fromPointer = event.clientX || event.clientY;
+      var origin = fromPointer ? target.main : (outlineModulesEl.contains(document.activeElement) ? document.activeElement : target.main);
+      openOutlineMenu(target, origin, fromPointer ? { x: event.clientX, y: event.clientY } : null);
+    });
+    outlineModulesEl.addEventListener('keydown', function (event) {
+      if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+      var target = canEditStructure() ? outlineTarget(event.target) : null;
+      if (!target || !target.main) return;
+      event.preventDefault();
+      openOutlineMenu(target, event.target);
+    });
   }
 
   /* ---- Split-Screen German Translation Studio with Live Slide Preview & Autosave ---- */
