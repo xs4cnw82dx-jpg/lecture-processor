@@ -9147,6 +9147,60 @@
     } catch (err) { showToast(err.message, 'error'); }
   });
   var csvInp = document.getElementById('el-tr-import-csv-input');
+  var csvEncodingDialog = document.getElementById('el-tr-encoding-dialog');
+  if (csvEncodingDialog) {
+    csvEncodingDialog.addEventListener('change', function () {
+      csvEncodingDialog.querySelector('[value="import"]').disabled = !csvEncodingDialog.querySelector('input:checked');
+    });
+  }
+  function csvEncodingPreview(text, offset) {
+    var before = text.slice(Math.max(0, offset - 36), offset).split(/[,;\t\r\n]/).pop();
+    var after = text.slice(offset, offset + 40).split(/[,;\t\r\n]/)[0];
+    var excerpt = (before.length === 36 && offset > 36 ? '…' : '') + before + after
+      + (after.length === 40 && offset + 40 < text.length ? '…' : '');
+    return excerpt.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '\uFFFD');
+  }
+  async function academyCsvEncoding(file) {
+    if (file.size > 2 * 1024 * 1024) throw new Error(uiText('builder.csvFileTooLarge'));
+    var bytes = new Uint8Array(await file.arrayBuffer());
+    // The server strictly validates files that explicitly declare UTF-8, including damaged ones.
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return '';
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return '';
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+    var mac = new TextDecoder('macintosh').decode(bytes);
+    var windows = new TextDecoder('windows-1252').decode(bytes);
+    if (mac === windows) return 'windows-1252';
+    var offset = 0;
+    while (mac[offset] === windows[offset]) offset++;
+    var dialog = csvEncodingDialog;
+    var form = dialog.querySelector('form');
+    form.reset();
+    dialog.returnValue = '';
+    var unavailable = /[\u0080-\u009f\ufffd]/.test(windows);
+    var windowsOption = form.querySelector('input[value="windows-1252"]');
+    windowsOption.disabled = unavailable;
+    var windowsPreview = document.getElementById('el-tr-preview-windows-1252');
+    var note = document.getElementById('el-tr-encoding-unavailable');
+    note.hidden = !unavailable;
+    windowsOption.setAttribute('aria-describedby', windowsPreview.id + (unavailable ? ' ' + note.id : ''));
+    windowsPreview.textContent = csvEncodingPreview(windows, offset);
+    document.getElementById('el-tr-preview-macintosh').textContent = csvEncodingPreview(mac, offset);
+    form.querySelector('[value="import"]').disabled = true;
+    return new Promise(function (resolve) {
+      dialog.addEventListener('close', function () {
+        resolve(dialog.returnValue === 'import' ? form.elements.encoding.value : null);
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+  function focusCsvMenu() {
+    if (trTransfer) trTransfer.querySelector('summary').focus();
+  }
+  csvInp.addEventListener('cancel', focusCsvMenu);
   document.getElementById('el-tr-import-csv-btn').addEventListener('click', function () { csvInp.click(); });
   csvInp.addEventListener('change', async function () {
     var file = csvInp.files && csvInp.files[0];
@@ -9155,10 +9209,17 @@
     var form = document.getElementById('el-mode-translate');
     toolbar.inert = true;
     form.inert = true;
-    var fd = new FormData();
-    fd.append('file', file);
-    fd.append('targetLanguage', state.trTarget);
+    var canceled = false;
     try {
+      var encoding = csvEncodingDialog ? await academyCsvEncoding(file) : '';
+      if (encoding === null) {
+        canceled = true;
+        return;
+      }
+      var fd = new FormData();
+      fd.append('file', file);
+      fd.append('targetLanguage', state.trTarget);
+      if (encoding) fd.append('encoding', encoding);
       clearTimeout(state.trSaveTimer);
       if (!(await saveTranslationsNow())) return;
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/import?target=' + encodeURIComponent(state.trTarget), {
@@ -9181,6 +9242,7 @@
       csvInp.value = '';
       toolbar.inert = false;
       form.inert = false;
+      if (canceled) focusCsvMenu();
     }
   });
 

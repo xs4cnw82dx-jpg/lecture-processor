@@ -275,6 +275,10 @@ def _structure_items(course):
                 yield (mi, si, bi), block.get('id')
 
 
+def _valid_structure_id(key):
+    return bool(_ID_RE.fullmatch(str(key or '')))
+
+
 def require_unique_structure(course: dict, stored=None) -> None:
     counts = Counter(key for _, key in _structure_items(course))
     duplicates = {key for key, count in counts.items() if count > 1}
@@ -286,9 +290,9 @@ def require_unique_structure(course: dict, stored=None) -> None:
     parents = current.copy()
     for slot, key in current.items():
         old = original.get(slot)
-        # Repairing a missing or repeated parent ID in place also renames its children's container.
+        # Repairing an invalid or repeated parent ID in place also renames its children's container.
         if (len(slot) < 3 and slot in original and key not in previous
-                and (not old or previous[old] > max(1, counts[old]))
+                and (not _valid_structure_id(old) or previous[old] > max(1, counts[old]))
                 and parents.get(slot[:-1]) == original.get(slot[:-1])):
             parents[slot] = old
 
@@ -1507,8 +1511,51 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False) -> di
     return coverage
 
 
+def _previous_with_repaired_ids(previous, updated):
+    """Use unambiguous repaired IDs to compare translations without modifying the stored course."""
+    known_ids = {key for _, key in _structure_items(previous)}
+    if all(_valid_structure_id(key) for key in known_ids):
+        return previous
+    current_counts = Counter(key for _, key in _structure_items(updated))
+    comparison = deepcopy(previous)
+
+    def align(old_parent, new_parent, level):
+        children = ('modules', 'steps', 'blocks')[level]
+        old_items = old_parent.get(children) or []
+        new_items = new_parent.get(children) or []
+        old_counts = Counter(item.get('id') for item in old_items)
+        new_by_id = {item['id']: item for item in new_items}
+        new_counts = Counter(item['id'] for item in new_items)
+        # Block type can distinguish a repaired video from a newly added image in the same step.
+        unidentified = Counter(item.get('type') for item in old_items if not _valid_structure_id(item.get('id')))
+        fresh = Counter(item.get('type') for item in new_items if item['id'] not in known_ids)
+        for index, old_item in enumerate(old_items):
+            key = old_item.get('id')
+            if _valid_structure_id(key):
+                if old_counts[key] != 1 or new_counts[key] != 1:
+                    continue
+                new_item = new_by_id[key]
+            else:
+                # With no usable ID, a slot is evidence only if a copy or reorder cannot also account for it.
+                kind = old_item.get('type')
+                if index >= len(new_items) or unidentified[kind] != 1 or fresh[kind] != 1:
+                    continue
+                new_item = new_items[index]
+                new_id = new_item['id']
+                if new_item.get('type') != kind or new_id in known_ids or current_counts[new_id] != 1:
+                    continue
+                old_item['id'] = new_id
+            if level < 2:
+                align(old_item, new_item, level + 1)
+
+    align(comparison, updated, 0)
+    return comparison
+
+
 def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang: str, *, canonical_source=False) -> dict:
     """When source text changes in edited_lang, flag existing other-language translations for review."""
+    if canonical_source:
+        previous_exp = _previous_with_repaired_ids(previous_exp, next_exp)
     prev_map = {k: deepcopy(v) for k, _, v in _walk_localized_fields(previous_exp)}
     safe_lang = normalize_lang(edited_lang)
     source = normalize_lang(next_exp.get('defaultLanguage')) if canonical_source else None

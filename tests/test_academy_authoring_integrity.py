@@ -223,6 +223,121 @@ def test_older_course_with_an_unidentified_item_can_be_saved_without_spreading_a
     assert saved.json['expedition']['startPage']['title']['_review']['de']
 
 
+@pytest.mark.parametrize('bad_id', [None, 'stap 1'])
+@pytest.mark.parametrize('level', ['station', 'step', 'block'])
+def test_source_edits_inside_a_repaired_item_mark_its_translated_fields_for_review(academy, level, bad_id):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    previous = academy.store.get(path)
+    station = previous['modules'][0]
+    step = station['steps'][0]
+    block = step['blocks'][0]
+    block['data']['title'] = {'nl': 'Beeld', 'de': 'Bild', 'en': ''}
+    station['subtitle'] = {'nl': 'Onder', 'de': 'Unter', 'en': '', '_review': {'de': True}}
+    original = {'station': station, 'step': step, 'block': block}[level]
+    if bad_id is None:
+        del original['id']
+    else:
+        original['id'] = bad_id
+    academy.store.put(path, previous)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    updated = client.get(url, headers=ADMIN).json['expedition']
+    mod = updated['modules'][0]
+    inside = mod['steps'][0]
+    if level == 'station':
+        mod['title']['nl'] += ' gewijzigd'
+    if level != 'block':
+        inside['title']['nl'] += ' gewijzigd'
+    inside['blocks'][0]['data']['title']['nl'] = 'Nieuw beeld'
+    result = edit(client, url, updated, lease)
+    assert result.status_code == 200, result.json
+    saved = result.json['expedition']['modules'][0]
+    child = saved['steps'][0]
+    assert saved['title']['de'] == 'Eins' and child['title']['de'] == 'Schritt'
+    assert bool(saved['title'].get('_review', {}).get('de')) == (level == 'station')
+    assert bool(child['title'].get('_review', {}).get('de')) == (level != 'block')
+    assert child['blocks'][0]['data']['title']['_review']['de']
+    assert child['blocks'][0]['data']['title']['de'] == 'Bild'
+    assert saved['subtitle']['_review'] == {'de': True}
+
+
+def test_invalid_parent_id_can_be_repaired_around_existing_collisions_without_spreading_them(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    original = academy.store.get(path)
+    step = original['modules'][0]['steps'][0]
+    step['id'] = 'stap 1'
+    step['blocks'].append(deepcopy(step['blocks'][0]))
+    academy.store.put(path, original)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    before_refusal = academy.store.get(path)
+    updated = client.get(url, headers=ADMIN).json['expedition']
+    more = deepcopy(updated)
+    more['modules'][0]['steps'][0]['blocks'].append(deepcopy(step['blocks'][0]))
+    assert edit(client, url, more, lease).status_code == 400
+    assert academy.store.get(path) == before_refusal
+    updated['startPage']['title']['nl'] = 'Nieuwe start'
+    response = edit(client, url, updated, lease)
+    assert response.status_code == 200, response.json
+    saved = response.json['expedition']
+    corrected = saved['modules'][0]['steps'][0]
+    assert corrected['id'] != 'stap 1'
+    assert [block['id'] for block in corrected['blocks']].count('video') == 2
+    corrected['blocks'][-1]['id'] = 'repaired-video'
+    assert edit(client, url, saved, lease).status_code == 200
+    assert client.post(url + '/duplicate', headers=ADMIN, json={}).status_code == 201
+
+
+def test_a_repaired_step_follows_its_known_station_if_the_stations_are_reordered(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    original = academy.store.get(path)
+    a = original['modules'][0]
+    b = deepcopy(a)
+    b['id'] = 'other-station'
+    b['steps'][0].update(id='other-step', blocks=[], title={'nl': 'Ander', 'de': 'Anders', 'en': ''})
+    original['modules'].append(b)
+    del a['steps'][0]['id']
+    academy.store.put(path, original)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    updated = client.get(url, headers=ADMIN).json['expedition']
+    updated['modules'][0]['steps'][0]['title']['nl'] = 'Andere tekst in de oude stap'
+    updated['modules'].reverse()
+    result = edit(client, url, updated, lease)
+    assert result.status_code == 200, result.json
+    other, repaired = result.json['expedition']['modules']
+    assert not other['steps'][0]['title'].get('_review')
+    assert repaired['steps'][0]['title']['_review'] == {'de': True}
+
+
+def test_a_new_step_at_a_legacy_steps_slot_does_not_inherit_its_translation_review(academy):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    original = academy.store.get(path)
+    steps = original['modules'][0]['steps']
+    original_step = steps[0]
+    del original_step['id']
+    original_step['title']['_review'] = {'de': True}
+    known = deepcopy(original_step)
+    known.update(id='known-step', blocks=[], title={'nl': 'Bekend', 'de': 'Bekannt', 'en': ''})
+    steps.append(known)
+    academy.store.put(path, original)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    updated = client.get(url, headers=ADMIN).json['expedition']
+    old, known = updated['modules'][0]['steps']
+    copied = {**deepcopy(known), 'id': 'copied-step'}
+    updated['modules'][0]['steps'] = [copied, known, old]
+    result = edit(client, url, updated, lease)
+    assert result.status_code == 200, result.json
+    copied, known, old = result.json['expedition']['modules'][0]['steps']
+    assert not copied['title'].get('_review') and not known['title'].get('_review')
+    assert old['title']['_review'] == {'de': True}
+
+
 def test_a_duplicated_parent_can_be_repaired_before_its_children(academy):
     client = academy.client
     url, course = create(client)
@@ -393,9 +508,9 @@ def test_exported_translation_file_does_not_replace_edits_since_its_export(acade
     assert client.get(url, headers=ADMIN).json['expedition']['startPage']['title']['de'] == 'Neu'
 
 
-@pytest.mark.parametrize('encoding', ['utf-8-sig', 'cp1252'])
+@pytest.mark.parametrize(('encoding', 'format_name'), [('utf-8-sig', ''), ('cp1252', 'windows-1252'), ('mac_roman', 'macintosh')])
 @pytest.mark.parametrize('separator_hint', ['', 'sep=;\r\n'])
-def test_excel_translation_file_can_use_semicolons_quotes_and_line_breaks(academy, separator_hint, encoding):
+def test_excel_translation_file_can_use_semicolons_quotes_and_line_breaks(academy, separator_hint, encoding, format_name):
     client = academy.client
     url, _ = create(client)
     endpoint = url + '/translations'
@@ -410,7 +525,7 @@ def test_excel_translation_file_can_use_semicolons_quotes_and_line_breaks(academ
     data = (separator_hint + out.getvalue()).encode(encoding)
     def upload():
         return client.post(endpoint + '/import?target=de', headers=ADMIN,
-                           data={'file': (io.BytesIO(data), 'vertalingen.csv')})
+                           data={'file': (io.BytesIO(data), 'vertalingen.csv'), 'encoding': format_name})
     accepted = upload()
     assert accepted.status_code == 200, accepted.json
     assert accepted.json['expedition']['startPage']['title']['de'] == row['target_de']
@@ -434,10 +549,54 @@ def test_undecodable_csv_upload_is_rejected_without_writing_replacement_characte
     writer.writeheader()
     writer.writerow(row)
     raw = prefix + out.getvalue().encode('utf-8').replace(b'BADBYTE', invalid)
-    refused = client.post(endpoint + '/import?target=de', headers=ADMIN, data={'file': (io.BytesIO(raw), 'bad.csv')})
+    refused = client.post(endpoint + '/import?target=de', headers=ADMIN, data={'file': (io.BytesIO(raw), 'bad.csv'), 'encoding': 'windows-1252'})
     assert refused.status_code == 400 and 'could not be read' in refused.json['error']
     unchanged = client.get(url, headers=ADMIN).json['expedition']
     assert unchanged['revision'] == course['revision'] and unchanged['startPage']['title']['de'] == 'Hallo'
+
+
+@pytest.mark.parametrize(('locale', 'guidance'), [('nl', 'Laad de vertaaleditor opnieuw'), ('de', 'Laden Sie den Übersetzungseditor neu')])
+def test_unmarked_older_excel_upload_asks_for_an_encoding_before_saving_any_row(academy, locale, guidance):
+    client = academy.client
+    client.set_cookie('xped-language', locale)
+    url, course = create(client)
+    endpoint = url + '/translations'
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    out = io.StringIO(newline='')
+    writer = csv.DictWriter(out, fieldnames=rows[0].keys())
+    writer.writeheader()
+    for row in rows:
+        if row['field_key'] in ('startPage.title', 'mod.station.title'):
+            writer.writerow({**row, 'target_de': 'Grüße'})
+    response = client.post(endpoint + '/import?target=de', headers=ADMIN,
+                           data={'file': (io.BytesIO(out.getvalue().encode('mac_roman')), 'legacy.csv')})
+    assert response.status_code == 400
+    assert guidance in response.json['error'] and 'CSV UTF-8' in response.json['error']
+    saved = client.get(url, headers=ADMIN).json['expedition']
+    assert saved['revision'] == course['revision']
+    assert saved['startPage']['title']['de'] == 'Hallo' and saved['modules'][0]['title']['de'] == 'Eins'
+
+
+def test_translation_upload_accepts_two_mib_including_a_complete_last_row_and_refuses_a_larger_file(academy):
+    client = academy.client
+    course = draft()
+    course['startPage']['subtitle'] = {'nl': 'Lees verder'}
+    created = client.post(LIBRARY, headers=ADMIN, json=course)
+    assert created.status_code == 201
+    url = LIBRARY + '/' + created.json['expedition']['id']
+    endpoint = url + '/translations/import?target=de'
+    header = b'field_key,target_de\n'
+    row = b'startPage.subtitle,Lesen Sie weiter\n'
+    limit = 2 * 1024 * 1024
+    contents = header + b'\n' * (limit - len(header) - len(row)) + row
+    accepted = client.post(endpoint, headers=ADMIN, data={'file': (io.BytesIO(contents), 'full.csv')})
+    assert accepted.status_code == 200, accepted.json
+    assert accepted.json['appliedCount'] == 1
+    assert accepted.json['expedition']['startPage']['subtitle']['de'] == 'Lesen Sie weiter'
+    refused = client.post(endpoint, headers=ADMIN, data={'file': (io.BytesIO(contents + b'\n'), 'larger.csv')})
+    assert refused.status_code == 413 and 'CSV' in refused.json['error']
+    assert client.get(url, headers=ADMIN).json['expedition']['revision'] == accepted.json['expedition']['revision']
 
 
 @pytest.mark.parametrize('malformation', ['missing version header', 'missing version cell', 'extra cell'])

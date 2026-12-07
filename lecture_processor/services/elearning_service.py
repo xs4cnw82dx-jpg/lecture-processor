@@ -20,6 +20,7 @@ from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
 from google.cloud.firestore_v1.field_path import FieldPath
 from itsdangerous import BadData, URLSafeTimedSerializer
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
@@ -59,6 +60,7 @@ MAX_STEP_COMMENTS = 60
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
+MAX_TRANSLATION_CSV_BYTES = 2 * 1024 * 1024
 ALLOWED_AUDIO_MIMES = {
     'audio/mpeg': 'mp3',
     'audio/mp3': 'mp3',
@@ -1348,17 +1350,32 @@ def export_translations_csv(runtime, expedition_id: str):
 
 
 def _uploaded_csv_text():
-    if 'file' in request.files:
-        raw_bytes = request.files['file'].read(2 * 1024 * 1024)
-        # A BOM declares UTF-8. Without one, desktop Excel can also write Windows-1252.
-        encodings = ('utf-8-sig',) if raw_bytes.startswith(b'\xef\xbb\xbf') else ('utf-8', 'cp1252')
-        for encoding in encodings:
-            try:
-                return raw_bytes.decode(encoding)
-            except UnicodeDecodeError:
-                continue
-        raise model.ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400)
-    return str(payload().get('csv') or '')
+    if 'file' not in request.files:
+        return str(payload().get('csv') or '')
+    uploaded_file = request.files['file']
+    raw = uploaded_file.read(MAX_TRANSLATION_CSV_BYTES + 1)
+    if len(raw) > MAX_TRANSLATION_CSV_BYTES:
+        raise RequestEntityTooLarge()
+    academy = current_app.config.get('XPED_ACADEMY')
+    chosen = (request.form.get('encoding') or uploaded_file.mimetype_params.get('charset') or '').lower()
+    codecs = {'utf-8': 'utf-8-sig', 'windows-1252': 'cp1252', 'macintosh': 'mac_roman'}
+    has_bom = raw.startswith(b'\xef\xbb\xbf')
+    if has_bom:
+        encodings = ('utf-8-sig',)  # A UTF-8 declaration takes precedence over a legacy choice.
+    elif academy and chosen:
+        encodings = (codecs[chosen],) if chosen in codecs else ()
+    else:
+        encodings = ('utf-8',) if academy else ('utf-8', 'cp1252')
+    for encoding in encodings:
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    if academy and not chosen and not has_bom:
+        # Older tabs cannot ask which legacy Excel format produced these bytes.
+        from lecture_processor.blueprints.academy_language import translate as academy_translate
+        raise model.ElearningError(academy_translate('builder.legacyCsvEncoding'), 400)
+    raise model.ElearningError('This CSV file could not be read. Export a fresh translation file and try again.', 400)
 
 
 def import_translations_csv(runtime, expedition_id: str):

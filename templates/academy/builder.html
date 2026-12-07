@@ -89,6 +89,32 @@
   {% include 'elearning/builder_translation.html' %}
   {% include 'academy/builder_preview.html' %}
   {% include 'academy/builder_dialogs.html' %}
+  <dialog class="el-dialog el-dialog-sm" id="el-tr-encoding-dialog" closedby="any" aria-labelledby="el-tr-encoding-title" aria-describedby="el-tr-encoding-help">
+    <div class="el-dialog-header">
+      <h2 id="el-tr-encoding-title" tabindex="-1" autofocus>{{ xped_t('builder.csvEncodingTitle') }}</h2>
+    </div>
+    <form method="dialog" class="el-dialog-body">
+      <p id="el-tr-encoding-help">{{ xped_t('builder.csvEncodingHelp') }}</p>
+      <fieldset class="ac-removal-choices" aria-labelledby="el-tr-encoding-title">
+        {% for encoding, label in [('macintosh', xped_t('builder.csvEncodingMac')), ('windows-1252', xped_t('builder.csvEncodingWindows'))] %}
+        <div class="ac-removal-option">
+          <label>
+            <input type="radio" name="encoding" value="{{ encoding }}" aria-labelledby="el-tr-label-{{ encoding }}" aria-describedby="el-tr-preview-{{ encoding }}" required>
+            <span>
+              <strong id="el-tr-label-{{ encoding }}">{{ label }}</strong>
+              <small id="el-tr-preview-{{ encoding }}" translate="no" dir="auto"></small>
+              {% if encoding == 'windows-1252' %}<small id="el-tr-encoding-unavailable" hidden>{{ xped_t('builder.csvEncodingInvalidWindows') }}</small>{% endif %}
+            </span>
+          </label>
+        </div>
+        {% endfor %}
+      </fieldset>
+      <div class="el-dash-actions">
+        <button type="submit" class="btn" value="cancel" formnovalidate>{{ tr("Cancel") }}</button>
+        <button type="submit" class="btn primary" value="import" disabled>{{ xped_t('builder.csvEncodingImport') }}</button>
+      </div>
+    </form>
+  </dialog>
   <dialog class="el-dialog" id="ac-step-dialog" closedby="any" aria-labelledby="ac-step-dialog-title">
     <div class="el-dialog-header">
       <h2 id="ac-step-dialog-title">{{ xped_t('builder.stepSettings') }}</h2>

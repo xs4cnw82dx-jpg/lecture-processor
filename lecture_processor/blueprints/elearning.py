@@ -56,6 +56,10 @@ def _guard_rate_limits():
         # Bound public submissions independently of the app-wide lecture upload limit.
         if request.endpoint == 'elearning.api_expedition_upload_asset':
             request.max_content_length = service.MAX_AUDIO_BYTES + 1024 * 1024
+        elif (request.endpoint == 'elearning.api_expedition_translations_import'
+              and current_app.config.get('XPED_ACADEMY') and request.mimetype == 'multipart/form-data'):
+            # A full-size file still needs room for its multipart headers and the encoding choice.
+            request.max_content_length = service.MAX_TRANSLATION_CSV_BYTES + 64 * 1024
         elif request.endpoint in ('elearning.api_public_submit', 'elearning.api_public_live_answer'):
             request.max_content_length = 512 * 1024
         else:
@@ -99,6 +103,9 @@ def _apply_video_frame_csp(response):
 
 @elearning_bp.errorhandler(RequestEntityTooLarge)
 def _request_too_large(_error):
+    if request.endpoint == 'elearning.api_expedition_translations_import' and current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.blueprints.academy_language import translate
+        return jsonify(error=translate('builder.csvFileTooLarge')), 413
     messages = {
         'elearning.api_public_submit': 'This learning response is too large to save.',
         'elearning.api_expedition_upload_asset': 'Choose an image of at most 10 MB or audio of at most 15 MB.',
