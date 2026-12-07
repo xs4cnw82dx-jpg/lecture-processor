@@ -15,6 +15,7 @@
   const historyKey = 'xped.finder.history';
   let optionSerial = 0;
   let account, uid, salt = '', history = [], entries = [], pending, ready = false, failed = false;
+  let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
 
   function writeHistory() {
     try {
@@ -41,7 +42,7 @@
   function changeMember(nextUid) {
     const previousUid = uid;
     uid = nextUid;
-    clearResults();
+    clearResults(!previousUid);
     history = [];
     salt = '';
     readHistory();
@@ -64,7 +65,24 @@
     });
   }
 
-  function clearResults() {
+  const destination = option => option.href || option.textContent;
+
+  function rememberHighlight() {
+    const option = document.getElementById(query.getAttribute('aria-activedescendant'));
+    if (option) highlighted = destination(option);
+  }
+
+  function restoreHighlight() {
+    const option = highlighted && Array.from(dialog.querySelectorAll('[role="option"]'))
+      .find(item => !item.closest('[hidden]') && destination(item) === highlighted);
+    if (!option) return;
+    option.setAttribute('aria-selected', 'true');
+    query.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({block:'nearest'});
+  }
+
+  function clearResults(keepHighlight) {
+    if (keepHighlight) rememberHighlight(); else highlighted = '';
     entries = [];
     ready = false;
     failed = false;
@@ -173,6 +191,7 @@
   }
 
   function render() {
+    rememberHighlight();
     query.removeAttribute('aria-activedescendant');
     pages.forEach(page => page.setAttribute('aria-selected', 'false'));
     extra.replaceChildren();
@@ -202,10 +221,11 @@
     }
     loadError.hidden = !failed;
     noResults.hidden = failed || pages.some(page => !page.hidden) || !!extra.childElementCount || !!recent.length || !!pending;
+    restoreHighlight();
   }
 
   async function load() {
-    clearResults();
+    clearResults(true);
     if (!dialog.open || !uid || uid !== account?.currentUser?.uid) { render(); return; }
     const request = {};
     pending = request;
@@ -249,11 +269,15 @@
     if (dialog.open) load();
   });
   loadError.querySelector('button').addEventListener('click', () => { query.focus(); void load(); });
-  query.addEventListener('input', render);
+  query.addEventListener('input', () => {
+    highlighted = '';
+    query.removeAttribute('aria-activedescendant');
+    render();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && dialog.open) load();
   });
-  window.addEventListener('pagehide', clearResults);
+  window.addEventListener('pagehide', () => clearResults());
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     if (uid) readHistory();
