@@ -1158,6 +1158,7 @@
     "library.templateBedrijvenO5": "Ihr Arbeits- und Erholungsplan",
     "library.invalidJson": "Diese Datei enthält kein gültiges JSON.",
     "trash.title": "{count, plural, =0 {Papierkorb} one {Papierkorb (1)} other {Papierkorb (#)}}",
+    "trash.filteredTitle": "Papierkorb ({visible} von {count})",
     "trash.help": "Expeditionen bleiben hier 30 Tage. Danach werden sie samen mit ihren Ergebnissen endgültig gelöscht. In der Zwischenzeit kann sie niemand öffnen.",
     "trash.moveTitle": "In den Papierkorb?",
     "trash.moveEffect": "Der Teilnahmelink funktioniert dann nicht mehr und eine laufende Präsentation endet. Ihre Ergebnisse bleiben erhalten. Sie können die Expedition 30 Tage lang wiederherstellen.",

@@ -1158,6 +1158,7 @@
     "library.templateBedrijvenO5": "Jouw werk- en herstelplan",
     "library.invalidJson": "Dit bestand bevat geen geldige JSON.",
     "trash.title": "{count, plural, =0 {Prullenbak} one {Prullenbak (1)} other {Prullenbak (#)}}",
+    "trash.filteredTitle": "Prullenbak ({visible} van {count})",
     "trash.help": "Expedities blijven hier 30 dagen staan. Daarna worden ze definitief verwijderd, met hun resultaten. Niemand kan ze intussen openen.",
     "trash.moveTitle": "Naar de prullenbak?",
     "trash.moveEffect": "De deelnemerslink werkt dan niet meer en een lopende presentatie stopt. Je resultaten blijven bewaard. Je kunt de expeditie 30 dagen terugzetten.",
