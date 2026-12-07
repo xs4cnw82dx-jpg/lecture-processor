@@ -223,7 +223,7 @@ def test_older_course_with_an_unidentified_item_can_be_saved_without_spreading_a
     assert saved.json['expedition']['startPage']['title']['_review']['de']
 
 
-@pytest.mark.parametrize('bad_id', [None, 'stap 1'])
+@pytest.mark.parametrize('bad_id', [None, 'stap 1', ['oud'], {'oud': 'id'}])
 @pytest.mark.parametrize('level', ['station', 'step', 'block'])
 def test_source_edits_inside_a_repaired_item_mark_its_translated_fields_for_review(academy, level, bad_id):
     client = academy.client
@@ -262,13 +262,14 @@ def test_source_edits_inside_a_repaired_item_mark_its_translated_fields_for_revi
     assert saved['subtitle']['_review'] == {'de': True}
 
 
-def test_invalid_parent_id_can_be_repaired_around_existing_collisions_without_spreading_them(academy):
+@pytest.mark.parametrize('bad_id', ['stap 1', ['oud'], {'oud': 'id'}])
+def test_invalid_parent_id_can_be_repaired_around_existing_collisions_without_spreading_them(academy, bad_id):
     client = academy.client
     url, course = create(client)
     path = 'elearning_expeditions/' + course['id']
     original = academy.store.get(path)
     step = original['modules'][0]['steps'][0]
-    step['id'] = 'stap 1'
+    step['id'] = bad_id
     step['blocks'].append(deepcopy(step['blocks'][0]))
     academy.store.put(path, original)
     lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
@@ -283,7 +284,7 @@ def test_invalid_parent_id_can_be_repaired_around_existing_collisions_without_sp
     assert response.status_code == 200, response.json
     saved = response.json['expedition']
     corrected = saved['modules'][0]['steps'][0]
-    assert corrected['id'] != 'stap 1'
+    assert corrected['id'] != bad_id
     assert [block['id'] for block in corrected['blocks']].count('video') == 2
     corrected['blocks'][-1]['id'] = 'repaired-video'
     assert edit(client, url, saved, lease).status_code == 200
@@ -313,7 +314,8 @@ def test_a_repaired_step_follows_its_known_station_if_the_stations_are_reordered
     assert repaired['steps'][0]['title']['_review'] == {'de': True}
 
 
-def test_a_new_step_at_a_legacy_steps_slot_does_not_inherit_its_translation_review(academy):
+@pytest.mark.parametrize('keep_original', [True, False])
+def test_a_new_step_at_a_legacy_steps_slot_does_not_inherit_its_translation_review(academy, keep_original):
     client = academy.client
     url, course = create(client)
     path = 'elearning_expeditions/' + course['id']
@@ -330,12 +332,88 @@ def test_a_new_step_at_a_legacy_steps_slot_does_not_inherit_its_translation_revi
     updated = client.get(url, headers=ADMIN).json['expedition']
     old, known = updated['modules'][0]['steps']
     copied = {**deepcopy(known), 'id': 'copied-step'}
-    updated['modules'][0]['steps'] = [copied, known, old]
+    copied['title'].update(nl='Bekend (kopie)', de='Bekannt (Kopie)')
+    updated['modules'][0]['steps'] = [copied, known] + ([old] if keep_original else [])
     result = edit(client, url, updated, lease)
     assert result.status_code == 200, result.json
-    copied, known, old = result.json['expedition']['modules'][0]['steps']
+    copied, known, *retained = result.json['expedition']['modules'][0]['steps']
     assert not copied['title'].get('_review') and not known['title'].get('_review')
-    assert old['title']['_review'] == {'de': True}
+    if keep_original:
+        assert retained[0]['title']['_review'] == {'de': True}
+
+
+@pytest.mark.parametrize('change_sources', [True, False])
+@pytest.mark.parametrize('client_ids', [True, False])
+def test_two_unidentified_steps_keep_their_own_review_state_through_edits_and_reorders(academy, change_sources, client_ids):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    raw = academy.store.get(path)
+    steps = raw['modules'][0]['steps']
+    first = steps[0]
+    del first['id']
+    first['blocks'] = []
+    second = deepcopy(first)
+    second['title'] = {'nl': 'Tweede', 'de': 'Zweiter', 'en': ''}
+    known = deepcopy(first)
+    known.update(id='known-copy', title={'nl': 'Kopie', 'de': 'Kopie', 'en': ''})
+    steps.extend([second, known])
+    academy.store.put(path, raw)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    update = client.get(url, headers=ADMIN).json['expedition']
+    one, two, copied = update['modules'][0]['steps']
+    if client_ids:
+        one['id'], two['id'] = 'stp_clientOne', 'stp_clientTwo'
+    if change_sources:
+        one['title']['nl'] += ' gewijzigd'
+        two['title']['nl'] += ' gewijzigd'
+    else:
+        update['modules'][0]['steps'] = [two, copied, one]
+    saved = edit(client, url, update, lease)
+    assert saved.status_code == 200, saved.json
+    flags = {s['title']['de']: bool(s['title'].get('_review', {}).get('de'))
+             for s in saved.json['expedition']['modules'][0]['steps']}
+    assert flags == {'Schritt': change_sources, 'Zweiter': change_sources, 'Kopie': False}
+
+
+@pytest.mark.parametrize('edited_count', [0, 1, 2])
+def test_identical_german_text_on_unidentified_steps_only_flags_changed_sources(academy, edited_count):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    raw = academy.store.get(path)
+    steps = raw['modules'][0]['steps']
+    del steps[0]['id']
+    steps[0]['blocks'] = []
+    second = deepcopy(steps[0])
+    second['title']['nl'] = 'Tweede stap'
+    steps.append(second)
+    academy.store.put(path, raw)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    payload = client.get(url, headers=ADMIN).json['expedition']
+    authored = payload['modules'][0]['steps']
+    for step in authored[:edited_count]:
+        step['title']['nl'] += ' gewijzigd'
+    authored.reverse()
+    result = edit(client, url, payload, lease)
+    assert result.status_code == 200, result.json
+    for saved in result.json['expedition']['modules'][0]['steps']:
+        title = saved['title']
+        assert bool(title.get('_review', {}).get('de')) == title['nl'].endswith('gewijzigd')
+
+
+def test_a_legacy_source_comparison_preserves_the_original_stored_model():
+    from lecture_processor.domains.elearning import model
+
+    previous = model.normalize_expedition_payload(draft())
+    del previous['modules'][0]['steps'][0]['id']
+    original = deepcopy(previous)
+    submitted = deepcopy(previous)
+    submitted['modules'][0]['steps'][0]['title']['nl'] += ' gewijzigd'
+    updated = model.validate_authored_expedition(submitted, previous, unique_ids=True)
+    model.mark_translations_for_review(previous, updated, 'nl', canonical_source=True, submitted=submitted)
+    assert previous == original
+    assert updated['modules'][0]['steps'][0]['title']['_review'] == {'de': True}
 
 
 def test_a_duplicated_parent_can_be_repaired_before_its_children(academy):
@@ -533,6 +611,32 @@ def test_excel_translation_file_can_use_semicolons_quotes_and_line_breaks(academ
     refreshed = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
     versions = {item['field_key']: item for item in csv.DictReader(io.StringIO(refreshed.data.decode('utf-8-sig')))}
     assert versions['startPage.title']['target_version'] == hashlib.sha256(row['target_de'].encode('utf-8')).hexdigest()
+
+
+@pytest.mark.parametrize('legacy_format,from_header', [('macintosh', False), ('windows-1252', True)])
+def test_utf8_translation_file_preserves_edited_and_unchanged_rows_despite_a_legacy_label(academy, legacy_format, from_header):
+    client = academy.client
+    course = draft()
+    course['modules'][0]['title']['de'] = 'Öl und Füße'
+    created = client.post(LIBRARY, headers=ADMIN, json=course)
+    assert created.status_code == 201
+    endpoint = LIBRARY + '/' + created.json['expedition']['id'] + '/translations'
+    exported = client.get(endpoint + '/export.csv?target=de', headers=ADMIN)
+    rows = list(csv.DictReader(io.StringIO(exported.data.decode('utf-8-sig'))))
+    next(row for row in rows if row['field_key'] == 'startPage.title')['target_de'] = 'Grüße'
+    out = io.StringIO(newline='')
+    writer = csv.DictWriter(out, fieldnames=rows[0].keys())
+    writer.writeheader()
+    writer.writerows(rows)
+    mime = f'text/csv; charset={legacy_format}' if from_header else 'text/csv'
+    data = {'file': (io.BytesIO(out.getvalue().encode('utf-8')), 'translations.csv', mime)}
+    if not from_header:
+        data['encoding'] = legacy_format
+    saved = client.post(endpoint + '/import?target=de', headers=ADMIN, data=data)
+    assert saved.status_code == 200, saved.json
+    assert saved.json['expedition']['startPage']['title']['de'] == 'Grüße'
+    assert saved.json['expedition']['modules'][0]['title']['de'] == 'Öl und Füße'
+    assert saved.json['appliedCount'] == 1
 
 
 @pytest.mark.parametrize('prefix,invalid', [(b'', b'\x81'), (b'\xef\xbb\xbf', b'\xfc')])

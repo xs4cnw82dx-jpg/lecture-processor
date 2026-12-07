@@ -805,7 +805,7 @@ def save_expedition(runtime, expedition_id: str):
         next_exp.update(normalized)
         elearning_storage.attach_new_media(unit, current, next_exp)
         model.mark_translations_for_review(
-            current, next_exp, edited_lang, canonical_source=current_app.config.get('XPED_ACADEMY'),
+            current, next_exp, edited_lang, canonical_source=current_app.config.get('XPED_ACADEMY'), submitted=body,
         )
         next_exp['revision'] = int(current.get('revision', 1)) + 1
         next_exp['updated_at'] = now()
@@ -1363,7 +1363,7 @@ def _uploaded_csv_text():
     if has_bom:
         encodings = ('utf-8-sig',)  # A UTF-8 declaration takes precedence over a legacy choice.
     elif academy and chosen:
-        encodings = (codecs[chosen],) if chosen in codecs else ()
+        encodings = ('utf-8', codecs[chosen]) if chosen in codecs else ()
     else:
         encodings = ('utf-8',) if academy else ('utf-8', 'cp1252')
     for encoding in encodings:

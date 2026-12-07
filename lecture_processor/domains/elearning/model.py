@@ -266,13 +266,22 @@ def drawing_markups(course: object) -> frozenset:
     return frozenset(found)
 
 
+def _structure_id(item):
+    return str(item.get('id') or '').strip()
+
+
+def _structure_children(item, key):
+    children = item.get(key)
+    return children if isinstance(children, list) else []
+
+
 def _structure_items(course):
-    for mi, module in enumerate(course.get('modules') or []):
-        yield (mi,), module.get('id')
-        for si, step in enumerate(module.get('steps') or []):
-            yield (mi, si), step.get('id')
-            for bi, block in enumerate(step.get('blocks') or []):
-                yield (mi, si, bi), block.get('id')
+    for mi, module in enumerate(_structure_children(course, 'modules')):
+        yield (mi,), _structure_id(module)
+        for si, step in enumerate(_structure_children(module, 'steps')):
+            yield (mi, si), _structure_id(step)
+            for bi, block in enumerate(_structure_children(step, 'blocks')):
+                yield (mi, si, bi), _structure_id(block)
 
 
 def _valid_structure_id(key):
@@ -1424,25 +1433,28 @@ def _walk_localized_fields(expedition: dict):
 
     for m_idx, mod in enumerate(expedition.get('modules', [])):
         # An old item without an ID has no translation key. Saving it supplies a new ID.
-        if not mod.get('id'):
+        module_id = _structure_id(mod)
+        if not module_id:
             continue
-        m_prefix = f"mod.{mod['id']}"
+        m_prefix = f'mod.{module_id}'
         m_label = f'Station {m_idx + 1}'
         yield (f'{m_prefix}.title', f'{m_label} · Title', mod['title'])
         yield (f'{m_prefix}.subtitle', f'{m_label} · Subtitle', mod['subtitle'])
         yield (f'{m_prefix}.milestoneMessage', f'{m_label} · Milestone', mod['milestoneMessage'])
         for s_idx, step in enumerate(mod.get('steps', [])):
-            if not step.get('id'):
+            step_id = _structure_id(step)
+            if not step_id:
                 continue
-            s_prefix = f"{m_prefix}.stp.{step['id']}"
+            s_prefix = f'{m_prefix}.stp.{step_id}'
             s_label = f'{m_label} · Step {s_idx + 1}'
             yield (f'{s_prefix}.title', f'{s_label} · Title', step['title'])
             if step.get('phoneText'):
                 yield (f'{s_prefix}.phoneText', f'{s_label} · Phone', step['phoneText'])
             for b_idx, blk in enumerate(step.get('blocks', [])):
-                if not blk.get('id'):
+                block_id = _structure_id(blk)
+                if not block_id:
                     continue
-                b_prefix = f"{s_prefix}.blk.{blk['id']}"
+                b_prefix = f'{s_prefix}.blk.{block_id}'
                 b_name = BLOCK_LOCATION_LABELS.get(blk['type'], blk['type'])
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
                 data = blk.get('data') or {}
@@ -1511,36 +1523,73 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False) -> di
     return coverage
 
 
-def _previous_with_repaired_ids(previous, updated):
+def _localized_entries(value, path=()):
+    if isinstance(value, dict):
+        if any(isinstance(value.get(lang), str) for lang in SUPPORTED_LANGUAGES):
+            yield path, value
+        else:
+            for key, child in value.items():
+                if isinstance(child, (dict, list)):
+                    yield from _localized_entries(child, (*path, key))
+    elif isinstance(value, list):
+        for child in value:
+            yield from _localized_entries(child, path)
+
+
+def _previous_with_repaired_ids(previous, updated, submitted):
     """Use unambiguous repaired IDs to compare translations without modifying the stored course."""
     known_ids = {key for _, key in _structure_items(previous)}
     if all(_valid_structure_id(key) for key in known_ids):
         return previous
-    current_counts = Counter(key for _, key in _structure_items(updated))
+    current = dict(_structure_items(updated))
+    current_counts = Counter(current.values())
+    generated = {current[slot] for slot, key in _structure_items(submitted or {})
+                 if slot in current and not _valid_structure_id(key)}
     comparison = deepcopy(previous)
+    source = normalize_lang(updated.get('defaultLanguage'))
+
+    def evidence(item):
+        # A retained translation or a stable child can identify an item even when its Dutch text or position changed.
+        texts = sorted((field, lang, loc[lang]) for field, loc in _localized_entries(item) for lang in SUPPORTED_LANGUAGES
+                       if lang != source and isinstance(loc.get(lang), str) and loc[lang])
+        child_ids = tuple(sorted(key for child in (_structure_children(item, 'steps') or _structure_children(item, 'blocks'))
+                                 if _valid_structure_id(key := _structure_id(child))))
+        return item.get('type'), tuple(texts), child_ids
 
     def align(old_parent, new_parent, level):
         children = ('modules', 'steps', 'blocks')[level]
-        old_items = old_parent.get(children) or []
-        new_items = new_parent.get(children) or []
-        old_counts = Counter(item.get('id') for item in old_items)
+        old_items = _structure_children(old_parent, children)
+        new_items = _structure_children(new_parent, children)
+        old_counts = Counter(_structure_id(item) for item in old_items)
         new_by_id = {item['id']: item for item in new_items}
         new_counts = Counter(item['id'] for item in new_items)
-        # Block type can distinguish a repaired video from a newly added image in the same step.
-        unidentified = Counter(item.get('type') for item in old_items if not _valid_structure_id(item.get('id')))
-        fresh = Counter(item.get('type') for item in new_items if item['id'] not in known_ids)
+        unidentified = Counter(item.get('type') for item in old_items if not _valid_structure_id(_structure_id(item)))
+        generated_here = Counter(item.get('type') for item in new_items if item['id'] in generated)
+        old_evidence = {}
+        new_evidence = {}
+        if unidentified:
+            for item in old_items:
+                old_evidence.setdefault(evidence(item), []).append(item)
+            for item in new_items:
+                new_evidence.setdefault(evidence(item), []).append(item)
         for index, old_item in enumerate(old_items):
-            key = old_item.get('id')
+            key = _structure_id(old_item)
             if _valid_structure_id(key):
                 if old_counts[key] != 1 or new_counts[key] != 1:
                     continue
                 new_item = new_by_id[key]
             else:
-                # With no usable ID, a slot is evidence only if a copy or reorder cannot also account for it.
                 kind = old_item.get('type')
-                if index >= len(new_items) or unidentified[kind] != 1 or fresh[kind] != 1:
+                signature = evidence(old_item)
+                matches = new_evidence.get(signature, [])
+                if any(signature[1:]) and len(old_evidence[signature]) == 1 and len(matches) == 1:
+                    new_item = matches[0]
+                elif (index < len(new_items) and unidentified[kind] == generated_here[kind] == 1
+                      and new_items[index]['id'] in generated):
+                    # The submitted item itself lacked a valid ID. An explicitly identified copy never qualifies.
+                    new_item = new_items[index]
+                else:
                     continue
-                new_item = new_items[index]
                 new_id = new_item['id']
                 if new_item.get('type') != kind or new_id in known_ids or current_counts[new_id] != 1:
                     continue
@@ -1548,14 +1597,34 @@ def _previous_with_repaired_ids(previous, updated):
             if level < 2:
                 align(old_item, new_item, level + 1)
 
+        for signature, candidates in new_evidence.items():
+            originals = old_evidence.get(signature, [])
+            if len(originals) < 2 or not any(not _valid_structure_id(_structure_id(item)) for item in originals):
+                continue
+            # Several siblings may share all their translations. Build a comparison for a clearly changed
+            # field, keeping each candidate's own flags and leaving existing or copied text untouched.
+            previous_text = {}
+            for item in originals:
+                for path, loc in _localized_entries(item):
+                    previous_text.setdefault(path, set()).add(loc.get(source, ''))
+            for item in candidates:
+                if item['id'] in known_ids or current_counts[item['id']] != 1:
+                    continue
+                baseline = deepcopy(item)
+                for path, loc in _localized_entries(baseline):
+                    alternatives = previous_text.get(path)
+                    if alternatives and loc.get(source, '') not in alternatives:
+                        loc[source] = next(iter(alternatives))
+                old_items.append(baseline)
+
     align(comparison, updated, 0)
     return comparison
 
 
-def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang: str, *, canonical_source=False) -> dict:
+def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang: str, *, canonical_source=False, submitted=None) -> dict:
     """When source text changes in edited_lang, flag existing other-language translations for review."""
     if canonical_source:
-        previous_exp = _previous_with_repaired_ids(previous_exp, next_exp)
+        previous_exp = _previous_with_repaired_ids(previous_exp, next_exp, submitted)
     prev_map = {k: deepcopy(v) for k, _, v in _walk_localized_fields(previous_exp)}
     safe_lang = normalize_lang(edited_lang)
     source = normalize_lang(next_exp.get('defaultLanguage')) if canonical_source else None
