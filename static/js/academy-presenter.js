@@ -72,7 +72,7 @@
     slideNode: null,
     part: 0,
     // Changes waiting for the running request, and the last state the server confirmed.
-    queued: null,
+    queued: [],
     busy: false,
     confirmed: null,
     slideDir: 'next',
@@ -242,17 +242,20 @@
     }
     broadcastNotes();
     if (state.busy) {
-      // A hidden card toggles, so that change is never merged with another one.
-      if ('toggleHideReflection' in patch) return;
-      state.queued = Object.assign(state.queued || {}, patch);
+      // Settings may share a request. Send each moderation click separately and in order.
+      var last = state.queued[state.queued.length - 1];
+      if (last && !('toggleHideReflection' in last) && !('toggleHideReflection' in patch)) {
+        Object.assign(last, patch);
+      } else {
+        state.queued.push(patch);
+      }
       return;
     }
     state.busy = true;
     var next = patch;
     while (next && state.session) {
-      state.queued = null;
       await sendPatch(next);
-      next = state.queued;
+      next = state.queued.shift();
     }
     state.busy = false;
   }
@@ -273,9 +276,11 @@
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
       // A newer click is already on screen; its own answer follows.
-      if (!state.queued) applyPresenterState(data, seq);
+      if (!state.queued.length) applyPresenterState(data, seq);
     } catch (err) {
-      state.queued = null;
+      // Roll back dependent settings but still send deliberate moderation clicks.
+      state.queued = state.queued.filter(function (change) { return 'toggleHideReflection' in change; })
+        .map(function (change) { return { toggleHideReflection: change.toggleHideReflection }; });
       state.sharedParts = '';
       state.sharedPages = '';
       state.session = state.confirmed.session;
@@ -829,6 +834,7 @@
   }
   function signInAgain() {
     state.session = null;
+    state.queued = [];
     showProblem(uiText('presenter.signInAgain'), false);
   }
 
@@ -854,6 +860,7 @@
         throw Object.assign(new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.startFailed')), { shown: true });
       }
       await fontsReady();
+      if (state.session && state.session.code !== data.session.code) state.queued = [];
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};

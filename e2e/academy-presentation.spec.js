@@ -932,6 +932,62 @@ test('word answers are cards: the same answer once with a count, the most freque
   for (const text of ['Rust', 'stress']) expect(reloaded[text], text).toEqual(first[text]);
 });
 
+for (const [clicks, settingFails] of [[1, false], [2, false], [1, true]]) {
+  const scenario = clicks === 2 ? 'two card presses' : 'one card press';
+  test(scenario + ' while a presenter setting ' + (settingFails ? 'fails' : 'saves'), async ({ academyPage: page, academyOrigin, request }) => {
+    const { goTo, slideWith, code } = await startSession(page, academyOrigin, request);
+    await goTo(slideWith('wordcloud'));
+    await answerAs(request, academyOrigin, code, 'blk_1_1', [['lrn_card_busy', ['Rust', 'Pijn']]]);
+    await page.locator('#xp-btn-results').click();
+    const card = page.locator('.xp-answer-card').filter({ has: page.getByText('Pijn', { exact: true }) });
+    const hide = card.getByRole('button', { name: 'Verberg' });
+    await expect(hide).toBeVisible();
+    const url = academyOrigin + '/api/elearning/live-sessions/' + code;
+    const state = async () => (await (await request.get(url + '/presenter-state', {
+      headers: { Authorization: 'Bearer academy-preview-token' },
+    })).json()).aggregates.blk_1_1.items;
+    const id = (await state()).find(item => item.text === 'Pijn').id;
+    const sent = [], completed = [];
+    page.on('response', response => {
+      const req = response.request();
+      if (req.method() === 'PATCH' && response.url() === url && response.ok()) {
+        const toggle = req.postDataJSON().toggleHideReflection;
+        if (toggle) completed.push(toggle);
+      }
+    });
+    let release, saving;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { saving = resolve; });
+    await page.route(url, async route => {
+      if (route.request().method() === 'PATCH') {
+        const change = route.request().postDataJSON();
+        if (change.toggleHideReflection) sent.push(change.toggleHideReflection);
+        if ('votingLocked' in change) {
+          saving();
+          await gate;
+          if (settingFails) return route.fulfill({ status: 503 });
+        }
+      }
+      await route.continue();
+    });
+    try {
+      await page.locator('#xp-btn-lock').click();
+      await started;
+      for (let i = 0; i < clicks; i++) await hide.click();
+      await expect(hide).toBeFocused();
+    } finally { release(); }
+    await expect.poll(() => sent).toEqual(Array(clicks).fill(id));
+    await expect.poll(() => completed).toEqual(Array(clicks).fill(id));
+    const hidden = clicks === 1;
+    await expect.poll(async () => (await state()).find(item => item.id === id).hidden).toBe(hidden);
+    await page.reload();
+    const text = hidden ? 'Verborgen antwoord' : 'Pijn';
+    const action = hidden ? 'Toon weer' : 'Verberg';
+    const restored = page.locator('.xp-answer-card').filter({ has: page.getByText(text, { exact: true }) });
+    await expect(restored.getByRole('button', { name: action })).toBeVisible();
+  });
+}
+
 test('a long question above many choices stands whole, and the line under the choices has its own room', async ({ academyPage: page, academyOrigin, request }) => {
   const text = nl => ({ nl, de: '', en: '' });
   const { goTo, slideWith, code } = await startSession(page, academyOrigin, request, 'wij-teams-live', course => {
