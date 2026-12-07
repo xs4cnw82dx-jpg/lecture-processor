@@ -1072,8 +1072,14 @@
 
   // The privacy page leads back to this session, also when its code was typed on this page.
   var privacyLink = doc.getElementById('xl-privacy-link');
-  doc.getElementById('xl-forget').addEventListener('toggle', function () {
-    if (this.open) this.querySelector('.xl-forget-confirm').scrollIntoView({ block: 'nearest' });
+  var forgetPanel = doc.getElementById('xl-forget');
+  function showEraseActions() {
+    if (forgetPanel.open) forgetPanel.querySelector('.xl-forget-confirm').scrollIntoView({ block: 'nearest' });
+  }
+  forgetPanel.addEventListener('toggle', showEraseActions);
+  // When the disclosure animates, the page can only scroll its full height after it opens.
+  forgetPanel.addEventListener('transitionend', function (event) {
+    if (event.target === forgetPanel || event.target === forgetPanel.querySelector('summary')) showEraseActions();
   });
   doc.getElementById('xl-forget-confirm').addEventListener('click', function () {
     write(keepKey(), null);

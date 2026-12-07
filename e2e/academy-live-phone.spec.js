@@ -150,6 +150,12 @@ test('single choice uses one Tab stop and arrow keys select and send an answer',
     await expect(radios.last()).toBeFocused();
     await page.keyboard.press('Tab');
     expect(await radios.evaluateAll(options => options.includes(document.activeElement))).toBe(false);
+    await page.locator('#xl-forget summary').click();
+    const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
+    await expect.poll(() => erase.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 3));
+    })).toBe(true);
   } finally { await context.close(); }
 });
 
