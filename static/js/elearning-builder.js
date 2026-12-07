@@ -6186,6 +6186,52 @@
     return uiText('Every station keeps at least one step. Add another step before deleting this one, or delete the whole station. ').trim();
   }
 
+  /* Check-ups: a picture question that repeats an earlier one (data.checkupOf). The editor drops the link of a
+     check-up whose question no longer comes before it (Model.syncCheckups), so an undo puts the links back. */
+  function checkupLinks() {
+    var links = {};
+    (state.exp.modules || []).forEach(function (mod) {
+      (mod.steps || []).forEach(function (step) {
+        (step.blocks || []).forEach(function (block) {
+          if (block.type === 'image_choice' && block.data && block.data.checkupOf) links[block.id] = block.data.checkupOf;
+        });
+      });
+    });
+    return links;
+  }
+  // Inside a change: links whose check-up and question both exist come back; syncCheckups then checks their order.
+  function restoreCheckupLinks(links) {
+    if (!academyUi) return;
+    Object.keys(links).forEach(function (id) {
+      var block = findLiveBlock(id);
+      if (block && block.data && !block.data.checkupOf && findLiveBlock(links[id])) block.data.checkupOf = links[id];
+    });
+  }
+  // The check-ups that would lose their question with the steps in this order, as Model.syncCheckups decides.
+  function lostCheckups(steps) {
+    var earlier = {};
+    var lost = [];
+    steps.forEach(function (step) {
+      (step.blocks || []).forEach(function (block) {
+        if (block.type !== 'image_choice' || !block.data) return;
+        if (block.data.checkupOf && earlier[block.data.checkupOf]) return;
+        if (block.data.checkupOf) lost.push(step);
+        earlier[block.id] = true;
+      });
+    });
+    return lost;
+  }
+
+  // Whether a copy is still exactly as it was made, whatever the order of its keys.
+  function sameContent(a, b) {
+    function stable(value) {
+      if (Array.isArray(value)) return value.map(stable);
+      if (!value || typeof value !== 'object') return value;
+      return Object.keys(value).sort().reduce(function (out, key) { out[key] = stable(value[key]); return out; }, {});
+    }
+    return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+  }
+
   // `focusAfter` gives the keyboard a place once the step is gone; by default the step now chosen in the outline.
   async function deleteStep(modId, stepId, focusAfter) {
     var mod = moduleById(modId);
@@ -6200,12 +6246,21 @@
     var removedIdx = liveMod.steps.indexOf(liveStep);
     var removedStep = clone(liveStep);
     var targetModId = liveMod.id;
+    var links = checkupLinks();
+    // Deleting another step than the chosen one keeps the choice.
+    var wasChosen = state.selectedTarget.type === 'step' && state.selectedTarget.stepId === liveStep.id;
     if (!mutate(function () {
       liveMod.steps = liveMod.steps.filter(function (s) { return s.id !== liveStep.id; });
       // Keep incoming rules repairable. A scoped undo immediately restores their destination.
-      state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
+      if (wasChosen) state.selectedTarget = { type: 'step', moduleId: liveMod.id, stepId: liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)].id };
     }, { label: uiText('delete step') })) return;
-    (focusAfter || focusOutlineSelection)();
+    if (focusAfter) focusAfter();
+    else if (wasChosen) focusOutlineSelection();
+    else {
+      // The keyboard continues at the step that took its place in the outline.
+      var neighbour = liveMod.steps[Math.min(removedIdx, liveMod.steps.length - 1)];
+      outlineModulesEl.querySelector('.el-step-row[data-step-id="' + CSS.escape(neighbour.id) + '"]')?.focus();
+    }
     var affected = liveMod.steps.filter(function (other) {
       return (other.branching || []).some(function (rule) { return rule.targetStepId === liveStep.id; });
     }).map(function (other) { return Model.getLocalized(other.title, lang, defLang) || uiText('Untitled step'); });
@@ -6214,7 +6269,8 @@
       if (!m || m.steps.some(function (s) { return s.id === removedStep.id; })) return;
       mutate(function () {
         m.steps.splice(Math.min(removedIdx, m.steps.length), 0, removedStep);
-        state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
+        restoreCheckupLinks(links);
+        if (wasChosen) state.selectedTarget = { type: 'step', moduleId: targetModId, stepId: removedStep.id };
       }, { label: uiText('restore step') });
     });
   }
@@ -6233,6 +6289,7 @@
     }
     var removedModIdx = state.exp.modules.indexOf(liveMod);
     var removedMod = clone(liveMod);
+    var links = checkupLinks();
     if (!mutate(function () {
       state.exp.modules = state.exp.modules.filter(function (m) { return m.id !== liveMod.id; });
       state.selectedTarget = { type: 'startPage' };
@@ -6242,6 +6299,7 @@
       if (state.exp.modules.some(function (m) { return m.id === removedMod.id; })) return;
       mutate(function () {
         state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, removedMod);
+        restoreCheckupLinks(links);
         state.selectedTarget = { type: 'step', moduleId: removedMod.id, stepId: removedMod.steps[0].id };
       }, { label: uiText('restore station') });
     });
@@ -6315,8 +6373,35 @@
       warning.appendChild(warningText);
       box.appendChild(warning);
     }
+    // Moving the steps to the end of a station can put a check-up before its question, which ends the link.
+    var cut = document.createElement('div');
+    cut.className = 'ac-notice ac-removal-checkups';
+    cut.dataset.tone = 'warning';
+    cut.setAttribute('role', 'status');
+    var cutText = document.createElement('p');
+    cutText.className = 'ac-notice-text';
+    cut.appendChild(cutText);
+    box.appendChild(cut);
+    function cutCheckups(targetId) {
+      var order = [];
+      state.exp.modules.forEach(function (other) {
+        if (other === mod) return;
+        order = order.concat(other.steps || []);
+        if (other.id === targetId) order = order.concat(steps);
+      });
+      var lost = lostCheckups(order);
+      var names = [];
+      lost.forEach(function (step) {
+        var title = outlineStepTitle(step);
+        if (!names.includes(title)) names.push(title);
+      });
+      return { count: lost.length, names: names };
+    }
     function sync() {
       if (warning) warning.hidden = !remove.input.checked;
+      var lost = move.input.checked && select ? cutCheckups(select.value) : { count: 0 };
+      cut.hidden = !lost.count;
+      if (lost.count) cutText.textContent = uiText('builder.moveCutsCheckups', { count: lost.count, steps: lost.names.join(', ') });
     }
     group.addEventListener('change', sync);
     sync();
@@ -6328,9 +6413,19 @@
   function moveStepsAndDeleteStation(station, targetId) {
     var target = moduleById(targetId);
     var moving = (station.steps || []).slice();
-    if (!target || target === station || !moving.length || target.steps.length + moving.length > MAX_STEPS_PER_STATION) return;
+    if (!moving.length || target === station) return;
+    // A colleague's save may have removed or filled the station while the question was open.
+    if (!target) {
+      showToast(uiText('builder.moveTargetGone'), 'error');
+      return;
+    }
+    if (target.steps.length + moving.length > MAX_STEPS_PER_STATION) {
+      showToast(uiText('builder.moveTargetFull', { station: outlineModuleTitle(target, state.exp.modules.indexOf(target)), max: MAX_STEPS_PER_STATION }), 'error');
+      return;
+    }
     var removedModIdx = state.exp.modules.indexOf(station);
     var removedMod = clone(station);
+    var links = checkupLinks();
     if (!mutate(function () {
       target.steps = target.steps.concat(moving);
       state.exp.modules = state.exp.modules.filter(function (m) { return m !== station; });
@@ -6358,6 +6453,7 @@
           return place.mod.steps.splice(place.index, 1)[0];
         }).filter(Boolean);
         state.exp.modules.splice(Math.min(removedModIdx, state.exp.modules.length), 0, restored);
+        restoreCheckupLinks(links);
         state.collapsedModules[restored.id] = false;
         state.selectedTarget = { type: 'step', moduleId: restored.id, stepId: restored.steps[0].id };
         state.selectedBlockId = '';
@@ -6416,10 +6512,16 @@
       state.selectedTarget = { type: 'step', moduleId: mod.id, stepId: copy.id };
       state.selectedBlockId = '';
     }, { label: uiText('builder.duplicateStepChange') })) return;
+    var made = clone(copy);
     focusOutlineSelection();
     showToast(uiText('builder.stepDuplicated'), function () {
       var place = stepPlace(copy.id);
       if (!place || place.mod.steps.length <= 1) return;
+      // Later work in the copy is not thrown away by this undo.
+      if (!sameContent(place.mod.steps[place.index], made)) {
+        showToast(uiText('builder.copyChanged'));
+        return;
+      }
       mutate(function () {
         place.mod.steps.splice(place.index, 1);
         var original = stepPlace(stepId);
@@ -6444,9 +6546,15 @@
       state.selectedTarget = { type: 'step', moduleId: copy.id, stepId: copy.steps[0].id };
       state.selectedBlockId = '';
     }, { label: uiText('builder.duplicateStationChange') })) return;
+    var made = clone(copy);
     outlineModulesEl.querySelector('[data-mod-id="' + CSS.escape(copy.id) + '"] .el-module-title-btn')?.focus();
     showToast(uiText('builder.stationDuplicated'), function () {
       if (!moduleById(copy.id) || state.exp.modules.length <= 1) return;
+      // Later work in the copy, such as a step moved into it, is not thrown away by this undo.
+      if (!sameContent(moduleById(copy.id), made)) {
+        showToast(uiText('builder.copyChanged'));
+        return;
+      }
       mutate(function () {
         state.exp.modules = state.exp.modules.filter(function (mod) { return mod.id !== copy.id; });
         var original = moduleById(modId);
@@ -6556,6 +6664,8 @@
       });
       panel.appendChild(button);
     });
+    // A context menu reported from inside the menu (the menu key on an item) opens nothing else.
+    panel.addEventListener('contextmenu', function (event) { event.preventDefault(); });
     panel.addEventListener('keydown', function (event) {
       var items = Array.from(panel.querySelectorAll('[role="menuitem"]'));
       var at = items.indexOf(document.activeElement);

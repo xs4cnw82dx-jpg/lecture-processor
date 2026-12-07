@@ -78,7 +78,7 @@ The editor stops each text at the length the server keeps (`Model.LIMITS` in `st
 
 ## Steps and stations in the editor
 
-The bar above the canvas has a button to delete the current step; the only step of a station stays. A right-click on a step or station in the outline, or the menu key or Shift+F10 on it, opens a menu to duplicate or delete it. Deleting a station asks what happens to its steps: they move to the end of another station (the last one unless the author picks another), keeping their answers, or they are deleted with it. A copy comes right after its original with "(kopie)" or "(Kopie)" after its names, and its station, steps and blocks get new ids, as the server requires. Jumps and check-ups inside the copy point to the copy. Results stay with the original blocks.
+The bar above the canvas has a button to delete the current step; the only step of a station stays. A right-click on a step or station in the outline, or the menu key or Shift+F10 on it, opens a menu to duplicate or delete it. Deleting a station asks what happens to its steps: they move to the end of another station (the last one unless the author picks another), keeping their answers, or they are deleted with it. The dialog warns when the move would put a check-up before its question, which ends that link; undo links it again. A copy comes right after its original with "(kopie)" or "(Kopie)" after its names, and its station, steps and blocks get new ids, as the server requires. Jumps and check-ups inside the copy point to the copy. Results stay with the original blocks. Undo removes a copy only while it is unchanged.
 
 ## Phone preview
 

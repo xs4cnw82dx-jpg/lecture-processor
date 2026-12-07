@@ -132,10 +132,23 @@ test('the outline menu opens with a right-click, the menu key and Shift+F10, and
   await expect(sole).toHaveAccessibleDescription(/Elk station heeft minstens één stap nodig/);
   await sole.click({ force: true });
   await expect(menu).toBeVisible();
+  // A context menu reported on an item (the menu key) opens no browser menu on top.
+  expect(await sole.evaluate(item => !item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))).toBe(true);
   // A click elsewhere closes it, and nothing changed.
   await page.locator('#el-canvas-crumb').click();
   await expect(menu).toHaveCount(0);
   await expect(stepTitles(page)).toHaveCount(3);
+
+  // Deleting another step than the chosen one keeps the choice; the keyboard goes to the step in its place.
+  await expect(page.locator('.el-step-row[aria-current="step"]')).toHaveText(/Eerste/);
+  await second.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Stap verwijderen' }).click();
+  await expect(stepTitles(page)).toHaveText(['1. Eerste', '1. Laatste']);
+  await expect(page.locator('.el-step-row[aria-current="step"]')).toHaveText(/Eerste/);
+  await expect(page.locator('.el-step-row').first()).toBeFocused();
+  await undoToast(page, 'Stap verwijderd.').click();
+  await expect(stepTitles(page)).toHaveText(['1. Eerste', '2. Tweede', '1. Laatste']);
+  await expect(page.locator('.el-step-row[aria-current="step"]')).toHaveText(/Eerste/);
 
   // The start page keeps the browser's own menu.
   await page.locator('#el-nav-start-page').click({ button: 'right' });
@@ -203,6 +216,17 @@ test('duplicating a step and a station saves copies with their own ids, right af
   await expect(page.locator('.el-module-title-btn')).toHaveText(['Wat is pijn?', 'Afsluiting']);
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
   await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules.map(m => m.title.nl)).toEqual(['Wat is pijn?', 'Afsluiting']);
+
+  // Once the copy has changed, the undo of the toast keeps it and says how to remove it.
+  await page.locator('.el-module-title-btn').first().focus();
+  await page.keyboard.press('Shift+F10');
+  await page.keyboard.press('Enter');
+  const toast = page.locator('.ac-toast').filter({ has: page.getByText('Station gedupliceerd.', { exact: true }) });
+  await toast.hover();
+  await page.locator('[data-mod-id]').nth(1).locator('[data-move-step][data-dir="down"]').first().click();
+  await toast.getByRole('button', { name: 'Ongedaan maken' }).click();
+  await expect(page.locator('.ac-toast').filter({ hasText: 'De kopie is intussen gewijzigd. Verwijder hem via het menu.' })).toBeVisible();
+  await expect(page.locator('.el-module-title-btn')).toHaveText(['Wat is pijn?', 'Wat is pijn? (kopie)', 'Afsluiting']);
 });
 
 test('deleting a station moves its steps to the chosen station or deletes them too, and undo restores both', async ({ academyPage: page, academyOrigin, request }) => {
@@ -299,7 +323,7 @@ test('answered questions still ask first: a step warns, and a station warns only
   await page.locator('.el-module-head').first().click({ button: 'right', position: { x: 70, y: 10 } });
   await page.getByRole('menuitem', { name: 'Station verwijderen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Station verwijderen?' });
-  const warning = dialog.locator('.ac-notice[data-tone="warning"]');
+  const warning = dialog.locator('.ac-notice[data-tone="warning"]').filter({ hasText: 'deelnemer' });
   // Moving keeps every answer.
   await expect(dialog.getByRole('radio', { name: 'Naar een ander station verplaatsen' })).toBeChecked();
   await expect(warning).toBeHidden();
@@ -308,4 +332,44 @@ test('answered questions still ask first: a step warns, and a station warns only
   await dialog.getByRole('button', { name: 'Annuleren' }).click();
   await expect(dialog).toBeHidden();
   await expect(stepTitles(page)).toHaveCount(3);
+});
+
+test('moving a station\'s steps after a check-up warns, and undo links the check-up to its question again', async ({ academyPage: page, academyOrigin, request }) => {
+  const question = block('image_choice', data => { data.question = Model.loc('Hoe voel je je nu?', '', 'Wie fühlen Sie sich jetzt?'); });
+  const checkup = block('image_choice', data => { data.checkupOf = question.id; });
+  const course = await createCourse(request, academyOrigin, 'Check-up', [
+    station(0, 'Begin', 'Anfang', [step('A1', 'A1', [block('richtext')])]),
+    station(1, 'Meting', 'Messung', [step('M1', 'M1', [question])]),
+    station(2, 'Einde', 'Ende', [step('E1', 'E1', [checkup])]),
+  ]);
+  expect(course.modules[2].steps[0].blocks[0].data.checkupOf).toBe(question.id);
+  await openStep(page, academyOrigin, course);
+  const dialog = page.getByRole('dialog', { name: 'Station verwijderen?' });
+  const cut = dialog.locator('.ac-notice[data-tone="warning"]').filter({ hasText: 'check-up' });
+
+  await page.locator('.el-module-head').nth(1).click({ button: 'right', position: { x: 70, y: 10 } });
+  await page.getByRole('menuitem', { name: 'Station verwijderen' }).click();
+  // The last station is the default, and there the question would come after its check-up.
+  const where = dialog.getByRole('button', { name: /^Naar station/ });
+  await expect(where).toHaveAccessibleName('Naar station Einde');
+  await expect(cut).toHaveText('Een check-up komt dan vóór zijn vraag en verliest die koppeling. Het gaat om: E1');
+  await where.click();
+  await page.getByRole('option', { name: 'Begin' }).click();
+  await expect(cut).toBeHidden();
+  await where.click();
+  await page.getByRole('option', { name: 'Einde' }).click();
+  await expect(cut).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Samen met het station verwijderen' }).check();
+  await expect(cut).toBeHidden();
+  await dialog.getByRole('radio', { name: 'Naar een ander station verplaatsen' }).check();
+  await dialog.getByRole('button', { name: 'Station verwijderen' }).click();
+
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules[1].steps.map(s => [s.title.nl, s.blocks[0].data.checkupOf || '']))
+    .toEqual([['E1', ''], ['M1', '']]);
+
+  await undoToast(page, 'Station verwijderd. De stap staat nu in Einde.').click();
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await expect.poll(async () => (await stored(request, academyOrigin, course.id)).modules.map(m => m.steps.map(s => s.blocks[0].data.checkupOf || '')))
+    .toEqual([[''], [''], [question.id]]);
 });
