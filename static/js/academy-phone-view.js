@@ -99,6 +99,7 @@
     }
     function watch() {
       watching?.disconnect();
+      if (!frame?.contentDocument?.body) return;
       let waiting;
       watching = new MutationObserver(() => { clearTimeout(waiting); waiting = setTimeout(check, 300); });
       watching.observe(frame.contentDocument.body, { childList: true, subtree: true });
@@ -193,7 +194,13 @@
       async show(position) {
         const turn = ++asked;
         root.XpedPhoneHost = host;
-        const loaded = await options.load();
+        let loaded;
+        try {
+          loaded = await options.load();
+        } catch (error) {
+          if (turn === asked) throw error;
+          return;
+        }
         if (turn !== asked) return;
         data = loaded;
         answers = {};
