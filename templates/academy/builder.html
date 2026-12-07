@@ -33,9 +33,11 @@
         {# On a phone the name shows here, ending in "…" when it is longer than the bar; tapping it edits the field below. #}
         <span class="el-title-shown" id="el-title-shown" aria-hidden="true"></span>
         <button type="button" class="el-btn el-btn-sm" id="el-title-done">{{ tr("Done") }}</button>
-        <span id="el-share-visibility" hidden></span>
-        <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>
-        <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden><span class="el-save-retry-label">{{ xped_t('builder.retryShort') }}</span></button>
+        <div class="ac-editor-status">
+          <span id="el-share-visibility" hidden></span>
+          <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>
+          <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden><span class="el-save-retry-label">{{ xped_t('builder.retryShort') }}</span></button>
+        </div>
       </div>
     </div>
 

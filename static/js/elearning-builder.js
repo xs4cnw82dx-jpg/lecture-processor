@@ -1584,6 +1584,7 @@
       if (academyUi) ux.clearToasts('editor');
       else toastEl.hidden = true;
     }
+    if (state.mode === 'preview' && nextMode !== 'preview' && phoneView) phoneView.hide();
     state.mode = nextMode;
     updateEditorHeading();
     if (academyUi && nextMode === 'edit') refreshEditLanguages();
@@ -1599,6 +1600,8 @@
     trSec.hidden = nextMode !== 'translate';
     pvSec.hidden = nextMode !== 'preview';
     var activeSec = nextMode === 'edit' ? editSec : (nextMode === 'translate' ? trSec : pvSec);
+    var skip = academyUi && document.querySelector('.skip-link');
+    if (skip) skip.hash = activeSec.id;
     activeSec.classList.remove('el-mode-entering');
     void activeSec.offsetWidth;
     activeSec.classList.add('el-mode-entering');
@@ -3025,6 +3028,12 @@
     });
   }
 
+  function updateCanvasWidth() {
+    var simulatePhone = state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
+    canvasFrameEl.classList.toggle('is-mobile', simulatePhone);
+    canvasFrameEl.setAttribute('aria-label', simulatePhone ? uiText('Editing canvas at phone width') : uiText('Editing canvas at available width'));
+  }
+
   function renderCanvas() {
     rememberEditingPosition();
     renderStepTools();
@@ -3032,9 +3041,7 @@
     var defLang = state.exp.defaultLanguage || 'nl';
     canvasCardEl.lang = lang;
     canvasFrameEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
-    var simulatePhone = state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
-    canvasFrameEl.classList.toggle('is-mobile', simulatePhone);
-    canvasFrameEl.setAttribute('aria-label', simulatePhone ? uiText('Editing canvas at phone width') : uiText('Editing canvas at available width'));
+    updateCanvasWidth();
 
     if (state.selectedTarget.type === 'startPage') {
       canvasCrumbEl.textContent = uiText('Start Page · ') + lang.toUpperCase();
@@ -7011,23 +7018,46 @@
     onStep: function (slide) { state.previewPos = Object.assign({}, state.previewPos, { view: 'step', modIdx: slide.moduleIndex, stepIdx: slide.stepIndex }); },
   });
 
+  function updatePreviewWidth() {
+    var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
+    previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
+    previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
+    previewContainerEl.setAttribute('aria-label', simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
+    return simulatePhone;
+  }
+
   function renderPreviewMode() {
     if (!state.exp) return;
     var pLang = state.previewLang || state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
     previewContainerEl.lang = pLang;
     previewContainerEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
-    var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
-    previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
-    previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
-    previewContainerEl.setAttribute('aria-label', simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
+    var simulatePhone = updatePreviewWidth();
     previewContainerEl.textContent = '';
     var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
     if (phoneView) phoneView.hide();
     if (simulatePhone && phoneView) {
       var shown = visibleMods[state.previewPos.modIdx] && visibleMods[state.previewPos.modIdx].steps[state.previewPos.stepIdx];
       phoneView.show({ view: ['start', 'summary'].includes(state.previewPos.view) ? state.previewPos.view : 'step', stepId: shown && shown.id })
-        .catch(function (error) { previewContainerEl.textContent = error.message; });
+        .catch(function () {
+          var notice = document.createElement('div');
+          notice.className = 'ac-notice';
+          notice.dataset.tone = 'error';
+          notice.setAttribute('role', 'alert');
+          var message = document.createElement('p');
+          message.className = 'ac-notice-text';
+          message.textContent = uiText('phonePreview.failed');
+          var actions = document.createElement('div');
+          actions.className = 'ac-notice-actions';
+          var retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'el-btn el-btn-sm';
+          retry.textContent = uiText('Retry');
+          retry.addEventListener('click', renderPreviewMode);
+          actions.appendChild(retry);
+          notice.append(message, actions);
+          previewContainerEl.replaceChildren(notice);
+        });
       return;
     }
 
@@ -7061,7 +7091,7 @@
     var share = state.exp.share || {};
     // The audience of a beamer is never asked for consent there.
     if (state.previewPos.view === 'step' && state.previewViewport !== 'beamer' && share.collectResponses && !state.previewPos.consent) {
-      RouteMap.renderConsent(previewContainerEl, pLang, visibleMods, share, function (choice) {
+      RouteMap.renderConsent(previewContainerEl, pLang, visibleMods, { ...share, activeTimeDisclosure: !!academyUi }, function (choice) {
         state.previewPos.consent = choice;
         renderPreviewMode();
       });
@@ -7617,7 +7647,6 @@
     var body = document.getElementById('el-picker-body');
     var q = String(query || '').trim().toLowerCase();
     body.textContent = '';
-    var anyRendered = false;
     var firstItem = null;
     pickerCategories().forEach(function (cat) {
       if (pickerCategory !== 'all' && cat.key !== pickerCategory) return;
@@ -7629,7 +7658,6 @@
         return hay.indexOf(q) >= 0;
       });
       if (!items.length) return;
-      anyRendered = true;
       var sec = document.createElement('div');
       sec.className = 'el-picker-cat';
       var h3 = document.createElement('h3');
@@ -7669,20 +7697,36 @@
       sec.appendChild(grid);
       body.appendChild(sec);
     });
-    if (firstItem) renderPickerPreview(firstItem);
-    else {
-      pickerItem = null;
-      document.getElementById('el-picker-custom-option').hidden = true;
-      document.getElementById('el-picker-insert').disabled = true;
-      document.getElementById('el-picker-preview').textContent = '';
-      document.getElementById('el-picker-preview-heading').textContent = uiText('No matching block');
+    var pane = blockPickerDialog.querySelector('.el-picker-preview-pane');
+    pane.hidden = !firstItem;
+    if (firstItem) {
+      renderPickerPreview(firstItem);
+      return;
     }
-    if (!anyRendered) {
-      var empty = document.createElement('p');
-      empty.className = 'xped-caption';
-      empty.textContent = uiText('No blocks match "') + q + uiText('". Try keywords like YouTube, stelling, bronnen, balans, or slider.');
-      body.appendChild(empty);
-    }
+    pickerItem = null;
+    blockPickerDialog.classList.remove('is-reviewing-block');
+    document.getElementById('el-picker-insert').disabled = true;
+    var empty = document.createElement('div');
+    empty.className = 'el-picker-empty';
+    var message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    message.textContent = uiText('No matching block');
+    var clear = document.createElement('button');
+    clear.className = 'el-btn el-btn-sm';
+    clear.type = 'button';
+    clear.textContent = uiText('Clear search');
+    clear.addEventListener('click', function () {
+      var input = document.getElementById('el-picker-search');
+      input.value = '';
+      if (!q) {
+        pickerCategory = 'all';
+        renderBlockPickerCats();
+      }
+      renderBlockPickerList('');
+      input.focus();
+    });
+    empty.append(message, clear);
+    body.appendChild(empty);
   }
 
   document.getElementById('el-picker-change').addEventListener('click', function () {
@@ -8325,12 +8369,9 @@
   }
   window.matchMedia('(max-width: 720px)').addEventListener('change', function () {
     if (!state.exp) return;
-    var narrow = window.matchMedia('(max-width: 720px)').matches;
-    [[canvasFrameEl, state.viewport, 'Editing canvas'], [previewContainerEl, state.previewViewport, 'Learner preview']].forEach(function (entry) {
-      var phone = !narrow && entry[1] === 'mobile';
-      entry[0].classList.toggle('is-mobile', phone && !(phoneView && entry[0] === previewContainerEl));
-      entry[0].setAttribute('aria-label', entry[2] + (phone ? uiText(' at phone width') : uiText(' at available width')));
-    });
+    updateCanvasWidth();
+    if (phoneView && state.mode === 'preview' && state.previewViewport === 'mobile') renderPreviewMode();
+    else updatePreviewWidth();
   });
   var pvSamplePeers = document.getElementById('el-pv-sample-peers');
   if (pvSamplePeers) {
