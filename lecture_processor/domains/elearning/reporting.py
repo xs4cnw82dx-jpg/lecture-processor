@@ -215,10 +215,14 @@ def _grade(block, answer):
         return None
     if block['type'] == 'myth_fact':
         return answer == data.get('correctAnswer', 'myth')
-    if block['type'] in ('mcq', 'image_choice') and data.get('graded'):
+    if block['type'] in ('mcq', 'image_choice') and data.get('graded', block['type'] == 'mcq'):
         correct = {opt['id'] for opt in data.get('options', []) if opt.get('isCorrect')}
-        selected = set(answer if isinstance(answer, list) else [answer])
-        return selected == correct if correct else None
+        selected = answer if isinstance(answer, list) else [answer]
+        if not correct or not all(isinstance(choice, str) for choice in selected):
+            return None
+        if (block.get('settings') or {}).get('allowMultiple'):
+            return set(selected) == correct
+        return selected[0] in correct
     return None
 
 

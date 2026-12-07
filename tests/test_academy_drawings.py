@@ -95,30 +95,42 @@ def test_a_drawing_that_cannot_be_kept_is_refused_with_a_reason(library, body, r
     assert reason in response.json['error']
 
 
-def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(library):
+def test_a_removed_drawing_waits_until_it_is_put_back_or_removed_for_good(library, monkeypatch):
     client, db = library
     made = client.post(API, json={'title': 'Zon', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
     url = API + '/' + made['id']
     changed = client.put(url, json={'title': 'Zon op', 'svgMarkup': WIDE.replace('#FFD617', '#1fe4a9')}, headers=headers('colleague'))
     assert changed.status_code == 200 and 'updatedBy' not in changed.json['drawing']
     assert db.get('academy_drawings/' + made['id'])['updatedBy'] == 'colleague@example.test'
+    monkeypatch.setattr(studio, 'now', lambda: 1600000000.0)
     assert client.delete(url, headers=headers()).json == {'removed': True}
     state = listing(client)
     assert made['id'] not in [item['id'] for item in state['drawings']]
     assert [item['title'] for item in state['removed']] == ['Zon op']
+    assert client.delete(url, headers=headers('colleague')).json == {'removed': True}
+    old = {'trashVersion': state['removed'][0]['trashVersion']}
+    assert listing(client)['removed'][0]['trashVersion'] == old['trashVersion']
     assert client.put(url, json={'title': 'Nee', 'svgMarkup': WIDE}, headers=headers()).status_code == 409
     assert client.post(url + '/restore', headers=headers()).json['drawing']['title'] == 'Zon op'
+    assert client.delete(url + '/purge', headers=headers(), json=old).status_code == 409
     assert client.delete(url, headers=headers()).status_code == 200
-    assert client.delete(url, headers=headers()).json == {'deleted': True}
+    assert client.delete(url + '/purge', headers=headers(), json={}).status_code == 400
+    assert client.delete(url + '/purge', headers=headers(), json=old).status_code == 409
+    current = {'trashVersion': listing(client)['removed'][0]['trashVersion']}
+    assert client.delete(url + '/purge', headers=headers('visitor'), json=current).status_code == 403
+    assert client.delete(url + '/purge', headers=headers(), json=current).json == {'deleted': True}
+    assert client.delete(url + '/purge', headers=headers(), json=current).json == {'deleted': True}
     assert db.get('academy_drawings/' + made['id']) is None
 
 
-def test_a_drawing_of_the_academy_stays_away_once_it_was_removed_for_good(library):
-    client, _ = library
+def test_a_drawing_already_in_the_trash_can_be_removed_for_good(library):
+    client, db = library
     first = listing(client)['drawings'][0]
     url = API + '/' + first['id']
-    client.delete(url, headers=headers())
-    client.delete(url, headers=headers())
+    path = 'academy_drawings/' + first['id']
+    db.put(path, dict(db.get(path), deletedAt=1234567890.125))
+    removed = listing(client)['removed'][0]
+    assert client.delete(url + '/purge', json={'trashVersion': removed['trashVersion']}, headers=headers()).status_code == 200
     assert first['id'] not in [item['id'] for item in listing(client)['drawings'] + listing(client)['removed']]
 
 
