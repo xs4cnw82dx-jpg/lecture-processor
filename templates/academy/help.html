@@ -1,21 +1,79 @@
 {% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
+{# The overview's stylesheet also holds the help and index page styles. #}
+{% set academy_style = 'home' %}
 {% block title %}{{ xped_t('help.title') }} · xPED Academy{% endblock %}
 {% block body_attrs %} class="academy-body"{% endblock %}
+{# A catalogue text marks button and tab names with [brackets]; they are shown in bold. #}
+{% macro rich(text) -%}
+  {%- set parts = text.split('[') -%}
+  {{ parts[0] }}{% for part in parts[1:] %}{% set pieces = part.split(']', 1) %}<b class="ac-ui-name">{{ pieces[0] }}</b>{{ pieces[1] if pieces|length > 1 else '' }}{% endfor %}
+{%- endmacro %}
+{% set topics = [
+  ('maken', 'help.create'), ('delen', 'help.share'), ('groepen', 'help.groups'), ('presenteren', 'help.present'),
+  ('resultaten', 'help.results'), ('vertalen', 'help.translation'), ('tekeningen', 'help.drawings'), ('deelnemers', 'help.learner')] %}
 {% block body %}
   {% include '_academy_header.html' %}
   <main class="ac-settings-page ac-help" id="main-content" tabindex="-1">
     <h1>{{ xped_t('help.title') }}</h1>
-    <section><h2>{{ xped_t('help.create') }}</h2>
-      <p>{{ xped_t('help.createHelp') }}</p>
-      <a class="ac-inline-link" href="/expedities">{{ xped_t('help.courses') }}</a>
-    </section>
-    <section><h2>{{ xped_t('help.translation') }}</h2>
-      <p>{{ xped_t('help.translationHelp') }}</p>
-      <a class="ac-inline-link" href="/vertalingen">{{ xped_t('help.translations') }}</a>
-    </section>
-    <section><h2>{{ xped_t('help.learner') }}</h2>
-      <p>{{ xped_t('help.learnerHelp') }}</p>
-      <a class="ac-inline-link" href="/privacy">{{ xped_t('help.privacy') }}</a>
-    </section>
+    <p class="ac-help-intro">{{ xped_t('help.intro') }}</p>
+    <nav class="ac-help-toc" aria-labelledby="ac-help-toc-title">
+      <h2 id="ac-help-toc-title">{{ xped_t('help.contents') }}</h2>
+      <ol>{% for anchor, key in topics %}<li><a href="#{{ anchor }}">{{ xped_t(key) }}</a></li>{% endfor %}</ol>
+    </nav>
+    <div class="ac-help-topics">
+      <section id="maken" class="ac-help-topic" aria-labelledby="maken-title"><h2 id="maken-title">{{ xped_t('help.create') }}</h2>
+        <p>{{ rich(xped_t('help.createHelp')) }}</p>
+        <a class="ac-inline-link" href="/expedities">{{ xped_t('help.courses') }}</a>
+      </section>
+      <section id="delen" class="ac-help-topic" aria-labelledby="delen-title"><h2 id="delen-title">{{ xped_t('help.share') }}</h2>
+        <p>{{ rich(xped_t('help.shareHelp')) }}</p>
+        <p>{{ rich(xped_t('help.shareResults')) }}</p>
+      </section>
+      <section id="groepen" class="ac-help-topic" aria-labelledby="groepen-title"><h2 id="groepen-title">{{ xped_t('help.groups') }}</h2>
+        <p>{{ rich(xped_t('help.groupsHelp')) }}</p>
+      </section>
+      <section id="presenteren" class="ac-help-topic" aria-labelledby="presenteren-title"><h2 id="presenteren-title">{{ xped_t('help.present') }}</h2>
+        <p>{{ rich(xped_t('help.presentHelp')) }}</p>
+        <p>{{ rich(xped_t('help.presentNotes')) }}</p>
+      </section>
+      <section id="resultaten" class="ac-help-topic" aria-labelledby="resultaten-title"><h2 id="resultaten-title">{{ xped_t('help.results') }}</h2>
+        <p>{{ rich(xped_t('help.resultsHelp')) }}</p>
+        <p>{{ rich(xped_t('help.resultsExport')) }}</p>
+        <a class="ac-inline-link" href="/resultaten">{{ xped_t('help.results.link') }}</a>
+      </section>
+      <section id="vertalen" class="ac-help-topic" aria-labelledby="vertalen-title"><h2 id="vertalen-title">{{ xped_t('help.translation') }}</h2>
+        <p>{{ rich(xped_t('help.translationHelp')) }}</p>
+        <a class="ac-inline-link" href="/vertalingen">{{ xped_t('help.translations') }}</a>
+      </section>
+      <section id="tekeningen" class="ac-help-topic ac-help-drawings" aria-labelledby="tekeningen-title"><h2 id="tekeningen-title">{{ xped_t('help.drawings') }}</h2>
+        <p>{{ rich(xped_t('help.drawingsHelp')) }}</p>
+        <ol class="ac-help-steps">
+          <li>{{ rich(xped_t('help.drawingsStep1')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsStep2')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsStep3')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsStep4')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsStep5')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsStep6')) }}</li>
+        </ol>
+        <h3>{{ xped_t('help.drawingsColours') }}</h3>
+        <p>{{ rich(xped_t('help.drawingsColoursHelp')) }}</p>
+        <h3>{{ xped_t('help.drawingsGood') }}</h3>
+        <ul class="ac-help-steps">
+          <li>{{ rich(xped_t('help.drawingsTip1')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsTip2')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsTip3')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsTip4')) }}</li>
+          <li>{{ rich(xped_t('help.drawingsTip5')) }}</li>
+        </ul>
+        <a class="ac-inline-link" href="/tekeningen">{{ xped_t('help.drawingsLink') }}</a>
+      </section>
+      <section id="deelnemers" class="ac-help-topic" aria-labelledby="deelnemers-title"><h2 id="deelnemers-title">{{ xped_t('help.learner') }}</h2>
+        <p>{{ rich(xped_t('help.learnerHelp')) }}</p>
+        <a class="ac-inline-link" href="/privacy">{{ xped_t('help.privacy') }}</a>
+      </section>
+    </div>
   </main>
+  {% include '_academy_footer.html' %}
+  {% include 'academy/runtime.html' %}
 {% endblock %}

@@ -50,7 +50,7 @@ def test_author_can_file_unfile_and_remove_a_nonempty_folder(library):
     folder_id = response.json['id']
     url = API + '/' + folder_id
     assert client.get(COURSES, headers=headers()).json['folders'] == [
-        {'id': folder_id, 'name': 'Winter classes', 'deleting': False}]
+        {'id': folder_id, 'name': 'Winter classes', 'deleting': False, 'pinned': False}]
     assert client.put(MOVE, json={'folderId': folder_id}, headers=headers()).status_code == 200
     card = client.get(COURSES, headers=headers()).json['expeditions'][0]
     assert card['folderId'] == folder_id and card['shareToken'] == 'existing-link'
@@ -138,3 +138,18 @@ def test_review_courses_remain_visible_beyond_the_original_library_query_cap(lib
     db.put(LESSON, {'id': 'lesson', 'owner_uid': 'studio-owner', 'folder_id': 'account-review'})
     courses = client.get(COURSES, headers=headers('studio-owner')).json['expeditions']
     assert [course['id'] for course in courses if course['folderId'] == 'account-review'] == ['lesson']
+
+
+def test_an_author_pins_at_most_three_of_their_own_folders(library):
+    client, _ = library
+    ids = [client.post(API, json={'name': f'Map {n}'}, headers=headers()).json['id'] for n in range(4)]
+    pinned = lambda: [f['id'] for f in client.get(COURSES, headers=headers()).json['folders'] if f['pinned']]  # noqa: E731
+    assert client.put(API + '/pinned', json={'folders': ids[:3]}, headers=headers()).status_code == 200
+    assert pinned() == ids[:3]
+    assert client.put(API + '/pinned', json={'folders': ids}, headers=headers()).status_code == 400
+    assert client.put(API + '/pinned', json={'folders': 'alles'}, headers=headers()).status_code == 400
+    assert client.put(API + '/pinned', json={'folders': ['folder_missing']}, headers=headers()).status_code == 404
+    assert pinned() == ids[:3]
+    assert client.patch(API + '/' + ids[0], json={'name': 'Nieuwe naam'}, headers=headers()).status_code == 200
+    assert client.put(API + '/pinned', json={'folders': ids[:1]}, headers=headers()).status_code == 200
+    assert pinned() == ids[:1]

@@ -32,7 +32,7 @@ test('a station without steps is passed over in both directions', async ({ page 
 
   await page.getByRole('button', { name: /Lege halte/ }).click();
   await expect(title).toHaveText('Slot');
-  await expect(page.getByRole('button', { name: 'Afronden & samenvatting' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Afronden', exact: true })).toBeVisible();
 
   // Going back from the first step after the empty station lands on the last step before it.
   await page.getByRole('button', { name: 'Vorige' }).click();
@@ -45,19 +45,20 @@ test('a station without steps is passed over in both directions', async ({ page 
   await expect(title).toHaveText('Slot');
 });
 
-test('the saved summary image lists the load and resource totals of a balance', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.XpedSummaryCard = { saveAsImage: async options => { window.savedSummary = options; return 'saved'; } };
-  });
+test('the summary lists what someone put on both sides of the balance', async ({ page }) => {
   const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
   course.enabledLanguages = ['nl'];
   course.modules[0].steps[0].blocks = [Model.createBlock('balance_scale')];
   await openCourse(page, course);
   await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
-  await page.getByRole('slider', { name: 'Slecht slapen / vermoeidheid' }).fill('3');
-  await page.getByRole('slider', { name: 'Rustig bewegen op eigen tempo' }).fill('2');
-  await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
-  await page.getByRole('button', { name: Model.ui('nl', 'saveSummaryImage') }).click();
-  await expect.poll(() => page.evaluate(() => window.savedSummary?.sections)).toContainEqual(
-    expect.objectContaining({ heading: Model.ui('nl', 'myBalance'), items: ['Draaglast: 4/6 · Draagkracht: 3/6'] }));
+  const score = async (name, value) => {
+    await page.getByRole('button', { name: name + ', nog geen score' }).click();
+    await page.locator('.xb-sheet.is-open').getByRole('radio', { name: String(value) }).check();
+  };
+  await score('Slecht slapen', 2);
+  await score('Geldzaken', 4);
+  await page.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+  await score('Sporten', 1);
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+  await expect(page.locator('.el-summary-balance-col')).toHaveText(['BelastingSlecht slapen, 2 van 5Geldzaken, 4 van 5', 'BelastbaarheidSporten, 1 van 5']);
 });

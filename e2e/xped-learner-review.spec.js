@@ -111,6 +111,29 @@ test('scale, word limit, ranking and mini plan keep keyboard actions and draft t
   await expect(page.getByRole('button', {name:'Explore tomorrow'})).toHaveAttribute('aria-pressed','true');
 });
 
+test('an own mini-plan step can be unticked and ticked again, and is as long as the server keeps it', async ({ page }) => {
+  await enter(page, [make('mini_plan')]);
+  const custom = page.getByRole('textbox', { name: Model.ui('en', 'customGoalPlaceholder') });
+  await custom.fill('Walk after dinner');
+  await custom.press('Enter');
+  const own = page.getByRole('button', { name: 'Walk after dinner' });
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  // Unticking keeps the step on the screen, to tick again.
+  await own.click();
+  await expect(own).toHaveAttribute('aria-pressed', 'false');
+  await own.click();
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  await own.click();
+  // Typing it again ticks the same step instead of adding a second one.
+  await custom.fill('walk after DINNER');
+  await custom.press('Enter');
+  await expect(page.locator('.xped-plan-chip', { hasText: /walk after dinner/i })).toHaveCount(1);
+  await expect(own).toHaveAttribute('aria-pressed', 'true');
+  await custom.click();
+  await page.keyboard.insertText('x'.repeat(320));
+  await expect(custom).toHaveValue('x'.repeat(300));
+});
+
 test('Back retraces a branch across a station boundary including a resumed session', async ({ page }) => {
   const question = make('scale', {question: local('Confidence')});
   await enter(page, [question], (course, first) => {
@@ -349,12 +372,12 @@ test('station, balance factors and semantic question styles are editable on the 
   await page.getByRole('button', {name:'Heading 2',exact:true}).click();
   await expect(inCanvas(page, belief).getByRole('heading', {level:2,name:'An idea worth exploring'})).toBeFocused();
   await expect.poll(() => saved()?.steps[0].blocks[0].settings.textStyles?.statement).toBe('h2');
-  const factor = inCanvas(page, balance).locator('.xped-balance-factor .el-inline-edit').first();
+  const factor = inCanvas(page, balance).locator('.xb-tile .el-inline-edit').first();
   await factor.fill('A night of interrupted sleep');
   await expect.poll(() => saved()?.steps[0].blocks[1].data.factors[0].label.en).toBe('A night of interrupted sleep');
   await page.locator('#el-undo-btn').click();
   await expect(factor).not.toHaveText('A night of interrupted sleep');
-  const column = inCanvas(page, balance).locator('.xped-balance-col-head').first();
+  const column = inCanvas(page, balance).locator('.xb-panel-title').first();
   await column.fill('What takes energy');
   await expect.poll(() => saved()?.steps[0].blocks[1].data.loadLabel.en).toBe('What takes energy');
   await page.locator('#el-notes-drawer summary').click();

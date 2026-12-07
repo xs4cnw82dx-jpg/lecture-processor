@@ -1,18 +1,18 @@
 {% from 'academy/_collaboration_macros.html' import switch %}
 {% from 'academy/_shell_icons.html' import icon %}
 <header class="xc-page-heading xc-course-heading">
-  <div class="xc-course-intro"><p id="xc-state-mark" class="xc-status"></p><h1 id="xc-title" translate="no"></h1>
-    <div class="xc-route-summary"><span id="xc-count"></span><span id="xc-strip"></span></div>
+  <div class="xc-course-intro"><h1 id="xc-title" translate="no"></h1>
+    <div class="xc-route-summary"><span id="xc-state-mark" class="xc-status"></span><span id="xc-count"></span><span id="xc-strip"></span></div>
     <div class="xc-hero-actions">
       <a class="btn xc-btn-edit" id="xc-edit" href="{{ url_for('academy.builder', expedition_id=expedition_id) }}">{{ xped_t('workspace.edit') if role != 'translate' else xped_t('workspace.translate') }}</a>
       {% if role in ['owner', 'edit'] %}<a class="btn xc-btn-present" id="xc-present" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}">{{ xped_t('workspace.present') }}</a>{% endif %}
-      {% if role != 'translate' %}<a class="btn xc-btn-preview" id="xc-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld') }}">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>{% endif %}
+      {% if role != 'translate' %}<a class="btn xc-btn-preview" id="xc-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld') }}">{{ xped_t('workspace.preview') }}</a>{% endif %}
     </div>
   </div>
   <div id="xc-cover" class="xc-course-cover" hidden>
     <img id="xc-cover-image" alt="" decoding="async">
     {% if role in ['owner', 'edit'] %}
-    <button type="button" class="btn small xc-cover-edit-btn" id="xc-cover-edit">{{ xped_copy('Afbeelding wijzigen', 'Bild ändern') }}</button>
+    <button type="button" class="btn small xc-cover-edit-btn" id="xc-cover-edit">{{ xped_t('workspace.coverChange') }}</button>
     {% endif %}
   </div>
 </header>
@@ -25,10 +25,21 @@
 </nav>
 <section id="xc-overzicht" class="xc-panel" hidden>
   <div class="xc-overview"><section class="xc-route-card"><h2>{{ xped_t('workspace.route') }}</h2><ol id="xc-stations"></ol></section>
-  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2><dl id="xc-meta"></dl></section></div>
+  <section class="xc-metadata"><h2>{{ xped_t('workspace.about') }}</h2>{% if role in ['owner', 'edit'] %}<div class="xc-kind"><label for="xc-kind">{{ xped_t('kind.label') }}</label>
+    <select data-app-select id="xc-kind">
+      <option value="elearning">{{ xped_t('kind.elearning') }}</option>
+      <option value="presentation">{{ xped_t('kind.presentation') }}</option>
+      <option value="hybrid">{{ xped_t('kind.hybrid') }}</option>
+    </select></div>{% endif %}<dl id="xc-meta"></dl>{% if role == 'owner' %}<div class="xc-metadata-actions"><button type="button" class="btn small" id="xc-archive"></button><a class="btn small danger xc-trash-link" href="#instellingen">{{ xped_t('workspace.trashMove') }}</a></div>{% endif %}</section></div>
 </section>
 {% if role != 'translate' %}<section id="xc-delen" class="xc-panel" hidden>
   <div class="xc-section-title"><h2>{{ xped_t('workspace.learnerLink') }}</h2><span id="xc-sharing-status" role="status"></span></div>
+  {% if undescribed %}
+  <p class="xc-undescribed" id="xc-undescribed">
+    <span>{{ xped_t('workspace.missingAlt', count=undescribed|length) }}</span>
+    <a class="btn small" href="{{ url_for('academy.builder', expedition_id=expedition_id, step=undescribed[0]) }}">{{ xped_t('workspace.showFirst') }}</a>
+  </p>
+  {% endif %}
   <div id="xc-learner-link"></div>
   {% if role == 'owner' %}
   <fieldset id="xc-sharing-settings" class="xc-switches">
@@ -36,7 +47,7 @@
     {{ switch('enabled', xped_t('workspace.switch.enabled'), xped_t('workspace.switch.enabledHelp')) }}
     {{ switch('collectResponses', xped_t('workspace.switch.collectResponses'), xped_t('workspace.switch.collectResponsesHelp')) }}
     <div id="xc-response-options" class="xc-response-options">
-      <p id="xc-response-dependency" hidden>{{ xped_t('workspace.collectionRequired') }}</p>
+      <p id="xc-response-dependency" class="ac-notice ac-notice-inline" data-tone="info" hidden>{{ xped_t('workspace.collectionRequired') }}</p>
     {{ switch('showPeerResults', xped_t('workspace.switch.showPeerResults')) }}
     {{ switch('collectPilotFeedback', xped_t('workspace.switch.collectPilotFeedback')) }}
     {{ switch('allowStepComments', xped_t('workspace.switch.allowStepComments')) }}
@@ -64,15 +75,16 @@
   <a class="btn" id="xc-translate" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='vertalen') }}">{{ xped_t('workspace.openTranslations') }}</a></div>
   {% if role == 'owner' %}
   <form id="xc-deadline-form" class="xc-form xc-form-inline">
-    <div class="xc-field"><label for="xc-deadline">{{ xped_t('workspace.deadline') }}</label><input type="date" id="xc-deadline"></div>
-    <button class="btn" type="submit">{{ xped_t('workspace.saveDate') }}</button>
+    <div class="xc-field"><label for="xc-deadline">{{ xped_t('workspace.deadline') }}</label><input type="date" id="xc-deadline" aria-describedby="xc-deadline-status"></div>
+    <span class="xc-autosave" id="xc-deadline-status" role="status"></span>
   </form>
   {% else %}<p id="xc-deadline-label" hidden></p>{% endif %}
   <label class="xc-check"><input type="checkbox" id="xc-review-only" checked>{{ xped_t('workspace.onlyMissing') }}</label>
   <div id="xc-translation-rows"></div>
 </section>
 {% if role == 'owner' %}<section id="xc-instellingen" class="xc-panel" hidden>
-  <section><h2>{{ xped_t('workspace.pauseNote') }}</h2><form id="xc-pause" class="xc-form"><label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label><textarea id="xc-paused-message" maxlength="400" rows="3"></textarea><button class="btn" type="submit">{{ xped_t('workspace.saveNote') }}</button></form></section>
+  <section><h2>{{ xped_t('workspace.pauseNote') }}</h2><form id="xc-pause" class="xc-form"><label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label><textarea id="xc-paused-message" maxlength="400" rows="3" placeholder="{{ xped_t('workspace.pausedPlaceholder') }}" aria-describedby="xc-pause-help xc-pause-status"></textarea><p class="xc-field-help" id="xc-pause-help">{{ xped_t('workspace.pausedHelp') }}</p><span class="xc-autosave" id="xc-pause-status" role="status"></span></form></section>
   <section class="xc-danger"><h2>{{ xped_t('workspace.renewLink') }}</h2><p>{{ xped_t('workspace.renewWarning') }}</p><button class="btn danger" data-xc-open="rotate" type="button">{{ xped_t('workspace.renewAction') }}</button></section>
+  <section class="xc-danger"><h2>{{ xped_t('workspace.trashHeading') }}</h2><p>{{ xped_t('workspace.trashHelp') }}</p><button class="btn danger" data-xc-open="trash" type="button">{{ xped_t('workspace.trashMove') }}</button></section>
 </section>{% endif %}
 {% include 'academy/collaboration_dialog.html' %}

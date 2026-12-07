@@ -24,11 +24,21 @@
   border: 1px solid var(--theme-line);
   box-shadow: 0 2px 8px rgb(6 41 64 / 12%);
 }
-.el-block-toolbar button { color: var(--theme-ink); }
-.el-block-toolbar button:hover:not([disabled]) { background: var(--theme-surface-soft); }
+.el-block-toolbar { top: -21px; gap: 3px; }
+.el-block-toolbar button {
+  width: 32px;
+  height: 32px;
+  color: var(--theme-ink);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.el-block-toolbar button:hover:not([disabled]) { background: var(--theme-accent-soft); color: var(--theme-accent-ink); }
+.el-block-toolbar button:active:not([disabled]) { background: var(--theme-accent-line); }
+.el-block-toolbar .el-block-properties { color: var(--theme-accent-ink); }
+.el-block-toolbar .el-block-properties[aria-pressed="true"] { background: var(--theme-accent-soft); box-shadow: inset 0 0 0 1px var(--theme-accent-line); }
 .el-block-toolbar .el-block-drag-handle { color: var(--theme-muted); border-color: var(--theme-line); }
-.el-block-toolbar .el-block-delete { margin-inline-start: 4px; border-inline-start: 1px solid var(--theme-line); border-radius: 0 6px 6px 0; }
-.el-block-toolbar .el-block-delete:hover, .el-block-toolbar .el-block-delete:focus-visible { color: var(--theme-danger-ink); }
+.el-block-toolbar .el-block-delete { margin-inline-start: 4px; background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+.el-block-toolbar .el-block-delete:hover:not([disabled]) { background: var(--theme-danger-line); color: var(--theme-danger-ink); }
+.el-block-toolbar .el-block-delete:active:not([disabled]) { background: var(--theme-danger-line); box-shadow: inset 0 0 0 1px var(--theme-danger-ink); }
 #el-back-link { width: auto; gap: 5px; padding-inline: 8px; font-size: .82rem; font-weight: 700; }
 .el-insp-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 .el-insp-tab { min-width: 0; padding-inline: 5px; }
@@ -86,10 +96,10 @@
   .el-mode-entering { animation: none; }
 }
 
-.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 7px 10px; margin: 12px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
+.el-portrait-controls { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin: 16px 0; padding: 14px; border: 1px solid var(--xped-border); border-radius: 12px; }
 .el-portrait-controls legend { padding-inline: 5px; font-weight: 700; }
-.el-portrait-controls output { font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
-.el-portrait-controls input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0 0 5px; accent-color: var(--xped-blue); }
+.el-portrait-controls output { justify-self: end; font-variant-numeric: tabular-nums; color: var(--xped-ink-muted); }
+.el-portrait-controls input[type="range"] { grid-column: 1 / -1; margin: 0 0 5px; }
 .el-portrait-controls button { grid-column: 1 / -1; justify-self: start; }
 .el-canvas-block-wrap:not(.is-selected) .el-field-style { display: none; }
 .el-field-style { margin: 4px 0 8px; }
@@ -112,7 +122,7 @@
 .el-svg-phone-preview img, .el-svg-enlarged img { display: block; width: 100%; height: auto; margin-bottom: .8rem; }
 .el-svg-enlarged { width: min(390px, 95vw); max-height: 90dvh; padding: 1rem; overflow: auto; }
 @media print {
-  body:has(#el-mode-preview:not([hidden]) .xped-completion-card) > :not(#el-mode-preview),
+  body:has(#el-mode-preview:not([hidden]) .xped-completion-card):not(:has(> .xs-print)) > :not(#el-mode-preview),
   #el-mode-preview:has(.xped-completion-card) .el-stage-bar { display: none !important; }
   #el-mode-preview:has(.xped-completion-card), #el-preview-container:has(.xped-completion-card) {
     display: block; width: 100%; max-width: none; height: auto; overflow: visible; padding: 0; margin: 0; border: 0;
@@ -151,3 +161,460 @@
   .el-studio-body .ac-rail .ac-route { justify-content: center; padding-inline: 6px; }
   .el-studio-body .ac-rail .ac-route span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+.el-source-hint { margin: -4px 0 14px; }
+
+/* Beamer: fit check, slide settings and preview */
+.el-beamer-measure { position: fixed; inset: 0 auto auto -3000px; width: 1280px; height: 720px; visibility: hidden; overflow: hidden; }
+#el-readability-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.el-beamer-fit { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; color: var(--theme-success-ink); font-weight: 600; }
+.el-beamer-fit:not(:empty)::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.el-beamer-fit.is-split { color: var(--theme-warning-ink); }
+.el-choice-label { font-size: 14px; font-weight: 600; color: var(--theme-ink); }
+.el-choice-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; }
+.el-choice {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 6px;
+  border: 1px solid var(--theme-control-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+  color: var(--theme-ink);
+  font: 400 13px/1.25 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.el-choice:hover { border-color: var(--theme-accent-line-strong); }
+.el-choice[aria-pressed="true"] { border-color: var(--theme-accent-ink); background: var(--theme-accent-soft); color: var(--theme-accent-ink); font-weight: 600; }
+/* The note that these settings show only on the beamer stands apart from the first choice. */
+.el-beamer-settings > .ac-notice { margin-bottom: 14px; }
+.el-slide-sketch { display: grid; gap: 3px; box-sizing: border-box; width: 58px; height: 34px; padding: 4px; border: 1px solid currentColor; border-radius: 3px; opacity: .75; }
+.el-slide-sketch i { border-radius: 1px; background: currentColor; opacity: .5; }
+.el-slide-sketch i:first-child { opacity: 1; }
+.el-slide-sketch.is-standard { grid-template-rows: 3px 8px 1fr; }
+.el-slide-sketch.is-hero-split { grid-template: 3px 1fr / 1fr 1fr; }
+.el-slide-sketch.is-hero-split i:first-child { grid-column: 1 / -1; }
+/* "Vraag groot": a title, the rest of the step as one short line, and the question below taking the room. */
+.el-slide-sketch.is-poll-focus { grid-template-rows: 3px 2px 1fr; }
+.el-slide-sketch.is-poll-focus i:nth-child(2) { width: 60%; }
+#el-preview-container.is-beamer { width: min(100%, 1180px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+/* A 16:9 screen; --room-h makes the bar above the slide as large as on a beamer of this shape. */
+.el-beamer-screen { display: grid; grid-template-rows: auto minmax(0, 1fr); aspect-ratio: 16 / 9; container-type: size; --room-h: 1cqh; overflow: hidden; border: 1px solid var(--theme-line); border-radius: 10px; background: var(--xp-sand); }
+.el-beamer-host { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.el-beamer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.el-beamer-bar [aria-pressed="true"] { border-color: var(--theme-accent-ink); background: var(--theme-accent-soft); color: var(--theme-accent-ink); }
+
+/* Rows of choices in the settings */
+.el-option-row { display: flex; align-items: flex-end; gap: 4px; margin-bottom: 8px; }
+.el-option-row > :first-child { flex: 1; min-width: 0; margin: 0; }
+.el-option-row > input { box-sizing: border-box; min-height: 36px; padding: 7px 10px; border: 1px solid var(--theme-control-border); border-radius: 6px; background: var(--theme-surface); color: var(--theme-ink); font: inherit; }
+/* Texts of choices, questions, factors, points and sources are typed on the slide; their settings only show them. */
+.el-option-context { margin: 0; overflow-wrap: anywhere; }
+.el-option-context.is-title:not(.xped-caption) { font-weight: 600; }
+.el-option-context + .el-option-context { margin-top: 4px; }
+.el-option-row > .el-option-context { align-self: center; }
+.el-list-tools { display: inline-flex; flex: none; gap: 2px; margin-inline-start: auto; }
+.el-list-tool { display: grid; place-items: center; width: 30px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--theme-ink-soft); cursor: pointer; }
+.el-list-tool:hover:not(:disabled) { background: var(--theme-accent-soft); color: var(--theme-accent-ink); }
+.el-list-tool.is-danger { color: var(--theme-danger-ink); }
+.el-list-tool.is-danger:hover:not(:disabled) { background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+.el-list-tool:disabled { opacity: .35; cursor: default; }
+@media (pointer: coarse) { .el-list-tool { width: 44px; height: 44px; } }
+
+/* What an author should know about a pasted drawing */
+.el-drawing-notes { display: grid; gap: 4px; margin: -4px 0 12px; padding: 8px 12px 8px 28px; border-inline-start: 3px solid var(--theme-warning-line); background: var(--theme-warning-soft); color: var(--theme-warning-ink); font-size: .88rem; line-height: 1.45; }
+.el-drawing-notes:empty { display: none; }
+
+/* End cards: every card as people get it, with its texts next to it */
+#el-nav-end-cards { margin-top: 10px; }
+.ec-page { display: grid; gap: 20px; }
+/* This page is a form, not a step, so it follows the light or dark look of the studio. */
+[data-product="academy"] #el-canvas-frame:has(> #el-canvas-card > .ec-page) { border-color: var(--theme-line); background: var(--theme-surface-soft); }
+[data-product="academy"] .ec-page .xped-step-title { color: var(--theme-ink); }
+[data-product="academy"] .ec-page .xped-caption { color: var(--theme-muted-strong); }
+.ec-intro { display: grid; gap: 8px; }
+.ec-intro > * { margin: 0; }
+.ec-course { display: grid; gap: 2px; padding: 14px 18px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); }
+/* A title is written where it stands; the pencil and the line show that it can be changed. */
+.ec-title { position: relative; display: flex; align-items: center; gap: 10px; border-block-end: 1px dashed var(--theme-control-border); color: var(--theme-muted); }
+.ec-title input { flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 4px 0; border: 0; border-radius: 0; background: none; color: var(--theme-ink); font: 600 20px/1.3 var(--ac-font); }
+.ec-course .ec-title input { font-size: 17px; }
+.ec-title input::placeholder { color: var(--theme-muted); }
+.ec-title:hover { border-block-end-color: var(--theme-ink); color: var(--theme-ink); }
+.ec-title:focus-within { border-block-end: 1px solid var(--focus-ring); box-shadow: 0 1px 0 var(--focus-ring); }
+.ec-title input:focus-visible { outline: none; }
+.ec-title svg { flex: none; }
+.ec-preview { position: sticky; top: 72px; }
+.ec-preview.is-editable img { cursor: text; }
+[data-product="academy"] .ec-fields textarea { min-height: 44px; }
+@supports (field-sizing: content) { [data-product="academy"] .ec-fields textarea { field-sizing: content; resize: none; } }
+.ec-card { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr); gap: 22px; align-items: start; padding: 18px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface, 14px); background: var(--theme-surface); }
+.ec-preview img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control, 10px); background: var(--theme-surface-soft); }
+.ec-fields { display: grid; gap: 12px; min-width: 0; }
+.ec-fields > * { margin: 0; }
+.ec-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.ec-help { grid-template-columns: minmax(0, 1fr); padding: 12px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control, 10px); }
+.ec-tools { justify-self: end; }
+@media (max-width: 900px) { .ec-card { grid-template-columns: minmax(0, 1fr); } .ec-preview { max-width: 260px; } }
+
+/* The participant's own page in a frame with the size of a real phone */
+#el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.ac-phone-preview { display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
+.ac-phone-device { padding: 14px 10px 18px; border-radius: 40px; background: var(--xped-navy-ink); }
+.ac-phone-device iframe { display: block; border: 0; border-radius: 26px; background: var(--xped-card-paper); }
+.ac-phone-panel { display: grid; gap: 18px; padding-top: 12px; color: var(--theme-ink); }
+.ac-phone-panel .el-field { margin: 0; }
+.ac-phone-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ac-phone-steps[hidden] { display: none; }
+.ac-phone-panel h3 { margin: 6px 0 -8px; color: var(--theme-ink); font: 600 16px/1.3 var(--ac-font); }
+.ac-phone-notes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.45; }
+.ac-phone-notes li { padding: 10px 12px; border: 1px solid var(--theme-line); border-inline-start: 4px solid var(--theme-warning-ink); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
+.ac-phone-notes .is-good { border-inline-start-color: var(--theme-success-ink); }
+@media (max-width: 1080px) { .ac-phone-preview { grid-template-columns: minmax(0, 1fr); justify-items: center; } .ac-phone-panel { width: 100%; max-width: 420px; } }
+
+/* The phone page has its own light and answers, so these switches do nothing here. */
+#el-mode-preview:has(#el-preview-container.is-phone) :is(.el-pv-peer-toggle, .el-vp-switch:has([data-academy-preview-appearance])) { display: none; }
+.ac-phone-panel .ac-segments { justify-self: start; }
+
+/* Cropping: the picture moves inside its frame, as learners will see it */
+.el-crop-editor { margin-bottom: 8px; border-radius: var(--ac-radius-surface); cursor: grab; touch-action: none; user-select: none; }
+.el-crop-editor.is-moving { cursor: grabbing; }
+.el-crop-editor:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.el-crop-editor .xped-crop { max-height: 300px; margin-inline: auto; background: var(--theme-surface-soft); }
+.el-crop-editor .xped-crop[data-ratio="3-4"] { width: 200px; }
+.el-crop-editor .xped-crop[data-ratio="1-1"] { width: 240px; }
+.el-ratio-sketch { display: block; height: 18px; aspect-ratio: 16 / 9; margin: 2px auto 4px; border: 2px solid currentColor; border-radius: 3px; opacity: .7; }
+.el-ratio-sketch[data-ratio="21-9"] { height: 14px; aspect-ratio: 21 / 9; margin-block: 4px 6px; }
+.el-ratio-sketch[data-ratio="4-3"] { aspect-ratio: 4 / 3; }
+.el-ratio-sketch[data-ratio="1-1"] { aspect-ratio: 1; }
+.el-ratio-sketch[data-ratio="3-4"] { aspect-ratio: 3 / 4; }
+
+/* The chosen file: two equal buttons, and the collection of illustrations as a normal row */
+[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone { border-radius: var(--ac-radius-control); min-height: 36px; padding: 0 14px; border: 1px solid var(--theme-control-border); background: var(--theme-surface); }
+[data-product="academy"] .el-inspector .academy-media-occupied .el-dropzone strong { font: 500 14px/1 var(--ac-font); }
+[data-product="academy"] .academy-media-occupied .el-dropzone:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
+[data-product="academy"] .el-inspector .academy-media-occupied .el-btn-danger { min-height: 36px; border-color: var(--theme-control-border); font-size: 14px; }
+[data-product="academy"] .el-inspector .el-asset-library { margin: 4px 0 0; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); }
+[data-product="academy"] .el-inspector .el-asset-library > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; font: 500 14px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector .el-asset-library > summary > .app-disclosure-chevron { margin-inline-start: auto; }
+[data-product="academy"] .el-inspector .el-more-options { margin: 20px -14px 0; padding: 0 14px; border-block-start: 1px solid var(--theme-line); }
+/* The section heading keeps its size on hover; only its colour answers the pointer. */
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary,
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; background: transparent; font: 700 16px/1.3 var(--ac-font); }
+[data-product="academy"] .el-inspector details.el-more-options:not([data-app-menu], .academy-filter-menu, .academy-report-exports, .el-tr-transfer) > summary:hover { color: var(--theme-accent-ink); }
+[data-product="academy"] .el-inspector .el-more-options .el-insp-section-title { margin-top: 12px; padding-top: 0; border: 0; font-size: 14px; }
+/* A phone has no room for this button next to the title; the course page has it too. */
+@media (max-width: 480px) { #el-present-btn { display: none; } }
+[data-product="academy"] .el-inspector .el-insp-card :is(.el-field, .el-coord-row) { margin: 0; }
+[data-product="academy"] .ec-fields > .el-btn { justify-self: start; min-height: 38px; padding-inline: 14px; font-size: 14px; }
+/* Notices about saving sit between the top bar and the workspace; they take no room while there are none. */
+.el-save-notices { display: grid; gap: 8px; padding: 10px 18px 0; }
+.el-save-notices:empty { display: none; }
+.el-inspector .ac-notice { margin-block: 12px 0; }
+
+/* ---- Academy editor: layout, notices and labels ------------------------------------------- */
+/* Notices under the top bar: the save notices, the tip for a phone and who is editing, one compact column. */
+[data-product="academy"] .ac-editor-notice { margin: 10px 18px 0; }
+[data-product="academy"] .ac-editor-notice + .ac-editor-notice { margin-top: 8px; }
+
+/* The outline: a name may take two lines; the whole name is in the tip of its row. */
+[data-product="academy"] .el-outline-rail :is(.el-step-row, .el-module-title-btn) .el-outline-item-text { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+[data-product="academy"] .el-outline-rail .el-step-title,
+[data-product="academy"] .el-outline-rail .el-module-title-btn .el-outline-item-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.35;
+}
+[data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
+
+/* The tabs of the settings panel fit, "Talen" included, from a laptop up. */
+[data-product="academy"] .el-inspector .el-insp-tabs { gap: 0; padding-inline: 4px; }
+[data-product="academy"] .el-inspector .el-insp-tab { padding-inline: 4px; }
+
+/* A choice in the settings reads from the left, on one line. */
+[data-product="academy"] .el-inspector .el-dd-trigger.is-full { justify-content: space-between; text-align: start; }
+[data-product="academy"] .el-inspector .el-dd-trigger.is-full .el-dd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+
+/* Buttons in the editor have the standard height of a control. */
+[data-product="academy"] body.el-studio-body :is(.el-inspector, .el-stage, #ac-step-dialog) .el-btn { min-height: var(--ac-control-h-md, 36px); }
+[data-product="academy"] .el-choose-block { margin-top: 4px; }
+
+/* One height for everything in the top bar. */
+@media (min-width: 721px) {
+  [data-product="academy"] .el-topbar :is(.el-btn, .el-icon-btn, .el-dd-trigger) { box-sizing: border-box; white-space: nowrap; height: var(--ac-control-h-md, 36px); min-height: var(--ac-control-h-md, 36px); border-radius: var(--ac-radius-control); }
+  [data-product="academy"] .el-topbar .el-mode-tabs { box-sizing: border-box; height: var(--ac-control-h-md, 36px); align-items: stretch; }
+  [data-product="academy"] .el-topbar .el-mode-tab { min-height: 0; }
+}
+.el-title-shown { display: none; }
+/* Saving again is a short button that never wraps; its name and tip say how many changes wait. */
+[data-product="academy"] .el-topbar .el-save-retry { display: inline-flex; flex: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; }
+[data-product="academy"] .el-topbar .el-save-retry[hidden] { display: none; }
+.ac-editor-status { display: contents; }
+/* The visibility of the course and its save state read as one line: Privé · Opgeslagen. */
+[data-product="academy"] #el-share-visibility:not([hidden]) + .el-save-chip::before { content: "·"; margin-inline-end: 5px; color: var(--theme-muted); }
+[data-product="academy"] .el-save-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+@media (min-width: 721px) {
+  [data-product="academy"] .el-topbar:has(.el-save-retry:not([hidden])) {
+    min-height: 58px; height: auto; padding-block: 4px;
+  }
+  [data-product="academy"] .el-title-wrap:has(.el-save-retry:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2px;
+  }
+  [data-product="academy"] .ac-editor-status:has(.el-save-retry:not([hidden])) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  }
+}
+
+@media (max-width: 720px) {
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 4px 6px;
+  }
+  [data-product="academy"] .el-topbar-left:not(:has(.is-writing-title)) { display: contents; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .ac-editor-menu { grid-area: 1 / 1; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .ac-editor-crumbs { grid-area: 1 / 2; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .el-topbar-right { grid-area: 1 / 4; }
+  [data-product="academy"] .el-topbar:not(:has(.is-writing-title)) .el-topbar-center { grid-area: 3 / 1 / auto / -1; }
+  [data-product="academy"] .el-topbar .el-title-wrap:not(.is-writing-title) { display: contents; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) :is(.el-title-input, .el-title-shown) {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-input { color: transparent; }
+  [data-product="academy"] .el-title-wrap:not(.is-writing-title) .el-title-shown {
+    display: block; align-self: center; min-width: 0; padding: 4px 5px;
+    overflow: hidden; color: var(--theme-ink); font: 600 15px/1.35 var(--ac-font); text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
+  [data-product="academy"] .ac-editor-status {
+    grid-area: 2 / 1 / auto / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  }
+  [data-product="academy"] .el-title-wrap.is-writing-title .ac-editor-status { display: none; }
+  [data-product="academy"] .ac-editor-status .el-save-chip { overflow: visible; text-overflow: clip; white-space: normal; }
+  [data-product="academy"] .ac-editor-notice { margin-inline: 10px; }
+}
+
+/* The undo message stands above the canvas, never over the settings on the right. */
+@media (min-width: 921px) {
+  [data-product="academy"] body.el-studio-body:has(#el-mode-edit:not([hidden])) > .ac-toast-stack { inset-inline-end: calc(clamp(244px, 21vw, 310px) + 24px); }
+}
+
+/* Words instead of P, H2 and H3 for text styles. */
+.el-fmt-btn.el-fmt-word { width: auto; min-width: 0; padding-inline: 8px; white-space: nowrap; }
+.el-nowrap { white-space: nowrap; }
+
+/* Picture blocks while editing: a compact upload tile inside the picture box, so cards never run into each other. */
+#el-mode-edit .xped-picture-art { overflow: hidden; }
+#el-mode-edit .xped-picture-art > .el-upload-control { display: grid; width: 100%; height: 100%; min-height: 0; }
+#el-mode-edit .xped-picture-art .el-dropzone { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; padding: 8px; gap: 4px; }
+#el-mode-edit .xped-picture-art .el-dropzone > span { display: none; }
+#el-mode-edit .xped-picture-art .el-dropzone > strong { font-size: .8rem; line-height: 1.25; }
+@container xped-blocks (max-width: 560px) {
+  #el-mode-edit .xped-picture-art .el-dropzone > strong { display: none; }
+}
+
+/* ---- The items of a balance (elearning-builder.js, "Items bewerken") ---- */
+[data-product="academy"] .el-balance-items-open { width: 100%; min-height: var(--ac-touch-target); margin: 4px 0 18px; justify-content: center; font-size: 15px; }
+/* A post for an item: the searchable list, a link to the post and what the post is for. */
+/* min-width: 0 lets a long post title shorten in the settings instead of widening the card. */
+[data-product="academy"] .el-post-field { min-width: 0; margin-bottom: 0; }
+[data-product="academy"] .el-post-choice { display: flex; align-items: center; gap: 10px; min-width: 0; }
+[data-product="academy"] .el-post-choice .app-select { flex: 1 1 auto; min-width: 0; }
+[data-product="academy"] .el-post-view {
+  display: inline-flex; flex: none; align-items: center; min-height: var(--ac-touch-target);
+  color: var(--theme-accent-ink); font: var(--xped-weight-semibold) 13px/1.2 var(--ac-font);
+  text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+}
+[data-product="academy"] .el-post-view:hover { text-decoration-thickness: 2px; }
+[data-product="academy"] .el-post-view svg { display: none; }
+/* Post titles are read in full in the list, also when the field is narrow. */
+[data-product="academy"] .el-post-field .app-select-menu:popover-open { min-width: min(320px, calc(100vw - 24px)); }
+[data-product="academy"] .el-post-help { margin: 2px 0 0; }
+[data-product="academy"] .el-inspector :is(.el-posts-failed, .el-other-clash) { margin: 0 0 16px; }
+
+/* The dialog covers the whole window. From 1280 px the items are a table that fits the width; narrower they are cards. */
+[data-product="academy"] dialog.el-dialog.el-items-dialog,
+[data-product="academy"] dialog.el-dialog.el-items-dialog:modal {
+  width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: var(--theme-canvas); box-shadow: none; overflow: hidden;
+}
+[data-product="academy"] dialog.el-dialog.el-items-dialog[open] { display: flex; flex-direction: column; max-height: none; }
+/* Messages stand at the bottom, clear of the save state, the language and Sluiten at the top. */
+[data-product="academy"] dialog.el-items-dialog:modal > .ac-toast-stack { inset-block: auto max(24px, env(safe-area-inset-bottom)); }
+@media (max-width: 600px) {
+  [data-product="academy"] dialog.el-items-dialog:modal > .ac-toast-stack { inset-block-end: calc(88px + env(safe-area-inset-bottom)); }
+}
+[data-product="academy"] .el-items-head {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px;
+  border-bottom: 1px solid var(--theme-line); background: var(--theme-surface);
+}
+[data-product="academy"] .el-items-heading { flex: 1 1 240px; min-width: 0; }
+[data-product="academy"] .el-items-heading h2 { margin: 0; color: var(--theme-ink); font: var(--xped-weight-semibold) var(--ac-type-section)/1.25 var(--ac-font); }
+[data-product="academy"] .el-items-where { margin: 2px 0 0; overflow: hidden; color: var(--theme-muted-strong); font-size: var(--ac-type-label); text-overflow: ellipsis; white-space: nowrap; }
+/* Whether the last change is saved, as in the editor's bar. */
+[data-product="academy"] .el-items-saving { display: flex; flex: none; align-items: center; gap: 8px; }
+[data-product="academy"] .el-items-save { white-space: nowrap; }
+[data-product="academy"] .el-items-retry { min-height: var(--ac-touch-target); }
+/* The language of the texts, as a pair of segments. */
+[data-product="academy"] .el-items-lang { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+[data-product="academy"] .el-items-lang-name { color: var(--theme-muted-strong); font-size: var(--ac-type-label); }
+[data-product="academy"] .el-items-lang-btn {
+  min-width: 48px; min-height: var(--ac-touch-target); padding: 0 12px; border: 1px solid var(--theme-control-border);
+  background: var(--theme-surface); color: var(--theme-ink-soft); font: var(--xped-weight-semibold) 14px/1 var(--ac-font); cursor: pointer;
+}
+[data-product="academy"] .el-items-lang-btn:first-of-type { border-radius: var(--ac-radius-control) 0 0 var(--ac-radius-control); }
+[data-product="academy"] .el-items-lang-btn:last-of-type { margin-inline-start: -9px; border-radius: 0 var(--ac-radius-control) var(--ac-radius-control) 0; }
+[data-product="academy"] .el-items-lang-btn:hover:not([aria-pressed="true"], :disabled) { background: var(--theme-surface-soft); color: var(--theme-ink); }
+[data-product="academy"] .el-items-lang-btn[aria-pressed="true"] { position: relative; border-color: var(--ac-pine); background: var(--ac-selected); color: var(--ac-selected-ink); }
+[data-product="academy"] .el-items-lang-btn:disabled { opacity: .45; cursor: not-allowed; }
+[data-product="academy"] .el-items-lang-btn:focus-visible { position: relative; outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: var(--ac-focus-offset); }
+[data-product="academy"] .el-items-close { flex: none; min-height: var(--ac-touch-target); }
+
+[data-product="academy"] .el-items-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 20px 0; }
+[data-product="academy"] .el-items-body > .el-save-notices { flex: none; max-width: 78ch; padding: 0; }
+[data-product="academy"] .el-items-waiting { flex: none; max-width: 78ch; margin: 0; }
+[data-product="academy"] .el-items-intro { display: grid; flex: none; gap: 6px; max-width: 78ch; }
+[data-product="academy"] .el-items-intro p { margin: 0; color: var(--theme-ink-soft); font-size: 15px; line-height: 1.55; }
+[data-product="academy"] .el-items-intro :is(.el-items-posthelp, .el-items-question-note) { color: var(--theme-muted-strong); font-size: var(--ac-type-control); }
+[data-product="academy"] .el-items-posthelp strong { color: var(--theme-ink); font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] .el-items-failed { flex: none; max-width: 78ch; }
+/* Without posts to pick and without a chosen post the column stays away. */
+[data-product="academy"] .el-items-table.has-no-posts .is-post { display: none; }
+/* The classic view asks no question and has no end labels. */
+[data-product="academy"] .el-items-table.is-classic :is(.is-question, .is-lowLabel, .is-highLabel) { display: none; }
+
+[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) { position: relative; display: grid; gap: 4px; margin: 0; }
+[data-product="academy"] .el-items-dialog :is(.el-items-field, .el-post-field) :is(.el-items-input, .app-select-button) { width: 100%; min-height: var(--ac-touch-target); font-size: 14px; }
+[data-product="academy"] .el-items-dialog .el-items-field .el-items-input { padding-inline: 9px; }
+[data-product="academy"] .el-items-dialog .el-items-field textarea.el-items-input { min-height: var(--ac-touch-target); padding-block: 11px; resize: none; field-sizing: content; max-height: 7.5lh; }
+[data-product="academy"] .el-items-cell.is-label .el-items-field { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+[data-product="academy"] .el-items-cell.is-label .el-items-field > :not(.xped-domain-dot) { grid-column: 2; }
+[data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 1 / span 2; align-self: start; margin-top: 16px; }
+[data-product="academy"] .el-items-cell.is-label .el-items-input { font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] :is(.el-items-hint, .el-items-note) { margin: 0; color: var(--theme-muted-strong); font-size: var(--ac-type-caption); line-height: 1.4; }
+[data-product="academy"] .el-items-hint { color: var(--theme-warning-ink); font-weight: var(--xped-weight-semibold); }
+/* A hidden item stays, quieter. */
+[data-product="academy"] .el-items-row.is-hidden :is(.el-items-input, .app-select-label) { color: var(--theme-muted); }
+[data-product="academy"] .el-items-row.is-hidden .xped-domain-dot { opacity: .4; }
+[data-product="academy"] .el-items-cell.is-post .el-post-choice { gap: 6px; }
+/* A switch with room around it for a finger. */
+[data-product="academy"] .el-items-switch { display: flex; align-items: center; gap: 10px; width: fit-content; min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); cursor: pointer; }
+[data-product="academy"] .el-items-switch-text { color: var(--theme-ink); font-size: 14px; }
+[data-product="academy"] .el-items-remove {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); padding: 0 10px; color: var(--theme-danger-ink);
+}
+[data-product="academy"] .el-items-remove svg { flex: none; width: 16px; height: 16px; }
+[data-product="academy"] .el-items-remove:hover:not(:disabled) { border-color: var(--theme-danger-line); background: var(--theme-danger-soft); color: var(--theme-danger-ink); }
+[data-product="academy"] .el-items-remove[aria-busy="true"] { cursor: progress; opacity: .6; }
+[data-product="academy"] .el-items-notice-row .ac-notice { max-width: 760px; margin: 0; }
+[data-product="academy"] .el-items-foot { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 0 20px; }
+[data-product="academy"] .el-items-add { min-height: var(--ac-touch-target); }
+[data-product="academy"] .el-items-full { margin: 0; }
+
+/* The table: a header that stays on top, an item name that stays on the left, and every column in view.
+   The question takes the room that is left and wraps. */
+@media (min-width: 1280px) {
+  [data-product="academy"] .el-items-intro .el-items-question-note { display: none; }
+  [data-product="academy"] .el-items-scroll {
+    flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+    border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface);
+  }
+  [data-product="academy"] .el-items-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  [data-product="academy"] .el-items-th {
+    position: sticky; top: 0; z-index: 3; padding: 10px 5px; border-bottom: 1px solid var(--theme-line);
+    background: var(--theme-surface-soft); color: var(--theme-muted-strong); font: var(--xped-weight-semibold) var(--ac-type-label)/1.3 var(--ac-font);
+    text-align: start; vertical-align: bottom;
+  }
+  [data-product="academy"] .el-items-th.is-label { left: 0; z-index: 4; width: clamp(156px, 12.4vw, 210px); padding-inline-start: 16px; }
+  [data-product="academy"] .el-items-th.is-category { width: 148px; }
+  [data-product="academy"] .el-items-th.is-domain { width: clamp(156px, 12.2vw, 196px); }
+  [data-product="academy"] .el-items-th:is(.is-lowLabel, .is-highLabel) { width: clamp(104px, 8.6vw, 128px); }
+  [data-product="academy"] .el-items-th.is-post { width: clamp(172px, 14vw, 216px); }
+  [data-product="academy"] .el-items-th.is-hidden { width: 100px; text-align: center; }
+  [data-product="academy"] .el-items-th.is-remove { width: 58px; padding-inline-end: 12px; }
+  [data-product="academy"] .el-items-field .app-select-button { gap: 6px; padding: 0 8px 0 10px; }
+  /* A long group name takes two lines instead of being cut. */
+  [data-product="academy"] .el-items-cell.is-domain .app-select-label { line-height: 1.2; white-space: normal; }
+  [data-product="academy"] .el-items-cell { padding: 8px 5px; border-bottom: 1px solid var(--theme-line-soft); background: var(--theme-surface); vertical-align: top; }
+  [data-product="academy"] .el-items-cell.is-label {
+    position: sticky; left: 0; z-index: 1; padding-inline-start: 16px;
+    box-shadow: inset -1px 0 var(--theme-line-soft);
+  }
+  [data-product="academy"] .el-items-cell.is-remove { padding-inline-end: 12px; }
+  [data-product="academy"] .el-items-row:last-child > .el-items-cell { border-bottom: 0; }
+  [data-product="academy"] .el-items-row:hover > .el-items-cell { background: color-mix(in srgb, var(--theme-surface-soft) 55%, var(--theme-surface)); }
+  [data-product="academy"] .el-items-row:focus-within > .el-items-cell { background: color-mix(in srgb, var(--ac-selected) 35%, var(--theme-surface)); }
+  /* The column heading names each field; the labels stay for screen readers. */
+  [data-product="academy"] :is(.el-items-label, .el-items-cell.is-post .el-post-field > label, .el-items-cell.is-post .el-post-view-text, .el-items-switch-text, .el-items-remove-text) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  [data-product="academy"] :is(.el-items-switch, .el-items-remove) { margin-inline: auto; }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view {
+    justify-content: center; width: var(--ac-touch-target); height: var(--ac-touch-target); border-radius: var(--ac-radius-control); color: var(--theme-accent-ink);
+  }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view:hover { background: var(--theme-accent-soft); }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view svg { display: block; flex: none; width: 16px; height: 16px; }
+  /* The note under an empty question and the characters left show under the field being edited, over the row
+     below, so no row changes height while the author moves through the table. */
+  [data-product="academy"] .el-items-cell :is(.el-items-hint, .el-items-note) {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; width: max-content; max-width: 280px; padding: 7px 10px;
+    border: 1px solid var(--theme-line); border-radius: var(--ac-radius-control); background: var(--theme-surface); box-shadow: var(--ac-shadow-popover);
+  }
+  [data-product="academy"] .el-items-field:not(:focus-within) :is(.el-items-hint, .el-items-note) { display: none; }
+  [data-product="academy"] .el-items-row:focus-within > .el-items-cell.is-label { z-index: 2; }
+  /* The question before removing an item that has answers, under its row. */
+  [data-product="academy"] .el-items-notice-row > td { position: sticky; left: 0; padding: 0 16px 12px; border-bottom: 1px solid var(--theme-line-soft); background: var(--theme-surface); }
+}
+
+/* Narrower, every item is a card with its own labels, two side by side where they fit; the whole dialog scrolls. */
+@media (max-width: 1279.98px) {
+  [data-product="academy"] .el-items-body { gap: 12px; overflow-y: auto; }
+  [data-product="academy"] .el-items-scroll { flex: none; }
+  [data-product="academy"] .el-items-table { display: block; }
+  [data-product="academy"] .el-items-table thead { display: none; }
+  [data-product="academy"] .el-items-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 12px; align-items: start; }
+  [data-product="academy"] .el-items-row {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px;
+    border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); box-shadow: var(--ac-shadow-raised);
+  }
+  [data-product="academy"] .el-items-row.is-hidden { background: var(--theme-surface-soft); }
+  [data-product="academy"] .el-items-row > .el-items-cell { display: block; min-width: 0; }
+  [data-product="academy"] .el-items-row > :is(.is-label, .is-question, .is-post) { grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-row > .is-hidden { display: flex; align-items: center; }
+  [data-product="academy"] .el-items-row > .is-remove { display: flex; justify-content: flex-end; }
+  /* The switch and the bin share the last line, under a rule. */
+  [data-product="academy"] .el-items-row > .el-items-cell.is-post { padding-bottom: 14px; border-bottom: 1px solid var(--theme-line-soft); }
+  [data-product="academy"] .el-items-table.has-no-posts .el-items-row > .el-items-cell:is(.is-hidden, .is-remove) { padding-top: 12px; border-top: 1px solid var(--theme-line-soft); }
+  [data-product="academy"] .el-items-cell.is-post .el-post-view { padding-inline: 4px; }
+  [data-product="academy"] .el-items-dialog :is(.el-items-label, .el-post-field > label) { color: var(--theme-ink-soft); font-size: 13px; font-weight: var(--xped-weight-medium); }
+  [data-product="academy"] .el-items-cell.is-label .el-items-field > .el-items-label { grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-cell.is-label .xped-domain-dot { grid-row: 2; margin-top: 15px; }
+  /* The note about questions of their own stands once above the cards. */
+  [data-product="academy"] .el-items-cell .el-items-note { display: none; }
+  [data-product="academy"] .el-items-notice-row { display: block; grid-column: 1 / -1; }
+  [data-product="academy"] .el-items-notice-row > td { display: block; }
+  [data-product="academy"] .el-items-foot { position: sticky; bottom: 0; z-index: 1; padding: 12px 0 16px; background: var(--theme-canvas); }
+}
+@media (max-width: 899.98px) {
+  [data-product="academy"] .el-items-head { gap: 8px 12px; padding: 10px 16px; }
+  [data-product="academy"] .el-items-heading { flex-basis: calc(100% - 140px); }
+  [data-product="academy"] .el-items-heading h2 { font-size: 18px; }
+  [data-product="academy"] .el-items-saving { order: 3; }
+  [data-product="academy"] .el-items-lang { order: 4; margin-inline-start: auto; }
+  [data-product="academy"] .el-items-body { padding: 14px 16px 0; }
+}
+@media (max-width: 520px) {
+  /* One field per line; the switch and the bin share the last one. */
+  [data-product="academy"] .el-items-row > .el-items-cell:is(.is-category, .is-domain, .is-lowLabel, .is-highLabel) { grid-column: 1 / -1; }
+}
+
+.el-picker-split:has(.el-picker-preview-pane[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.el-picker-preview-pane[hidden] { display: none; }
+.el-picker-empty { display: grid; justify-items: start; gap: 10px; padding: 16px; }
+.el-picker-empty p { margin: 0; }

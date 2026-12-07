@@ -29,9 +29,20 @@
         </select>
       </div>
       <div class="el-template-preview" id="el-template-preview" aria-live="polite"></div>
+      {% if academy_mode %}
+      <fieldset class="el-field ac-kind-choice" id="el-new-kind">
+        <legend>{{ xped_t('kind.label') }}</legend>
+        <label><input type="radio" name="deliveryMode" value="elearning" checked>
+          <span><strong>{{ xped_t('kind.elearning') }}</strong><small>{{ xped_t('kind.elearningHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="presentation">
+          <span><strong>{{ xped_t('kind.presentation') }}</strong><small>{{ xped_t('kind.presentationHelp') }}</small></span></label>
+        <label><input type="radio" name="deliveryMode" value="hybrid">
+          <span><strong>{{ xped_t('kind.hybrid') }}</strong><small>{{ xped_t('kind.hybridHelp') }}</small></span></label>
+      </fieldset>
+      {% endif %}
       <span class="sr-only" id="el-create-progress" role="status"></span>
       <div class="el-dash-actions">
-        <p class="field-error" id="el-create-error" role="alert" hidden></p>
+        <p class="{{ 'ac-notice ac-notice-inline' if academy_mode else 'field-error' }}"{% if academy_mode %} data-tone="error"{% endif %} id="el-create-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-create-cancel">{{ tr("Cancel") }}</button>
         <button type="submit" class="btn primary" id="el-create-confirm">{{ tr("Create & Open Builder") }}</button>
       </div>
@@ -46,7 +57,7 @@
     <div class="el-dialog-body">
       <div id="el-import-summary" class="el-template-preview" aria-live="polite"></div>
       <div class="el-dash-actions">
-        <p class="field-error" id="el-import-error" role="alert" hidden></p>
+        <p class="{{ 'ac-notice ac-notice-inline' if academy_mode else 'field-error' }}"{% if academy_mode %} data-tone="error"{% endif %} id="el-import-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-import-cancel">{{ tr("Cancel") }}</button>
         <button type="button" class="btn primary" id="el-import-confirm">{{ tr("Import & Open Builder") }}</button>
       </div>
@@ -55,16 +66,16 @@
 
   <dialog class="el-dialog" id="el-delete-dialog" closedby="any" aria-labelledby="el-delete-dialog-title">
     <div class="el-dialog-header">
-      <h2 id="el-delete-dialog-title">{{ tr("Delete Expedition?") }}</h2>
+      <h2 id="el-delete-dialog-title">{{ xped_t('trash.moveTitle') if use_trash|default(false) else tr("Delete Expedition?") }}</h2>
       <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
     </div>
     <div class="el-dialog-body">
       <p id="el-delete-dialog-msg" translate="no"></p>
-      <p>{{ tr("This removes the expedition and deactivates its public share link.") }}</p>
+      <p id="el-delete-dialog-effect">{{ xped_t('trash.moveEffect') if use_trash|default(false) else tr("This removes the expedition and deactivates its public share link.") }}</p>
       <div class="el-dash-actions">
-        <p class="field-error" id="el-delete-error" role="alert" hidden></p>
+        <p class="{{ 'ac-notice ac-notice-inline' if academy_mode else 'field-error' }}"{% if academy_mode %} data-tone="error"{% endif %} id="el-delete-error" role="alert" hidden></p>
         <button type="button" class="btn" id="el-delete-cancel">{{ tr("Cancel") }}</button>
-        <button type="button" class="btn danger" id="el-delete-confirm">{{ tr("Delete") }}</button>
+        <button type="button" class="btn danger" id="el-delete-confirm">{{ xped_t('trash.move') if use_trash|default(false) else tr("Delete") }}</button>
       </div>
     </div>
   </dialog>

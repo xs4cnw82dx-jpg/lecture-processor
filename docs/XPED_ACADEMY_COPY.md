@@ -13,6 +13,8 @@ Nederlands is de hoofdtaal. In de Studio benoemt een kop de plek en beschrijft e
 
 Schrijf een foutmelding bij de invoer en vertel wat de gebruiker kan doen. Gebruik een korte statusmelding voor een afgeronde actie. Voeg alleen een actie aan de melding toe als die direct uitvoerbaar is. Een deelnamekeuze krijgt altijd twee gelijkwaardige, leesbare opties.
 
+Schrijf direct. Laat vulwoorden als *rustig* weg en stel niemand gerust met zinnen als *dat is niet jouw schuld*. Gebruik *meer* en *minder ervaren gevaar* en de termen *Belasting* en *Belastbaarheid*. Zet geen klein regeltje boven een titel.
+
 ## Woordenlijst voor de interface
 
 Gebruik deze termen ook in menu’s, statussen, meldingen en exports. De eigen titels en teksten van een auteur blijven behouden.
@@ -23,6 +25,11 @@ Gebruik deze termen ook in menu’s, statussen, meldingen en exports. De eigen t
 | Station | Station |
 | Stap | Schritt |
 | Deelnemer | Teilnehmende |
+| E-learning | E-Learning |
+| Interactieve presentatie | Interaktive Präsentation |
+| Presentatorscherm | Referentenansicht |
+| Bijeenkomst | Treffen |
+| Eindkaarten | Abschlusskarten |
 | Resultaten | Ergebnisse |
 | Deelnemerslink | Teilnahmelink |
 | Groep | Gruppe |

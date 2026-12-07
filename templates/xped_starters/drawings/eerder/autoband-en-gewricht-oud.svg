@@ -1,0 +1,93 @@
+<svg viewBox="0 0 960 430" font-family="General Sans, sans-serif" xmlns="http://www.w3.org/2000/svg">
+  <rect width="960" height="430" rx="16" fill="#FAF7F2" />
+  <text x="480" y="42" text-anchor="middle" font-family="Nohemi, General Sans, sans-serif" font-size="23" font-weight="700" fill="#062940">Een gewricht is geen autoband</text>
+  <line x1="480" y1="68" x2="480" y2="394" stroke="#DDD5C8" stroke-width="1.5" stroke-dasharray="4 5" />
+
+  <g>
+    <text x="240" y="84" text-anchor="middle" font-size="16.5" font-weight="700" letter-spacing="1" fill="#526778">DOOD MATERIAAL</text>
+    <text x="240" y="110" text-anchor="middle" font-size="21" font-weight="700" fill="#062940">Autoband</text>
+
+    <g transform="translate(68, 122)">
+      <line x1="18" y1="134" x2="318" y2="134" stroke="#DDD5C8" stroke-width="2.5" stroke-linecap="round" />
+      <line x1="42" y1="142" x2="112" y2="142" stroke="#DDD5C8" stroke-width="2" stroke-dasharray="6 6" />
+
+      <g>
+      <circle cx="132" cy="74" r="58" fill="#062940" stroke="#062940" stroke-width="2" />
+      <rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(0.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(22.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(45.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(67.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(90.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(112.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(135.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(157.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(180.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(202.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(225.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(247.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(270.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(292.5 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(315.0 132 74)" /><rect x="127.5" y="18.5" width="9" height="6" rx="1.6" fill="#004C7A" transform="rotate(337.5 132 74)" />
+      <circle cx="132" cy="74" r="47" fill="#004C7A" />
+      <circle cx="132" cy="74" r="41" fill="#10344E" />
+      <circle cx="132" cy="74" r="27" fill="#5AC0F2" />
+      <circle cx="132" cy="74" r="22" fill="#E6F4FD" />
+      <line x1="132" y1="74" x2="152.0" y2="67.5" stroke="#062940" stroke-width="4.4" stroke-linecap="round" /><line x1="132" y1="74" x2="144.3" y2="91.0" stroke="#062940" stroke-width="4.4" stroke-linecap="round" /><line x1="132" y1="74" x2="119.7" y2="91.0" stroke="#062940" stroke-width="4.4" stroke-linecap="round" /><line x1="132" y1="74" x2="112.0" y2="67.5" stroke="#062940" stroke-width="4.4" stroke-linecap="round" /><line x1="132" y1="74" x2="132.0" y2="53.0" stroke="#062940" stroke-width="4.4" stroke-linecap="round" />
+      <circle cx="132" cy="74" r="6.8" fill="#004C7A" />
+      <circle cx="132" cy="74" r="2.6" fill="#5AC0F2" />
+      <line x1="88" y1="50" x2="100" y2="44" stroke="#FFF4B8" stroke-width="3.2" stroke-linecap="round" />
+      <line x1="83" y1="60" x2="93" y2="55" stroke="#FFF4B8" stroke-width="3.2" stroke-linecap="round" />
+    </g>
+
+      <path d="M214 34 L214 118" stroke="#526778" stroke-width="2.5" stroke-linecap="round" />
+      <polyline points="205,108 214,120 223,108" fill="none" stroke="#526778" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="232" y="64" font-size="17" font-weight="700" fill="#062940">Alleen afname</text>
+      <text x="232" y="86" font-size="16.5" fill="#526778">Profiel wordt steeds</text>
+      <text x="232" y="106" font-size="16.5" fill="#526778">dunner door gebruik</text>
+    </g>
+
+    <g transform="translate(66, 292)" font-size="17" fill="#172B3A">
+      <circle cx="0" cy="-5" r="3.6" fill="#526778" />
+      <text x="15" y="0">Rubber slijt bij elke kilometer een beetje af</text>
+      <circle cx="0" cy="26" r="3.6" fill="#526778" />
+      <text x="15" y="31">Het materiaal kan zichzelf nooit vernieuwen</text>
+      <circle cx="0" cy="57" r="3.6" fill="#526778" />
+      <text x="15" y="62">Meer gebruik betekent altijd sneller op</text>
+    </g>
+  </g>
+
+  <g>
+    <text x="720" y="84" text-anchor="middle" font-size="16.5" font-weight="700" letter-spacing="1" fill="#007ACC">LEVEND WEEFSEL</text>
+    <text x="720" y="110" text-anchor="middle" font-size="21" font-weight="700" fill="#062940">Jouw gewricht</text>
+
+    <g transform="translate(534, 118)">
+      <ellipse cx="186" cy="78" rx="70" ry="60" fill="#DCEFFA" fill-opacity="0.65" stroke="#5AC0F2" stroke-width="1.6" stroke-dasharray="5 4" />
+
+      <path d="M164 12 L208 12 L208 38 C212 48 220 56 218 66 C214 73 200 76 186 76 C172 76 158 73 154 66 C152 56 160 48 164 38 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round" />
+      <path d="M174 16 L174 44 C172 52 168 58 164 62" fill="none" stroke="#F2EFE9" stroke-width="4" stroke-linecap="round" />
+
+      <path d="M164 144 L208 144 L208 118 C212 108 220 100 218 90 C214 83 200 80 186 80 C172 80 158 83 154 90 C152 100 160 108 164 118 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round" />
+      <path d="M174 140 L174 112 C172 104 168 98 164 94" fill="none" stroke="#F2EFE9" stroke-width="4" stroke-linecap="round" />
+
+      <path d="M154 65 C170 76 202 76 218 65" fill="none" stroke="#1FE4A9" stroke-width="7.5" stroke-linecap="round" />
+      <path d="M162 68 C176 73 196 73 210 68" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity="0.7" stroke-linecap="round" />
+      <path d="M154 91 C170 80 202 80 218 91" fill="none" stroke="#1FE4A9" stroke-width="7.5" stroke-linecap="round" />
+      <path d="M162 88 C176 83 196 83 210 88" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity="0.7" stroke-linecap="round" />
+
+      <path d="M170 78 C180 74 192 74 202 78" fill="none" stroke="#007ACC" stroke-width="1.8" stroke-linecap="round" />
+      <polygon points="205,78 198,74 198,82" fill="#007ACC" />
+
+      <g>
+      <path d="M139 18 C110 50 110 106 139 138 C145 96 143 60 139 18 Z" fill="#007ACC" stroke="#062940" stroke-width="1.6" stroke-linejoin="round" />
+      <path d="M135 42 C118 50.0 118 106.0 135 114" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.55" stroke-linecap="round" />
+      <path d="M138 50 C124 56.0 124 100.0 138 106" fill="none" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.45" stroke-linecap="round" />
+    </g>
+      <g>
+      <path d="M233 18 C262 50 262 106 233 138 C227 96 229 60 233 18 Z" fill="#007ACC" stroke="#062940" stroke-width="1.6" stroke-linejoin="round" />
+      <path d="M237 42 C254 50.0 254 106.0 237 114" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.55" stroke-linecap="round" />
+      <path d="M234 50 C248 56.0 248 100.0 234 106" fill="none" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.45" stroke-linecap="round" />
+    </g>
+
+      <text x="98" y="70" text-anchor="end" font-size="17" font-weight="700" fill="#007ACC">Spieren</text>
+      <text x="98" y="91" text-anchor="end" font-size="16.5" fill="#526778">&amp; banden</text>
+      <text x="272" y="70" font-size="17" font-weight="700" fill="#062940">Kraakbeen</text>
+      <text x="272" y="91" font-size="16.5" fill="#526778">voedt &amp; herstelt</text>
+    </g>
+
+    <g transform="translate(546, 292)" font-size="17" fill="#172B3A">
+      <circle cx="0" cy="-5" r="3.8" fill="#007ACC" />
+      <text x="15" y="0">Kraakbeen breekt af én bouwt zichzelf weer op</text>
+      <circle cx="0" cy="26" r="3.8" fill="#007ACC" />
+      <text x="15" y="31">Rustig bewegen pompt voeding het gewricht in</text>
+      <circle cx="0" cy="57" r="3.8" fill="#007ACC" />
+      <text x="15" y="62">Spieren, kapsel en banden vangen samen druk op</text>
+    </g>
+  </g>
+  <g transform="translate(888, 16) scale(0.39)" opacity="0.95"><path fill="#FFD617" d="m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z" /><path fill="#1FE4A9" d="m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1" /><path fill="#007ACC" d="m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z" /></g>
+</svg>

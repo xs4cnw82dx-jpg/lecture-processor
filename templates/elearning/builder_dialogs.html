@@ -48,13 +48,14 @@
           <span class="el-picker-ico"></span>
           <div class="el-picker-card-body">
             <strong>{{ tr("Balance & Action Plan") }}</strong>
-            <span>{{ tr("Draagkracht/Draaglast Balance Scale + Personal Mini-Plan.") }}</span>
+            <span>{{ tr("Load and resources balance scale + personal mini-plan.") }}</span>
           </div>
         </button>
       </div>
     </div>
   </dialog>
 
+  {% block share_dialog %}
   <!-- Share, QR Code & Collaborator / German Translator Dialog -->
   <dialog class="el-dialog" id="el-share-dialog" closedby="any" aria-labelledby="el-share-title">
     <div class="el-dialog-header">
@@ -139,7 +140,7 @@
           <p class="xped-caption">{{ tr("Co-Editors can edit structure and content with their account. Translators can edit localized text only.") }}</p>
           <div class="el-share-inline-row">
             <input type="email" aria-label="{{ tr("Collaborator email") }}" id="el-member-email" class="xped-input" placeholder="partner@university.nl">
-            <select class="xped-input" id="el-member-role" aria-label="{{ tr("Collaborator role") }}">
+            <select class="xped-input" id="el-member-role"{% if academy_mode %} data-app-select{% endif %} aria-label="{{ tr("Collaborator role") }}">
               <option value="edit">{{ tr("Co-Editor") }}</option>
               <option value="translate">{{ tr("Translator") }}</option>
             </select>
@@ -152,7 +153,7 @@
           <p class="xped-caption">{{ tr("Direct link for an external editor (no account needed). Locked to their assigned target language.") }}</p>
           <div class="el-share-inline-row">
             <input type="text" aria-label="{{ tr("Translator link label") }}" id="el-grant-label" class="xped-input" placeholder="{{ tr("Recipient name") }}">
-            <select class="xped-input" id="el-grant-lang" aria-label="{{ tr("Target translation language") }}">
+            <select class="xped-input" id="el-grant-lang"{% if academy_mode %} data-app-select{% endif %} aria-label="{{ tr("Target translation language") }}">
               <option value="de">DE · Deutsch</option>{% block english_grant_option %}{% endblock %}<option value="nl">NL · Nederlands</option>
             </select>
             <button type="button" class="el-btn el-btn-sm" id="el-create-grant-btn">{{ tr("Create Link") }}</button>
@@ -162,6 +163,7 @@
       </div>
     </div>
   </dialog>
+  {% endblock %}
 
   <dialog class="el-dialog" id="el-tr-preview-dialog" closedby="any" aria-labelledby="el-tr-sheet-title">
     <div class="el-dialog-header">

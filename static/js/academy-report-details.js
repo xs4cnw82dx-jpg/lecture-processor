@@ -6,11 +6,7 @@
   const num = value => Number.isFinite(value) ? i18n.number(value) : '—';
   const pct = (count, total) => Number.isFinite(count) && total ? i18n.percent(100 * count / total) : '—';
   const duration = seconds => i18n.duration(seconds, 'compact');
-  const el = (tag, text) => {
-    const node = document.createElement(tag);
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
+  const { el } = root.Xped.dom;
   const local = value => root.XpedElearningModel.getLocalized(value, i18n.language, state.expedition.defaultLanguage);
   const host = document.getElementById('academy-station-report');
   const dialog = document.getElementById('academy-step-details');
@@ -25,11 +21,21 @@
     ['score', uiText('report.correct')],
     ['comments', uiText('report.comments')],
   ];
-  let state, selected = -1, sort = null, descending = false, callbacks = {};
+  // The table sort is kept in the address (sort=…&desc=1), so a reload keeps the same view.
+  const startView = new URLSearchParams(root.location.search);
+  let state, selected = -1, callbacks = {};
+  let sort = columns.some(entry => entry[0] === startView.get('sort')) ? startView.get('sort') : null;
+  let descending = sort ? startView.get('desc') === '1' : false;
+  function rememberSort() {
+    const url = new URL(root.location.href);
+    if (sort) url.searchParams.set('sort', sort); else url.searchParams.delete('sort');
+    if (sort && descending) url.searchParams.set('desc', '1'); else url.searchParams.delete('desc');
+    root.history.replaceState(root.history.state, '', url);
+  }
   const expanded = new Set();
 
   function button(text, action) {
-    const node = el('button', text);
+    const node = el('button', '', text);
     node.type = 'button';
     node.addEventListener('click', action);
     return node;
@@ -39,7 +45,7 @@
     const node = el('table');
     const tr = node.createTHead().insertRow();
     for (const title of headers) {
-      const th = el('th', title);
+      const th = el('th', '', title);
       th.scope = 'col';
       tr.append(th);
     }
@@ -56,7 +62,7 @@
       const tr = data.tBodies[0].insertRow();
       row.forEach(value => { tr.insertCell().textContent = value; });
     });
-    details.append(el('summary', uiText('report.viewTable')), data);
+    details.append(el('summary', '', uiText('report.viewTable')), data);
     return details;
   }
 
@@ -69,21 +75,21 @@
     const title = uiText('report.timeDistribution');
     const section = el('section');
     section.className = 'academy-time-histogram';
-    section.append(el('h3', title));
+    section.append(el('h3', '', title));
     if (!bins.length) {
-      section.append(el('p', uiText('report.noStepTime')));
+      section.append(el('p', '', uiText('report.noStepTime')));
       return section;
     }
     const interval = bin => i18n.duration(bin.fromSeconds, 'clock') + '–' + i18n.duration(bin.fromSeconds + 29, 'clock');
     if (bins.length === 1) {
       const bin = bins[0];
       const noun = bin.sessionCount === 1 ? uiText('report.session') : uiText('report.sessions');
-      section.append(el('p', num(bin.sessionCount) + ' ' + noun + ' · ' + interval(bin) + ' (min:s)'));
+      section.append(el('p', '', num(bin.sessionCount) + ' ' + noun + ' · ' + interval(bin) + ' (min:s)'));
       return section;
     }
     const figure = el('figure');
     const caption = uiText('report.histogram');
-    figure.append(el('figcaption', caption));
+    figure.append(el('figcaption', '', caption));
     const list = el('ul');
     list.setAttribute('aria-hidden', 'true');
     const max = Math.max(...bins.map(bin => bin.sessionCount));
@@ -93,7 +99,7 @@
       bar.max = max;
       bar.value = bin.sessionCount;
       const item = el('li');
-      item.append(el('span', interval(bin)), bar, el('strong', num(bin.sessionCount)));
+      item.append(el('span', '', interval(bin)), bar, el('strong', '', num(bin.sessionCount)));
       list.append(item);
     }
     figure.append(list);
@@ -113,16 +119,16 @@
     dialog.querySelector('h2').textContent = local(current.stepTitle);
     dialog.querySelector('[data-detail-parent]').textContent = local(current.moduleTitle);
     const metrics = el('dl');
-    const add = (k, v) => { metrics.append(el('dt', k), el('dd', v)); };
+    const add = (k, v) => { metrics.append(el('dt', '', k), el('dd', '', v)); };
     add(uiText('report.reached'), num(current.reached) + ' / ' + num(state.summary.totalSessions) + ' (' + pct(current.reached, state.summary.totalSessions) + ')');
     if (current.previousReached != null) add(dropLabel, drop(current));
-    add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.reached));
+    add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.ownReached ?? current.reached));
     add(uiText('Median active time'), current.time ? duration(current.time.median) + ' · P25–P75 ' + duration(current.time.p25) + '–' + duration(current.time.p75) + ' · n = ' + num(current.time.count) : '—');
     add(uiText('report.correct'), num(current.correctAnswers) + ' / ' + num(current.gradedAnswers));
     body.append(metrics, timeDistribution(current));
     const results = Array.from(document.querySelectorAll('#el-resp-blocks > [data-step]')).filter(card => card.dataset.step === id);
     if (results.length) {
-      body.append(el('h3', uiText('Responses')));
+      body.append(el('h3', '', uiText('Responses')));
       results.forEach(card => {
         const clone = card.cloneNode(true);
         clone.removeAttribute('id');
@@ -131,12 +137,12 @@
         body.append(clone);
       });
     } else if (step.blocks.length) {
-      body.append(el('p', uiText('report.noSharedAnswers')));
+      body.append(el('p', '', uiText('report.noSharedAnswers')));
     }
     const notes = (state.stepComments || []).filter(n => n.stepId === id);
     if (notes.length) {
-      body.append(el('h3', uiText('report.comments')));
-      notes.forEach(note => body.append(el('blockquote', note.comment)));
+      body.append(el('h3', '', uiText('report.comments')));
+      notes.forEach(note => body.append(el('blockquote', '', note.comment)));
     }
     const params = new URLSearchParams({ step: id, module: module.id, from: 'responses' });
     if (location.search) params.set('filters',location.search.slice(1));
@@ -180,7 +186,7 @@
         btn.dataset.focusKey = 'est-' + row.moduleId;
         btn.title = uiText('report.editEstimate');
         btn.setAttribute('aria-label', uiText('report.editEstimate') + ' · ' + local(row.moduleTitle));
-        btn.append(el('span', value));
+        btn.append(el('span', '', value));
         const svgNS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('viewBox', '0 0 16 16');
@@ -215,7 +221,7 @@
     input.required = true;
     input.value = String(row.estimatedMinutes || 5);
     input.setAttribute('aria-label', uiText('report.estimateMinutes'));
-    const save = el('button', uiText('report.save'));
+    const save = el('button', '', uiText('report.save'));
     save.type = 'submit';
     save.className = 'btn small primary';
     const cancel = button('×', () => stations('est-' + row.moduleId));
@@ -252,7 +258,7 @@
   }
 
   function stations(focusKey) {
-    const title = el('h2', uiText('report.compareStations'));
+    const title = el('h2', '', uiText('report.compareStations'));
     const data = table(columns.map(entry => entry[1]));
     data.createCaption().textContent = uiText('report.stationResults');
     columns.forEach(([key, label], index) => {
@@ -260,6 +266,7 @@
       const trigger = button(label, () => {
         descending = sort === key ? !descending : !['name', 'time','estimatedMinutes'].includes(key);
         sort = key;
+        rememberSort();
         stations('sort-' + key);
       });
       trigger.setAttribute('aria-label',label);
@@ -297,8 +304,8 @@
     scroller.setAttribute('aria-label',title.textContent);
     scroller.append(data);
     const definitions = el('details');
-    definitions.append(el('summary',uiText('report.definitionTitle')),
-      el('p',uiText('report.reachDefinition')));
+    definitions.append(el('summary', '', uiText('report.definitionTitle')),
+      el('p', '', uiText('report.reachDefinition')));
     host.replaceChildren(title, scroller, definitions);
     host.hidden = !items.length;
     if (focusKey) Array.from(host.querySelectorAll('[data-focus-key]')).find(n=>n.dataset.focusKey===focusKey)?.focus();

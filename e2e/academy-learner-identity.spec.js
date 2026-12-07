@@ -39,13 +39,18 @@ test('German learners see the course title, original wordmark and formal time-sh
   await page.setViewportSize({width: 1000, height: 780});
   await expect(page.locator('.el-player-product')).toHaveText('Academy');
   await expect(page.locator('.el-player-product')).toBeVisible();
-  const png = page.locator('link[rel=icon][type="image/png"]');
-  await expect(png).toHaveAttribute('sizes', '32x32');
+  const png = page.locator('link[rel=icon][type="image/png"][sizes="32x32"]');
   const favicon = await page.request.get(new URL(await png.getAttribute('href'), page.url()).href);
   expect(favicon.ok()).toBe(true);
   const data = await favicon.body();
   expect([data.readUInt32BE(16), data.readUInt32BE(20)]).toEqual([32,32]);
-  await expect(page.locator('link[rel=icon][type="image/svg+xml"]')).toHaveAttribute('href', /logo_de\.svg/);
+  // Every icon loads, and the vector one is square so it fills the browser tab.
+  for (const link of await page.locator('link[rel=icon], link[rel=apple-touch-icon]').all()) {
+    expect((await page.request.get(new URL(await link.getAttribute('href'), page.url()).href)).ok()).toBe(true);
+  }
+  const vector = await page.request.get(new URL(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'), page.url()).href);
+  const [, , width, height] = (await vector.text()).match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+  expect(width).toBe(height);
 
   await page.locator('.xped-hero-cta-row button').click();
   await expect(page.getByText('Das Kursteam erhält Ihren Fortschritt, Ihre aktive Zeit pro Schritt und Ihre Antworten einschließlich eigener Texte unter einer Sitzungskennung.')).toBeVisible();

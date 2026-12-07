@@ -9,14 +9,19 @@
   {% set shell_title = 'Responses & Pilot Analytics' %}
   {% include '_academy_header.html' %}
     <main class="app-shell-page el-dash xc-report-shell" id="main-content" tabindex="-1">
+      {# The same hero as the other course tabs, so the tab row stays where it is. #}
       <header class="xc-page-heading xc-course-heading xc-report-hero">
         <div class="xc-course-intro">
-          <h1 id="el-resp-title" class="page-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <h1 id="el-resp-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <div class="xc-route-summary"><span id="academy-report-status" class="xc-status" hidden></span><span id="academy-report-count"></span><span id="academy-report-strip"></span></div>
           <div class="xc-hero-actions" id="academy-report-actions" hidden>
             <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="btn xc-btn-edit">{{ xped_t('workspace.edit') }}</a>
-            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_copy('Voorbeeld', 'Vorschau') }}</a>
+            <a id="academy-report-present" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}" class="btn xc-btn-present is-secondary" hidden>{{ xped_t('workspace.present') }}</a>
+            <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_t('workspace.preview') }}</a>
           </div>
         </div>
+        <div id="academy-report-cover" class="xc-course-cover is-empty" hidden><img id="academy-report-cover-image" alt="" decoding="async">
+          <a class="btn small xc-cover-edit-btn" id="academy-report-cover-edit" href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht" hidden>{{ xped_t('workspace.coverChange') }}</a></div>
       </header>
       <nav class="xc-tabs" id="academy-report-tabs" hidden aria-label="{{ xped_t('workspace.coursePages') }}">
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht">{{ xped_t('workspace.overview') }}</a>
@@ -25,52 +30,79 @@
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#vertalingen">{{ xped_t('workspace.translations') }}</a>
         <a id="academy-report-settings" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
       </nav>
-      <header class="el-dash-header xc-report-toolbar-row">
-        <div>
-          <h2 class="xc-report-subheading">{{ tr('report.title') }}</h2>
-        </div>
-        <div class="el-dash-actions" id="el-response-actions" hidden>
-
-          <details class="academy-filter-menu"><summary>{{ tr('report.groups') }}</summary><fieldset id="academy-report-groups"><legend>{{ tr('report.chooseGroups') }}</legend></fieldset></details>
-
-          <select data-app-select id="el-resp-lang" aria-label="{{ tr("Filter by language") }}">
-            <option value="">{{ tr("All languages") }}</option>
-            <option value="nl">Nederlands (NL)</option>
-
-            <option value="de">Deutsch (DE)</option>
-          </select>
-
-          {# Option labels and the accessible name are set by the page script in the interface language. #}
-          <select data-app-select id="el-resp-period" translate="no">
-            <option value="">{{ tr('All time') }}</option>
-            <option value="7">{{ tr('report.days7') }}</option>
-            <option value="30">{{ tr('report.days30') }}</option>
-            <option value="90">{{ tr('report.days90') }}</option>
-          </select>
-          <details class="academy-filter-menu"><summary>{{ tr('report.dateRange') }}</summary>
-            <form id="academy-date-filter"><label>{{ tr('report.from') }} <input name="from" type="date"></label>
-              <label>{{ tr('report.through') }} <input name="to" type="date"></label>
-              <button class="btn primary" type="submit">{{ tr('report.apply') }}</button></form>
-          </details>
-          <details class="academy-report-exports"><summary>{{ tr('report.export') }}</summary>
-            <div class="academy-export-panel">
-              <button type="button" class="btn" id="el-resp-export-csv">{{ tr('report.downloadCSV') }}</button>
-              <button type="button" class="btn" id="el-resp-export-xlsx">{{ tr('report.downloadExcel') }}</button>
+      <div class="ac-report-top">
+        <h2 class="xc-report-subheading">{{ tr('report.title') }}</h2>
+        <div id="el-response-actions" hidden>
+          <div class="ac-report-actions">
+            <button type="button" class="btn" id="ac-groups-open" aria-haspopup="dialog">{{ xped_t('report.manageGroups') }}</button>
+            <details class="academy-report-exports"><summary>{{ tr('report.export') }}</summary>
+              <div class="academy-export-panel">
+                <button type="button" class="btn" id="el-resp-export-xlsx">{{ tr('report.downloadExcel') }}</button>
+                <button type="button" class="btn" id="el-resp-export-csv">{{ tr('report.downloadCSV') }}</button>
+              </div>
+            </details>
+          </div>
+          <div class="ac-filter-bar" role="group" aria-label="{{ xped_t('report.filters') }}">
+            <div class="ac-filter"><span>{{ tr('report.groups') }}</span>
+              <details class="academy-filter-menu"><summary id="academy-groups-summary">{{ tr('report.groups') }}</summary><fieldset id="academy-report-groups"><legend>{{ tr('report.chooseGroups') }}</legend></fieldset></details>
             </div>
-          </details>
+            <div class="ac-filter"><span>{{ xped_t('report.kind') }}</span>
+              <select data-app-select id="academy-report-kind" aria-label="{{ xped_t('report.kind') }}">
+                <option value="">{{ xped_t('report.kindAll') }}</option>
+                <option value="live">{{ xped_t('report.kindLive') }}</option>
+                <option value="self">{{ xped_t('report.kindSelf') }}</option>
+              </select>
+            </div>
+            <div class="ac-filter"><span>{{ tr('Period') }}</span>
+              {# Option labels and the accessible name are set by the page script in the interface language. #}
+              <select data-app-select id="el-resp-period" translate="no">
+                <option value="">{{ tr('All time') }}</option>
+                <option value="7">{{ tr('report.days7') }}</option>
+                <option value="30">{{ tr('report.days30') }}</option>
+                <option value="90">{{ tr('report.days90') }}</option>
+              </select>
+              <details class="academy-filter-menu ac-own-period"><summary>{{ tr('report.dateRange') }}</summary>
+                <form id="academy-date-filter"><label>{{ tr('report.from') }} <input name="from" type="date"></label>
+                  <label>{{ tr('report.through') }} <input name="to" type="date"></label>
+                  <button class="btn primary" type="submit">{{ tr('report.apply') }}</button></form>
+              </details>
+            </div>
+            <div class="ac-filter"><span>{{ xped_t('report.language') }}</span>
+              <select data-app-select id="el-resp-lang" aria-label="{{ tr("Filter by language") }}">
+                <option value="">{{ tr("All languages") }}</option>
+                <option value="nl">Nederlands (NL)</option>
+                <option value="de">Deutsch (DE)</option>
+              </select>
+            </div>
+          </div>
         </div>
-      </header>
+      </div>
 
       <div class="academy-filter-chips" id="academy-filter-chips" hidden></div>
+      <div class="ac-segments ac-report-tabs" id="ac-report-tabs" role="tablist" aria-label="{{ xped_t('report.parts') }}">
+        <button type="button" role="tab" data-tab="overview" aria-controls="el-response-report">{{ xped_t('report.tabOverview') }}</button>
+        <button type="button" role="tab" data-tab="questions" aria-controls="el-response-report">{{ xped_t('report.tabQuestions') }}</button>
+        <button type="button" role="tab" data-tab="compare" aria-controls="el-response-report">{{ xped_t('report.compare') }}</button>
+        <button type="button" role="tab" data-tab="progress" aria-controls="el-response-report">{{ xped_t('report.tabProgress') }}</button>
+        <button type="button" role="tab" data-tab="comments" aria-controls="el-response-report">{{ xped_t('report.tabComments') }}</button>
+      </div>
       <div class="ac-report-progress" aria-hidden="true"></div>
       <div id="el-resp-status" role="status"></div>
-      <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
-      <a class="btn" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+      <div class="ac-notice" id="el-resp-notice" data-tone="error" role="alert" hidden>
+        <p class="ac-notice-text" id="el-resp-notice-text"></p>
+        <div class="ac-notice-actions">
+          <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
+          <a class="btn small primary" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+        </div>
+      </div>
       <div class="xc-report-stack">
       {{ loading('report') }}
       <div id="el-response-report" hidden>
-      <section class="el-exp-card el-split-card" id="el-resp-kpis" aria-labelledby="el-resp-kpis-title"></section>
+      <section id="el-resp-kpis" aria-labelledby="el-resp-kpis-title"></section>
       <section class="el-exp-card" id="el-resp-groups" aria-labelledby="el-resp-groups-title" hidden></section>
+
+      <section class="el-exp-card" id="ac-report-meetings" hidden></section>
+      <section class="el-exp-card" id="el-resp-trend" aria-labelledby="el-resp-trend-title" hidden></section>
 
       <section class="el-exp-card" id="el-resp-time" aria-labelledby="el-resp-time-title" hidden></section>
       <section class="el-exp-card" id="academy-station-report" hidden></section>
@@ -80,10 +112,10 @@
         <div id="el-resp-funnel"></div>
       </section>
 
-      <section class="el-exp-card" id="el-resp-trend" aria-labelledby="el-resp-trend-title" hidden></section>
       <div class="el-resp-order" id="el-resp-order" hidden></div>
 
   {% include 'elearning/report_feedback.html' %}
+      <section id="ac-report-compare" class="ac-compare"></section>
       </div>
 
       <section class="ac-reset-zone" id="academy-reset-zone" aria-labelledby="academy-reset-zone-title" hidden>
@@ -101,6 +133,7 @@
   {% include 'academy/runtime.html' %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_report_charts_js) }}"></script>
 
   <dialog class="el-dialog ac-reset-dialog" id="academy-reset-dialog" aria-labelledby="academy-reset-title" aria-describedby="academy-reset-course academy-reset-count academy-reset-description">
     <div class="el-dialog-header ac-reset-dialog-header">
@@ -113,7 +146,8 @@
         <p id="academy-reset-count"></p>
       </div>
       <p id="academy-reset-description"></p>
-      <p class="field-error" id="academy-reset-error" role="alert" hidden></p>
+      <label class="ac-erase-check" id="academy-reset-check"><input type="checkbox" id="academy-reset-agree"> <span>{{ xped_t('report.eraseUnderstand') }}</span></label>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="academy-reset-error" role="alert" hidden></p>
       <footer class="ac-reset-dialog-footer">
         <button type="button" class="btn" id="academy-reset-cancel" autofocus>{{ tr('Cancel') }}</button>
         <button type="submit" class="btn danger" id="academy-reset-confirm"></button>
@@ -122,7 +156,7 @@
   </dialog>
 
   <dialog class="academy-step-details" id="academy-step-details" aria-labelledby="academy-step-title">
-    <header><span data-detail-parent></span><form method="dialog"><button class="btn" value="close">{{ tr('report.close') }}</button></form></header>
+    <header><span data-detail-parent></span><form method="dialog"><button class="xc-close" value="close" aria-label="{{ tr('report.close') }}">×</button></form></header>
     <h2 id="academy-step-title" tabindex="-1"></h2>
     <div data-detail-body></div>
     <footer>
@@ -131,7 +165,36 @@
       <a class="btn" data-detail-edit>{{ tr('report.openEditor') }}</a>
     </footer>
   </dialog>
+  <dialog class="el-dialog ac-groups-dialog" id="ac-groups-dialog" aria-labelledby="ac-groups-title">
+    <div class="el-dialog-header">
+      <h2 id="ac-groups-title">{{ xped_t('report.manageGroups') }}</h2>
+      <button type="button" class="xc-close" data-close-groups aria-label="{{ tr('report.close') }}">×</button>
+    </div>
+    <form class="el-dialog-body">
+      <p>{{ xped_t('report.manageHelp') }}</p>
+      <div class="ac-groups-new"><label for="ac-groups-new">{{ xped_t('report.newGroup') }}</label>
+        <input id="ac-groups-new" type="text" maxlength="48" autocomplete="off"><button class="btn primary" type="submit">{{ xped_t('report.addGroup') }}</button></div>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-groups-error" role="alert" hidden></p>
+      <ul id="ac-groups-list"></ul>
+    </form>
+  </dialog>
+  <dialog class="el-dialog" id="ac-erase-meeting" aria-labelledby="ac-erase-meeting-title" aria-describedby="ac-erase-meeting-text">
+    <div class="el-dialog-header">
+      <h2 id="ac-erase-meeting-title">{{ xped_t('report.eraseMeetingTitle') }}</h2>
+      <button type="button" class="xc-close" data-close-erase aria-label="{{ tr('report.close') }}">×</button>
+    </div>
+    <form class="el-dialog-body">
+      <p id="ac-erase-meeting-text"></p>
+      <label class="ac-erase-check"><input type="checkbox" id="ac-erase-meeting-agree"> <span>{{ xped_t('report.eraseUnderstand') }}</span></label>
+      <p class="ac-notice ac-notice-inline" data-tone="error" id="ac-erase-meeting-error" role="alert" hidden></p>
+      <div class="el-dash-actions">
+        <button type="button" class="btn" data-close-erase autofocus>{{ tr('Cancel') }}</button>
+        <button type="submit" class="btn danger" disabled>{{ xped_t('report.eraseMeetingConfirm') }}</button>
+      </div>
+    </form>
+  </dialog>
   <script src="{{ academy_script('js/academy-report-details.js') }}"></script>
+  <script src="{{ academy_script('js/academy-report-groups.js') }}"></script>
 
   <script defer src="{{ url_for('static', filename=elearning_responses_js) }}"></script>
 {% endblock %}

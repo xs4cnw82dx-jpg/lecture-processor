@@ -7,6 +7,9 @@
   var platformAuth = window.Xped ? window.Xped.auth : window.LectureProcessorAuth;
 
   var Model = window.XpedElearningModel;
+  var charts = window.XpedReportCharts;
+  var chartBar = charts.bar;
+  var chartNote = charts.note;
   var expeditionId = document.body.dataset.expeditionId || '';
   var kpisEl = document.getElementById('el-resp-kpis');
   var funnelEl = document.getElementById('el-resp-funnel');
@@ -43,7 +46,7 @@
       wordcloud: ['Woordwolk', 'Word cloud', 'Wortwolke'],
       ranking: ['Rangschikking', 'Ranking', 'Rangfolge'],
       reflection: ['Reflectie', 'Reflection', 'Reflexion'],
-      balance_scale: ['Draagkracht en draaglast', 'Balance scale', 'Belastung und Ressourcen'],
+      balance_scale: ['Belasting en belastbaarheid', 'Balance scale', 'Belastung und Ressourcen'],
       mini_plan: ['Persoonlijk miniplan', 'Personal mini-plan', 'Persönlicher Mini-Plan'],
     };
     return names[type] ? names[type][lang === 'nl' ? 0 : lang === 'de' ? 2 : 1] : Model.getBlockMeta(type).label;
@@ -75,48 +78,14 @@
     return new Intl.NumberFormat(uiLocale(), { style: 'percent', maximumFractionDigits: 1 }).format(share);
   }
   function formatScore(value) {
-    return value === null || value === undefined ? '—' : new Intl.NumberFormat(uiLocale(), { maximumFractionDigits: 1 }).format(value);
+    return charts.score(value, uiLocale());
   }
   function sessionsLabel(count) {
     return count + (count === 1 ? uiText(' session') : uiText(' sessions'));
   }
 
-  // One labelled bar: the label left, the count and share right, the bar beneath.
   function chartRow(name, count, percent, good) {
-    var row = document.createElement('div');
-    row.className = 'el-chart-row' + (good ? ' is-good' : '');
-    var label = document.createElement('span');
-    label.className = 'el-chart-label';
-    label.setAttribute('translate', 'no');
-    label.textContent = name;
-    var value = document.createElement('span');
-    value.className = 'el-chart-value';
-    var amount = document.createElement('strong');
-    amount.textContent = String(count);
-    var share = document.createElement('span');
-    share.className = 'el-chart-share';
-    share.dataset.percent = String(percent);
-    share.textContent = formatPercent(percent);
-    value.append(amount, ' ', share);
-    row.append(label, value, chartBar(percent, good ? 'is-good' : ''));
-    return row;
-  }
-
-  // Bars are <progress> elements: the page policy forbids inline styles.
-  function chartBar(value, className, max) {
-    var bar = document.createElement('progress');
-    bar.className = 'el-chart-bar' + (className ? ' ' + className : '');
-    bar.max = max || 100;
-    bar.value = Math.max(0, Math.min(bar.max, Number(value) || 0));
-    bar.setAttribute('aria-hidden', 'true');
-    return bar;
-  }
-
-  function chartNote(text) {
-    var note = document.createElement('p');
-    note.className = 'el-chart-note';
-    note.textContent = text;
-    return note;
+    return charts.row(name, count, percent, good, formatPercent);
   }
 
   function splitFigure(label, value, good, own) {

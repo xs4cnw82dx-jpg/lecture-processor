@@ -96,3 +96,82 @@ def test_percentage_chart_and_custom_result_survive_publication_and_translation(
 def test_imported_nonfinite_percentage_uses_default(value):
     chart = model.normalize_block({'type': 'custom_visual', 'data': {'preset': 'percentage', 'percentage': value}})
     assert chart['data']['percentage'] == 50
+
+
+def _course_with(*blocks):
+    exp = model.build_default_expedition()
+    exp['modules'][0]['steps'][0]['blocks'] = list(blocks)
+    return exp
+
+
+def test_a_figure_number_typed_as_a_language_bundle_keeps_the_text_of_the_course_language():
+    # An earlier editor stored the number of a figure card per language; such a course saves again.
+    figure = {'id': 'blk_figure', 'type': 'stat_highlight', 'data': {'value': {'nl': '45%', 'en': '', 'de': ''}}}
+    saved = model.validate_authored_expedition(_course_with(figure))
+    assert saved['modules'][0]['steps'][0]['blocks'][0]['data']['value'] == '45%'
+    other = {'id': 'blk_other', 'type': 'stat_highlight', 'data': {'value': {'nl': '', 'de': '7 von 10'}}}
+    assert model.validate_authored_expedition(_course_with(other))['modules'][0]['steps'][0]['blocks'][0]['data']['value'] == '7 von 10'
+
+
+@pytest.mark.parametrize(('place', 'path', 'limit'), [
+    ('cell', ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'rows', 0, 'values', 1], 40),
+    ('heading', ['modules', 0, 'steps', 0, 'blocks', 1, 'data', 'heading', 'nl'], 300),
+    ('station', ['modules', 0, 'title', 'nl'], 300),
+    ('step', ['modules', 0, 'steps', 0, 'title', 'de'], 300),
+    ('subtitle', ['startPage', 'subtitle', 'nl'], 1000),
+])
+def test_a_refused_save_names_the_field_that_is_too_long(place, path, limit):
+    table = {'id': 'blk_table', 'type': 'data_table', 'data': {
+        'columns': [{'id': 'col_a', 'label': {'nl': 'A'}}, {'id': 'col_b', 'label': {'nl': 'B'}}],
+        'rows': [{'id': 'row_a', 'label': {'nl': 'Rij'}, 'values': ['kort', 'kort']}]}}
+    text = {'id': 'blk_text', 'type': 'richtext', 'data': {'heading': {'nl': 'Kop'}, 'body': {'nl': 'Tekst'}}}
+    exp = _course_with(table, text)
+    long = 'x' * (limit + 1)
+    if place == 'cell':
+        table['data']['rows'][0]['values'][1] = long
+    elif place == 'heading':
+        text['data']['heading']['nl'] = long
+    elif place == 'station':
+        exp['modules'][0]['title']['nl'] = long
+    elif place == 'step':
+        exp['modules'][0]['steps'][0]['title']['de'] = long
+    else:
+        exp['startPage']['subtitle']['nl'] = long
+    with pytest.raises(model.CourseSizeLimit) as refused:
+        model.validate_authored_expedition(exp)
+    assert refused.value.field == path
+    assert (refused.value.limit, refused.value.length, refused.value.kind) == (limit, limit + 1, 'text')
+    assert refused.value.code == 'size_limit'
+
+
+def _drawing(parts):
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' + '<circle cx="1" cy="1" r="1"/>' * parts + '</svg>'
+
+
+def test_the_drawing_limit_counts_the_code_a_course_stores():
+    # Cleaning writes <circle ... /> for <circle .../>: pasted code just under the limit is stored just over it.
+    pasted = _drawing(1540)
+    assert len(pasted) < model.MAX_SVG_CHARS < len(model.sanitize_svg_markup(pasted))
+    block = {'id': 'blk_art', 'type': 'custom_visual', 'data': {'preset': 'custom-svg', 'svgMarkup': pasted}}
+    with pytest.raises(model.CourseSizeLimit) as refused:
+        model.validate_authored_expedition(_course_with(block))
+    assert refused.value.field == ['modules', 0, 'steps', 0, 'blocks', 0, 'data', 'svgMarkup']
+    assert refused.value.kind == 'drawing' and refused.value.limit == model.MAX_SVG_CHARS
+    # A drawing within the limit is the same after a second cleaning, so it saves again and again.
+    kept = model.sanitize_svg_markup(_drawing(1400))
+    assert len(kept) <= model.MAX_SVG_CHARS and model.sanitize_svg_markup(kept) == kept
+
+
+def test_a_stored_drawing_over_the_limit_saves_again_unchanged_and_survives_a_copy():
+    stored_code = model.sanitize_svg_markup(_drawing(1550))
+    block = {'id': 'blk_art', 'type': 'custom_visual', 'data': {'preset': 'custom-svg', 'svgMarkup': stored_code}}
+    stored = _course_with(block)
+    # Reading the stored course, as a copy does, keeps the whole drawing.
+    assert model.normalize_expedition_payload(stored)['modules'][0]['steps'][0]['blocks'][0]['data']['svgMarkup'] == stored_code
+    # Saving it unchanged works; only a changed drawing is checked again.
+    saved = model.validate_authored_expedition(deepcopy(stored), stored)
+    assert saved['modules'][0]['steps'][0]['blocks'][0]['data']['svgMarkup'] == stored_code
+    changed = deepcopy(stored)
+    changed['modules'][0]['steps'][0]['blocks'][0]['data']['svgMarkup'] = stored_code.replace('r="1"', 'r="2"', 1)
+    with pytest.raises(model.CourseSizeLimit):
+        model.validate_authored_expedition(changed, stored)

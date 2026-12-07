@@ -5,47 +5,132 @@
   <meta charset="UTF-8">
   {% include 'academy/_favicons.html' %}
   {% include '_academy_locale_head.html' %}
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ xped_t('presenter.notesTitle') }} · xPED Academy</title>
-  <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{{ xped_t('presenter.secondScreen') }} · xPED Academy</title>
+  {% include 'academy/_fonts.html' %}
+  <link rel="stylesheet" href="{{ academy_stylesheet('presenter') }}" data-elearning-styles>
 </head>
-<body class="xp-notes-window-body" data-expedition-id="{{ expedition_id }}">
-  <main class="xp-notes-window">
-    <header class="xp-notes-win-header">
-      <div>
-        <span class="xp-notes-win-eyebrow">{{ xped_t('presenter.secondScreenEyebrow') }}</span>
-        <h1 id="xpn-slide-title">{{ xped_t('presenter.waitingForStage') }}</h1>
+<body class="xp-notes-window-body xped-surface-scope" data-expedition-id="{{ expedition_id }}" data-xped-theme="xped-warm-sand">
+  <div id="xpn-wait" class="xp-presenter-state">
+    <p role="status">{{ xped_t('presenter.waitingForStage') }}</p>
+    <a id="xpn-signin" class="btn primary" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" hidden>{{ xped_t('workspace.signIn') }}</a>
+    <a class="btn" href="{{ url_for('academy.course', expedition_id=expedition_id) }}">{{ xped_t('presenter.backToCourse') }}</a>
+  </div>
+
+  <div id="xpn-shell" class="xpn" hidden>
+    <header class="xpn-head">
+      <div class="xpn-brand">
+        <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur.webp') }}" alt="" width="92" height="46">
+        <h1>{{ xped_t('presenter.secondScreen') }}</h1>
       </div>
-      <div class="xp-notes-win-stats">
-        <span id="xpn-timer" class="xp-notes-timer">00:00</span>
-        <button type="button" class="btn small" id="xpn-timer-reset">{{ xped_t('presenter.resetTimer') }}</button>
-        <span id="xpn-counts" class="xp-count-pill"></span>
+      <div class="xpn-clock" id="xpn-clock">
+        <p class="xpn-time">
+          <span>{{ xped_t('presenter.duration') }} <span id="xpn-timer" role="timer">00:00</span></span>
+          <span id="xpn-left"></span>
+        </p>
+        <button type="button" class="xp-dock-btn" id="xpn-timer-toggle"></button>
+        <button type="button" class="xp-dock-btn" id="xpn-timer-restart" data-icon="refresh">{{ xped_t('presenter.timerRestart') }}</button>
+        <div class="xp-dock-field">
+          <label for="xpn-target">{{ xped_t('presenter.target') }}</label>
+          <select data-app-select id="xpn-target">
+            <option value="0">{{ xped_t('presenter.targetNone') }}</option>
+            {% for minutes in (10, 15, 20, 30, 45, 60, 75, 90, 120) %}
+            <option value="{{ minutes }}">{{ xped_t('presenter.targetMinutes', minutes=minutes) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="xpn-end">
+        <p id="xpn-counts" class="xpn-counts"></p>
+        <div class="xpn-size" id="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
+          <button type="button" class="xp-dock-btn" id="xpn-smaller" aria-label="{{ xped_t('presenter.textSmaller') }}">A−</button>
+          <button type="button" class="xp-dock-btn" id="xpn-larger" aria-label="{{ xped_t('presenter.textLarger') }}">A+</button>
+        </div>
       </div>
     </header>
 
-    <section class="xp-notes-win-grid">
-      <article class="xp-notes-win-card">
-        <h2>{{ xped_t('presenter.notesTitle') }}</h2>
-        <div id="xpn-notes" class="xp-notes-win-text"></div>
-      </article>
-      <aside class="xp-notes-win-side">
-        <div class="xp-notes-win-card">
-          <h2>{{ xped_t('presenter.nextSlide') }}</h2>
-          <p id="xpn-next-title" class="xp-notes-next-title"></p>
-        </div>
-        <div class="xp-notes-win-card xp-notes-win-remote">
-          <h2>{{ xped_t('presenter.controls') }}</h2>
-          <div class="xp-notes-remote-btns">
-            <button type="button" class="btn" id="xpn-prev">← {{ xped_t('presenter.prev') }}</button>
-            <button type="button" class="btn primary" id="xpn-next">{{ xped_t('presenter.next') }} →</button>
-            <button type="button" class="btn" id="xpn-results">{{ xped_t('presenter.showResults') }}</button>
-            <button type="button" class="btn" id="xpn-spotlight">{{ xped_t('presenter.pickOne') }}</button>
-            <button type="button" class="btn" id="xpn-qr">{{ xped_t('presenter.showQR') }}</button>
+    <main class="xpn-main" id="xpn-main">
+      <section class="xpn-notes" aria-labelledby="xpn-slide-title">
+        <header>
+          <div>
+            <h2 id="xpn-slide-title" translate="no"></h2>
+            <p id="xpn-slide-number"></p>
           </div>
-        </div>
+        </header>
+        <div id="xpn-notes" class="xpn-text" tabindex="0" translate="no"></div>
+      </section>
+      <aside class="xpn-slides">
+        <section>
+          <h2>{{ xped_t('presenter.nowOnScreen') }}</h2>
+          <div class="xpn-mini" id="xpn-now" data-canvas-width inert></div>
+        </section>
+        <section class="xpn-next">
+          <h2>{{ xped_t('presenter.upNext') }} <span id="xpn-next-title" translate="no"></span></h2>
+          <div class="xpn-mini" id="xpn-upcoming" data-canvas-width inert></div>
+        </section>
       </aside>
+    </main>
+
+    <section id="xpn-ended" class="xpn-ended" aria-labelledby="xpn-ended-title" hidden>
+      <div class="xpn-ended-card">
+        <h2 id="xpn-ended-title">{{ xped_t('presenter.endedTitle') }}</h2>
+        <p id="xpn-ended-text"></p>
+        <div class="xpn-ended-actions">
+          <button type="button" class="btn primary" id="xpn-restart">{{ xped_t('presenter.newSession') }}</button>
+          <a class="btn" id="xpn-results-link" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" hidden>{{ xped_t('presenter.openResults') }}</a>
+        </div>
+        <div id="xpn-start-problem" class="ac-notice" data-tone="error" role="alert" hidden>
+          <p class="ac-notice-text"></p>
+        </div>
+      </div>
     </section>
-  </main>
+
+    <footer class="xp-dock" id="xpn-dock" role="toolbar" aria-label="{{ xped_t('presenter.controls') }}">
+      <div class="xp-dock-group xp-dock-nav">
+        <button type="button" class="xp-dock-btn" id="xpn-prev" data-icon="arrowLeft" aria-label="{{ xped_t('presenter.previousSlide') }}">{{ xped_t('presenter.prev') }}</button>
+        <button type="button" class="xp-dock-btn" id="xpn-next" data-tone="primary" data-icon-end="arrowRight" aria-label="{{ xped_t('presenter.nextSlide') }}">{{ xped_t('presenter.next') }}</button>
+      </div>
+      <div class="xp-dock-group xp-dock-live">
+        <button type="button" class="xp-dock-btn" id="xpn-results" data-icon="chart"><span class="xp-dock-label"></span></button>
+        <button type="button" class="xp-dock-btn" id="xpn-reveal" data-icon="checkCircle"><span class="xp-dock-label">{{ xped_t('presenter.revealAnswer') }}</span></button>
+        <div class="xp-dock-switch" id="xpn-balance" role="group" aria-label="{{ xped_t('presenter.balanceShows') }}">
+          <button type="button" class="xp-dock-btn" id="xpn-group" data-icon="users">{{ xped_t('presenter.balanceGroup') }}</button>
+          <button type="button" class="xp-dock-btn" id="xpn-spotlight" data-icon="user">{{ xped_t('presenter.spotlightActive') }}</button>
+          <button type="button" class="xp-dock-btn" id="xpn-another" data-icon="refresh">{{ xped_t('presenter.another') }}</button>
+        </div>
+        <button type="button" class="xp-dock-btn" id="xpn-lock" data-icon="lock"><span class="xp-dock-label"></span></button>
+      </div>
+      <div class="xp-dock-group xp-dock-tools">
+        <button type="button" class="xp-dock-btn" id="xpn-qr" data-icon="qr">{{ xped_t('presenter.showQR') }}</button>
+        <button type="button" class="xp-dock-btn" id="xpn-end" data-tone="end" data-icon="flag" aria-haspopup="dialog" aria-label="{{ xped_t('presenter.endSession') }}" title="{{ xped_t('presenter.endSession') }}"><span class="xp-dock-label">{{ xped_t('presenter.endSession') }}</span></button>
+      </div>
+    </footer>
+  </div>
+
+  <dialog id="xpn-end-dialog" class="el-dialog xp-dialog" closedby="any" aria-labelledby="xpn-end-dialog-title" aria-describedby="xpn-end-dialog-text">
+    <header class="el-dialog-header">
+      <h2 id="xpn-end-dialog-title">{{ xped_t('presenter.endConfirmTitle') }}</h2>
+      <button type="button" class="el-icon-btn" data-close-dialog aria-label="{{ xped_t('workspace.close') }}"></button>
+    </header>
+    <div class="el-dialog-body">
+      <p id="xpn-end-dialog-text">{{ xped_t('presenter.endConfirmBody') }}</p>
+      <div class="xp-dialog-actions">
+        <button type="button" class="btn" data-close-dialog autofocus>{{ xped_t('presenter.endCancel') }}</button>
+        <button type="button" class="btn danger" id="xpn-end-confirm">{{ xped_t('presenter.endSession') }}</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
+  <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>
+  {% include 'academy/runtime.html' %}
+  <script src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}"></script>
+  <script src="{{ url_for('static', filename=elearning_qr_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
+  <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
+  <script src="{{ academy_script('js/xped-balance.js') }}"></script>
+  <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
+  <script defer src="{{ academy_script('js/academy-slide-view.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-presenter-notes.js') }}"></script>
 </body>
 </html>

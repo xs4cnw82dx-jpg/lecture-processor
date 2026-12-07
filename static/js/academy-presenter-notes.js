@@ -1,73 +1,460 @@
+/* The presenter's own screen: notes, what is on the beamer now, what comes next, a clock and the
+   same buttons. In the same browser it talks to the beamer directly; on another device, such as
+   a phone, everything goes through the server. */
 (function () {
   'use strict';
 
-  var doc = document;
-  var expeditionId = doc.body.dataset.expeditionId || '';
-  var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { t: function (k) { return k; } };
-  var uiText = i18n.t;
+  const doc = document;
+  const $ = id => doc.getElementById(id);
+  const { language, t: uiText } = window.Xped.i18n;
+  const View = window.XpedSlideView;
+  const Icons = window.XpedElearningIcons;
+  const expeditionId = doc.body.dataset.expeditionId;
+  const courseApi = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
+  const SIZES = ['18', '20', '22', '24', '28', '32'];
+  // Without a session, this screen looks for one at most this often, unless the beamer here starts one.
+  const SEARCH_EVERY = 15000;
 
-  var titleEl = doc.getElementById('xpn-slide-title');
-  var notesEl = doc.getElementById('xpn-notes');
-  var nextEl = doc.getElementById('xpn-next-title');
-  var countsEl = doc.getElementById('xpn-counts');
-  var timerEl = doc.getElementById('xpn-timer');
-  var timerResetBtn = doc.getElementById('xpn-timer-reset');
+  let client;
+  let session;
+  let expedition = {};
+  let slides = [];
+  let live = {};
+  let etag = '';
+  let clockOffset = 0;
+  let beamerAt = 0;
+  let polling = 0;
+  let lastSearch = 0;
+  // While the beamer here starts the next session: the moment this screen stops waiting for it.
+  let restarting = 0;
+  let nowKey = '';
+  let nowNode;
+  let nextKey = '';
 
-  var startedAt = Date.now();
-  function updateTimer() {
-    var secs = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-    var m = String(Math.floor(secs / 60)).padStart(2, '0');
-    var s = String(secs % 60).padStart(2, '0');
-    timerEl.textContent = m + ':' + s;
+  const view = View.create({
+    uiText,
+    lang: () => language || courseLanguage(),
+    courseLang: courseLanguage,
+    assetUrl: id => courseApi + '/assets/' + encodeURIComponent(id),
+    setMediaSource: View.mediaSource(() => client),
+    onHideReflection: () => {},
+  });
+  const nowCanvas = View.mount($('xpn-now'));
+  const nextCanvas = View.mount($('xpn-upcoming'));
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xped-presenter-' + expeditionId) : null;
+
+  function courseLanguage() { return expedition.defaultLanguage || 'nl'; }
+  function slideAt(index) { return slides[index - 1] || null; }
+  function titleOf(slide) { return view.loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex }); }
+  function courseTitle() { return view.loc(expedition.startPage?.title) || expedition.title || uiText('presenter.brandTitle'); }
+  function pollView() {
+    return { session, aggregates: live.aggregates || {}, spotlightAnswer: live.spotlightAnswer, spotlightNum: live.spotlightParticipantNum };
   }
-  setInterval(updateTimer, 1000);
-  timerResetBtn.addEventListener('click', function () { startedAt = Date.now(); updateTimer(); });
-
-  var channel = typeof BroadcastChannel === 'function'
-    ? new BroadcastChannel('xped-presenter-' + expeditionId)
-    : null;
-
-  function send(action) {
-    if (channel) channel.postMessage({ type: 'cmd', action: action });
-  }
-
-  var prevBtn = doc.getElementById('xpn-prev');
-  var nextBtn = doc.getElementById('xpn-next');
-  var resultsBtn = doc.getElementById('xpn-results');
-  var spotlightBtn = doc.getElementById('xpn-spotlight');
-  var qrBtn = doc.getElementById('xpn-qr');
-  prevBtn.addEventListener('click', function () { send('prev'); });
-  nextBtn.addEventListener('click', function () { send('next'); });
-  resultsBtn.addEventListener('click', function () { send('toggleResults'); });
-  spotlightBtn.addEventListener('click', function () { send('toggleSpotlight'); });
-  qrBtn.addEventListener('click', function () { send('showQR'); });
-
-  // The remote shows what the stage shows, and offers only what the current slide allows.
-  function showControls(msg) {
-    var ended = !!msg.ended;
-    var index = Number(msg.slideIndex) || 0;
-    var total = Number(msg.totalSlides) || 0;
-    prevBtn.disabled = ended || index <= 0;
-    nextBtn.disabled = ended || index >= total;
-    resultsBtn.disabled = ended || !msg.canToggleResults;
-    resultsBtn.setAttribute('aria-pressed', String(!!msg.resultsVisible));
-    resultsBtn.textContent = msg.resultsVisible ? uiText('presenter.hideResults') : uiText('presenter.showResults');
-    spotlightBtn.disabled = ended || !msg.canSpotlight;
-    spotlightBtn.setAttribute('aria-pressed', String(!!msg.spotlightActive));
-    spotlightBtn.textContent = msg.spotlightActive ? uiText('presenter.endSpotlight') : uiText('presenter.pickOne');
-    qrBtn.disabled = ended;
+  // A slide is divided by measuring its text, so the letters it is drawn in have to be there first.
+  function fontsReady() {
+    if (!doc.fonts?.ready) return Promise.resolve();
+    return Promise.race([doc.fonts.ready, new Promise(resolve => setTimeout(resolve, 3000))]);
   }
 
+  /* --- Clock. The session knows when it started; each screen counts on from there. --- */
+
+  function clockText(seconds) {
+    const whole = Math.max(0, Math.floor(seconds));
+    const parts = [Math.floor(whole / 60) % 60, whole % 60].map(part => String(part).padStart(2, '0'));
+    return (whole >= 3600 ? Math.floor(whole / 3600) + ':' : '') + parts.join(':');
+  }
+  function showClock() {
+    if (!session) return;
+    const timer = session.timer || { running: false, startedAt: 0, elapsed: 0, target: 0 };
+    const elapsed = timer.elapsed + (timer.running ? Math.max(0, Date.now() / 1000 + clockOffset - timer.startedAt) : 0);
+    const left = timer.target * 60 - elapsed;
+    $('xpn-timer').textContent = clockText(elapsed);
+    $('xpn-left').textContent = !timer.target ? '' : left >= 0 ? uiText('presenter.timeLeft', { time: clockText(Math.ceil(left)) }) : uiText('presenter.timeOver', { time: clockText(-left) });
+    $('xpn-clock').dataset.tone = !timer.target || left > 300 ? '' : left >= 0 ? 'soon' : 'over';
+    const toggle = $('xpn-timer-toggle');
+    if (toggle.dataset.running !== String(timer.running)) {
+      toggle.dataset.running = String(timer.running);
+      toggle.replaceChildren(Icons.icon(timer.running ? 'pause' : 'play', 18), timer.running ? uiText('presenter.timerPause') : uiText('presenter.timerStart'));
+    }
+    $('xpn-timer-restart').disabled = !timer.running && !timer.elapsed;
+    toggle.disabled = session.status === 'ended';
+    const target = $('xpn-target');
+    if (target.value !== String(timer.target)) {
+      // Another screen may have chosen a time that is not in the list.
+      if (![...target.options].some(option => option.value === String(timer.target))) {
+        target.append(new Option(uiText('presenter.targetMinutes', { minutes: timer.target }), timer.target));
+      }
+      target.value = String(timer.target);
+      window.Xped.ux.refreshEnhancedSelect(target);
+    }
+  }
+
+  /* --- What is shown --- */
+
+  // How the beamer divided the slide, once it has told; until then this screen measures the slide itself.
+  function partsOf(index) {
+    const parts = session.slideParts;
+    return parts && parts.slide === index && Array.isArray(parts.starts) ? parts.starts : null;
+  }
+  // The same for the pages of written answers in the part shown now.
+  function pagesOf(index, part) {
+    const pages = session.cardPages;
+    return pages && pages.slide === index && pages.part === part && Array.isArray(pages.starts) ? pages.starts : null;
+  }
+
+  function showSlides(index) {
+    const starts = partsOf(index);
+    const key = [session.code, index].join('|');
+    if (key !== nowKey) {
+      nowKey = key;
+      const slide = slideAt(index);
+      nowNode = slide ? view.renderSlide(slide, pollView()) : null;
+      nowCanvas.show(nowNode || view.renderLobby(expedition, session, live.participantCount || 0));
+    }
+    if (nowNode && starts) nowNode.useParts(starts);
+    const part = nowNode ? Math.min(nowNode.partCount() - 1, Number(session.slidePart) || 0) : 0;
+    if (nowNode) {
+      nowNode.useCardPages(pagesOf(index, part));
+      if (part !== nowNode.currentPart()) nowNode.showPart(part);
+      nowNode.updatePolls(pollView());
+    } else if (live.participantCount !== undefined) $('xpn-now').querySelector('.xp-lobby')?.updateCount(live.participantCount);
+
+    // Next come the following written answers of this slide, the rest of the slide, or the next slide.
+    const page = nowNode ? nowNode.currentPage() : 0;
+    const morePages = !!nowNode && !!session.resultsVisible && page + 1 < nowNode.pageCount();
+    const more = morePages || (!!nowNode && part + 1 < nowNode.partCount());
+    const upcoming = more ? slideAt(index) : slideAt(index + 1);
+    $('xpn-next-title').textContent = !upcoming ? uiText('presenter.lastSlide') : more ? uiText('presenter.restOfSlide') : titleOf(upcoming);
+    $('xpn-upcoming').hidden = !upcoming;
+    const wanted = !upcoming ? '' : morePages
+      ? [session.code, upcoming.slideIndex, part, 'page', page + 1, nowNode.pageStarts().join(','), JSON.stringify(live.aggregates || {})].join('|')
+      : [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : ''].join('|');
+    if (wanted === nextKey) return;
+    nextKey = wanted;
+    if (!upcoming) return;
+    if (morePages) {
+      const next = { ...pollView(), session: { ...session, cardPage: page + 1 } };
+      const node = view.renderSlide(upcoming, next);
+      nextCanvas.show(node);
+      node.useParts(nowNode.partStarts());
+      node.useCardPages(nowNode.pageStarts());
+      node.showPart(part);
+      node.updatePolls(next);
+      return;
+    }
+    const node = view.renderSlide(upcoming, { session: { status: 'active' }, aggregates: {} });
+    nextCanvas.show(node);
+    if (more) {
+      node.useParts(nowNode.partStarts());
+      node.showPart(part + 1);
+    }
+  }
+
+  function press(button, pressed) { button.setAttribute('aria-pressed', String(pressed)); }
+  function showButtons(slide, index) {
+    const people = live.participantCount || 0;
+    const can = View.controls(slide, session, people);
+    $('xpn-prev').disabled = index <= 0;
+    $('xpn-next').disabled = index >= slides.length;
+    $('xpn-results').hidden = !can.results;
+    press($('xpn-results'), !!session.resultsVisible);
+    // The same words and count as on the beamer.
+    $('xpn-results').querySelector('span').textContent = session.resultsVisible
+      ? uiText('presenter.hideResults') : uiText('presenter.showResultsCount', { count: live.answeredCount || 0 });
+    $('xpn-reveal').hidden = !can.reveal;
+    press($('xpn-reveal'), !!session.revealCorrect);
+    $('xpn-reveal').querySelector('span').textContent = session.revealCorrect ? uiText('presenter.hideAnswer') : uiText('presenter.revealAnswer');
+    const one = !!session.spotlightSessionId;
+    $('xpn-balance').hidden = !can.balance;
+    press($('xpn-group'), !one && !!session.resultsVisible);
+    press($('xpn-spotlight'), one);
+    $('xpn-spotlight').disabled = !can.pick;
+    $('xpn-spotlight').title = can.pick ? '' : uiText('presenter.nobodyYet');
+    $('xpn-another').hidden = !can.another;
+    $('xpn-another').disabled = people < 2;
+    $('xpn-lock').hidden = !can.lock;
+    press($('xpn-lock'), can.closed);
+    $('xpn-lock').querySelector('span').textContent = can.closed ? uiText('presenter.unlockVoting') : uiText('presenter.lockVoting');
+    $('xpn-lock').title = can.closed && !session.votingLocked ? uiText('presenter.closedByAnswer') : '';
+    // The QR code opens on the beamer, so a beamer in this browser is needed.
+    $('xpn-qr').hidden = !beamerAt;
+  }
+
+  /* After the end: the course, and the two ways on. Notes, clock and slide buttons are gone. */
+  function showEnded() {
+    const stored = !!(live.storesAnswers ?? expedition.storesAnswers);
+    $('xpn-ended-text').textContent = stored ? uiText('presenter.endedNextResults') : uiText('presenter.endedNext');
+    const results = $('xpn-results-link');
+    results.hidden = !stored;
+    results.href = '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(session.meeting || '');
+    $('xpn-restart').disabled = !!restarting;
+  }
+
+  function render() {
+    const ended = session.status === 'ended';
+    const index = Number(session.currentSlideIndex) || 0;
+    const slide = ended ? null : slideAt(index);
+    const wasEnded = !$('xpn-ended').hidden;
+    $('xpn-wait').hidden = true;
+    $('xpn-shell').hidden = false;
+    $('xpn-ended').hidden = !ended;
+    $('xpn-shell').classList.toggle('is-ended', ended);
+    for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
+    if (ended) {
+      if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
+      if (!wasEnded) $('xpn-start-problem').hidden = true;
+      showEnded();
+      if (!wasEnded) $('xpn-restart').focus({ preventScroll: true });
+      return;
+    }
+    clearTimeout(restarting);
+    restarting = 0;
+    $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
+    $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
+    const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
+    if ($('xpn-notes').dataset.notes !== notes) {
+      $('xpn-notes').dataset.notes = notes;
+      View.showNotes($('xpn-notes'), notes);
+      $('xpn-notes').scrollTop = 0;
+    }
+    $('xpn-counts').textContent = uiText('presenter.participantsShort', { count: live.participantCount || 0 })
+      + (slide?.hasInteractive ? ' · ' + uiText('presenter.answersCount', { count: live.answeredCount || 0 }) : '');
+    showButtons(slide, index);
+    showClock();
+    showSlides(index);
+  }
+
+  function showWait(text) {
+    session = undefined;
+    $('xpn-wait').hidden = false;
+    $('xpn-shell').hidden = true;
+    $('xpn-wait').querySelector('p').textContent = text || uiText('presenter.waitingForStage');
+  }
+  function signInAgain() {
+    clearTimeout(polling);
+    polling = 0;
+    showWait(uiText('presenter.signInAgain'));
+    $('xpn-signin').hidden = false;
+  }
+
+  /* --- Where it comes from --- */
+
+  async function request(url, options) {
+    const response = await client.authFetch(url, { cache: 'no-store', ...options });
+    if (response.status === 304) return null;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      // A busy or unreachable server says so in English; this screen says it in the presenter's words.
+      const said = data.error && response.status < 500 && response.status !== 429;
+      throw Object.assign(new Error(said ? uiText(data.error) : uiText('presenter.updateFailed')), { status: response.status });
+    }
+    return { data, etag: response.headers.get('ETag') || '' };
+  }
+  function apply(data) {
+    if (data.serverNow) clockOffset = data.serverNow - Date.now() / 1000;
+    live = data;
+    session = data.session;
+    render();
+  }
+  async function adopt(data) {
+    await fontsReady();
+    slides = data.slides || [];
+    expedition = data.expedition || {};
+    session = data.session;
+    live = {};
+    etag = nowKey = nextKey = '';
+  }
+  async function findSession() {
+    lastSearch = Date.now();
+    const { data } = await request(courseApi + '/live-sessions');
+    if (!data.session) return false;
+    await adopt(data);
+    return true;
+  }
+  function schedule(wait) {
+    clearTimeout(polling);
+    polling = setTimeout(poll, wait);
+  }
+  async function poll() {
+    clearTimeout(polling);
+    polling = 0;
+    let wait = doc.hidden ? 10000 : 2000;
+    try {
+      if (!session) {
+        // Waiting for a session costs the server a question only every quarter of a minute.
+        if (Date.now() - lastSearch >= SEARCH_EVERY && await findSession()) render();
+        if (!session) {
+          schedule(SEARCH_EVERY - (Date.now() - lastSearch) + Math.random() * 3000);
+          return;
+        }
+      }
+      // A session that is over does not change any more; the presenter starts the next one.
+      if (session.status === 'ended') return;
+      const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: etag ? { 'If-None-Match': etag } : {} });
+      // The beamer in this browser is ahead of the server for a moment after every click.
+      if (result && Date.now() - beamerAt > 1000) {
+        etag = result.etag;
+        apply(result.data);
+      }
+      if (session.status === 'ended') return;
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) return signInAgain();
+      if (error.status === 404) showWait();
+      wait = 4000;
+    }
+    schedule(wait);
+  }
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden || !client || $('xpn-signin').hidden === false) return;
+    if (!session || session.status !== 'ended') poll();
+  });
+
+  const waiting = new Map();
   if (channel) {
-    channel.addEventListener('message', function (event) {
-      var msg = event.data || {};
-      if (msg.type !== 'state') return;
-      titleEl.textContent = msg.title || '';
-      notesEl.textContent = msg.notes || uiText('presenter.noNotesForSlide');
-      nextEl.textContent = msg.nextTitle || '';
-      countsEl.textContent = uiText('presenter.participantsShort', { count: msg.participantCount || 0 });
-      showControls(msg);
+    channel.addEventListener('message', async event => {
+      const msg = event.data || {};
+      if (msg.type === 'ack') waiting.get(msg.id)?.();
+      if (msg.type !== 'state' || !client) return;
+      beamerAt = Date.now();
+      if (!session || session.code !== msg.session.code) {
+        try { await findSession(); } catch (_) { return; }
+      }
+      etag = '';
+      apply({ ...msg, serverNow: 0 });
+      if (msg.session.status !== 'ended' && !polling) schedule(2000);
     });
-    channel.postMessage({ type: 'hello' });
+  }
+
+  /* The beamer in this browser answers at once. Without an answer the server makes the change. */
+  function askBeamer(change) {
+    if (!channel || !beamerAt) return Promise.resolve(false);
+    const id = String(Math.random());
+    return new Promise(resolve => {
+      const giveUp = setTimeout(() => { waiting.delete(id); resolve(false); }, 400);
+      waiting.set(id, () => { clearTimeout(giveUp); waiting.delete(id); resolve(true); });
+      channel.postMessage({ type: 'change', id, ...change });
+    });
+  }
+  async function change(patch) {
+    if (!patch || await askBeamer({ patch })) return;
+    send(patch);
+  }
+  async function send(patch) {
+    beamerAt = 0;
+    try {
+      const result = await request('/api/elearning/live-sessions/' + session.code, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+      });
+      etag = result.etag;
+      apply(result.data);
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) return signInAgain();
+      window.Xped.ux.toast(error.message, { type: 'error' });
+    }
+  }
+  // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
+  async function step(delta) {
+    if (!session || session.status === 'ended') return;
+    if (await askBeamer({ step: delta })) return;
+    let patch = View.step(session, slides.length, nowNode, delta);
+    // After the last page the beamer stored, the next press goes on to the next part or slide.
+    if (patch && 'cardPage' in patch && delta > 0 && View.onLastPage(session)) patch = View.step({ ...session, resultsVisible: false }, slides.length, nowNode, delta);
+    if (patch) send(patch);
+  }
+  function startFailed(text) {
+    clearTimeout(restarting);
+    restarting = 0;
+    $('xpn-restart').disabled = false;
+    $('xpn-start-problem').querySelector('.ac-notice-text').textContent = text || uiText('presenter.startFailed');
+    $('xpn-start-problem').hidden = false;
+  }
+  async function startAgain() {
+    const before = session?.code;
+    $('xpn-restart').disabled = true;
+    $('xpn-start-problem').hidden = true;
+    if (await askBeamer({ restart: true })) {
+      // The beamer starts it and this screen follows. Without a new session in ten seconds the button comes back.
+      clearTimeout(restarting);
+      restarting = setTimeout(() => {
+        restarting = 0;
+        if (!session || session.code === before || session.status === 'ended') startFailed();
+      }, 10000);
+      return;
+    }
+    // Without a beamer here this screen starts it, and the beamer takes it over when it starts again.
+    try {
+      const { data } = await request(courseApi + '/live-sessions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      await adopt(data);
+      render();
+      poll();
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) return signInAgain();
+      startFailed(error.status >= 400 && error.status < 500 && error.status !== 429 ? error.message : '');
+    }
+  }
+
+  const actions = {
+    'xpn-prev': () => step(-1),
+    'xpn-next': () => step(1),
+    'xpn-results': () => change({ resultsVisible: !session.resultsVisible }),
+    'xpn-reveal': () => change({ revealCorrect: !session.revealCorrect }),
+    'xpn-lock': () => change(View.lockChange(slideAt(Number(session.currentSlideIndex) || 0), session)),
+    'xpn-group': () => change({ spotlightSessionId: '', resultsVisible: true }),
+    'xpn-spotlight': () => { if (!session.spotlightSessionId) change({ pickRandomSpotlight: true }); },
+    'xpn-another': () => change({ pickRandomSpotlight: true }),
+    'xpn-qr': () => askBeamer({ showQR: true }),
+    'xpn-timer-toggle': () => change({ timer: session.timer?.running ? 'pause' : 'start' }),
+    'xpn-timer-restart': () => change({ timer: 'restart' }),
+    'xpn-restart': startAgain,
+    // Ending stops the session for everyone in the room, so it asks first, as on the beamer.
+    'xpn-end': () => { if (!$('xpn-end-dialog').open) $('xpn-end-dialog').showModal(); },
+    'xpn-end-confirm': () => {
+      Icons.closeDialogAnimated($('xpn-end-dialog'));
+      change({ status: 'ended' });
+    },
+  };
+  Object.entries(actions).forEach(([id, action]) => $(id).addEventListener('click', action));
+  $('xpn-target').addEventListener('change', event => change({ timerTarget: Number(event.target.value) }));
+  doc.querySelectorAll('[data-icon]').forEach(button => button.prepend(Icons.icon(button.dataset.icon, 18)));
+  doc.querySelectorAll('[data-icon-end]').forEach(button => button.append(Icons.icon(button.dataset.iconEnd, 18)));
+  doc.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => Icons.closeDialogAnimated(button.closest('dialog'))));
+  Icons.wireAnimatedDialogs();
+  doc.addEventListener('keydown', event => {
+    if (!session || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || doc.querySelector('dialog[open]')) return;
+    if (event.target.closest('#xpn-notes') || doc.querySelector('.app-select-menu.visible')) return;
+    if (event.key === 'ArrowRight' || event.key === 'PageDown') { event.preventDefault(); step(1); }
+    if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); step(-1); }
+  });
+
+  /* --- Letters of the notes: remembered in this browser --- */
+
+  let size = 1;
+  try { size = Math.max(0, SIZES.indexOf(localStorage.getItem('xped-notes-size') || '20')); } catch (_) { /* private window */ }
+  function showSize(next) {
+    size = Math.max(0, Math.min(SIZES.length - 1, next));
+    $('xpn-notes').dataset.size = SIZES[size];
+    $('xpn-smaller').disabled = size === 0;
+    $('xpn-larger').disabled = size === SIZES.length - 1;
+    try { localStorage.setItem('xped-notes-size', SIZES[size]); } catch (_) { /* private window */ }
+  }
+  $('xpn-smaller').addEventListener('click', () => showSize(size - 1));
+  $('xpn-larger').addEventListener('click', () => showSize(size + 1));
+  showSize(size);
+  setInterval(showClock, 500);
+
+  const waitText = $('xpn-wait').querySelector('p');
+  try {
+    const auth = window.Xped.bootstrap.getAuth();
+    client = window.Xped.auth.createAuthClient(auth);
+    window.Xped.bootstrap.onAuthStateReady(auth, user => {
+      const known = !!(user && user.emailVerified);
+      $('xpn-signin').hidden = known;
+      if (!known) { waitText.textContent = uiText('presenter.signInPrompt'); return; }
+      poll().then(() => channel?.postMessage({ type: 'hello' }));
+    });
+  } catch (_) {
+    waitText.textContent = uiText('presenter.authUnavailable');
   }
 })();

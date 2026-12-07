@@ -51,6 +51,18 @@
     external: ['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', 'M15 3h6v6', 'M10 14L21 3'],
     eye: ['M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
     chart: ['M18 20V10', 'M12 20V4', 'M6 20v-6'],
+    qr: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h2v2h-2z', 'M20 14v2', 'M14 20h2', 'M18 18h2v2'],
+    maximize: ['M8 3H3v5', 'M16 3h5v5', 'M8 21H3v-5', 'M16 21h5v-5'],
+    flag: ['M5 22V3', 'M5 4h13l-2.5 4.5L18 13H5'],
+    pencil: ['M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z', 'M14.5 6.5l3 3'],
+    exit: ['M10 4H5v16h5', 'M15 17l5-5-5-5', 'M20 12H10'],
+    pin: ['M12 16v5', 'M8 3h8', 'M9.5 3v6L6 13v3h12v-3l-3.5-4V3'],
+    archive: ['M3 4h18v4H3z', 'M5 8v12h14V8', 'M10 12h4'],
+    folder: ['M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z'],
+    users: ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M2 20c0-3.5 3-6 7-6s7 2.5 7 6', 'M16 4.3a3.5 3.5 0 0 1 0 6.4', 'M18.5 14.6c2.2.9 3.5 2.8 3.5 5.4'],
+    user: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21c0-4 3.6-7 8-7s8 3 8 7'],
+    lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
+    keyboard: ['M2 6h20v12H2z', 'M6 10h.01', 'M10 10h.01', 'M14 10h.01', 'M18 10h.01', 'M7 14h10'],
     print: ['M6 9V2h12v7', 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2', 'M6 14h12v8H6z'],
   };
 
@@ -143,7 +155,10 @@
         if (item.href) { btn.href = item.href; btn.target = '_blank'; btn.rel = 'noopener'; }
         else btn.type = 'button';
         btn.className = 'el-dd-item' + (item.danger ? ' is-danger' : '') + (item.value !== undefined && item.value === currentValue ? ' is-selected' : '');
-        btn.setAttribute('role', itemRole);
+        // An item that is on or off, such as a view preference, says which.
+        var toggles = !asSelect && typeof item.checked === 'boolean';
+        btn.setAttribute('role', toggles ? 'menuitemcheckbox' : itemRole);
+        if (toggles) btn.setAttribute('aria-checked', String(item.checked));
         if (asSelect) btn.setAttribute('aria-selected', String(item.value !== undefined && item.value === currentValue));
         if (item.icon) btn.appendChild(icon(item.icon, 15));
         var txt = document.createElement('span');
@@ -162,6 +177,10 @@
           var chk = icon('check', 14);
           chk.classList.add('el-dd-check');
           btn.appendChild(chk);
+        } else if (toggles && item.checked) {
+          var on = icon('check', 14);
+          on.classList.add('el-dd-check');
+          btn.appendChild(on);
         }
         btn.addEventListener('click', function () {
           trigger.focus();
@@ -175,12 +194,13 @@
       else if (activeLabel) labelSpan.textContent = activeLabel;
     }
 
+    var itemQuery = '[role="' + itemRole + '"], [role="menuitemcheckbox"]';
     trigger.addEventListener('click', function () {
       setOpen(!isOpen);
-      if (isOpen) (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[role="' + itemRole + '"]'))?.focus();
+      if (isOpen) (menu.querySelector('[aria-selected="true"]') || menu.querySelector(itemQuery))?.focus();
     });
     wrap.addEventListener('keydown', function (event) {
-      var items = Array.from(menu.querySelectorAll('[role="' + itemRole + '"]'));
+      var items = Array.from(menu.querySelectorAll(itemQuery));
       if (!items.length) return;
       if (event.key === 'Escape' && isOpen) {
         event.preventDefault();

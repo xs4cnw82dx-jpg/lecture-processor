@@ -40,11 +40,11 @@ test('phone route fits below the course introduction and reading controls work w
   await expect(title).toHaveText(heading);
   await page.getByRole('dialog').getByRole('button', { name: /Jouw balans/ }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(title).toHaveText('Draagkracht & draaglast');
+  await expect(title).toHaveText('Belasting en belastbaarheid');
   await expect(page.getByRole('main')).toBeFocused();
   await page.reload();
   await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
-  await expect(title).toHaveText('Draagkracht & draaglast');
+  await expect(title).toHaveText('Belasting en belastbaarheid');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
@@ -74,7 +74,7 @@ test('custom artwork renders as an image and feedback stays editable after an in
   await expect(image).toBeVisible();
   // Custom SVG is rebuilt inline from the allowlist, so the drawing itself must be present and sized.
   expect(await image.evaluate(svg => svg.querySelector('circle') !== null && svg.getBoundingClientRect().width > 0)).toBe(true);
-  await page.getByRole('button', { name: 'Afronden & samenvatting' }).click();
+  await page.getByRole('button', { name: 'Afronden', exact: true }).click();
   const submit = page.getByRole('button', { name: 'Verstuur feedback' });
   const comment = page.getByRole('textbox', { name: 'Wat viel op of kan nog beter?' });
   await comment.fill('Heldere uitleg.');
@@ -193,7 +193,7 @@ test('resuming a course preserves how each word cloud was disclosed when first a
 for (const [lang, oldNote, expected] of [
   ['nl', 'Alleen jij kunt dit zien; het verschijnt in je eigen samenvatting.', 'De makers van deze cursus kunnen je reflectie lezen.'],
   ['en', 'Only you see this; it is saved in your personal summary.', 'Course authors can read your reflection.'],
-  ['de', 'Nur du kannst dies sehen.', 'Die Kursverantwortlichen können deine Reflexion lesen.'],
+  ['de', 'Nur du kannst dies sehen.', 'Die Kursverantwortlichen können Ihre Reflexion lesen.'],
 ]) {
   test('an imported reflection identifies who can read it in ' + lang, async ({ page }) => {
     const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
@@ -212,6 +212,8 @@ for (const [lang, oldNote, expected] of [
 }
 
 test('a learner can decline at a station entrance and finish and resume privately', async ({ page }, testInfo) => {
+  // A fake clock runs the debounced and retried progress saves on demand at the end.
+  await page.clock.install();
   await page.setViewportSize({ width: 390, height: 844 });
   const course = Model.createExpeditionPreset('blank', 'Op weg met pijn');
   course.shareOptions = { collectResponses: true, collectionVersion: 'pilot-one', collectPilotFeedback: true, allowStepComments: true };
@@ -238,7 +240,17 @@ test('a learner can decline at a station entrance and finish and resume privatel
   await page.reload();
   await page.getByRole('button', { name: 'Verder met je xPEDitie' }).click();
   await expect(field).toHaveValue('Privé antwoord');
-  await page.waitForTimeout(450); // Retried or debounced progress would have reached the network by now.
+  // Count saves inside the page, so a save that the clock starts cannot race the network event.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.responseSaves = 0;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith('/responses')) window.responseSaves += 1;
+      return send.call(window, input, init);
+    };
+  });
+  await page.clock.runFor(5000); // Any debounced or retried progress save starts within this time.
+  expect(await page.evaluate(() => window.responseSaves)).toBe(0);
   expect(posts).toEqual([]);
 });
 
@@ -483,6 +495,7 @@ test('a late feedback receipt belongs to the sharing session that submitted it',
   const finish = page.getByRole('button', { name: Model.ui('nl', 'finish') });
   const submit = page.getByRole('button', { name: Model.ui('nl', 'pilotSubmit') });
   await finish.click();
+  await page.getByRole('textbox', { name: Model.ui('nl', 'pilotComment') }).fill('Duidelijke uitleg');
   await submit.click();
   await expect.poll(() => Boolean(heldFeedback)).toBe(true);
   const firstSession = heldFeedback.request().postDataJSON().sessionId;

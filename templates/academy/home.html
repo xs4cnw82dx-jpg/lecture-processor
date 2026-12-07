@@ -10,11 +10,11 @@
   <div class="ao-title"><h1 id="ao-title">{{ xped_t('overview.title') }}</h1>
     <div class="ao-title-actions">
       <a id="ao-library" class="ao-text-link" href="/expedities" hidden>{{ xped_t('overview.allCourses') }} {{ icon('arrow',16) }}</a>
-      <a id="ao-new-course" class="btn primary" href="/expedities?actie=nieuw" hidden>{{ xped_copy('Nieuwe expeditie', 'Neue Expedition') }}</a>
+      <a id="ao-new-course" class="btn primary" href="/expedities?actie=nieuw" hidden>{{ xped_t('overview.newCourse') }}</a>
     </div></div>
-  <p id="ao-status" role="status" hidden></p>
+  <div id="ao-status" class="ao-status-quiet" role="status" hidden><p class="ac-notice-text" id="ao-status-text"></p>
+    <div class="ac-notice-actions" id="ao-status-actions" hidden><button id="ao-retry" type="button" class="btn small" hidden>{{ xped_t('overview.retry') }}</button></div></div>
   <div id="ao-loading" aria-hidden="true" hidden><i></i><i></i><i></i></div>
-  <button id="ao-retry" type="button" class="btn" hidden>{{ xped_t('overview.retry') }}</button>
   <section class="ao-welcome" id="ao-welcome" hidden aria-labelledby="ao-welcome-title">
     <div class="ao-welcome-copy"><h2 id="ao-welcome-title">{{ xped_t('overview.noCourses') }}</h2>
       <p id="ao-welcome-body">{{ xped_t('overview.startHelp') }}</p>
@@ -45,12 +45,14 @@
       <div id="ao-completion"></div></section>
       <section class="ao-card"><h2>{{ xped_t('overview.participantsByCourse') }}</h2><div id="ao-distribution"></div></section></div>
     <div id="ao-kpis" class="ao-kpis"></div>
+    <p id="ao-kpis-note" class="ao-caption ao-kpis-note" hidden>{{ xped_t('overview.noComparison') }}</p>
   </section>
   <section class="ao-card ao-courses" id="ao-courses" hidden>
     <div class="ao-section-head"><h2 id="ao-courses-title">{{ xped_t('overview.courses') }}</h2>
       <button type="button" id="ao-route-toggle" class="ao-text-link" aria-pressed="false">{{ xped_t('overview.showRoutes') }}</button></div>
     <div class="ao-table-wrap" tabindex="0" role="region" aria-labelledby="ao-courses-title"><table><thead id="ao-table-head"></thead><tbody id="ao-rows"></tbody></table></div>
-    <p id="ao-table-empty" hidden>{{ xped_t('overview.emptySelection') }}</p>
+    <div class="ac-empty" id="ao-table-empty" hidden><p class="ac-empty-title">{{ xped_t('overview.emptySelection') }}</p><p class="ac-empty-text">{{ xped_t('overview.emptySelectionHelp') }}</p>
+      <div class="ac-empty-actions"><button type="button" class="btn small" id="ao-show-all">{{ xped_t('overview.showAll') }}</button></div></div>
   </section>
   <section class="ao-card ao-archive" id="ao-archive" hidden aria-labelledby="ao-archive-title">
     <h2 id="ao-archive-title">{{ xped_t('overview.historicalEnglish') }}</h2>
@@ -58,7 +60,8 @@
     <ul id="ao-archive-list"></ul>
     <button type="button" id="ao-archive-dismiss" class="ao-text-link">{{ xped_t('overview.dismiss') }}</button>
   </section>
-  <section id="ao-feedback" class="ao-card" hidden><h2>{{ xped_t('overview.feedback') }}</h2><ul id="ao-feedback-list"></ul><p id="ao-feedback-empty">{{ xped_t('overview.noFeedback') }}</p></section>
+  <section id="ao-feedback" class="ao-card" hidden><h2>{{ xped_t('overview.feedback') }}</h2><ul id="ao-feedback-list"></ul>
+    <div class="ac-empty" id="ao-feedback-empty"><p class="ac-empty-title">{{ xped_t('overview.noFeedback') }}</p><p class="ac-empty-text">{{ xped_t('overview.noFeedbackHelp') }}</p></div></section>
 </main>
 {% include '_academy_footer.html' %}
 {% include 'academy/runtime.html' %}

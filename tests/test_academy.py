@@ -1,29 +1,96 @@
 """HTTP behavior of the standalone Studio with no real provider credentials."""
+from importlib import metadata
 import json
+from pathlib import Path
 import subprocess
 import sys
 
 from lxml import html
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 import pytest
 
 from scripts.academy_preview import academy_preview
 
+ROOT = Path(__file__).resolve().parents[1]
 
-def test_standalone_academy_starts_without_document_export_dependencies(tmp_path):
-    # A fresh interpreter exercises the same first import as the production worker.
+
+def _requirements(filename):
+    lines = (line.strip() for line in (ROOT / filename).read_text().splitlines())
+    return [Requirement(line) for line in lines if line and not line.startswith('#')]
+
+
+def _installed_closure(requirements):
+    """Canonical names of the installed distributions these requirements pull in, extras included."""
+    found, pending = set(), [(requirement.name, frozenset(requirement.extras)) for requirement in requirements]
+    while pending:
+        name, extras = pending.pop()
+        if (canonicalize_name(name), extras) in found:
+            continue
+        found.add((canonicalize_name(name), extras))
+        try:
+            requires = metadata.requires(name) or ()
+        except metadata.PackageNotFoundError:
+            continue
+        for requirement in map(Requirement, requires):
+            if requirement.marker is None or any(requirement.marker.evaluate({'extra': extra}) for extra in extras or {''}):
+                pending.append((requirement.name, frozenset(requirement.extras)))
+    return {name for name, _extras in found}
+
+
+def _import_names(distribution):
+    """Importable names a distribution installs; inside a namespace package such as google, its own subpackage."""
+    files = {file.parts for file in distribution.files or ()
+             if file.suffix in ('.py', '.so', '.pyd') and file.parts[0] != '..'
+             and not file.parts[0].endswith(('.dist-info', '.data')) and '__pycache__' not in file.parts}
+    names = set()
+    for parts in files:
+        depth = 1
+        while depth < len(parts) and parts[:depth] + ('__init__.py',) not in files:
+            depth += 1
+        names.add('.'.join(parts[:depth - 1] + (parts[depth - 1].split('.')[0],)))
+    return names
+
+
+def lecture_processor_only_modules():
+    """Modules that requirements.txt installs and requirements-academy.txt does not, as far as they are installed here."""
+    academy = _installed_closure(_requirements('requirements-academy.txt'))
+    modules = set()
+    for name in _installed_closure(_requirements('requirements.txt')) - academy:
+        try:
+            modules |= _import_names(metadata.distribution(name))
+        except metadata.PackageNotFoundError:
+            continue
+    return sorted(modules)
+
+
+def test_standalone_academy_starts_without_lecture_processor_only_packages(tmp_path):
+    blocked = lecture_processor_only_modules()
+    for distribution, module in (('python-docx', 'docx'), ('stripe', 'stripe'), ('google-genai', 'google.genai')):
+        try:
+            metadata.distribution(distribution)
+        except metadata.PackageNotFoundError:
+            continue
+        assert module in blocked
+    # A fresh interpreter exercises the same first import as the production worker, which
+    # has only the packages in requirements-academy.txt.
     probe = """
+import json
 import sys
 from pathlib import Path
 
-sys.modules['docx'] = None
+for name in json.loads(sys.argv[2]):
+    sys.modules[name] = None
 from scripts.academy_preview import academy_preview
 
 with academy_preview(Path(sys.argv[1])) as app:
     client = app.test_client()
     assert client.get('/healthz').json == {'status': 'ok'}
-    assert client.get('/hulp').status_code == 200
+    for path in ('/', '/inloggen', '/expedities', '/expedities/course/bewerken', '/doe-mee', '/hulp', '/privacy'):
+        assert client.get(path).status_code == 200, path
 """
-    subprocess.run([sys.executable, '-c', probe, str(tmp_path / 'synthetic-firebase.json')], check=True)
+    subprocess.run([sys.executable, '-c', probe, str(tmp_path / 'synthetic-firebase.json'), json.dumps(blocked)],
+                   check=True, cwd=ROOT)
 
 
 @pytest.fixture()
@@ -48,10 +115,35 @@ def test_academy_root_and_pages_use_the_fresh_firebase_project(academy_client):
         assert config['authDomain'] == 'demo-xped-academy.firebaseapp.com'
         assert config['apiKey'] == 'synthetic-web-api-key'
         assert 'synthetic-private-storage-key' not in response.text
-        local_assets = page.xpath('//link[@rel="stylesheet"]/@href | //script[@src]/@src | //img/@src')
-        for url in local_assets:
-            if url.startswith('/static/'):
+
+
+ACADEMY_PAGES = ('/', '/inloggen', '/expedities', '/expedities/course', '/expedities/course/bewerken',
+                 '/expedities/course/resultaten', '/expedities/course/presenteren', '/expedities/course/presentator',
+                 '/doe-mee', '/doe-mee/ABC234/privacy', '/telefoonvoorbeeld/presentatie', '/telefoonvoorbeeld/zelf', '/resultaten', '/tekeningen',
+                 '/vertalingen', '/team', '/hulp', '/instellingen', '/privacy')
+# Stylesheets, scripts and images, and scripts a page loads later from a data-*-src attribute.
+PAGE_ASSETS = ('//link/@href | //script/@src | //img/@src'
+               ' | //@*[starts-with(name(), "data-") and substring(name(), string-length(name()) - 3) = "-src"]')
+
+
+@pytest.mark.parametrize('minified', ['0', '1'], ids=['source', 'minified'])
+def test_every_asset_an_academy_page_names_loads(academy_client, monkeypatch, minified):
+    # Production serves the .min.js files; local runs serve the sources.
+    monkeypatch.setenv('USE_MINIFIED_JS_ASSETS', minified)
+    checked = set()
+    for path in ACADEMY_PAGES:
+        response = academy_client.get(path)
+        assert response.status_code == 200, path
+        for url in html.fromstring(response.data).xpath(PAGE_ASSETS):
+            if url.startswith('/static/') and url not in checked:
+                checked.add(url)
                 assert academy_client.get(url).status_code == 200, (path, url)
+    own_scripts = {url for url in (url.partition('?')[0] for url in checked) if url.endswith('.js') and '/vendor/' not in url}
+    if minified == '1':
+        assert '/static/js/academy-summary-card.min.js' in own_scripts
+        assert not {url for url in own_scripts if not url.endswith('.min.js')}
+    else:
+        assert '/static/js/academy-summary-card.js' in own_scripts
 
 
 def test_academy_excludes_lecture_processor_pages_and_apis(academy_client):
@@ -163,6 +255,32 @@ def test_inline_service_account_and_firestore_use_the_same_named_project(monkeyp
     initialize.assert_called_once_with(certificate.return_value, {'projectId': project}, name='academy-' + project)
     firestore_client.assert_called_once_with(app=sdk_app)
     assert app is sdk_app and database is firestore_client.return_value
+
+
+def test_participants_read_their_own_privacy_page_and_find_the_way_back_to_their_session(academy_client, monkeypatch):
+    monkeypatch.setenv('LEGAL_CONTACT_EMAIL', 'support@example.test')
+    join = html.fromstring(academy_client.get('/doe-mee/abc234').data)
+    assert join.xpath('//footer//a/@href') == ['/doe-mee/ABC234/privacy']
+    assert html.fromstring(academy_client.get('/doe-mee').data).xpath('//footer//a/@href') == ['/doe-mee/privacy']
+
+    page = html.fromstring(academy_client.get('/doe-mee/ABC234/privacy').data)
+    text = page.text_content()
+    assert page.findtext('.//h1') == 'Privacy'
+    assert 'Meedoen aan een live bijeenkomst' in text and 'Je telefoon bewaart je antwoorden 7 dagen' in text
+    # Nothing of the Studio: its header, its account, its fonts or the way back to it.
+    assert not page.xpath('//*[contains(@class, "ac-bar") or contains(@class, "ac-rail")]')
+    assert 'Studio' not in text and 'Terug naar de studio' not in text
+    assert not page.xpath('//a[@href="/" or @href="/instellingen"]')
+    back = page.xpath('//main//a[contains(@class, "btn")]')
+    assert [(link.get('href'), link.text_content()) for link in back] == [('/doe-mee/ABC234', 'Terug naar de sessie')]
+    assert page.xpath('//a[@href="mailto:support@example.test"]')
+    assert page.xpath('//*[contains(@class, "xl-code-badge")]')[0].text_content() == 'ABC 234'
+
+    # Without a code, or with something that cannot be one, the way back is the page to type a code.
+    for path in ('/doe-mee/privacy', '/doe-mee/not-a-code/privacy'):
+        page = html.fromstring(academy_client.get(path).data)
+        assert page.xpath('//main//a[contains(@class, "btn")]/@href') == ['/doe-mee'], path
+        assert not page.xpath('//*[contains(@class, "xl-code-badge")]'), path
 
 
 def test_privacy_contact_uses_only_the_deployment_mailbox(academy_client, monkeypatch):

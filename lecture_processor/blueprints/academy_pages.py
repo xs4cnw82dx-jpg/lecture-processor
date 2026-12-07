@@ -1,10 +1,14 @@
 """Public page URLs for the standalone Academy. The shared APIs keep their contracts."""
-from flask import Blueprint, redirect, render_template, request, url_for
+import re
+
+from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from lecture_processor.blueprints import elearning
 from lecture_processor.runtime.container import get_runtime
 
 academy_pages = Blueprint('academy', __name__)
+# Six letters and digits, as a live session code is typed; the join page explains a code that cannot exist.
+_SESSION_CODE = re.compile(r'[A-Za-z0-9]{6}')
 
 # Bookmarks, printed QR codes and previously created translator links.
 _LEGACY_ENDPOINTS = {
@@ -77,8 +81,11 @@ def presenter(expedition_id):
 
 @academy_pages.get('/expedities/<expedition_id>/presentator')
 def presenter_notes(expedition_id):
+    runtime = get_runtime()
     return elearning.studio_dashboard_page(
         'academy/presenter_notes.html', academy_view='presenter_notes', expedition_id=expedition_id,
+        elearning_qr_js=runtime.resolve_js_asset('js/elearning-qr.js'),
+        elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
     )
 
 
@@ -96,9 +103,37 @@ def live_join(code=''):
     )
 
 
+@academy_pages.get('/doe-mee/privacy')
+@academy_pages.get('/doe-mee/<code>/privacy')
+def live_privacy(code=''):
+    """Privacy for people who take part in a live session, in the session's own look, with the way back to it."""
+    code = code.upper() if _SESSION_CODE.fullmatch(code) else ''
+    return render_template('academy/live_privacy.html', academy_view='live_join', live_code=code)
+
+
+@academy_pages.get('/telefoonvoorbeeld/<side>')
+def phone_preview(side):
+    """The participant's own pages, empty. The editor shows them in a frame and fills in the course."""
+    if side not in ('presentatie', 'zelf'):
+        abort(404)
+    g.phone_preview = True
+    g.academy_player_language = request.args.get('lang') if request.args.get('lang') in ('nl', 'de') else 'nl'
+    runtime = get_runtime()
+    scripts = {f'elearning_{name}_js': runtime.resolve_js_asset(f'js/elearning-{name.replace("_", "-")}.js')
+               for name in ('model', 'icons', 'route_map', 'blocks', 'player')}
+    if side == 'presentatie':
+        return render_template('academy/live_join.html', academy_view='live_join', live_code='ABC234', phone_preview=True, **scripts)
+    return render_template('academy/player.html', share_token='voorbeeld', academy_initial_course=None, phone_preview=True, **scripts)
+
+
 @academy_pages.get('/resultaten')
 def results():
     return render_template('academy/results_index.html', academy_view='results')
+
+
+@academy_pages.get('/tekeningen')
+def drawings():
+    return render_template('academy/drawings.html', academy_view='drawings')
 
 
 @academy_pages.get('/vertalingen')

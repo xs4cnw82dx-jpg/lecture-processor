@@ -5,7 +5,9 @@ import logging
 import os
 
 from flask import Blueprint, current_app, g, jsonify, render_template, request
-from google.api_core.exceptions import GoogleAPICallError
+from google.api_core.exceptions import (
+    Aborted, BadGateway, DeadlineExceeded, GoogleAPICallError, InternalServerError, ServiceUnavailable, TooManyRequests,
+)
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from lecture_processor.domains.books.model import BookError
@@ -13,7 +15,7 @@ from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.runtime.http_security import build_content_security_policy
-from lecture_processor.services import elearning_live, elearning_service as service
+from lecture_processor.services import academy_limits, elearning_live, elearning_service as service
 
 elearning_bp = Blueprint('elearning', __name__)
 logger = logging.getLogger(__name__)
@@ -59,7 +61,7 @@ def _guard_rate_limits():
         else:
             request.max_content_length = 2 * 1024 * 1024
         is_public = request.path.startswith('/api/elearning/public/')
-        address = request.remote_addr or 'unknown'
+        address = academy_limits.network(request.remote_addr)
         if request.endpoint == 'elearning.api_public_live_answer':
             # A room on one venue network shares an address, so live answers get their own
             # wider bucket here and the live service also limits each phone.
@@ -115,11 +117,26 @@ def _handle_elearning_error(error: ElearningError):
     return jsonify(details), error.status
 
 
+UNAVAILABLE_MESSAGE = 'Cloud saving is temporarily unavailable. Please try again in a moment.'
+# Database errors that pass by themselves. Anything else, such as a missing index or a refused
+# request, needs a fix: retrying cannot help, so it is a server error.
+PASSING_DATABASE_ERRORS = (Aborted, BadGateway, DeadlineExceeded, InternalServerError, ServiceUnavailable,
+                           TooManyRequests)
+
+
+def storage_error_response(error, message=UNAVAILABLE_MESSAGE):
+    """503 for an outage that passes, 500 for a fault; both logged with the reason."""
+    if isinstance(error, GoogleAPICallError) and not isinstance(error, PASSING_DATABASE_ERRORS):
+        logger.error('E-learning request failed: endpoint=%s', request.endpoint, exc_info=error)
+        return jsonify(error='The request could not be completed. Please try again.'), 500
+    logger.warning('E-learning storage unavailable: endpoint=%s', request.endpoint, exc_info=error)
+    return jsonify(error=message), 503
+
+
 @elearning_bp.errorhandler(GoogleAPICallError)
 @elearning_bp.errorhandler(RuntimeError)
 def _handle_unavailable(error):
-    logger.warning('E-learning storage unavailable: %s', type(error).__name__)
-    return jsonify(error='Cloud saving is temporarily unavailable. Please try again in a moment.'), 503
+    return storage_error_response(error)
 
 
 # --- Page Routes ---
@@ -159,7 +176,9 @@ def studio_builder_page(expedition_id: str, template='elearning_builder.html', i
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_qr_js=runtime.resolve_js_asset('js/elearning-qr.js'),
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),
+        xped_balance_js=runtime.resolve_js_asset('js/xped-balance.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+        elearning_share_dialog_js=runtime.resolve_js_asset('js/elearning-share-dialog.js'),
         elearning_builder_js=runtime.resolve_js_asset('js/elearning-builder.js'),
         **_studio_context(runtime),
     )
@@ -177,7 +196,9 @@ def translator_page(grant_token: str, template='elearning_builder.html'):
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_qr_js=runtime.resolve_js_asset('js/elearning-qr.js'),
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),
+        xped_balance_js=runtime.resolve_js_asset('js/xped-balance.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
+        elearning_share_dialog_js=runtime.resolve_js_asset('js/elearning-share-dialog.js'),
         elearning_builder_js=runtime.resolve_js_asset('js/elearning-builder.js'),
         **_studio_context(runtime),
     )
@@ -192,6 +213,7 @@ def studio_responses_page(expedition_id: str, template='elearning_responses.html
         expedition_id=expedition_id,
         elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
+        elearning_report_charts_js=runtime.resolve_js_asset('js/elearning-report-charts.js'),
         elearning_responses_js=runtime.resolve_js_asset(report_js),
         **_studio_context(runtime),
     )
@@ -221,6 +243,7 @@ def public_player_page(share_token: str):
         elearning_model_js=runtime.resolve_js_asset('js/elearning-model.js'),
         elearning_icons_js=runtime.resolve_js_asset('js/elearning-icons.js'),
         elearning_route_map_js=runtime.resolve_js_asset('js/elearning-route-map.js'),
+        xped_balance_js=runtime.resolve_js_asset('js/xped-balance.js'),
         elearning_blocks_js=runtime.resolve_js_asset('js/elearning-blocks.js'),
         elearning_player_js=runtime.resolve_js_asset('js/elearning-player.js'),
         public_base_url=os.getenv('PUBLIC_BASE_URL', ''),
@@ -354,11 +377,21 @@ def api_public_aggregates(share_token: str, block_id: str):
     return service.public_get_aggregates(get_runtime(), share_token, block_id)
 
 
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/participant-view', methods=['GET'])
+def api_participant_view(expedition_id: str):
+    return elearning_live.participant_view(get_runtime(), expedition_id)
+
+
 # --- Live Interactive Presentation API ---
 
 @elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-sessions', methods=['POST'])
 def api_live_session_create(expedition_id: str):
     return elearning_live.create_or_resume_live_session(get_runtime(), expedition_id)
+
+
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-sessions', methods=['GET'])
+def api_live_session_running(expedition_id: str):
+    return elearning_live.get_running_session(get_runtime(), expedition_id)
 
 
 @elearning_bp.route('/api/elearning/live-sessions/<code>', methods=['PATCH'])

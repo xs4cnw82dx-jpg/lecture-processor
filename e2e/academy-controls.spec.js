@@ -1,19 +1,11 @@
 const { test, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
-const { existsSync } = require('node:fs');
-const { createServer } = require('node:net');
-const { once } = require('node:events');
+const { startAcademyServer } = require('./helpers/academy-server');
 const Model = require('../static/js/elearning-model');
-let origin, preview, course;
+let origin, server, course;
 
 test.beforeAll(async () => {
-  const probe = createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const port = probe.address().port;
-  await new Promise(resolve => probe.close(resolve));
-  origin = 'http://127.0.0.1:' + port;
-  preview = spawn(existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3', ['scripts/run_ui_preview.py', '--academy-memory', '--port', String(port)], { stdio: 'ignore' });
-  await expect.poll(async () => { try { return (await fetch(origin + '/healthz')).status; } catch (_) { return 0; } }, { timeout: 20000 }).toBe(200);
+  server = await startAcademyServer();
+  origin = server.origin;
   const created = await fetch(origin + '/api/elearning/expeditions', { method: 'POST',
     headers: { Authorization: 'Bearer academy-preview-token', 'Content-Type': 'application/json' },
     body: JSON.stringify(Model.createExpeditionPreset('bps-skeleton', 'Kleine stappen vooruit', 'nl')) });
@@ -21,7 +13,7 @@ test.beforeAll(async () => {
   course = (await created.json()).expedition;
 });
 test.afterAll(async () => {
-  if (preview && preview.exitCode === null && !preview.signalCode) { const done = once(preview, 'exit'); preview.kill(); await done; }
+  await server?.stop();
 });
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -171,7 +163,7 @@ test('preview switches are single-choice groups that follow the arrow keys', asy
   await expect(phone).toHaveAttribute('aria-checked', 'true');
   await expect(phone).toBeFocused();
   await expect(available).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('#el-preview-container')).toHaveClass(/is-mobile/);
+  await expect(page.locator('.ac-phone-device iframe')).toHaveAttribute('width', '390');
   await page.keyboard.press('ArrowRight');
   await expect(beamer).toHaveAttribute('aria-checked', 'true');
   await expect(beamer).toBeFocused();

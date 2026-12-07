@@ -33,7 +33,10 @@
         <button type="button" class="btn" id="academy-resend">{{ tr("Resend verification email") }}</button>
         <button type="button" class="btn" id="academy-switch">{{ tr("Use another account") }}</button>
       </section>
-      <p id="academy-auth-status" role="status" aria-live="polite"></p>
+      <div id="academy-auth-status" class="ac-notice" data-tone="info" role="status" aria-live="polite" hidden>
+        <p class="ac-notice-text" id="academy-auth-status-text"></p>
+        <div class="ac-notice-actions" hidden><button type="button" class="btn small" id="academy-auth-retry" hidden>{{ tr("Try again") }}</button></div>
+      </div>
       <noscript>{{ tr("Enable JavaScript to sign in to the Studio.") }}</noscript>
     </div>
     <div class="academy-auth-landscape" aria-hidden="true">

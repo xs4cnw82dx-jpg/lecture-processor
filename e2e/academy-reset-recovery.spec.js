@@ -34,6 +34,7 @@ test('an interrupted reset resumes the same operation without removing new resul
   await expect(dialog.getByRole('alert')).toBeVisible();
   await dialog.getByRole('button', {name: 'Opnieuw proberen'}).click();
   await expect(dialog).toBeHidden();
+  await page.getByRole('tab', {name: 'Opmerkingen'}).click();
   await expect(page.getByText(/Nieuw na de wisactie/)).toBeVisible();
   expect(new URL(page.url()).searchParams.has('cohort')).toBe(false);
   expect(bodies).toEqual(Array(3).fill({version: 'old', confirmTitle: title}));
@@ -55,6 +56,7 @@ test('a renamed course requires a new confirmation after refreshing the report',
   const dialog = page.getByRole('dialog', {name: 'Statistieken wissen?'});
   await expect(dialog).toContainText(title);
   await expect(dialog).toContainText('7 gedeelde sessies in de hele expeditie.');
+  await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', {name: 'Definitief wissen'}).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/De expeditie of de statistieken zijn intussen gewijzigd/)).toBeVisible();
@@ -99,10 +101,10 @@ test('report filters dismiss with the keyboard, an outside click, or a second me
   expect(destination.searchParams.get('modus')).toBe('voorbeeld');
   expect(destination.searchParams.get('filters')).toBe('days=7');
 
-  const dates = page.getByText('Datumbereik', {exact:true});
+  const period = page.locator('#el-resp-period');
   const exports = page.getByText('Exporteren', {exact:true});
   const dateInput = page.locator('#academy-date-filter input[name=from]');
-  await dates.click();
+  await period.selectOption('custom', {force:true});
   await expect(dateInput).toBeVisible();
   await exports.click();
   await expect(dateInput).toBeHidden();
@@ -113,7 +115,7 @@ test('report filters dismiss with the keyboard, an outside click, or a second me
   await expect(csv).toBeHidden();
   await expect(exports).toBeFocused();
 
-  const groups = page.getByText('Groepen',{exact:true});
+  const groups = page.locator('#academy-groups-summary');
   await groups.click();
   await expect(page.locator('#academy-report-groups')).toBeVisible();
   await heading.click();

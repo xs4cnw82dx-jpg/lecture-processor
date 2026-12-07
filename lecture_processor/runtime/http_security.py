@@ -81,7 +81,7 @@ def _security_policy_sources(*, sentry_frontend_dsn, script_nonce, extra_frame_s
 
 def build_content_security_policy(
     *, sentry_frontend_dsn: str = '', script_nonce: str = '', extra_frame_sources=None,
-    firebase_auth_origin='https://lecture-processor-cdff6.firebaseapp.com',
+    firebase_auth_origin='https://lecture-processor-cdff6.firebaseapp.com', frame_ancestors="'none'",
 ):
     parts = []
     for directive, values in _security_policy_sources(
@@ -91,6 +91,8 @@ def build_content_security_policy(
         firebase_auth_origin=firebase_auth_origin,
     ).items():
         unique_values = []
+        if directive == 'frame-ancestors':
+            values = [frame_ancestors]
         for value in values:
             if value not in unique_values:
                 unique_values.append(value)

@@ -39,6 +39,24 @@
   function selectLabels() {
     return { hint:uiText('select.searchHint'), search:uiText('select.searchLabel'), empty:uiText('select.noMatches') };
   }
+  // Field messages in the Academy's own words, used by the shared form checks in ux-utils.js.
+  function validationMessage(kind, values) {
+    switch (kind) {
+      case 'required': return uiText('validation.required');
+      case 'tick': return uiText('validation.tick');
+      case 'choose': return uiText('validation.choose');
+      case 'email': return uiText('validation.email');
+      case 'url': return uiText('validation.url');
+      case 'format': return uiText('validation.format');
+      case 'tooLong': return uiText('validation.tooLong', values);
+      case 'tooShort': return uiText('validation.tooShort', values);
+      case 'rangeUnderflow': return uiText('validation.rangeUnderflow', values);
+      case 'rangeOverflow': return uiText('validation.rangeOverflow', values);
+      case 'dateMin': return uiText('validation.dateMin', values);
+      case 'dateMax': return uiText('validation.dateMax', values);
+      default: return uiText('validation.check');
+    }
+  }
   function courseStatus(course) {
     if (course.shareEnabled && course.collectResponses) return ['collecting', uiText('status.collecting')];
     if (course.shareEnabled) return ['live', uiText('status.live')];
@@ -46,7 +64,8 @@
     return ['draft', uiText('status.draft')];
   }
   function number(value, options) { return new Intl.NumberFormat(locale, options).format(value); }
-  function date(value, options) { return new Intl.DateTimeFormat(locale, { hourCycle: 'h23', ...options }).format(value); }
+  // One date that cannot be read must not take the rest of the page with it.
+  function date(value, options) { return Number.isNaN(new Date(value).getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hourCycle: 'h23', ...options }).format(value); }
   function percent(value) {
     return Number.isFinite(value) ? number(value / 100, { style: 'percent', maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 }) : '—';
   }
@@ -71,6 +90,17 @@
     const unit = days ? 'day' : hours ? 'hour' : minutes ? 'minute' : 'second';
     const amount = Math.trunc(seconds / (days ? 86400 : hours ? 3600 : minutes ? 60 : 1));
     return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(amount, unit);
+  }
+  // Search ignores case and accents, so "uberblick" finds "Überblick".
+  function searchKey(value) {
+    return String(value ?? '').trim().toLocaleLowerCase(language).normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+  // Every Academy page makes its elements this way: an optional class, and text unless it is null or undefined.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
   }
   function localizeCalendars(scope = document) {
     const inputs = scope.querySelectorAll('input[type=date]');
@@ -116,5 +146,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, localizeCalendars, selectLabels, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.dom = Object.freeze({ el });
 })(window);

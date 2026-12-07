@@ -27,6 +27,9 @@ class _Transaction:
     def get(self, path, *, fields=None):
         return self._read().get(path, fields=fields)
 
+    def get_many(self, paths, *, fields=None):
+        return self._read().get_many(paths, fields=fields)
+
     def list(self, *args, **kwargs):
         return self._read().list(*args, **kwargs)
 
@@ -44,12 +47,26 @@ class _Transaction:
 
 
 class StrictTransactionStore(MemoryStore):
-    """MemoryStore whose atomic() raises like Firestore when a read follows a write."""
+    """MemoryStore whose atomic() raises like Firestore when a read follows a write.
+
+    With retry_once, every transaction runs twice, as Firestore runs it again after a
+    conflicting write: the first attempt's writes are thrown away, so code that changes
+    outside state inside a transaction shows up in tests.
+    """
+
+    def __init__(self, *, retry_once=False):
+        super().__init__()
+        self.retry_once = retry_once
+        self.retries = 0
 
     def atomic(self, operation):
         with self.lock:
             before = deepcopy(self.data)
             try:
+                if self.retry_once:
+                    operation(_Transaction(self))
+                    self.data = deepcopy(before)
+                    self.retries += 1
                 return operation(_Transaction(self))
             except Exception:
                 self.data = before

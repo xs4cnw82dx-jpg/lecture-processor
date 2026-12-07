@@ -7,6 +7,18 @@
   const email = byId('email');
   const password = byId('password');
   const status = byId('auth-status');
+  const statusText = byId('auth-status-text');
+  const retry = byId('auth-retry');
+  let lastAction = null;
+  // Errors, warnings and confirmations each get their own notice tone.
+  function say(text, tone, canRetry) {
+    statusText.textContent = text;
+    status.hidden = !text;
+    status.dataset.tone = tone || 'info';
+    status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    retry.hidden = !canRetry;
+    retry.parentElement.hidden = !canRetry;
+  }
   const views = {
     signin: [uiText('Sign in'), uiText('Open your expeditions in xPEDitie Pijn Studio.'), uiText('Sign in')],
     signup: [uiText('Create an account'), uiText('Use your email address to create a Studio account.'), uiText('Create account')],
@@ -18,7 +30,7 @@
   let auth;
   try { auth = window.Xped.bootstrap.getAuth(); } catch (_) {
     byId('auth-credentials').hidden = true;
-    status.textContent = uiText('Sign-in is temporarily unavailable. Reload this page to try again.');
+    say(uiText('Sign-in is temporarily unavailable. Reload this page to try again.'), 'warning');
     return;
   }
 
@@ -42,7 +54,7 @@
     password.required = hasPassword;
     password.autocomplete = view === 'signup' ? 'new-password' : 'current-password';
     password.value = '';
-    status.textContent = '';
+    say('');
   }
 
   function continueWithUser(user) {
@@ -51,7 +63,7 @@
     var url;
     try { url = new URL(next, window.location.origin); } catch (_) { url = new URL('/', window.location.origin); }
     var allowed = url.origin === window.location.origin && (
-      ['/', '/instellingen', '/account', '/team', '/vertalingen', '/resultaten', '/expedities', '/physio/elearning'].includes(url.pathname)
+      ['/', '/instellingen', '/account', '/team', '/vertalingen', '/resultaten', '/expedities', '/tekeningen', '/hulp', '/physio/elearning'].includes(url.pathname)
       || url.pathname.startsWith('/expedities/') || url.pathname.startsWith('/physio/elearning/')
     );
     const accountReturn = allowed && ['/account', '/instellingen'].includes(url.pathname);
@@ -73,17 +85,20 @@
     'auth/network-request-failed': uiText('Check your connection and try again.')
   };
 
+  // A connection problem or an unknown error can be retried with the same step.
+  const retryable = new Set(['auth/network-request-failed', 'auth/too-many-requests', 'auth/popup-blocked']);
   async function run(action) {
     if (busy) return;
     busy = true;
-    status.textContent = '';
+    lastAction = action;
+    say('');
     const buttons = document.querySelectorAll('#main-content button');
     const active = document.activeElement;
     const trigger = active?.matches('#main-content button') ? active : byId('submit');
     trigger.setAttribute('aria-busy', 'true');
     for (const button of buttons) button.disabled = true;
     try { await action(); } catch (error) {
-      status.textContent = errors[error.code] || uiText('The request could not be completed. Please try again.');
+      say(errors[error.code] || uiText('The request could not be completed. Please try again.'), 'error', !errors[error.code] || retryable.has(error.code));
     } finally {
       busy = false;
       trigger.removeAttribute('aria-busy');
@@ -91,6 +106,7 @@
     }
   }
 
+  retry.addEventListener('click', function () { if (lastAction) run(lastAction); });
   byId('signup').addEventListener('click', function () { show('signup'); email.focus(); });
   byId('login').addEventListener('click', function () { show('signin'); email.focus(); });
   byId('reset').addEventListener('click', function () { show('reset'); email.focus(); });
@@ -118,12 +134,12 @@
     run(async function () {
       if (view === 'reset') {
         await sendWithReturnUrl(function (settings) { return auth.sendPasswordResetEmail(email.value.trim(), settings); });
-        status.textContent = uiText('If your email has an account, check your inbox for a reset link.');
+        say(uiText('If your email has an account, check your inbox for a reset link.'), 'success');
       } else if (view === 'signup') {
         const result = await auth.createUserWithEmailAndPassword(email.value.trim(), password.value);
         show('verify');
         await sendWithReturnUrl(function (settings) { return result.user.sendEmailVerification(settings); });
-        status.textContent = uiText('Verification email sent.');
+        say(uiText('Verification email sent.'), 'success');
       } else {
         const result = await auth.signInWithEmailAndPassword(email.value.trim(), password.value);
         continueWithUser(result.user);
@@ -133,14 +149,14 @@
   byId('resend').addEventListener('click', function () {
     run(async function () {
       await sendWithReturnUrl(function (settings) { return auth.currentUser.sendEmailVerification(settings); });
-      status.textContent = uiText('Verification email sent.');
+      say(uiText('Verification email sent.'), 'success');
     });
   });
   byId('check').addEventListener('click', function () {
     run(async function () {
       await auth.currentUser.reload();
       if (!auth.currentUser.emailVerified) {
-        status.textContent = uiText('Your email has not been verified yet. Check your inbox for the link.');
+        say(uiText('Your email has not been verified yet. Check your inbox for the link.'), 'warning');
         return;
       }
       await auth.currentUser.getIdToken(true);

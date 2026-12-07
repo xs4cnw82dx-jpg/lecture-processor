@@ -85,9 +85,9 @@ test('pseudo-locale marks dynamic messages and preserves course titles in real l
   await expect(row.locator('h2')).toHaveText(course.title);
   await expect(row.locator('[data-column=stepCount]')).toContainText('⟦1 státion⟧⟦1 stáp⟧');
   await page.goto(academyOrigin+'/resultaten');
-  const entry = page.locator('#ac-index-list a').filter({hasText:course.title}).first();
-  await expect(entry.locator('strong')).toHaveText(course.title);
-  await expect(entry.locator('.ac-entry-detail')).toHaveText('⟦Rësultátën bëkijkën⟧');
+  const entry = page.locator('.ac-index-table tbody tr').filter({hasText:course.title}).first();
+  await expect(entry.locator('.ac-index-course')).toHaveText(course.title);
+  await expect(entry.getByRole('link', {name:/⟦Rësultátën bëkijkën⟧/})).toHaveText('⟦Opënën⟧');
   await testInfo.attach('pseudo-results',{body:await page.screenshot(),contentType:'image/png'});
 });
 
@@ -111,7 +111,7 @@ for (const width of [390, 1440]) {
     await page.context().addCookies([{name:'xped-language',value:'de',url:academyOrigin}]);
     for (const [name, path, ready] of [
       ['overview','/','#ao-rows tr'], ['library','/expedities','[data-expedition-row]'],
-      ['results','/resultaten','#ac-index-list a'], ['translations','/vertalingen','#ac-index-list a'],
+      ['results','/resultaten','.ac-index-table tbody tr'], ['translations','/vertalingen','.ac-index-table tbody tr'],
       ['team','/team','#xc-team-count'], ['settings','/instellingen','#ac-preferences-title'],
       ['course',root,'#xc-overzicht'], ['sharing',root+'#delen','#xc-sharing-settings'],
       ['course-translations',root+'#vertalingen','#xc-translation-heading'], ['course-settings',root+'#instellingen','#xc-instellingen'],

@@ -5,6 +5,7 @@ import json
 import logging
 import threading
 from collections import Counter
+from contextvars import ContextVar
 
 from google.api_core.exceptions import FailedPrecondition
 from google.cloud import firestore
@@ -69,17 +70,47 @@ def _upper_size_bound(fields):
     return len(text.encode('utf-8')) + _PROTOBUF_OVERHEAD_PER_ITEM * items
 
 
+# The document this request measured last and its size, so a save reports its size without measuring again.
+# The document itself is kept, not its id, so another document can never take its size.
+_last_measured = ContextVar('elearning_last_measured', default=(None, 0))
+
+
+def _measure(fields):
+    """The bytes a document takes; well below the limit a quick upper bound stands in for it."""
+    # Encoding the protobuf just to measure it is slow; skip it when a safe bound is far from the limit.
+    bound = _upper_size_bound(fields)
+    if bound is not None and bound < DOCUMENT_LIMIT * 4 // 5:
+        return bound
+    return Document.pb(Document(fields=_helpers.encode_dict(fields))).ByteSize()
+
+
 def document_fields(value):
     fields = encode(value)
     # Keep room for the Firestore document name and encoding overhead at its 1 MiB limit.
-    # Encoding the protobuf just to measure it is slow; skip it when a safe bound fits.
-    bound = _upper_size_bound(fields)
-    if bound is not None and bound <= DOCUMENT_LIMIT:
-        return fields
-    wire = Document(fields=_helpers.encode_dict(fields))
-    if Document.pb(wire).ByteSize() > DOCUMENT_LIMIT:
+    size = _measure(fields)
+    if size > DOCUMENT_LIMIT:
         raise ElearningError('This expedition or response is too large to save. Shorten it and try again.', 413)
+    _last_measured.set((value, size))
     return fields
+
+
+def document_size(value):
+    """The bytes a document takes in storage. A document this request just stored is not measured again."""
+    measured, size = _last_measured.get()
+    return size if measured is value else _measure(encode(value))
+
+
+def _get_many(store, paths, fields=None, transaction=None):
+    found = dict.fromkeys(dict.fromkeys(paths))
+    if not found:
+        return found
+    count = 0
+    for snap in store.db.get_all([store.ref(path) for path in found], field_paths=fields, transaction=transaction):
+        count += 1
+        if snap.exists:
+            found[snap.reference.path] = decode(snap.to_dict())
+    record('reads', max(1, count))
+    return found
 
 
 class ElearningStore:
@@ -95,6 +126,10 @@ class ElearningStore:
         record('reads')
         snap = self.ref(path).get(field_paths=fields)
         return decode(snap.to_dict()) if snap.exists else None
+
+    def get_many(self, paths, *, fields=None):
+        """Several documents in one request: {path: document or None}."""
+        return _get_many(self, paths, fields)
 
     def put(self, path: str, value: dict) -> None:
         record('writes')
@@ -173,6 +208,9 @@ class ElearningStore:
                 record('reads')
                 snap = self.ref(path).get(transaction=transaction, field_paths=fields)
                 return decode(snap.to_dict()) if snap.exists else None
+
+            def get_many(_, paths, *, fields=None):
+                return _get_many(self, paths, fields, transaction)
 
             def response_page(_, scope, after, limit):
                 field, value = scope

@@ -29,9 +29,12 @@ ADMIN = who('studio-owner')
 
 
 @pytest.fixture()
-def academy(tmp_path, monkeypatch):
+def academy(request, tmp_path, monkeypatch):
+    """The isolated Academy. Parametrize it with 'retried' to run every transaction twice, as Firestore may."""
+    service.clear_public_caches()
+    request.addfinalizer(service.clear_public_caches)
     with academy_preview(tmp_path / 'synthetic-academy.json') as app:
-        store = StrictTransactionStore()
+        store = StrictTransactionStore(retry_once=getattr(request, 'param', '') == 'retried')
         monkeypatch.setattr(service, '_store', lambda _runtime: store)
         storage = PrivateStorage()
         monkeypatch.setattr(service.book_storage, 'request',
@@ -266,7 +269,7 @@ def test_report_and_dashboard_count_the_same_amsterdam_calendar_day(academy):
 
 # Bug 10 ---------------------------------------------------------------------
 
-def test_result_downloads_include_session_times_and_reviewer_comments(academy):
+def test_result_downloads_include_the_day_and_reviewer_comments_but_no_session(academy):
     from openpyxl import load_workbook
 
     client, store = academy.client, academy.store
@@ -281,16 +284,12 @@ def test_result_downloads_include_session_times_and_reviewer_comments(academy):
     export = f"{LIBRARY}/{course['id']}/responses/export"
     text = client.get(export + '.csv', headers=ADMIN).data.decode('utf-8-sig')
     record, = csv.DictReader(io.StringIO(text), delimiter=';')
-    assert record['started_at'] == '2026-07-01T09:15:00+02:00'
-    assert record['updated_at'] == '2026-07-01T09:40:00+02:00'
-    assert record['step_comments'] == 'Vraag: =HYPERLINK("https://example.invalid")'
+    assert record['Datum'] == '2026-07-01' and 'commented_session' not in text and '09:15' not in text
     book = load_workbook(io.BytesIO(client.get(export + '.xlsx', headers=ADMIN).data))
-    notes = list(book['Opmerkingen per stap'].values)
-    assert notes[0] == ('session_id', 'cohort', 'language', 'station', 'step', 'comment', 'created_at')
-    assert notes[1][:6] == ('commented_session', 'default', 'nl', 'Station A', 'Vraag', '=HYPERLINK("https://example.invalid")')
-    assert book['Opmerkingen per stap'].cell(row=2, column=6).data_type == 's'
-    header = [cell.value for cell in next(book['Resultaten'].iter_rows(max_row=1))]
-    assert {'started_at', 'updated_at', 'step_comments'} <= set(header)
+    notes = list(book['Opmerkingen'].values)
+    assert notes[0] == ('Station', 'Stap', 'Opmerking', 'Groep', 'Taal', 'Datum')
+    assert notes[1][:5] == ('Station A', 'Vraag', '=HYPERLINK("https://example.invalid")', 'Zonder groep', 'NL')
+    assert book['Opmerkingen'].cell(row=2, column=3).data_type == 's'
 
 
 # Bug 11 ---------------------------------------------------------------------
@@ -399,6 +398,8 @@ def test_learner_requests_reuse_the_public_course_but_follow_sharing_changes_at_
     assert rotated.status_code == 200
     assert client.get(public).status_code == 404
     assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 200
+    assert client.post(f"/api/academy/courses/{course['id']}/trash", headers=ADMIN, json={}).status_code == 200
+    assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 404
     assert client.delete(f"{LIBRARY}/{course['id']}", headers=ADMIN).status_code == 200
     assert client.get('/api/elearning/public/' + rotated.json['share']['token']).status_code == 404
 
@@ -598,7 +599,7 @@ def test_one_network_cannot_start_an_endless_stream_of_learner_sessions(academy,
 
 
 def test_an_unchanged_save_gets_a_short_answer_and_a_normalized_one_the_full_course(academy):
-    client, store = academy.client, academy.store
+    client = academy.client
     course = make_course(client)
     url = f"{LIBRARY}/{course['id']}"
     lease = client.post(url + '/lease', headers=ADMIN, json={}).json['lease_token']
@@ -702,6 +703,10 @@ def test_account_deletion_removes_author_settings_and_hands_live_sessions_to_cou
                                             'members': {user['email']: 'edit'}, 'member_emails': [user['email']]})
     store.put('elearning_live_sessions/OWN111', {'code': 'OWN111', 'expedition_id': 'one', 'ownerUid': uid})
     store.put('elearning_live_sessions/SHR222', {'code': 'SHR222', 'expedition_id': 'two', 'ownerUid': uid})
+    # Which session each presenter started last: the departing author's pointers go, a colleague's stays.
+    store.put('elearning_live_running/own', {'expedition_id': 'one', 'ownerUid': uid, 'code': 'OWN111'})
+    store.put('elearning_live_running/shared', {'expedition_id': 'two', 'ownerUid': uid, 'code': 'SHR222'})
+    store.put('elearning_live_running/colleague', {'expedition_id': 'two', 'ownerUid': 'colleague', 'code': 'COL333'})
     store.put(f'academy_users/{uid}/meta/default_folders_seeded', {'seeded': True})
     store.put(f'academy_users/{uid}/folders/track-wij-teams', {'name': 'WIJ'})
     while (result := client.post('/api/academy/account/delete', json={'confirmUid': uid}, headers=TOKEN)).status_code == 202:
@@ -712,3 +717,4 @@ def test_account_deletion_removes_author_settings_and_hands_live_sessions_to_cou
     assert store.get('elearning_live_sessions/SHR222')['ownerUid'] == 'colleague'
     assert not [key for key in store.data if key.startswith(f'academy_users/{uid}')]
     assert not [row for key, row in store.data.items() if key.startswith('elearning_live_sessions/') and row.get('ownerUid') == uid]
+    assert [key for key in store.data if key.startswith('elearning_live_running/')] == ['elearning_live_running/colleague']

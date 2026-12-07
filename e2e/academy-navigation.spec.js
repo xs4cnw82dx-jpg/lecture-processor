@@ -99,20 +99,34 @@ test('mobile drawer traps focus and returns it to the opener', async ({ page, ac
   await expect(page.getByRole('heading', { name:'Instellingen',exact:true })).toBeVisible();
 });
 
-test('the results and translation indexes show the courses available to each role', async ({ page, academyOrigin }) => {
-  await page.route('**/api/elearning/expeditions', route => route.fulfill({json:{expeditions:[
-    {id:'one', title:'Een route', role:'owner', enabledLanguages:['nl','de'],defaultLanguage:'nl', languageCoverage:{de:{needsReview:2}}},
-    {id:'two', title:'Eine Route', role:'translate', enabledLanguages:['nl','de'],defaultLanguage:'de'},
+test('the results and translation indexes show the courses available to each role, with their figures', async ({ page, academyOrigin }) => {
+  const overview = {canCreate:true, studioAdmin:false, cohorts:[], feedback:[],
+    period:{from:'2026-11-05', to:'2026-12-04'}, current:{sessions:12}, previous:{sessions:0}, courses:[
+    {id:'one', title:'Een route', role:'owner', deliveryMode:'elearning', enabledLanguages:['nl','de'], defaultLanguage:'nl', shareEnabled:true, collectResponses:true,
+      languageCoverage:{de:{total:20, translated:12, needsReview:2}}, metrics:{sessions:16, ownPaceSessions:12, completed:9, completion:75, medianSeconds:540}},
+    {id:'two', title:'Eine Route', role:'translate', enabledLanguages:['nl','de'], defaultLanguage:'de', dueDate:'2026-12-20',
+      languageCoverage:{nl:{total:10, translated:4, needsReview:0}}},
     {id:'gone', title:'Verwijderd', role:'owner', deletionPending:true},
-  ]}}));
+  ]};
+  await page.route('**/api/academy/overview*', route => route.fulfill({json:overview}));
+  await page.route('**/api/academy/translations', route => route.fulfill({json:{courses:overview.courses}}));
   await page.goto(academyOrigin + '/resultaten');
-  const entries = page.locator('#ac-index-list');
-  await expect(entries.getByRole('link')).toHaveCount(1);
-  await expect(entries.getByRole('link')).toHaveAttribute('href','/expedities/one/resultaten');
+  const rows = page.locator('.ac-index-table tbody tr');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/resultaten');
+  await expect(rows.first()).toContainText('Verzamelt resultaten');
+  await expect(rows.first()).toContainText('16');
+  await expect(rows.first().locator('progress')).toHaveAttribute('max','12');
+  await expect(rows.first()).toContainText('75%');
   await page.goto(academyOrigin + '/vertalingen');
-  await expect(entries.getByRole('link')).toHaveCount(2);
-  await expect(entries.getByRole('link',{name:/2 teksten te controleren/})).toHaveAttribute('href','/expedities/one/bewerken?modus=vertalen&taal=de');
-  await expect(entries.getByRole('link',{name:/Eine Route/})).toHaveAttribute('href','/expedities/two/bewerken?modus=vertalen&taal=nl');
+  await expect(rows).toHaveCount(2);
+  const owned = rows.filter({ hasText: 'Een route' });
+  await expect(owned).toContainText('10 van 20 teksten klaar');
+  await expect(owned).toContainText('2 teksten te controleren');
+  await expect(owned.getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/bewerken?modus=vertalen&taal=de');
+  const translated = rows.filter({ hasText: 'Eine Route' });
+  await expect(translated.getByRole('link', { name: 'Eine Route', exact: true })).toHaveAttribute('href','/expedities/two/bewerken?modus=vertalen&taal=nl');
+  await expect(translated).toContainText('20 dec 2026');
 });
 
 test('the public xPED wordmark follows the theme and fits beside the German settings button', async ({ page, academyOrigin }) => {

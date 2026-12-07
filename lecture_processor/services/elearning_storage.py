@@ -1,11 +1,93 @@
 """Store learning media within the shared budget and erase expeditions retryably."""
 from __future__ import annotations
 
+from collections import OrderedDict
+import threading
 import time
 
 from lecture_processor.domains.elearning.model import ElearningError, media_ids
+from lecture_processor.runtime.environment import strict_int_env
 from lecture_processor.services import book_storage
 from lecture_processor.services.book_service import reserve_transfer
+
+# One course may use this share of the monthly media transfer, so a single busy or misused
+# link cannot stop the media of every other course.
+COURSE_MONTHLY_BYTES = strict_int_env('ACADEMY_COURSE_TRANSFER_MAX_MB', 2048) * 1024 * 1024
+MEDIA_CACHE_BYTES = 64 * 1024 * 1024
+_MEDIA_CACHE_ENTRY_BYTES = 16 * 1024 * 1024
+# A request for media another request is already fetching waits at most this long for it.
+_MEDIA_WAIT_SECONDS = 35
+
+
+class MediaCache:
+    """Recently served media bytes, keyed by asset id, so repeats and partial requests are free.
+
+    The bytes behind an asset id never change. When several requests ask for the same file at
+    once, one reads it from storage and the others wait for that copy.
+    """
+
+    def __init__(self, capacity=MEDIA_CACHE_BYTES, largest=_MEDIA_CACHE_ENTRY_BYTES):
+        self.capacity, self.largest = capacity, largest
+        self._entries = OrderedDict()
+        self._size = 0
+        self._loading = {}
+        self._lock = threading.Lock()
+
+    def _hit(self, key):
+        data = self._entries.get(key)
+        if data is not None:
+            self._entries.move_to_end(key)
+        return data
+
+    def get_or_load(self, key, load):
+        with self._lock:
+            data = self._hit(key)
+            if data is not None:
+                return data
+            ready = self._loading.get(key)
+            loader = ready is None
+            if loader:
+                ready = self._loading[key] = threading.Event()
+        if not loader:
+            ready.wait(_MEDIA_WAIT_SECONDS)
+            with self._lock:
+                data = self._hit(key)
+            # The first reader failed: try once more for this request.
+            return data if data is not None else load()
+        try:
+            data = load()
+            self._keep(key, data)
+            return data
+        finally:
+            with self._lock:
+                self._loading.pop(key, None)
+            ready.set()
+
+    def _keep(self, key, data):
+        if len(data) > self.largest:
+            return
+        with self._lock:
+            if key in self._entries:
+                return
+            self._entries[key] = data
+            self._size += len(data)
+            while self._size > self.capacity:
+                _, dropped = self._entries.popitem(last=False)
+                self._size -= len(dropped)
+
+    def forget(self, key):
+        with self._lock:
+            dropped = self._entries.pop(key, None)
+            if dropped is not None:
+                self._size -= len(dropped)
+
+    def clear(self):
+        with self._lock:
+            self._entries.clear()
+            self._size = 0
+
+
+media_cache = MediaCache()
 
 
 def can_reclaim(asset, session):
@@ -44,6 +126,7 @@ def erase_asset(db, meta, *, upload_finished=False):
     key = 'elearning_assets/' + meta['id']
     if not upload_finished and not meta.get('ready', True) and meta.get('upload_until', 0) > time.time():
         raise ElearningError('An upload is still finishing. Please retry removal in a moment.', 409)
+    media_cache.forget(meta['id'])
     # Preserve both path and reservation if the external store cannot delete the file.
     book_storage.request('DELETE', meta['path'])
 
@@ -74,8 +157,8 @@ def store_asset(db, meta, data, *, authorize=None):
     def reserve(tx):
         if authorize:
             authorize(tx)
-        course = tx.get(root, fields=['deleted', 'asset_bytes'])
-        if course is None or course.get('deleted'):
+        course = tx.get(root, fields=['deleted', 'trashedAt', 'asset_bytes'])
+        if course is None or course.get('deleted') or course.get('trashedAt'):
             raise ElearningError('This expedition is unavailable.', 404)
         usage = tx.get('book_usage/storage') or {'bytes': 0}
         course_bytes = course.get('asset_bytes', 0) + len(data)
@@ -90,8 +173,8 @@ def store_asset(db, meta, data, *, authorize=None):
         if authorize:
             authorize(tx)
         current = tx.get(key)
-        course = tx.get(root, fields=['deleted'])
-        if not current or current.get('removing') or course is None or course.get('deleted'):
+        course = tx.get(root, fields=['deleted', 'trashedAt'])
+        if not current or current.get('removing') or course is None or course.get('deleted') or course.get('trashedAt'):
             raise ElearningError('This upload was removed.', 409)
         current['ready'] = True
         if current.get('pending_session'):
@@ -108,16 +191,22 @@ def store_asset(db, meta, data, *, authorize=None):
 
 
 def read_asset(db, meta):
+    """Read a file from storage and count it against the monthly and the course's media transfer."""
     if not meta.get('ready', True):
         raise ElearningError('This file is unavailable.', 404)
-    reserve_transfer(db, meta['size'])
+    reserve_transfer(db, meta['size'], course_id=meta.get('expedition_id'), course_limit=COURSE_MONTHLY_BYTES)
     data = book_storage.request('GET', meta['path'], max_response_bytes=meta['size'])
     if len(data) != meta['size']:
         raise ElearningError('The media file could not be read completely. Please try again.', 503)
     return data
 
 
-def delete_expedition(db, eid, uid, *, authorize=None):
+def serve_asset(db, meta):
+    """The bytes to send for a file. A file this process served recently costs no storage read or transfer."""
+    return media_cache.get_or_load(meta['id'], lambda: read_asset(db, meta))
+
+
+def delete_expedition(db, eid, uid, *, authorize=None, erase_if=None, before_erase=None):
     root = 'elearning_expeditions/' + eid
 
     def close(tx):
@@ -126,12 +215,21 @@ def delete_expedition(db, eid, uid, *, authorize=None):
         course = tx.get(root)
         if not course or course.get('owner_uid') != uid:
             raise ElearningError('This expedition is unavailable.', 404)
+        if erase_if is not None and not erase_if(course):
+            return None
         tx.put(root, {**course, 'deleted': True, 'copying': False, 'lease': {}})
-    db.atomic(close)
+        return course
+    course = db.atomic(close)
+    if course is None:
+        return False
+    if before_erase:
+        # Closed to everyone and still whole: the caller keeps what must outlive the course.
+        before_erase({**course, 'id': eid})
     # Each successfully deleted page disappears from the next query. The parent
     # retains ownership through interruptions, so the same request can resume.
     for collection in ('elearning_share_index', 'elearning_grant_tokens', 'elearning_grants',
-                       'elearning_assets', 'elearning_responses', 'elearning_live_sessions'):
+                       'elearning_assets', 'elearning_responses', 'elearning_live_sessions',
+                       'elearning_live_running'):
         assets = collection == 'elearning_assets'
         # Only identifiers are needed to delete a row; media rows carry their storage path.
         while rows := db.list(collection, 'expedition_id', eid, limit=100,
@@ -142,6 +240,7 @@ def delete_expedition(db, eid, uid, *, authorize=None):
             else:
                 _delete_rows(db, [collection + '/' + row['_id'] for row in rows])
     db.delete(root)
+    return True
 
 
 def _delete_rows(db, paths):

@@ -1,7 +1,4 @@
 {% extends 'elearning/builder_workspace.html' %}
-{% block outline_metrics %}
-<label class="academy-outline-toggle" id="academy-outline-toggle" hidden>
-  <input type="checkbox"> {{ 'Ergebnisse in der Übersicht' if academy_locale == 'de' else 'Resultaten in het overzicht' }}
-</label>
-<small id="academy-outline-status" role="status"></small>
+{% block outline_end %}
+      <button type="button" class="el-outline-item" id="el-nav-end-cards"><span class="el-outline-item-text">{{ xped_t('endCards.title') }}</span></button>
 {% endblock %}

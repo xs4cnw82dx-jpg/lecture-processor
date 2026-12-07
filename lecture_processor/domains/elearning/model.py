@@ -11,6 +11,8 @@ from copy import deepcopy
 from urllib.parse import parse_qs, urlparse
 from xml.etree import ElementTree as ET
 
+# The four groups of a balance item, kept next to VALID_DOMAINS, which stations and callouts also use.
+from lecture_processor.domains.elearning.balance import BALANCE_GROUPS as BALANCE_GROUPS, group_of, side_of
 from lecture_processor.domains.shared import sanitize_csv_row
 
 SCHEMA_VERSION = 1
@@ -22,6 +24,8 @@ VALID_THEMES = ('xped-warm-sand', 'xped-clean', 'high-contrast')
 VALID_DELIVERY_MODES = ('elearning', 'presentation', 'hybrid')
 VALID_STEP_LAYOUTS = ('focused', 'scroll')
 VALID_SLIDE_LAYOUTS = ('standard', 'hero-split', 'poll-focus', 'big-stat', 'quote-stage')
+# How a slide shares its width between text and picture, and where its title stands.
+SLIDE_OPTIONS = {'slideRatio': ('text', 'media'), 'titleAlign': ('center',)}
 VALID_IMAGE_LAYOUTS = ('full', 'split-left', 'split-right', 'framed', 'freeform')
 VALID_CALLOUT_TONES = ('bio', 'psycho', 'social', 'tip')
 VALID_BLOCK_TYPES = (
@@ -43,6 +47,10 @@ VALID_BLOCK_TYPES = (
     'balance_scale',
     'bps_triad',
     'mini_plan',
+    'image_choice',
+    'image_cards',
+    'profile_form',
+    'data_table',
     'custom_visual',
 )
 
@@ -50,7 +58,12 @@ MAX_MODULES = 30
 MAX_STEPS_PER_MODULE = 40
 MAX_BLOCKS_PER_STEP = 25
 MAX_OPTIONS = 20
-MAX_COHORT_GROUPS = 4
+MAX_COHORT_GROUPS = 50
+MAX_LINKED_MEETINGS = 500
+MEETING_ID_RE = re.compile(r'live-(\d{8})-([a-z0-9]{6})')
+MAX_FACTORS = 30
+MAX_PICTURES = 4
+MAX_PROFILE_QUESTIONS = 8
 _COHORT_SLUG_RE = re.compile(r'^[a-zA-Z0-9_.-]{1,48}$')
 
 _ID_RE = re.compile(r'^[a-zA-Z0-9_-]{2,80}$')
@@ -65,6 +78,7 @@ _SAFE_XPED_ASSET_RE = re.compile(r'^/static/images/xped/[a-zA-Z0-9_.-]+\.(?:png|
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 _HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 _DOI_RE = re.compile(r'^(?:doi:\s*)?(10\.\d{4,9}/\S+)$', re.IGNORECASE)
+VALID_CROP_RATIOS = ('16:9', '4:3', '1:1', '3:4', '21:9')
 VALID_IMAGE_ALIGNS = ('left', 'center', 'right')
 VALID_CHECK_MODES = ('immediate', 'submit')
 
@@ -87,6 +101,10 @@ BLOCK_LOCATION_LABELS = {
     'balance_scale': 'Load vs. Resources Scale',
     'bps_triad': 'Biopsychosocial Explorer',
     'mini_plan': 'Personal Mini-Plan',
+    'image_choice': 'Picture Question',
+    'image_cards': 'Picture Cards',
+    'profile_form': 'About You',
+    'data_table': 'Table',
     'custom_visual': 'Custom Visual / Animation',
 }
 
@@ -110,6 +128,8 @@ FIELD_LOCATION_LABELS = {
     'sourceLabel': 'Source label',
     'minLabel': 'Low end label',
     'maxLabel': 'High end label',
+    'lowLabel': 'Low end label',
+    'highLabel': 'High end label',
     'feedback': 'Feedback',
     'prompt': 'Prompt',
     'placeholder': 'Input placeholder',
@@ -160,34 +180,112 @@ def identifier(value: object, label: str = 'identifier') -> str:
 _size_policy = ContextVar('elearning_size_policy', default='read')
 
 
+# Drawing code the stored course already holds: it was cleaned when it was saved.
+_stored_drawings = ContextVar('elearning_stored_drawings', default=frozenset())
+
+
 class CourseSizeLimit(ElearningError):
-    """The course exceeds a current authoring size limit."""
+    """The course exceeds a current authoring size limit.
+
+    `field` names where the value stands in what was sent, as a list of keys and positions."""
+
+    def __init__(self, message, status=400, *, limit=0, length=0, source=None, kind='text'):
+        super().__init__(message, status, code='size_limit')
+        self.limit = limit
+        self.length = length
+        self.source = source
+        self.kind = kind
+        self.field = None
+
+
+def _path_to(raw, exc, skip=()):
+    """The keys and positions that lead from `raw` to the value that is too long."""
+    def visit(node, path, match, top):
+        if match(node):
+            return path
+        if isinstance(node, dict):
+            children = [(key, value) for key, value in node.items() if not (top and key in skip)]
+        elif isinstance(node, list):
+            children = list(enumerate(node))
+        else:
+            return None
+        for key, value in children:
+            found = visit(value, [*path, key], match, False)
+            if found is not None:
+                return found
+        return None
+
+    def as_long(node):
+        if exc.kind == 'items':
+            return isinstance(node, list) and len(node) == exc.length
+        return isinstance(node, str) and len(node.replace('\r\n', '\n').replace('\r', '\n')) == exc.length
+
+    found = None
+    if exc.source is not None and isinstance(exc.source, (str, list)):
+        found = visit(raw, [], lambda node: node is exc.source, False)
+    if found is None and exc.kind != 'drawing':
+        found = visit(raw, [], as_long, True)
+    return found or []
+
+
+def _within(prefix, raw, skip, normalize, *args):
+    """Run a normalizer and name, on a size error, the place of the long value from here on."""
+    try:
+        return normalize(*args)
+    except CourseSizeLimit as exc:
+        if exc.field is None:
+            exc.field = _path_to(raw, exc, skip)
+        exc.field = [*prefix, *exc.field]
+        raise
 
 
 def _normalize_with_size_policy(raw, policy):
     token = _size_policy.set(policy)
     try:
-        return normalize_expedition_payload(raw)
+        return _within([], raw, ('modules',), normalize_expedition_payload, raw)
     finally:
         _size_policy.reset(token)
 
 
-def validate_authored_expedition(raw: object) -> dict:
-    return _normalize_with_size_policy(raw, 'write')
+def drawing_markups(course: object) -> frozenset:
+    """Every drawing code a stored course holds."""
+    def items(node, key):
+        value = node.get(key) if isinstance(node, dict) else None
+        return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
+
+    found = set()
+    for module in items(course, 'modules'):
+        for step in items(module, 'steps'):
+            for block in items(step, 'blocks'):
+                data = block.get('data') if isinstance(block.get('data'), dict) else {}
+                codes = [data.get('svgMarkup'), data.get('svgMarkupMobile')]
+                codes += [option.get('svgMarkup') for option in items(data, 'options')]
+                found.update(code for code in codes if isinstance(code, str) and code)
+    return frozenset(found)
+
+
+def validate_authored_expedition(raw: object, stored: object = None) -> dict:
+    """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is."""
+    token = _stored_drawings.set(drawing_markups(stored))
+    try:
+        return _normalize_with_size_policy(raw, 'write')
+    finally:
+        _stored_drawings.reset(token)
 
 
 def normalize_stored_for_export(raw: object) -> dict:
     return _normalize_with_size_policy(raw, 'export')
 
 
-def _apply_size_limit(value, limit, message, *, truncate_on_read=True):
+def _apply_size_limit(value, limit, message, *, truncate_on_read=True, source=None, kind=None):
     if len(value) <= limit:
         return value
     policy = _size_policy.get()
     if policy == 'export':
         return value
     if policy == 'write' or not truncate_on_read:
-        raise CourseSizeLimit(message, 400)
+        raise CourseSizeLimit(message, 400, limit=limit, length=len(value), source=value if source is None else source,
+                              kind=kind or ('text' if isinstance(value, str) else 'items'))
     return value[:limit]
 
 
@@ -195,11 +293,16 @@ def _bounded_items(items: list, limit: int, label: str) -> list:
     return _apply_size_limit(items, limit, f'Use at most {limit} {label}.')
 
 
+# Half of a character outside the basic plane, which a browser can leave after cutting a text in two.
+# It cannot be stored or shown, so it is left out.
+_LONE_SURROGATE_RE = re.compile('[\ud800-\udfff]')
+
+
 def safe_text(value: object, max_len: int = 4000) -> str:
     if value is None:
         return ''
-    text = str(value).replace('\r\n', '\n').replace('\r', '\n')
-    return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.')
+    text = _LONE_SURROGATE_RE.sub('', str(value).replace('\r\n', '\n').replace('\r', '\n'))
+    return _apply_size_limit(text, max_len, f'Text is {len(text)} characters long. Use at most {max_len}.', source=value)
 
 
 def safe_email(value: object) -> str:
@@ -236,6 +339,16 @@ def normalize_localized(raw: object, max_len: int = 4000, default_lang: str = 'n
     if review:
         result['_review'] = review
     return result
+
+
+def _plain_text(value: object, default_lang: str) -> object:
+    """A plain text field that arrived as a language bundle keeps the text of the course's language."""
+    if not isinstance(value, dict):
+        return value
+    for lang in (normalize_lang(default_lang), *SUPPORTED_LANGUAGES):
+        if isinstance(value.get(lang), str) and value[lang].strip():
+            return value[lang]
+    return ''
 
 
 def _authored_int(value, default):
@@ -336,11 +449,30 @@ _SVG_ATTRS = set(
 _SAFE_SVG_FONT_RE = re.compile(r'^[A-Za-z0-9 ,\'"-]+$')
 _ANIM_ATTRS = {'attributeName', 'type', 'from', 'to', 'values', 'dur', 'repeatCount', 'keyTimes'}
 _ANIM_TARGETS = {'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'r', 'rx', 'ry', 'cx', 'cy', 'x', 'y'}
+# The longest drawing code a course or the drawings library keeps, counted after cleaning.
+MAX_SVG_CHARS = 45000
+
+
+def course_unavailable(course) -> bool:
+    """Missing, being removed, still being copied, or in the trash."""
+    return not course or bool(course.get('deleted') or course.get('copying') or course.get('trashedAt'))
 
 
 def sanitize_svg_markup(raw: object) -> str:
-    """Rebuild standalone drawing elements and numeric animation tracks."""
-    text = safe_text(raw, 45000).strip()
+    """Rebuild standalone drawing elements and numeric animation tracks.
+
+    The limit applies to the cleaned code, which is what a course stores. Cleaning can add a few
+    characters, so pasted code may be somewhat longer, and stored code is never cut when it is read."""
+    if isinstance(raw, str) and raw in _stored_drawings.get():
+        return raw
+    text = _LONE_SURROGATE_RE.sub('', ('' if raw is None else str(raw)).replace('\r\n', '\n').replace('\r', '\n')).strip()
+    if len(text) > 2 * MAX_SVG_CHARS:
+        policy = _size_policy.get()
+        if policy == 'write':
+            raise CourseSizeLimit(f'This drawing has {len(text)} characters. A drawing can have at most {MAX_SVG_CHARS}.', 400,
+                                  limit=MAX_SVG_CHARS, length=len(text), source=raw, kind='drawing')
+        if policy == 'read':
+            return ''
     if not text or '<!' in text:
         return ''
     try:
@@ -381,7 +513,42 @@ def sanitize_svg_markup(raw: object) -> str:
 
     root = drawing(source, 0)
     root.set('xmlns', _SVG_NS[1:-1])
-    return ET.tostring(root, encoding='unicode')
+    clean = ET.tostring(root, encoding='unicode')
+    if len(clean) > MAX_SVG_CHARS and _size_policy.get() == 'write':
+        raise CourseSizeLimit(f'This drawing has {len(clean)} characters. A drawing can have at most {MAX_SVG_CHARS}.', 400,
+                              limit=MAX_SVG_CHARS, length=len(clean), source=raw, kind='drawing')
+    return clean
+
+
+def svg_removals(raw: object) -> list[str]:
+    """The parts of pasted drawing code that sanitize_svg_markup leaves out, by name."""
+    try:
+        source = ET.fromstring(str(raw or '').strip())
+    except (ET.ParseError, ValueError):
+        return []
+    found = set()
+    for node in source.iter():
+        tag = node.tag.removeprefix(_SVG_NS) if isinstance(node.tag, str) else ''
+        if tag not in _SVG_TAGS:
+            found.add(tag)
+            continue
+        allowed = _ANIM_ATTRS if tag in ('animate', 'animateTransform') else _SVG_ATTRS
+        found.update(name.rpartition('}')[2] for name in node.attrib if name not in allowed and name != 'xmlns')
+    return sorted(name for name in found if name)
+
+
+HEX_COLOUR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
+BALANCE_COLOURS = ('loadText', 'loadPan', 'resourceText', 'resourcePan')
+# The colour a balance item keeps. Coral and general stay as they are; they count in the group Overige.
+FACTOR_DOMAINS = (*VALID_DOMAINS, 'other')
+# What a balance item asks and what scores 1 and 5 mean, with the most characters each keeps.
+FACTOR_TEXTS = {'question': 200, 'lowLabel': 80, 'highLabel': 80}
+# The short code of an Instagram post, as in instagram.com/p/<code>.
+INSTAGRAM_POST_RE = re.compile(r'^[A-Za-z0-9_-]{5,64}$')
+# The title of that post, copied from the list of posts, so learner pages need not load the list.
+POST_TITLE_LIMIT = 80
+# How people fill in a balance: a score from 1 to 5 per item (the default), or the classic chips with three levels.
+BALANCE_SCALE_STYLES = ('scores', 'classic')
 
 
 def safe_external_url(raw: object) -> str:
@@ -479,6 +646,121 @@ def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_
     return result
 
 
+def _has_text(localized: dict) -> bool:
+    return any(str(localized.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES)
+
+
+def _normalize_factors(raw: object, default_lang: str) -> list[dict]:
+    """The items of a balance. Each has a side; an old bio, psycho or social side becomes Belasting, as learners saw it.
+    A colour is kept as it was stored, and an item without one gets general, the grey learners saw. Coral, general and
+    other count in the group Overige when the scale is drawn (`balance.group_of`). A weight stays stored but no longer
+    counts."""
+    entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
+    factors = _normalize_option_list(entries, default_lang, MAX_FACTORS)
+    for factor, entry in zip(factors, entries):
+        factor['category'] = side_of(entry.get('category'))
+        factor['domain'] = entry['domain'] if entry.get('domain') in FACTOR_DOMAINS else 'general'
+        for key, limit in FACTOR_TEXTS.items():
+            text = normalize_localized(entry.get(key), limit, default_lang)
+            if _has_text(text):
+                factor[key] = text
+        post = entry.get('post').strip() if isinstance(entry.get('post'), str) else ''
+        if INSTAGRAM_POST_RE.fullmatch(post):
+            factor['post'] = post
+            title = normalize_localized(entry.get('postTitle'), POST_TITLE_LIMIT, default_lang)
+            if _has_text(title):
+                factor['postTitle'] = title
+        # People no longer see a hidden factor; earlier answers about it still count.
+        if entry.get('hidden'):
+            factor['hidden'] = True
+    return factors
+
+
+def _balance_other_colour(data: dict) -> str:
+    """The colour of the group Overige. A balance from before the group keeps the grey of its general items
+    when all its Overige items were general; otherwise Overige is coral."""
+    if data.get('otherColor') in VALID_DOMAINS:
+        return data['otherColor']
+    factors = [entry for entry in data.get('factors') or [] if isinstance(entry, dict)] if isinstance(data.get('factors'), list) else []
+    # A factor without a colour was drawn in the general grey.
+    earlier = [entry.get('domain') if entry.get('domain') in FACTOR_DOMAINS else 'general' for entry in factors]
+    other = [domain for domain in earlier if group_of(domain) == 'other']
+    return 'general' if other and all(domain == 'general' for domain in other) else 'coral'
+
+
+TAKEAWAY_TITLES = ('course', 'points', 'balance', 'plan', 'plans', 'help', 'answers')
+
+
+def _normalize_takeaway(raw: dict, default_lang: str) -> dict:
+    """What people take home: points to remember and where to find help. Nothing is filled in for the author."""
+    points = _normalize_option_list(raw.get('points'), default_lang, 3)
+    entries = [entry for entry in raw.get('help') or [] if isinstance(entry, dict)] if isinstance(raw.get('help'), list) else []
+    helpers = _normalize_option_list(entries, default_lang, 4)
+    for helper, entry in zip(helpers, entries):
+        helper['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
+        helper['contact'] = safe_text(entry.get('contact', ''), 160).strip()
+    titles = raw.get('titles') if isinstance(raw.get('titles'), dict) else {}
+    return {'points': points, 'help': helpers, 'note': normalize_localized(raw.get('note'), 300, default_lang),
+            'titles': {key: normalize_localized(titles[key], 80, default_lang) for key in TAKEAWAY_TITLES if key in titles}}
+
+
+def _normalize_pictures(raw: object, default_lang: str) -> list[dict]:
+    """Choices or cards that each show one picture: an image or a drawing, never both."""
+    entries = [entry for entry in (raw if isinstance(raw, list) else []) if isinstance(entry, dict)]
+    options = _normalize_option_list(entries, default_lang, MAX_PICTURES)
+    for option, entry in zip(options, entries):
+        option['detail'] = normalize_localized(entry.get('detail'), 300, default_lang)
+        option['alt'] = normalize_localized(entry.get('alt'), 400, default_lang)
+        option['media'] = safe_media_ref(entry.get('media'))
+        option['svgMarkup'] = sanitize_svg_markup(entry.get('svgMarkup', '')) if option['media']['kind'] == 'none' else ''
+    return options
+
+
+def _normalize_profile(data: dict, default_lang: str) -> dict:
+    """Questions about someone's background, answered with buttons only, so nobody can type a name."""
+    questions = _normalize_option_list(data.get('questions'), default_lang, MAX_PROFILE_QUESTIONS)
+    raw_questions = [entry for entry in data.get('questions') or [] if isinstance(entry, dict)]
+    for question, entry in zip(questions, raw_questions):
+        question['multiple'] = bool(entry.get('multiple', False))
+    renamed = {str(entry.get('id') or ''): question['id'] for question, entry in zip(questions, raw_questions)}
+    raw_options = [entry for entry in data.get('options') or []
+                   if isinstance(entry, dict) and str(entry.get('question') or '') in renamed]
+    options = _normalize_option_list(raw_options, default_lang, MAX_PROFILE_QUESTIONS * 12)
+    for option, entry in zip(options, raw_options):
+        option['question'] = renamed[str(entry.get('question') or '')]
+        # A choice that people already picked keeps its name in the results after it was removed.
+        if entry.get('retired'):
+            option['retired'] = True
+    return {'questions': questions, 'options': options}
+
+
+def _normalize_table(data: dict, default_lang: str) -> dict:
+    columns = _normalize_option_list(data.get('columns'), default_lang, 5)
+    raw_rows = [entry for entry in data.get('rows') or [] if isinstance(entry, dict)]
+    rows = _normalize_option_list(raw_rows, default_lang, 10)
+    for row, entry in zip(rows, raw_rows):
+        values = entry.get('values') if isinstance(entry.get('values'), list) else []
+        row['values'] = [safe_text(value, 40).strip() for value in (values + [''] * len(columns))[:len(columns)]]
+    return {'columns': columns, 'rows': rows}
+
+
+def sync_checkups(modules: list[dict]) -> None:
+    """A check-up asks an earlier picture question again: it always has that question's choices."""
+    earlier = {}
+    for module in modules:
+        for step in module.get('steps', []):
+            for block in step.get('blocks', []):
+                if block['type'] != 'image_choice':
+                    continue
+                first = earlier.get(block['data'].get('checkupOf'))
+                if first:
+                    block['data']['options'] = deepcopy(first['data']['options'])
+                    block['settings']['allowMultiple'] = first['settings']['allowMultiple']
+                else:
+                    block['data']['checkupOf'] = ''
+                    earlier[block['id']] = block
+
+
 def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each block must be an object.', 400)
@@ -568,6 +850,9 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'sideBody': normalize_localized(data.get('sideBody'), 3000, default_lang),
             'sideTextBelow': bool(data.get('sideTextBelow', False)),
             'crop': bool(data.get('crop', False)),
+            **({'cropRatio': data['cropRatio']} if data.get('cropRatio') in VALID_CROP_RATIOS else {}),
+            **({'cropZoom': min(300, max(100, data['cropZoom']))} if type(data.get('cropZoom')) is int else {}),
+            **({'decorative': True} if data.get('decorative') is True else {}),
             'mediaOverrides': _normalize_media_overrides(data.get('mediaOverrides'), 'image'),
         }
     elif btype == 'audio':
@@ -628,7 +913,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         except (TypeError, ValueError, OverflowError):
             pct = 37.0
         norm_data = {
-            'value': safe_text(data.get('value', '37%'), 24).strip() or '37%',
+            'value': safe_text(_plain_text(data.get('value', '37%'), default_lang), 24).strip() or '37%',
             'percent': pct,
             'tone': tone,
             'headline': normalize_localized(data.get('headline'), 300, default_lang),
@@ -709,11 +994,19 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'intro': normalize_localized(data.get('intro'), 1000, default_lang),
             'loadLabel': normalize_localized(data.get('loadLabel'), 150, default_lang),
             'resourceLabel': normalize_localized(data.get('resourceLabel'), 150, default_lang),
-            'factors': _normalize_option_list(data.get('factors'), default_lang, 12),
+            'factors': _normalize_factors(data.get('factors'), default_lang),
+            'otherColor': _balance_other_colour(data),
+            'scaleStyle': data['scaleStyle'] if data.get('scaleStyle') in BALANCE_SCALE_STYLES else 'scores',
             'overloadTip': normalize_localized(data.get('overloadTip'), 1200, default_lang),
             'balancedTip': normalize_localized(data.get('balancedTip'), 1200, default_lang),
             'allowLearnerPersonalize': bool(data.get('allowLearnerPersonalize', True)),
         }
+        # Colours the author chose for parts of the scale; a part without one keeps the xPED colour.
+        raw_colours = data.get('colors') if isinstance(data.get('colors'), dict) else {}
+        colours = {key: raw_colours[key].lower() for key in BALANCE_COLOURS
+                   if isinstance(raw_colours.get(key), str) and HEX_COLOUR_RE.fullmatch(raw_colours[key])}
+        if colours:
+            norm_data['colors'] = colours
     elif btype == 'bps_triad':
         norm_data = {
             'title': normalize_localized(data.get('title'), 400, default_lang),
@@ -734,6 +1027,37 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'allowCustom': bool(data.get('allowCustom', True)),
             'maxSelect': max_select,
         }
+    elif btype in ('image_choice', 'image_cards'):
+        norm_data = {
+            'question' if btype == 'image_choice' else 'title': normalize_localized(
+                data.get('question' if btype == 'image_choice' else 'title'), 600, default_lang),
+            'options': _normalize_pictures(data.get('options'), default_lang),
+        }
+        if btype == 'image_choice':
+            checkup = str(data.get('checkupOf') or '').strip()
+            norm_data.update(
+                subtitle=normalize_localized(data.get('subtitle'), 300, default_lang),
+                graded=bool(data.get('graded', False)),
+                explanation=normalize_localized(data.get('explanation'), 2000, default_lang),
+                checkupOf=checkup if _ID_RE.fullmatch(checkup) else '',
+            )
+    elif btype == 'profile_form':
+        norm_data = {
+            'title': normalize_localized(data.get('title'), 400, default_lang),
+            'intro': normalize_localized(data.get('intro'), 1000, default_lang),
+            'media': safe_media_ref(data.get('media')),
+            'alt': normalize_localized(data.get('alt'), 400, default_lang),
+            **_normalize_profile(data, default_lang),
+        }
+    elif btype == 'data_table':
+        norm_data = {
+            'title': normalize_localized(data.get('title'), 400, default_lang),
+            'caption': normalize_localized(data.get('caption'), 600, default_lang),
+            'bars': bool(data.get('bars', True)),
+            'sourceLabel': normalize_localized(data.get('sourceLabel'), 400, default_lang),
+            'sourceUrl': safe_external_url(data.get('sourceUrl', '')),
+            **_normalize_table(data, default_lang),
+        }
     elif btype == 'custom_visual':
         height_mode = str(data.get('height') or 'medium').strip()
         if height_mode not in ('compact', 'medium', 'tall'):
@@ -750,7 +1074,13 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             'height': height_mode,
             'preset': preset_anim,
             'svgMarkup': sanitize_svg_markup(data.get('svgMarkup', '')),
+            # An upright version for phones, where a wide drawing is too small to read.
+            'svgMarkupMobile': sanitize_svg_markup(data.get('svgMarkupMobile', '')),
         }
+        # The drawing in the shared library this copy came from, so the editor can say so.
+        library_id = str(data.get('libraryId') or '').strip()
+        if _ID_RE.fullmatch(library_id):
+            norm_data['libraryId'] = library_id
         if preset_anim == 'percentage':
             try:
                 percentage = float(data.get('percentage', 50))
@@ -761,6 +1091,11 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
             norm_data['sourceUrl'] = safe_external_url(data.get('sourceUrl', ''))
 
     return {'id': bid, 'type': btype, 'data': norm_data, 'settings': norm_settings}
+
+
+def slide_options(step: dict) -> dict:
+    """The step's beamer options that differ from the defaults."""
+    return {key: step[key] for key, choices in SLIDE_OPTIONS.items() if step.get(key) in choices}
 
 
 def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
@@ -778,7 +1113,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     raw_blocks = raw.get('blocks') if isinstance(raw.get('blocks'), list) else []
     _apply_size_limit(raw_blocks, MAX_BLOCKS_PER_STEP, f'A step can hold at most {MAX_BLOCKS_PER_STEP} blocks.',
                       truncate_on_read=False)
-    blocks = [normalize_block(b, default_lang) for b in raw_blocks]
+    blocks = [_within(['blocks', index], b, (), normalize_block, b, default_lang) for index, b in enumerate(raw_blocks)]
 
     raw_branching = raw.get('branching') if isinstance(raw.get('branching'), list) else []
     branching = []
@@ -810,9 +1145,14 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     raw_notes = safe_text(raw.get('presenterNotes', ''), 4000)
     if raw_notes:
         step_doc['presenterNotes'] = raw_notes
+    # What a phone says during this slide; without it the phone shows the first sentences of the step.
+    phone_text = normalize_localized(raw.get('phoneText'), 600, default_lang)
+    if any(str(phone_text.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES):
+        step_doc['phoneText'] = phone_text
     raw_slide_layout = str(raw.get('slideLayout') or '').strip()
     if raw_slide_layout in VALID_SLIDE_LAYOUTS and raw_slide_layout != 'standard':
         step_doc['slideLayout'] = raw_slide_layout
+    step_doc.update(slide_options(raw))
     raw_domain = str(raw.get('domain') or '').strip()
     if raw_domain in VALID_DOMAINS:
         step_doc['domain'] = raw_domain
@@ -835,7 +1175,7 @@ def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
     raw_steps = raw.get('steps') if isinstance(raw.get('steps'), list) else []
     _apply_size_limit(raw_steps, MAX_STEPS_PER_MODULE, f'A module can hold at most {MAX_STEPS_PER_MODULE} steps.',
                       truncate_on_read=False)
-    steps = [normalize_step(s, default_lang) for s in raw_steps]
+    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang) for index, s in enumerate(raw_steps)]
     return {
         'id': mid,
         'title': normalize_localized(raw.get('title'), 300, default_lang),
@@ -904,11 +1244,15 @@ def normalize_expedition_payload(raw: object) -> dict:
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], 1000, default_lang)
+    if isinstance(raw_start.get('takeaway'), dict):
+        start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
     raw_modules = raw.get('modules') if isinstance(raw.get('modules'), list) else []
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
-    modules = [normalize_module(m, default_lang) for m in raw_modules]
+    modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
+               for index, m in enumerate(raw_modules)]
+    sync_checkups(modules)
 
     title_raw = raw.get('title')
     if isinstance(title_raw, dict):
@@ -998,6 +1342,10 @@ def build_default_expedition(title: str = 'xPEDitie Pijn — Nieuw ontwerp', def
     })
 
 
+# Texts of a list item that are copied from elsewhere in every language, so nobody translates them.
+UNTRANSLATED_ITEM_TEXTS = frozenset({'postTitle'})
+
+
 def _walk_localized_fields(expedition: dict):
     """Yield (field_key, location_label, localized_dict) for every translatable text field."""
     yield ('startPage.eyebrow', 'Start Page · Eyebrow', expedition['startPage']['eyebrow'])
@@ -1007,6 +1355,16 @@ def _walk_localized_fields(expedition: dict):
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in expedition['startPage']:
             yield (f'startPage.{key}', f'Completion · {FIELD_LOCATION_LABELS.get(key, key)}', expedition['startPage'][key])
+    takeaway = expedition['startPage'].get('takeaway') or {}
+    for group, label in (('points', 'Point to remember'), ('help', 'Help')):
+        for idx, entry in enumerate(takeaway.get(group, [])):
+            yield (f"startPage.takeaway.{entry['id']}.label", f'Completion · {label} {idx + 1}', entry['label'])
+            if 'detail' in entry:
+                yield (f"startPage.takeaway.{entry['id']}.detail", f'Completion · {label} {idx + 1}', entry['detail'])
+    if takeaway:
+        yield ('startPage.takeaway.note', 'Completion · Note', takeaway['note'])
+        for key, title in takeaway['titles'].items():
+            yield (f'startPage.takeaway.titles.{key}', 'Completion · Card title', title)
     for idx, hl in enumerate(expedition['startPage'].get('highlights', [])):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
 
@@ -1020,12 +1378,17 @@ def _walk_localized_fields(expedition: dict):
             s_prefix = f"{m_prefix}.stp.{step['id']}"
             s_label = f'{m_label} · Step {s_idx + 1}'
             yield (f'{s_prefix}.title', f'{s_label} · Title', step['title'])
+            if step.get('phoneText'):
+                yield (f'{s_prefix}.phoneText', f'{s_label} · Phone', step['phoneText'])
             for b_idx, blk in enumerate(step.get('blocks', [])):
                 b_prefix = f"{s_prefix}.blk.{blk['id']}"
                 b_name = BLOCK_LOCATION_LABELS.get(blk['type'], blk['type'])
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
                 data = blk.get('data') or {}
                 for key, value in data.items():
+                    # A check-up's choices are translated with the question it repeats.
+                    if key == 'options' and data.get('checkupOf'):
+                        continue
                     f_label = FIELD_LOCATION_LABELS.get(key, key)
                     if isinstance(value, dict) and all(lang in value for lang in SUPPORTED_LANGUAGES):
                         yield (f'{b_prefix}.{key}', f'{b_label} · {f_label}', value)
@@ -1034,6 +1397,8 @@ def _walk_localized_fields(expedition: dict):
                             if not isinstance(item, dict) or not item.get('id'):
                                 continue
                             for subkey, subval in item.items():
+                                if subkey in UNTRANSLATED_ITEM_TEXTS:
+                                    continue
                                 if isinstance(subval, dict) and all(lang in subval for lang in SUPPORTED_LANGUAGES):
                                     sf_label = FIELD_LOCATION_LABELS.get(subkey, subkey)
                                     yield (
@@ -1041,6 +1406,15 @@ def _walk_localized_fields(expedition: dict):
                                         f'{b_label} · {f_label} #{item_idx + 1} · {sf_label}',
                                         subval,
                                     )
+
+
+def steps_without_descriptions(expedition: dict) -> list:
+    """The step of every picture that has no description and is not marked as decoration."""
+    lang = normalize_lang(expedition.get('defaultLanguage'))
+    return [step['id'] for module in expedition.get('modules') or [] for step in module.get('steps') or []
+            for block in step.get('blocks') or [] if block.get('type') == 'image'
+            and (block['data'].get('media') or {}).get('kind', 'none') != 'none' and not block['data'].get('decorative')
+            and not str((block['data'].get('alt') or {}).get(lang) or '').strip()]
 
 
 def course_cover(expedition: dict) -> dict:
@@ -1280,7 +1654,7 @@ def _slugify_cohort(name: str, used: set[str]) -> str:
 
 
 def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
-    """Normalize up to 4 named pilot/test groups stored on course.share.groups."""
+    """Normalize the named groups stored on course.share.groups."""
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -1288,7 +1662,7 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
             raise ElearningError('Groups must be a list.', 400)
         return []
     if strict and len(raw) > MAX_COHORT_GROUPS:
-        raise ElearningError('You can create at most 4 groups per expedition.', 400)
+        raise ElearningError('You can create at most 50 groups per expedition.', 400)
     groups: list[dict] = []
     seen_slugs: set[str] = set()
     seen_names: set[str] = set()
@@ -1314,8 +1688,25 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
             slug = _slugify_cohort(name, seen_slugs)
         seen_names.add(lowered)
         seen_slugs.add(slug)
-        groups.append({'slug': slug, 'name': name})
+        group = {'slug': slug, 'name': name}
+        if entry.get('archived'):
+            group['archived'] = True
+        if entry.get('mergedInto'):
+            group['mergedInto'] = str(entry['mergedInto'])
+        groups.append(group)
+    # A merged group only counts as merged while the other group exists.
+    for group in groups:
+        if group.get('mergedInto') == group['slug'] or group.get('mergedInto') not in seen_slugs:
+            group.pop('mergedInto', None)
     return groups
+
+
+def normalize_meetings(raw: object, groups: list[dict]) -> dict:
+    """Which group a live meeting belongs to, as chosen by an author."""
+    slugs = {group['slug'] for group in groups}
+    meetings = raw if isinstance(raw, dict) else {}
+    return {meeting: slug for meeting, slug in list(meetings.items())[:MAX_LINKED_MEETINGS]
+            if isinstance(meeting, str) and MEETING_ID_RE.fullmatch(meeting) and slug in slugs}
 
 
 def response_collection_options(share: dict) -> dict:
@@ -1357,6 +1748,9 @@ def sanitize_public_expedition(expedition: dict) -> dict:
                 clean_step['domain'] = step['domain']
             if step.get('slideLayout') in VALID_SLIDE_LAYOUTS:
                 clean_step['slideLayout'] = step['slideLayout']
+            clean_step.update(slide_options(step))
+            if step.get('phoneText'):
+                clean_step['phoneText'] = deepcopy(step['phoneText'])
             clean_steps.append(clean_step)
         clean_modules.append({
             'id': mod['id'],
@@ -1392,6 +1786,8 @@ def media_refs(expedition):
                 data = block.get('data') or {}
                 yield data.get('media')
                 yield from (data.get('mediaOverrides') or {}).values()
+                if block.get('type') in ('image_choice', 'image_cards'):
+                    yield from (option.get('media') for option in data.get('options') or [])
 
 
 def media_ids(expedition):

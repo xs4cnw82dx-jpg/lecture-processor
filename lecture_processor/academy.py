@@ -16,12 +16,13 @@ from google.api_core.exceptions import GoogleAPICallError
 from werkzeug.exceptions import HTTPException
 
 from lecture_processor.blueprints.academy_collaboration import collaboration
+from lecture_processor.blueprints.academy_drawings import academy_drawings_bp
 from lecture_processor.blueprints.academy_folders import academy_folders_bp
 from lecture_processor.blueprints.academy_language import academy_language_bp
 from lecture_processor.blueprints.academy_pages import academy_pages
 from lecture_processor.blueprints.academy_overview import overview_bp
 from lecture_processor.blueprints.academy_reports import academy_reports
-from lecture_processor.blueprints.elearning import elearning_bp
+from lecture_processor.blueprints.elearning import elearning_bp, storage_error_response
 from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.repositories import users_repo
 from lecture_processor.runtime.container import get_runtime
@@ -31,17 +32,24 @@ from lecture_processor.runtime.proxy import apply_proxy_fix
 from lecture_processor.runtime.static_assets import register_static_versioning
 from lecture_processor.academy_styles import register_academy_styles
 from lecture_processor.services.academy_accounts import academy_account_bp
-from lecture_processor.services import auth_service, elearning_service, rate_limit_service
+from lecture_processor.services import academy_limits, auth_service, elearning_service, rate_limit_service
 
 
 _ROOT = Path(__file__).resolve().parent.parent
 _STATIC_ASSETS = (
-    'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'js/academy-*.js',
-    'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
+    'brand/books/xped/mark-white.png', 'fonts/books/xped-*', 'images/xped/*', 'images/social/instagram-glyph-*.png', 'js/academy-*.js',
+    'js/elearning-step-timer.js', 'js/elearning-step-timer.min.js', 'js/xped-balance.js', 'js/xped-balance.min.js',
+    'js/xped-drawing-colors.js', 'js/xped-drawing-colors.min.js', 'js/vendor/qrcode-generator-2.0.4/qrcode.min.js',
+    # The Instagram posts an author can link to a balance item; the editor loads the list.
+    'data/xped-instagram-posts.json',
     *(f'js/elearning-{module}{suffix}.js'
-      for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player')
+      for module in ('model', 'icons', 'qr', 'route-map', 'blocks', 'builder', 'dashboard', 'player', 'report-charts')
       for suffix in ('', '.min')),
 )
+# Every request body is read into memory. The largest ones stay well below this: a course save
+# (the 22-slide starter is about 0.3 MB; the course document itself is capped near 1 MB) and a
+# drawing (at most about 0.2 MB). Uploads and the Studio API set their own limits per request.
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
 _REQUIRED_ENV = (
     'FLASK_SECRET_KEY', 'PUBLIC_BASE_URL', 'ACADEMY_FIREBASE_PROJECT_ID',
     'ACADEMY_FIREBASE_API_KEY', 'ACADEMY_FIREBASE_APP_ID',
@@ -177,7 +185,7 @@ def create_app():
     }
     db, firebase_app = _firebase_clients(project_id, credential_file)
     app = Flask(__name__, root_path=str(_ROOT), template_folder='templates', static_folder='static')
-    app.config.update(XPED_ACADEMY=True, SECRET_KEY=os.environ['FLASK_SECRET_KEY'])
+    app.config.update(XPED_ACADEMY=True, SECRET_KEY=os.environ['FLASK_SECRET_KEY'], MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES)
     app.extensions['lecture_processor'] = {'runtime': AcademyRuntime(db, firebase_app)}
     apply_proxy_fix(app, 1)
     register_static_versioning(app)
@@ -185,6 +193,7 @@ def create_app():
     app.register_blueprint(elearning_bp)
     app.register_blueprint(overview_bp)
     app.register_blueprint(academy_folders_bp)
+    app.register_blueprint(academy_drawings_bp)
     app.register_blueprint(collaboration)
     app.register_blueprint(academy_account_bp)
     app.register_blueprint(academy_language_bp)
@@ -223,8 +232,8 @@ def create_app():
             return elearning_service.academy_authors(get_runtime())
         except ElearningError as error:
             return jsonify(error=str(error)), error.status
-        except GoogleAPICallError:
-            return jsonify(error='Cloud saving is temporarily unavailable. Please try again in a moment.'), 503
+        except GoogleAPICallError as error:
+            return storage_error_response(error)
 
     @app.get('/privacy')
     def privacy():
@@ -237,6 +246,9 @@ def create_app():
                 abort(404)
         else:
             g.csp_nonce = secrets.token_urlsafe(18)
+
+    # After the request is prepared, so a refused page still has its security headers.
+    academy_limits.register(app)
 
     @app.context_processor
     def academy_context():
@@ -252,8 +264,12 @@ def create_app():
         response.headers['Content-Security-Policy'] = build_content_security_policy(
             script_nonce=getattr(g, 'csp_nonce', ''),
             firebase_auth_origin='https://' + auth_domain,
-            extra_frame_sources=('https://www.youtube-nocookie.com', 'https://player.vimeo.com'),
+            extra_frame_sources=("'self'", 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'),
+            # Only the editor's phone preview is shown in a frame, and only by the Academy itself.
+            frame_ancestors="'self'" if g.get('phone_preview') else "'none'",
         )
+        if g.get('phone_preview'):
+            response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         if request.endpoint != 'static':
             response.headers['Referrer-Policy'] = 'strict-origin'
             response.headers.setdefault('Cache-Control', 'private, no-store')

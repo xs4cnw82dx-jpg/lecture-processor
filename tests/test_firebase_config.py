@@ -76,6 +76,8 @@ def test_unindexed_elearning_fields_are_never_the_ones_queries_filter_on():
     queried = {
         'elearning_expeditions': {'owner_uid', 'member_emails', 'folder_id', 'lease.user_id'},
         'elearning_responses': {'expedition_id', 'statisticsScope', 'started_at', 'completed', 'liveSessionCode'},
+        'elearning_live_sessions': {'expedition_id', 'ownerUid', 'updatedAt'},
+        'elearning_live_running': {'expedition_id', 'ownerUid'},
     }
     assert ('elearning_expeditions', 'modules') in exempt and ('elearning_responses', 'answers') in exempt
     assert not {(group, field) for group, fields in queried.items() for field in fields} & exempt

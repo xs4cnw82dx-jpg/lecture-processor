@@ -7,9 +7,10 @@ from pathlib import Path
 from flask import Blueprint, current_app, jsonify, render_template, request
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_trash, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 
@@ -20,8 +21,11 @@ def rejected(error):
 
 
 @collaboration.errorhandler(GoogleAPICallError)
-def unavailable(_error):
-    return jsonify(error='De gegevens zijn tijdelijk niet beschikbaar.'), 503
+def unavailable(error):
+    response = storage_error_response(error)
+    if response[1] == 503:
+        return jsonify(error='De gegevens zijn tijdelijk niet beschikbaar.'), 503
+    return response
 
 
 @collaboration.get('/starters/<starter_key>')
@@ -52,7 +56,8 @@ def workspace(expedition_id):
         stations.append({'id': station['id'], 'title': station.get('title', {}), 'steps': len(steps),
                          'firstStepId': steps[0]['id'] if steps else ''})
     overview = {'title': course.get('title', ''), 'role': role, 'modules': stations,
-                'updated_at': course.get('updated_at'), 'defaultLanguage': course.get('defaultLanguage', 'nl')}
+                'updated_at': course.get('updated_at'), 'defaultLanguage': course.get('defaultLanguage', 'nl'),
+                'deliveryMode': course.get('deliveryMode', 'elearning'), 'archived': bool(course.get('archivedAt'))}
     if role != 'translate':
         share = course.get('share') or {}
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}
@@ -65,14 +70,21 @@ def workspace(expedition_id):
         # The owner role already proved the author invitation inside access().
         canCreate=bool(user and (role == 'owner' or studio._can_author(runtime, user))),
         studioAdmin=bool(user and studio._is_studio_admin(runtime, user)),
-        html=render_template('academy/course_controls.html', role=role, expedition_id=expedition_id),
+        html=render_template('academy/course_controls.html', role=role, expedition_id=expedition_id,
+                             undescribed=model.steps_without_descriptions(course)),
     )
+
+
+def _signed_in_body():
+    """Check who is asking before reading what they sent."""
+    studio.identity(get_runtime(), required=True)
+    return request.get_json(silent=True)
 
 
 @collaboration.post('/courses/<expedition_id>/translation-date')
 def set_translation_date(expedition_id):
     runtime = get_runtime()
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     if not isinstance(body, dict):
         raise model.ElearningError('Choose a valid date.', 400)
     value, language = body.get('date'), body.get('language')
@@ -139,27 +151,90 @@ def _profile_key(email):
     return studio.academy_member_profile_key(email)
 
 
-def _member_course_ids(unit, admin_uid, email, selected=()):
-    """Read the admin's live courses inside the transaction and return those the member is on.
+def _team_membership_updates(runtime, unit, admin, email, selected=(), member_role=None):
+    """Prepare the admin's membership changes before the first transaction write."""
+    studio.check_academy_account_in_transaction(unit, admin['uid'])
+    # The owner's query also includes trashed courses and courses with only a pending undo.
+    # Only revocation may use these rows. Every requested grant checks normal owner access.
+    courses = {
+        row['_id']: row for row in unit.list('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
+                                            fields=['members', '_memberUndo', 'deleted', 'copying'])
+        if not row.get('deleted') and not row.get('copying')
+    }
+    for cid in selected:
+        _, course, _, _, _ = studio.access(runtime, cid, required='owner', unit=unit, course_fields=('_memberUndo',))
+        courses[cid] = course
 
-    Reading them in the same transaction as the membership writes means a course the
-    member joins meanwhile cannot be missed: the two changes conflict and one retries.
-    """
-    found = []
-    for course in unit.list('elearning_expeditions', 'owner_uid', admin_uid, limit=None,
-                            fields=['id', 'members', 'deleted', 'copying']):
-        if course.get('deleted') or course.get('copying'):
+    writes = []
+    selected_ids = set(selected)
+    for cid, course in courses.items():
+        members = dict(course.get('members') or {})
+        if cid in selected_ids:
+            if email not in members and len(members) >= 20:
+                raise model.ElearningError('Een expeditie heeft al 20 teamleden.', 409)
+            members[email] = member_role
+        else:
+            members.pop(email, None)
+
+        old_undo = course.get('_memberUndo')
+        cancelled = studio._take_member_undo(course, email) if old_undo else None
+        if members == (course.get('members') or {}) and not cancelled:
             continue
-        course_id = course.get('id') or course['_id']
-        if course_id in selected or email in (course.get('members') or {}):
-            found.append(course_id)
-    found.extend(course_id for course_id in selected if course_id not in found)
-    return found
+        changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
+        remove = ()
+        if old_undo and old_undo != course.get('_memberUndo'):
+            if '_memberUndo' in course:
+                changes['_memberUndo'] = course['_memberUndo']
+            else:
+                remove = ('_memberUndo',)
+        writes.append((studio._exp_path(cid), changes, remove))
+    return writes
+
+
+@collaboration.route('/courses/<expedition_id>/trash', methods=('GET', 'POST', 'DELETE'))
+def course_trash(expedition_id):
+    runtime = get_runtime()
+    if request.method == 'GET':
+        return jsonify(academy_trash.contents(runtime, expedition_id))
+    if request.method == 'POST':
+        academy_trash.move_to_trash(runtime, expedition_id)
+    else:
+        academy_trash.restore(runtime, expedition_id)
+    return jsonify(ok=True)
+
+
+@collaboration.post('/courses/<expedition_id>/archive')
+def archive_course(expedition_id):
+    """An archived course leaves the active list. Its link, content and results keep working."""
+    runtime = get_runtime()
+    body = _signed_in_body() or {}
+    if type(body.get('archived')) is not bool:
+        raise model.ElearningError('Choose a valid setting.', 400)
+
+    def save(unit):
+        studio.access(runtime, expedition_id, required='owner', unit=unit, course_fields={'archivedAt'})
+        if body['archived']:
+            unit.update_fields(studio._exp_path(expedition_id), {'archivedAt': studio.now()})
+        else:
+            unit.update_fields(studio._exp_path(expedition_id), {}, remove=('archivedAt',))
+
+    studio._store(runtime).atomic(save)
+    return jsonify(archived=body['archived'])
+
+
+@collaboration.post('/courses/<expedition_id>/kind')
+def set_course_kind(expedition_id):
+    """Whether people follow a course on their own, live with a group, or both."""
+    kind = (_signed_in_body() or {}).get('deliveryMode')
+    if kind not in model.VALID_DELIVERY_MODES:
+        raise model.ElearningError('Choose a valid setting.', 400)
+    _quick_edit(expedition_id, lambda course: None if course.get('deliveryMode', 'elearning') == kind else {'deliveryMode': kind}, extra_fields=('deliveryMode',))
+    return jsonify(deliveryMode=kind)
 
 
 @collaboration.post('/courses/<expedition_id>/title')
 def rename_course(expedition_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     if not isinstance(body, dict) or not isinstance(body.get('title'), str):
         raise model.ElearningError('Geef een geldige titel op.', 400)
     title = body['title'].strip()
@@ -191,7 +266,7 @@ def rename_course(expedition_id):
 
 @collaboration.post('/courses/<expedition_id>/cover')
 def update_course_cover(expedition_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     raw = body.get('cover') if isinstance(body, dict) else None
     cover = model.safe_media_ref(raw)
     if not isinstance(raw, dict) or raw.get('kind') != cover['kind']:
@@ -222,7 +297,7 @@ def update_course_cover(expedition_id):
 
 @collaboration.post('/courses/<expedition_id>/stations/<module_id>/estimate')
 def update_station_estimate(expedition_id, module_id):
-    body = request.get_json(silent=True)
+    body = _signed_in_body()
     raw = body.get('estimatedMinutes') if isinstance(body, dict) else None
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1 or raw > 120:
         raise model.ElearningError('Choose an estimated time between 1 and 120 minutes.', 400)
@@ -251,8 +326,8 @@ def _team_snapshot(runtime, admin):
             people[email] = {'email': email, 'author': True, 'courses': []}
     courses = []
     for course in db.stream('elearning_expeditions', 'owner_uid', admin['uid'], limit=None,
-                            fields=['id', 'title', 'members', 'deleted', 'copying']):
-        if course.get('deleted') or course.get('copying'):
+                            fields=['id', 'title', 'members', 'deleted', 'copying', 'trashedAt']):
+        if model.course_unavailable(course):
             continue
         item = {'id': course.get('id') or course['_id'], 'title': course.get('title', '')}
         courses.append(item)
@@ -335,33 +410,8 @@ def update_team_member():
             # Its recovery writes wait until every course below has been read.
             recover = studio.check_invitation(runtime, unit, email)
         if update_role:
-            target_set = set(course_ids)
             member_role = 'translate' if role == 'translate' else 'edit'
-            for cid in _member_course_ids(unit, admin['uid'], email, course_ids):
-                _, course, _, _, _ = studio.access(
-                    runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
-                )
-                members = dict(course.get('members') or {})
-                changed = False
-                if cid in target_set:
-                    if len(members) >= 20 and email not in members:
-                        raise model.ElearningError('Een expeditie heeft al 20 teamleden.', 409)
-                    if members.get(email) != member_role:
-                        members[email] = member_role
-                        changed = True
-                elif email in members:
-                    members.pop(email, None)
-                    changed = True
-                if changed:
-                    changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
-                    remove = ()
-                    if '_memberUndo' in course:
-                        studio._take_member_undo(course, email)
-                        if '_memberUndo' in course:
-                            changes['_memberUndo'] = course['_memberUndo']
-                        else:
-                            remove = ('_memberUndo',)
-                    writes.append((studio._exp_path(cid), changes, remove))
+            writes = _team_membership_updates(runtime, unit, admin, email, course_ids, member_role)
         recover()
         if update_role:
             if role == 'author':
@@ -390,23 +440,7 @@ def delete_team_member():
     db = studio._store(runtime)
 
     def apply(unit):
-        writes = []
-        for cid in _member_course_ids(unit, admin['uid'], email):
-            _, course, _, _, _ = studio.access(
-                runtime, cid, required='owner', unit=unit, course_fields=('members', '_memberUndo'),
-            )
-            members = dict(course.get('members') or {})
-            if email in members:
-                members.pop(email, None)
-                changes = {'members': members, 'member_emails': sorted(members), 'updated_at': studio.now()}
-                remove = ()
-                if '_memberUndo' in course:
-                    studio._take_member_undo(course, email)
-                    if '_memberUndo' in course:
-                        changes['_memberUndo'] = course['_memberUndo']
-                    else:
-                        remove = ('_memberUndo',)
-                writes.append((studio._exp_path(cid), changes, remove))
+        writes = _team_membership_updates(runtime, unit, admin, email)
         unit.delete(studio._author_key(email))
         unit.delete(_profile_key(email))
         for path, changes, remove in writes:

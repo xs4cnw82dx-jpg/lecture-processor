@@ -5,11 +5,12 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import re
 import secrets
 import time
 from collections import Counter, OrderedDict
-from itertools import chain
+from itertools import chain, count as numbering, islice
 from statistics import median
 from threading import Lock
 from urllib.parse import quote
@@ -17,29 +18,44 @@ from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from google.cloud.firestore_v1.field_path import FieldPath
+from itsdangerous import BadData, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
 from lecture_processor.domains.books.model import BookError
-from lecture_processor.domains.elearning import model, reporting
+from lecture_processor.domains.elearning import balance, model, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.domains.shared import sanitize_csv_cell, sanitize_csv_row
-from lecture_processor.repositories.elearning_repo import ElearningStore
-from lecture_processor.services import access_service, book_storage, elearning_storage
+from lecture_processor.repositories.elearning_repo import DOCUMENT_LIMIT, ElearningStore, document_size
+from lecture_processor.services import academy_limits, access_service, book_storage, elearning_storage
+
+logger = logging.getLogger(__name__)
 
 # Cache only already-public totals. Access, share settings and visibility are
 # checked before looking up a value, including on a cache hit.
 _peer_cache = OrderedDict()
 _peer_lock = Lock()
 _peer_read_locks = [Lock() for _ in range(8)]
-PEER_RESULT_SECONDS = 20
-# A peer total reads every session of the course, so larger groups refresh it less often.
-PEER_RESULT_MAX_SECONDS = 120
+# Totals of a busy course are counted again at most this often.
+PEER_RESULT_SECONDS = 5
+# The shared answers of a course's sessions stay in memory this long. Answers saved by this
+# process are added at once, so neither a course edit nor a new answer needs a new scan.
+PEER_ROWS_SECONDS = 300
+_PEER_ROW_LIMIT = 20_000
+_peer_rows = OrderedDict()
+_peer_loading = {}
+_peer_versions = numbering(1)
 # One network may start this many learner sessions per ten minutes: several full
 # classrooms, but not an endless stream of made-up sessions.
 NEW_SESSIONS_PER_ADDRESS = 300
 NEW_SESSION_WINDOW_SECONDS = 600
+# More new sessions per hour for one course, from all networks together, is logged for a look.
+# Learners are never refused for it: the limit per network already stops a single source.
+NEW_SESSIONS_PER_COURSE = 3000
+# Reports and downloads hold every session of a course in memory at once.
+REPORT_ROW_LIMIT = 20_000
 _excel_export = Lock()
+MAX_STEP_COMMENTS = 60
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
@@ -70,14 +86,15 @@ _public_views = OrderedDict()
 _PUBLIC_VIEW_ENTRIES = 48
 PUBLIC_VIEW_SECONDS = 30
 _public_lock = Lock()
-PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', '_statisticsReset',
+PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage')
+PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
 SUMMARY_VERSION = 1
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
-LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'title', 'defaultLanguage',
-                  'enabledLanguages', 'deliveryMode', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
-                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates')
+LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
+                  'enabledLanguages', 'deliveryMode', 'archivedAt', 'revision', 'share', 'publicRevisionWeeks', 'updated_at',
+                  'created_at', 'folder_id', '_summary', '_statisticsReset', '_translationDates', '_overviewChange')
 
 
 def now() -> float:
@@ -94,6 +111,12 @@ def _store(runtime) -> ElearningStore:
 
 def _exp_path(expedition_id: str) -> str:
     return 'elearning_expeditions/' + model.identifier(expedition_id, 'expedition id')
+
+
+def _invalidate_overview(unit, expedition_id):
+    # Every worker reads this marker with the course card. Change it in the same
+    # transaction that removes a comment or deletes a batch of meeting responses.
+    unit.update_fields(_exp_path(expedition_id), {'_overviewChange': secrets.token_hex(16)})
 
 
 def _grant_path(token: str) -> str:
@@ -236,24 +259,47 @@ def _grant_role(grant):
     return str(grant.get('role') or 'translate')
 
 
+_ACCESS_FIELDS = ('owner_uid', 'members', 'copying', 'deleted', 'trashedAt')
+
+
+def _grant_claims():
+    """The signed translator token of this request, checked without reading the database."""
+    header = str(request.headers.get('X-Elearning-Access', '') or '').strip()
+    if not header:
+        return None
+    try:
+        claims = _grant_serializer().loads(header, max_age=86400 * 14)
+    except BadData:
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
+def check_academy_account_in_transaction(unit, uid):
+    marker = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + uid)
+    if marker and marker.get('status') != 'cancelled':
+        raise model.ElearningError('This account is being removed.', 409)
+
+
 def access(runtime, expedition_id: str, required: str = 'translate', unit=None, *, course_fields=None):
+    """Authorize the caller for a course and return (store, course, role, who, translator language).
+
+    Only the fields that decide access are read first; the whole course follows once the caller
+    may open it, so an anonymous or unrelated request never loads course content.
+    """
     db = unit if unit is not None else _store(runtime)
     path = _exp_path(expedition_id)
-    if course_fields is None:
-        exp = db.get(path)
-    else:
-        # Always read every field used to authorize the caller, even on a projection.
-        exp = db.get(path, fields={'owner_uid', 'members', 'copying', 'deleted', *course_fields})
-    if exp is None or exp.get('deleted') or exp.get('copying'):
+    user = identity(runtime, required=False)
+    claims = _grant_claims()
+    if not user and claims is None:
+        raise model.ElearningError('You do not have access to this expedition.', 403)
+    exp = db.get(path, fields={*_ACCESS_FIELDS, *(course_fields or ())})
+    if model.course_unavailable(exp):
         raise model.ElearningError('This expedition is unavailable.', 404)
 
-    user = identity(runtime, required=False)
     uid = user['uid'] if user else ''
     email = _verified_member_email(user)
     if unit and uid and current_app.config.get('XPED_ACADEMY'):
-        marker = unit.get(lifecycle.ACCOUNT_DELETIONS_COLLECTION + '/' + uid)
-        if marker and marker.get('status') != 'cancelled':
-            raise model.ElearningError('This account is being removed.', 409)
+        check_academy_account_in_transaction(unit, uid)
     role = ''
     grant_lang = ''
     who = {
@@ -271,19 +317,13 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         if member_role in ('edit', 'translate'):
             role = member_role
 
-    grant_header = str(request.headers.get('X-Elearning-Access', '') or '').strip()
-    if grant_header:
+    if claims is not None:
+        # The signed token expires after 14 days; revoking the link stops it at once.
         try:
-            claims = _grant_serializer().loads(grant_header, max_age=86400 * 14)
             grant = db.get('elearning_grants/' + model.identifier(claims['grant'], 'grant'))
-        except (BadSignature, KeyError, ValueError, model.ElearningError):
+        except (KeyError, ValueError, model.ElearningError):
             grant = None
-        if (
-            grant
-            and grant.get('expedition_id') == expedition_id
-            and not grant.get('revoked')
-            and (not grant.get('expires_at') or grant['expires_at'] > now())
-        ):
+        if grant and grant.get('expedition_id') == expedition_id and not grant.get('revoked'):
             grant_role = _grant_role(grant)
             if _role_rank(grant_role) > _role_rank(role):
                 role = grant_role
@@ -302,6 +342,10 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
         raise model.ElearningError('Translator access only allows editing translations.', 403)
     if required == 'translate' and role not in ('owner', 'edit', 'translate'):
         raise model.ElearningError('You do not have permission to view this expedition.', 403)
+    if course_fields is None:
+        exp = db.get(path)
+        if model.course_unavailable(exp):
+            raise model.ElearningError('This expedition is unavailable.', 404)
     return db, exp, role, who, grant_lang
 
 
@@ -325,6 +369,9 @@ def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
         if lease.get('expires_at', 0) > now()
         else None
     )
+    if role == 'translate' and view['editor']:
+        # A translator sees who is editing, never that person's account id.
+        view['editor'].pop('user_id')
     view['role'] = role
     if grant_lang:
         view['grantTargetLanguage'] = grant_lang
@@ -422,6 +469,7 @@ def _summary_card(exp: dict, role: str) -> dict:
         'defaultLanguage': exp.get('defaultLanguage', 'nl'),
         'enabledLanguages': exp.get('enabledLanguages', ['nl']),
         'deliveryMode': exp.get('deliveryMode', 'elearning') if exp.get('deliveryMode') in model.VALID_DELIVERY_MODES else 'elearning',
+        **({'archived': bool(exp.get('archivedAt'))} if current_app.config.get('XPED_ACADEMY') else {}),
         'moduleCount': len(modules),
         'stepCount': step_count,
         'revision': exp.get('revision', 1),
@@ -440,7 +488,7 @@ def _summary_card(exp: dict, role: str) -> dict:
 
 
 def _assert_lease(exp: dict, who: dict, body: dict) -> None:
-    if not exp or exp.get('deleted'):
+    if not exp or exp.get('deleted') or exp.get('trashedAt'):
         raise model.ElearningError('This expedition is no longer available.', 409)
     lease = exp.get('lease') or {}
     session_hdr = str(request.headers.get('X-Elearning-Session', '') or '')
@@ -457,7 +505,8 @@ def _assert_lease(exp: dict, who: dict, body: dict) -> None:
         raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
 
 
-def accessible_expeditions(runtime):
+def accessible_expeditions(runtime, *, trash=None):
+    """Every course this account may open. Its owner's trashed courses go to the `trash` list instead."""
     user = identity(runtime, required=True)
     db = _store(runtime)
     email = _verified_member_email(user)
@@ -473,7 +522,7 @@ def accessible_expeditions(runtime):
                         fields=LIBRARY_FIELDS) if email else ())
 
     def role_for(exp):
-        if exp.get('copying') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
+        if exp.get('copying') or exp.get('trashedAt') or (exp.get('deleted') and exp.get('owner_uid') != user['uid']):
             return None
         role = 'owner' if exp.get('owner_uid') == user['uid'] else (exp.get('members') or {}).get(email)
         if role not in ('owner', 'edit', 'translate') or (role == 'owner' and not can_create):
@@ -486,6 +535,9 @@ def accessible_expeditions(runtime):
         backfills = SUMMARY_BACKFILLS if academy else 0
         for exp in chain(owned, shared):
             eid = exp.get('id') or exp.get('_id')
+            # A course whose erasing was interrupted stays in the trash until it is gone.
+            if trash is not None and exp.get('trashedAt') and exp.get('owner_uid') == user['uid']:
+                trash.append(exp)
             if not eid or eid in seen or not role_for(exp):
                 continue
             summary = current_summary(exp)
@@ -510,7 +562,8 @@ def accessible_expeditions(runtime):
 
 def list_expeditions(runtime):
     academy = current_app.config.get('XPED_ACADEMY')
-    user, db, can_create, courses = accessible_expeditions(runtime)
+    trashed = []
+    user, db, can_create, courses = accessible_expeditions(runtime, trash=trashed)
     items = []
     for _, exp, role in courses:
         card = _summary_card(exp, role)
@@ -519,10 +572,14 @@ def list_expeditions(runtime):
         items.append(card)
     items.sort(key=lambda x: x.get('updatedAt', 0), reverse=True)
     capabilities = {'canCreate': can_create} if academy else {}
+    if academy and can_create and trashed:
+        from lecture_processor.services import academy_trash
+        academy_trash.erase_expired(db, user['uid'], trashed)
+        capabilities['trash'] = sorted(map(academy_trash.summary, trashed), key=lambda c: c['trashedAt'], reverse=True)
     if academy and can_create:
         folders = db.list(f"academy_users/{user['uid']}/folders", limit=None)
         capabilities['folders'] = sorted((
-            {'id': folder['_id'], 'name': folder['name'], 'deleting': bool(folder.get('deleting'))}
+            {'id': folder['_id'], 'name': folder['name'], 'deleting': bool(folder.get('deleting')), 'pinned': bool(folder.get('pinned'))}
             for folder in folders
         ), key=lambda folder: (folder['name'].casefold(), folder['id']))
     return jsonify(expeditions=items, storageAvailable=book_storage.configured(),
@@ -595,6 +652,8 @@ def create_expedition(runtime):
             title=title,
             default_lang=str(raw.get('defaultLanguage') or 'nl'),
         )
+        if raw.get('deliveryMode') in model.VALID_DELIVERY_MODES:
+            normalized['deliveryMode'] = raw['deliveryMode']
         if current_app.config.get('XPED_ACADEMY'):
             normalized['defaultLanguage'] = 'de' if raw.get('defaultLanguage') == 'de' else 'nl'
             normalized['enabledLanguages'] = ['nl', 'de']
@@ -624,7 +683,23 @@ def create_expedition(runtime):
     }
     db = _store(runtime)
     _insert_expedition(runtime, user, db, doc)
+    _keep_drawings(db, doc, None)
     return jsonify(expedition=_public_studio_view(doc, 'owner')), 201
+
+
+def _keep_drawings(db, course, before):
+    """An Academy course's new and changed drawings also go to the shared library. Never fails the request."""
+    if current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.services import academy_drawing_library
+        academy_drawing_library.keep_saved(db, course, before)
+
+
+def _erase_with_drawings(db):
+    """Academy only: a course's drawings go to the shared library before the course is erased."""
+    if not current_app.config.get('XPED_ACADEMY'):
+        return None
+    from lecture_processor.services import academy_drawing_library
+    return lambda course: academy_drawing_library.keep_before_erase(db, course)
 
 
 def _default_paused_message():
@@ -715,7 +790,7 @@ def save_expedition(runtime, expedition_id: str):
     def txn(unit):
         _, current, role, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
         body = payload()
-        normalized = _once(validated, lambda: model.validate_authored_expedition(body))
+        normalized = _once(validated, lambda: model.validate_authored_expedition(body, current))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -731,20 +806,50 @@ def save_expedition(runtime, expedition_id: str):
         unit.put(_exp_path(expedition_id), with_summary(next_exp))
         # The editor may ask for a short answer when the stored course is exactly what it sent.
         unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
-        return next_exp, role, unchanged
+        return next_exp, role, unchanged, current
 
-    saved, role, unchanged = _store(runtime).atomic(txn)
+    db = _store(runtime)
+    try:
+        saved, role, unchanged, before = db.atomic(txn)
+    except model.CourseSizeLimit as error:
+        # The editor names the field and its limit in the author's language.
+        return jsonify(error=str(error), error_code=error.code, field=error.field or [], kind=error.kind,
+                       limit=error.limit, length=error.length), error.status
+    # Only drawings that differ from the stored version are looked up, so an autosave costs nothing extra.
+    _keep_drawings(db, saved, before)
+    # How full the stored document is, so the editor can say so before saving stops.
+    size = {'documentBytes': document_size(saved), 'documentLimit': DOCUMENT_LIMIT}
     if unchanged:
-        return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'])
-    return jsonify(expedition=_public_studio_view(saved, role))
+        return jsonify(unchanged=True, revision=saved['revision'], updatedAt=saved['updated_at'], **size)
+    return jsonify(expedition=_public_studio_view(saved, role), **size)
 
 
 def delete_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
-    elearning_storage.delete_expedition(
-        _store(runtime), model.identifier(expedition_id), user['uid'],
-        authorize=lambda unit: _require_author(runtime, user, unit),
+    db = _store(runtime)
+    erase_if = None
+    if current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.services import academy_trash
+
+        body = payload() if request.get_data() else {}
+        if 'trashedAt' in body:
+            trashed_at = body['trashedAt']
+        else:
+            # Older library pages confirm without a timestamp. Capture the entry this request started on.
+            course = db.get(_exp_path(expedition_id), fields=['owner_uid', 'deleted', 'trashedAt']) or {}
+            if course.get('owner_uid') == user['uid'] and not (course.get('deleted') or course.get('trashedAt')):
+                raise model.ElearningError('Move this expedition to the trash first.', 409)
+            trashed_at = course.get('trashedAt')
+
+        def erase_if(course):
+            return academy_trash.same_trash_entry(course, trashed_at)
+
+    erased = elearning_storage.delete_expedition(
+        db, model.identifier(expedition_id), user['uid'],
+        authorize=lambda unit: _require_author(runtime, user, unit), erase_if=erase_if, before_erase=_erase_with_drawings(db),
     )
+    if not erased:
+        raise model.ElearningError('This trash entry changed. Reopen the trash before erasing the expedition.', 409)
     return jsonify(deleted=True)
 
 
@@ -822,6 +927,7 @@ def duplicate_expedition(runtime, expedition_id: str):
         except Exception:
             elearning_storage.delete_expedition(db, new_eid, user['uid'])
             raise
+    # A copy holds the drawings of its original, whose entries already hold their code.
     result = {'expedition': _public_studio_view(doc, 'owner')}
     if academy:
         result['summary'] = {**_summary_card(doc, 'owner'), 'folderId': doc.get('folder_id', '')}
@@ -874,10 +980,10 @@ def studio_statistics(runtime):
     user = _require_studio_admin(runtime)
     db = _store(runtime)
     courses = db.list('elearning_expeditions', 'owner_uid', user['uid'], limit=None,
-                      fields=['id', 'title', 'deleted', 'copying', '_statisticsReset'])
+                      fields=['id', 'title', 'deleted', 'copying', 'trashedAt', '_statisticsReset'])
     rows = []
     for course in courses:
-        if course.get('deleted') or course.get('copying'):
+        if model.course_unavailable(course):
             continue
         eid = course['_id']
         field, value = reporting.response_scope({**course, 'id': eid})
@@ -988,7 +1094,11 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 share['collectPilotFeedback'] = bool(body['collectPilotFeedback'])
             if 'allowStepComments' in body:
                 share['allowStepComments'] = bool(body['allowStepComments'])
-            if 'groups' in body:
+            if current_app.config.get('XPED_ACADEMY') and ('groupChange' in body or 'groups' in body):
+                group_changes = body.get('groupChange', {'groups': body.get('groups')})
+                changes, _ = _apply_group_changes(unit, exp, expedition_id, group_changes)
+                share.update(changes)
+            elif 'groups' in body:
                 share['groups'] = model.normalize_cohort_groups(body['groups'], strict=True)
             # Group names and links only label sessions. Changing them must not
             # invalidate the consent of learners who are already responding.
@@ -1088,7 +1198,6 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 'token_hash': _digest(raw_token),
                 'revoked': False,
                 'created_at': now(),
-                'expires_at': 0,
             }
             unit.put('elearning_grants/' + gid, grant_doc)
             unit.put('elearning_grant_tokens/' + _digest(raw_token), {'grant_id': gid, 'expedition_id': expedition_id})
@@ -1321,7 +1430,7 @@ def _serve_asset(db: ElearningStore, expedition_id: str, asset_id: str, *, autho
             response.content_length = meta['size']
         return _cacheable_asset(response, meta, aid, author_metadata)
     try:
-        raw = elearning_storage.read_asset(db, meta)
+        raw = elearning_storage.serve_asset(db, meta)
     except BookError as err:
         raise model.ElearningError(str(err), err.status) from err
     response = send_file(io.BytesIO(raw), mimetype=meta.get('content_type', 'application/octet-stream'))
@@ -1352,11 +1461,10 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
     db = _store(runtime)
     aid = model.identifier(asset_id, 'asset id')
     key = 'elearning_assets/' + aid
-    body = payload()
 
     def claim(unit):
         _, course, _, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
-        _assert_lease(course, who, body)
+        _assert_lease(course, who, payload())
         meta = unit.get(key)
         if not meta or meta.get('expedition_id') != expedition_id:
             raise model.ElearningError('Asset not found.', 404)
@@ -1379,6 +1487,9 @@ def delete_asset(runtime, expedition_id: str, asset_id: str):
 
 
 def _remember_share(token, expedition_id):
+    guard = academy_limits.share_link_guard()
+    if guard:
+        guard.found(token)
     with _public_lock:
         _share_ids[token] = expedition_id
         _share_ids.move_to_end(token)
@@ -1392,16 +1503,18 @@ def _forget_share(token):
 
 
 def clear_public_caches():
-    """Drop every cached share link, public course and peer total in this process."""
+    """Drop every cached share link, public course, peer total and media file in this process."""
     with _public_lock:
         _share_ids.clear()
         _public_views.clear()
     with _peer_lock:
         _peer_cache.clear()
+        _peer_rows.clear()
+    elearning_storage.media_cache.clear()
 
 
 def _check_public_course(exp, token):
-    if not exp or exp.get('deleted') or exp.get('copying'):
+    if model.course_unavailable(exp):
         raise model.ElearningError('This expedition is no longer available.', 404)
     share = exp.get('share') or {}
     if share.get('token') != token:
@@ -1435,15 +1548,30 @@ def _resolve_public_expedition(runtime, share_token: str, unit=None, *, fields=N
             _forget_share(safe_token)
             eid = exp = None
     if not eid:
-        idx = db.get('elearning_share_index/' + safe_token)
-        if not idx or not idx.get('expedition_id'):
-            raise model.ElearningError('This expedition link was not found.', 404)
-        eid = idx['expedition_id']
+        eid = _look_up_share(db, safe_token)
         exp = db.get(_exp_path(eid), fields=fields)
     _check_public_course(exp, safe_token)
     exp.setdefault('id', eid)
     _remember_share(safe_token, eid)
     return db, exp
+
+
+def _look_up_share(db, token):
+    """The course id behind a link that this process has not resolved yet.
+
+    In the Academy an unknown link is remembered for a minute, and an address that keeps
+    trying unknown links waits, so guessing links costs no database reads.
+    """
+    guard = academy_limits.share_link_guard()
+    refusal, _ = guard.refusal(token, academy_limits.address()) if guard else ('', 0)
+    if refusal == 'wait':
+        raise model.ElearningError('Please wait a moment before trying again.', 429)
+    idx = None if refusal == 'missing' else db.get('elearning_share_index/' + token)
+    if not idx or not idx.get('expedition_id'):
+        if guard and not refusal:
+            guard.missed(token, academy_limits.address())
+        raise model.ElearningError('This expedition link was not found.', 404)
+    return idx['expedition_id']
 
 
 def _public_stamp(exp):
@@ -1469,7 +1597,11 @@ def _public_view(db, exp, kind):
     value = _public_course(full) if kind == 'public' else model.sanitize_public_expedition(full)
     with _public_lock:
         stored = (kind, _public_stamp(full))
-        _public_views[stored] = (time.monotonic() + PUBLIC_VIEW_SECONDS, value)
+        moment = time.monotonic()
+        # Expired copies go at once instead of waiting until the cache is full.
+        for old in [old for old, (until, _) in _public_views.items() if until <= moment]:
+            del _public_views[old]
+        _public_views[stored] = (moment + PUBLIC_VIEW_SECONDS, value)
         _public_views.move_to_end(stored)
         while len(_public_views) > _PUBLIC_VIEW_ENTRIES:
             _public_views.popitem(last=False)
@@ -1480,6 +1612,10 @@ def _public_course(exp):
     public = model.sanitize_public_expedition(exp)
     if not current_app.config.get('XPED_ACADEMY'):
         return public
+    # Learners need the names of current groups only; archived and merged groups stay with the author.
+    options = public.get('shareOptions') or {}
+    options['groups'] = [{'slug': group['slug'], 'name': group['name']} for group in options.get('groups') or []
+                         if not group.get('archived') and not group.get('mergedInto')]
 
     # Hidden stations do not disqualify a translation of what participants actually see.
     coverage = model.compute_language_coverage(public, canonical_source=True)
@@ -1526,6 +1662,48 @@ def public_get_asset(runtime, share_token: str, asset_id: str):
     return _serve_asset(db, exp['id'], asset_id)
 
 
+class _OwnIds:
+    """Ids for the items people add themselves: the id the phone sent, or `c_<n>` that no other item of the answer has."""
+
+    def __init__(self, entries, read):
+        self.read = read
+        self.sent = {read(entry) for entry in entries if isinstance(entry, dict)} - {''}
+        self.used = set()
+
+    def __call__(self, entry, position):
+        own_id = self.read(entry)
+        if not own_id or own_id in self.used:
+            while f'c_{position}' in self.sent or f'c_{position}' in self.used:
+                position += 1
+            own_id = f'c_{position}'
+        self.used.add(own_id)
+        return own_id
+
+
+def _balance_answer(data, value):
+    """A balance answer with scores from 1 to 5: only factors people can see, and at most six items of their own."""
+    cleaned = {'_v': 2}
+    for factor in data.get('factors', []):
+        score = value.get(factor['id'])
+        if not factor.get('hidden') and type(score) is int and 1 <= score <= balance.MAX_SCORE:
+            cleaned[factor['id']] = score
+    entries = value.get('_custom')[:balance.MAX_OWN] if isinstance(value.get('_custom'), list) else []
+    ids = _OwnIds(entries, lambda entry: entry['id'].strip()[:40] if isinstance(entry.get('id'), str) else '')
+    own = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get('label').strip()[:80] if isinstance(entry.get('label'), str) else ''
+        score = entry.get('score')
+        if not label or entry.get('category') not in balance.SIDES or type(score) is not int or not 1 <= score <= balance.MAX_SCORE:
+            continue
+        own.append({'id': ids(entry, len(own) + 1), 'label': label, 'category': entry['category'],
+                    'domain': balance.group_of(entry.get('domain')), 'score': score})
+    if own:
+        cleaned['_custom'] = own
+    return cleaned
+
+
 def _learner_answer(block, value):
     kind = block['type']
     data = block.get('data') or {}
@@ -1535,9 +1713,14 @@ def _learner_answer(block, value):
         return value
     if kind == 'scale' and type(value) is int and data['min'] <= value <= data['max']:
         return value
+    if kind == 'balance_scale' and isinstance(value, dict) and '_v' in value:
+        # Only the whole number 2 marks an answer with scores; any other version is refused.
+        return _balance_answer(data, value) if type(value['_v']) is int and value['_v'] == 2 else None
     if kind == 'balance_scale' and isinstance(value, dict):
+        # Phones from before scores of 1 to 5 send a level from 0 to 3, kept as it was sent.
         factors = data.get('factors', [])
-        factor_ids = {item['id'] for item in factors if isinstance(item, dict) and item.get('id')}
+        factors = [item for item in factors if not item.get('hidden')]
+        factor_ids = {item['id'] for item in factors}
         cleaned = {item['id']: value[item['id']] for item in factors
                    if type(value.get(item['id'])) is int and 0 <= value[item['id']] <= 3}
         raw_weights = value.get('_weights')
@@ -1548,6 +1731,7 @@ def _learner_answer(block, value):
         raw_custom = value.get('_custom')
         if isinstance(raw_custom, list):
             custom = []
+            ids = _OwnIds(raw_custom[:6], lambda entry: str(entry.get('id') or '')[:40])
             for entry in raw_custom[:6]:
                 if not isinstance(entry, dict):
                     continue
@@ -1558,21 +1742,36 @@ def _learner_answer(block, value):
                 dom = entry.get('domain') if entry.get('domain') in model.VALID_DOMAINS else 'general'
                 val = entry.get('value') if type(entry.get('value')) is int and 0 <= entry.get('value') <= 3 else 1
                 wt = entry.get('weight') if type(entry.get('weight')) is int and 1 <= entry.get('weight') <= 5 else 1
-                cid = str(entry.get('id') or '')[:40] or f'c_{len(custom) + 1}'
+                cid = ids(entry, len(custom) + 1)
                 custom.append({'id': cid, 'label': lbl, 'category': cat, 'domain': dom, 'value': val, 'weight': wt})
             if custom:
                 cleaned['_custom'] = custom
         return cleaned
-    if kind in ('mcq', 'hotspot', 'ranking'):
-        field = {'mcq': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
+    if kind == 'profile_form' and isinstance(value, dict):
+        offered = {}
+        for option in data.get('options', []):
+            if not option.get('retired'):
+                offered.setdefault(option['question'], set()).add(option['id'])
+        cleaned = {}
+        for question in data.get('questions', []):
+            chosen = value.get(question['id'])
+            chosen = list(dict.fromkeys(v for v in (chosen if isinstance(chosen, list) else [chosen])
+                                        if isinstance(v, str) and v in offered.get(question['id'], ())))
+            if chosen:
+                cleaned[question['id']] = chosen if question.get('multiple') else chosen[:1]
+        return cleaned
+    if kind in ('mcq', 'image_choice', 'hotspot', 'ranking'):
+        field = {'mcq': 'options', 'image_choice': 'options', 'hotspot': 'pins', 'ranking': 'items'}[kind]
         ids = {item['id'] for item in data.get(field, [])}
         if isinstance(value, str) and value in ids:
             return value
         if isinstance(value, list) and kind != 'hotspot':
-            return list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            chosen = list(dict.fromkeys(v for v in value if isinstance(v, str) and v in ids))
+            single = kind != 'ranking' and not (block.get('settings') or {}).get('allowMultiple')
+            return chosen[:1] if single else chosen
     if kind == 'wordcloud' and isinstance(value, list):
         count = data.get('maxWords', 3)
-        return [v[:40] for v in value[:count] if isinstance(v, str)]
+        return [v.strip()[:40] for v in value if isinstance(v, str) and v.strip()][:count]
     if kind == 'mini_plan':
         max_select = data.get('maxSelect', 3)
         valid_ids = {item['id'] for item in data.get('suggestions', []) if isinstance(item, dict) and item.get('id')}
@@ -1594,11 +1793,60 @@ def _learner_answer(block, value):
     return None
 
 
+def _empty_text_answer(kind, value):
+    if kind == 'reflection':
+        return isinstance(value, str) and not value.strip()
+    if kind == 'wordcloud':
+        words = value.split(',') if isinstance(value, str) else value
+        return isinstance(words, list) and not any(isinstance(word, str) and word.strip() for word in words)
+    return False
+
+
+def _wordcloud_terms(value):
+    entries = value if isinstance(value, list) else str(value or '').split(',')
+    for entry in entries:
+        word = model.safe_text(entry, 40).strip().lower()
+        if word:
+            yield word
+
+
+def _shared_answer_withdrawn(previous, current):
+    if current is None:
+        return True
+    if 'wordcloud' not in previous or previous == current:
+        return False
+    old_words = Counter(_wordcloud_terms(previous['wordcloud']))
+    new_words = Counter(_wordcloud_terms(current.get('wordcloud')))
+    return not old_words <= new_words
+
+
+def _clean_report_rows(course, rows):
+    """Earlier clients stored withdrawn text and word lists. Numeric zero is still an answer."""
+    text_blocks = {block['id']: block['type'] for module in course.get('modules', []) for step in module.get('steps', [])
+                   for block in step.get('blocks', []) if block['type'] in ('reflection', 'wordcloud')}
+    for row in rows:
+        answers = row.get('answers') or {}
+        withdrawn = {bid for bid in text_blocks.keys() & answers.keys() if _empty_text_answer(text_blocks[bid], answers[bid])}
+        if withdrawn:
+            row['answers'] = {bid: value for bid, value in answers.items() if bid not in withdrawn}
+        if row.get('pilotFeedback'):
+            row['pilotFeedback'] = _pilot_feedback(row['pilotFeedback'])
+    return rows
+
+
 def _rating(value):
-    try:
-        return max(1, min(5, int(value))) if value else None
-    except (TypeError, ValueError, OverflowError):
+    if type(value) in (str, int) and str(value).strip() in ('1', '2', '3', '4', '5'):
+        return int(value)
+    return None
+
+
+def _pilot_feedback(pilot):
+    if not isinstance(pilot, dict):
         return None
+    comment = pilot.get('comment')
+    feedback = {'clarity': _rating(pilot.get('clarity')), 'engagement': _rating(pilot.get('engagement')),
+                'comment': model.safe_text(comment, 2000).strip() if isinstance(comment, str) else ''}
+    return feedback if any(feedback.values()) else None
 
 
 def _comment_time(reported, started_at, ts):
@@ -1606,6 +1854,15 @@ def _comment_time(reported, started_at, ts):
     if type(reported) is not int:
         return int(ts)
     return int(min(max(reported, started_at), ts))
+
+
+def _note_busy_course(runtime, course_id):
+    """Log, at most once an hour, a course that gains more new sessions than NEW_SESSIONS_PER_COURSE."""
+    def within(key, limit):
+        return limiter.check_rate_limit(key=key + course_id, limit=limit, window_seconds=3600,
+                                        runtime=runtime, local_only=True)[0]
+    if not within('elearning:new-course-sessions:', NEW_SESSIONS_PER_COURSE) and within('elearning:busy-course-noted:', 1):
+        logger.warning('Course %s gained more than %s new learner sessions in an hour.', course_id, NEW_SESSIONS_PER_COURSE)
 
 
 def public_submit_response(runtime, share_token: str):
@@ -1619,16 +1876,18 @@ def public_submit_response(runtime, share_token: str):
     ts = now()
     new_session = {}
 
-    def may_start():
+    def may_start(course_id):
         allowed, _ = limiter.check_rate_limit(
-            key='elearning:new-sessions:' + (request.remote_addr or 'unknown'), limit=NEW_SESSIONS_PER_ADDRESS,
+            key='elearning:new-sessions:' + academy_limits.network(request.remote_addr), limit=NEW_SESSIONS_PER_ADDRESS,
             window_seconds=NEW_SESSION_WINDOW_SECONDS, runtime=runtime, local_only=True,
         )
+        if allowed:
+            _note_busy_course(runtime, course_id)
         return allowed
 
     def save(tx):
         # Read only the sharing state; reuse the sanitized course while its stamp matches.
-        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx, fields=PUBLIC_STAMP_FIELDS)
+        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx, fields=PEER_STAMP_FIELDS)
         options = model.response_collection_options(exp.get('share') or {})
         if not options['collectResponses'] or body.get('consent') is not True:
             raise model.ElearningError('Sharing requires the learner’s permission on an active pilot.', 403)
@@ -1648,6 +1907,11 @@ def public_submit_response(runtime, share_token: str):
             raise model.ElearningError('Start a new response session for these collection settings.', 409)
         answers = dict(old.get('answers') or {})
         peer_answers = dict(old.get('peerAnswers') or {})
+        for bid, shared in tuple(peer_answers.items()):
+            kind = 'reflection' if 'reflection' in shared else (blocks.get(bid) or {}).get('type')
+            if _empty_text_answer(kind, answers.get(bid, '')):
+                peer_answers.pop(bid)
+                answers.pop(bid, None)
         disclosed = body.get('peerDisclosureTypes')
         if not isinstance(disclosed, dict):
             disclosed = {}
@@ -1658,6 +1922,10 @@ def public_submit_response(runtime, share_token: str):
                 block = blocks[bid]
                 kind = block['type']
                 answer = _learner_answer(block, value)
+                if (answer == [] and kind in ('mcq', 'image_choice')) or _empty_text_answer(kind, answer):
+                    answers.pop(bid, None)
+                    peer_answers.pop(bid, None)
+                    continue
                 if answer is None or (bid in answers and answers[bid] == answer):
                     continue
                 # A full progress snapshot can include older answers. Only a new answer,
@@ -1686,45 +1954,79 @@ def public_submit_response(runtime, share_token: str):
         feedback = old.get('pilotFeedback')
         pilot = body.get('pilotFeedback')
         if options['collectPilotFeedback'] and isinstance(pilot, dict):
-            feedback = {'clarity': _rating(pilot.get('clarity')), 'engagement': _rating(pilot.get('engagement')),
-                        'comment': model.safe_text(pilot.get('comment'), 2000)}
+            feedback = _pilot_feedback(pilot)
+            if not feedback:
+                raise model.ElearningError('Choose a rating or write a comment.', 422, code='feedback_empty')
         comments = list(old.get('stepComments') or [])
         started_at = old.get('started_at', ts)
-        if not old and not _once(new_session, may_start):
-            raise model.ElearningError('Please wait a moment before trying again.', 429)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
-            # A comment that was already saved keeps its time when the learner sends it again.
-            saved_times = {(note.get('stepId'), note.get('comment')): note.get('createdAt')
-                           for note in comments if isinstance(note, dict)}
-            comments = []
-            for item in body['stepComments'][:60]:
+            # The client repeats its saved comments. Preserve notes from another tab, including their timestamps.
+            saved = Counter((note.get('stepId'), note.get('comment')) for note in comments if isinstance(note, dict))
+            incoming = body['stepComments']
+            # Old players sent their entire unbounded list on every progress save.
+            legacy_snapshot = (len(incoming) > MAX_STEP_COMMENTS and isinstance(body.get('answers'), dict)
+                               and isinstance(body.get('visitedStepIds'), list) and isinstance(body.get('completed'), bool))
+            if legacy_snapshot:
+                incoming = incoming[:MAX_STEP_COMMENTS]
+            for item in incoming:
                 if not isinstance(item, dict):
                     continue
                 sid = model.safe_text(item.get('stepId'), 80)
                 comment = model.safe_text(item.get('comment'), 1200).strip()
                 if not comment or sid not in steps:
                     continue
+                key = (sid, comment)
+                if saved[key]:
+                    saved[key] -= 1
+                    continue
+                if len(comments) >= MAX_STEP_COMMENTS:
+                    if legacy_snapshot:
+                        break
+                    raise model.ElearningError('You can send up to 60 step comments.', 422, code='step_comment_limit')
                 module, step = steps[sid]
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
-                                 'reviewer': model.safe_text(item.get('reviewer'), 80),
+                                 # The group, never what a browser sends, so no name can end up here.
+                                 'reviewer': cohort,
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
-                                 'createdAt': _comment_time(saved_times.get((sid, comment), item.get('createdAt')),
-                                                            started_at, ts)})
+                                 'createdAt': _comment_time(item.get('createdAt'), started_at, ts)})
+        if not old and not _once(new_session, lambda: may_start(exp['id'])):
+            raise model.ElearningError('Please wait a moment before trying again.', 429)
+        if isinstance(pilot, dict) and current_app.config.get('XPED_ACADEMY'):
+            old_comment = reporting.pilot_comment(old.get('pilotFeedback'))
+            if old_comment and old_comment != reporting.pilot_comment(feedback):
+                _invalidate_overview(tx, exp['id'])
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
-                      'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
+                      'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers, 'peerReflectionsChecked': True,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
                       'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
+        # All workers stop serving the old words or counts as soon as the withdrawal commits.
+        version = exp.get('_peerWithdrawalVersion', 0)
+        if any(_shared_answer_withdrawn(previous, peer_answers.get(bid)) for bid, previous in (old.get('peerAnswers') or {}).items()):
+            version += 1
+            tx.update_fields(_exp_path(exp['id']), {'_peerWithdrawalVersion': version})
+        return (exp['id'], (field, scope), version), doc_id, peer_answers
 
-    _store(runtime).atomic(save)
+    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
+    _remember_peer_answers(course_key, doc_id, ts, peer_answers)
     return jsonify(saved=True, updatedAt=ts)
 
 
 def _aggregate_block(block: dict, values: list) -> dict:
     btype = block['type']
+    if btype in ('reflection', 'wordcloud'):
+        values = [value for value in values if not _empty_text_answer(btype, value)]
     count = len(values)
-    if btype in ('mcq', 'myth_fact'):
+    if btype == 'profile_form':
+        questions = {question['id']: Counter() for question in (block.get('data') or {}).get('questions', [])}
+        for val in values:
+            for qid, chosen in (val.items() if isinstance(val, dict) else ()):
+                if qid in questions and isinstance(chosen, list):
+                    questions[qid].update(item for item in set(chosen) if isinstance(item, str))
+        return {'type': btype, 'count': sum(bool(val) for val in values),
+                'questions': {qid: dict(counts) for qid, counts in questions.items()}}
+    if btype in ('mcq', 'image_choice', 'myth_fact'):
         counts = Counter()
         for val in values:
             if isinstance(val, list):
@@ -1748,11 +2050,7 @@ def _aggregate_block(block: dict, values: list) -> dict:
     if btype == 'wordcloud':
         words = Counter()
         for val in values:
-            entries = val if isinstance(val, list) else str(val or '').split(',')
-            for w in entries:
-                cleaned = model.safe_text(w, 40).strip().lower()
-                if cleaned:
-                    words[cleaned] += 1
+            words.update(_wordcloud_terms(val))
         return {'type': btype, 'count': count, 'words': [{'word': w, 'count': c} for w, c in words.most_common(40)]}
     if btype == 'ranking':
         rank_totals: Counter = Counter()
@@ -1763,37 +2061,8 @@ def _aggregate_block(block: dict, values: list) -> dict:
                     rank_totals[str(item_id)] += max(1, n - idx)
         return {'type': btype, 'count': count, 'scores': dict(rank_totals)}
     if btype == 'balance_scale':
-        factors = (block.get('data') or {}).get('factors') or []
-        load_ids = {f['id'] for f in factors if f.get('category') == 'load'}
-        res_ids = {f['id'] for f in factors if f.get('category') != 'load'}
-        default_weights = {f['id']: max(1, min(5, int(f.get('weight') or 1))) for f in factors if f.get('id')}
-        load_sums, res_sums = [], []
-        for val in values:
-            if not isinstance(val, dict):
-                continue
-            override_weights = val.get('_weights') if isinstance(val.get('_weights'), dict) else {}
-            def _wt(fid):
-                raw_w = override_weights.get(fid, default_weights.get(fid, 1))
-                return raw_w if isinstance(raw_w, (int, float)) and 1 <= raw_w <= 5 else 1
-            ls = sum(float(v) * _wt(k) for k, v in val.items() if k in load_ids and isinstance(v, (int, float)))
-            rs = sum(float(v) * _wt(k) for k, v in val.items() if k in res_ids and isinstance(v, (int, float)))
-            for cf in (val.get('_custom') if isinstance(val.get('_custom'), list) else []):
-                if not isinstance(cf, dict):
-                    continue
-                cv = float(cf.get('value', 0)) if isinstance(cf.get('value'), (int, float)) else 0.0
-                cw = float(cf.get('weight', 1)) if isinstance(cf.get('weight'), (int, float)) else 1.0
-                if cf.get('category') == 'resource':
-                    rs += cv * cw
-                else:
-                    ls += cv * cw
-            load_sums.append(ls)
-            res_sums.append(rs)
-        return {
-            'type': btype,
-            'count': len(load_sums),
-            'avgLoad': round(sum(load_sums) / len(load_sums), 1) if load_sums else None,
-            'avgResource': round(sum(res_sums) / len(res_sums), 1) if res_sums else None,
-        }
+        # Older answers with levels from 0 to 3 are turned into scores first, so both kinds add up the same.
+        return balance.aggregate(block, values)
     return {'type': btype, 'count': count}
 
 
@@ -1802,42 +2071,110 @@ def _peer_blocks(course):
             if (block.get('settings') or {}).get('showPeerResults')]
 
 
+def _read_peer_answers(db, scope, reflections):
+    rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers', 'updated_at', 'peerReflectionsChecked'])
+    answers, unchecked = {}, {}
+    for row in rows:
+        shared = dict(row.get('peerAnswers') or {})
+        answers[row['_id']] = (row.get('updated_at') or 0, shared)
+        if not row.get('peerReflectionsChecked'):
+            legacy = [bid for bid in reflections.intersection(shared) if 'reflection' in shared[bid]]
+            if legacy:
+                unchecked['elearning_responses/' + row['_id']] = (shared, legacy)
+    # Older records may retain a count after the reflection was cleared. Only those
+    # markers need a private-field read. The cache keeps counts, never reflection text.
+    paths = list(unchecked)
+    for start in range(0, len(paths), 100):
+        batch = paths[start:start + 100]
+        fields = sorted({FieldPath('answers', bid).to_api_repr() for path in batch for bid in unchecked[path][1]})
+        records = db.get_many(batch, fields=fields)
+        for path in batch:
+            private = (records[path] or {}).get('answers') or {}
+            shared, legacy = unchecked[path]
+            for bid in legacy:
+                if _empty_text_answer('reflection', private.get(bid, '')):
+                    shared.pop(bid)
+    return answers
+
+
+def _peer_answer_rows(db, course_key, reflections):
+    """{response id: (updated_at, shared answers)} for every session of a course, read at most every few minutes."""
+    with _peer_read_locks[hash(course_key) % len(_peer_read_locks)]:
+        with _peer_lock:
+            entry = _peer_rows.get(course_key)
+            if entry and entry['until'] > time.monotonic() and reflections <= entry['reflections']:
+                _peer_rows.move_to_end(course_key)
+                return entry
+            _peer_loading[course_key] = {}
+        try:
+            answers = _read_peer_answers(db, course_key[1], reflections)
+        except BaseException:
+            with _peer_lock:
+                _peer_loading.pop(course_key, None)
+            raise
+        with _peer_lock:
+            # Answers saved while the scan ran are newer than what it found.
+            answers.update(_peer_loading.pop(course_key, {}))
+            version = next(_peer_versions)
+            entry = _peer_rows[course_key] = {'until': time.monotonic() + PEER_ROWS_SECONDS, 'rows': answers,
+                                              'version': version, 'scanVersion': version, 'reflections': reflections}
+            _peer_rows.move_to_end(course_key)
+            while len(_peer_rows) > 1 and sum(len(kept['rows']) for kept in _peer_rows.values()) > _PEER_ROW_LIMIT:
+                _peer_rows.popitem(last=False)
+        return entry
+
+
+def _remember_peer_answers(course_key, doc_id, ts, answers):
+    """Add an answer this process just saved to the kept rows, so totals include it without a scan."""
+    with _peer_lock:
+        if course_key in _peer_loading:
+            _peer_loading[course_key][doc_id] = (ts, answers)
+        entry = _peer_rows.get(course_key)
+        if entry is None or entry['rows'].get(doc_id, (0, None))[0] > ts:
+            return
+        # Readers keep the copy they hold, so a new answer makes a new copy.
+        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)}, 'version': next(_peer_versions)}
+
+
+def _peer_totals(db, exp, course):
+    """Totals of every peer question of this course revision, counted from the kept rows."""
+    course_key = (exp['id'], reporting.response_scope(exp), exp.get('_peerWithdrawalVersion', 0))
+    key = (course_key, exp.get('revision'))
+    blocks = _peer_blocks(course)
+    rows = _peer_answer_rows(db, course_key, {block['id'] for block in blocks if block['type'] == 'reflection'})
+    with _peer_lock:
+        cached = _peer_cache.get(key)
+        if (cached and cached[1] >= rows['scanVersion'] and (cached[1] == rows['version'] or cached[0] > time.monotonic())
+                and all(block['id'] in cached[2] for block in blocks)):
+            _peer_cache.move_to_end(key)
+            return cached[2]
+    totals = {}
+    for block in blocks:
+        kind = block['type']
+        values = [shared[block['id']][kind] for _, shared in rows['rows'].values()
+                  if kind in (shared.get(block['id']) or {})]
+        totals[block['id']] = _aggregate_block(block, values)
+    with _peer_lock:
+        _peer_cache[key] = (time.monotonic() + PEER_RESULT_SECONDS, rows['version'], totals)
+        _peer_cache.move_to_end(key)
+        if len(_peer_cache) > 128:
+            _peer_cache.popitem(last=False)
+    return totals
+
+
 def public_get_aggregates(runtime, share_token: str, block_id: str):
-    db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    db, exp = _resolve_public_expedition(runtime, share_token, fields=PEER_STAMP_FIELDS)
     if not model.response_collection_options(exp.get('share') or {})['showPeerResults']:
         raise model.ElearningError('Peer results are disabled for this expedition.', 403)
     bid = model.identifier(block_id, 'block id')
     course = _public_view(db, exp, 'sanitized')
-    blocks = _peer_blocks(course)
-    if bid not in {block['id'] for block in blocks}:
+    if bid not in {block['id'] for block in _peer_blocks(course)}:
         raise model.ElearningError('Peer results are not enabled for this question.', 403)
-    scope = reporting.response_scope(exp)
-    # One projected scan answers every peer question of this course revision.
-    key = (exp['id'], exp.get('revision'), scope)
-    with _peer_read_locks[hash(key) % len(_peer_read_locks)]:
-        with _peer_lock:
-            entry = _peer_cache.get(key)
-            # A save in between may have stored totals for a course without this question yet.
-            if entry and entry[0] > time.monotonic() and bid in entry[1]:
-                _peer_cache.move_to_end(key)
-                return jsonify(aggregate=entry[1][bid])
-        rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers'])
-        aggregates = {}
-        for block in blocks:
-            kind = block['type']
-            values = [row['peerAnswers'][block['id']][kind] for row in rows
-                      if kind in ((row.get('peerAnswers') or {}).get(block['id']) or {})]
-            aggregates[block['id']] = _aggregate_block(block, values)
-        with _peer_lock:
-            lifetime = min(PEER_RESULT_MAX_SECONDS, PEER_RESULT_SECONDS * (1 + len(rows) / 500))
-            _peer_cache[key] = (time.monotonic() + lifetime, aggregates)
-            _peer_cache.move_to_end(key)
-            if len(_peer_cache) > 128:
-                _peer_cache.popitem(last=False)
-    return jsonify(aggregate=aggregates[bid])
+    return jsonify(aggregate=_peer_totals(db, exp, course)[bid])
 
 
 def reset_statistics(runtime, expedition_id: str):
+    identity(runtime, required=True)
     body = payload()
     expected = body.get('version')
     if not isinstance(expected, str) or not expected or not isinstance(body.get('confirmTitle'), str):
@@ -1903,16 +2240,26 @@ def reset_statistics(runtime, expedition_id: str):
 
 
 REPORT_FIELDS = ['session_id', 'cohort', 'language', 'answers', 'visitedStepIds', 'completed', 'pilotFeedback',
-                 'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at']
+                 'stepComments', 'stepSeconds', 'activeTimeDisclosure', 'started_at', 'updated_at', 'liveSessionCode', 'meeting']
 
 
 def _report_rows(db, exp, args, stamp):
-    """Academy sessions for a report, with its period applied by the database query."""
+    """Academy sessions for a report, with its period applied by the database query.
+
+    A report holds at most REPORT_ROW_LIMIT sessions; a larger one asks for a shorter period.
+    """
     start, end = reporting.period_bounds(args, stamp)
     if start is None and end is None:
-        return db.list('elearning_responses', *reporting.response_scope(exp), limit=None, fields=REPORT_FIELDS)
-    return list(db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
-                                      REPORT_FIELDS, generation=reporting.response_generation(exp)))
+        rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=REPORT_ROW_LIMIT + 1,
+                       fields=REPORT_FIELDS)
+    else:
+        rows = db.dashboard_sessions(exp['id'], start or 0, end if end is not None else stamp + 86400,
+                                     REPORT_FIELDS, generation=reporting.response_generation(exp))
+    rows = list(islice(rows, REPORT_ROW_LIMIT + 1))
+    if len(rows) > REPORT_ROW_LIMIT:
+        raise model.ElearningError('This report has too many sessions to show at once. Choose a shorter period.',
+                                   422, code='report_too_large')
+    return reporting.place_rows(exp, _clean_report_rows(exp, rows))
 
 
 def get_responses(runtime, expedition_id: str):
@@ -1924,13 +2271,13 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         all_rows = _report_rows(db, exp, request.args, stamp)
     else:
-        all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
+        all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     configured_groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
-    configured_slugs = [g['slug'] for g in configured_groups]
+    configured_slugs = [g['slug'] for g in configured_groups if not g.get('archived') and not g.get('mergedInto')]
     observed_cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
     cohorts = list(dict.fromkeys(configured_slugs + observed_cohorts))
     cohort_meta = {
-        g['slug']: {'name': g['name'], 'tone': idx, 'configured': True}
+        g['slug']: {'name': g['name'], 'tone': idx, 'configured': True, 'archived': bool(g.get('archived'))}
         for idx, g in enumerate(configured_groups)
     }
     rows = [
@@ -1942,7 +2289,9 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         rows = reporting.filter_responses(all_rows, request.args, stamp)
 
-    completed_count = sum(1 for r in rows if r.get('completed'))
+    # Someone in a live meeting answers questions but never finishes the course on their own.
+    own_pace = [r for r in rows if not r.get('meeting')] if academy else rows
+    completed_count = sum(1 for r in own_pace if r.get('completed'))
     durations = [
         max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
         for r in rows
@@ -1954,16 +2303,17 @@ def get_responses(runtime, expedition_id: str):
     block_stats = {}
     for mod in exp.get('modules', []):
         for step in mod.get('steps', []):
-            reached = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
-            funnel.append({
-                'moduleId': mod['id'],
-                'moduleTitle': mod.get('title', {}),
-                'stepId': step['id'],
-                'stepTitle': step.get('title', {}),
-                'reached': reached,
-            })
+            # Learners cannot reach a hidden station, so it has no line in the route.
+            if not academy or mod.get('visibleToLearners', True):
+                funnel.append({
+                    'moduleId': mod['id'],
+                    'moduleTitle': mod.get('title', {}),
+                    'stepId': step['id'],
+                    'stepTitle': step.get('title', {}),
+                    'reached': sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or [])),
+                })
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan'):
+                if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
                     values = [r['answers'][bid] for r in rows if bid in (r.get('answers') or {})]
                     agg = _aggregate_block(blk, values)
@@ -1978,7 +2328,7 @@ def get_responses(runtime, expedition_id: str):
     engagement_scores = []
     for r in rows:
         pf = r.get('pilotFeedback')
-        if isinstance(pf, dict):
+        if pf:
             if pf.get('clarity'):
                 clarity_scores.append(pf['clarity'])
             if pf.get('engagement'):
@@ -2012,6 +2362,9 @@ def get_responses(runtime, expedition_id: str):
                 rows, exp.get('publicRevisionWeeks', []), stamp, *reporting.period_bounds(request.args, stamp)),
             'cohortMeta': cohort_meta,
             'cohortSummary': cohort_comparison,
+            'meetings': reporting.meeting_summary(all_rows),
+            'groups': configured_groups,
+            'linkedMeetings': model.normalize_meetings((exp.get('share') or {}).get('meetings'), configured_groups),
         }
         if role == 'owner':
             reset = exp.get('_statisticsReset') or {}
@@ -2021,12 +2374,22 @@ def get_responses(runtime, expedition_id: str):
                 'pending': bool(reset.get('pending')),
                 'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
+    course = {'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])}
+    if academy:
+        share = exp.get('share') or {}
+        course.update(role=role, deliveryMode=exp.get('deliveryMode', 'elearning'), coverMedia=model.course_cover(exp),
+                      shareEnabled=bool(share.get('enabled')), collectResponses=model.collects_responses(share),
+                      hasPublished=bool(share.get('enabled') or exp.get('publicRevisionWeeks')),
+                      collectPilotFeedback=model.response_collection_options(share)['collectPilotFeedback'])
     return jsonify(
-        expedition={'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])},
+        expedition=course,
         summary={
             'totalSessions': len(rows),
             'completedSessions': completed_count,
-            'completionRate': round((completed_count / len(rows)) * 100, 1) if rows else 0,
+            'completionRate': round((completed_count / len(own_pace)) * 100, 1) if own_pace else 0,
+            'ownPaceSessions': len(own_pace),
+            'liveSessions': len(rows) - len(own_pace),
+            'answeredSessions': sum(bool(r.get('answers')) for r in rows),
             'medianSeconds': median_sec,
             'avgClarity': round(sum(clarity_scores) / len(clarity_scores), 2) if clarity_scores else None,
             'avgEngagement': round(sum(engagement_scores) / len(engagement_scores), 2) if engagement_scores else None,
@@ -2041,24 +2404,192 @@ def get_responses(runtime, expedition_id: str):
     )
 
 
+def _groups_with_results(db, course):
+    """Groups that sessions belong to. A merged group still carries answers of its own,
+    and a linked meeting counts for its group."""
+    rows = db.list('elearning_responses', *reporting.response_scope(course), limit=None,
+                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])
+    return {row.get('cohort') for row in rows} | {row['cohort'] for row in reporting.place_rows(course, rows)}
+
+
+def _group_conflict():
+    return model.ElearningError('This group or meeting link has changed. Reload the page and try again.', 409)
+
+
+def _upsert_groups(groups, incoming):
+    """Older clients submit a list. Only named rows and supplied fields change."""
+    if incoming is None:
+        return groups
+    if not isinstance(incoming, list):
+        raise model.ElearningError('Groups must be a list.', 400)
+    result = list(groups)
+    positions = {group['slug']: i for i, group in enumerate(groups)}
+    names = {group['name'].lower(): group['slug'] for group in groups}
+    for incoming_group in incoming:
+        if not isinstance(incoming_group, dict):
+            raise model.ElearningError('Each group needs a name.', 400)
+        slug = str(incoming_group.get('slug') or names.get(str(incoming_group.get('name', '')).strip().lower(), ''))
+        index = positions.pop(slug, None)
+        if index is None:
+            result.append(incoming_group)
+        else:
+            result[index] = {**result[index], **incoming_group}
+    return model.normalize_cohort_groups(result, strict=True)
+
+
+def _edit_one_group(groups, change):
+    if not isinstance(change, dict):
+        raise _group_conflict()
+    field = change.get('field')
+    defaults = {'name': '', 'archived': False, 'mergedInto': ''}
+    if not isinstance(field, str) or field not in defaults:
+        raise _group_conflict()
+    if 'previous' not in change or type(change.get('value')) is not type(defaults[field]):
+        raise _group_conflict()
+    current = next((g for g in groups if g['slug'] == change.get('slug')), None)
+    if current is None:
+        raise _group_conflict()
+    value = change['value']
+    old = current.get(field, defaults[field])
+    if old == value:
+        return groups
+    if old != change['previous']:
+        raise _group_conflict()
+    if field == 'mergedInto' and value and not any(g['slug'] == value and g != current and not g.get('archived')
+                                                   and not g.get('mergedInto') for g in groups):
+        raise _group_conflict()
+    return model.normalize_cohort_groups([{**g, field: value} if g is current else g for g in groups], strict=True)
+
+
+def _update_meeting_links(current, changes, previous, groups):
+    links = model.normalize_meetings(current, groups)
+    if not isinstance(changes, dict) or not isinstance(previous, dict):
+        raise _group_conflict()
+    slugs = {g['slug'] for g in groups}
+    for meeting, target in changes.items():
+        valid = model.MEETING_ID_RE.fullmatch(meeting) and isinstance(target, str) and (target in slugs or target in ('', 'default'))
+        if not valid:
+            if meeting in previous:
+                raise _group_conflict()
+            continue  # Older bulk requests may contain unsupported entries.
+        value = '' if target == 'default' else target
+        old = links.get(meeting, '')
+        if meeting in previous and old != previous[meeting] and old != value:
+            raise _group_conflict()
+        if value:
+            links[meeting] = value
+        else:
+            links.pop(meeting, None)
+    if len(links) > model.MAX_LINKED_MEETINGS:
+        raise model.ElearningError('You can link up to 500 meetings per expedition.', 400)
+    return links
+
+
+def _apply_group_changes(unit, exp, expedition_id, body):
+    """Apply group and meeting edits to the state currently held by the course."""
+    if not isinstance(body, dict):
+        raise _group_conflict()
+    share = exp.get('share') or {}
+    groups = model.normalize_cohort_groups(share.get('groups'))
+    added = None
+    if 'add' in body:
+        known = {g['slug'] for g in groups}
+        groups = model.normalize_cohort_groups([*groups, {'name': body['add']}], strict=True)
+        added = next(g for g in groups if g['slug'] not in known)
+    elif 'update' in body:
+        groups = _edit_one_group(groups, body['update'])
+    elif 'groups' in body:
+        groups = _upsert_groups(groups, body['groups'])
+    links = _update_meeting_links(share.get('meetings'), body.get('meetings', {}), body.get('previousMeetings', {}), groups)
+    if 'remove' in body:
+        slug = body['remove']
+        group = next((g for g in groups if g['slug'] == slug), None)
+        if group:
+            if 'previous' in body and group != body['previous']:
+                raise _group_conflict()
+            if slug in links.values() or any(g.get('mergedInto') == slug for g in groups):
+                raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
+            if slug in _groups_with_results(unit, {**exp, 'id': expedition_id}):
+                raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
+            groups = [g for g in groups if g['slug'] != slug]
+    return {'groups': groups, 'meetings': links}, added
+
+
+def update_groups(runtime, expedition_id: str):
+    identity(runtime, required=True)
+    body = payload()
+
+    def change(unit):
+        _, exp, _, _, _ = access(runtime, expedition_id, 'edit', unit=unit, course_fields=('id', 'share', '_statisticsReset'))
+        changes, added = _apply_group_changes(unit, exp, expedition_id, body)
+        unit.update_fields(_exp_path(expedition_id), {'share': {**(exp.get('share') or {}), **changes}})
+        return jsonify(**changes, **({'added': added} if added else {}))
+
+    return _store(runtime).atomic(change)
+
+
+def erase_meeting(runtime, expedition_id: str):
+    """Remove the stored answers of one live meeting for good, for example after a rehearsal."""
+    db, course, _, _, _ = access(runtime, expedition_id, required='owner')
+    body = payload()
+    meeting = str(body.get('meeting') or '')
+    rows = [row for row in db.list('elearning_responses', *reporting.response_scope(course), limit=None,
+                                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])]
+    found = [row for row in reporting.place_rows(course, rows) if meeting and row['meeting'] == meeting]
+    if not found or body.get('participants') != len(found):
+        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+    for start in range(0, len(found), RESPONSE_RESET_PAGE):
+        page = found[start:start + RESPONSE_RESET_PAGE]
+
+        def erase(unit, page=page):
+            access(runtime, expedition_id, required='owner', unit=unit, course_fields=('id', 'title'))
+            _invalidate_overview(unit, expedition_id)
+            for row in page:
+                unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
+
+        db.atomic(erase)
+    return jsonify(erased=len(found))
+
+
+def _chosen_filters(exp, args):
+    """The filters of the page in words, for the first sheet of a download."""
+    groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))}
+    parts = [f'groep {groups.get(slug, slug)}' for slug in args.getlist('cohort')]
+    parts += [f'bijeenkomst {meeting}' for meeting in args.getlist('meeting')]
+    parts += [{'live': 'alleen bijeenkomsten', 'self': 'alleen zelfstandig gevolgd'}[args['kind']]] if args.get('kind') in ('live', 'self') else []
+    parts += [f"taal {args['language'].upper()}"] if args.get('language') else []
+    parts += [f"vanaf {args['from']}"] if args.get('from') else []
+    parts += [f"tot en met {args['to']}"] if args.get('to') else []
+    parts += [{'1': 'vandaag', 'quarter': 'dit kwartaal'}.get(args['days'], f"laatste {args['days']} dagen")] if args.get('days') else []
+    return ', '.join(model.safe_text(part, 120) for part in parts)
+
+
 def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
     if current_app.config.get('XPED_ACADEMY'):
         stamp = now()
-        scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
         # Building a workbook is the heaviest request; a second one waits its turn in the
-        # browser instead of taking another of the few request threads.
+        # browser instead of reading every session and taking another of the few request threads.
         if extension == 'xlsx' and not _excel_export.acquire(blocking=False):
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
-            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp)
+            scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
+            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, _chosen_filters(exp, request.args))
         finally:
             if extension == 'xlsx':
                 _excel_export.release()
-        return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
-    all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
+        try:
+            size = buf.seek(0, io.SEEK_END)
+            buf.seek(0)
+            response = send_file(buf, mimetype=media, as_attachment=True, download_name=filename, conditional=False)
+            response.content_length = size
+            return response.make_conditional(request, accept_ranges=True, complete_length=size)
+        except BaseException:
+            buf.close()
+            raise
+    all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     rows = [
         r for r in all_rows
         if (not cohort_filter or r.get('cohort') == cohort_filter)
@@ -2068,7 +2599,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
     for mod in exp.get('modules', []):
         for step in mod.get('steps', []):
             for blk in step.get('blocks', []):
-                if blk['type'] in ('mcq', 'myth_fact', 'scale', 'reflection', 'wordcloud', 'ranking', 'balance_scale', 'mini_plan', 'hotspot'):
+                if blk['type'] in reporting.ANSWERED_TYPES:
                     block_ids.append(blk['id'])
 
     buf = io.StringIO()
@@ -2116,6 +2647,17 @@ def outline_results(runtime, expedition_id):
         field, value = reporting.response_scope({**course, 'id': expedition_id})
         return jsonify(totalSessions=store.count('elearning_responses', [(field, '==', value)]))
     store, course, _, _, _ = access(runtime, expedition_id, required='edit')
+    block_ids = request.args.getlist('block')
+    if block_ids:
+        # Asked before questions are deleted: the sessions that answered at least one of them.
+        rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=('answers',))
+        factor_id = request.args.get('factor')
+        if factor_id and len(block_ids) == 1:
+            # Asked before one item of a balance is removed: the sessions that gave it a score.
+            return jsonify(answers=sum(factor_id in balance.scores((row.get('answers') or {}).get(block_ids[0]))['factors']
+                                       for row in rows))
+        return jsonify(answers=sum(any((row.get('answers') or {}).get(block_id) is not None for block_id in block_ids)
+                                   for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
                       fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds'))

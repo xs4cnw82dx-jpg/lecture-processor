@@ -60,6 +60,25 @@ test('extractTranslationRows and stats report untranslated, translated, and need
 });
 
 
+test('balance items offer their question and end labels for translation, never the title of their post', () => {
+  const exp = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');
+  exp.modules[0].steps[0].blocks = [{
+    id: 'blk_bal',
+    type: 'balance_scale',
+    data: {
+      factors: [{
+        id: 'opt_walk', label: Model.loc('Wandelen', '', ''), category: 'resource', domain: 'bio',
+        question: Model.loc('Hoeveel helpt wandelen je?', '', ''), lowLabel: Model.loc('Een beetje', '', ''),
+        highLabel: Model.loc('Heel veel', '', ''), post: 'CxAbc123', postTitle: Model.loc('Bewegen', 'Bewegen', 'Bewegung'),
+      }],
+    },
+  }];
+  const rows = Model.extractTranslationRows(exp, 'nl', 'de').filter((row) => row.key.includes('.factors.opt_walk.'));
+  assert.deepEqual(rows.map((row) => row.key.split('.').pop()).sort(), ['highLabel', 'label', 'lowLabel', 'question']);
+  assert.ok(rows.find((row) => row.key.endsWith('.lowLabel')).location.endsWith('Low end label'));
+  assert.ok(rows.find((row) => row.key.endsWith('.highLabel')).location.endsWith('High end label'));
+});
+
 test('v3 station recipes, B1 readability coach, glossary, and media translation rows work cleanly', () => {
   const mod = Model.createModule('myth-buster', 0);
   assert.equal(mod.steps.length, 2);
@@ -170,4 +189,42 @@ test('an editing takeover merges separate translation changes by stable ID and d
   assert.deepEqual(result.expedition, { revision: 2, blocks: [{ id: 'b' }, { id: 'a', title: { nl: 'Nieuwe bron', de: 'Neue Quelle' } }] });
   latest.blocks.pop();
   assert.deepEqual(Model.mergeCourseEdits(before, ours, latest).conflicts, ['blocks.a']);
+});
+
+test('a check-up takes over the choices of the earlier picture question, and only of an earlier one', () => {
+  const start = Model.createBlock('image_choice');
+  const check = Model.createBlock('image_choice');
+  check.data.checkupOf = start.id;
+  check.settings.allowMultiple = !start.settings.allowMultiple;
+  const course = order => ({ modules: [{ steps: order.map(block => ({ blocks: [structuredClone(block)] })) }] });
+  const inOrder = course([start, check]);
+  Model.syncCheckups(inOrder);
+  const later = inOrder.modules[0].steps[1].blocks[0];
+  assert.deepEqual(later.data.options, inOrder.modules[0].steps[0].blocks[0].data.options);
+  assert.equal(later.settings.allowMultiple, start.settings.allowMultiple);
+  const reversed = course([check, start]);
+  Model.syncCheckups(reversed);
+  assert.equal(reversed.modules[0].steps[0].blocks[0].data.checkupOf, '');
+});
+
+test('the new expedition dialog describes each Academy starter as it is', () => {
+  for (const key of ['wij-teams-live', 'bedrijven-fysiek']) {
+    const starter = require('../templates/xped_starters/' + key + '.json');
+    const shown = Model.EXPEDITION_TEMPLATES[key];
+    assert.deepEqual([shown.stations, shown.steps, shown.minutes], [
+      starter.modules.length,
+      starter.modules.reduce((sum, module) => sum + module.steps.length, 0),
+      starter.modules.reduce((sum, module) => sum + (module.estimatedMinutes || 0), 0),
+    ], key);
+  }
+});
+
+test('text limits name the most characters each field keeps, and nothing for a field without one', () => {
+  assert.equal(Model.textLimit('stat_highlight', 'value'), 24);
+  assert.equal(Model.textLimit('richtext', 'body'), 8000);
+  assert.equal(Model.textLimit('startPage', 'subtitle'), 1000);
+  assert.equal(Model.textLimit('entry', 'label'), 400);
+  assert.equal(Model.textLimit('richtext', 'colour'), 0);
+  assert.equal(Model.textLimit('no_such_block', 'title'), 0);
+  assert.equal(Model.textLimit('tableCell', 'value'), 0);
 });

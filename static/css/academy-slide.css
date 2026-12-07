@@ -1,0 +1,644 @@
+/* Slides on a canvas of 1280 × 720, scaled as a whole (static/js/academy-slide-view.js). On a beamer
+   that is wider than 16:9 the canvas is wider too (--canvas-width), up to 1480.
+   Sizes below are canvas pixels, so nothing here depends on the size of the screen. */
+:is(.xp-presenter-body, .xp-notes-window-body, .xp-canvas, .xp-room) {
+  --xp-sand: #faf8f4;
+  --xp-surface: #ffffff;
+  --xp-soft: #f2eee6;
+  --xp-line: #e2ddd2;
+  --xp-navy: #062940;
+  --xp-navy-deep: #041d2e;
+  --xp-navy-soft: #103a57;
+  --xp-ink: #122d3f;
+  --xp-muted: #526776;
+  --xp-mint: #0f765e;
+  --xp-mint-bright: #1fe4a9;
+  --xp-mint-soft: #e3f5ee;
+  --xp-blue: #007acc;
+  --xp-blue-soft: #e6f3fc;
+  --xp-sky: #7cc8f8;
+  --xp-sky-soft: #edf7fe;
+  --xp-amber: #a86c08;
+  --xp-amber-soft: #fcf3dc;
+  --xp-sun: #ffd617;
+  /* The logo's yellow a shade deeper, for lines on sand. */
+  --xp-sun-deep: #f0bf00;
+  --xp-coral: #b84239;
+  --xp-coral-soft: #fbeae8;
+  --xp-white: #ffffff;
+  /* The bars of the answers that were not right, once the right one is shown. */
+  --xp-quiet: #cdc5b6;
+}
+
+.xp-canvas-box {
+  position: relative;
+  width: calc(var(--canvas-width, 1280) * 1px * var(--canvas-scale, 1));
+  height: calc(720px * var(--canvas-scale, 1));
+  overflow: hidden;
+}
+.xp-canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: calc(var(--canvas-width, 1280) * 1px);
+  height: 720px;
+  transform: scale(var(--canvas-scale, 1));
+  transform-origin: 0 0;
+  background: var(--xp-sand);
+  color: var(--xp-ink);
+  color-scheme: light;
+  font: 400 24px/1.45 var(--xped-font-body, 'General Sans', system-ui, sans-serif);
+  text-align: start;
+}
+.xp-canvas.is-measuring { width: 1280px; }
+.xp-canvas :is(h1, h2, h3, p) { margin: 0; }
+.xp-canvas :is(h1, .xp-live-question, .xp-stat-headline, .xp-qr-heading) {
+  font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font-weight: 700;
+  color: var(--xp-navy);
+}
+
+/* The bar above the slide: where the session is, how to join, how many people take part and which slide. It
+   grows with the height of the screen, so late arrivals read the code from the back of the room on any beamer,
+   and stays slim on a small projector. --room-h is one hundredth of the screen: 1vh on the beamer, a hundredth
+   of the editor's preview there. */
+.xp-stage-topbar {
+  --bar: var(--room-h, 1vh);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--bar) * 2);
+  padding: max(4px, calc(var(--bar) * .5)) clamp(16px, 3vw, 40px);
+  background: var(--xp-surface);
+  border-bottom: 1px solid var(--xp-line);
+  color: var(--xp-ink);
+}
+.xp-stage-brand { display: flex; flex: 1 1 auto; align-items: center; gap: calc(var(--bar) * 1.6); min-width: 0; }
+.xp-stage-home { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; border-radius: var(--ac-radius-control); }
+.xp-stage-home:hover { background: var(--xp-soft); }
+.xp-stage-logo { display: block; width: auto; height: clamp(30px, calc(var(--bar) * 4.6), 60px); }
+/* A long name ends in "…" instead of being cut through a letter. */
+.xp-station-pill {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline-start: .7em;
+  border-inline-start: 3px solid var(--xp-mint);
+  color: var(--xp-navy);
+  font-size: clamp(14px, calc(var(--bar) * 2.1), 26px);
+  font-weight: var(--xped-weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xp-station-pill[data-domain="psycho"] { border-inline-start-color: var(--xp-blue); }
+.xp-station-pill[data-domain="social"] { border-inline-start-color: var(--xp-amber); }
+.xp-station-pill[data-domain="coral"] { border-inline-start-color: var(--xp-coral); }
+.xp-station-pill[data-domain="general"] { border-inline-start-color: var(--xp-navy); }
+.xp-stage-meta { display: flex; flex: none; align-items: center; gap: calc(var(--bar) * 2.2); }
+.xp-join-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .7em;
+  min-height: clamp(34px, calc(var(--bar) * 4.6), 60px);
+  padding: 0 .9em;
+  border-radius: var(--ac-radius-control);
+  background: var(--xp-navy);
+  color: var(--xp-white);
+  font-size: clamp(13px, calc(var(--bar) * 1.9), 23px);
+}
+.xp-join-pill[hidden], .xp-slide-counter[hidden] { display: none; }
+.xp-join-pill .xp-join-url { opacity: .82; }
+/* The code is the largest text of the bar. */
+.xp-join-pill strong {
+  color: var(--xp-white);
+  font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font-size: clamp(16px, calc(var(--bar) * 3.3), 40px);
+  font-weight: 700;
+}
+/* A join code: equal room left and right of the letters, and the capitals centred by height. */
+.xped-code {
+  --code-gap: .14em;
+  letter-spacing: var(--code-gap);
+  margin-inline-end: calc(-1 * var(--code-gap));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+.xp-count-pill, .xp-slide-counter { font-size: clamp(14px, calc(var(--bar) * 2.1), 26px); font-weight: var(--xped-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-count-pill { color: var(--xp-ink); }
+.xp-slide-counter { color: var(--xp-muted); }
+
+/* Start screen and closing screen. The picture takes the height that the texts leave. */
+.xp-lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 56px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 40px 64px;
+}
+.xp-lobby-copy { display: flex; flex-direction: column; justify-content: center; gap: 20px; height: 100%; min-height: 0; }
+.xp-lobby-copy > * { flex: none; }
+.xp-lobby-title { font-size: 56px; line-height: 1.08; letter-spacing: var(--ac-display-tracking); overflow-wrap: anywhere; }
+.xp-lobby-sub { max-width: 30em; }
+.xp-lobby-copy > .xp-lobby-art { flex: 0 1 400px; min-height: 0; }
+.xp-lobby-art img { display: block; width: auto; max-width: 100%; height: 100%; object-fit: contain; object-position: left center; }
+.xp-lobby-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 24px;
+  background: var(--xp-surface);
+  border: 2px solid var(--xp-line);
+  border-radius: var(--ac-radius-surface);
+  box-shadow: var(--ac-shadow-dialog);
+  text-align: center;
+}
+.xp-qr-heading { font-size: 28px; line-height: 1.2; }
+p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--xp-mint); font-size: 20px; font-weight: var(--xped-weight-semibold); line-height: 1.3; }
+.xp-qr-box {
+  box-sizing: border-box;
+  width: 320px;
+  padding: 10px;
+  background: var(--xp-surface);
+  border: 1px solid var(--xp-line);
+  border-radius: var(--ac-radius-surface);
+}
+.xp-qr-box svg { display: block; width: 100%; height: auto; }
+.xp-qr-url { margin: 0; font-size: 20px; font-weight: var(--xped-weight-semibold); color: var(--xp-ink); }
+.xp-qr-code-big {
+  margin: 0;
+  text-align: center;
+  /* The letter gap after the last character is part of the right padding. */
+  padding: .62em calc(.8em - var(--code-gap, 0px)) .62em .8em;
+  border-radius: var(--ac-radius-control);
+  background: var(--xp-navy);
+  color: var(--xp-white);
+  font-family: var(--ac-font-display, var(--xped-font-display, sans-serif));
+  font-size: 38px;
+  font-weight: 700;
+}
+.xp-lobby-live-count { display: inline-flex; align-items: center; gap: 10px; color: var(--xp-mint); font-size: 20px; font-weight: var(--xped-weight-semibold); }
+.xp-live-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--xp-mint-bright); flex: none; }
+
+.xp-ended {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  height: 100%;
+  text-align: center;
+}
+.xp-ended-title { font-size: 52px; line-height: 1.15; }
+.xp-ended-sub { max-width: 32em; color: var(--xp-ink); }
+/* The two ways on after a session: large enough to hit on a beamer laptop from beside the lectern. */
+.xp-ended-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 16px; }
+.xp-ended-actions .btn { min-height: 60px; padding-inline: 32px; font-size: 21px; }
+
+/* Slide frame: the title always starts at the same place */
+.xp-slide {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 22px;
+  box-sizing: border-box;
+  height: 720px;
+  padding: 40px 56px;
+  animation: xp-slide-in-next 180ms var(--ac-ease) both;
+}
+.xp-slide[data-dir="prev"] { animation-name: xp-slide-in-prev; }
+.xp-slide:is([data-dir="still"], [data-measuring]) { animation: none; }
+@keyframes xp-slide-in-next { from { opacity: 0; transform: translateX(12px); } }
+@keyframes xp-slide-in-prev { from { opacity: 0; transform: translateX(-12px); } }
+.xp-slide-header {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 50px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--xp-line);
+}
+.xp-slide-header::after {
+  content: "";
+  position: absolute;
+  inset: auto auto -2px 0;
+  width: 84px;
+  height: 4px;
+  background: var(--xp-mint);
+}
+.xp-slide[data-domain="psycho"] .xp-slide-header::after { background: var(--xp-blue); }
+.xp-slide[data-domain="social"] .xp-slide-header::after { background: var(--xp-amber); }
+.xp-slide[data-domain="coral"] .xp-slide-header::after { background: var(--xp-coral); }
+.xp-slide-title { flex: 1; min-width: 0; font-size: 44px; line-height: 1.14; letter-spacing: var(--ac-display-tracking); text-wrap: balance; overflow-wrap: anywhere; }
+.xp-slide[data-align="center"] .xp-slide-title { text-align: center; }
+.xp-slide[data-align="center"] .xp-slide-header::after { inset-inline: 0; margin-inline: auto; }
+.xp-slide-part { flex: none; color: var(--xp-muted); font-size: 18px; font-weight: var(--xped-weight-semibold); }
+
+.xp-slide-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; min-height: 0; }
+.xp-slide-content[data-columns="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.xp-slide[data-ratio="text"] .xp-slide-content[data-columns="2"]:has(> .is-media:last-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.xp-slide[data-ratio="text"] .xp-slide-content[data-columns="2"]:has(> .is-media:first-child) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.xp-slide[data-ratio="media"] .xp-slide-content[data-columns="2"]:has(> .is-media:last-child) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.xp-slide[data-ratio="media"] .xp-slide-content[data-columns="2"]:has(> .is-media:first-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.xp-slide-column { display: flex; flex-direction: column; justify-content: safe center; gap: 20px; min-width: 0; min-height: 0; overflow: hidden; }
+/* Text alone reads from the top, right under the title. */
+.xp-slide-column.is-text { justify-content: flex-start; }
+/* Text that leaves most of the room empty is shown larger (academy-slide-view.js decides). */
+.xp-slide-content[data-zoom="125"] .xp-slide-column > * { zoom: 1.25; }
+.xp-slide-content[data-zoom="112"] .xp-slide-column > * { zoom: 1.12; }
+.xp-slide-content[data-zoom="94"] .xp-slide-column > * { zoom: .94; }
+.xp-slide-content[data-zoom="88"] .xp-slide-column > * { zoom: .88; }
+.xp-slide-content[data-zoom="80"] .xp-slide-column > * { zoom: .8; }
+.xp-slide-content[data-zoom="72"] .xp-slide-column > * { zoom: .72; }
+.xp-slide-content[data-zoom="64"] .xp-slide-column > * { zoom: .64; }
+
+/* Text blocks */
+.xp-canvas .xp-stage-block { font-size: 24px; line-height: 1.45; }
+.xp-stage-block[data-kind="text"], .xp-stat-card { flex: none; }
+.xp-canvas .xp-stage-block.xped-block :is(.xped-question-text, [data-text-style="h2"], .xped-richtext-body h2) {
+  margin: 0 0 10px;
+  color: var(--xp-navy);
+  font: 700 32px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif));
+}
+.xp-canvas .xp-stage-block.xped-block :is([data-text-style="h3"], .xped-richtext-body h3) {
+  margin: 0 0 8px;
+  color: var(--xp-navy);
+  font: 700 28px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif));
+}
+.xp-canvas .xp-stage-block :is(p, li, .xped-richtext-body, [data-text-style="p"], .xped-callout p, .xped-story-quote) { color: var(--xp-ink); font-size: 24px; line-height: 1.45; }
+.xp-stage-block .xped-richtext-body p { margin: 0 0 14px; }
+.xp-stage-block .xped-richtext-body > :last-child { margin-bottom: 0; }
+.xp-stage-block .xped-callout { padding: 22px 26px; gap: 18px; background: var(--xp-surface); }
+.xp-canvas .xp-stage-block .xped-callout-title { margin: 0 0 6px; color: var(--xp-navy); font: 700 26px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-canvas .xp-stage-block :is(.xped-caption, figcaption, figcaption p, .xped-story-meta) { color: var(--xp-muted); font-size: 18px; line-height: 1.4; }
+
+/* Pictures and drawings use the room the text leaves */
+.xp-stage-block[data-kind="media"] { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-height: 250px; }
+.xp-stage-block.xped-block-custom_visual { min-height: 300px; }
+.xp-stage-block[data-kind="media"] > :not(p) { flex: 1 1 0; min-height: 0; }
+.xp-stage-block[data-kind="media"] > p { flex: none; text-align: center; }
+.xp-canvas .xped-visual-stage { display: grid; min-height: 0; padding: 0; border: 0; background: none; }
+.xp-canvas .xped-visual-stage > svg, .xp-canvas .xped-custom-svg-art { width: 100%; max-width: none; height: 100%; max-height: none; min-height: 0; }
+.xp-canvas .xped-image-block { display: flex; gap: 28px; align-items: center; justify-content: center; }
+.xp-canvas .xped-image-block:is(.layout-split-left, .layout-split-right) > * { flex: 1 1 0; min-width: 0; }
+.xp-canvas .xped-image-block.layout-split-right .xped-image-figure { order: 2; }
+/* The figure is as wide as its picture, so the caption lines up with it. */
+.xp-canvas .xped-image-block .xped-image-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  margin: 0;
+  text-align: center;
+}
+.xp-canvas .xped-image-block.align-left { justify-content: flex-start; }
+.xp-canvas .xped-image-block.align-right { justify-content: flex-end; }
+.xp-canvas .xped-image-figure img { flex: 1 1 0; width: auto; max-width: 100%; min-height: 0; max-height: none; object-fit: contain; }
+.xp-canvas .xped-image-figure img.is-cropped { width: 100%; aspect-ratio: auto; object-fit: cover; }
+.xp-canvas .xped-image-figure .xped-crop { flex: 1 1 0; width: auto; max-width: 100%; min-height: 0; align-self: center; }
+.xp-canvas .xped-image-figure .xped-crop img { width: 100%; height: 100%; object-fit: cover; }
+.xp-canvas .xped-image-figure figcaption { flex: none; }
+.xp-canvas .xped-video-frame { width: auto; max-width: 100%; height: 100%; margin-inline: auto; }
+
+/* Sources open over the slide, upwards from its lower edge, so nothing moves */
+.xp-stage-sources { position: relative; z-index: 2; height: 48px; font-size: 18px; }
+.xp-stage-sources > .xped-block-sources { position: absolute; inset: auto 0 0; }
+.xp-stage-sources .xped-sources-box[open] { box-shadow: var(--ac-shadow-dialog); }
+.xp-canvas .xp-stage-sources :is(summary, li, .xped-sources-body) { font-size: 18px; line-height: 1.45; }
+.xp-stage-sources .xped-sources-body { max-height: 260px; overflow-y: auto; }
+
+/* Key figure */
+.xp-stat-card {
+  display: grid;
+  gap: 14px;
+  padding: 30px 34px;
+  background: var(--xp-surface);
+  border: 2px solid var(--xp-line);
+  border-radius: var(--ac-radius-surface);
+}
+.xp-stat-value { color: var(--xp-mint); font: 700 84px/1 var(--ac-font-display, var(--xped-font-display, sans-serif)); font-variant-numeric: tabular-nums; }
+.xp-stat-card[data-tone="psycho"] .xp-stat-value { color: var(--xp-blue); }
+.xp-stat-card[data-tone="social"] .xp-stat-value { color: var(--xp-amber); }
+.xp-stat-card[data-tone="coral"] .xp-stat-value { color: var(--xp-coral); }
+.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress) { appearance: none; display: block; width: 100%; border: 0; border-radius: var(--ac-radius-round); overflow: hidden; background: var(--xp-soft); }
+.xp-stat-bar { height: 18px; }
+.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-bar { background: var(--xp-soft); border-radius: var(--ac-radius-round); }
+.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); transition: inline-size 320ms var(--ac-ease); }
+.xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-moz-progress-bar { background: var(--xp-mint-bright); border-radius: var(--ac-radius-round); }
+.xp-stat-headline { font-size: 28px; line-height: 1.25; }
+.xp-stat-caption { font-size: 22px; line-height: 1.45; }
+
+/* Question cards fill the slide, so showing results never moves the title */
+.xp-live-chart-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 18px;
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  padding: 28px 32px;
+  background: var(--xp-surface);
+  border: 1px solid var(--xp-line);
+  border-radius: var(--ac-radius-surface);
+}
+.xp-live-chart-head { display: flex; align-items: baseline; gap: 24px; min-height: 36px; }
+/* Under a centred title the question and its count stand in the middle as well. */
+.xp-slide[data-align="center"] .xp-live-chart-head:has(> .xp-live-question) { flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.xp-slide[data-align="center"] .xp-live-chart-head:has(> .xp-live-question) > .xp-vote-pill { margin-inline-start: 0; }
+.xp-slide[data-align="center"] .xp-live-question { text-wrap: balance; }
+.xp-live-question { font-size: 30px; line-height: 1.25; }
+.xp-vote-pill { flex: none; margin-inline-start: auto; color: var(--xp-muted); font-size: 20px; font-weight: var(--xped-weight-semibold); font-variant-numeric: tabular-nums; }
+.xp-poll-status { min-height: 26px; color: var(--xp-muted); font-size: 18px; text-align: center; }
+/* Safe: a body taller than its row grows downwards, where the slide view measures it, and never over the question. */
+.xp-poll-body { display: grid; align-content: safe center; gap: 18px; min-height: 0; }
+:is(.xp-bars, .xp-rank-list) { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.xp-bar-row { display: grid; gap: 8px; padding: 12px 18px; border: 2px solid transparent; border-radius: var(--ac-radius-control); background: var(--xp-sand); }
+:is(.xp-bars, .xp-rank-list).is-dense { gap: 8px; }
+.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 320px 130px; align-items: center; gap: 20px; padding: 7px 18px; }
+.is-dense > .xp-bar-row > .xp-bar-meta { display: contents; }
+.is-dense .xp-bar-label { grid-area: 1 / 1; font-size: 22px; line-height: 1.3; }
+.is-dense .xp-bar-progress { grid-area: 1 / 2; }
+.is-dense .xp-bar-val { grid-area: 1 / 3; font-size: 22px; text-align: end; white-space: nowrap; }
+/* "gem. plek 1,8" is longer than a share. */
+.xp-rank-list.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 280px 180px; }
+.xp-bar-row.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); }
+.xp-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 24px; line-height: 1.35; }
+.xp-bar-label { color: var(--xp-navy); font-weight: var(--xped-weight-semibold); }
+/* An empty number has a baseline as well, so a row keeps its height when the results appear. */
+.xp-bar-val:empty::before { content: "\200b"; }
+.xp-bar-val { flex: none; min-height: 1.35em; color: var(--xp-mint); font-weight: 700; font-variant-numeric: tabular-nums; }
+.xp-bar-progress { height: 20px; }
+.xp-live-chart-card:not(.has-results) .xp-bar-progress { visibility: hidden; }
+/* After "Toon juiste antwoord": the right answer in dark green with a check, the other answers quiet. */
+.xp-bar-row.is-correct .xp-bar-progress::-webkit-progress-value { background: var(--xp-mint); }
+.xp-bar-row.is-correct .xp-bar-progress::-moz-progress-bar { background: var(--xp-mint); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) .xp-bar-progress::-webkit-progress-value { background: var(--xp-quiet); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) .xp-bar-progress::-moz-progress-bar { background: var(--xp-quiet); }
+.xp-bars.is-revealed > .xp-bar-row:not(.is-correct) :is(.xp-bar-label, .xp-bar-val) { color: var(--xp-muted); }
+.xp-bar-row.is-correct :is(.xp-bar-label, .xped-picture-label)::before,
+.xped-picture-card.is-correct .xped-picture-label::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: .34em;
+  height: .62em;
+  margin: 0 .6em .16em .12em;
+  border: solid var(--xp-mint);
+  border-width: 0 .15em .15em 0;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+.xp-live-explanation { padding: 16px 22px; border-radius: var(--ac-radius-control); background: var(--xp-mint-soft); color: var(--xp-navy); font-size: 22px; line-height: 1.45; }
+
+.xp-scale-avg { justify-self: center; min-height: 40px; color: var(--xp-navy); font-size: 28px; font-weight: 700; }
+.xp-scale-bars { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; }
+.xp-scale-col { display: grid; justify-items: center; gap: 8px; }
+.xp-scale-count { min-height: 32px; color: var(--xp-navy); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.xp-canvas .xp-scale-progress { writing-mode: vertical-lr; direction: rtl; width: 100%; height: 170px; border-radius: var(--ac-radius-control); }
+.xp-canvas .xp-scale-progress::-webkit-progress-bar, .xp-canvas .xp-scale-progress::-webkit-progress-value { border-radius: var(--ac-radius-control); }
+.xp-scale-tick { color: var(--xp-ink); font-size: 24px; font-weight: var(--xped-weight-semibold); }
+.xp-scale-ends { display: flex; justify-content: space-between; gap: 24px; color: var(--xp-ink); font-size: 20px; font-weight: var(--xped-weight-semibold); }
+
+.xp-live-empty { color: var(--xp-muted); font-size: 24px; text-align: center; }
+
+/* Written answers and the answers of a word cloud. The card is as tall as its cards and stands at the top, so a
+   new card never moves the others. Three cards to a row, starting at the left; answers that do not fit are shown a
+   page of whole cards at a time (the slide view chooses the pages). */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) { display: flex; flex-direction: column; flex: 0 1 auto; gap: 14px; min-height: 0; padding: 20px 24px; }
+/* The room left over stays below the last of these cards, so turning a page never moves a question. */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):not(:has(~ .xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]))) { margin-block-end: auto; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) .xp-poll-status:empty { display: none; }
+/* The question keeps the height of all its lines; only the cards below it give up room. */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) > :not(.xp-card-poll) { flex: none; }
+.xp-card-poll { display: flex; flex-direction: column; min-height: 0; }
+.xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
+/* Before the first answer the card takes the slide, as other questions do, with the waiting line in the middle. */
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) { flex: 1 1 auto; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) > .xp-card-poll { flex: 1 1 auto; justify-content: center; }
+.xp-card-wall { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: 12px; min-height: 0; overflow: hidden; }
+.xp-answer-card[hidden] { display: none; }
+/* While another question on the slide shows its pages of cards, this one shows its question at full height. */
+.xp-card-wall.is-collapsed { display: none; }
+.xp-live-chart-card:has(.xp-card-wall.is-collapsed) { flex-shrink: 0; }
+.xp-card-wall:empty { display: none; }
+.xp-answer-card { display: flex; flex: 0 0 calc((100% - 24px) / 3); flex-direction: column; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 3px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+/* Each card has one of the colours of the logo, chosen by the card and not by who wrote it. */
+.xp-answer-card[data-outline="blue"] { border-color: var(--xp-blue); }
+.xp-answer-card[data-outline="yellow"] { border-color: var(--xp-sun-deep); }
+.xp-answer-card[data-outline="mint"] { border-color: var(--xp-mint-bright); }
+.xp-card-foot { display: flex; align-items: center; gap: 12px; }
+.xp-card-foot[hidden], .xp-card-count[hidden] { display: none; }
+.xp-card-count { padding: 2px 12px; border-radius: var(--ac-radius-round); background: var(--xp-soft); color: var(--xp-navy); font-size: 18px; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
+/* A hidden card keeps its place and its button; its text is replaced by a neutral line and its colour fades. */
+.xp-answer-card.is-hidden { border-color: var(--xp-line); background: var(--xp-soft); }
+.xp-answer-card.is-hidden > p { color: var(--xp-muted); }
+/* Word answers are short: four to a row, with the answer, its count and the button on one row; a long answer wraps above them. */
+.xp-card-wall[data-cards="words"] > .xp-answer-card { flex-basis: calc((100% - 36px) / 4); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 12px; }
+.xp-card-wall[data-cards="words"] > .xp-answer-card > p { flex: 1 1 auto; min-width: 0; }
+.xp-card-wall[data-cards="words"] .xp-card-foot { margin-inline-start: auto; }
+.xp-hide-card { margin-inline-start: auto; min-height: 32px; padding: 4px 12px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-surface); color: var(--xp-ink); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+
+/* Mini-plan: the chosen suggestions, and beside them what people wrote themselves. The own steps stand one under
+   the other in their own column and scroll inside it, so new answers never split the slide or shrink the
+   suggestions; the slide view makes the text smaller only as far as the first own step needs. */
+.xp-live-chart-card[data-poll="mini_plan"] { flex-shrink: 1; min-height: 0; }
+.xp-plan-poll.has-goals { grid-template-columns: minmax(0, 64fr) minmax(0, 36fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px 28px; align-content: stretch; }
+.xp-plan-poll.has-goals > .xp-bars { grid-area: 1 / 1 / 3 / 2; align-self: start; }
+.xp-canvas .xp-plan-own-title { color: var(--xp-navy); font: 700 24px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-plan-poll.has-goals > .xp-plan-own-title { grid-area: 1 / 2; }
+.xp-plan-own-title[hidden] { display: none; }
+.xp-plan-poll.has-goals > .xp-card-wall { grid-area: 2 / 2; align-self: stretch; }
+/* An own step and its button share a row; the text wraps beside the button. */
+.xp-card-wall[data-cards="steps"] { gap: 10px; }
+.xp-card-wall[data-cards="steps"] > .xp-answer-card { flex: 0 0 100%; flex-direction: row; align-items: flex-end; gap: 12px; }
+.xp-card-wall[data-cards="steps"] > .xp-answer-card > p { flex: 1 1 0; min-width: 0; }
+.xp-card-wall[data-cards="steps"] .xp-card-foot { flex: none; }
+.xp-live-chart-card:has(.xp-plan-poll.has-goals) .xp-poll-status:empty { display: none; }
+.xp-live-chart-card:has(.xp-plan-poll.has-goals) { grid-template-rows: auto minmax(0, 1fr); }
+
+/* Balance scale */
+.xp-balance-stage { display: flex; flex-direction: column; min-height: 0; }
+.xp-live-chart-card[data-poll="balance_scale"] .xp-live-chart-head { min-height: 0; }
+.xp-balance-who { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 4px 16px; border-radius: var(--ac-radius-round); background: var(--xp-soft); color: var(--xp-navy); font-size: 20px; font-weight: var(--xped-weight-semibold); }
+.xp-live-chart-card[data-poll="balance_scale"] { position: relative; gap: 8px; padding: 12px 14px 0; grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="balance_scale"].has-results .xp-poll-status { display: none; }
+.xp-live-chart-card[data-poll="balance_scale"] .xp-poll-status { position: absolute; bottom: 16px; left: 16px; }
+.xp-balance-drawing { flex: 1 1 0; min-height: 380px; display: grid; }
+.xp-balance-drawing svg { width: 100%; height: 100%; min-height: 0; }
+.xp-balance-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 58px; }
+.xp-balance-legend { display: flex; flex: none; gap: 18px; margin-inline-start: auto; color: var(--xp-muted); font-size: 18px; }
+.xp-balance-legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.xp-balance-legend .xb-dot { width: 18px; height: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-slide, .xp-slide[data-dir="prev"] { animation: none; }
+  .xp-canvas :is(.xp-stat-bar, .xp-bar-progress, .xp-scale-progress)::-webkit-progress-value { transition: none; }
+}
+
+/* Pictures side by side */
+.xp-canvas .xped-picture-grid { gap: 24px; margin: 0; height: 100%; }
+.xp-stage-block.xped-block-image_cards { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.xp-stage-block.xped-block-image_cards > .xped-picture-grid { flex: 1 1 0; min-height: 300px; }
+.xp-canvas .xped-picture-card { gap: 12px; padding: 18px; border-width: 2px; border-color: var(--xp-line); background: var(--xp-surface); text-align: center; }
+.xp-canvas .xped-picture-mark { display: none; }
+.xp-canvas .xped-picture-art { flex: 1 1 0; aspect-ratio: auto; min-height: 120px; }
+.xp-picture-poll .xped-picture-grid.xped-picture-grid { min-height: 0; }
+/* Pictures and texts each share one height, so a longer label does not shrink its own picture. */
+@supports (grid-template-rows: subgrid) {
+  .xp-canvas .xped-picture-grid { grid-template-rows: minmax(110px, 1fr) repeat(2, auto); }
+  .xp-canvas .xped-picture-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+}
+.xp-picture-poll .xped-picture-card { min-height: 0; gap: 8px; padding: 12px 16px; }
+.xp-canvas .xp-picture-poll .xped-picture-art { min-height: 0; }
+.xp-picture-results { display: flex; gap: 14px; }
+.xp-picture-results > * { flex: 1 1 0; min-width: 0; }
+.xp-canvas .xped-picture-art svg.xped-custom-svg-art { min-height: 0; }
+.xp-canvas .xped-picture-label { color: var(--xp-navy); font: 700 26px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-canvas .xped-picture-detail { color: var(--xp-ink); font-size: 20px; line-height: 1.4; }
+.xp-canvas .xped-picture-card.is-correct { border-color: var(--xp-mint); background: var(--xp-mint-soft); box-shadow: inset 0 0 0 1px var(--xp-mint); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xped-picture-art { opacity: .4; }
+.xp-canvas .xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) :is(.xped-picture-label, .xped-picture-detail, .xp-picture-value) { color: var(--xp-muted); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xp-bar-progress::-webkit-progress-value { background: var(--xp-quiet); }
+.xp-picture-poll.is-revealed .xped-picture-card:not(.is-correct) .xp-bar-progress::-moz-progress-bar { background: var(--xp-quiet); }
+.xp-live-chart-card[data-poll="image_choice"] { flex: 1 1 0; min-height: 0; padding: 20px 24px; gap: 10px; }
+.xp-picture-poll { display: flex; flex-direction: column; gap: 10px; }
+.xp-picture-poll > .xp-stage-block { flex: 1 1 0; }
+/* Without a question in the card, this line shares a row with the number of answers. */
+.xp-live-chart-head:not(:has(> .xp-live-question)) + .xp-picture-poll > .xp-picture-hint:first-child { margin-top: -42px; min-height: 32px; }
+.xp-picture-hint { color: var(--xp-muted); font-size: 18px; line-height: 1.3; text-align: center; }
+.xp-picture-result { display: grid; gap: 4px; }
+.xp-picture-value { min-height: 26px; color: var(--xp-mint); font-size: 20px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
+.xp-picture-result.is-start .xp-picture-value { color: var(--xp-muted); }
+.xp-picture-result.is-start .xp-bar-progress::-webkit-progress-value { background: var(--xp-muted); }
+.xp-canvas .xp-picture-result .xp-bar-progress { height: 14px; }
+
+/* Background questions: what is asked while people answer, then the results a page of whole questions at a time.
+   The bars have the size of those of other questions. */
+.xp-live-chart-card[data-poll="profile_form"] { flex-shrink: 1; min-height: 0; }
+.xp-live-chart-card[data-poll="profile_form"] .xp-live-chart-head { align-items: center; }
+/* While the results are shown the line under the questions is empty and gives its room to them. */
+.xp-live-chart-card[data-poll="profile_form"]:has(> .xp-poll-status:empty) { grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="profile_form"] > .xp-poll-status:empty { display: none; }
+.xp-profile-poll { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+.xp-profile-questions { display: flex; flex-direction: column; gap: 26px; min-height: 0; overflow: hidden; }
+.xp-profile-question { display: grid; align-content: start; gap: 12px; }
+.xp-profile-question[hidden] { display: none; }
+.xp-canvas .xp-profile-question h3 { color: var(--xp-navy); font: 700 28px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
+.xp-profile-question .xp-bars.is-dense > .xp-bar-row { padding-block: 6px; }
+.xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
+.xp-profile-poll.is-asking .xp-profile-questions { justify-content: safe center; gap: 12px; }
+/* Five to eight questions stand in two columns, so every one of them is on the slide while people answer. */
+.xp-profile-poll.is-asking .xp-profile-questions:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: safe center; gap: 12px 16px; }
+.xp-profile-poll.is-asking .xp-profile-question > .xp-bars { display: none; }
+.xp-canvas .xp-profile-poll.is-asking .xp-profile-question h3 { padding: 14px 20px; border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 26px; }
+/* Table */
+.xp-canvas .xped-table { font-size: 24px; line-height: 1.3; }
+.xp-canvas .xped-table :is(th, td) { padding: 13px 16px; }
+.xp-canvas .xped-table tbody th { width: 36%; font-size: 24px; }
+.xp-canvas .xped-table-value { font-size: 28px; }
+.xp-canvas .xped-table-bar { height: 14px; margin-top: 8px; background: var(--xp-soft); }
+.xp-canvas .xped-table-bar::-webkit-progress-bar { background: var(--xp-soft); }
+.xp-canvas .xped-table-bar::-webkit-progress-value { background: var(--xp-mint-bright); }
+.xp-canvas .xp-stage-block.xped-block-data_table { padding: 12px 24px 20px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); background: var(--xp-surface); }
+.xp-canvas .xped-block-data_table > .xped-caption { margin: 16px 0 0; }
+
+/* A question with the slide, or a part of it, to itself: a larger question and answers that use the room. The
+   title stays the heading of the slide; "Vraag groot" below goes further. */
+.xp-slide[data-arrange="solo"] .xp-live-chart-card { gap: 22px; padding: 28px 34px; }
+.xp-slide[data-arrange="solo"] .xp-live-question { font-size: 36px; line-height: 1.2; letter-spacing: var(--ac-display-tracking); text-wrap: balance; }
+.xp-slide[data-arrange="solo"] .xp-vote-pill { font-size: 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-status { font-size: 20px; line-height: 26px; }
+.xp-slide[data-arrange="solo"] .xp-live-empty { font-size: 28px; }
+.xp-slide[data-arrange="solo"] .xp-live-explanation { font-size: 24px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) { gap: 16px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) > .xp-bar-row { gap: 10px; padding: 14px 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-meta { font-size: 27px; line-height: 1.3; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 22px; }
+.xp-slide[data-arrange="solo"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 24px; }
+.xp-slide[data-arrange="solo"] .xp-answer-card { font-size: 23px; }
+.xp-canvas .xp-slide[data-arrange="solo"] .xp-profile-question h3 { font-size: 28px; }
+.xp-slide[data-arrange="solo"] .xp-profile-question .xp-bar-meta { font-size: 26px; }
+.xp-slide[data-arrange="solo"] .xp-profile-question .is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 25px; }
+
+/* "Vraag groot" (poll-focus): the question and its answers or results take the slide, readable from the back
+   of the room. Other text and pictures of the step stand small in one row above the question. When a part of
+   the slide holds no question, it keeps the usual layout. */
+.xp-slide[data-arrange="focus"] { gap: 16px; padding: 30px 48px; }
+.xp-slide[data-arrange="focus"] .xp-slide-header { min-height: 0; padding-bottom: 10px; }
+/* The question is the heading of the slide when the title only repeats it; otherwise the title makes way. */
+.xp-slide[data-arrange="focus"][data-question="title"] .xp-slide-title { font-size: 50px; line-height: 1.12; }
+.xp-slide[data-arrange="focus"][data-question="card"] .xp-slide-title { font-size: 32px; line-height: 1.2; }
+.xp-slide[data-arrange="focus"] .xp-slide-column { gap: 16px; }
+.xp-slide[data-arrange="focus"] .xp-live-chart-card { gap: 24px; padding: 26px 34px; }
+.xp-slide[data-arrange="focus"] .xp-live-chart-head { min-height: 30px; }
+.xp-slide[data-arrange="focus"] .xp-live-question { font-size: 46px; line-height: 1.16; letter-spacing: var(--ac-display-tracking); text-wrap: balance; }
+.xp-slide[data-arrange="focus"] .xp-vote-pill { font-size: 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-status { font-size: 20px; line-height: 26px; }
+.xp-slide[data-arrange="focus"] .xp-live-explanation { font-size: 26px; }
+.xp-slide[data-arrange="focus"] .xp-live-empty { font-size: 28px; }
+
+/* The rest of the step: one compact row */
+.xp-focus-lead { display: flex; flex: none; align-items: center; gap: 24px; min-width: 0; }
+.xp-focus-lead > * { min-width: 0; }
+.xp-focus-lead > :is([data-kind="text"], .xp-stat-card) { flex: 1 1 0; }
+.xp-canvas .xp-focus-lead .xp-stage-block :is(p, li, .xped-richtext-body, [data-text-style="p"], .xped-callout p, .xped-story-quote) { font-size: 20px; line-height: 1.4; }
+.xp-canvas .xp-focus-lead .xp-stage-block.xped-block :is(.xped-question-text, [data-text-style="h2"], [data-text-style="h3"], .xped-richtext-body h2, .xped-richtext-body h3) { margin-bottom: 4px; font-size: 22px; line-height: 1.3; }
+.xp-canvas .xp-focus-lead .xped-callout-title { font-size: 22px; }
+.xp-focus-lead .xped-richtext-body p { margin-bottom: 6px; }
+.xp-focus-lead .xped-callout { padding: 12px 16px; gap: 12px; }
+.xp-focus-lead > [data-kind="media"] { flex: none; width: auto; max-width: 280px; height: 112px; min-height: 0; }
+.xp-focus-lead > .xped-block-custom_visual { min-height: 0; }
+.xp-canvas .xp-focus-lead :is(figcaption, [data-kind="media"] > p) { display: none; }
+.xp-focus-lead > .xp-stat-card { display: flex; align-items: center; gap: 18px; padding: 12px 18px; }
+.xp-focus-lead > .xp-stat-card > .xp-stat-value { flex: none; font-size: 44px; }
+.xp-focus-lead > .xp-stat-card > :is(.xp-stat-bar, .xp-stat-caption) { display: none; }
+.xp-focus-lead > .xp-stat-card > .xp-stat-headline { font-size: 22px; }
+
+/* Choices, rankings and the chosen steps of a mini-plan */
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) { gap: 16px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list):not(.is-dense) > .xp-bar-row { gap: 10px; padding: 14px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-meta { font-size: 30px; line-height: 1.3; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list) .xp-bar-progress { height: 24px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense { gap: 10px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 340px 150px; padding: 9px 22px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > .xp-rank-list.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) 280px 200px; }
+.xp-slide[data-arrange="focus"] .xp-poll-body > :is(.xp-bars, .xp-rank-list).is-dense :is(.xp-bar-label, .xp-bar-val) { font-size: 26px; }
+
+/* Scale: the columns take the height there is */
+.xp-slide[data-arrange="focus"] .xp-live-chart-card[data-poll="scale"] .xp-poll-body { grid-template-rows: auto 1fr auto; align-content: stretch; }
+.xp-slide[data-arrange="focus"] .xp-scale-bars { min-height: 0; }
+.xp-slide[data-arrange="focus"] .xp-scale-col { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.xp-canvas .xp-slide[data-arrange="focus"] .xp-scale-progress { height: 100%; min-height: 110px; }
+.xp-slide[data-arrange="focus"] .xp-scale-avg { min-height: 50px; font-size: 34px; line-height: 50px; }
+.xp-slide[data-arrange="focus"] .xp-scale-count { min-height: 36px; font-size: 28px; line-height: 36px; }
+.xp-slide[data-arrange="focus"] .xp-scale-tick { font-size: 30px; }
+.xp-slide[data-arrange="focus"] .xp-scale-ends { font-size: 24px; }
+
+/* Written answers and own steps */
+.xp-slide[data-arrange="focus"] .xp-answer-card { font-size: 24px; }
+.xp-slide[data-arrange="focus"] .xp-hide-card { font-size: 17px; }
+.xp-slide[data-arrange="focus"] .xp-card-count { font-size: 20px; }
+.xp-slide[data-arrange="focus"] .xp-plan-own-title { font-size: 28px; }
+
+/* Pictures and background questions */
+.xp-slide[data-arrange="focus"] .xped-picture-label { font-size: 30px; }
+.xp-slide[data-arrange="focus"] .xped-picture-detail { font-size: 22px; }
+.xp-slide[data-arrange="focus"] .xp-picture-value { font-size: 22px; }
+.xp-canvas .xp-slide[data-arrange="focus"] .xp-profile-question h3 { font-size: 32px; }
+
+/* Mini-plan with own steps, also with "Vraag groot": beside the own steps the suggestions are narrower, so each bar
+   stands under its text. Last in this file, so it wins over the rows of "Vraag groot". */
+.xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars.is-dense > .xp-bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 5px 16px 7px; }
+.xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars.is-dense .xp-bar-label { grid-area: 1 / 1; }
+.xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars.is-dense .xp-bar-val { grid-area: 1 / 2; }
+.xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars .xp-bar-progress { grid-area: 2 / 1 / 3 / 3; height: 10px; }

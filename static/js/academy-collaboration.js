@@ -16,7 +16,7 @@
   const path = '/expedities/' + encodeURIComponent(courseId);
   let focusPerson = new URLSearchParams(location.search).get('persoon')?.trim().toLowerCase();
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
-  const MAX_GROUPS = 4;
+  const MAX_GROUPS = 50;
   let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
   const content = $('content');
 
@@ -25,6 +25,30 @@
     if (value != null) item.textContent = value;
     if (className) item.className = className;
     return item;
+  }
+  // The shared notice and empty-state components; the icon comes from the stylesheet.
+  function noticeBox(tone, text, actions = []) {
+    const box = node('div', null, 'ac-notice');
+    box.dataset.tone = tone;
+    box.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    box.append(node('p', text, 'ac-notice-text'));
+    if (actions.length) {
+      const row = node('div', null, 'ac-notice-actions');
+      row.append(...actions);
+      box.append(row);
+    }
+    return box;
+  }
+  function emptyState(title, text, actions = [], tag = 'div') {
+    const box = node(tag, null, 'ac-empty');
+    box.append(node('p', title, 'ac-empty-title'));
+    if (text) box.append(node('p', text, 'ac-empty-text'));
+    if (actions.length) {
+      const row = node('div', null, 'ac-empty-actions');
+      row.append(...actions);
+      box.append(row);
+    }
+    return box;
   }
   function action(label, click, style = 'btn') {
     const button = node('button', label, style);
@@ -72,10 +96,18 @@
 
   function state(message, options = {}) {
     $('state').hidden = false;
-    $('state').querySelector('p').textContent = message;
+    const box = $('state-notice');
+    box.querySelector('p').textContent = message;
+    // Loading is a quiet line; everything else is a notice with its next step.
+    box.className = options.busy ? 'xc-state-loading' : 'ac-notice';
+    if (options.busy) delete box.dataset.tone;
+    else box.dataset.tone = options.tone || 'info';
+    box.setAttribute('role', options.tone === 'error' ? 'alert' : 'status');
     $('signin').hidden = !options.signin;
     $('retry').hidden = !options.retry;
+    if ($('courses')) $('courses').hidden = !options.courses;
     if ($('contact')) $('contact').hidden = !options.contact;
+    $('state-actions').hidden = !(options.signin || options.retry || options.courses || options.contact);
     content.setAttribute('aria-busy', String(!!options.busy));
   }
   function notice(message, undo, type = 'success') {
@@ -132,7 +164,7 @@
     const frame = $('dialog');
     delete frame.dataset.closing;
     $('dialog-title').textContent = title;
-    $('dialog-error').textContent = '';
+    showDialogError('');
     $('dialog-fields').replaceChildren(...fields);
     $('confirm').textContent = submit || '';
     $('confirm').hidden = !handle;
@@ -149,6 +181,11 @@
     });
     const first = frame.querySelector('.xc-fields input:not([type=checkbox]):not([type=file]), .xc-fields .app-select-button, #xc-cancel');
     first?.focus();
+  }
+  function showDialogError(message) {
+    const error = $('dialog-error');
+    error.textContent = message;
+    error.hidden = !message;
   }
   function confirmInline(button, message, run) {
     if (button.parentElement.querySelector('.xc-inline-confirm')) return;
@@ -194,7 +231,7 @@
       }
     }, 'xc-text-action');
     copy.setAttribute('aria-label', uiText('workspace.copyLink'));
-    const qr = action('QR', () => showQR(full, qr), 'xc-text-action');
+    const qr = action('QR', () => showQR(full, qr, group.classList.contains('is-inactive')), 'xc-text-action');
     qr.setAttribute('aria-haspopup', 'dialog');
     qr.setAttribute('aria-expanded', 'false');
     group.append(a, copy, qr);
@@ -222,9 +259,9 @@
       .catch(error => { qrLoading = undefined; throw error; });
     return qrLoading;
   }
-  function showQR(url, trigger) {
+  function showQR(url, trigger, inactive = false) {
     if (!window.XpedElearningQR) {
-      loadQR().then(() => showQR(url, trigger), () => notice(uiText('workspace.imageFailed')));
+      loadQR().then(() => showQR(url, trigger, inactive), () => notice(uiText('workspace.imageFailed'), null, 'error'));
       return;
     }
     const svg = window.XpedElearningQR.createSvgElement(url);
@@ -240,12 +277,14 @@
         const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, 0, 0, 1024, 1024);
         canvas.toBlob(file => { if (file) download(file, 'xped-qr.png'); }, 'image/png');
-      } catch (_) { notice(uiText('workspace.imageFailed')); }
+      } catch (_) { notice(uiText('workspace.imageFailed'), null, 'error'); }
       finally { URL.revokeObjectURL(source); }
     });
     const actions = node('div', null, 'xc-actions'); actions.append(svgButton, pngButton);
     const title = uiText('workspace.qrCode');
-    anchoredDetails(trigger, title, [image, actions]);
+    const parts = inactive ? [noticeBox('warning', uiText('workspace.linkInactive')), image, actions] : [image, actions];
+    if (inactive) image.classList.add('is-inactive');
+    anchoredDetails(trigger, title, parts);
   }
 
   function anchoredDetails(trigger, title, children) {
@@ -261,7 +300,8 @@
     panel.id = 'xc-details-' + (++popoverId);
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-label',title);
-    const close = action(uiText('workspace.close'), () => panel.hidePopover(), 'xc-text-action');
+    const close = action('×', () => panel.hidePopover(), 'xc-close');
+    close.setAttribute('aria-label', uiText('workspace.close'));
     const header = node('header');
     header.append(node('strong', title), close);
     panel.append(header, ...children);
@@ -284,7 +324,9 @@
   }
 
   const coverIds = ['samen-op-route', 'rustmoment', 'eerste-stappen', 'wandelaar-kaart', 'brein-mascotte', 'wandelen', 'arts', 'jan', 'inge', 'esther'];
-  const germanCoverNames = { 'wandelaar-kaart': 'Expeditionskarte', 'brein-mascotte': 'Gehirnmaskottchen', wandelen: 'Wandern', arts: 'Arzt und Patient' };
+  // Names for the pictures whose shared library entry has no translation of its own.
+  const coverNames = () => ({ 'wandelaar-kaart': uiText('workspace.coverMap'), 'brein-mascotte': uiText('workspace.coverBrain'),
+    wandelen: uiText('workspace.coverWalking'), arts: uiText('workspace.coverDoctor') });
 
   async function showCover(cover) {
     const version = epoch;
@@ -327,15 +369,14 @@
   }
 
   function coverDialog() {
-    const isDe = lang === 'de';
     const courseEndpoint = '/api/academy/courses/' + encodeURIComponent(courseId);
     let previousCover = workspace.cover;
     let selected = previousCover;
     let file;
     const uploadRow = node('div', null, 'xc-cover-upload-row');
     const uploadCopy = node('div');
-    const uploadTitle = node('strong', isDe ? 'Eigenes Bild hochladen' : 'Eigen afbeelding uploaden');
-    const instructions = isDe ? 'PNG, JPG oder WebP von deinem Gerät' : 'PNG, JPG of WebP vanaf je apparaat';
+    const uploadTitle = node('strong', uiText('workspace.coverUpload'));
+    const instructions = uiText('workspace.coverFormats');
     const uploadStatus = node('small', instructions);
     uploadStatus.setAttribute('role', 'status');
     uploadCopy.append(uploadTitle, uploadStatus);
@@ -344,7 +385,7 @@
     fileInput.accept = 'image/png,image/jpeg,image/webp';
     fileInput.hidden = true;
     fileInput.id = 'xc-cover-file';
-    const uploadBtn = action(isDe ? 'Datei wählen' : 'Bestand kiezen', () => fileInput.click(), 'btn small');
+    const uploadBtn = action(uiText('workspace.coverChooseFile'), () => fileInput.click(), 'btn small');
     uploadRow.append(uploadCopy, fileInput, uploadBtn);
 
     const grid = node('div', null, 'xc-cover-grid');
@@ -375,10 +416,11 @@
       choices.push({ btn, cover });
       grid.append(btn);
     }
-    addChoice(isDe ? 'Kein Bild' : 'Geen afbeelding', '');
+    addChoice(uiText('workspace.coverNone'), '');
+    const names = coverNames();
     for (const id of coverIds) {
       const asset = window.XpedElearningModel.XPED_ASSETS.find(item => item.id === id);
-      addChoice(asset.labels?.[lang] || (isDe && germanCoverNames[id]) || asset.label, asset.path);
+      addChoice(asset.labels?.[lang] || names[id] || asset.label, asset.path);
     }
     updateSelection();
 
@@ -387,12 +429,12 @@
       if (!chosen) return;
       file = chosen;
       uploadStatus.textContent = chosen.name;
-      $('dialog-error').textContent = '';
+      showDialogError('');
       updateSelection();
     });
 
     dialog(
-      isDe ? 'Titelbild ändern' : 'Afbeelding wijzigen',
+      uiText('workspace.coverChange'),
       [uploadRow, grid],
       uiText('workspace.save'),
       async () => {
@@ -422,12 +464,40 @@
         }
         workspace.cover = result.cover;
         void showCover(result.cover).catch(() => {});
-        notice(isDe ? 'Titelbild gespeichert.' : 'Afbeelding opgeslagen.');
+        notice(uiText('workspace.coverSaved'));
       },
       { wide: true },
     );
   }
 
+  // One quiet "Opgeslagen" beside a field that saves itself; an error becomes a notice with the reason.
+  async function autosave(status, save) {
+    const version = epoch;
+    status.textContent = uiText('workspace.saving');
+    status.className = 'xc-autosave';
+    delete status.dataset.tone;
+    status.setAttribute('role', 'status');
+    try {
+      await save();
+      if (!isCurrent(version)) return;
+      status.textContent = uiText('workspace.saved');
+    } catch (error) {
+      if (!isCurrent(version)) return;
+      status.textContent = error.message;
+      status.className = 'xc-autosave ac-notice ac-notice-inline';
+      status.dataset.tone = 'error';
+      status.setAttribute('role', 'alert');
+    }
+  }
+  // One main button: a presentation is presented, anything else is edited first.
+  function showPrimaryAction(course) {
+    const edit = $('edit'), present = $('present');
+    if (!present || course.role === 'translate') return;
+    const presenting = course.deliveryMode === 'presentation';
+    present.classList.toggle('is-secondary', !presenting);
+    edit.classList.toggle('is-secondary', presenting);
+    if (presenting) edit.before(present); else present.before(edit);
+  }
   function showCourseStatus(course) {
     const label = $('state-mark');
     const shareEnabled = !!course.share?.enabled;
@@ -458,7 +528,43 @@
       item.append(label, node('small', uiText('count.steps', { count: mod.steps })));
       $('stations').append(item);
     }
-    if (!modules.length) $('stations').append(node('li', uiText('workspace.emptyRoute')));
+    if (!modules.length) $('stations').append(emptyState(uiText('workspace.emptyRoute'), uiText('workspace.emptyRouteHelp'),
+      role === 'translate' ? [] : [link(uiText('workspace.edit'), path + '/bewerken', 'btn small')], 'li'));
+    showPrimaryAction(c);
+    const archive = $('archive');
+    if (archive) {
+      const label = () => { archive.textContent = c.archived ? uiText('library.unarchive') : uiText('library.archive'); };
+      label();
+      archive.addEventListener('click', async () => {
+        archive.disabled = true;
+        try {
+          c.archived = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/archive', { archived: !c.archived })).archived;
+          label();
+          notice(c.archived ? uiText('workspace.archived') : uiText('workspace.unarchived'));
+        } catch (error) { notice(error.message, null, 'error'); }
+        archive.disabled = false;
+      });
+    }
+    const kinds = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
+    const kind = kinds[c.deliveryMode] ? c.deliveryMode : 'elearning';
+    const kindSelect = $('kind');
+    if (!kindSelect) detail($('meta'), uiText('kind.label'), kinds[kind]);
+    else {
+      kindSelect.value = kind;
+      window.Xped.ux.enhanceNativeSelect(kindSelect);
+      kindSelect.addEventListener('change', async () => {
+        const before = c.deliveryMode;
+        try {
+          c.deliveryMode = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/kind', { deliveryMode: kindSelect.value })).deliveryMode;
+          showPrimaryAction(c);
+          notice(uiText('library.kindSaved'));
+        } catch (error) {
+          kindSelect.value = before || 'elearning';
+          window.Xped.ux.refreshEnhancedSelect(kindSelect);
+          notice(error.message, null, 'error');
+        }
+      });
+    }
     detail($('meta'), uiText('workspace.yourRole'), roles[role]);
     detail($('meta'), uiText('workspace.contentLanguage'), (c.defaultLanguage || 'nl').toUpperCase());
     detail($('meta'), uiText('workspace.updated'), date(c.updated_at));
@@ -471,20 +577,19 @@
     const deadline = $('deadline');
     if (deadline) {
       deadline.value = workspace.dueDate || '';
+      // A target date lies ahead; an earlier saved date stays visible until it is changed.
+      const today = new Date();
+      const iso = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+      deadline.min = workspace.dueDate && workspace.dueDate < iso ? workspace.dueDate : iso;
       window.Xped.i18n.localizeCalendars($('deadline-form'));
-      $('deadline-form').addEventListener('submit', async event => {
-        event.preventDefault();
-        const button = event.currentTarget.querySelector('button[type=submit]');
-        if (button.disabled) return;
-        button.disabled = true;
-        try {
-          const result = await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/translation-date',
-            {language: workspace.target, date: deadline.value || null});
-          workspace.dueDate = result.dueDate;
-          notice(uiText('workspace.deadlineSaved'));
-        } catch (error) { notice(error.message, null, 'error'); }
-        finally { button.disabled = false; }
-      });
+      $('deadline-form').addEventListener('submit', event => event.preventDefault());
+      // The date saves itself, like the other settings on this page.
+      deadline.addEventListener('change', () => autosave($('deadline-status'), async () => {
+        if (deadline.value && deadline.value < iso) throw new Error(uiText('workspace.deadlinePast'));
+        const result = await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/translation-date',
+          {language: workspace.target, date: deadline.value || null});
+        workspace.dueDate = result.dueDate;
+      }));
     } else if (workspace.dueDate) {
       const note = $('deadline-label');
       const time = node('time', window.Xped.i18n.date(new Date(workspace.dueDate + 'T12:00:00'), {dateStyle:'long'}));
@@ -494,19 +599,20 @@
     }
     $('review-only').addEventListener('change', showTranslations);
     showTranslations();
-    if ($('pause')) $('pause').addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = event.submitter;
-      button.disabled = true;
-      try { const result = await api(shareEndpoint, { action: 'update_public', pausedMessage: $('paused-message').value }); sharing.share = result.share; notice(uiText('workspace.noteSaved')); }
-      catch (error) { notice(error.message, null, 'error'); } finally { button.disabled = false; }
-    });
+    if ($('pause')) {
+      $('pause').addEventListener('submit', event => event.preventDefault());
+      // The note saves itself when the field is left, like the other settings on this page.
+      $('paused-message').addEventListener('change', () => autosave($('pause-status'), async () => {
+        const result = await api(shareEndpoint, { action: 'update_public', pausedMessage: $('paused-message').value });
+        if (sharing) sharing.share = result.share;
+      }));
+    }
     showView();
   }
   function showTranslations() {
     const rows = workspace.translations.filter(row => !$('review-only').checked || row.status !== 'translated');
     const list = $('translation-rows'); list.replaceChildren();
-    if (!rows.length) { list.append(node('p', uiText('workspace.translationsUpToDate'), 'xc-empty')); return; }
+    if (!rows.length) { list.append(emptyState(uiText('workspace.translationsUpToDate'), uiText('workspace.translationsUpToDateHelp'))); return; }
     const sourceLang = (workspace.course.defaultLanguage || 'nl').toUpperCase();
     const targetLang = (workspace.target || 'de').toUpperCase();
     const card = node('div', null, 'xc-translation-card');
@@ -612,6 +718,8 @@
       const copyEl = copyField('/start/' + encodeURIComponent(data.token), uiText('workspace.learnerLink'));
       copyEl.classList.toggle('is-inactive', !data.enabled);
       host.append(copyEl);
+      // A switched-off link can still be copied, but it says plainly that it does not work yet.
+      if (!data.enabled) host.append(noticeBox('warning', uiText('workspace.linkInactive')));
     }
     if (!$('sharing-settings')) return;
     $('paused-message').value = data.pausedMessage || '';
@@ -622,6 +730,17 @@
       if (input.disabled) input.setAttribute('aria-describedby','xc-response-dependency');
       else input.removeAttribute('aria-describedby');
       input.onchange = async () => {
+        // Switching the link on puts the expedition live; the first time, the author confirms that.
+        if (input.name === 'enabled' && input.checked && !workspace.course.hasPublished && !input.dataset.confirmed) {
+          input.checked = false;
+          dialog(uiText('workspace.publishTitle'), [node('p', uiText('workspace.publishHelp'))], uiText('workspace.publishConfirm'), async () => {
+            input.dataset.confirmed = 'true';
+            input.checked = true;
+            await input.onchange();
+          });
+          return;
+        }
+        delete input.dataset.confirmed;
         const controls = $('sharing-settings');
         controls.disabled = true;
         const version = epoch;
@@ -638,7 +757,9 @@
     }
     const groupsHost = $('groups'), groupsCount = $('groups-count'), addGroupBtn = $('add-group');
     if (groupsHost) {
-      const groups = Array.isArray(data.groups) ? data.groups : [];
+      const allGroups = Array.isArray(data.groups) ? data.groups : [];
+      // Archived and merged groups stay in the results; the results page brings them back.
+      const groups = allGroups.filter(group => !group.archived && !group.mergedInto);
       if (groupsCount) groupsCount.textContent = uiText('workspace.groupsCount', { count: groups.length, max: MAX_GROUPS });
       if (addGroupBtn) {
         addGroupBtn.disabled = groups.length >= MAX_GROUPS;
@@ -646,7 +767,7 @@
       }
       groupsHost.replaceChildren();
       if (!groups.length) {
-        groupsHost.append(node('li', uiText('workspace.noGroupsYet'), 'xc-empty'));
+        groupsHost.append(emptyState(uiText('workspace.noGroupsTitle'), uiText('workspace.noGroupsYet'), [], 'li'));
       } else {
         groups.forEach((group, index) => {
           const row = node('li', null, 'xc-group-item');
@@ -676,7 +797,7 @@
           const removeBtn = action(
             uiText('workspace.remove'),
             () => confirmInline(removeBtn, uiText('workspace.confirmRemoveGroup'), () => saveGroups(
-              groups.filter(item => item.slug !== group.slug),
+              { remove: group.slug, previous: group },
               uiText('workspace.groupRemoved'),
             )),
             'xc-text-action is-danger',
@@ -703,8 +824,8 @@
       const remove = action(uiText('workspace.revoke'), () => confirmInline(remove, uiText('workspace.confirmRevokeLink'), () => revoke('grant', grant)), 'xc-text-action is-danger');
       row.append(remove); grants.append(row);
     }
-    if (!members.children.length) members.append(node('li', uiText('workspace.onlyYou'), 'xc-empty'));
-    if (!grants.children.length) grants.append(node('li', uiText('workspace.noTranslatorLinks'), 'xc-empty'));
+    if (!members.children.length) members.append(emptyState(uiText('workspace.onlyYou'), uiText('workspace.onlyYouHelp'), [], 'li'));
+    if (!grants.children.length) grants.append(emptyState(uiText('workspace.noTranslatorLinks'), uiText('workspace.noTranslatorLinksHelp'), [], 'li'));
   }
   async function revoke(kind, target) {
     const member = kind === 'member';
@@ -733,8 +854,8 @@
       await loadSharing(true); notice(uiText('workspace.translatorLinkCreated'));
     });
   }
-  async function saveGroups(nextGroups, successMessage, autoCollect = false) {
-    const payload = { action: 'update_public', groups: nextGroups };
+  async function saveGroups(change, successMessage, autoCollect = false) {
+    const payload = { action: 'update_public', groupChange: change };
     if (autoCollect && !sharing?.share?.collectResponses) payload.collectResponses = true;
     const result = await api(shareEndpoint, payload);
     sharing.share = result.share;
@@ -762,10 +883,10 @@
       async data => {
         const cleaned = String(data.get('name') || '').trim();
         if (!cleaned) throw new Error(uiText('workspace.groupNameRequired'));
-        const next = existing
-          ? current.map(item => item.slug === existing.slug ? { slug: item.slug, name: cleaned } : item)
-          : [...current, { name: cleaned }];
-        await saveGroups(next, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
+        const change = existing
+          ? { update: { slug: existing.slug, field: 'name', previous: existing.name, value: cleaned } }
+          : { add: cleaned };
+        await saveGroups(change, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
       },
     );
   }
@@ -776,6 +897,16 @@
       if (data.get('title') !== title) throw new Error(uiText('workspace.titleMismatch'));
       await api(shareEndpoint, { action: 'update_public', rotateToken: true, confirmTitle: title });
       await loadSharing(true); notice(uiText('workspace.learnerLinkCreated'));
+    }, { danger: true });
+  }
+
+  function trashDialog() {
+    const title = workspace.course.title || uiText('workspace.course');
+    dialog(uiText('workspace.trashTitle'), [userText('strong', title), node('p', uiText('workspace.trashHelp'))], uiText('workspace.trashMove'), async () => {
+      await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/trash', {});
+      // The library offers the way back.
+      try { sessionStorage.setItem('xped-trashed', JSON.stringify({ id: courseId, title })); } catch { /* The trash list still shows it. */ }
+      location.assign('/expedities');
     }, { danger: true });
   }
 
@@ -1089,14 +1220,13 @@
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
       idBtn.append(avatar, info); first.append(idBtn);
 
-      const assigned = [...new Set(person.courses.map(course => course.role).filter(role => role !== 'owner'))];
-      const titles = person.admin ? [roles.admin] : [...(person.author ? [roles.author] : []), ...assigned.map(role => roles[role])];
       const roleCell = row.insertCell();
       if (person.admin) {
         roleCell.append(node('span', roles.admin, 'xc-role-static'));
       } else {
         const roleBtn = action('', event => openRoleMenu(event.currentTarget, person), 'xc-role-trigger');
-        roleBtn.append(node('span', titles.join(' · ') || roles[primaryRoleOf(person)]));
+        // The same role name as in the edit panel.
+        roleBtn.append(node('span', roles[primaryRoleOf(person)]));
         roleBtn.setAttribute('aria-haspopup', 'menu');
         roleBtn.setAttribute('aria-expanded', 'false');
         roleBtn.setAttribute('aria-label', uiText('workspace.changeRole') + ' · ' + (person.name || person.email));
@@ -1105,9 +1235,7 @@
 
       const courses = row.insertCell();
       if (person.courses.length) {
-        const courseCountLabel = lang === 'de'
-          ? (person.courses.length === 1 ? '1 Expedition' : number(person.courses.length) + ' Expeditionen')
-          : (person.courses.length === 1 ? '1 expeditie' : number(person.courses.length) + ' expedities');
+        const courseCountLabel = uiText('count.courses', { count: person.courses.length });
         const showCourses = action(courseCountLabel, event => {
           const list = node('ul', null, 'xc-course-list'); person.courses.forEach(course => {
             const li = node('li'), anchor = link(course.title, '/expedities/' + encodeURIComponent(course.id));
@@ -1140,7 +1268,7 @@
       const actions = row.insertCell();
       actions.className = 'xc-team-actions';
       const actionWrap = node('div', null, 'xc-team-actions-inner');
-      const editBtn = action(uiText('workspace.edit'), () => editTeamMemberDialog(person), 'xc-text-action');
+      const editBtn = action(uiText('workspace.edit'), () => editTeamMemberDialog(person), 'btn small');
       editBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name || person.email));
       actionWrap.append(editBtn);
       if (!person.admin) {
@@ -1148,7 +1276,7 @@
           const res = await api('/api/academy/team/member/delete', { email: person.email });
           if (!applyTeamSnapshot(res)) await refreshTeam();
           notice(uiText('workspace.memberDeleted'));
-        }), 'xc-text-action is-danger');
+        }), 'btn small danger');
         deleteBtn.setAttribute('aria-label', uiText('workspace.remove') + ' · ' + (person.name || person.email));
         actionWrap.append(deleteBtn);
       }
@@ -1160,11 +1288,23 @@
     $('team-list').replaceChildren(filters, card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
+  // Set by the presenter page in this browser; the session itself stops after 12 idle hours.
+  function showRunningPresentation() {
+    const link = $('present');
+    if (!link) return;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem('xped-presenting:' + courseId)) || 0; } catch { /* no reminder in a private window */ }
+    if (Date.now() - seen > 12 * 3600 * 1000) return;
+    link.textContent = uiText('workspace.presentResume');
+    link.classList.add('primary');
+    link.closest('.xc-hero-actions').after(node('p', uiText('workspace.presentRunning'), 'xc-running-note'));
+  }
   function bindControls() {
-    const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog };
+    const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);
+    showRunningPresentation();
     const frame = $('dialog');
     $('cancel').addEventListener('click', clearDialog); $('close').addEventListener('click', clearDialog);
     frame.addEventListener('click', event => {
@@ -1190,7 +1330,7 @@
       confirm.disabled = $('cancel').disabled = $('close').disabled = true;
       confirm.setAttribute('aria-busy','true');
       try { await handler(data); if (isCurrent(version)) clearDialog(); }
-      catch (error) { if (isCurrent(version)) $('dialog-error').textContent = error.message; }
+      catch (error) { if (isCurrent(version)) showDialogError(error.message); }
       finally { if (isCurrent(version)) { fields.inert = false; confirm.disabled = $('cancel').disabled = $('close').disabled = false; confirm.removeAttribute('aria-busy'); } }
     });
   }
@@ -1204,7 +1344,7 @@
     doc.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (!user || !user.emailVerified) {
       window.dispatchEvent(new CustomEvent('academy:workspace-access', { detail: { canCreate: false, studioAdmin: false, courses: [] } }));
-      state(user ? uiText('workspace.verifyEmail') : uiText('workspace.signInPrompt'), { signin:true });
+      state(user ? uiText('workspace.verifyEmail') : uiText('workspace.signInPrompt'), { signin:true, tone: user ? 'warning' : 'info' });
       return;
     }
     state(uiText('workspace.loading'), {busy:true});
@@ -1224,8 +1364,10 @@
       $('state').hidden = true; content.setAttribute('aria-busy','false');
     } catch (error) {
       if (!isCurrent(version)) return;
-      state(error.status === 403 ? uiText('workspace.forbidden') : error.message,
-        { contact: error.status === 403, retry: error.status !== 403 });
+      // A course that no longer exists says so once and offers the way back, not a retry.
+      if (error.status === 404 && !teamPage) state(uiText('workspace.courseGone'), { courses: true, tone: 'warning' });
+      else state(error.status === 403 ? uiText('workspace.forbidden') : error.message,
+        { contact: error.status === 403, retry: error.status !== 403, courses: error.status === 403 && !teamPage, tone: 'error' });
     }
   }
   $('retry').addEventListener('click', () => load(auth?.currentUser));
@@ -1234,5 +1376,5 @@
     auth = window.Xped.bootstrap.getAuth();
     client = window.Xped.auth.createAuthClient(auth);
     auth.onAuthStateChanged(load);
-  } catch (_) { state(uiText('workspace.authUnavailable')); }
+  } catch (_) { state(uiText('workspace.authUnavailable'), { tone: 'warning' }); }
 })();

@@ -1,35 +1,16 @@
 const { test, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
-const { existsSync } = require('node:fs');
-const { createServer } = require('node:net');
-const { once } = require('node:events');
+const { startAcademyServer } = require('./helpers/academy-server');
 
 let academy;
-let preview;
+let server;
 
 test.beforeAll(async () => {
-  const socket = createServer();
-  socket.listen(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const port = socket.address().port;
-  await new Promise(resolve => socket.close(resolve));
-  academy = 'http://127.0.0.1:' + port;
-  const python = existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3';
-  preview = spawn(python, ['scripts/run_ui_preview.py', '--academy-memory', '--port', String(port)], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let diagnostics = '';
-  preview.stderr.on('data', data => { diagnostics = (diagnostics + data).slice(-2000); });
-  await expect.poll(async () => {
-    if (preview.exitCode !== null) throw new Error('Academy preview stopped: ' + diagnostics);
-    try { return (await fetch(academy + '/healthz')).status; } catch (_) { return 0; }
-  }, { timeout: 20000 }).toBe(200);
+  server = await startAcademyServer();
+  academy = server.origin;
 });
 
 test.afterAll(async () => {
-  if (preview && preview.exitCode === null && preview.signalCode === null) {
-    const stopped = once(preview, 'exit');
-    preview.kill('SIGTERM');
-    await stopped;
-  }
+  await server?.stop();
 });
 
 test.beforeEach(async ({ page }) => {
@@ -128,6 +109,18 @@ test('the Academy sign-in returns home when given an unrelated destination', asy
 });
 
 
+for (const destination of ['/tekeningen', '/hulp']) {
+  test('the Academy sign-in returns to ' + destination, async ({ page }) => {
+    await page.goto(academy + '/inloggen?next=' + encodeURIComponent(destination));
+    await page.getByLabel('E-mailadres', { exact: true }).fill('studio@example.test');
+    await page.getByLabel('Wachtwoord', { exact: true }).fill('synthetic-preview-password');
+    await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
+    await expect(page).toHaveURL(academy + destination);
+    // Every Studio page, Hulp included, shows the signed-in account instead of "Instellingen".
+    await expect(page.locator('#ac-settings-label')).not.toHaveText('Instellingen');
+  });
+}
+
 test('an author can request a reset and receive a verification prompt after signing up', async ({ page }) => {
   await page.goto(academy + '/signin');
   await page.getByRole('button', { name: 'Wachtwoord vergeten?' }).click();
@@ -221,13 +214,20 @@ for (const layout of [
     await choose(folderTrigger, 'Te beoordelen');
     await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: shared.title, exact: true })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Map verwijderen' })).toBeHidden();
-    await page.getByRole('button', { name: 'Nieuwe map' }).click();
+    // The folder actions are one menu at the end of the folder controls.
+    const folderMenu = async item => {
+      await page.getByRole('button', { name: 'Mapacties' }).click();
+      await page.getByRole('menuitem', { name: item }).click();
+    };
+    await page.getByRole('button', { name: 'Mapacties' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Map verwijderen' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await folderMenu('Nieuwe map');
     await dialog.getByLabel('Mapnaam').fill('Placements');
     await dialog.getByRole('button', { name: 'Opslaan' }).click();
     await expect(filter).toHaveValue('personal');
     await expect(page.getByRole('heading', { name: 'Deze map is leeg' })).toBeVisible();
-    await page.getByRole('button', { name: 'Map hernoemen' }).click();
+    await folderMenu('Map hernoemen');
     await dialog.getByLabel('Mapnaam').fill('Archive');
     await dialog.getByRole('button', { name: 'Opslaan' }).click();
     await expect(filter.locator('option:checked')).toHaveText('Archive');
@@ -241,7 +241,7 @@ for (const layout of [
     await expect(page.getByRole('link', { name: course.title, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await testInfo.attach('folder-library', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-    await page.getByRole('button', { name: 'Map verwijderen' }).click();
+    await folderMenu('Map verwijderen');
     await expect(dialog).toContainText('Deelnemerslinks en antwoorden blijven beschikbaar');
     await dialog.getByRole('button', { name: 'Map verwijderen' }).click();
     await expect(filter).toHaveValue('*');
@@ -309,7 +309,7 @@ test('Dutch privacy details include a working contact link on a small screen', a
 test('a Studio user can download personal data and resume a confirmed deletion', async ({ page }) => {
   await signInToLibrary(page);
   await openAccountMenu(page);
-  await page.getByRole('link', { name: 'Mijn account' }).click();
+  await page.locator('#ac-settings-popover').getByRole('link', { name: 'Instellingen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Instellingen', exact: true })).toBeVisible();
   await page.route('**/api/academy/account/export', route => route.fulfill({
     json: { account: { email: 'studio@example.test' } },
@@ -445,9 +445,10 @@ for (const signedIn of [false, true]) {
         if (url.protocol === 'blob:') { expect(url.origin).toBe(academy); continue; }
         if (url.origin === 'https://xped.net') { expect(url.pathname).toMatch(/^\/(?:nl|de)\/$/); continue; }
         expect(url.origin, href).toBe(academy);
-        expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
+        expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|tekeningen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
       }
     }
+    expect((await page.request.post(academy + '/api/academy/courses/' + id + '/trash', { headers, data: {} })).status()).toBe(200);
     const removed = await page.request.delete(academy + '/api/elearning/expeditions/' + id, { headers });
     expect(removed.status()).toBe(200);
     expect(requested.some(url => url.hostname.includes('lecture-processor') || /\/(?:firebase-bootstrap|auth-utils|app-shell|shared-ui)\.(?:js|css)$/.test(url.pathname))).toBe(false);
@@ -628,10 +629,13 @@ test('Dutch exercise scores and German editing notices follow their own language
     granted, lease_token: 'synthetic-edit', editor: { name: 'A. Auteur', updated_at: Math.floor(Date.now() / 1000) - 180 },
   } }));
   await page.goto(academy + '/expedities/balans/bewerken?module=' + station.id + '&step=' + step.id);
-  const activity = page.locator('.xped-balance-stage').first();
-  await expect(activity.locator('.xped-balance-status')).toContainText('In balans');
-  await activity.locator('.xped-range.is-resource').press('End');
-  await expect(activity.locator('.xped-balance-status')).toContainText('Sterke draagkracht');
+  await page.locator('[data-mode=preview]').click();
+  const activity = page.locator('#el-preview-container .xb-picker');
+  await expect(activity.locator('.xb-status')).toHaveText('Kies hieronder wat bij jou speelt');
+  await activity.getByRole('tab', { name: /^Belastbaarheid/ }).click();
+  await activity.getByRole('button', { name: 'Herstel, nog geen score' }).click();
+  await activity.getByRole('radio', { name: '3' }).check();
+  await expect(activity.locator('.xb-status')).toHaveText('Sterke belastbaarheid');
   granted = false;
   await page.reload();
   await expect(page.getByText('A. Auteur bearbeitet diese Expedition', { exact: false })).toContainText('vor 3 Minuten');

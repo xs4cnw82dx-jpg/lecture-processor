@@ -1,0 +1,351 @@
+/* The Drawings page: every drawing of the Academy team, in folders, to make, change, remove and put back. */
+(function () {
+  'use strict';
+
+  const main = document.querySelector('[data-drawings]');
+  if (!main) return;
+  const xped = window.Xped;
+  const uiText = xped.i18n.t;
+  const { el } = xped.dom;
+  const Studio = window.XpedDrawingStudio;
+  const status = document.getElementById('xd-status');
+  const grid = document.getElementById('xd-grid');
+  const empty = document.getElementById('xd-empty');
+  const folderList = document.getElementById('xd-folder-list');
+  const shelfTitle = document.getElementById('xd-shelf-title');
+  const search = document.getElementById('xd-search');
+  const rename = document.getElementById('xd-folder-rename');
+  const removeFolder = document.getElementById('xd-folder-remove');
+  const removedHelp = document.getElementById('xd-removed-help');
+  const signIn = document.getElementById('xd-signin');
+  const retry = document.getElementById('xd-retry');
+  const capacity = document.getElementById('xd-capacity');
+  const folderRecovery = document.getElementById('xd-folder-recovery');
+  const ALL = '*';
+  const LOOSE = '';
+  const REMOVED = '-';
+  let data = null;
+  let view = ALL;
+  let auth;
+  try { auth = xped.bootstrap.getAuth(); } catch (_) {
+    status.textContent = uiText('drawing.loadFailed');
+    return;
+  }
+
+  const folderName = id => (data.folders.find(folder => folder.id === id) || {}).name || '';
+
+  /* A dialog in the Academy look: a heading with a close button, then the content and the buttons. */
+  function frame(heading) {
+    const box = el('dialog', 'el-dialog xd-confirm');
+    box.setAttribute('closedby', 'any');
+    const head = el('div', 'el-dialog-header');
+    const title = el('h2', '', heading);
+    title.id = 'xd-dialog-title-' + Math.random().toString(36).slice(2, 8);
+    box.setAttribute('aria-labelledby', title.id);
+    const closer = el('form');
+    closer.method = 'dialog';
+    const close = el('button', 'el-icon-btn', '×');
+    close.type = 'submit';
+    close.setAttribute('aria-label', uiText('drawing.close'));
+    closer.append(close);
+    head.append(title, closer);
+    const body = el('form', 'el-dialog-body');
+    body.noValidate = true;
+    const actions = el('div', 'el-dash-actions');
+    const no = el('button', 'btn', uiText('drawing.cancel'));
+    no.type = 'button';
+    no.addEventListener('click', () => box.close());
+    box.append(head, body);
+    document.body.append(box);
+    return { box, body, actions, no };
+  }
+  /* A question with two answers. Resolves true when confirmed. */
+  function confirmChoice(heading, text, yes, danger) {
+    return new Promise(resolve => {
+      const view = frame(heading);
+      const message = el('p', '', text);
+      message.id = view.box.getAttribute('aria-labelledby') + '-text';
+      view.box.setAttribute('aria-describedby', message.id);
+      const ok = el('button', 'btn ' + (danger ? 'danger' : 'primary'), yes);
+      ok.type = 'submit';
+      let answer = false;
+      view.body.addEventListener('submit', event => { event.preventDefault(); answer = true; view.box.close(); });
+      view.actions.append(view.no, ok);
+      view.body.append(message, view.actions);
+      view.box.addEventListener('close', () => { view.box.remove(); resolve(answer); });
+      view.box.showModal();
+      view.no.focus();
+    });
+  }
+  /* One line of text, such as the name of a folder. Resolves with the text, or null. */
+  function askName(heading, current) {
+    return new Promise(resolve => {
+      const view = frame(heading);
+      const input = el('input');
+      input.type = 'text';
+      input.maxLength = 60;
+      input.value = current || '';
+      input.id = 'xd-name-input';
+      const label = el('label', '', uiText('drawing.folderName'));
+      label.htmlFor = input.id;
+      const wrap = el('div', 'el-field');
+      wrap.append(label, input);
+      const ok = el('button', 'btn primary', uiText('drawing.save'));
+      ok.type = 'submit';
+      let answer = null;
+      view.body.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!input.value.trim()) { input.focus(); return; }
+        answer = input.value.trim();
+        view.box.close();
+      });
+      view.actions.append(view.no, ok);
+      view.body.append(wrap, view.actions);
+      view.box.addEventListener('close', () => { view.box.remove(); resolve(answer); });
+      view.box.showModal();
+      input.select();
+    });
+  }
+  function toast(text, type) {
+    xped.ux.toast(text, { type: type || 'success', scope: 'drawings' });
+  }
+  /* One action on the page: its button waits while it runs, and a failure is said instead of passing silently. */
+  async function run(button, action) {
+    if (button && button.getAttribute('aria-busy') === 'true') return;
+    const controls = window.XpedAcademyControls;
+    if (controls && button) controls.busy(button, true);
+    else if (button) button.disabled = true;
+    try {
+      await action();
+    } catch (failure) {
+      toast(failure && failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.actionFailed'), 'error');
+    } finally {
+      if (controls && button) controls.busy(button, false);
+      else if (button) button.disabled = false;
+    }
+  }
+
+  function drawFolders() {
+    const kept = data.drawings;
+    const loose = kept.filter(item => !folderName(item.folder)).length;
+    const entries = [[ALL, uiText('drawing.all'), kept.length]]
+      .concat(data.folders.map(folder => [folder.id, folder.name, folder.count]))
+      .concat(loose ? [[LOOSE, uiText('drawing.noFolder'), loose]] : [])
+      .concat([[REMOVED, uiText('drawing.removedView'), data.removed.length]]);
+    folderList.replaceChildren(...entries.map(([id, name, count]) => {
+      const row = el('li');
+      const choice = el('button', 'xd-folder' + (id === REMOVED ? ' is-removed' : ''));
+      choice.type = 'button';
+      choice.dataset.folder = id;
+      if (view === id) choice.setAttribute('aria-current', 'true');
+      choice.append(el('span', 'xd-folder-name', name), el('span', 'xd-folder-count', count));
+      choice.addEventListener('click', () => selectFolder(id));
+      row.append(choice);
+      return row;
+    }));
+  }
+
+  function selectFolder(id) {
+    view = id;
+    drawFolders();
+    drawShelf();
+    folderList.querySelector('[aria-current]').focus();
+  }
+
+  function drawShelf() {
+    const removedView = view === REMOVED;
+    const own = view !== ALL && view !== LOOSE && !removedView;
+    shelfTitle.textContent = removedView ? uiText('drawing.removedView') : view === ALL ? uiText('drawing.all') : view === LOOSE ? uiText('drawing.noFolder') : folderName(view);
+    rename.hidden = removeFolder.hidden = !own;
+    const words = search.value.trim().toLowerCase();
+    const source = removedView ? data.removed : data.drawings;
+    const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !folderName(item.folder) : item.folder === view))
+      && (!words || item.title.toLowerCase().includes(words)));
+    removedHelp.hidden = !removedView || !list.length;
+    grid.replaceChildren(...list.map(item => {
+      const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
+      if (removedView) {
+        const open = card.querySelector('.xd-card-open');
+        open.disabled = true;
+        const actions = el('div', 'xd-card-actions');
+        const back = el('button', 'btn small', uiText('drawing.restore'));
+        back.type = 'button';
+        back.addEventListener('click', () => run(back, async () => { await Studio.library.restore(item.id); await load(); }));
+        const gone = el('button', 'btn small danger', uiText('drawing.removeForGood'));
+        gone.type = 'button';
+        gone.addEventListener('click', async () => {
+          if (!await confirmChoice(uiText('drawing.removeForGoodTitle'), uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) return;
+          await run(gone, async () => {
+            try {
+              await Studio.library.purge(item.id, item.trashVersion);
+            } catch (failure) {
+              if (failure.code !== 'drawing_trash_changed' && failure.status !== 404) throw failure;
+              toast(uiText('drawing.trashChanged'), 'error');
+            }
+            await load();
+          });
+        });
+        actions.append(back, gone);
+        card.append(actions);
+      }
+      return card;
+    }));
+    grid.hidden = !list.length;
+    status.hidden = true;
+    empty.hidden = Boolean(list.length);
+    if (!list.length) showEmpty(search.value.trim(), own);
+  }
+
+  function showEmpty(query, inFolder) {
+    const title = empty.querySelector('h3');
+    const text = empty.querySelector('p');
+    const action = empty.querySelector('button');
+    const scope = shelfTitle.textContent;
+    if (query) {
+      title.textContent = uiText('drawing.emptySearch');
+      text.textContent = uiText('drawing.emptySearchIn', { query, name: scope });
+      action.textContent = uiText('drawing.clearSearch');
+      action.onclick = () => { search.value = ''; drawShelf(); search.focus(); };
+    } else if (view === REMOVED) {
+      title.textContent = uiText('drawing.emptyTrash');
+      text.textContent = uiText('drawing.removedHelp');
+      action.textContent = uiText('drawing.all');
+      action.onclick = () => selectFolder(ALL);
+    } else {
+      title.textContent = inFolder ? uiText('drawing.emptyFolderTitle') : uiText('drawing.empty');
+      text.textContent = inFolder ? uiText('drawing.emptyFolderBody', { name: scope }) : uiText('drawing.emptyLibraryBody');
+      const full = data.capacity && data.capacity.state === 'full';
+      if (full) text.textContent = uiText('drawing.fullSave');
+      action.textContent = full ? uiText('drawing.removedView') : inFolder ? uiText('drawing.createInFolder') : uiText('drawing.createFirst');
+      action.onclick = full ? () => selectFolder(REMOVED) : () => open(null, action);
+    }
+  }
+
+  /* Opens a drawing, with its code, in the editor. The card waits while the code loads. */
+  async function open(item, trigger) {
+    let drawing = null;
+    if (item) {
+      await run(trigger, async () => { drawing = await Studio.full(item); });
+      if (!drawing) return;
+    }
+    const saved = await Studio.openEditor({
+      heading: item ? uiText('drawing.edit') : uiText('drawing.new'),
+      drawing: drawing || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
+      folders: data.folders,
+      // The version the author started from: a change by someone else in the meantime is not overwritten.
+      onSave: fields => (item ? Studio.library.update(item.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt }))
+        : Studio.library.create(fields)).then(result => result.drawing),
+      onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
+        .then(result => result.drawing) : null,
+      onRemove: item ? async () => {
+        if (!await confirmChoice(uiText('drawing.removeTitle'), uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
+        let removed = false;
+        await run(null, async () => { await Studio.library.remove(item.id); removed = true; await load(); });
+        return removed;
+      } : null,
+      reloadable: !!item,
+    });
+    if (saved && saved.reload) {
+      await load();
+      const latest = data && data.drawings.find(entry => entry.id === item.id);
+      if (latest) open(latest);
+      return;
+    }
+    if (saved) {
+      toast(uiText('drawing.saved'));
+      await load();
+    }
+  }
+
+  /* A full library keeps no new drawing, also none from a course: the page says so before it happens. */
+  function showCapacity(state) {
+    const full = state && state.state === 'full';
+    capacity.hidden = !state || !state.state;
+    if (capacity.hidden) return;
+    const numbers = { count: xped.i18n.number(state.count), max: xped.i18n.number(state.limit) };
+    capacity.querySelector('.ac-notice-text').textContent = full ? uiText('drawing.full', numbers) : uiText('drawing.nearlyFull', numbers);
+  }
+
+  function showFolderRecovery(folders) {
+    folderRecovery.hidden = !folders.length;
+    const actions = folderRecovery.querySelector('.ac-notice-actions');
+    actions.replaceChildren(...folders.map(folder => {
+      const finish = el('button', 'btn small', uiText('drawing.finishFolderRemoval', { name: folder.name }));
+      finish.type = 'button';
+      finish.addEventListener('click', () => run(finish, async () => {
+        await Studio.library.removeFolder(folder.id);
+        await load();
+        (actions.querySelector('button') || folderList.querySelector('[aria-current]')).focus();
+      }));
+      return finish;
+    }));
+  }
+
+  // The first complete list. Buttons that need it wait for it instead of doing nothing.
+  let markLoaded;
+  const loaded = new Promise(resolve => { markLoaded = resolve; });
+  async function load() {
+    retry.hidden = true;
+    try {
+      data = await Studio.library.list();
+    } catch (failure) {
+      status.hidden = false;
+      empty.hidden = true;
+      grid.hidden = true;
+      status.textContent = failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.loadFailed');
+      retry.hidden = failure.status === 403;
+      if (data) throw failure;
+      return;
+    }
+    if (view === LOOSE && !data.drawings.some(item => !folderName(item.folder))) view = ALL;
+    else if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
+    showFolderRecovery(data.closingFolders || []);
+    showCapacity(data.capacity);
+    drawFolders();
+    drawShelf();
+    markLoaded();
+  }
+
+  const newDrawing = document.getElementById('xd-new');
+  newDrawing.addEventListener('click', async () => {
+    if (newDrawing.getAttribute('aria-busy') === 'true') return;
+    if (!data) await run(newDrawing, () => loaded);
+    if (data) open(null);
+  });
+  const newFolder = document.getElementById('xd-new-folder');
+  newFolder.addEventListener('click', async () => {
+    const name = await askName(uiText('drawing.newFolder'));
+    if (!name) return;
+    await run(newFolder, async () => {
+      const made = await Studio.library.createFolder(name);
+      view = made.folder.id;
+      await load();
+    });
+  });
+  rename.addEventListener('click', async () => {
+    const name = await askName(uiText('drawing.renameFolder'), folderName(view));
+    if (!name) return;
+    await run(rename, async () => { await Studio.library.renameFolder(view, name); await load(); });
+  });
+  removeFolder.addEventListener('click', async () => {
+    if (!await confirmChoice(uiText('drawing.removeFolder'), uiText('drawing.removeFolderConfirm', { name: folderName(view) }), uiText('drawing.removeFolder'), true)) return;
+    await run(removeFolder, async () => {
+      await Studio.library.removeFolder(view);
+      view = ALL;
+      await load();
+    });
+  });
+  search.addEventListener('input', () => { if (data) drawShelf(); });
+  retry.addEventListener('click', () => run(retry, load));
+  auth.onAuthStateChanged(user => {
+    signIn.hidden = Boolean(user);
+    if (!user) {
+      empty.hidden = true;
+      grid.hidden = true;
+      status.hidden = false;
+      status.textContent = uiText('drawing.signIn');
+      return;
+    }
+    load();
+  });
+})();

@@ -7,6 +7,7 @@
   data-expedition-id="{{ expedition_id }}"
   data-grant-token="{{ grant_token }}"
   data-initial-mode="{{ initial_mode }}"
+  data-instagram-posts="{{ url_for('static', filename='data/xped-instagram-posts.json') }}"
 {% endblock %}
 {% block title %}{% if initial_mode == 'translate' %}{{ 'Übersetzen' if academy_locale == 'de' else 'Vertalen' }}{% else %}{{ 'Expedition bearbeiten' if academy_locale == 'de' else 'Expeditie bewerken' }}{% endif %} · xPED Academy{% endblock %}
 {% block body %}
@@ -29,10 +30,14 @@
       </nav>
       <div class="el-title-wrap">
         <textarea rows="1" class="el-title-input" id="el-exp-title" aria-label="{{ tr("Expedition title") }}" maxlength="200"></textarea>
+        {# On a phone the name shows here, ending in "…" when it is longer than the bar; tapping it edits the field below. #}
+        <span class="el-title-shown" id="el-title-shown" aria-hidden="true"></span>
         <button type="button" class="el-btn el-btn-sm" id="el-title-done">{{ tr("Done") }}</button>
-        <span id="el-share-visibility" hidden></span>
-        <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>
-        <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden>{{ tr("Retry save") }}</button>
+        <div class="ac-editor-status">
+          <span id="el-share-visibility" hidden></span>
+          <span class="el-save-chip" id="el-save-state" role="status" aria-live="polite">{{ tr("Loading…") }}</span>
+          <button type="button" class="el-btn el-btn-sm el-save-retry" id="el-save-retry" hidden><span class="el-save-retry-label">{{ xped_t('builder.retryShort') }}</span></button>
+        </div>
       </div>
     </div>
 
@@ -63,19 +68,49 @@
     </div>
   </header>
 
+  {# Why saving stopped and how full the course is, in the shared notice component. #}
+  <div id="el-save-notices" class="el-save-notices"></div>
+
   <div id="el-return-responses" class="el-return-bar" hidden>
     <span>{{ tr("Opened from Responses review comments.") }}</span>
     <a id="el-return-responses-link" href="{{ url_for('academy.library') }}" class="el-btn el-btn-sm">{{ tr("Back to Responses") }}</a>
+  </div>
+
+  {# Shown once per session on a phone; it joins the notice about the editing turn when both apply. #}
+  <div id="ac-small-screen" class="ac-notice ac-editor-notice" data-tone="info" role="status" hidden>
+    <p class="ac-notice-text">{{ xped_t('builder.smallScreen') }}</p>
+    <div class="ac-notice-actions">
+      <button type="button" class="btn small" id="ac-small-preview">{{ xped_t('builder.stepPreview') }}</button>
+      <button type="button" class="btn small" id="ac-small-go">{{ xped_t('builder.smallGo') }}</button>
+    </div>
   </div>
 
   {% include 'academy/builder_workspace.html' %}
   {% include 'elearning/builder_translation.html' %}
   {% include 'academy/builder_preview.html' %}
   {% include 'academy/builder_dialogs.html' %}
+  <dialog class="el-dialog" id="ac-step-dialog" closedby="any" aria-labelledby="ac-step-dialog-title">
+    <div class="el-dialog-header">
+      <h2 id="ac-step-dialog-title">{{ xped_t('builder.stepSettings') }}</h2>
+      <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>
+    </div>
+    <div class="el-dialog-body">
+      <p id="ac-step-dialog-name" translate="no"></p>
+      <div id="ac-step-dialog-body"></div>
+      <div class="el-dash-actions"><button type="button" class="btn primary" id="ac-step-done">{{ xped_t('builder.stepDone') }}</button></div>
+    </div>
+  </dialog>
   {% include 'academy/runtime.html' %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_route_map_js) }}"></script>
+  <script src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
+  <script src="{{ academy_script('js/xped-drawing-colors.js') }}"></script>
+  <script src="{{ academy_script('js/academy-drawing-studio.js') }}"></script>
+  <script src="{{ academy_script('js/academy-slide-view.js') }}"></script>
+  <script src="{{ academy_script('js/academy-phone-view.js') }}"></script>
+  <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>
+  <script src="{{ academy_script('js/academy-end-cards.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_builder_js) }}"></script>
 {% endblock %}

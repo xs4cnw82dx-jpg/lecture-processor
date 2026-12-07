@@ -14,12 +14,14 @@ from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import elearning_service as studio
-from lecture_processor.services import elearning_storage
+from lecture_processor.services import academy_drawing_library, elearning_storage
 
 
 academy_account_bp = Blueprint('academy_account', __name__)
 _PAGE = 12
 LIVE_SESSIONS = 'elearning_live_sessions'
+# Which session a presenter started last for a course; each names its presenter.
+LIVE_POINTERS = 'elearning_live_running'
 
 
 @academy_account_bp.before_request
@@ -205,7 +207,8 @@ def _move(db, course_id, uid, email, destination):
     if db.atomic(transfer) == 'unfinished':
         # Finish only an already-deleted course or a copy that never became usable.
         # The deletion tombstone prevents the copy from publishing during this step.
-        elearning_storage.delete_expedition(db, course_id, uid)
+        elearning_storage.delete_expedition(
+            db, course_id, uid, before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
 
 
 def _remove_upload_identity(db, asset_id, uid):
@@ -236,6 +239,17 @@ def _reassign_live_session(db, code, uid, destination):
     db.atomic(reassign)
 
 
+def _remove_drawing_attribution(db, drawing_id, email):
+    path = f'{academy_drawing_library.DRAWINGS}/{drawing_id}'
+    def scrub(tx):
+        fields = ['updatedBy', 'deletedBy']
+        row = tx.get(path, fields=fields) or {}
+        matching = [key for key in fields if row.get(key) == email]
+        if matching:
+            tx.update_fields(path, {}, remove=matching)
+    db.atomic(scrub)
+
+
 def _transfer_page(db, uid, email, destination):
     # Each successful operation removes its own query match. A retry or another
     # tab can resume without a cursor, collection-wide batch, or duplicate copy.
@@ -259,11 +273,25 @@ def _transfer_page(db, uid, email, destination):
     remaining -= len(assets)
     if not remaining:
         return False
+    if email:
+        for field in ('updatedBy', 'deletedBy'):
+            rows = db.list(academy_drawing_library.DRAWINGS, field, email, fields=[field], limit=remaining)
+            for row in rows:
+                _remove_drawing_attribution(db, row['_id'], email)
+            remaining -= len(rows)
+            if not remaining:
+                return False
     # Courses moved above, so each session's course now names its new owner.
     sessions = db.list(LIVE_SESSIONS, 'ownerUid', uid, limit=remaining, fields=['ownerUid'])
     for session in sessions:
         _reassign_live_session(db, session['_id'], uid, destination)
     remaining -= len(sessions)
+    if not remaining:
+        return False
+    pointers = db.list(LIVE_POINTERS, 'ownerUid', uid, limit=remaining, fields=['ownerUid'])
+    for pointer in pointers:
+        db.delete(LIVE_POINTERS + '/' + pointer['_id'])
+    remaining -= len(pointers)
     if not remaining:
         return False
     # Folders and per-author settings such as the default-folder marker.

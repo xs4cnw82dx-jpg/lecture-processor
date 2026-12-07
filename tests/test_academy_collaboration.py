@@ -1,5 +1,5 @@
 """Course sharing and team grants use the Academy's actual authorization boundaries."""
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
@@ -13,19 +13,23 @@ import pytest
 from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.services import elearning_service as service
 from scripts.academy_preview import academy_preview
+from tests.support.strict_transactions import StrictTransactionStore
 
 ADMIN = {'Authorization': 'Bearer academy-preview-token'}
 EDITOR = {'Authorization': 'Bearer academy-preview-editor'}
 TRANSLATOR = {'Authorization': 'Bearer academy-preview-translator'}
 
 
-@pytest.fixture()
-def studio(tmp_path):
+@pytest.fixture(params=['single', 'retried'])
+def studio(request, tmp_path):
+    """Every scenario also runs with each transaction run twice, as Firestore does after a conflict."""
     with academy_preview(tmp_path / 'synthetic.json', memory=True) as app:
-        client = app.test_client()
-        response = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Samen leren'})
-        assert response.status_code == 201, response.json
-        yield client, response.json['expedition']
+        store = service._store(None) if request.param == 'single' else StrictTransactionStore(retry_once=True)
+        with patch.object(service, '_store', return_value=store):
+            client = app.test_client()
+            response = client.post('/api/elearning/expeditions', headers=ADMIN, json={'title': 'Samen leren'})
+            assert response.status_code == 201, response.json
+            yield client, response.json['expedition']
 
 
 def test_hub_enforces_course_roles_and_omits_management_markup_until_authorized(studio):
@@ -194,7 +198,7 @@ def test_rename_and_cover_endpoints_enforce_editor_access_and_persist(studio):
 
     assert client.post(path + '/title', headers=ADMIN, json={'title': '   '}).status_code == 400
     assert client.post(path + '/title', headers=EDITOR, json={'title': 'Nieuwe routetitel'}).status_code == 403
-    assert client.post(path + '/cover', json={'cover': {'kind': 'none'}}).status_code == 403
+    assert client.post(path + '/cover', json={'cover': {'kind': 'none'}}).status_code == 401
     assert client.post('/api/academy/team/invitations', headers=ADMIN,
                        json={'role': 'edit', 'email': 'editor@example.test', 'courses': [eid]}).status_code == 201
     assert client.post(path + '/title', headers=TRANSLATOR, json={'title': 'Hernoemd'}).status_code == 403
@@ -431,6 +435,77 @@ def test_a_named_invitation_keeps_the_avatar_already_chosen_for_that_person(stud
     ('/api/academy/team/member/delete', {}),
     ('/api/academy/team/member/update', {'role': 'translate'}),
 ])
+def test_team_access_change_includes_trashed_courses(studio, endpoint, body):
+    client, active = studio
+    email = 'editor@example.test'
+    library = '/api/elearning/expeditions'
+    retired = client.post(library, headers=ADMIN, json={'title': 'Afgeronde route'}).json['expedition']
+    assert client.post('/api/academy/team/invitations', headers=ADMIN, json={
+        'email': email, 'role': 'author', 'courses': [active['id'], retired['id']],
+    }).status_code == 201
+    trash = f"/api/academy/courses/{retired['id']}/trash"
+    assert client.post(trash, headers=ADMIN).status_code == 200
+
+    data = {'email': email, **body}
+    if body:
+        data['courses'] = [active['id']]
+    change = client.post(endpoint, headers=ADMIN, json=data)
+    assert change.status_code == 200, change.json
+    assert client.get(library, headers=EDITOR).json['canCreate'] is False
+    assert client.delete(trash, headers=ADMIN).status_code == 200
+    remaining = {row['id']: row['role'] for row in client.get(library, headers=EDITOR).json['expeditions']}
+    assert remaining == ({active['id']: 'translate'} if body else {})
+
+
+@pytest.mark.parametrize('endpoint', ['/api/academy/team/member/delete', '/api/academy/team/member/update'])
+def test_team_access_change_cancels_only_its_members_pending_undo(studio, monkeypatch, endpoint):
+    client, course = studio
+    stamp = service.now()
+    monkeypatch.setattr(service, 'now', lambda: stamp)
+    email, colleague = 'editor@example.test', 'colleague@example.test'
+    library = '/api/elearning/expeditions'
+    kept = client.post(library, headers=ADMIN, json={'title': 'Actieve route'}).json['expedition']
+    sharing = f"{library}/{course['id']}/sharing"
+    undo = {}
+    for member in (email, colleague):
+        assert client.post(sharing, headers=ADMIN, json={'action': 'add_member', 'email': member, 'role': 'edit'}).status_code == 200
+        undo[member] = client.post(sharing, headers=ADMIN, json={'action': 'remove_member', 'email': member}).json['undo']
+    # This course now has no members, but the owner's undo window is still open.
+    trash = f"/api/academy/courses/{course['id']}/trash"
+    assert client.post(trash, headers=ADMIN).status_code == 200
+    data = {'email': email}
+    if endpoint.endswith('update'):
+        data.update(role='translate', courses=[kept['id']])
+    assert client.post(endpoint, headers=ADMIN, json=data).status_code == 200
+    assert client.delete(trash, headers=ADMIN).status_code == 200
+    for member, status in ((email, 409), (colleague, 200)):
+        result = client.post(sharing, headers=ADMIN, json={'action': 'restore_member', 'email': member, 'undo': undo[member]})
+        assert result.status_code == status
+
+
+def test_team_changes_only_apply_to_the_admins_courses_and_never_grant_into_trash(studio):
+    client, course = studio
+    email = 'editor@example.test'
+    library, team = '/api/elearning/expeditions', '/api/academy/team'
+    assert client.post(team + '/invitations', headers=ADMIN, json={'role': 'author', 'email': 'translator@example.test'}).status_code == 201
+    other = client.post(library, headers=TRANSLATOR, json={'title': 'Andere auteur'}).json['expedition']
+    other_sharing = f"{library}/{other['id']}/sharing"
+    assert client.post(other_sharing, headers=TRANSLATOR, json={'action': 'add_member', 'email': email, 'role': 'edit'}).status_code == 200
+    assert client.post(team + '/invitations', headers=ADMIN, json={'role': 'author', 'email': email}).status_code == 201
+
+    assert client.post(f"/api/academy/courses/{course['id']}/trash", headers=ADMIN).status_code == 200
+    for course_id, status in ((course['id'], 404), (other['id'], 403)):
+        result = client.post(team + '/member/update', headers=ADMIN, json={'email': email, 'role': 'translate', 'courses': [course_id]})
+        assert result.status_code == status
+    assert client.get(library, headers=EDITOR).json['canCreate'] is True
+    assert client.post(team + '/member/delete', headers=ADMIN, json={'email': email}).status_code == 200
+    assert client.get(other_sharing, headers=TRANSLATOR).json['members'] == [{'email': email, 'role': 'edit'}]
+
+
+@pytest.mark.parametrize('endpoint, body', [
+    ('/api/academy/team/member/delete', {}),
+    ('/api/academy/team/member/update', {'role': 'translate'}),
+])
 def test_member_changes_include_a_course_the_member_joined_while_the_request_ran(studio, monkeypatch, endpoint, body):
     client, course = studio
     email = 'busy@example.test'
@@ -498,3 +573,26 @@ def test_member_removal_finds_the_courses_inside_its_firestore_transaction(studi
     assert members == {'course-a': {'stay@example.test': 'edit'}, 'course-b': {}}
     deleted = {write.delete.rsplit('/', 2)[-2] for write in commit.writes if write.delete}
     assert deleted == {'academy_authors', 'academy_member_profiles'}
+
+
+def test_a_course_has_a_kind_and_can_be_archived_without_closing_anything(studio):
+    client, course = studio
+    path = f'/api/academy/courses/{course["id"]}'
+    client.post('/api/academy/team/invitations', headers=ADMIN, json={'role': 'edit', 'email': 'editor@example.test', 'courses': [course['id']]})
+
+    def listed():
+        return next(row for row in client.get('/api/elearning/expeditions', headers=ADMIN).json['expeditions'] if row['id'] == course['id'])
+
+    assert listed()['deliveryMode'] == 'elearning' and not listed().get('archived')
+    assert client.post(path + '/kind', headers=EDITOR, json={'deliveryMode': 'presentation'}).json == {'deliveryMode': 'presentation'}
+    assert listed()['deliveryMode'] == 'presentation'
+    assert client.post(path + '/kind', headers=ADMIN, json={'deliveryMode': 'webinar'}).status_code == 400
+    assert client.post(path + '/kind', headers=TRANSLATOR, json={'deliveryMode': 'hybrid'}).status_code == 403
+
+    link = client.post(f'/api/elearning/expeditions/{course["id"]}/sharing', headers=ADMIN, json={'action': 'update_public', 'enabled': True}).json['share']['token']
+    assert client.post(path + '/archive', headers=EDITOR, json={'archived': True}).status_code == 403
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': 'ja'}).status_code == 400
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': True}).json == {'archived': True}
+    assert listed()['archived'] and client.get('/api/elearning/public/' + link).status_code == 200
+    assert client.post(path + '/archive', headers=ADMIN, json={'archived': False}).json == {'archived': False}
+    assert not listed().get('archived')

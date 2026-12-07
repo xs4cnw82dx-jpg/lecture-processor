@@ -133,6 +133,11 @@
   }
   if (templateSelect) {
     templateSelect.addEventListener('change', renderTemplatePreview);
+    // A live template is meant for presenting; the author can still choose differently.
+    templateSelect.addEventListener('change', function () {
+      var kind = document.querySelector('#el-new-kind input[value="' + ({ 'wij-teams-live': 'presentation', 'bedrijven-fysiek': 'hybrid' }[templateSelect.value] || 'elearning') + '"]');
+      if (kind) kind.checked = true;
+    });
     renderTemplatePreview();
   }
 
@@ -168,8 +173,6 @@
     return link;
   }
 
-  function copyLabel(nl, de) { return document.documentElement.lang === 'de' ? de : nl; }
-
   function pendingCopyRow(expedition) {
     var row = document.createElement('tr');
     row.className = 'el-exp-row xc-copy-pending';
@@ -177,10 +180,10 @@
     row.tabIndex = -1;
     row.setAttribute('aria-busy', 'true');
     var title = document.createElement('h2');
-    title.textContent = copyLabel('Kopie van ', 'Kopie von ') + expedition.title;
+    title.textContent = uiText('library.copyOf', { title: expedition.title });
     title.translate = false;
     var message = document.createElement('span');
-    message.textContent = copyLabel('Wordt gekopieerd…', 'Wird kopiert…');
+    message.textContent = uiText('library.copying');
     var cell = row.insertCell();
     cell.colSpan = 7;
     cell.append(title, message);
@@ -224,6 +227,19 @@
 
   function renderExpeditions(items) {
     if (folders && folders.selected()) items = items.filter(folders.matches);
+    if (library) {
+      var everything = items;
+      items = library.filtered(items);
+      if ((everything.length || library.otherView()) && !items.length) {
+        library.table(function () { renderExpeditions(allExpeditions); });
+        grid.replaceChildren();
+        library.showHelp(false);
+        statusEl.textContent = '';
+        var viewEmpty = library.emptyState();
+        if (viewEmpty) grid.appendChild(viewEmpty);
+        return;
+      }
+    }
     var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
     if (searchInput) searchInput.hidden = items.length < 2 && !q;
     coverObserver.disconnect();
@@ -242,6 +258,17 @@
       if (folders && folders.selected()) {
         h2.textContent = uiText('No expeditions in this folder');
         body.appendChild(h2);
+        if (library) {
+          // An empty folder says how expeditions get there and offers the way back to all of them.
+          var folderHelp = document.createElement('p');
+          folderHelp.textContent = uiText('library.emptyFolderHelp');
+          var showAll = document.createElement('button');
+          showAll.type = 'button';
+          showAll.className = 'btn small';
+          showAll.textContent = uiText('library.showAll');
+          showAll.addEventListener('click', function () { folders.showAll(); });
+          body.append(folderHelp, showAll);
+        }
         empty.appendChild(body);
         grid.appendChild(empty);
         return;
@@ -269,14 +296,14 @@
       var noMatch = document.createElement('div');
       noMatch.className = 'el-dash-empty';
       var nh = document.createElement('h2');
-      nh.textContent = uiText('No expeditions match "') + searchInput.value.trim() + '"';
+      nh.textContent = academy ? uiText('library.noMatch', { query: searchInput.value.trim() }) : uiText('No expeditions match "') + searchInput.value.trim() + '"';
       var clr = document.createElement('button');
       clr.type = 'button';
       clr.className = 'btn small';
       clr.textContent = uiText('Clear search');
       clr.addEventListener('click', function () {
         searchInput.value = '';
-        renderExpeditions(allExpeditions);
+        searchInput.dispatchEvent(new Event('input'));
         searchInput.focus();
       });
       noMatch.append(nh, clr);
@@ -345,7 +372,17 @@
       title.setAttribute('translate', 'no');
       h2.appendChild(title);
       top.appendChild(h2);
+      if (library && !exp.deletionPending) top.appendChild(library.kindBadge(exp));
       detail.appendChild(top);
+      // The library shows the folder of a course while all folders are listed.
+      var folderName = library && folders && !folders.selected() && exp.role === 'owner' ? folders.name(exp.folderId) : '';
+      if (folderName) {
+        var inFolder = document.createElement('p');
+        inFolder.className = 'el-exp-meta ac-row-folder';
+        inFolder.textContent = uiText('library.inFolder', { folder: folderName });
+        inFolder.translate = false;
+        detail.appendChild(inFolder);
+      }
       var meta = document.createElement('p');
       meta.className = 'el-exp-meta';
       if (!library) {
@@ -429,7 +466,7 @@
           var target = new URLSearchParams({modus: 'vertalen', taal: code, filter: 'controleren'});
           review.href = editUrl + '?' + target;
           review.className = 'ac-review-flag';
-          review.textContent = code.toUpperCase() + ' · ' + copyLabel('Te controleren','Zu prüfen');
+          review.textContent = uiText('library.toReview', { language: code.toUpperCase() });
           review.setAttribute('aria-label', review.textContent + ' · ' + exp.title);
           covRow.appendChild(review);
         }
@@ -447,11 +484,13 @@
         actions.appendChild(open);
       }
       if (!exp.deletionPending && exp.role !== 'translate') {
-        actions.appendChild(actionLink(uiText('Responses'), Model.coursePaths(exp.id).report));
+        // The Academy row has one button and the menu; the results are a menu item like the rest.
+        if (library) menuItems.push({ label: uiText('library.viewResults'), icon: 'chart', onClick: function () { window.location.assign(Model.coursePaths(exp.id).report); } });
+        else actions.appendChild(actionLink(uiText('Responses'), Model.coursePaths(exp.id).report));
         if (academy) {
           menuItems.push({
             label: uiText('library.renameTitle'),
-            icon: 'edit',
+            icon: 'pencil',
             onClick: function () { openRenameDialog(exp); },
           });
           if (academy && (exp.role === 'owner' || exp.role === 'edit')) {
@@ -461,7 +500,7 @@
               href: '/expedities/' + encodeURIComponent(exp.id) + '/presenteren',
             });
           }
-          menuItems.push({ label: document.documentElement.lang === 'de' ? 'Freigabe und Zugriff' : 'Delen en toegang', icon: 'share', onClick: function () { window.location.assign(Model.coursePaths(exp.id).overview + '#delen'); } });
+          menuItems.push({ label: uiText('library.sharing'), icon: 'share', onClick: function () { window.location.assign(Model.coursePaths(exp.id).overview + '#delen'); } });
         }
         if (exp.shareEnabled && exp.shareToken) {
           menuItems.push({ label: uiText('Open learner link'), icon: 'external', href: Model.learnerPath(exp.shareToken) });
@@ -478,23 +517,26 @@
           } catch (err) { if (err.code !== 'auth/session-changed') toast(err.message, 'error'); }
         } });
       }
+      if (library && !exp.deletionPending && exp.role !== 'translate') menuItems.push({ divider: true }, ...library.menuActions(exp, api, loadList));
       if (exp.role !== 'translate') {
         if (exp.role === 'owner') {
           if (folders && canCreate && !exp.deletionPending) {
-            menuItems.push({ label: uiText('Move to folder'), onClick: function () { folders.move(exp); } });
+            menuItems.push({ label: uiText('Move to folder'), icon: 'folder', onClick: function () { folders.move(exp); } });
           }
           if (menuItems.length) menuItems.push({ divider: true });
-          menuItems.push({ label: uiText('Delete'), icon: 'trash', danger: true, onClick: function () {
+          menuItems.push({ label: library ? uiText('trash.move') : uiText('Delete'), icon: 'trash', danger: true, onClick: function () {
+            // A removal that was interrupted simply continues; its course can no longer come back.
+            if (library && exp.deletionPending) { void finishRemoval(exp); return; }
             pendingDeleteExp = exp;
             document.getElementById('el-delete-dialog-msg').textContent = exp.title;
             document.getElementById('el-delete-error').hidden = true;
             deleteDialog.showModal();
-            if (library) void library.showDeletionImpact(exp, api);
             document.getElementById('el-delete-cancel').focus();
           } });
         }
         if (menuItems.length) {
-          var menu = Icons.createDropdown({ ariaLabel: uiText('More actions for ') + exp.title, leadingIcon: 'more', align: 'right', fixedLabel: '', showChevron: false, items: menuItems });
+          var menu = Icons.createDropdown({ ariaLabel: academy ? uiText('library.moreActions', { title: exp.title }) : uiText('More actions for ') + exp.title, leadingIcon: 'more', align: 'right', fixedLabel: '', showChevron: false, items: menuItems });
+          if (library) library.placeMenu(menu);
           actions.appendChild(menu.el);
         }
       }
@@ -562,6 +604,8 @@
       if (admin) admin.setCourses(data.studioAdmin === true, allExpeditions);
       if (teamLink) teamLink.hidden = !data.studioAdmin;
       renderExpeditions(allExpeditions);
+      if (library) library.showTrash(data.trash || [], api, loadList);
+      if (library) announceTrashed();
       if (canCreate && ['nieuw', 'importeren'].includes(requestedAction)) {
         var action = requestedAction;
         requestedAction = '';
@@ -578,6 +622,27 @@
     } finally {
       if (library && request === listRequest) grid.setAttribute('aria-busy', 'false');
     }
+  }
+
+  async function finishRemoval(exp) {
+    try {
+      await api('/api/elearning/expeditions/' + encodeURIComponent(exp.id), { method: 'DELETE' });
+      toast(uiText('Expedition deleted.'), 'success');
+      loadList();
+    } catch (err) { if (err.code !== 'auth/session-changed') toast(err.message, 'error'); }
+  }
+
+  // The course page moves a course to the trash and then sends its owner here.
+  function announceTrashed() {
+    var moved;
+    try {
+      moved = JSON.parse(sessionStorage.getItem('xped-trashed') || 'null');
+      sessionStorage.removeItem('xped-trashed');
+    } catch (_) { return; }
+    if (!moved || !moved.id) return;
+    platformUx.toast(uiText('trash.moved', { title: moved.title }), { type: 'success', scope: 'trash', action: {
+      label: uiText('trash.undo'), onClick: function () { library.putBack(moved, api, loadList); },
+    } });
   }
 
   if (searchInput) {
@@ -661,12 +726,14 @@
       // The dialog stays open until the server answers, so a failure is shown where it happened.
       lockDialog(deleteDialog, true);
       try {
-        await api('/api/elearning/expeditions/' + encodeURIComponent(target.id), { method: 'DELETE' });
+        // The Academy keeps a course for 30 days first.
+        if (library) await library.moveToTrash(target, api, loadList);
+        else await api('/api/elearning/expeditions/' + encodeURIComponent(target.id), { method: 'DELETE' });
         if (attempt !== deleteAttempt) return;
         lockDialog(deleteDialog, false);
         if (Icons) Icons.closeDialogAnimated(deleteDialog);
         else deleteDialog.close();
-        toast(uiText('Expedition deleted.'), 'success');
+        if (!library) toast(uiText('Expedition deleted.'), 'success');
         loadList();
       } catch (err) {
         if (attempt === deleteAttempt) dialogError('delete', err);
@@ -739,6 +806,8 @@
         payload = Model.createExpeditionPreset(preset, titleInput.value, lang, { academy: academy });
         if (academy) payload.enabledLanguages = ['nl', 'de'];
       }
+      var kind = document.querySelector('#el-new-kind input:checked');
+      if (kind) payload.deliveryMode = kind.value;
       var res = await api('/api/elearning/expeditions', { method: 'POST', body: JSON.stringify(payload) });
       createDialog.close();
       window.location.href = Model.coursePaths(res.expedition.id).edit;
@@ -868,6 +937,7 @@
     grid.replaceChildren();
     if (library) grid.setAttribute('aria-busy', 'false');
     if (library) library.showHelp(false);
+    if (library) library.showTrash([], api, loadList);
     document.getElementById('el-delete-dialog-msg').textContent = '';
     titleInput.value = '';
     canCreate = !academy;

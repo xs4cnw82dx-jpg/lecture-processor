@@ -13,7 +13,9 @@
     svg.setAttribute('viewBox', '0 0 ' + total + ' ' + total);
     svg.setAttribute('xmlns', ns);
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'QR code for ' + text);
+    // The Academy names the code in the interface language; Lecture Processor keeps its English name.
+    var uiText = root.Xped && root.Xped.i18n ? root.Xped.i18n.t : null;
+    svg.setAttribute('aria-label', uiText ? uiText('workspace.linkQRCode') : 'QR code for ' + text);
     var bg = document.createElementNS(ns, 'rect');
     bg.setAttribute('width', String(total));
     bg.setAttribute('height', String(total));
@@ -34,7 +36,23 @@
     return svg;
   }
 
+  /* The squares of the code as rows of true (dark) and false, without the quiet zone around it. */
+  function matrix(text) {
+    var code = root.qrcode(0, 'M');
+    code.addData(text, 'Byte');
+    code.make();
+    var size = code.getModuleCount();
+    var rows = [];
+    for (var r = 0; r < size; r += 1) {
+      var row = [];
+      for (var c = 0; c < size; c += 1) row.push(code.isDark(r, c));
+      rows.push(row);
+    }
+    return rows;
+  }
+
   root.XpedElearningQR = {
     createSvgElement: createSvgElement,
+    matrix: matrix,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

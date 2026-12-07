@@ -4,9 +4,16 @@
   const byId = id => document.getElementById('acct-' + id);
   const status = byId('status');
   const form = byId('confirmation');
+  // Every message is a styled notice; errors are announced at once.
+  function say(text, tone) {
+    status.textContent = text;
+    status.hidden = !text;
+    status.dataset.tone = tone || 'info';
+    status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  }
   let auth;
   try { auth = window.Xped.bootstrap.getAuth(); } catch (_) {
-    status.textContent = uiText('Sign-in is temporarily unavailable. Reload this page to try again.');
+    say(uiText('Sign-in is temporarily unavailable. Reload this page to try again.'), 'warning');
     return;
   }
   const api = window.Xped.auth.createAuthClient(auth);
@@ -32,11 +39,11 @@
   async function run(action) {
     if (busy || !auth.currentUser) return;
     busy = true;
-    status.textContent = '';
+    say('');
     const buttons = byId('controls').querySelectorAll('button');
     buttons.forEach(button => { button.disabled = true; });
     try { await action(auth.currentUser); } catch (error) {
-      status.textContent = error.studioMessage || uiText('The request could not be completed. Please try again.');
+      say(error.studioMessage || uiText('The request could not be completed. Please try again.'), 'error');
     } finally {
       busy = false;
       buttons.forEach(button => { button.disabled = false; });
@@ -54,7 +61,7 @@
     const response = await api.authFetch('/api/academy/account/export');
     await checkResponse(response);
     await window.Xped.download.downloadResponseBlob(response, 'xped-academy-account.json');
-    status.textContent = uiText('Your account download is ready.');
+    say(uiText('Your account download is ready.'), 'success');
   }));
   byId('begin').addEventListener('click', () => confirmDeletion(form.hidden));
   byId('cancel').addEventListener('click', () => { confirmDeletion(false); byId('begin').focus(); });
@@ -69,7 +76,7 @@
       return;
     }
     run(async user => {
-      status.textContent = uiText('Transferring course records and removing your account…');
+      say(uiText('Transferring course records and removing your account…'));
       let complete = false;
       do {
         if (auth.currentUser !== user) throw new Error('Account changed');
@@ -89,7 +96,7 @@
         }
       } while (!complete);
       if (auth.currentUser === user) await auth.signOut();
-      status.textContent = uiText('Your Studio account has been deleted.');
+      say(uiText('Your Studio account has been deleted.'), 'success');
       byId('controls').hidden = true;
       byId('signin').hidden = false;
       status.setAttribute('tabindex', '-1');

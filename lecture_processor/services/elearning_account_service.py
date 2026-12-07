@@ -58,6 +58,9 @@ def delete_owned(runtime, uid, email):
         while shared := db.list('elearning_expeditions', 'member_emails', email, 'array_contains', limit=25):
             for row in shared:
                 db.atomic(lambda tx, eid=row['id']: remove_member(tx, eid))
+    # Which live session someone started last for a course, also a colleague's course: it names them.
+    while pointers := db.list('elearning_live_running', 'ownerUid', uid, limit=100, fields=['ownerUid']):
+        db.delete_many(['elearning_live_running/' + row['_id'] for row in pointers])
     # Media belongs to its expedition. Erasing a co-author removes the attribution
     # without breaking another owner's course.
     def clear_uploader(tx, aid):

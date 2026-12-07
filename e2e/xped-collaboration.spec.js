@@ -1,22 +1,14 @@
 const { test, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
-const { existsSync } = require('node:fs');
-const { createServer } = require('node:net');
-const { once } = require('node:events');
+const { startAcademyServer } = require('./helpers/academy-server');
 const Model = require('../static/js/elearning-model');
-let origin, preview;
+let origin, server;
 
 test.beforeAll(async () => {
-  const portProbe = createServer().listen(0, '127.0.0.1');
-  await once(portProbe, 'listening');
-  const port = portProbe.address().port;
-  await new Promise(resolve => portProbe.close(resolve));
-  origin = 'http://127.0.0.1:' + port;
-  preview = spawn(existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3', ['scripts/run_ui_preview.py', '--academy-memory', '--port', String(port)], { stdio: 'ignore' });
-  await expect.poll(async () => { try { return (await fetch(origin + '/healthz')).status; } catch (_) { return 0; } }, { timeout: 20000 }).toBe(200);
+  server = await startAcademyServer();
+  origin = server.origin;
 });
 test.afterAll(async () => {
-  if (preview && preview.exitCode === null && !preview.signalCode) { const done = once(preview, 'exit'); preview.kill(); await done; }
+  await server?.stop();
 });
 async function post(url, body, token = 'academy-preview-token') {
   const result = await fetch(origin + url, { method:'POST', headers:{ Authorization:'Bearer ' + token, 'Content-Type':'application/json' }, body:JSON.stringify(body) });
@@ -69,8 +61,16 @@ for (const width of [390, 1440]) {
     await snapshots('hub');
     await page.getByRole('link',{name:'Delen en toegang',exact:true}).click();
     const enabled = page.getByRole('switch',{name:/Deelnemerslink actief/});
-    await enabled.check();
+    // While the link is off, the link box says so plainly.
+    await expect(page.locator('#xc-learner-link .ac-notice')).toContainText('Nog niet actief');
+    // Switching the link on for the first time puts the course live, so it asks first.
+    await enabled.click();
+    const publish = page.getByRole('dialog',{name:'Expeditie live zetten?'});
+    await expect(publish).toBeVisible();
+    await publish.getByRole('button',{name:'Live zetten'}).click();
+    await expect(enabled).toBeChecked();
     await expect(page.locator('#xc-sharing-status')).toHaveText('Opgeslagen');
+    await expect(page.locator('#xc-learner-link .ac-notice')).toHaveCount(0);
     const collect = page.getByRole('switch',{name:/Antwoorden verzamelen/});
     await collect.uncheck();
     const peers = page.getByRole('switch',{name:/Groepsresultaten tonen/});
@@ -154,8 +154,8 @@ test('team assignments grant actual scoped author and translator access', async 
     const today = page.getByRole('dialog',{name:'Kies een datum'}).locator('[data-date][aria-current]');
     const deadline = await today.getAttribute('data-date');
     await today.click();
-    await page.getByRole('button',{name:'Datum opslaan'}).click();
-    await expect(page.getByRole('status').filter({hasText:'Streefdatum opgeslagen'})).toContainText('Streefdatum opgeslagen');
+    // The date saves itself, like the other settings on the page.
+    await expect(page.locator('#xc-deadline-status')).toHaveText('Opgeslagen');
     const translator = await context.newPage();
     await account(translator, 'translator');
     await translator.goto(origin);

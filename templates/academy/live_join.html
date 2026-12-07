@@ -5,12 +5,13 @@
   <meta charset="UTF-8">
   {% include 'academy/_favicons.html' %}
   {% include '_academy_locale_head.html' %}
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{ xped_t('live.pageTitle') }} · xPEDitie Pijn</title>
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
 <body class="xl-live-body xped-surface-scope" data-live-code="{{ live_code }}" data-xped-theme="xped-warm-sand"
-      data-summary-card-src="{{ academy_script('js/academy-summary-card.js') }}">
+      data-summary-card-src="{{ academy_script('js/academy-summary-card.js') }}"
+      data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
   <header class="xl-live-header">
     <div class="xl-live-brand">
       <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">
@@ -21,10 +22,27 @@
 
   <main id="xl-main" class="xl-live-main" tabindex="-1"></main>
 
+  <div id="xl-status" class="xl-status" hidden>
+    <span id="xl-status-text"></span>
+    <button type="button" id="xl-status-retry" hidden>{{ xped_t('live.tryAgain') }}</button>
+  </div>
+  {# Always on the page, so a screen reader hears a new question and every change of the status line. #}
+  <p id="xl-announce" class="sr-only" role="status"></p>
+
+  <dialog id="xl-viewer" class="xl-viewer" aria-label="{{ xped_t('live.showDrawing') }}">
+    <button type="button" id="xl-viewer-close" class="xl-secondary-btn">{{ xped_t('live.closeDrawing') }}</button>
+    <div id="xl-viewer-body" class="xl-viewer-body" tabindex="0"></div>
+  </dialog>
+
   <footer class="xl-live-footer">
-    <a href="{{ url_for('privacy') }}">{{ tr('Privacy') }}</a>
+    {# What applies to people who take part, with the way back to this session. #}
+    <a id="xl-privacy-link" href="{{ url_for('academy.live_privacy', code=live_code) if live_code else url_for('academy.live_privacy') }}">{{ tr('Privacy') }}</a>
   </footer>
 
+  {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
+  {# The shared icons, so the lock next to "Deelname is anoniem" is the one the beamer shows. #}
+  <script defer src="{{ academy_script('js/elearning-icons.js') }}"></script>
+  <script defer src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-live-participant.js') }}"></script>
 </body>
 </html>

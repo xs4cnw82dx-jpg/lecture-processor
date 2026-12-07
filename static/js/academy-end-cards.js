@@ -1,0 +1,180 @@
+/* The editor for the cards people take home: every card as they will get it, with its own texts next to it. */
+(function (root) {
+  'use strict';
+
+  var TITLES = ['course', 'points', 'balance', 'plan', 'plans', 'help', 'answers'];
+  var POINTS = 3;
+
+  var el = root.Xped.dom.el;
+
+  /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
+  function render(host, options) {
+    var Model = root.XpedElearningModel;
+    var uiText = options.uiText;
+    var lang = options.lang;
+    var start = options.exp.startPage;
+    // The page works on a copy with empty lines to fill in. The course changes only when the author edits.
+    var data = start.takeaway ? JSON.parse(JSON.stringify(start.takeaway)) : { points: [], help: [], note: Model.loc('', '', ''), titles: {} };
+    if (!data.titles) data.titles = {};
+    var loc = function (value) { return Model.getLocalized(value, lang, options.exp.defaultLanguage); };
+    var words = root.XpedSummaryCard.words(lang);
+    var one = false;
+    var timer = 0;
+    var round = 0;
+    var pictures = {};
+
+    function change(edit, label) {
+      options.change(function () { start.takeaway = data; edit(); }, label);
+      refresh();
+    }
+    function field(label, entry, key, multiline, placeholder) {
+      var box = options.textField(label, (entry[key] && entry[key][lang]) || '', function (value) {
+        change(function () { entry[key] = Model.setLocalized(entry[key], lang, value); });
+      }, multiline, '', Model.textLimit('takeaway', key));
+      var input = box.querySelector('input, textarea');
+      input.disabled = !options.editable;
+      if (placeholder) input.placeholder = placeholder;
+      return box;
+    }
+    /* The title of a card is written where it stands. Leaving it as it is, or empty, keeps the standard title. */
+    function titleField(key, label, standard) {
+      var box = el('label', 'ec-title');
+      var input = el('input');
+      input.type = 'text';
+      input.maxLength = key === 'course' ? 80 : 60;
+      input.disabled = !options.editable;
+      input.setAttribute('aria-label', label);
+      var given = function () { return standard || words[key]; };
+      input.value = loc(data.titles[key]) || given();
+      input.placeholder = given();
+      input.addEventListener('input', function () {
+        var text = input.value.trim() === given() ? '' : input.value;
+        change(function () { data.titles[key] = Model.setLocalized(data.titles[key], lang, text); });
+      });
+      input.addEventListener('focus', function () {
+        // The step card shows its title for one step or for several.
+        if (key !== 'plan' && key !== 'plans') return;
+        one = key === 'plan';
+        refresh();
+      });
+      input.addEventListener('blur', function () { if (!input.value.trim()) input.value = given(); });
+      box.append(input);
+      if (options.editable) box.append(root.XpedElearningIcons.icon('pencil', 16));
+      return box;
+    }
+    function listTools(list, entry, index) {
+      var tools = options.listRow(index, list.length, function (delta) {
+        change(function () { list.splice(index, 1); list.splice(index + delta, 0, entry); }, uiText('builder.moveOption'));
+      }, function () { change(function () { list.splice(index, 1); }, uiText('builder.removeOption')); }, uiText('builder.optionNumber', { n: index + 1 }));
+      tools.classList.add('ec-tools');
+      return tools;
+    }
+    function addButton(label, disabled, make) {
+      var button = el('button', 'el-btn el-btn-sm', label);
+      button.type = 'button';
+      button.disabled = disabled || !options.editable;
+      button.addEventListener('click', function () { change(make, label); });
+      return button;
+    }
+
+    function section(kind, name, when, titles, fields) {
+      var box = el('section', 'ec-card');
+      box.setAttribute('aria-label', name);
+      var figure = el('div', 'ec-preview');
+      var picture = el('img');
+      picture.alt = name;
+      picture.width = 1080;
+      picture.height = 1350;
+      figure.append(picture);
+      pictures[kind] = picture;
+      var copy = el('div', 'ec-fields');
+      titles.forEach(function (node) { copy.append(node); });
+      copy.append(el('p', 'xped-caption', when));
+      fields.forEach(function (node) { copy.append(node); });
+      // Clicking a text on the card goes to the place where it is written.
+      if (options.editable) {
+        picture.addEventListener('click', function (event) {
+          var place = picture.getBoundingClientRect();
+          var at = (event.clientY - place.top) / place.height;
+          var target = at < 0.13 ? page.querySelector('.ec-course input') : at < 0.27 ? copy.querySelector('.ec-title input') : copy.querySelector('textarea, .el-field input');
+          (target || copy.querySelector('.ec-title input')).focus();
+        });
+        figure.classList.add('is-editable');
+      }
+      box.append(figure, copy);
+      return box;
+    }
+
+    var name = Model.courseName(options.exp, lang);
+    var page = el('div', 'ec-page');
+    var intro = el('div', 'ec-intro');
+    intro.append(el('h2', 'xped-step-title', uiText('endCards.title')), el('p', 'xped-caption', uiText('endCards.intro')));
+    var course = el('div', 'ec-course');
+    course.append(el('span', 'el-choice-label', uiText('endCards.courseName')), titleField('course', uiText('endCards.courseName'), name));
+    page.append(intro, course);
+
+    // All fields are there at once; an empty line never reaches a card.
+    while (options.editable && data.points.length < POINTS) data.points.push({ id: Model.uid('opt'), label: Model.loc('', '', '') });
+    if (options.editable && !data.help.length) data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' });
+    page.append(section('points', uiText('endCards.pointsCard'), uiText('endCards.pointsWhen'), [titleField('points', uiText('endCards.cardTitle'))],
+      data.points.map(function (point, index) { return field(uiText('endCards.point', { n: index + 1 }), point, 'label', true); })));
+    page.append(section('balance', uiText('endCards.balanceCard'), uiText('endCards.balanceWhen'), [titleField('balance', uiText('endCards.cardTitle'))], []));
+    page.append(section('plan', uiText('endCards.planCard'), uiText('endCards.planWhen'), [
+      titleField('plan', uiText('endCards.titleOne')), titleField('plans', uiText('endCards.titleMany')),
+    ], []));
+    var help = data.help.map(function (entry, index) {
+      var row = el('div', 'ec-row ec-help');
+      row.append(field(uiText('endCards.helpName'), entry, 'label'), field(uiText('endCards.helpDetail'), entry, 'detail', true),
+        options.textField(uiText('endCards.helpContact'), entry.contact || '', function (value) { change(function () { entry.contact = value; }); },
+          false, '', Model.LIMITS.takeaway.contact));
+      if (options.editable) row.append(listTools(data.help, entry, index));
+      return row;
+    });
+    page.append(section('help', uiText('endCards.helpCard'), uiText('endCards.helpWhen'), [titleField('help', uiText('endCards.cardTitle'))], help.concat([
+      addButton(uiText('endCards.addHelp'), data.help.length >= 4, function () { data.help.push({ id: Model.uid('opt'), label: Model.loc('', '', ''), detail: Model.loc('', '', ''), contact: '' }); }),
+      field(uiText('endCards.note'), data, 'note', true),
+    ])));
+    page.append(section('answers', uiText('endCards.answersCard'), uiText('endCards.answersWhen'), [titleField('answers', uiText('endCards.cardTitle'))], []));
+    host.replaceChildren(page);
+
+    // Example answers from this course, so the preview shows what a participant could get.
+    function example() {
+      var blocks = [];
+      (options.exp.modules || []).forEach(function (mod) { (mod.steps || []).forEach(function (step) { blocks = blocks.concat(step.blocks || []); }); });
+      var balance = blocks.find(function (block) { return block.type === 'balance_scale'; }) || Model.createBlock('balance_scale');
+      // Scores from 1 to 5 for two of every three items, so the card shows balls of every size and the tips of this course.
+      var value = { _v: 2 };
+      (balance.data.factors || []).filter(function (factor) { return !factor.hidden; }).forEach(function (factor, index) { if (index % 3 !== 1) value[factor.id] = [5, 2, 4, 3, 1][index % 5]; });
+      var plan = blocks.find(function (block) { return block.type === 'mini_plan'; }) || Model.createBlock('mini_plan');
+      var question = blocks.find(function (block) { return block.type === 'reflection' || block.type === 'wordcloud'; });
+      var balanceWords = root.XpedBalance.words(lang);
+      return Object.assign(root.XpedSummaryCard.takeaway(start.takeaway === data ? start : { takeaway: data }, loc), {
+        title: Model.courseName(options.exp, lang), lang: lang,
+        balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
+          tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
+        plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
+        answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || uiText('endCards.exampleQuestion'), items: [uiText('endCards.exampleAnswer')] }],
+      });
+    }
+    function refresh() {
+      clearTimeout(timer);
+      timer = setTimeout(async function () {
+        var mine = ++round;
+        var content = example();
+        if (!content.points.length) content.points = [uiText('endCards.pointPlaceholder')];
+        if (!content.help.length && !content.note) content.help = [{ name: uiText('endCards.helpPlaceholder'), detail: '', contact: '' }];
+        var cards = await root.XpedSummaryCard.makeCards(content).catch(function () { return []; });
+        if (mine !== round || !page.isConnected) return;
+        Object.keys(pictures).forEach(function (kind) {
+          var card = cards.find(function (item) { return item.kind === kind; });
+          if (!card) return;
+          URL.revokeObjectURL(pictures[kind].src);
+          pictures[kind].src = URL.createObjectURL(card.blob);
+        });
+      }, 350);
+    }
+    refresh();
+  }
+
+  root.XpedEndCards = { render: render, TITLES: TITLES };
+})(window);

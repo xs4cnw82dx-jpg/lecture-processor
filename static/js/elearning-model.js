@@ -10,6 +10,56 @@
     de: 'Deutsch (DE)',
   };
 
+  // The most characters the server keeps in each text, as in lecture_processor/domains/elearning/model.py.
+  // A save with a longer text is refused as a whole, so the editor stops typing and pasting at the same
+  // number. Block fields are listed per block type; `entry` holds the fields of list items (choices,
+  // pins, factors, sources, rows), `picture` those of picture choices and cards.
+  var LIMITS = {
+    course: { title: 200 },
+    startPage: { eyebrow: 120, title: 300, subtitle: 1000, ctaLabel: 120, highlight: 300, heroVideoUrl: 500,
+      summaryTitle: 1000, summaryIntro: 1000, summaryPlanHeading: 1000, summaryClosing: 1000 },
+    takeaway: { label: 400, detail: 300, contact: 160, note: 300 },
+    module: { title: 300, subtitle: 500, milestoneMessage: 600 },
+    step: { title: 300, authorNotes: 4000, presenterNotes: 4000, phoneText: 600, branchValue: 120 },
+    entry: { label: 400, feedback: 1200, detail: 1500, citation: 800, url: 600, question: 200, lowLabel: 80, highLabel: 80, postTitle: 80 },
+    picture: { label: 400, detail: 300, alt: 400 },
+    tableCell: 40,
+    url: 600,
+    drawing: 45000,
+    blocks: {
+      richtext: { heading: 300, body: 8000 },
+      video: { title: 300, url: 500, caption: 600, transcript: 6000 },
+      image: { alt: 400, caption: 600, sideHeading: 300, sideBody: 3000 },
+      audio: { title: 300, description: 1000, transcript: 6000 },
+      callout: { title: 300, body: 3000 },
+      story: { speakerName: 120, speakerRole: 200, quote: 2500 },
+      sources: { title: 200 },
+      stat_highlight: { value: 24, headline: 300, caption: 1000, sourceLabel: 200, sourceUrl: 600 },
+      mcq: { question: 600, subtitle: 600, explanation: 2000 },
+      myth_fact: { statement: 600, explanation: 2500, sourceLabel: 200, sourceUrl: 600 },
+      scale: { question: 600, minLabel: 200, maxLabel: 200, feedback: 1500 },
+      reflection: { prompt: 800, placeholder: 300, helperNote: 600 },
+      wordcloud: { question: 600, placeholder: 200 },
+      ranking: { question: 600 },
+      hotspot: { title: 400, instruction: 600, alt: 400 },
+      balance_scale: { title: 400, intro: 1000, loadLabel: 150, resourceLabel: 150, overloadTip: 1200, balancedTip: 1200 },
+      bps_triad: { title: 400, intro: 1000, bioTitle: 150, bioBody: 2000, psychoTitle: 150, psychoBody: 2000,
+        socialTitle: 150, socialBody: 2000 },
+      mini_plan: { title: 400, intro: 1000 },
+      image_choice: { question: 600, subtitle: 300, explanation: 2000 },
+      image_cards: { title: 600 },
+      profile_form: { title: 400, intro: 1000, alt: 400 },
+      data_table: { title: 400, caption: 600, sourceLabel: 400, sourceUrl: 600 },
+      custom_visual: { title: 300, caption: 600, alt: 400, agentBrief: 2500, citation: 600, sourceUrl: 600 },
+    },
+  };
+
+  /* The limit of one text: a block type or a group of LIMITS, and the field. 0 when there is none. */
+  function textLimit(group, key) {
+    var fields = LIMITS.blocks[group] || LIMITS[group];
+    return (fields && typeof fields === 'object' && fields[key]) || 0;
+  }
+
   var DOMAIN_LABELS = {
     bio: { nl: 'Biologisch', en: 'Biological', de: 'Biologisch' },
     psycho: { nl: 'Psychologisch', en: 'Psychological', de: 'Psychologisch' },
@@ -49,6 +99,8 @@
       largeText: 'Grotere tekst',
       language: 'Taal',
       close: 'Sluiten',
+      stepCommentLimit: 'Je hebt 60 stapopmerkingen verstuurd. Je kunt deze tekst kopiëren en verdergaan.',
+      feedbackRequired: 'Kies een beoordeling of schrijf een opmerking.',
       feedbackFailed: 'Versturen is niet gelukt. Probeer het opnieuw.',
       storageUnavailable: 'Je browser kan de voortgang op dit apparaat niet bewaren.',
       unavailable: 'Deze xPEDitie is niet beschikbaar',
@@ -62,7 +114,7 @@
       stepOf: 'Stap {cur} van {total}',
       back: 'Vorige',
       next: 'Volgende',
-      finish: 'Afronden & samenvatting',
+      finish: 'Afronden',
       myth: 'Fabel',
       fact: 'Feit',
       rightLead: 'Klopt helemaal',
@@ -74,22 +126,18 @@
       responsesCount: '{n} reacties',
       addWordPlaceholder: 'Typ een woord en druk op Enter…',
       addWordBtn: 'Toevoegen',
-      load: 'Draaglast',
-      resource: 'Draagkracht',
+      load: 'Belasting',
+      resource: 'Belastbaarheid',
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sociaal',
       generalDomain: 'Algemeen',
       coralDomain: 'Accent',
-      weightLabel: 'Gewicht',
-      addFactorBtn: 'Eigen factor toevoegen',
-      factorPlaceholder: 'Bijv. werkdruk, slaap, wandelen, steun…',
-      removeFactor: 'Verwijder factor',
       customGoalPlaceholder: 'Of voeg je eigen kleine stap toe…',
       addGoal: 'Toevoegen',
       sourcesDefault: 'Wetenschappelijke bronnen & meer lezen',
       transcriptDefault: 'Bekijk samenvatting / transcript',
-      savedAutomatically: 'Je voortgang wordt automatisch op dit apparaat bewaard — je kunt gerust pauzeren.',
+      savedAutomatically: 'Je voortgang wordt op dit apparaat bewaard. Je kunt later verdergaan.',
       milestoneTitle: 'Station afgerond!',
       milestoneNext: 'Door naar het volgende station',
       milestoneNextPreview: 'Volgende: {title} (~{min} min)',
@@ -108,7 +156,7 @@
       replayFresh: 'Opnieuw beginnen',
       myReflections: 'Mijn reflecties',
       myMiniPlan: 'Mijn kleine stappen',
-      myBalance: 'Mijn Draagkracht & Draaglast',
+      myBalance: 'Mijn balans',
       myInsights: 'Belangrijkste inzichten',
       readingComfort: 'Leescomfort',
       textSize: 'Tekstgrootte',
@@ -143,6 +191,10 @@
       goalsLimitReached: 'Maximum van {max} stappen bereikt — deselecteer eerst een stap om deze toe te voegen.',
       movedItem: '{label} verplaatst naar positie {pos} van {total}',
       sourcesBar: 'Bron',
+      sourcesBarMany: 'Bronnen ({n})',
+      multipleAnswers: 'Meerdere antwoorden mogelijk',
+      enlargeDrawing: 'Vergroot de tekening',
+      closeDrawing: 'Sluiten',
       openSource: 'Open bron ({host})',
       up: 'Omhoog',
       down: 'Omlaag',
@@ -177,6 +229,8 @@
       largeText: 'Larger text',
       language: 'Language',
       close: 'Close',
+      stepCommentLimit: 'You have sent 60 step comments. You can copy this draft and continue.',
+      feedbackRequired: 'Choose a rating or write a comment.',
       feedbackFailed: 'Feedback could not be sent. Please try again.',
       storageUnavailable: 'Your browser cannot save progress on this device.',
       unavailable: 'This expedition is unavailable',
@@ -190,7 +244,7 @@
       stepOf: 'Step {cur} of {total}',
       back: 'Back',
       next: 'Next',
-      finish: 'Finish & summary',
+      finish: 'Finish',
       myth: 'Myth',
       fact: 'Fact',
       rightLead: 'Spot on',
@@ -209,15 +263,11 @@
       social: 'Social',
       generalDomain: 'General',
       coralDomain: 'Accent',
-      weightLabel: 'Weight',
-      addFactorBtn: 'Add your own factor',
-      factorPlaceholder: 'e.g. workload, sleep, walking, support…',
-      removeFactor: 'Remove factor',
       customGoalPlaceholder: 'Or add your own small step…',
       addGoal: 'Add',
       sourcesDefault: 'Scientific sources & further reading',
       transcriptDefault: 'View video summary / transcript',
-      savedAutomatically: 'Your progress is saved automatically on this device — feel free to take a break.',
+      savedAutomatically: 'Your progress is saved on this device. You can continue later.',
       milestoneTitle: 'Station completed!',
       milestoneNext: 'Continue to next station',
       milestoneNextPreview: 'Up next: {title} (~{min} min)',
@@ -236,7 +286,7 @@
       replayFresh: 'Start over',
       myReflections: 'My reflections',
       myMiniPlan: 'My small steps',
-      myBalance: 'My Load & Resources Balance',
+      myBalance: 'My balance',
       myInsights: 'Key takeaways',
       readingComfort: 'Reading comfort',
       textSize: 'Text size',
@@ -271,6 +321,10 @@
       goalsLimitReached: 'Limit of {max} steps reached — deselect one first to add this.',
       movedItem: 'Moved {label} to position {pos} of {total}',
       sourcesBar: 'Source',
+      sourcesBarMany: 'Sources ({n})',
+      multipleAnswers: 'You can choose more than one answer',
+      enlargeDrawing: 'Enlarge the drawing',
+      closeDrawing: 'Close',
       openSource: 'Open source ({host})',
       up: 'Up',
       down: 'Down',
@@ -278,25 +332,25 @@
     de: {
       consentHeading: 'Ihre Daten',
       consentChoiceRequired: 'Wählen Sie eine der beiden Optionen, um fortzufahren.',
-      courseHighlights: 'Was dich erwartet',
-      answerPrivacy: 'Über deine Antworten',
-      reflectionAccess: 'Die Kursverantwortlichen können deine Reflexion lesen.',
-      consentCohort: 'Bei deinen geteilten Antworten steht deine Gruppe: {group}.',
-      consentChangeNote: 'Deine Wahl gilt ab jetzt. Bereits geteilte Antworten bleiben beim Kursteam.',
+      courseHighlights: 'Was Sie erwartet',
+      answerPrivacy: 'Über Ihre Antworten',
+      reflectionAccess: 'Die Kursverantwortlichen können Ihre Reflexion lesen.',
+      consentCohort: 'Bei Ihren geteilten Antworten steht Ihre Gruppe: {group}.',
+      consentChangeNote: 'Ihre Wahl gilt ab jetzt. Bereits geteilte Antworten bleiben beim Kursteam.',
       consentDetails: 'Was wird außerdem geteilt, wenn ich zustimme?',
       consentTitle: "Bevor es losgeht…",
-      consentIntro: "Du kannst den gesamten Kurs mit beiden Optionen durchlaufen.",
-      consentQuestion: "Möchtest du deine Antworten mit dem Kursteam teilen?",
+      consentIntro: "Sie können den gesamten Kurs mit beiden Optionen durchlaufen.",
+      consentQuestion: "Möchten Sie Ihre Antworten mit dem Kursteam teilen?",
       consentShare: "Ja, meine Antworten teilen",
       consentPrivate: "Nein, meine Antworten bleiben privat",
-      consentPrivateNote: "Deine neuen Antworten und dein weiterer Fortschritt bleiben bei dir.",
-      consentFeedback: "Das Kursteam kann auch dein eingesendetes Feedback lesen.",
+      consentPrivateNote: "Ihre neuen Antworten und Ihr weiterer Fortschritt bleiben bei Ihnen.",
+      consentFeedback: "Das Kursteam kann auch Ihr eingesendetes Feedback lesen.",
       changeConsent: "Meine Auswahl zur Datenfreigabe ändern",
-      authorAccess: 'Die Kursverantwortlichen erhalten deinen Fortschritt und deine Antworten einschließlich eigener Texte unter einer Sitzungskennung.',
-      authorAccessWithTime: 'Die Kursverantwortlichen erhalten deinen Fortschritt, deine aktive Zeit pro Schritt und deine Antworten einschließlich eigener Texte unter einer Sitzungskennung.',
-      deviceResume: 'Deine Antworten werden auf diesem Gerät gespeichert, damit du später weitermachen kannst.',
+      authorAccess: 'Die Kursverantwortlichen erhalten Ihren Fortschritt und Ihre Antworten einschließlich eigener Texte unter einer Sitzungskennung.',
+      authorAccessWithTime: 'Die Kursverantwortlichen erhalten Ihren Fortschritt, Ihre aktive Zeit pro Schritt und Ihre Antworten einschließlich eigener Texte unter einer Sitzungskennung.',
+      deviceResume: 'Ihre Antworten werden auf diesem Gerät gespeichert, damit Sie später weitermachen können.',
       sharedResults: 'Bei Fragen mit freigegebenen Ergebnissen können andere Teilnehmende Gruppenergebnisse sehen.',
-      sharedWords: 'Wörter, die du zu einer geteilten Wortwolke hinzufügst, sind für andere Teilnehmende sichtbar.',
+      sharedWords: 'Wörter, die Sie zu einer geteilten Wortwolke hinzufügen, sind für andere Teilnehmende sichtbar.',
       progress: 'Fortschritt',
       station: 'Station',
       returnHome: 'Zur Startseite',
@@ -305,25 +359,27 @@
       largeText: 'Größere Schrift',
       language: 'Sprache',
       close: 'Schließen',
+      stepCommentLimit: 'Sie haben 60 Schrittkommentare gesendet. Sie können diesen Entwurf kopieren und fortfahren.',
+      feedbackRequired: 'Wählen Sie eine Bewertung oder schreiben Sie einen Kommentar.',
       feedbackFailed: 'Das Feedback konnte nicht gesendet werden. Bitte erneut versuchen.',
       storageUnavailable: 'Dieser Browser kann den Fortschritt auf diesem Gerät nicht speichern.',
       unavailable: 'Diese Expedition ist nicht verfügbar',
       retry: 'Erneut versuchen',
       startExpedition: 'xPEDition starten',
       continueExpedition: 'xPEDition fortsetzen',
-      routeTitle: 'Deine xPEDitionsroute',
+      routeTitle: 'Ihre xPEDitionsroute',
       routeButton: 'Route',
       minutes: 'Min.',
       stations: 'Stationen',
       stepOf: 'Schritt {cur} von {total}',
       back: 'Zurück',
       next: 'Weiter',
-      finish: 'Abschließen & Übersicht',
+      finish: 'Abschließen',
       myth: 'Mythos',
       fact: 'Fakt',
       rightLead: 'Genau richtig',
       wrongMythLead: 'Erläuterung',
-      yourAnswer: 'Deine Wahl',
+      yourAnswer: 'Ihre Wahl',
       correctChoice: 'Richtige Antwort',
       incorrectChoice: 'Falsche Antwort',
       peerResults: 'So haben andere geantwortet (anonym)',
@@ -331,40 +387,36 @@
       addWordPlaceholder: 'Wort eingeben und Enter drücken…',
       addWordBtn: 'Hinzufügen',
       load: 'Belastung',
-      resource: 'Ressourcen',
+      resource: 'Belastbarkeit',
       bio: 'Biologisch',
       psycho: 'Psychologisch',
       social: 'Sozial',
       generalDomain: 'Allgemein',
       coralDomain: 'Akzent',
-      weightLabel: 'Gewicht',
-      addFactorBtn: 'Eigenen Faktor hinzufügen',
-      factorPlaceholder: 'Z.B. Arbeitsdruck, Schlaf, Spaziergang, Rückhalt…',
-      removeFactor: 'Faktor entfernen',
       customGoalPlaceholder: 'Oder eigenen kleinen Schritt hinzufügen…',
       addGoal: 'Hinzufügen',
       sourcesDefault: 'Wissenschaftliche Quellen & weiterlesen',
       transcriptDefault: 'Zusammenfassung / Transkript anzeigen',
-      savedAutomatically: 'Dein Fortschritt wird automatisch auf diesem Gerät gespeichert — mach gerne eine Pause.',
+      savedAutomatically: 'Ihr Fortschritt wird auf diesem Gerät gespeichert. Sie können später weitermachen.',
       milestoneTitle: 'Station abgeschlossen!',
       milestoneNext: 'Weiter zur nächsten Station',
       milestoneNextPreview: 'Als Nächstes: {title} (~{min} Min.)',
       milestonePause: 'Kurze Pause · zurück zur Route',
-      summaryTitle: 'Deine persönliche xPEDitions-Übersicht',
-      summarySubtitle: 'Hier findest du, was du aus dieser Expedition mitnimmst.',
-      summaryEmpty: 'Du hast diese Expedition abgeschlossen.',
+      summaryTitle: 'Ihre persönliche xPEDitions-Übersicht',
+      summarySubtitle: 'Hier finden Sie, was Sie aus dieser Expedition mitnehmen.',
+      summaryEmpty: 'Sie haben diese Expedition abgeschlossen.',
       copySummary: 'Text kopieren',
       saveSummaryImage: 'Als Bild speichern',
       summaryImageSaved: 'Bild gespeichert.',
       summaryImageFailed: 'Bild konnte nicht erstellt werden.',
       summaryCopied: 'Text kopiert.',
-      summaryCopyManual: 'Markiere und kopiere den folgenden Text.',
+      summaryCopyManual: 'Markieren und kopieren Sie den folgenden Text.',
       printSummary: 'Drucken / Als PDF speichern',
       restart: 'Zur Startseite',
       replayFresh: 'Neu starten',
       myReflections: 'Meine Reflexionen',
       myMiniPlan: 'Meine kleinen Schritte',
-      myBalance: 'Meine Belastungs-Balance',
+      myBalance: 'Meine Balance',
       myInsights: 'Wichtigste Erkenntnisse',
       readingComfort: 'Lesekomfort',
       textSize: 'Textgröße',
@@ -376,29 +428,33 @@
       stepCommentPlaceholder: 'Z.B. Formulierung, fachlicher Hinweis oder Design-Feedback…',
       stepCommentSend: 'Notiz speichern',
       stepCommentSent: 'Notiz für diesen Schritt gespeichert!',
-      revealHint: 'Beantworte zuerst die Frage oben, um die Erklärung zu sehen.',
-      pilotTitle: 'Hilf uns zu verbessern (kurzes Test-Feedback)',
+      revealHint: 'Beantworten Sie zuerst die Frage oben, um die Erklärung zu sehen.',
+      pilotTitle: 'Helfen Sie uns, besser zu werden (kurzes Test-Feedback)',
       pilotClarity: 'Wie verständlich war dieses Modul? (1–5)',
-      pilotEngagement: 'Wie ansprechend fandest du das Design? (1–5)',
-      pilotComment: 'Was hat dir gefallen oder kann verbessert werden?',
+      pilotEngagement: 'Wie ansprechend fanden Sie das Design? (1–5)',
+      pilotComment: 'Was hat Ihnen gefallen oder kann verbessert werden?',
       pilotSubmit: 'Feedback senden',
-      pilotThanks: 'Vielen Dank! Dein Feedback hilft unserer Forschung sehr.',
+      pilotThanks: 'Vielen Dank! Ihr Feedback hilft unserer Forschung sehr.',
       pausedFallback: 'Dieses Modul ist vorübergehend pausiert.',
       notFound: 'Dieser Link wurde nicht gefunden oder ist nicht mehr aktiv.',
-      hotspotListLabel: 'Wähle einen Punkt zum Entdecken:',
-      hotspotUnselected: 'Wähle einen Punkt auf dem Bild, um die Erklärung zu lesen.',
+      hotspotListLabel: 'Wählen Sie einen Punkt zum Entdecken:',
+      hotspotUnselected: 'Wählen Sie einen Punkt auf dem Bild, um die Erklärung zu lesen.',
       checkAnswers: 'Antworten prüfen',
       allCorrect: 'Alle richtigen Antworten gewählt!',
-      partialCorrect: 'Ein Teil stimmt — schau dir die Erklärung unten an.',
+      partialCorrect: 'Ein Teil stimmt – sehen Sie sich die Erklärung unten an.',
       notChosenYet: 'Noch nicht gewählt',
       chooseMidpoint: 'Mitte wählen ({n})',
       wordsRemaining: '{n} von {max} Wörtern hinzugefügt',
-      wordsLimitReached: 'Limit von {max} Wörtern erreicht — entferne zuerst ein Wort, um ein neues hinzuzufügen.',
+      wordsLimitReached: 'Limit von {max} Wörtern erreicht – entfernen Sie zuerst ein Wort, um ein neues hinzuzufügen.',
       removeWord: '„{word}“ entfernen',
       goalsSelectedCount: '{n} von {max} gewählt',
-      goalsLimitReached: 'Limit von {max} Schritten erreicht — wähle zuerst einen ab, um diesen hinzuzufügen.',
+      goalsLimitReached: 'Limit von {max} Schritten erreicht – wählen Sie zuerst einen ab, um diesen hinzuzufügen.',
       movedItem: '{label} auf Position {pos} von {total} verschoben',
       sourcesBar: 'Quelle',
+      sourcesBarMany: 'Quellen ({n})',
+      multipleAnswers: 'Mehrere Antworten möglich',
+      enlargeDrawing: 'Zeichnung vergrößern',
+      closeDrawing: 'Schließen',
       openSource: 'Quelle öffnen ({host})',
       up: 'Hoch',
       down: 'Runter',
@@ -407,8 +463,8 @@
 
   var DEFAULT_GLOSSARY = [
     { id: 'gls_xped', nl: 'xPEDitie Pijn', en: 'xPEDitie Pain', de: 'xPEDition Schmerz' },
-    { id: 'gls_load', nl: 'Draaglast', en: 'Load', de: 'Belastung' },
-    { id: 'gls_res', nl: 'Draagkracht', en: 'Resources', de: 'Belastbarkeit / Ressourcen' },
+    { id: 'gls_load', nl: 'Belasting', en: 'Load', de: 'Belastung' },
+    { id: 'gls_res', nl: 'Belastbaarheid', en: 'Resources', de: 'Belastbarkeit' },
     { id: 'gls_nerve', nl: 'Zenuwstelsel', en: 'Nervous system', de: 'Nervensystem' },
     { id: 'gls_alarm', nl: 'Alarmsysteem', en: 'Alarm system', de: 'Alarmsystem' },
   ];
@@ -565,6 +621,12 @@
       },
     },
     {
+      id: 'checklist', academyOnly: true,
+      label: 'Vragenlijst', labels: { nl: 'Vragenlijst', de: 'Fragebogen', en: 'Checklist' },
+      path: '/static/images/xped/checklist.png',
+      alt: { nl: 'Een lijst met afgevinkte vakjes.', de: 'Eine Liste mit abgehakten Kästchen.', en: 'A list with ticked boxes.' },
+    },
+    {
       id: 'samen-op-route', academyOnly: true,
       label: 'Samen op pad', labels: { nl: 'Samen op pad', de: 'Gemeinsam unterwegs', en: 'Travelling together' },
       path: '/static/images/xped/academy-together.webp',
@@ -598,6 +660,7 @@
     'academy-together': [840, 331, []],
     'academy-welcome': [435, 588, []],
     'bed-en-slaap': [197, 214, [96]],
+    'checklist': [301, 301, [96, 192]],
     'brein-symbool': [241, 241, [96]],
     'gesprek-aan-tafel-met-flipover': [1254, 1254, [96, 192, 600]],
     'gesprek': [287, 249, [96, 192]],
@@ -718,9 +781,13 @@
     { type: 'wordcloud', category: 'ask', label: uiText('Word Cloud'), desc: uiText('Quick 1–3 word associations with optional peer cloud.'), aliases: ['woordenwolk', 'associatie', 'kernwoorden', 'wortwolke', 'tags'] },
     { type: 'ranking', category: 'ask', label: uiText('Priority Ranking'), desc: uiText('Order personal values, activities, or coping tips.'), aliases: ['rangschikken', 'volgorde', 'prioriteit', 'sortieren', 'rangfolge'] },
     { type: 'hotspot', category: 'ask', label: uiText('Pin on Image'), desc: uiText('Interactive diagram hotspots with text fallback.'), aliases: ['hotspot', 'pin', 'aanwijzen', 'diagram', 'kaart', 'bildpunkte'] },
-    { type: 'balance_scale', category: 'pain_tools', label: uiText('Balance Scale (Waage)'), desc: uiText('Modernized Draagkracht vs. Draaglast interactive scale.'), aliases: ['weegschaal', 'draagkracht', 'draaglast', 'balans', 'waage', 'belastung', 'ressourcen'] },
+    { type: 'balance_scale', category: 'pain_tools', label: uiText('Balance Scale (Waage)'), desc: uiText('Interactive scale of load and resources.'), aliases: ['weegschaal', 'belasting', 'belastbaarheid', 'balans', 'waage', 'belastung', 'belastbarkeit', 'ressourcen'] },
     { type: 'bps_triad', category: 'pain_tools', label: uiText('Biopsychosocial Triad'), desc: uiText('Interactive Bio · Psycho · Sociaal explorer.'), aliases: ['bps', 'biopsychosociaal', 'driehoek', 'pijlers', 'biopsychosozial'] },
     { type: 'mini_plan', category: 'pain_tools', label: uiText('Personal Mini-Plan'), desc: uiText('Action chip selector compiled into printable summary.'), aliases: ['actieplan', 'doel', 'kleine stap', 'mini-plan', 'plan', 'ziel', 'schritte'] },
+    { type: 'image_choice', category: 'ask', academyOnly: true, label: uiText('model.imageChoice'), desc: uiText('model.imageChoiceHelp'), aliases: ['plaatjes', 'plaatjeskeuze', 'afbeelding', 'drie vakken', 'foto', 'keuze', 'check-up', 'bildauswahl', 'bilder'] },
+    { type: 'profile_form', category: 'ask', academyOnly: true, label: uiText('model.profileForm'), desc: uiText('model.profileFormHelp'), aliases: ['dataverzameling', 'gegevens', 'over jou', 'achtergrond', 'opleiding', 'werk', 'pensioen', 'sport', 'profiel', 'daten', 'ausbildung', 'arbeit'] },
+    { type: 'image_cards', category: 'explain', academyOnly: true, label: uiText('model.imageCards'), desc: uiText('model.imageCardsHelp'), aliases: ['drie vakken', 'kaarten', 'kolommen', 'plaatjes', 'vergelijken', 'karten', 'drei felder'] },
+    { type: 'data_table', category: 'explain', academyOnly: true, label: uiText('model.dataTable'), desc: uiText('model.dataTableHelp'), aliases: ['tabel', 'cijfers', 'onderzoek', 'percentages', 'tabelle', 'zahlen'] },
     { type: 'custom_visual', category: 'advanced', label: uiText('Custom SVG / Animation Slot'), desc: uiText('Reserve a stage for a coding agent SVG/animation or pick a built-in pain animation.'), aliases: ['svg', 'animatie', 'custom', 'visualisatie', 'agent', 'animation', 'grafikslot'] },
   ];
 
@@ -817,8 +884,8 @@
       key: 'wij-teams-live',
       label: uiText('library.templateWij'),
       stations: 4,
-      steps: 15,
-      minutes: 40,
+      steps: 22,
+      minutes: 60,
       summary: uiText('library.templateWijSummary'),
       outline: [
         uiText('library.templateWijO1'),
@@ -866,6 +933,8 @@
     sourceLabel: uiText('Source label'),
     minLabel: uiText('Low end label'),
     maxLabel: uiText('High end label'),
+    lowLabel: uiText('Low end label'),
+    highLabel: uiText('High end label'),
     feedback: uiText('Feedback'),
     prompt: uiText('Prompt'),
     placeholder: uiText('Input placeholder'),
@@ -918,6 +987,80 @@
     }
   }
 
+  // Every source a step names: reference lists, key figures, percentages and myth/fact answers.
+  // The same link or the same text is listed once, with its most complete wording.
+  function collectStepSources(blocks, lang, defaultLang) {
+    var items = [];
+    var byKey = Object.create(null);
+    function add(citation, url) {
+      var text = getLocalized(citation, lang, defaultLang).trim();
+      var link = normalizeCitationLink(url).url;
+      if (!text && !link) return;
+      var linkKey = link && 'url:' + link.toLowerCase().replace(/\/+$/, '');
+      var textKey = text && 'text:' + text.toLowerCase();
+      var known = (linkKey && byKey[linkKey]) || (textKey && byKey[textKey]);
+      if (!known) {
+        known = { text: '', url: '', citation: null };
+        items.push(known);
+      }
+      if (text.length > known.text.length) {
+        known.text = text;
+        known.citation = citation;
+      }
+      known.url = known.url || link;
+      if (linkKey) byKey[linkKey] = known;
+      if (textKey) byKey[textKey] = known;
+    }
+    (blocks || []).forEach(function (block) {
+      var data = block.data || {};
+      if (block.type === 'sources') (data.items || []).forEach(function (item) { add(item.citation, item.url); });
+      else if (block.type === 'stat_highlight' || block.type === 'myth_fact' || block.type === 'data_table') add(data.sourceLabel, data.sourceUrl);
+      else if (block.type === 'custom_visual' && data.preset === 'percentage') add(data.citation, data.sourceUrl);
+    });
+    return items;
+  }
+
+  // "Bron" or "Bronnen (3)", unless the author gave the list a heading of its own.
+  function sourcesTitle(blocks, count, lang, defaultLang) {
+    var own = (blocks || []).map(function (block) {
+      return block.type === 'sources' ? getLocalized((block.data || {}).title, lang, defaultLang).trim() : '';
+    }).find(Boolean) || '';
+    if (own && !/^(bron(nen)?|sources?|quellen?)$/i.test(own)) return own;
+    return count > 1 ? ui(lang, 'sourcesBarMany', { n: count }) : ui(lang, 'sourcesBar');
+  }
+
+  // Authors often type the number themselves ("0 = nog niet"), so it is added only when it is missing.
+  function scaleEndLabel(value, label) {
+    var text = String(label || '').trim();
+    if (!text) return String(value);
+    return new RegExp('^' + value + '(?!\\d)').test(text) ? text : value + ' · ' + text;
+  }
+
+  // The choices of one background question. Removed choices stay only in the results.
+  function profileOptions(data, questionId) {
+    return (data.options || []).filter(function (option) { return option.question === questionId && !option.retired; });
+  }
+
+  // A check-up asks an earlier picture question again and always has that question's choices.
+  function syncCheckups(exp) {
+    var earlier = {};
+    (exp.modules || []).forEach(function (mod) {
+      (mod.steps || []).forEach(function (step) {
+        (step.blocks || []).forEach(function (block) {
+          if (block.type !== 'image_choice') return;
+          var first = earlier[block.data.checkupOf];
+          if (first) {
+            block.data.options = JSON.parse(JSON.stringify(first.data.options));
+            block.settings.allowMultiple = first.settings.allowMultiple;
+          } else {
+            block.data.checkupOf = '';
+            earlier[block.id] = block;
+          }
+        });
+      });
+    });
+  }
+
   function hasMeaningfulAnswer(val) {
     if (val === null || val === undefined) return false;
     if (typeof val === 'number') return Number.isFinite(val);
@@ -933,10 +1076,121 @@
     return false;
   }
 
-  function balanceScore(raw) {
-    if (typeof raw !== 'number' && !(typeof raw === 'string' && raw.trim())) return null;
-    var score = Number(raw);
-    return Number.isFinite(score) ? Math.max(0, Math.min(3, Math.round(score))) : null;
+  var MAX_FACTORS = 30;
+  /* The standard items of the balance: id, side, group, then the name, the question and what scores 1 and 5 mean,
+     each in Dutch, English and German, then the Instagram post for a high score and whether the item starts hidden. */
+  var BALANCE_FACTORS = [
+    ['sleep', 'load', 'bio', ['Slecht slapen', 'Sleeping badly', 'Schlecht schlafen'],
+      ['Hoe vaak slaap je slecht?', 'How often do you sleep badly?', 'Wie oft schlafen Sie schlecht?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna elke nacht', 'Almost every night', 'Fast jede Nacht'], 'DZaELprlpcO'],
+    ['tired', 'load', 'bio', ['Moe zijn', 'Being tired', 'Müde sein'],
+      ['Hoe vaak ben je moe?', 'How often are you tired?', 'Wie oft sind Sie müde?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DZCn1OxFQix'],
+    ['move', 'load', 'psycho', ['Bang om te bewegen', 'Afraid to move', 'Angst vor Bewegung'],
+      ['Hoeveel houdt angst je tegen om te bewegen?', 'How much does fear hold you back from moving?', 'Wie sehr hält Angst Sie vom Bewegen ab?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr stark'], 'DPv0H9YgObK'],
+    ['fear', 'load', 'psycho', ['Angst of ongerust zijn', 'Fear or unease', 'Angst oder Unruhe'],
+      ['Hoe vaak voel je je angstig of ongerust?', 'How often do you feel anxious or uneasy?', 'Wie oft fühlen Sie sich ängstlich oder unruhig?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DU-cuh6kSkQ'],
+    ['worry', 'load', 'psycho', ['Zorgen of piekeren', 'Worries or brooding', 'Sorgen oder Grübeln'],
+      ['Hoe vaak pieker je?', 'How often do you worry?', 'Wie oft grübeln Sie?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna de hele dag', 'Almost all day', 'Fast den ganzen Tag'], 'DWYkhRBjRyl'],
+    ['mind', 'load', 'psycho', ['Veel aan je hoofd', 'A lot on your mind', 'Viel im Kopf'],
+      ['Hoe vol zit je hoofd?', 'How full is your head?', 'Wie voll ist Ihr Kopf?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Overvol', 'Too full', 'Übervoll'], 'DbXzn0Ul7nK'],
+    ['workload', 'load', 'social', ['Werkdruk', 'Work pressure', 'Arbeitsdruck'],
+      ['Hoe hoog is je werkdruk?', 'How high is your work pressure?', 'Wie hoch ist Ihr Arbeitsdruck?'],
+      ['Goed te doen', 'Manageable', 'Gut machbar'], ['Te hoog', 'Too high', 'Zu hoch'], ''],
+    ['workplace', 'load', 'social', ['Niet op je plek op je werk', 'Not at home in your job', 'Am Arbeitsplatz fehl am Platz'],
+      ['Hoe vaak voel je je niet op je plek op je werk?', 'How often do you feel out of place at work?', 'Wie oft fühlen Sie sich bei der Arbeit fehl am Platz?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DTNJoCkDNkR'],
+    ['money', 'load', 'social', ['Geldzaken', 'Money matters', 'Geldsorgen'],
+      ['Hoeveel zorgen maak je je over geld?', 'How much do you worry about money?', 'Wie viele Sorgen machen Sie sich um Geld?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viele'], ''],
+    ['alone', 'load', 'social', ['Je alleen voelen', 'Feeling alone', 'Sich allein fühlen'],
+      ['Hoe vaak voel je je eenzaam?', 'How often do you feel lonely?', 'Wie oft fühlen Sie sich einsam?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DbqNNAUl8ws'],
+    ['belief', 'load', 'social', ['Niet geloofd worden', 'Not being believed', 'Nicht ernst genommen werden'],
+      ['Hoe vaak merk je dat mensen je pijn niet geloven?', 'How often do you notice that people don\'t believe your pain?', 'Wie oft merken Sie, dass man Ihnen Ihre Schmerzen nicht glaubt?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna altijd', 'Almost always', 'Fast immer'], 'DSHoMzVDPvi'],
+    ['gain', 'load', 'psycho', ['Pijn levert soms ook iets op, zoals rust', 'Pain sometimes brings something too, such as rest', 'Schmerz bringt manchmal auch etwas, zum Beispiel Ruhe'],
+      ['Hoeveel herken je dit?', 'How much do you recognise this?', 'Wie sehr erkennen Sie das wieder?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel sterk', 'Very much', 'Sehr stark'], '', true],
+    ['walk', 'resource', 'bio', ['Wandelen', 'Walking', 'Spazieren gehen'],
+      ['Hoeveel helpt wandelen je?', 'How much does walking help you?', 'Wie sehr hilft Ihnen Spazierengehen?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viel'], 'DfhnSkDjRt0'],
+    ['sport', 'resource', 'bio', ['Sporten', 'Exercise', 'Sport treiben'],
+      ['Hoeveel helpt sporten je?', 'How much does exercise help you?', 'Wie sehr hilft Ihnen Sport?'],
+      ['Een beetje', 'A little', 'Ein wenig'], ['Heel veel', 'A lot', 'Sehr viel'], 'DViSBDOjFnf'],
+    ['rest', 'resource', 'bio', ['Korte rustpauzes overdag', 'Short breaks during the day', 'Kurze Pausen am Tag'],
+      ['Hoe vaak neem je overdag een korte pauze?', 'How often do you take a short break during the day?', 'Wie oft machen Sie tagsüber eine kurze Pause?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Meerdere keren per dag', 'Several times a day', 'Mehrmals am Tag'], 'DbS-p2hl5AM'],
+    ['rhythm', 'resource', 'bio', ['Goed slapen', 'Sleeping well', 'Gut schlafen'],
+      ['Hoe vaak slaap je goed?', 'How often do you sleep well?', 'Wie oft schlafen Sie gut?'],
+      ['Af en toe', 'Now and then', 'Ab und zu'], ['Bijna elke nacht', 'Almost every night', 'Fast jede Nacht'], ''],
+    ['relax', 'resource', 'psycho', ['Ontspanning', 'Relaxing', 'Entspannung'],
+      ['Hoe vaak lukt het je om te ontspannen?', 'How often do you manage to relax?', 'Wie oft gelingt es Ihnen, sich zu entspannen?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Bijna elke dag', 'Almost every day', 'Fast jeden Tag'], 'Dahrf1MF0Ew'],
+    ['self', 'resource', 'psycho', ['Tijd voor jezelf', 'Time for yourself', 'Zeit für sich selbst'],
+      ['Hoeveel tijd heb je voor jezelf?', 'How much time do you have for yourself?', 'Wie viel Zeit haben Sie für sich selbst?'],
+      ['Weinig', 'Little', 'Wenig'], ['Genoeg', 'Enough', 'Genug'], ''],
+    ['hobby', 'resource', 'psycho', ['Tijd voor hobby’s', 'Time for hobbies', 'Zeit für Hobbys'],
+      ['Hoe vaak maak je tijd voor je hobby’s?', 'How often do you make time for your hobbies?', 'Wie oft nehmen Sie sich Zeit für Ihre Hobbys?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Elke week', 'Every week', 'Jede Woche'], 'DcNgTsTF7vS'],
+    ['together', 'resource', 'social', ['Tijd met anderen', 'Time with others', 'Zeit mit anderen'],
+      ['Hoe vaak ben je met mensen die je graag ziet?', 'How often are you with people you like to see?', 'Wie oft sind Sie mit Menschen zusammen, die Sie gern sehen?'],
+      ['Zelden', 'Rarely', 'Selten'], ['Elke week', 'Every week', 'Jede Woche'], 'DbqNNAUl8ws'],
+    ['support', 'resource', 'social', ['Steun van anderen', 'Support from others', 'Unterstützung von anderen'],
+      ['Hoeveel steun krijg je van mensen om je heen?', 'How much support do you get from the people around you?', 'Wie viel Unterstützung bekommen Sie von Menschen um Sie herum?'],
+      ['Weinig', 'Little', 'Wenig'], ['Veel', 'A lot', 'Viel'], 'Db8BAZrF2gp'],
+    ['understood', 'resource', 'social', ['Begrip van anderen', 'Understanding from others', 'Verständnis von anderen'],
+      ['Hoeveel begrip krijg je voor je pijn?', 'How much understanding do you get for your pain?', 'Wie viel Verständnis bekommen Sie für Ihre Schmerzen?'],
+      ['Weinig', 'Little', 'Wenig'], ['Veel', 'A lot', 'Viel'], 'DfH3SuECOXI'],
+  ];
+  // The title of each of those posts, in Dutch and German, as in static/data/xped-instagram-posts.json.
+  var BALANCE_POSTS = {
+    DZaELprlpcO: ['Als pijn je wakker houdt: de 5-4-3-2-1-methode', 'Wenn Schmerz Sie wach hält: die 5-4-3-2-1-Methode'],
+    DZCn1OxFQix: ['Energie verdelen: tussen te veel doen en vermijden', 'Energie einteilen: zwischen Überlastung und Vermeidung'],
+    DPv0H9YgObK: ['Bang om te bewegen? Pijn als overgevoelige rookmelder', 'Angst vor Bewegung? Schmerz wie ein Rauchmelder'],
+    'DU-cuh6kSkQ': ['Angst en pijn versterken elkaar: 3 tips', 'Wie Angst Schmerz verstärkt – und 3 Tipps dagegen'],
+    DWYkhRBjRyl: ['Gedachten als volumeknop voor je pijn', 'Gedanken als Lautstärkeregler für Ihren Schmerz'],
+    DbXzn0Ul7nK: ['Stress en pijn: wat er in je lichaam gebeurt', 'Stress und Schmerz: was in Ihrem Körper passiert'],
+    DTNJoCkDNkR: ['Pijn op het werk: aanpassingen, steun en je rechten', 'Schmerz bei der Arbeit: Anpassungen und Ihre Rechte'],
+    DbqNNAUl8ws: ['Eenzaamheid en pijn: wat sociaal contact doet', 'Einsamkeit und Schmerz: was soziale Nähe bewirkt'],
+    DSHoMzVDPvi: ['Onzichtbare pijn is echt: 4 pijnmythes ontkracht', 'Unsichtbarer Schmerz ist echt: 4 Schmerzmythen widerlegt'],
+    DfhnSkDjRt0: ['Wandelen in het bos: wat het doet met stress', 'Waldspaziergang: was er mit Stress macht'],
+    DViSBDOjFnf: ['Sporten en pijn: wat training met je zenuwstelsel doet', 'Sport und Schmerz: Training und Ihr Nervensystem'],
+    'DbS-p2hl5AM': ['Belasting spreiden: op tijd pauze, geleidelijk opbouwen', 'Belastung verteilen: rechtzeitig Pausen, schrittweise steigern'],
+    Dahrf1MF0Ew: ['3 Tai Chi-oefeningen voor ontspanning', '3 Tai-Chi-Übungen zur Entspannung'],
+    DcNgTsTF7vS: ['Hobby\'s bij pijn: zo pas je ze aan op slechte dagen', 'Hobbys bei Schmerz: so passen Sie sie an schlechte Tage an'],
+    Db8BAZrF2gp: ['Steun van lotgenoten: wat een zelfhulpgroep biedt', 'Selbsthilfegruppe: was Betroffene einander geben'],
+    DfH3SuECOXI: ['Het masker van \'het gaat goed\': open zijn over pijn', 'Die Maske „Mir geht\'s gut“: offen über Schmerz reden'],
+  };
+  /* The standard choices for the balance. Their ids stay the same, so missing ones can be put back. An item keeps
+     the title of its post, so learner pages need not load the list of posts. */
+  function balanceFactors() {
+    return BALANCE_FACTORS.map(function (row) {
+      var factor = { id: 'std_' + row[0], label: loc.apply(null, row[3]), category: row[1], domain: row[2],
+        question: loc.apply(null, row[4]), lowLabel: loc.apply(null, row[5]), highLabel: loc.apply(null, row[6]) };
+      var title = BALANCE_POSTS[row[7]];
+      if (title) {
+        factor.post = row[7];
+        factor.postTitle = loc(title[0], title[0], title[1]);
+      }
+      if (row[8]) factor.hidden = true;
+      return factor;
+    });
+  }
+
+  /* One title for the lobby, the phone, the player and everything people take home. */
+  function expeditionTitle(exp, lang) {
+    var start = exp.startPage || {};
+    return getLocalized(start.title, lang, exp.defaultLanguage) || getLocalized(exp.localizedTitle, lang, exp.defaultLanguage) || exp.title || 'xPEDitie Pijn';
+  }
+
+  /* The name the author gave the expedition, as it stands in the library. */
+  function courseName(exp, lang) {
+    return (lang !== exp.defaultLanguage && exp.localizedTitle && exp.localizedTitle[lang]) || exp.title || expeditionTitle(exp, lang);
   }
 
   function normalizeMiniPlanAnswer(raw, suggestions) {
@@ -1032,11 +1286,13 @@
     sharedWords: 'Wörter, die Sie zu einer geteilten Wortwolke hinzufügen, sind für andere Teilnehmende sichtbar.',
     routeTitle: 'Ihre Expeditionsroute',
     yourAnswer: 'Ihre Auswahl',
-    savedAutomatically: 'Ihr Fortschritt wird automatisch auf diesem Gerät gespeichert. Sie können jederzeit eine Pause machen.',
+    savedAutomatically: 'Ihr Fortschritt wird auf diesem Gerät gespeichert. Sie können später weitermachen.',
     summaryTitle: 'Ihre Expedition im Überblick',
     summarySubtitle: 'Hier sehen Sie, was Sie aus der Expedition mitnehmen.',
     summaryEmpty: 'Sie haben diese Expedition abgeschlossen.',
     summaryCopyManual: 'Markieren und kopieren Sie den folgenden Text.',
+    customGoalPlaceholder: 'Oder tippen Sie Ihren eigenen kleinen Schritt…',
+    copySummary: 'Als Text kopieren',
     revealHint: 'Beantworten Sie zuerst die Frage oben, um die Erklärung zu sehen.',
     pilotTitle: 'Wie war der Pilotkurs für Sie?',
     pilotEngagement: 'Wie ansprechend fanden Sie die Gestaltung? (1–5)',
@@ -1049,10 +1305,18 @@
     goalsLimitReached: 'Sie haben {max} Schritte ausgewählt. Wählen Sie zuerst einen ab, um einen weiteren hinzuzufügen.'
   };
 
+  // The Academy's learner pages use the words of its live phone where Lecture Processor has its own.
+  var ACADEMY_LEARNER = {
+    nl: { copySummary: 'Kopieer als tekst', customGoalPlaceholder: 'Of typ je eigen kleine stap…' },
+    en: { copySummary: 'Copy as text', customGoalPlaceholder: 'Or type your own small step…' },
+  };
+
   function ui(lang, key, vars) {
     var dict = UI_STRINGS[lang] || UI_STRINGS.nl;
-    var formal = root.Xped?.i18n && lang === 'de' && ACADEMY_LEARNER_DE[key];
-    var text = formal || dict[key] || UI_STRINGS.en[key] || key;
+    var academy = root.Xped?.i18n;
+    var formal = academy && lang === 'de' && ACADEMY_LEARNER_DE[key];
+    var own = academy && (ACADEMY_LEARNER[lang] || {})[key];
+    var text = formal || own || dict[key] || UI_STRINGS.en[key] || key;
     if (vars) {
       Object.keys(vars).forEach(function (k) {
         text = text.replace('{' + k + '}', String(vars[k]));
@@ -1189,6 +1453,45 @@
     return '';
   }
 
+  // The standard questions about someone's background. Only buttons, so nobody can type a name.
+  function createProfile() {
+    var rather = ['Zeg ik liever niet', 'I would rather not say', 'Möchte ich nicht sagen'];
+    var asked = [
+      ['Wat is je hoogst afgeronde opleiding?', 'What is your highest completed education?', 'Was ist Ihr höchster Abschluss?', [
+        ['Geen of basisonderwijs', 'None or primary school', 'Kein oder Grundschulabschluss'],
+        ['Vmbo of mbo 1', 'Lower secondary or vocational level 1', 'Hauptschul- oder vergleichbarer Abschluss'],
+        ['Havo, vwo of mbo 2 tot 4', 'Upper secondary or vocational level 2 to 4', 'Mittlerer Schulabschluss, Abitur oder Ausbildung'],
+        ['Hbo of universiteit', 'College or university', 'Hochschule oder Universität'],
+        ['Anders', 'Other', 'Anderer Abschluss'], rather]],
+      ['Werk je op dit moment?', 'Do you have paid work at the moment?', 'Arbeiten Sie zurzeit?', [
+        ['Nee, ik werk niet', 'No, I do not work', 'Nein, ich arbeite nicht'],
+        ['Ja, minder dan 12 uur per week', 'Yes, less than 12 hours a week', 'Ja, weniger als 12 Stunden pro Woche'],
+        ['Ja, 12 tot 24 uur per week', 'Yes, 12 to 24 hours a week', 'Ja, 12 bis 24 Stunden pro Woche'],
+        ['Ja, 25 tot 36 uur per week', 'Yes, 25 to 36 hours a week', 'Ja, 25 bis 36 Stunden pro Woche'],
+        ['Ja, meer dan 36 uur per week', 'Yes, more than 36 hours a week', 'Ja, mehr als 36 Stunden pro Woche'], rather]],
+      ['Doe je aan sport?', 'Do you do sports?', 'Treiben Sie Sport?', [['Ja', 'Yes', 'Ja'], ['Nee', 'No', 'Nein'], rather]],
+      ['Heb je de pensioenleeftijd bereikt?', 'Have you reached retirement age?', 'Haben Sie das Rentenalter erreicht?',
+        [['Nee, nog niet', 'No, not yet', 'Nein, noch nicht'], ['Ja', 'Yes', 'Ja'], rather]],
+    ];
+    var questions = [], options = [];
+    asked.forEach(function (entry) {
+      var id = uid('q');
+      questions.push({ id: id, label: loc(entry[0], entry[1], entry[2]), multiple: false });
+      entry[3].forEach(function (label) { options.push({ id: uid('opt'), question: id, label: loc(label[0], label[1], label[2]) }); });
+    });
+    return {
+      title: loc('Vertel kort iets over jezelf', 'Tell us a little about yourself', 'Erzählen Sie kurz etwas über sich'),
+      // "Deelname is anoniem" is not part of the text: the phone shows it under the intro with its lock.
+      intro: loc('Dit helpt ons om de resultaten te begrijpen. Elke vraag mag je overslaan.',
+        'This helps us understand the results. You can skip any question.',
+        'Das hilft uns, die Ergebnisse zu verstehen. Sie können jede Frage überspringen.'),
+      media: { kind: 'xped', assetId: '', staticPath: '/static/images/xped/checklist.png' },
+      alt: loc('Een lijst met afgevinkte vakjes.', 'A list with ticked boxes.', 'Eine Liste mit abgehakten Kästchen.'),
+      questions: questions,
+      options: options,
+    };
+  }
+
   function createBlock(type) {
     var id = uid('blk');
     var settings = {
@@ -1265,19 +1568,18 @@
       };
     } else if (type === 'balance_scale') {
       data = {
-        title: loc('Draagkracht & Draaglast', 'Resources & Load', ''),
-        intro: loc('Schuif de balkjes, kies het gewicht en voeg desgewenst eigen biologische, psychologische of sociale factoren toe.', 'Adjust the sliders, set weights, and add your own biological, psychological, or social factors.', ''),
-        loadLabel: loc('Draaglast', 'Load', 'Belastung'),
-        resourceLabel: loc('Draagkracht', 'Resources', 'Ressourcen'),
+        title: loc('Belasting en belastbaarheid', 'Load and resources', 'Belastung und Belastbarkeit'),
+        intro: loc('Wat belast jou, en wat geeft je kracht? Kies alleen wat je wilt delen.', 'What is a load for you, and what gives you strength? Only choose what you want to share.', 'Was belastet Sie, und was gibt Ihnen Kraft? Wählen Sie nur, was Sie teilen möchten.'),
+        loadLabel: loc('Belasting', 'Load', 'Belastung'),
+        resourceLabel: loc('Belastbaarheid', 'Resources', 'Belastbarkeit'),
         allowLearnerPersonalize: true,
-        factors: [
-          { id: uid('opt'), label: loc('Slecht slapen / vermoeidheid', 'Poor sleep / fatigue', ''), category: 'load', domain: 'bio', weight: 2 },
-          { id: uid('opt'), label: loc('Piekeren / spanning', 'Worry / stress', ''), category: 'load', domain: 'psycho', weight: 1 },
-          { id: uid('opt'), label: loc('Rustig bewegen op eigen tempo', 'Gentle paced movement', ''), category: 'resource', domain: 'bio', weight: 1 },
-          { id: uid('opt'), label: loc('Steun uit omgeving & ontspanning', 'Support & relaxation', ''), category: 'resource', domain: 'social', weight: 2 },
-        ],
-        overloadTip: loc('Je draaglast weegt nu zwaarder. Een kleine stap richting herstel of doseren helpt het zenuwstelsel kalmeren.', 'Load currently outweighs resources. One small pacing or recovery step helps calm the nervous system.', ''),
-        balancedTip: loc('Mooie balans! Jouw draagkracht geeft ruimte om stap voor stap verder te bouwen.', 'Great balance! Your resources give room to build step by step.', ''),
+        factors: balanceFactors(),
+        overloadTip: loc('Er ligt nu meer aan de kant van belasting. Je zenuwstelsel kan dan meer dreiging ervaren. Wat zou die dreiging voor jou een beetje kunnen verminderen? Kies één punt om mee te beginnen.',
+          'Right now there is more on the side of load. Your nervous system may then sense more threat. What could reduce that threat a little for you? Choose one point to start with.',
+          'Gerade liegt mehr auf der Seite der Belastung. Ihr Nervensystem kann dann mehr Bedrohung wahrnehmen. Was könnte diese Bedrohung für Sie etwas verringern? Wählen Sie einen Punkt, mit dem Sie beginnen.'),
+        balancedTip: loc('Je belastbaarheid is nu minstens even groot als je belasting. Wat helpt je om dat vast te houden?',
+          'Your resources are now at least as large as your load. What helps you keep it that way?',
+          'Ihre Belastbarkeit ist gerade mindestens so groß wie Ihre Belastung. Was hilft Ihnen, das beizubehalten?'),
       };
     } else if (type === 'bps_triad') {
       data = {
@@ -1302,12 +1604,30 @@
         allowCustom: true,
         maxSelect: 3,
       };
+    } else if (type === 'image_choice' || type === 'image_cards') {
+      var pictures = [['Links', 'Left', 'Links'], ['Midden', 'Middle', 'Mitte'], ['Rechts', 'Right', 'Rechts']].map(function (entry) {
+        return { id: uid('opt'), label: loc(entry[0], entry[1], entry[2]), detail: loc('', '', ''), alt: loc('', '', ''), isCorrect: false,
+          media: { kind: 'none', assetId: '', staticPath: '' }, svgMarkup: '' };
+      });
+      data = type === 'image_choice'
+        ? { question: loc('', '', ''), subtitle: loc('', '', ''), options: pictures, graded: false, explanation: loc('', '', ''), checkupOf: '' }
+        : { title: loc('', '', ''), options: pictures };
+      settings.allowMultiple = type === 'image_choice';
+      settings.saveToSummary = type === 'image_choice';
+    } else if (type === 'profile_form') {
+      data = createProfile();
+    } else if (type === 'data_table') {
+      data = {
+        title: loc('', '', ''), caption: loc('', '', ''), bars: true, sourceLabel: loc('', '', ''), sourceUrl: '',
+        columns: [0, 1].map(function (index) { return { id: uid('col'), label: loc('Kolom ' + (index + 1), 'Column ' + (index + 1), 'Spalte ' + (index + 1)) }; }),
+        rows: [0, 1].map(function (index) { return { id: uid('row'), label: loc('Rij ' + (index + 1), 'Row ' + (index + 1), 'Zeile ' + (index + 1)), values: ['', ''] }; }),
+      };
     } else if (type === 'custom_visual') {
       data = {
         title: loc('Interactieve visualisatie', 'Interactive visual', 'Interaktive Visualisierung'),
         caption: loc('', '', ''),
         alt: loc('Aangepaste educatieve animatie', 'Custom educational animation', ''),
-        agentBrief: 'Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.',
+        agentBrief: uiText('Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.'),
         slotId: 'visual_' + Math.random().toString(36).slice(2, 7),
         height: 'medium',
         preset: 'placeholder',
@@ -1383,7 +1703,7 @@
       mod.status = 'draft';
     } else if (recipe === 'action-balance') {
       mod.steps = [
-        draftedStep('Draagkracht & draaglast', 'Resources & load', [createBlock('balance_scale')]),
+        draftedStep('Belasting en belastbaarheid', 'Load and resources', [createBlock('balance_scale')]),
         draftedStep('Jouw mini-plan', 'Your mini-plan', [createBlock('mini_plan')]),
       ];
       mod.status = 'draft';
@@ -1404,10 +1724,10 @@
       enabledLanguages: ['nl', 'en', 'de'],
       theme: { preset: 'xped-warm-sand', showRouteMap: true },
       startPage: {
-        eyebrow: loc('XPEDITIE PIJN', 'XPEDITION PAIN', 'XPEDITION SCHMERZ'),
+        eyebrow: options && options.academy ? loc('', '', '') : loc('XPEDITIE PIJN', 'XPEDITION PAIN', 'XPEDITION SCHMERZ'),
         title: startTitle,
         subtitle: loc(
-          'Een rustige, interactieve ontdekkingsreis over hoe pijn werkt en wat jou kan helpen.',
+          'Een interactieve ontdekkingsreis over hoe pijn werkt en wat jou kan helpen.',
           'A calm, interactive journey to understand how pain works and what can help you.',
           ''
         ),
@@ -1497,6 +1817,15 @@
       ['summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'].forEach(function (key) {
         pushField('startPage.' + key, 'Completion · ' + FIELD_LABELS[key], exp.startPage[key], '');
       });
+      var takeaway = exp.startPage.takeaway || {};
+      [['points', 'Point to remember'], ['help', 'Help']].forEach(function (group) {
+        (takeaway[group[0]] || []).forEach(function (entry, idx) {
+          pushField('startPage.takeaway.' + entry.id + '.label', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.label, '');
+          if (entry.detail) pushField('startPage.takeaway.' + entry.id + '.detail', 'Completion · ' + group[1] + ' ' + (idx + 1), entry.detail, '');
+        });
+      });
+      if (takeaway.note) pushField('startPage.takeaway.note', 'Completion · Note', takeaway.note, '');
+      Object.keys(takeaway.titles || {}).forEach(function (key) { pushField('startPage.takeaway.titles.' + key, 'Completion · Card title', takeaway.titles[key], ''); });
       (exp.startPage.highlights || []).forEach(function (hl, idx) {
         pushField('startPage.highlights.' + hl.id, 'Start Page · Highlight ' + (idx + 1), hl.text, '');
       });
@@ -1511,6 +1840,7 @@
         var sKey = mKey + '.stp.' + step.id;
         var sLab = mLab + ' · Step ' + (sIdx + 1);
         pushField(sKey + '.title', sLab + ' · Title', step.title, '');
+        if (step.phoneText) pushField(sKey + '.phoneText', sLab + ' · Phone', step.phoneText, '');
         (step.blocks || []).forEach(function (blk, bIdx) {
           var bKey = sKey + '.blk.' + blk.id;
           var bMeta = getBlockMeta(blk.type);
@@ -1518,6 +1848,7 @@
           var data = blk.data || {};
           Object.keys(data).forEach(function (k) {
             if (blk.type === 'reflection' && k === 'helperNote') return;
+            if (k === 'options' && data.checkupOf) return;
             var fLab = FIELD_LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2');
             var val = data[k];
             if (val && typeof val === 'object' && !Array.isArray(val) && ('nl' in val && 'en' in val && 'de' in val)) {
@@ -1526,6 +1857,8 @@
               val.forEach(function (item, iIdx) {
                 if (!item || typeof item !== 'object' || !item.id) return;
                 Object.keys(item).forEach(function (sk) {
+                  // The title of a post comes with the post in every language; the server keeps it out of translation.
+                  if (sk === 'postTitle') return;
                   var sv = item[sk];
                   if (sv && typeof sv === 'object' && !Array.isArray(sv) && ('nl' in sv && 'en' in sv && 'de' in sv)) {
                     var sfLab = FIELD_LABELS[sk] || sk;
@@ -1828,6 +2161,8 @@
     coursePaths: function (id) { return host.coursePaths(id); },
     learnerPath: function (token) { return host.learnerPath(token); },
     mergeCourseEdits: mergeCourseEdits,
+    LIMITS: LIMITS,
+    textLimit: textLimit,
     SUPPORTED_LANGS: SUPPORTED_LANGS,
     LANG_LABELS: LANG_LABELS,
     DOMAIN_LABELS: DOMAIN_LABELS,
@@ -1842,8 +2177,16 @@
     FIELD_LABELS: FIELD_LABELS,
     getBlockMeta: getBlockMeta,
     normalizeCitationLink: normalizeCitationLink,
+    collectStepSources: collectStepSources,
+    scaleEndLabel: scaleEndLabel,
+    profileOptions: profileOptions,
+    syncCheckups: syncCheckups,
+    sourcesTitle: sourcesTitle,
     hasMeaningfulAnswer: hasMeaningfulAnswer,
-    balanceScore: balanceScore,
+    expeditionTitle: expeditionTitle,
+    courseName: courseName,
+    MAX_FACTORS: MAX_FACTORS,
+    balanceFactors: balanceFactors,
     normalizeMiniPlanAnswer: normalizeMiniPlanAnswer,
     deriveStepContentState: deriveStepContentState,
     uid: uid,

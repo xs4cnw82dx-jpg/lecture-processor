@@ -39,6 +39,76 @@ function payload(title, admin = true) {
     people:admin ? [memberEmail] : []};
 }
 
+test('Finder explains an unavailable directory and retries the same search', async ({page, academyOrigin}) => {
+  let available = false;
+  await page.route('**/api/academy/navigation', route => available
+    ? route.fulfill({json:payload('Een besloten wandeling')}) : route.fulfill({status:503, json:{}}));
+  await page.goto(academyOrigin + '/expedities');
+  const finder = await showFinder(page);
+  const search = finder.getByRole('combobox');
+  await search.fill('besloten');
+  const retry = finder.getByRole('button', {name:'Opnieuw proberen'});
+  await expect(retry).toBeVisible();
+  await expect(finder.locator('[data-ac-no-results]')).toBeHidden();
+  await search.fill('instelling');
+  await expect(finder.getByRole('option', {name:'Instellingen', exact:true})).toBeVisible();
+  await search.fill('besloten');
+  available = true;
+  await retry.click();
+  await expect(search).toHaveValue('besloten');
+  await expect(search).toBeFocused();
+  await expect(finder.getByRole('option', {name:'Een besloten wandeling', exact:true})).toBeVisible();
+  await expect(retry).toBeHidden();
+});
+
+test('Enter opens the course selected before a failed refresh and a delayed retry', async ({page, academyOrigin}) => {
+  const items = ['Noord', 'Zuid'].map(name => ({
+    type: 'course', course: name.toLowerCase(), title: 'Wandelroute ' + name, role: 'translate',
+  }));
+  const directory = {canCreate: false, studioAdmin: false, items, people: []};
+  let unavailable = false;
+  let retryPending;
+  let release;
+  await page.route('**/api/academy/navigation', async route => {
+    if (unavailable) return route.fulfill({status: 503, json: {}});
+    if (retryPending) await retryPending;
+    await route.fulfill({json: directory});
+  });
+  await page.goto(academyOrigin + '/expedities');
+  const finder = await showFinder(page);
+  const query = finder.getByRole('combobox');
+  const selected = finder.locator('[role="option"][aria-selected="true"]');
+  await query.fill('wandelroute');
+  await expect(finder.getByRole('option')).toHaveCount(2);
+  await query.press('ArrowDown');
+  await query.press('ArrowDown');
+  await expect(selected).toHaveText('Wandelroute Zuid');
+
+  unavailable = true;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const retry = finder.getByRole('button', {name: 'Opnieuw proberen'});
+  await expect(retry).toBeVisible();
+  await expect(finder.locator('[data-ac-no-results]')).toBeHidden();
+  await expect(selected).toHaveCount(0);
+  await retry.click();
+  await expect(retry).toBeVisible();
+
+  unavailable = false;
+  retryPending = new Promise(resolve => { release = resolve; });
+  try {
+    await retry.click();
+    await expect(retry).toBeHidden();
+    await expect(query).toBeFocused();
+    await expect(query).toHaveValue('wandelroute');
+    await expect(finder.getByRole('option')).toHaveCount(0);
+    release();
+    await expect(selected).toHaveText('Wandelroute Zuid');
+    await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
+    await query.press('Enter');
+    await expect(page).toHaveURL(academyOrigin + '/expedities/zuid');
+  } finally { release(); }
+});
+
 test('Finder reopens recent destinations in the same tab using current names and permissions', async ({page, academyOrigin}) => {
   let title = 'Een besloten wandeling';
   let admin = true;

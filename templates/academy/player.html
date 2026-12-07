@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  {% set learner_title = academy_initial_course.get('startPage', {}).get('title', {}).get(academy_locale) or academy_initial_course.title or xped_copy('Expeditie', 'Expedition') %}
+  {% set learner_title = (academy_initial_course or {}).get('startPage', {}).get('title', {}).get(academy_locale) or (academy_initial_course or {}).get('title') or xped_t('workspace.course') %}
   <title>{{ learner_title }} · xPED Academy</title>
   <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet('player') }}">
   {% include 'academy/_fonts.html' %}
@@ -12,17 +12,20 @@
   {% include '_academy_locale_head.html' %}
   <script src="{{ academy_script('js/academy-controls.js') }}" defer></script>
 </head>
-<body class="el-player-body xped-surface-scope" data-site-title="xPED Academy" data-share-token="{{ share_token }}" data-xped-theme="xped-warm-sand" data-text-scale="md">
+<body class="el-player-body xped-surface-scope" data-site-title="xPED Academy" data-share-token="{{ share_token }}" data-xped-theme="xped-warm-sand" data-text-scale="md"
+      data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
   {% include 'academy/player_controls.html' %}
 
   <footer class="academy-player-footer"><a href="{{ url_for('privacy') }}">{{ tr("Privacy") }}</a></footer>
 
   {% include 'elearning/player_route_dialog.html' %}
   {% if academy_initial_course %}<script type="application/json" id="academy-initial-course">{{ academy_initial_course|tojson }}</script>{% endif %}
+  {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
   <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_route_map_js) }}"></script>
+  <script src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_blocks_js) }}"></script>
   <script src="{{ academy_script('js/elearning-step-timer.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_player_js) }}"></script>

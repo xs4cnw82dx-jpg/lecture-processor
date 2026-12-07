@@ -24,16 +24,17 @@ _STYLES = {
     'home': _STUDIO + ('academy-overview',),
     'collaboration': _STUDIO + ('academy-collaboration',),
     'library': _BASE + ('elearning-studio',) + _FOUNDATION + ('academy-library',),
-    'builder': _BASE + ('elearning-studio', 'elearning-builder-authoring', 'academy-report') + _FOUNDATION,
+    'drawings': _BASE + ('elearning-studio',) + _FOUNDATION + ('academy-drawings',),
+    'builder': _BASE + ('elearning-studio', 'elearning-builder-authoring', 'academy-report', 'academy-slide', 'academy-drawings') + _FOUNDATION,
     'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base'),
-    'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-presenter'),
+    'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-slide', 'academy-presenter'),
     'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-live-participant'),
 }
 # Parts shared by the Studio pages, which all render through academy/base.html.
 _SHARED_PARTS = {'core': _BASE, 'authoring': ('elearning-studio',), 'foundation': _FOUNDATION}
-_STUDIO_SURFACES = ('studio', 'home', 'collaboration', 'library', 'builder', 'report')
+_STUDIO_SURFACES = ('studio', 'home', 'collaboration', 'library', 'builder', 'report', 'drawings')
 
 _URL = re.compile(r'''url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)''', re.IGNORECASE)
 _TOKEN = re.compile(r'''("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(/\*.*?\*/)|(\s+)|([^"'/\s]+|[/"'])''', re.DOTALL)

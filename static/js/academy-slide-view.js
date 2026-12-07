@@ -1,0 +1,1200 @@
+/* Slides for the beamer, the presenter's second screen and the editor's beamer preview.
+   Every slide is laid out on one canvas of 1280 × 720 and scaled as a whole, so it looks the
+   same on every screen and never scrolls. A beamer that is wider gives the slide extra width;
+   how a slide is divided is always decided at 1280, so every screen shows the same parts. */
+(function (root) {
+  'use strict';
+
+  var doc = document;
+  var el = root.Xped.dom.el;
+  var WIDTH = 1280;
+  var HEIGHT = 720;
+  var WIDEST = 1480;
+  var POLLS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
+  var MEDIA = ['image', 'custom_visual', 'video', 'hotspot'];
+  // Text shrinks in these steps before a slide is shown in parts. The last steps are for one block that fills a slide.
+  var ZOOMS = ['100', '94', '88'];
+  var LAST_ZOOMS = ['80', '72', '64'];
+  // Text that fills less than this share of the slide is shown in these larger steps, as far as it fits.
+  var SPARSE = 0.5;
+  var LARGER = ['125', '112'];
+  // Larger text still leaves this much of the room free.
+  var ROOMY = 0.85;
+  // Words in a drawing smaller than this, in canvas pixels, cannot be read from the back of a room.
+  var READABLE = 15;
+
+
+  var mounts = 0;
+  /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */
+  function mount(host, how) {
+    var box = el('div', 'xp-canvas-box');
+    // The page's policy has no inline styles, so the scale lives in a small sheet of its own.
+    var sheet = new CSSStyleSheet();
+    var id = String(++mounts);
+    box.dataset.canvas = id;
+    doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat(sheet);
+    var canvas = el('div', 'xp-canvas');
+    box.append(canvas);
+    host.replaceChildren(box);
+    var now = 0;
+    function scale() {
+      var style = getComputedStyle(host);
+      var width = host.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      var height = host.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      if (width <= 0) return;
+      var factor = width / WIDTH;
+      // A host without a height of its own takes the height of the scaled canvas.
+      if (!host.hasAttribute('data-canvas-width') && height > 0) factor = Math.min(factor, height / HEIGHT);
+      var across = how && how.wide ? Math.max(WIDTH, Math.min(WIDEST, Math.floor(width / factor))) : WIDTH;
+      sheet.replaceSync('.xp-canvas-box[data-canvas="' + id + '"]{--canvas-scale:' + factor.toFixed(4) + ';--canvas-width:' + across + '}');
+      if (across === now) return;
+      now = across;
+      if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
+    }
+    var observer = new ResizeObserver(scale);
+    observer.observe(host);
+    scale();
+    return {
+      canvas: canvas,
+      show: function (node) {
+        canvas.replaceChildren(node);
+        if (!node.layoutSlide) return;
+        canvas.classList.add('is-measuring');
+        node.layoutSlide();
+        canvas.classList.remove('is-measuring');
+        node.refit();
+      },
+      destroy: function () {
+        observer.disconnect();
+        doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (other) { return other !== sheet; });
+      },
+    };
+  }
+
+  var STOP = new Set(('de het een en of in op aan als je jij jou jouw u ik wij we zij er dat dit die der die das ein eine und oder im am ' +
+    'bij van voor met om te is zijn wat welk welke waar hoe wie bei von für mit zu ist sind was welche wo wie wer du dein deine sie ' +
+    'ook nu heb hebt heeft goed auch jetzt hast hat').split(' '));
+  function contentWords(text) {
+    return new Set(String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
+      .filter(function (word) { return word && !STOP.has(word); }));
+  }
+  function sameMeaning(a, b) {
+    // The same words say the same, also when they are too few to compare.
+    var plain = function (text) { return String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+    if (plain(a) && plain(a) === plain(b)) return true;
+    var first = contentWords(a), second = contentWords(b);
+    var small = first.size <= second.size ? first : second;
+    var large = small === first ? second : first;
+    if (small.size < 3) return false;
+    var shared = Array.from(small).filter(function (word) { return large.has(word); }).length;
+    return shared / small.size >= 0.75;
+  }
+
+  /* The size of the smallest words in a drawing, as it is placed now. */
+  function smallestWords(svg) {
+    var view = svg.viewBox && svg.viewBox.baseVal;
+    if (!view || !view.width) return Infinity;
+    var sizes = Array.from(svg.querySelectorAll('text')).map(function (text) { return parseFloat(getComputedStyle(text).fontSize); })
+      .filter(function (size) { return size > 0; });
+    if (!sizes.length) return Infinity;
+    var scale = Math.min(svg.clientWidth / view.width, svg.clientHeight / view.height);
+    return Math.min.apply(null, sizes) * scale;
+  }
+
+  /* One heading per slide. "Fabel of feit: meer pijn is meer schade?" above that same statement
+     becomes "Fabel of feit"; a title that only repeats the question makes way for the question. */
+  function headings(title, question) {
+    if (!question) return { title: title, question: '' };
+    var colon = title.indexOf(':');
+    if (colon > 2 && sameMeaning(title.slice(colon + 1), question)) return { title: title.slice(0, colon).trim(), question: question };
+    if (title && !sameMeaning(title, question)) return { title: title, question: question };
+    return { title: question, question: '' };
+  }
+
+  // A question whose right answer the presenter can show. The server closes it while that answer is shown.
+  function hasRightAnswer(block) {
+    return block.type === 'myth_fact' || (block.type === 'mcq' && block.data && block.data.graded !== false) || (block.type === 'image_choice' && block.data && block.data.graded);
+  }
+  /* The answers are closed by hand, or all of them by the right answer when every question on the slide has one.
+     A written answer next to such a question stays open, so the presenter can still close it by hand. */
+  function answersClosed(slide, session) {
+    var questions = (slide && slide.blocks || []).filter(function (block) { return POLLS.includes(block.type); });
+    return !!(session.votingLocked || (session.revealCorrect && questions.length && questions.every(hasRightAnswer)));
+  }
+  // Opening the answers also takes the right answer away, because it keeps them closed as well.
+  function lockChange(slide, session) {
+    return answersClosed(slide, session) ? { votingLocked: false, revealCorrect: false } : { votingLocked: true };
+  }
+
+  /* What the presenter can do on this slide. The beamer and the second screen offer the same. */
+  function controls(slide, session, participantCount) {
+    var blocks = slide && session.status !== 'ended' ? slide.blocks || [] : [];
+    var balance = blocks.some(function (block) { return block.type === 'balance_scale'; });
+    var graded = blocks.some(hasRightAnswer);
+    return {
+      // The button to close the answers says which way it goes.
+      closed: answersClosed(slide, session),
+      results: !!(blocks.length && slide.hasInteractive),
+      reveal: graded && !!session.resultsVisible,
+      balance: balance,
+      // Nobody can be picked before the first phone has joined.
+      pick: balance && (!!session.spotlightSessionId || participantCount > 0),
+      another: balance && !!session.spotlightSessionId,
+      lock: !!(blocks.length && slide.hasInteractive),
+    };
+  }
+
+  /* The change one step forward or back makes. A slide that needs two screens shows its second half first. */
+  function step(session, total, node, delta) {
+    if (session.status !== 'ended' && node && node.partCount) {
+      // Written answers that need more than one page are shown page by page, before the next part or slide.
+      // The page names its slide and part, so a late page turn never lands on another part.
+      if (session.resultsVisible && node.pageCount) {
+        var page = node.currentPage() + delta;
+        if (page >= 0 && page < node.pageCount()) {
+          return { cardPage: page, cardPageOf: { slide: Number(session.currentSlideIndex) || 0, part: node.currentPart() } };
+        }
+      }
+      var part = node.currentPart() + delta;
+      if (part >= 0 && part < node.partCount()) return { slidePart: part };
+    }
+    var now = Number(session.currentSlideIndex) || 0;
+    var target = Math.max(0, Math.min(total, now + delta));
+    // Going back arrives at the end of the slide before.
+    return target === now ? null : { currentSlideIndex: target, slidePart: delta < 0 ? 99 : 0 };
+  }
+
+  /* Whether the session stands on the last page of written answers that the beamer stored for this slide part. */
+  function onLastPage(session) {
+    var pages = session.cardPages;
+    var here = !!pages && pages.slide === (Number(session.currentSlideIndex) || 0) && pages.part === (Number(session.slidePart) || 0);
+    return here && Array.isArray(pages.starts) && (Number(session.cardPage) || 0) >= pages.starts.length - 1;
+  }
+
+  /* Course files need the author's sign-in, so a picture is fetched once and shown from memory. */
+  function mediaSource(getClient) {
+    var cache = {};
+    return function (node, url) {
+      if (!url) return;
+      if (!url.startsWith('/api/')) {
+        node.src = url;
+        return;
+      }
+      var client = getClient();
+      if (!client) return;
+      // One download per picture, even when the stage re-renders while it is loading.
+      cache[url] = cache[url] || client.authFetch(url).then(function (resp) {
+        if (!resp.ok) throw new Error('unavailable');
+        return resp.blob();
+      }).then(function (blob) {
+        return URL.createObjectURL(blob);
+      }).catch(function () {
+        delete cache[url];
+        return '';
+      });
+      cache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
+    };
+  }
+
+  function formatCode(code) {
+    var text = String(code || '');
+    return text.length === 6 ? text.slice(0, 3) + ' ' + text.slice(3) : text;
+  }
+  function joinUrl(code) { return location.origin + '/doe-mee/' + encodeURIComponent(code); }
+
+  // The three colours of the xPED logo. A card takes its colour from its own id, so the colour stays the same
+  // between polls and after a reload, and says nothing about who wrote it.
+  var OUTLINES = ['blue', 'yellow', 'mint'];
+  function outlineOf(id) {
+    var text = String(id || '');
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return OUTLINES[(hash >>> 0) % OUTLINES.length];
+  }
+
+  /* The answers of a word cloud as cards, the most frequent first. The editor's preview and a server of the
+     previous version give only words and counts. */
+  function wordCards(agg) {
+    if (agg && Array.isArray(agg.items)) return agg.items;
+    return ((agg && agg.words) || []).map(function (entry) {
+      return { id: 'word:' + entry.word, text: entry.word, count: entry.count, hidden: false };
+    });
+  }
+
+  function create(options) {
+    var uiText = options.uiText;
+    var Model = root.XpedElearningModel;
+    var Blocks = root.XpedElearningBlocks;
+
+    function loc(value) { return Model.getLocalized(value, options.lang(), options.courseLang()); }
+    function questionOf(block) {
+      return loc(block.data.question || block.data.statement || block.data.prompt || block.data.title);
+    }
+
+    /* Numbers in the language of the slide, with a fixed number of decimals: "4,7" and "3,0" in Dutch and German. */
+    function numberText(value, digits) {
+      return new Intl.NumberFormat(options.lang() || 'nl', { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 }).format(value);
+    }
+    /* One way to write a result on every slide: how many people chose it, "12". The length of a bar shows the share;
+       percentages are in the Excel export of the results. */
+    function countText(n) {
+      return numberText(n);
+    }
+
+    /* Horizontal bars. The same rows show the choices before the results and the counts after. All bars have one
+       colour: a colour says nothing about an answer until the right one is shown. */
+    function barRows(entries, className) {
+      var list = el(className === 'xp-rank-list' ? 'ol' : 'div', className);
+      // More than four choices fit on one line each.
+      if (entries.length > 4) list.classList.add('is-dense');
+      var rows = entries.map(function (entry) {
+        var row = el(className === 'xp-rank-list' ? 'li' : 'div', 'xp-bar-row');
+        row.dataset.option = entry.id;
+        var meta = el('div', 'xp-bar-meta');
+        var label = el('span', 'xp-bar-label', entry.label);
+        var value = el('span', 'xp-bar-val');
+        meta.append(label, value);
+        var bar = el('progress', 'xp-bar-progress');
+        bar.setAttribute('aria-hidden', 'true');
+        row.append(meta, bar);
+        list.append(row);
+        return { entry: entry, row: row, label: label, value: value, bar: bar };
+      });
+      return {
+        node: list,
+        rows: rows,
+        set: function (item, text, amount, max) {
+          item.value.textContent = text;
+          item.bar.max = max || 1;
+          item.bar.value = amount;
+        },
+      };
+    }
+
+    function choicePoll(block) {
+      var entries = block.type === 'myth_fact'
+        ? [
+          { id: 'myth', label: uiText('presenter.myth'), isCorrect: (block.data.correctAnswer || 'myth') === 'myth' },
+          { id: 'fact', label: uiText('presenter.fact'), isCorrect: block.data.correctAnswer === 'fact' },
+        ]
+        : (block.data.options || []).map(function (option) {
+          return { id: option.id, label: loc(option.label), isCorrect: !!option.isCorrect && block.data.graded !== false };
+        });
+      var bars = barRows(entries, 'xp-bars');
+      var explanation = el('p', 'xp-live-explanation');
+      explanation.textContent = loc(block.data.explanation);
+      var body = el('div', 'xp-poll-body');
+      body.append(bars.node, explanation);
+      return {
+        node: body,
+        update: function (view, agg) {
+          var counts = (agg && agg.counts) || {};
+          var people = (agg && agg.count) || 0;
+          var shown = !!view.session.resultsVisible;
+          // After "Toon juiste antwoord" the right answer is the one coloured bar, with a check; the others step back.
+          var revealed = shown && !!view.session.revealCorrect && entries.some(function (entry) { return entry.isCorrect; });
+          bars.node.classList.toggle('is-revealed', revealed);
+          bars.rows.forEach(function (item) {
+            var n = counts[item.entry.id] || 0;
+            // With several answers allowed, a share of the participants says more than a share of the clicks.
+            bars.set(item, shown ? countText(n) : '', shown ? n : 0, people);
+            item.row.classList.toggle('is-correct', revealed && item.entry.isCorrect);
+          });
+          explanation.hidden = !(revealed && explanation.textContent);
+        },
+      };
+    }
+
+    /* Pictures side by side. A check-up shows the answers of the start and of now under each other. */
+    function picturePoll(block) {
+      var body = el('div', 'xp-poll-body xp-picture-poll');
+      if (block.settings && block.settings.allowMultiple) body.append(el('p', 'xp-picture-hint', Model.ui(options.lang(), 'multipleAnswers')));
+      var grid = contentBlock(Object.assign({}, block, { type: 'image_cards', data: Object.assign({}, block.data, { title: null }) }));
+      grid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+        var results = el('div', 'xp-picture-results');
+        results.append(bar(block.data.checkupOf ? 'is-start' : ''));
+        if (block.data.checkupOf) results.append(bar('is-now'));
+        card.append(results);
+      });
+      function bar(kind) {
+        var row = el('div', 'xp-picture-result ' + kind);
+        var progress = el('progress', 'xp-bar-progress');
+        progress.max = 100;
+        progress.setAttribute('aria-hidden', 'true');
+        row.append(el('span', 'xp-picture-value'), progress);
+        return row;
+      }
+      var explanation = el('p', 'xp-live-explanation', loc(block.data.explanation));
+      var note = el('p', 'xp-picture-hint');
+      body.append(grid, note, explanation);
+      // A check-up names the moment of each result: "Begin: 7" and "Nu: 9".
+      function moment(kind, count) {
+        return kind === 'is-start' ? uiText('presenter.checkupStartCount', { count: count }) : uiText('presenter.checkupNowCount', { count: count });
+      }
+      return {
+        node: body,
+        update: function (view, agg) {
+          var shown = view.session.resultsVisible;
+          var sets = block.data.checkupOf ? { 'is-start': agg && agg.baseline, 'is-now': agg } : { '': agg };
+          Object.keys(sets).forEach(function (kind) {
+            var set = sets[kind];
+            grid.querySelectorAll('.xp-picture-result' + (kind ? '.' + kind : '')).forEach(function (row) {
+              var n = (set && set.counts && set.counts[row.closest('.xped-picture-card').dataset.option]) || 0;
+              var count = set && set.count ? countText(n) : '–';
+              row.querySelector('.xp-picture-value').textContent = !shown ? '' : kind ? moment(kind, count) : count;
+              row.querySelector('progress').value = shown && set && set.count ? Math.round(n / set.count * 100) : 0;
+            });
+          });
+          var revealed = !!(shown && view.session.revealCorrect && block.data.graded);
+          body.classList.toggle('is-revealed', revealed);
+          grid.querySelectorAll('.xped-picture-card').forEach(function (card) {
+            var option = (block.data.options || []).find(function (entry) { return entry.id === card.dataset.option; });
+            card.classList.toggle('is-correct', !!(revealed && option && option.isCorrect));
+          });
+          note.textContent = !shown || !block.data.checkupOf ? '' : agg && agg.baseline
+            ? uiText('presenter.checkupCounts', { start: agg.baseline.count, now: (agg && agg.count) || 0 }) : uiText('presenter.checkupNoStart');
+          note.hidden = !note.textContent;
+          explanation.hidden = !(revealed && explanation.textContent);
+        },
+      };
+    }
+
+    /* Background questions: only totals of the group, and only when the presenter asks for them. While people
+       answer, the room sees what is asked. The results are as large as those of any other question, so they come
+       a page of whole questions at a time, and "Volgende" turns the page as it does for written answers. The
+       introduction and the picture are for the phone. */
+    function profilePoll(block) {
+      var body = el('div', 'xp-poll-body xp-profile-poll');
+      var questions = el('div', 'xp-profile-questions');
+      var lists = (block.data.questions || []).map(function (question) {
+        var box = el('section', 'xp-profile-question');
+        box.append(el('h3', '', loc(question.label)));
+        var bars = barRows(Model.profileOptions(block.data, question.id).map(function (option) { return { id: option.id, label: loc(option.label) }; }), 'xp-bars');
+        box.append(bars.node);
+        questions.append(box);
+        return { id: question.id, bars: bars };
+      });
+      body.append(questions);
+      var pages = pager(questions, 'questions');
+      return {
+        node: body,
+        wall: pages,
+        update: function (view, agg) {
+          var shown = !!view.session.resultsVisible;
+          body.classList.toggle('is-asking', !shown);
+          // While people answer, the room sees every question at once; pages are for the results.
+          pages.whole = !shown;
+          var people = (agg && agg.count) || 0;
+          lists.forEach(function (list) {
+            var counts = (agg && agg.questions && agg.questions[list.id]) || {};
+            list.bars.rows.forEach(function (item) {
+              var n = shown ? counts[item.entry.id] || 0 : 0;
+              list.bars.set(item, shown ? countText(n) : '', n, people);
+            });
+          });
+        },
+      };
+    }
+
+    function scalePoll(block) {
+      var min = Number(block.data.min != null ? block.data.min : 0);
+      var max = Number(block.data.max != null ? block.data.max : 10);
+      var body = el('div', 'xp-poll-body');
+      var average = el('div', 'xp-scale-avg');
+      var grid = el('div', 'xp-scale-bars');
+      var columns = [];
+      for (var value = min; value <= max; value++) {
+        var column = el('div', 'xp-scale-col');
+        var count = el('span', 'xp-scale-count');
+        var bar = el('progress', 'xp-scale-progress');
+        bar.setAttribute('aria-hidden', 'true');
+        column.append(count, bar, el('span', 'xp-scale-tick', String(value)));
+        grid.append(column);
+        columns.push({ value: value, count: count, bar: bar });
+      }
+      var ends = el('div', 'xp-scale-ends');
+      ends.append(el('span', '', Model.scaleEndLabel(min, loc(block.data.minLabel))), el('span', '', Model.scaleEndLabel(max, loc(block.data.maxLabel))));
+      body.append(average, grid, ends);
+      return {
+        node: body,
+        update: function (view, agg) {
+          var shown = view.session.resultsVisible;
+          var buckets = (agg && agg.buckets) || {};
+          var most = Math.max.apply(null, Object.values(buckets).concat([1]));
+          average.textContent = shown && agg && agg.average != null
+            ? uiText('presenter.groupAverage', { value: numberText(agg.average, 1) }) : '';
+          columns.forEach(function (item) {
+            var n = shown ? buckets[String(item.value)] || 0 : 0;
+            item.count.textContent = n ? countText(n) : '';
+            item.bar.max = most;
+            item.bar.value = n;
+          });
+        },
+      };
+    }
+
+    /* The order of the group: the items by their average place, the first place on top. */
+    function rankingPoll(block) {
+      var body = el('div', 'xp-poll-body');
+      return {
+        node: body,
+        update: function (view, agg) {
+          var shown = !!view.session.resultsVisible;
+          var scores = shown ? (agg && agg.scores) || {} : {};
+          var people = (agg && agg.count) || 0;
+          var items = (block.data.items || []).slice();
+          if (shown) items.sort(function (a, b) { return (scores[b.id] || 0) - (scores[a.id] || 0); });
+          var bars = barRows(items.map(function (item, index) {
+            return { id: item.id, label: (shown ? (index + 1) + '. ' : '') + loc(item.label) };
+          }), 'xp-rank-list');
+          var top = Math.max(1, scores[items[0] && items[0].id] || 1);
+          bars.rows.forEach(function (item) {
+            var n = scores[item.entry.id] || 0;
+            var place = averagePlace(n, people, items.length);
+            bars.set(item, shown && place ? uiText('presenter.averagePlace', { place: numberText(place, 1) }) : '', n, top);
+          });
+          body.replaceChildren(bars.node);
+        },
+      };
+    }
+
+    /* Chosen suggestions as bars; the steps people wrote themselves as cards below them. */
+    function planPoll(block) {
+      var bars = barRows((block.data.suggestions || []).map(function (item) { return { id: item.id, label: loc(item.label) }; }), 'xp-bars');
+      var ownTitle = el('h3', 'xp-plan-own-title', uiText('presenter.planOwnTitle'));
+      var wall = cardWall('steps');
+      var body = el('div', 'xp-poll-body xp-plan-poll');
+      body.append(bars.node, ownTitle, wall.node);
+      return {
+        node: body,
+        wall: wall,
+        update: function (view, agg) {
+          var shown = !!view.session.resultsVisible;
+          var counts = shown ? (agg && agg.counts) || {} : {};
+          var people = (agg && agg.count) || 0;
+          bars.rows.forEach(function (item) {
+            var n = counts[item.entry.id] || 0;
+            bars.set(item, shown ? countText(n) : '', n, people);
+          });
+          var goals = view.session.resultsVisible ? (agg && agg.goals) || [] : [];
+          wall.show(goals);
+          ownTitle.hidden = !goals.length;
+          body.classList.toggle('has-goals', goals.length > 0);
+        },
+      };
+    }
+
+    /* Pages of whole rows of the children of `wall`: the written cards of a question, or its background questions.
+       `kind` names what a page holds, for the label beside the title. */
+    function pager(wall, kind) {
+      // The child each page starts with, and the page shown now.
+      var starts = [0];
+      var page = 0;
+      /* Pages of whole rows that fit the wall, measured with every child in its place. */
+      function measure() {
+        var kids = Array.from(wall.children);
+        kids.forEach(function (kid) { kid.hidden = false; });
+        wall.classList.remove('is-collapsed');
+        wall.scrollTop = 0;
+        var rows = [];
+        kids.forEach(function (kid, index) {
+          var last = rows[rows.length - 1];
+          if (!last || kid.offsetTop > last.top + 1) rows.push(last = { start: index, top: kid.offsetTop, bottom: 0 });
+          last.bottom = Math.max(last.bottom, kid.offsetTop + kid.offsetHeight);
+        });
+        var found = [0];
+        var top = rows.length ? rows[0].top : 0;
+        rows.forEach(function (row, index) {
+          if (index && row.bottom - top > wall.clientHeight + 1) {
+            found.push(row.start);
+            top = row.top;
+          }
+        });
+        return found;
+      }
+      function showPage(index) {
+        var kids = Array.from(wall.children);
+        wall.classList.remove('is-collapsed');
+        page = Math.max(0, Math.min(starts.length - 1, index));
+        var end = page + 1 < starts.length ? starts[page + 1] : kids.length;
+        kids.forEach(function (kid, at) { kid.hidden = at < starts[page] || at >= end; });
+      }
+      // Only some children in place: none, or the first, which has to fit whatever the number of answers.
+      function only(count) {
+        Array.from(wall.children).forEach(function (kid, at) { kid.hidden = at >= count; });
+        wall.classList.toggle('is-collapsed', !count);
+      }
+      function range() {
+        var count = wall.childElementCount;
+        return { from: Math.min(count, starts[page] + 1), to: page + 1 < starts.length ? starts[page + 1] : count, total: count };
+      }
+      return {
+        node: wall,
+        measure: measure,
+        collapse: function () { only(0); },
+        first: function () { only(1); },
+        // Whether every child fits as it stands now.
+        fits: function () { return wall.scrollHeight <= wall.clientHeight + 1; },
+        // A division another screen decided on, as far as these children reach.
+        paginate: function (given) {
+          var measured = measure();
+          var count = wall.childElementCount;
+          var usable = Array.isArray(given) && given.length ? given.filter(function (start) { return start < count; }) : null;
+          starts = usable && usable[0] === 0 ? usable : measured;
+          return starts.slice();
+        },
+        showPage: showPage,
+        pageCount: function () { return starts.length; },
+        // The children on the page shown now, counted from 1, and all children.
+        range: range,
+        // "Antwoorden 7–12 van 30", or "Vraag 2 van 4" for background questions.
+        label: function () {
+          var now = range();
+          var one = now.from === now.to;
+          if (kind === 'questions') return one ? uiText('presenter.questionsPageOne', { n: now.from, total: now.total }) : uiText('presenter.questionsPage', now);
+          return one ? uiText('presenter.cardsPageOne', { n: now.from, total: now.total }) : uiText('presenter.cardsPage', now);
+        },
+      };
+    }
+
+    /* Written answers as cards: reflections, own mini-plan steps and the answers of a word cloud. A card stays the
+       same element while new answers arrive, so a focused button keeps its focus. "Verberg" takes a card's text off
+       the screen of the room until it is shown again. An answer that several people gave says how many. `kind`
+       names the layout: 'words' puts a short answer and its buttons on one row, 'steps' stands one card per row. */
+    function cardWall(kind) {
+      var wall = el('div', 'xp-card-wall');
+      if (kind) wall.dataset.cards = kind;
+      var cards = new Map();
+      function card(item) {
+        var known = cards.get(item.id);
+        if (!known) {
+          var note = el('article', 'xp-answer-card');
+          note.dataset.outline = outlineOf(item.id);
+          var text = el('p');
+          var foot = el('div', 'xp-card-foot');
+          var count = el('span', 'xp-card-count');
+          foot.append(count);
+          note.append(text, foot);
+          var hide = null;
+          if (options.onHideReflection) {
+            hide = el('button', 'xp-hide-card');
+            hide.type = 'button';
+            hide.addEventListener('click', function () { options.onHideReflection(item.id); });
+            foot.append(hide);
+          }
+          known = { node: note, text: text, foot: foot, count: count, hide: hide };
+          cards.set(item.id, known);
+        }
+        var many = Number(item.count) > 1 && !item.hidden;
+        // A hidden answer is not on the page at all, only a neutral line, so nobody in the room can read it.
+        var shown = item.hidden ? uiText('presenter.hiddenCard') : item.text;
+        known.node.classList.toggle('is-hidden', !!item.hidden);
+        if (known.text.textContent !== shown) known.text.textContent = shown;
+        known.count.textContent = many ? uiText('presenter.sameAnswer', { count: item.count }) : '';
+        known.count.hidden = !many;
+        known.foot.hidden = !many && !known.hide;
+        if (known.hide) known.hide.textContent = item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard');
+        return known.node;
+      }
+      return Object.assign(pager(wall, 'cards'), {
+        show: function (items) {
+          var wanted = items.map(card);
+          var ids = new Set(items.map(function (item) { return item.id; }));
+          cards.forEach(function (_, id) { if (!ids.has(id)) cards.delete(id); });
+          Array.from(wall.children).forEach(function (child) { if (wanted.indexOf(child) < 0) child.remove(); });
+          // Only cards that are out of place move; the others, and a focused button in them, stay put.
+          wanted.forEach(function (node, index) {
+            if (wall.children[index] !== node) wall.insertBefore(node, wall.children[index] || null);
+          });
+        },
+      });
+    }
+
+    /* A question answered in writing: the cards, or what the room is waiting for. */
+    function cardPoll(itemsOf, waiting, kind) {
+      var wall = cardWall(kind);
+      var empty = el('p', 'xp-live-empty');
+      var body = el('div', 'xp-card-poll');
+      body.append(empty, wall.node);
+      return {
+        node: body,
+        wall: wall,
+        update: function (view, agg) {
+          var items = view.session.resultsVisible ? itemsOf(agg) : [];
+          empty.textContent = view.session.resultsVisible ? waiting() : uiText('presenter.votingOpen');
+          empty.hidden = items.length > 0;
+          wall.show(items);
+        },
+      };
+    }
+    function reflectionPoll() {
+      return cardPoll(function (agg) { return (agg && agg.items) || []; }, function () { return uiText('presenter.waitingForAnswers'); });
+    }
+    function wordPoll() {
+      return cardPoll(wordCards, function () { return uiText('presenter.waitingForWords'); }, 'words');
+    }
+
+    /* One scale for a chosen participant or for the whole group, with the same drawing. */
+    function balancePoll(block) {
+      var Balance = window.XpedBalance;
+      var lang = options.lang();
+      var words = Balance.words(lang);
+      var titles = { load: loc(block.data.loadLabel) || words.load, resource: loc(block.data.resourceLabel) || words.resource };
+      var box = el('div', 'xp-balance-stage');
+      var banner = el('p', 'xp-balance-who');
+      var drawing = el('div', 'xp-balance-drawing');
+      var foot = el('div', 'xp-balance-foot');
+      var legend = el('div', 'xp-balance-legend');
+      // The four groups in their colours; Overige in the colour the author chose for it.
+      Balance.GROUPS.forEach(function (group) {
+        var item = el('span', 'xp-balance-legend-item');
+        item.dataset.group = group;
+        item.append(Balance.mark(el('span', 'xb-dot'), group, block.data.otherColor), doc.createTextNode(words[group]));
+        legend.append(item);
+      });
+      foot.append(banner, legend);
+      box.append(drawing, foot);
+      var previous = null;
+      return {
+        node: box,
+        update: function (view, agg) {
+          var shown = view.session.resultsVisible;
+          var spotlight = !!view.session.spotlightSessionId;
+          var answer = view.spotlightAnswer;
+          // One participant's answer can be from before scores; sidesOf reads both kinds.
+          var sides = !shown ? Balance.sidesOf(block.data, null, loc)
+            : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
+            : Balance.groupSides(block.data, agg, loc);
+          var levels = {};
+          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
+          // As wide as the card for the height there is, in the units of the drawing.
+          var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
+          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
+          if (previous && previous.state === state) return;
+          var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+            colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+          drawing.replaceChildren(picture);
+          banner.replaceChildren();
+          if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
+            ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
+          else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
+          banner.hidden = !shown;
+          previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
+        },
+      };
+    }
+
+    var RENDERERS = {
+      image_choice: picturePoll, profile_form: profilePoll,
+      mcq: choicePoll, myth_fact: choicePoll, scale: scalePoll, ranking: rankingPoll, mini_plan: planPoll,
+      wordcloud: wordPoll, reflection: reflectionPoll, balance_scale: balancePoll,
+    };
+
+    function pollCard(block, question) {
+      var card = el('section', 'xp-live-chart-card');
+      card.dataset.blockId = block.id;
+      card.dataset.poll = block.type;
+      var head = el('div', 'xp-live-chart-head');
+      if (question) head.append(el('h2', 'xp-live-question', question));
+      // Questions about someone's background carry the promise of the join screen, in the same look.
+      if (block.type === 'profile_form') head.append(anonymousLine());
+      var count = el('span', 'xp-vote-pill');
+      head.append(count);
+      var poll = RENDERERS[block.type](block);
+      var status = el('p', 'xp-poll-status');
+      card.append(head, poll.node, status);
+      return {
+        id: block.id,
+        node: card,
+        wall: poll.wall || null,
+        update: function (view) {
+          var agg = view.aggregates[block.id];
+          card.classList.toggle('has-results', !!view.session.resultsVisible);
+          count.textContent = uiText('presenter.answersReceived', { count: (agg && agg.count) || 0 });
+          poll.update(view, agg);
+          status.textContent = view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)) ? uiText('presenter.votingClosed')
+            : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : uiText('presenter.votingOpen');
+        },
+      };
+    }
+
+    function statCard(block) {
+      var data = block.data || {};
+      var card = el('div', 'xp-stat-card');
+      card.dataset.tone = data.tone || 'bio';
+      var bar = el('progress', 'xp-stat-bar');
+      bar.max = 100;
+      bar.value = Number(data.percent) || 0;
+      bar.setAttribute('aria-hidden', 'true');
+      card.append(el('div', 'xp-stat-value', data.value || ''), bar);
+      if (loc(data.headline)) card.append(el('h2', 'xp-stat-headline', loc(data.headline)));
+      if (loc(data.caption)) card.append(el('p', 'xp-stat-caption', loc(data.caption)));
+      return card;
+    }
+
+    function contentBlock(block) {
+      var node = Blocks.renderBlock(block, {
+        lang: options.lang(), defaultLang: options.courseLang(), interactive: false, editable: false,
+        assetUrl: options.assetUrl, setMediaSource: options.setMediaSource, answers: {}, onAnswer: function () {},
+        combineSources: true,
+      });
+      // Empty optional blocks and source lists render nothing here.
+      if (!node.classList) return null;
+      node.classList.add('xp-stage-block');
+      return node;
+    }
+
+    // "Deelname is anoniem": the lock and one green line, wherever the beamer says it.
+    function anonymousLine() {
+      var notice = el('p', 'xp-anonymous');
+      notice.append(root.XpedElearningIcons.icon('lock', 20), doc.createTextNode(uiText('presenter.anonymousNotice')));
+      return notice;
+    }
+
+    /* How to join: the promise, the QR code, the address and the code. */
+    function joinParts(code) {
+      var notice = anonymousLine();
+      var box = el('div', 'xp-qr-box');
+      box.append(root.XpedElearningQR.createSvgElement(joinUrl(code)));
+      // The gap after the last character is balanced in CSS, so the code sits in the middle of its box.
+      var big = el('div', 'xped-code xp-qr-code-big', formatCode(code));
+      big.setAttribute('role', 'img');
+      big.setAttribute('aria-label', uiText('presenter.codeSpoken', { code: String(code).split('').join(' ') }));
+      return [notice, box, el('p', 'xp-qr-url', location.host + '/doe-mee'), big];
+    }
+
+    /* The start screen: what it is about on the left, how to join on the right. */
+    function renderLobby(expedition, session, participantCount) {
+      var start = expedition.startPage || {};
+      var wrap = el('section', 'xp-lobby');
+      var left = el('div', 'xp-lobby-copy');
+      left.append(el('h1', 'xp-lobby-title', loc(start.title) || expedition.title));
+      if (loc(start.subtitle)) left.append(el('p', 'xp-lobby-sub', loc(start.subtitle)));
+      var hero = start.heroMedia;
+      if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
+        var art = el('div', 'xp-lobby-art');
+        var img = el('img');
+        img.alt = '';
+        if (hero.kind === 'asset') options.setMediaSource(img, options.assetUrl(hero.assetId));
+        else if (!Model.applyXpedImage(img, hero.staticPath, { width: 560 })) img.src = hero.staticPath;
+        art.append(img);
+        left.append(art);
+      }
+      var right = el('div', 'xp-lobby-qr-card');
+      right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
+      right.append.apply(right, joinParts(session.code));
+      var live = el('div', 'xp-lobby-live-count');
+      var count = el('span', 'xp-lobby-count-text');
+      live.append(el('span', 'xp-live-dot'), count);
+      right.append(live);
+      wrap.append(left, right);
+      wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
+      wrap.updateCount(participantCount);
+      return wrap;
+    }
+
+    /* Returns the slide with: parts (how many screens it needs), showPart(i), update(view). */
+    function renderSlide(slide, view) {
+      var frame = el('article', 'xp-slide');
+      frame.dataset.domain = slide.domain || 'general';
+      frame.dataset.layout = slide.slideLayout || 'standard';
+      frame.dataset.align = slide.titleAlign || 'left';
+      frame.dataset.ratio = slide.slideRatio || 'even';
+      var blocks = slide.blocks || [];
+      var polls = [];
+      var seen = view;
+      var firstPoll = blocks.find(function (block) { return POLLS.includes(block.type); });
+      var texts = headings(loc(slide.title), firstPoll ? questionOf(firstPoll) : '');
+      // Whether the first question stands in the title or in its own card: "Vraag groot" sizes the title by it.
+      if (firstPoll) frame.dataset.question = texts.question ? 'card' : 'title';
+
+      var header = el('header', 'xp-slide-header');
+      if (texts.title) header.append(el('h1', 'xp-slide-title', texts.title));
+      var partLabel = el('span', 'xp-slide-part');
+      partLabel.hidden = true;
+      header.append(partLabel);
+      frame.append(header);
+
+      var content = el('div', 'xp-slide-content');
+      var items = [];
+      blocks.forEach(function (block) {
+        var node;
+        if (POLLS.includes(block.type)) {
+          var poll = pollCard(block, block === firstPoll ? texts.question : questionOf(block));
+          polls.push(poll);
+          node = poll.node;
+        } else node = block.type === 'stat_highlight' ? statCard(block) : contentBlock(block);
+        if (!node) return;
+        node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
+        if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
+        items.push({ id: block.id, node: node });
+      });
+      frame.append(content);
+
+      var sources = el('div', 'xp-stage-sources');
+      sources.append(Blocks.renderStepSources(blocks, { lang: options.lang(), defaultLang: options.courseLang() }));
+      if (sources.childElementCount) frame.append(sources);
+
+      var free = items.filter(function (item) { return item.node.dataset.kind === 'free'; });
+      var flow = items.filter(function (item) { return item.node.dataset.kind !== 'free'; });
+      free.forEach(function (item) { frame.append(item.node); });
+
+      function place(shown) {
+        var polls = shown.filter(function (item) { return item.node.dataset.kind === 'poll'; });
+        // "Vraag groot": the question and its answers take the slide; the rest of the step stands small above them.
+        if (frame.dataset.layout === 'poll-focus' && polls.length) {
+          var column = el('div', 'xp-slide-column');
+          var lead = shown.filter(function (item) { return polls.indexOf(item) < 0; });
+          if (lead.length) {
+            var strip = el('div', 'xp-focus-lead');
+            strip.append.apply(strip, lead.map(function (item) { return item.node; }));
+            column.append(strip);
+          }
+          column.append.apply(column, polls.map(function (item) { return item.node; }));
+          content.replaceChildren(column);
+          content.dataset.columns = '1';
+          frame.dataset.arrange = 'focus';
+          return;
+        }
+        // A question that has the slide or its part to itself takes the room: a larger question and answers.
+        // "Vraag groot" goes further, with the question as the heading of the slide.
+        if (polls.length && polls.length === shown.length) frame.dataset.arrange = 'solo';
+        else delete frame.dataset.arrange;
+        var split = frame.dataset.layout === 'hero-split' && shown.length > 1;
+        var media = shown.filter(function (item) { return item.node.dataset.kind === 'media'; });
+        var other = shown.filter(function (item) { return item.node.dataset.kind !== 'media'; });
+        // A picture beside the text. Without pictures the blocks are shared over both columns.
+        if (split && (!media.length || !other.length)) {
+          media = shown.slice(Math.ceil(shown.length / 2));
+          other = shown.slice(0, Math.ceil(shown.length / 2));
+        }
+        var columns = split ? (shown[0] === media[0] ? [media, other] : [other, media]) : [shown];
+        content.replaceChildren.apply(content, columns.map(function (list) {
+          var column = el('div', 'xp-slide-column');
+          if (split && list === media) column.classList.add('is-media');
+          // Text alone reads from the top, right under the title, as on a page. Beside a picture it stays in the middle.
+          if (!split && list.every(function (item) { return item.node.dataset.kind === 'text'; })) column.classList.add('is-text');
+          column.append.apply(column, list.map(function (item) { return item.node; }));
+          return column;
+        }));
+        content.dataset.columns = String(columns.length);
+      }
+      // A drawing beside text can end up too small to read. Alone on the slide it gets all the room there is.
+      function crowdsDrawing() {
+        return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) { return smallestWords(svg) < READABLE; });
+      }
+      function overflows() {
+        return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"], [data-poll="wordcloud"]), .xp-poll-body, .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
+          .some(function (box) { return box.scrollHeight > box.clientHeight + 2; }) || cardsCut();
+      }
+      /* Written cards scroll inside their own card, but the first row stays whole, clear of the fade at the
+         lower edge. Cards come with answers, so they never count when the slide is divided into parts. */
+      function cardsCut() {
+        if (frame.hasAttribute('data-measuring')) return false;
+        return Array.from(content.querySelectorAll('.xp-card-wall, .xp-profile-questions')).some(function (wall) {
+          // The questions that are asked all stand on the slide at once.
+          if (wall.closest('.is-asking')) return wall.scrollHeight > wall.clientHeight + 1;
+          var first = wall.firstElementChild;
+          return !!first && first.offsetHeight > wall.clientHeight - parseFloat(getComputedStyle(wall).paddingBottom) + 1;
+        });
+      }
+      // Returns the zoom at which these blocks fit, or '' when they do not.
+      function fits(shown, zooms) {
+        place(shown);
+        content.dataset.zoom = zooms[0];
+        if (shown.length > 1 && crowdsDrawing()) return '';
+        for (var i = 0; i < zooms.length; i++) {
+          content.dataset.zoom = zooms[i];
+          if (!overflows()) return zooms[i];
+        }
+        return '';
+      }
+
+      var parts = [];
+      var part = 0;
+      function showPart(index) {
+        part = Math.max(0, Math.min(parts.length - 1, index));
+        var current = parts[part];
+        place(current.items);
+        content.dataset.zoom = current.zoom;
+        frame.dataset.parts = String(parts.length);
+        refit();
+        showLabel();
+      }
+      /* The largest text with which this part fits the canvas as wide as it is now. The written answers then
+         take as many pages of whole cards as they need, so more answers never make the text smaller. */
+      function refit() {
+        if (!frame.isConnected || !parts.length || frame.parentElement.classList.contains('is-measuring')) return;
+        polls.forEach(function (poll) { poll.update(seen); });
+        // The text size is chosen with the first card of each question, so more answers never make it smaller.
+        cardWalls().forEach(function (wall) { if (wall.whole) wall.measure(); else wall.first(); });
+        content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
+        // Text that fills less than half of the room, such as one callout or story in a part of its own, is
+        // shown larger, as far as it fits.
+        if (content.dataset.zoom === ZOOMS[0] && parts[part].items.every(function (item) { return item.node.dataset.kind === 'text'; }) && filled() < SPARSE) {
+          content.dataset.zoom = LARGER.find(function (zoom) { content.dataset.zoom = zoom; return !overflows() && filled() <= ROOMY; }) || ZOOMS[0];
+        }
+        showPages();
+      }
+      // How much of the height of its columns the content of this part takes.
+      function filled() {
+        return Math.max.apply(null, Array.from(content.children).map(function (column) {
+          var first = column.firstElementChild, last = column.lastElementChild;
+          if (!first || !column.clientHeight) return 0;
+          return (last.offsetTop + last.offsetHeight - first.offsetTop) / column.clientHeight;
+        }).concat([0]));
+      }
+
+      /* The written answers of this part as one row of pages. Questions whose cards fit together share one page.
+         Otherwise the questions take turns: the pages of the first question with cards, then those of the next,
+         while the other questions show their question only. A page is known by the card it starts with, counted
+         over all cards of the part in that order, so every screen and the server share one list of numbers. */
+      var sharedPages = null;
+      var pages = [];
+      var page = 0;
+      function cardWalls() {
+        return polls.filter(function (poll) { return poll.wall && poll.node.isConnected; }).map(function (poll) { return poll.wall; });
+      }
+      function showPages() {
+        var walls = cardWalls().filter(function (wall) { return wall.node.childElementCount > 0; });
+        pages = [];
+        var together = walls.length < 2;
+        if (!together && sharedPages) together = sharedPages.length === 1;
+        else if (!together) {
+          walls.forEach(function (wall) { wall.measure(); });
+          together = walls.every(function (wall) { return wall.fits(); });
+        }
+        if (walls.length === 1 && walls[0].whole) {
+          pages.push({ wall: walls[0], page: 0, start: 0 });
+        } else if (walls.length === 1) {
+          walls[0].paginate(sharedPages).forEach(function (start, index) { pages.push({ wall: walls[0], page: index, start: start }); });
+        } else if (together) {
+          if (walls.length) pages.push({ wall: null, page: 0, start: 0 });
+        } else {
+          var offset = 0;
+          walls.forEach(function (wall) {
+            var count = wall.node.childElementCount;
+            walls.forEach(function (other) { if (other !== wall) other.collapse(); });
+            // Another screen's division, as far as it falls on this question's cards.
+            var given = sharedPages && sharedPages.filter(function (start) { return start >= offset && start < offset + count; })
+              .map(function (start) { return start - offset; });
+            wall.paginate(given && given.length ? given : null).forEach(function (start, index) {
+              pages.push({ wall: wall, page: index, start: offset + start });
+            });
+            offset += count;
+          });
+        }
+        page = Math.max(0, Math.min(pages.length - 1, Number(seen.session.cardPage) || 0));
+        var now = pages[page];
+        walls.forEach(function (wall) {
+          if (!now || !now.wall || wall.whole) wall.measure();
+          else if (wall === now.wall) wall.showPage(now.page);
+          else wall.collapse();
+        });
+        showLabel();
+      }
+      function paged() { return seen.session.resultsVisible && pages.length > 1; }
+      // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.
+      function showLabel() {
+        var texts = parts.length > 1 ? [uiText('presenter.partOf', { n: part + 1, total: parts.length })] : [];
+        if (paged() && pages[page] && pages[page].wall) texts.push(pages[page].wall.label());
+        partLabel.textContent = texts.join(' · ');
+        partLabel.hidden = !texts.length;
+      }
+      /* Runs once the slide is on a canvas, because it measures. */
+      function layoutSlide() {
+        frame.dataset.measuring = '';
+        var zoom = fits(flow, ZOOMS);
+        if (zoom || flow.length < 2) parts = [{ items: flow, zoom: zoom || fits(flow, LAST_ZOOMS) || LAST_ZOOMS[LAST_ZOOMS.length - 1] }];
+        else {
+          parts = [];
+          var current = [];
+          flow.forEach(function (item) {
+            if (current.length && !fits(current.concat(item), ZOOMS)) {
+              parts.push(current);
+              current = [];
+            }
+            current.push(item);
+          });
+          parts.push(current);
+          parts = parts.map(function (list) {
+            return { items: list, zoom: fits(list, ZOOMS.concat(LAST_ZOOMS)) || LAST_ZOOMS[LAST_ZOOMS.length - 1] };
+          });
+        }
+        delete frame.dataset.measuring;
+        showPart(part);
+      }
+
+      /* Shows the division another screen decided on: the block each part starts with. A division that
+         does not fit these blocks, for example of an older version of the slide, leaves this one as it is. */
+      function useParts(starts) {
+        var list = Array.isArray(starts) ? starts : [];
+        var at = list.map(function (id) { return flow.findIndex(function (item) { return item.id === id; }); });
+        var valid = at.every(function (place, index) { return place >= 0 && (!index || place > at[index - 1]); });
+        if (!valid || (!at.length && flow.length)) return false;
+        if (list.join('|') === partStarts().join('|')) return true;
+        var given = at.length ? at.map(function (start, index) {
+          // Blocks before the first start belong to the first part.
+          return flow.slice(index ? start : 0, index + 1 < at.length ? at[index + 1] : flow.length);
+        }) : [flow];
+        // The text size of each part is chosen again when it is shown.
+        parts = given.map(function (items) { return { items: items, zoom: ZOOMS[0] }; });
+        showPart(part);
+        return true;
+      }
+      function partStarts() {
+        return parts.filter(function (entry) { return entry.items.length; }).map(function (entry) { return entry.items[0].id; });
+      }
+
+      frame.layoutSlide = layoutSlide;
+      frame.partCount = function () { return Math.max(1, parts.length); };
+      // Pages of written answers in the part shown now, while the results are shown.
+      frame.pageCount = function () { return paged() ? pages.length : 1; };
+      frame.currentPage = function () { return paged() ? page : 0; };
+      frame.pageStarts = function () { return pages.length ? pages.map(function (entry) { return entry.start; }) : [0]; };
+      frame.hasCards = function () { return pages.length > 0; };
+      frame.useCardPages = function (starts) {
+        sharedPages = Array.isArray(starts) ? starts : null;
+        if (frame.isConnected && parts.length) showPages();
+      };
+      frame.partIds = function () { return parts.map(function (entry) { return entry.items.map(function (item) { return item.id; }); }); };
+      frame.partStarts = partStarts;
+      frame.useParts = useParts;
+      frame.currentPart = function () { return part; };
+      frame.showPart = showPart;
+      frame.refit = refit;
+      frame.updatePolls = function (next) {
+        seen = next;
+        // New answers can make a card taller; it still has to fit.
+        if (polls.some(function (poll) { return poll.node.isConnected; })) refit();
+        else polls.forEach(function (poll) { poll.update(next); });
+      };
+      polls.forEach(function (poll) { poll.update(view); });
+      return frame;
+    }
+
+    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc };
+  }
+
+  /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the
+     second and so on, so the points of all people tell the average place. */
+  function averagePlace(points, people, items) {
+    if (!points || !people || !items) return 0;
+    return Math.min(items, Math.max(1, items + 1 - points / people));
+  }
+
+  /* Speaker notes in parts. A line that starts with a word in capitals and a colon ("DOEL:", "WAT JE ZEGT:")
+     starts a part with that word as its lead; other lines belong to the part above them. */
+  var NOTE_LEAD = /^([A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ0-9 '’&/-]{1,38}):\s*(.*)$/;
+  function noteParts(text) {
+    var parts = [];
+    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+      var lead = NOTE_LEAD.exec(line.trim());
+      var last = parts[parts.length - 1];
+      if (lead) parts.push({ lead: lead[1].trim(), text: lead[2] });
+      else if (!line.trim()) { if (last) last.text += '\n'; }
+      else if (last) last.text += (last.text && !last.text.endsWith('\n') ? '\n' : '') + line;
+      else parts.push({ lead: '', text: line });
+    });
+    return parts.map(function (part) { return { lead: part.lead, text: part.text.trim() }; })
+      .filter(function (part) { return part.lead || part.text; });
+  }
+  /* The notes as paragraphs with their lead in bold, in `host`. */
+  function showNotes(host, text) {
+    host.replaceChildren.apply(host, noteParts(text).map(function (part) {
+      var paragraph = el('p', 'xp-note');
+      if (part.lead) paragraph.append(el('strong', 'xp-note-lead', part.lead + ':'), doc.createTextNode(part.text ? ' ' + part.text : ''));
+      else paragraph.textContent = part.text;
+      return paragraph;
+    }));
+  }
+
+  /* Invented results of 24 people, so an author sees in the editor how a slide looks with answers. The numbers
+     add up as real ones do. `uiText` gives the invented written answers in the language of the editor. */
+  var SAMPLE_PEOPLE = 24;
+  var SAMPLE_PATTERN = [11, 6, 4, 2, 1];
+  // Counts for one answer per person, in the proportions of the pattern, that add up to `total`.
+  function sampleSpread(items, total) {
+    var list = items || [];
+    var weights = list.map(function (_, index) { return SAMPLE_PATTERN[index] || 1; });
+    var sum = weights.reduce(function (a, b) { return a + b; }, 0);
+    var counts = weights.map(function (weight) { return Math.floor(total * weight / sum); });
+    var left = total - counts.reduce(function (a, b) { return a + b; }, 0);
+    // What rounding left over goes to the largest remainders, the first choices first.
+    weights.map(function (weight, index) { return { index: index, rest: total * weight / sum - counts[index] }; })
+      .sort(function (a, b) { return b.rest - a.rest || a.index - b.index; })
+      .slice(0, left).forEach(function (entry) { counts[entry.index] += 1; });
+    return Object.fromEntries(list.map(function (item, index) { return [item.id, counts[index]]; }));
+  }
+  function sampleResults(block, uiText) {
+    var data = block.data || {};
+    var people = SAMPLE_PEOPLE;
+    var written = [uiText('builder.sampleAnswer1'), uiText('builder.sampleAnswer2'), uiText('builder.sampleAnswer3'),
+      uiText('builder.sampleAnswer4'), uiText('builder.sampleAnswer5'), uiText('builder.sampleAnswer6')];
+    if (block.type === 'mcq' || block.type === 'image_choice') {
+      var result = { count: people, counts: sampleSpread(data.options, people) };
+      // A check-up shows the start as well: 20 people, who chose the other way round.
+      if (data.checkupOf) result.baseline = { count: 20, counts: sampleSpread((data.options || []).slice().reverse(), 20) };
+      return result;
+    }
+    if (block.type === 'myth_fact') return { count: people, counts: { myth: 15, fact: 9 } };
+    if (block.type === 'mini_plan') {
+      // Each person chooses one or two suggestions, as far as the step allows, so every bar is a share of all people.
+      var suggestions = data.suggestions || [];
+      var per = Math.max(1, Math.min(2, Number(data.maxSelect) || 3, suggestions.length));
+      var firsts = sampleSpread(suggestions, people);
+      var chosen = Object.fromEntries(suggestions.map(function (item) { return [item.id, 0]; }));
+      suggestions.forEach(function (item, index) {
+        for (var k = 0; k < firsts[item.id]; k++) {
+          chosen[item.id] += 1;
+          if (per > 1) chosen[suggestions[(index + 1) % suggestions.length].id] += 1;
+        }
+      });
+      var goals = data.allowCustom === false ? [] : written.slice(0, 2).map(function (text, index) { return { id: 'sample:goal' + index, text: text, hidden: false }; });
+      return { count: people, counts: chosen, goals: goals };
+    }
+    if (block.type === 'ranking') {
+      // Each person puts every item in an order; the points are those the server gives (n for the first place).
+      var items = (data.items || []).map(function (item) { return item.id; });
+      var orders = [[12, items], [6, items.slice(1, 2).concat(items.slice(0, 1), items.slice(2))], [4, items.slice().reverse()], [2, items.slice(2).concat(items.slice(0, 2))]];
+      var scores = {};
+      orders.forEach(function (entry) {
+        entry[1].forEach(function (id, index) { scores[id] = (scores[id] || 0) + entry[0] * (items.length - index); });
+      });
+      return { count: people, scores: scores };
+    }
+    if (block.type === 'wordcloud') {
+      return { count: people, words: [['begrip', 9], ['stress', 7], ['pijn', 5], ['vertrouwen', 3]].map(function (pair) { return { word: pair[0], count: pair[1] }; }) };
+    }
+    if (block.type === 'reflection') {
+      return { count: written.length, items: written.map(function (text, index) { return { id: 'sample:answer' + index, text: text, hidden: false }; }) };
+    }
+    if (block.type === 'scale') {
+      var min = Number(data.min != null ? data.min : 0), max = Number(data.max != null ? data.max : 10);
+      var middle = Math.round((min + max) / 2);
+      var buckets = {};
+      [[middle, 10], [middle + 1, 7], [middle - 1, 5], [min, 2]].forEach(function (pair) {
+        var value = Math.max(min, Math.min(max, pair[0]));
+        buckets[value] = (buckets[value] || 0) + pair[1];
+      });
+      var sum = Object.keys(buckets).reduce(function (total, value) { return total + Number(value) * buckets[value]; }, 0);
+      return { count: people, average: Math.round(sum / people * 100) / 100, buckets: buckets };
+    }
+    if (block.type === 'profile_form') {
+      var Model = root.XpedElearningModel;
+      return { count: people, questions: Object.fromEntries((data.questions || []).map(function (question) {
+        return [question.id, sampleSpread(Model.profileOptions(data, question.id), people)];
+      })) };
+    }
+    return { count: 0 };
+  }
+
+  root.XpedSlideView = {
+    create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
+    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,
+  };
+})(window);

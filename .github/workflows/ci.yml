@@ -42,6 +42,34 @@ jobs:
         run: |
           python scripts/run_pytest_isolated.py -q
 
+  academy-packages:
+    name: Academy with only its own packages
+    runs-on: ubuntu-24.04
+    env:
+      SENTRY_DSN_BACKEND: ""
+      SENTRY_DSN_FRONTEND: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14.3"
+
+      - name: Install the Academy packages in a clean virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/academy-venv"
+          echo "$RUNNER_TEMP/academy-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/academy-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/academy-venv/bin/python" -m pip install -c requirements.constraints.txt -r requirements-academy.txt pytest lxml
+
+      - name: Import the Academy app factory
+        run: python -c "from lecture_processor.academy import create_app"
+
+      - name: Run the Academy tests
+        run: python scripts/run_academy_pytest.py -q tests/test_academy*.py
+
   coverage:
     name: Python coverage report
     if: github.event_name == 'pull_request'
@@ -67,7 +95,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Install frontend dependencies
