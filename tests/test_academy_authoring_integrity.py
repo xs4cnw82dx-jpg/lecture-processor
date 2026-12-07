@@ -376,15 +376,7 @@ def test_two_unidentified_steps_keep_their_own_review_state_through_edits_and_re
     assert flags == {'Schritt': change_sources, 'Zweiter': change_sources, 'Kopie': False}
 
 
-@pytest.mark.parametrize('submitted_titles,expected_reviews', [
-    (['Stap', 'Tweede stap'], [False, False]),
-    (['Eerste wijziging', 'Tweede stap'], [True, False]),
-    (['Eerste wijziging', 'Tweede wijziging'], [True, True]),
-    (['Stap', 'Stap'], [True, True]),
-    (['Stap', 'Tweede stap', 'Stap'], [False, False, False]),
-])
-@pytest.mark.parametrize('client_ids', [False, True])
-def test_identical_translations_on_old_steps_preserve_or_request_review_after_reordering(academy, submitted_titles, expected_reviews, client_ids):
+def _review_flags_after_reordering_old_steps(academy, submitted_titles, client_ids):
     client = academy.client
     url, course = create(client)
     path = 'elearning_expeditions/' + course['id']
@@ -410,7 +402,26 @@ def test_identical_translations_on_old_steps_preserve_or_request_review_after_re
     assert result.status_code == 200, result.json
     saved = result.json['expedition']['modules'][0]['steps']
     assert [step['title']['nl'] for step in saved] == submitted_titles[::-1]
-    assert [bool(step['title'].get('_review', {}).get('de')) for step in saved] == expected_reviews[::-1]
+    return [bool(step['title'].get('_review', {}).get('de')) for step in reversed(saved)]
+
+
+@pytest.mark.parametrize('submitted_titles,expected_reviews', [
+    (['Stap', 'Tweede stap'], [False, False]),
+    (['Eerste wijziging', 'Tweede stap'], [True, False]),
+    (['Eerste wijziging', 'Tweede wijziging'], [True, True]),
+    (['Stap', 'Stap'], [True, True]),
+    (['Stap', 'Tweede stap', 'Stap'], [False, False, False]),
+])
+@pytest.mark.parametrize('client_ids', [False, True])
+def test_identical_translations_on_old_steps_preserve_or_request_review_after_reordering(academy, submitted_titles, expected_reviews, client_ids):
+    assert _review_flags_after_reordering_old_steps(academy, submitted_titles, client_ids) == expected_reviews
+
+
+@pytest.mark.parametrize('client_ids', [False, True])
+def test_reusing_an_old_steps_title_still_needs_review_when_a_copy_is_added_in_the_same_save(academy, client_ids):
+    flags = _review_flags_after_reordering_old_steps(academy, ['Stap', 'Stap', 'Stap'], client_ids)
+    # When all three IDs came from the client, the server cannot identify which one is the untouched copy.
+    assert flags == [True, True, client_ids]
 
 
 def test_a_legacy_source_comparison_preserves_the_original_stored_model():

@@ -1616,7 +1616,7 @@ def _previous_with_repaired_ids(previous, updated, submitted):
             replacements = {}
             # With no surviving IDs, A,B becoming A,A proves a source changed, even after reordering.
             # Both copies of A need checking. Simply adding another A leaves every old wording present.
-            if len(repaired) == len(anonymous) >= 2:
+            if len(anonymous) >= 2:
                 after = _source_text_counts((item for item in candidates if item['id'] in repaired), source)
                 for path, before in previous_text.items():
                     counts = after.get(path, Counter())
