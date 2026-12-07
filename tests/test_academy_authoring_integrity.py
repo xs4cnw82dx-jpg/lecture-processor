@@ -197,6 +197,32 @@ def test_reordering_and_moving_an_intact_step_with_a_legacy_collision_remains_po
     assert saved.json['expedition']['modules'][0]['steps'][0]['title']['nl'] == 'Verplaatst en hernoemd'
 
 
+@pytest.mark.parametrize('missing', ['station', 'step', 'block'])
+def test_older_course_with_an_unidentified_item_can_be_saved_without_spreading_a_collision(academy, missing):
+    client = academy.client
+    url, course = create(client)
+    path = 'elearning_expeditions/' + course['id']
+    raw = academy.store.get(path)
+    station = raw['modules'][0]
+    step = station['steps'][0]
+    blocks = step['blocks']
+    blocks.append(deepcopy(blocks[0]))
+    del {'station': station, 'step': step, 'block': blocks[1]}[missing]['id']
+    academy.store.put(path, raw)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    current = client.get(url, headers=ADMIN).json['expedition']
+    invalid = deepcopy(current)
+    invalid['modules'][0]['steps'][0]['blocks'].append(deepcopy(blocks[0]))
+    assert edit(client, url, invalid, lease).status_code == 400
+    current['startPage']['title']['nl'] = 'Welkom terug'
+    saved = edit(client, url, current, lease)
+    assert saved.status_code == 200, saved.json
+    module = saved.json['expedition']['modules'][0]
+    fixed_step = module['steps'][0]
+    assert module['id'] and fixed_step['id'] and fixed_step['blocks'][1]['id']
+    assert saved.json['expedition']['startPage']['title']['_review']['de']
+
+
 def test_a_duplicated_parent_can_be_repaired_before_its_children(academy):
     client = academy.client
     url, course = create(client)

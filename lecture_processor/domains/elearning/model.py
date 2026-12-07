@@ -286,8 +286,9 @@ def require_unique_structure(course: dict, stored=None) -> None:
     parents = current.copy()
     for slot, key in current.items():
         old = original.get(slot)
-        # Repairing a repeated station/step ID in place also renames its children's container.
-        if (len(slot) < 3 and key not in previous and previous[old] > max(1, counts[old])
+        # Repairing a missing or repeated parent ID in place also renames its children's container.
+        if (len(slot) < 3 and slot in original and key not in previous
+                and (not old or previous[old] > max(1, counts[old]))
                 and parents.get(slot[:-1]) == original.get(slot[:-1])):
             parents[slot] = old
 
@@ -1418,18 +1419,25 @@ def _walk_localized_fields(expedition: dict):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
 
     for m_idx, mod in enumerate(expedition.get('modules', [])):
+        # An old item without an ID has no translation key. Saving it supplies a new ID.
+        if not mod.get('id'):
+            continue
         m_prefix = f"mod.{mod['id']}"
         m_label = f'Station {m_idx + 1}'
         yield (f'{m_prefix}.title', f'{m_label} · Title', mod['title'])
         yield (f'{m_prefix}.subtitle', f'{m_label} · Subtitle', mod['subtitle'])
         yield (f'{m_prefix}.milestoneMessage', f'{m_label} · Milestone', mod['milestoneMessage'])
         for s_idx, step in enumerate(mod.get('steps', [])):
+            if not step.get('id'):
+                continue
             s_prefix = f"{m_prefix}.stp.{step['id']}"
             s_label = f'{m_label} · Step {s_idx + 1}'
             yield (f'{s_prefix}.title', f'{s_label} · Title', step['title'])
             if step.get('phoneText'):
                 yield (f'{s_prefix}.phoneText', f'{s_label} · Phone', step['phoneText'])
             for b_idx, blk in enumerate(step.get('blocks', [])):
+                if not blk.get('id'):
+                    continue
                 b_prefix = f"{s_prefix}.blk.{blk['id']}"
                 b_name = BLOCK_LOCATION_LABELS.get(blk['type'], blk['type'])
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
