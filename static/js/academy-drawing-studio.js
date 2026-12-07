@@ -78,6 +78,7 @@
     create: function (fields) { return request('drawings', 'POST', fields); },
     update: function (id, fields) { return request('drawings/' + encodeURIComponent(id), 'PUT', fields); },
     remove: function (id) { return request('drawings/' + encodeURIComponent(id), 'DELETE'); },
+    purge: function (id, version) { return request('drawings/' + encodeURIComponent(id) + '/purge', 'DELETE', { trashVersion: version }); },
     restore: function (id) { return request('drawings/' + encodeURIComponent(id) + '/restore', 'POST'); },
     createFolder: function (name) { return request('drawing-folders', 'POST', { name: name }); },
     renameFolder: function (id, name) { return request('drawing-folders/' + encodeURIComponent(id), 'PATCH', { name: name }); },

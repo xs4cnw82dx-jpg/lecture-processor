@@ -84,6 +84,31 @@ test('an author pastes what an AI model answered, recolours it, keeps it in a fo
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
 
+test('permanent removal checks the same drawing is still in the trash', async ({ academyPage: page, academyOrigin, request }) => {
+  const api = academyOrigin + '/api/academy/drawings';
+  const title = 'Prullenbak ' + Date.now();
+  const svgMarkup = '<svg viewBox="0 0 51 24"><text x="1" y="12">' + title + '</text></svg>';
+  const { drawing } = await (await request.post(api, { headers: AUTH, data: { title, svgMarkup } })).json();
+  const url = api + '/' + drawing.id;
+  await request.delete(url, { headers: AUTH });
+  await page.goto(academyOrigin + '/tekeningen');
+  await page.locator('.xd-folder', { hasText: 'Verwijderd' }).click();
+  const card = page.locator('.xd-card', { hasText: title });
+  const purge = card.getByRole('button', { name: 'Definitief verwijderen' });
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Definitief verwijderen' });
+  await purge.click();
+  // Another editor restores and removes it while the confirmation is open.
+  await request.post(url + '/restore', { headers: AUTH });
+  await request.delete(url, { headers: AUTH });
+  await confirm.click();
+  await expect(page.locator('.ac-toast[data-type="error"]')).toContainText('De lijst is vernieuwd');
+  await expect(card).toBeVisible();
+  await purge.click();
+  await confirm.click();
+  await expect(card).toHaveCount(0);
+  expect((await request.get(url, { headers: AUTH })).status()).toBe(404);
+});
+
 test('a drawing copied with the copy button of ChatGPT is recognised', async ({ academyPage: page, academyOrigin }) => {
   // ChatGPT copies an answer outside a code block as markdown: backslashes everywhere, indents as &#x20;.
   const copied = ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6)
