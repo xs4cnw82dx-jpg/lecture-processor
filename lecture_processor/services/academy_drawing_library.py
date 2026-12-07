@@ -331,10 +331,10 @@ def _write(db, view, plans, course):
         current = unit.get_many(paths)
         gone = unit.get_many(removed)
         adding = any(current[path] is None and gone[erased] is None for path, erased in zip(paths, removed))
-        folder = unit.get(f'{FOLDERS}/{FOLDER}') if adding else True
-        marker = None if folder else unit.get(MARKER) or {}
+        folder = unit.get(f'{FOLDERS}/{FOLDER}') if adding else None
+        marker = (unit.get(MARKER) or {}) if adding and not folder else None
         outcomes, docs = {}, {}
-        folder_id = FOLDER
+        folder_id = '' if folder and folder.get('deleting') else FOLDER
         if marker is not None and marker.get('folderMade'):
             # An author removed the folder: new entries stand without one.
             folder_id = ''
