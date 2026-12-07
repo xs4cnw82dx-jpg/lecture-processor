@@ -18,6 +18,7 @@ from copy import deepcopy
 
 from flask import current_app, g, jsonify, request, send_file, url_for
 from google.api_core.exceptions import GoogleAPICallError, InvalidArgument, ResourceExhausted
+from google.cloud.firestore_v1.field_path import FieldPath
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from lecture_processor.domains.account import lifecycle
@@ -54,6 +55,7 @@ NEW_SESSIONS_PER_COURSE = 3000
 # Reports and downloads hold every session of a course in memory at once.
 REPORT_ROW_LIMIT = 20_000
 _excel_export = Lock()
+MAX_STEP_COMMENTS = 60
 RESPONSE_RESET_PAGE = 50
 LEASE_SECONDS = 60
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
@@ -1740,7 +1742,7 @@ def _learner_answer(block, value):
             return chosen[:1] if single else chosen
     if kind == 'wordcloud' and isinstance(value, list):
         count = data.get('maxWords', 3)
-        return [v[:40] for v in value[:count] if isinstance(v, str)]
+        return [v.strip()[:40] for v in value if isinstance(v, str) and v.strip()][:count]
     if kind == 'mini_plan':
         max_select = data.get('maxSelect', 3)
         valid_ids = {item['id'] for item in data.get('suggestions', []) if isinstance(item, dict) and item.get('id')}
@@ -1762,11 +1764,42 @@ def _learner_answer(block, value):
     return None
 
 
+def _empty_text_answer(kind, value):
+    if kind == 'reflection':
+        return isinstance(value, str) and not value.strip()
+    if kind == 'wordcloud':
+        words = value.split(',') if isinstance(value, str) else value
+        return isinstance(words, list) and not any(isinstance(word, str) and word.strip() for word in words)
+    return False
+
+
+def _clean_report_rows(course, rows):
+    """Earlier clients stored withdrawn text and word lists. Numeric zero is still an answer."""
+    text_blocks = {block['id']: block['type'] for module in course.get('modules', []) for step in module.get('steps', [])
+                   for block in step.get('blocks', []) if block['type'] in ('reflection', 'wordcloud')}
+    for row in rows:
+        answers = row.get('answers') or {}
+        withdrawn = {bid for bid in text_blocks.keys() & answers.keys() if _empty_text_answer(text_blocks[bid], answers[bid])}
+        if withdrawn:
+            row['answers'] = {bid: value for bid, value in answers.items() if bid not in withdrawn}
+        if row.get('pilotFeedback'):
+            row['pilotFeedback'] = _pilot_feedback(row['pilotFeedback'])
+    return rows
+
+
 def _rating(value):
-    try:
-        return max(1, min(5, int(value))) if value else None
-    except (TypeError, ValueError, OverflowError):
+    if type(value) in (str, int) and str(value).strip() in ('1', '2', '3', '4', '5'):
+        return int(value)
+    return None
+
+
+def _pilot_feedback(pilot):
+    if not isinstance(pilot, dict):
         return None
+    comment = pilot.get('comment')
+    feedback = {'clarity': _rating(pilot.get('clarity')), 'engagement': _rating(pilot.get('engagement')),
+                'comment': model.safe_text(comment, 2000).strip() if isinstance(comment, str) else ''}
+    return feedback if any(feedback.values()) else None
 
 
 def _comment_time(reported, started_at, ts):
@@ -1827,6 +1860,9 @@ def public_submit_response(runtime, share_token: str):
             raise model.ElearningError('Start a new response session for these collection settings.', 409)
         answers = dict(old.get('answers') or {})
         peer_answers = dict(old.get('peerAnswers') or {})
+        for bid in tuple(peer_answers):
+            if bid in blocks and _empty_text_answer(blocks[bid]['type'], answers.get(bid, '')):
+                peer_answers.pop(bid)
         disclosed = body.get('peerDisclosureTypes')
         if not isinstance(disclosed, dict):
             disclosed = {}
@@ -1837,8 +1873,7 @@ def public_submit_response(runtime, share_token: str):
                 block = blocks[bid]
                 kind = block['type']
                 answer = _learner_answer(block, value)
-                if answer == [] and kind in ('mcq', 'image_choice'):
-                    # Unticking every option takes the answer back.
+                if (answer == [] and kind in ('mcq', 'image_choice')) or _empty_text_answer(kind, answer):
                     answers.pop(bid, None)
                     peer_answers.pop(bid, None)
                     continue
@@ -1870,46 +1905,52 @@ def public_submit_response(runtime, share_token: str):
         feedback = old.get('pilotFeedback')
         pilot = body.get('pilotFeedback')
         if options['collectPilotFeedback'] and isinstance(pilot, dict):
-            feedback = {'clarity': _rating(pilot.get('clarity')), 'engagement': _rating(pilot.get('engagement')),
-                        'comment': model.safe_text(pilot.get('comment'), 2000)}
+            feedback = _pilot_feedback(pilot)
+            if not feedback:
+                raise model.ElearningError('Choose a rating or write a comment.', 422, code='feedback_empty')
         comments = list(old.get('stepComments') or [])
         started_at = old.get('started_at', ts)
-        if not old and not _once(new_session, lambda: may_start(exp['id'])):
-            raise model.ElearningError('Please wait a moment before trying again.', 429)
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
-            # A comment that was already saved keeps its time when the learner sends it again.
-            saved_times = {(note.get('stepId'), note.get('comment')): note.get('createdAt')
-                           for note in comments if isinstance(note, dict)}
-            comments = []
-            for item in body['stepComments'][:60]:
+            # The client repeats its saved comments. Preserve notes from another tab, including their timestamps.
+            saved = Counter((note.get('stepId'), note.get('comment')) for note in comments if isinstance(note, dict))
+            for item in body['stepComments']:
                 if not isinstance(item, dict):
                     continue
                 sid = model.safe_text(item.get('stepId'), 80)
                 comment = model.safe_text(item.get('comment'), 1200).strip()
                 if not comment or sid not in steps:
                     continue
+                key = (sid, comment)
+                if saved[key]:
+                    saved[key] -= 1
+                    continue
+                if len(comments) >= MAX_STEP_COMMENTS:
+                    raise model.ElearningError('You can send up to 60 step comments.', 422, code='step_comment_limit')
                 module, step = steps[sid]
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
                                  # The group, never what a browser sends, so no name can end up here.
                                  'reviewer': cohort,
                                  'moduleTitle': module['title'].get(lang, ''), 'stepTitle': step['title'].get(lang, ''),
-                                 'createdAt': _comment_time(saved_times.get((sid, comment), item.get('createdAt')),
-                                                            started_at, ts)})
+                                 'createdAt': _comment_time(item.get('createdAt'), started_at, ts)})
+        if not old and not _once(new_session, lambda: may_start(exp['id'])):
+            raise model.ElearningError('Please wait a moment before trying again.', 429)
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
                       'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
-        return (exp['id'], (field, scope)), doc_id, peer_answers
+        return (exp['id'], (field, scope)), doc_id, peer_answers, bool(set(old.get('peerAnswers') or {}) - peer_answers.keys())
 
-    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
-    _remember_peer_answers(course_key, doc_id, ts, peer_answers)
+    course_key, doc_id, peer_answers, withdrew = _store(runtime).atomic(save)
+    _remember_peer_answers(course_key, doc_id, ts, peer_answers, withdrew)
     return jsonify(saved=True, updatedAt=ts)
 
 
 def _aggregate_block(block: dict, values: list) -> dict:
     btype = block['type']
+    if btype in ('reflection', 'wordcloud'):
+        values = [value for value in values if not _empty_text_answer(btype, value)]
     count = len(values)
     if btype == 'profile_form':
         questions = {question['id']: Counter() for question in (block.get('data') or {}).get('questions', [])}
@@ -1968,34 +2009,42 @@ def _peer_blocks(course):
             if (block.get('settings') or {}).get('showPeerResults')]
 
 
-def _peer_answer_rows(db, course_key):
+def _peer_answer_rows(db, course_key, reflections):
     """{response id: (updated_at, shared answers)} for every session of a course, read at most every few minutes."""
     with _peer_read_locks[hash(course_key) % len(_peer_read_locks)]:
         with _peer_lock:
             entry = _peer_rows.get(course_key)
-            if entry and entry['until'] > time.monotonic():
+            if entry and entry['until'] > time.monotonic() and reflections <= entry['reflections']:
                 _peer_rows.move_to_end(course_key)
                 return entry
             _peer_loading[course_key] = {}
         try:
-            rows = db.list('elearning_responses', *course_key[1], limit=None, fields=['peerAnswers', 'updated_at'])
+            fields = ['peerAnswers', 'updated_at', *(FieldPath('answers', bid).to_api_repr() for bid in sorted(reflections))]
+            rows = db.list('elearning_responses', *course_key[1], limit=None, fields=fields)
         except BaseException:
             with _peer_lock:
                 _peer_loading.pop(course_key, None)
             raise
-        answers = {row['_id']: (row.get('updated_at') or 0, row.get('peerAnswers') or {}) for row in rows}
+        answers = {}
+        for row in rows:
+            # Old reflections share a count-only marker even when their text was cleared.
+            shared = dict(row.get('peerAnswers') or {})
+            for bid in reflections.intersection(shared):
+                if 'reflection' in shared[bid] and _empty_text_answer('reflection', (row.get('answers') or {}).get(bid, '')):
+                    shared.pop(bid)
+            answers[row['_id']] = (row.get('updated_at') or 0, shared)
         with _peer_lock:
             # Answers saved while the scan ran are newer than what it found.
             answers.update(_peer_loading.pop(course_key, {}))
             entry = _peer_rows[course_key] = {'until': time.monotonic() + PEER_ROWS_SECONDS, 'rows': answers,
-                                              'version': next(_peer_versions)}
+                                              'version': next(_peer_versions), 'reflections': reflections}
             _peer_rows.move_to_end(course_key)
             while len(_peer_rows) > 1 and sum(len(kept['rows']) for kept in _peer_rows.values()) > _PEER_ROW_LIMIT:
                 _peer_rows.popitem(last=False)
         return entry
 
 
-def _remember_peer_answers(course_key, doc_id, ts, answers):
+def _remember_peer_answers(course_key, doc_id, ts, answers, withdrew):
     """Add an answer this process just saved to the kept rows, so totals include it without a scan."""
     with _peer_lock:
         if course_key in _peer_loading:
@@ -2004,19 +2053,20 @@ def _remember_peer_answers(course_key, doc_id, ts, answers):
         if entry is None or entry['rows'].get(doc_id, (0, None))[0] > ts:
             return
         # Readers keep the copy they hold, so a new answer makes a new copy.
-        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)},
-                                  'version': next(_peer_versions)}
+        version = next(_peer_versions)
+        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)}, 'version': version,
+                                  'withdrawn': version if withdrew else entry.get('withdrawn', 0)}
 
 
 def _peer_totals(db, exp, course):
     """Totals of every peer question of this course revision, counted from the kept rows."""
     course_key = (exp['id'], reporting.response_scope(exp))
     key = (exp['id'], exp.get('revision'), course_key[1])
-    rows = _peer_answer_rows(db, course_key)
     blocks = _peer_blocks(course)
+    rows = _peer_answer_rows(db, course_key, {block['id'] for block in blocks if block['type'] == 'reflection'})
     with _peer_lock:
         cached = _peer_cache.get(key)
-        if (cached and (cached[1] == rows['version'] or cached[0] > time.monotonic())
+        if (cached and cached[1] >= rows.get('withdrawn', 0) and (cached[1] == rows['version'] or cached[0] > time.monotonic())
                 and all(block['id'] in cached[2] for block in blocks)):
             _peer_cache.move_to_end(key)
             return cached[2]
@@ -2131,7 +2181,7 @@ def _report_rows(db, exp, args, stamp):
     if len(rows) > REPORT_ROW_LIMIT:
         raise model.ElearningError('This report has too many sessions to show at once. Choose a shorter period.',
                                    422, code='report_too_large')
-    return reporting.place_rows(exp, rows)
+    return reporting.place_rows(exp, _clean_report_rows(exp, rows))
 
 
 def get_responses(runtime, expedition_id: str):
@@ -2143,7 +2193,7 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         all_rows = _report_rows(db, exp, request.args, stamp)
     else:
-        all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
+        all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     configured_groups = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
     configured_slugs = [g['slug'] for g in configured_groups if not g.get('archived') and not g.get('mergedInto')]
     observed_cohorts = sorted({str(r.get('cohort') or 'default') for r in all_rows})
@@ -2200,7 +2250,7 @@ def get_responses(runtime, expedition_id: str):
     engagement_scores = []
     for r in rows:
         pf = r.get('pilotFeedback')
-        if isinstance(pf, dict):
+        if pf:
             if pf.get('clarity'):
                 clarity_scores.append(pf['clarity'])
             if pf.get('engagement'):
@@ -2369,7 +2419,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
             if extension == 'xlsx':
                 _excel_export.release()
         return send_file(buf, mimetype=media, as_attachment=True, download_name=filename)
-    all_rows = db.list('elearning_responses', *reporting.response_scope(exp), limit=None)
+    all_rows = _clean_report_rows(exp, db.list('elearning_responses', *reporting.response_scope(exp), limit=None))
     rows = [
         r for r in all_rows
         if (not cohort_filter or r.get('cohort') == cohort_filter)

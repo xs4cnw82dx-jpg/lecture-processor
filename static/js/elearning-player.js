@@ -35,6 +35,7 @@
   var comfortDd = document.getElementById('el-comfort-dd');
   var comfortTrigger = document.getElementById('el-comfort-trigger');
 
+  var MAX_STEP_COMMENTS = 60;
   var storageKey = 'xped_el_progress_' + shareToken;
   var groupKeyPrefix = storageKey + ':group:';
   var groupProgressKey = groupKeyPrefix + cohort;
@@ -57,6 +58,8 @@
     stepIdx: 0,
     lastModIdx: 0,
     lastStepIdx: 0,
+    lastModuleId: null,
+    lastStepId: null,
     themePref: 'default',
     sessionId: 'lrn_' + crypto.randomUUID(),
     answers: Object.create(null),
@@ -153,8 +156,10 @@
       if (Array.isArray(saved.navHistory)) state.navHistory = saved.navHistory.filter(function (id) { return typeof id === 'string'; });
       if (Array.isArray(saved.visitedStepIds)) state.visitedStepIds = saved.visitedStepIds;
       if (Array.isArray(saved.completedModuleIds)) state.completedModuleIds = saved.completedModuleIds;
-      if (typeof saved.lastModIdx === 'number') state.lastModIdx = saved.lastModIdx;
-      if (typeof saved.lastStepIdx === 'number') state.lastStepIdx = saved.lastStepIdx;
+      state.lastModuleId = saved.lastModuleId || null;
+      state.lastStepId = saved.lastStepId || null;
+      if (Number.isInteger(saved.lastModIdx) && saved.lastModIdx >= 0) state.lastModIdx = saved.lastModIdx;
+      if (Number.isInteger(saved.lastStepIdx) && saved.lastStepIdx >= 0) state.lastStepIdx = saved.lastStepIdx;
       if (saved.lang) { state.lang = saved.lang; state.hasSavedLanguage = true; }
       if (saved.textScale) setTextScale(saved.textScale);
       if (saved.themePref) state.themePref = saved.themePref;
@@ -164,6 +169,11 @@
   }
 
   function saveLocalProgress() {
+    var module = state.exp && state.exp.modules[state.lastModIdx];
+    if (module) {
+      state.lastModuleId = module.id;
+      state.lastStepId = module.steps[state.lastStepIdx]?.id || null;
+    }
     try {
       localStorage.setItem(groupProgressKey, JSON.stringify({
         sessionId: state.sessionId,
@@ -179,6 +189,8 @@
         completedModuleIds: state.completedModuleIds,
         stepComments: state.stepComments,
         sharedStepMs: measuringTime() ? stepTimer.milliseconds() : undefined,
+        lastModuleId: state.lastModuleId,
+        lastStepId: state.lastStepId,
         lastModIdx: state.lastModIdx,
         lastStepIdx: state.lastStepIdx,
         lang: state.lang,
@@ -255,7 +267,7 @@
       visitedStepIds: state.sharedVisits,
       completed: completed || state.view === 'summary',
       pilotFeedback: pilotFeedback,
-      stepComments: state.stepComments.length ? state.stepComments : undefined,
+      stepComments: state.stepComments.length ? state.stepComments.slice(0, MAX_STEP_COMMENTS) : undefined,
       activeTimeDisclosure: measuringTime() ? 1 : undefined,
       stepSeconds: measuringTime() ? stepTimer.seconds() : undefined,
     });
@@ -418,20 +430,45 @@
     return -1;
   }
 
+  function findStep(id) {
+    if (!id) return null;
+    for (const [moduleIndex, module] of state.exp.modules.entries()) {
+      const stepIndex = module.steps.findIndex(step => step.id === id);
+      if (stepIndex >= 0) return {moduleIndex, stepIndex};
+    }
+    return null;
+  }
+
+  function restorePosition() {
+    const modules = state.exp.modules;
+    let position = findStep(state.lastStepId);
+    if (!position && state.lastModuleId) {
+      const moduleIndex = modules.findIndex(module => module.id === state.lastModuleId && module.steps.length);
+      if (moduleIndex >= 0) position = {moduleIndex, stepIndex: 0};
+      else {
+        for (const visited of state.visitedStepIds.slice().reverse()) {
+          position = findStep(visited);
+          if (position) break;
+        }
+      }
+    }
+    // Older devices have only indices. Keep that place when possible, then save its identifiers.
+    const legacy = !state.lastModuleId && !state.lastStepId ? modules[state.lastModIdx] : null;
+    state.lastModIdx = position?.moduleIndex ?? (legacy?.steps.length ? state.lastModIdx : Math.max(0, playableModule(-1, 1)));
+    state.lastStepIdx = position?.stepIndex ?? (legacy?.steps.length ? Math.min(state.lastStepIdx, legacy.steps.length - 1) : 0);
+  }
+
   function goBack() {
     var mods = (state.exp && state.exp.modules) || [];
     state.navDir = 'prev';
     while (state.navHistory.length) {
-      var previousId = state.navHistory.pop();
-      for (var i = 0; i < mods.length; i++) {
-        var index = (mods[i].steps || []).findIndex(function (step) { return step.id === previousId; });
-        if (index < 0) continue;
-        state.modIdx = i;
-        state.stepIdx = index;
-        state.view = 'step';
-        showCurrentView();
-        return;
-      }
+      var position = findStep(state.navHistory.pop());
+      if (!position) continue;
+      state.modIdx = position.moduleIndex;
+      state.stepIdx = position.stepIndex;
+      state.view = 'step';
+      showCurrentView();
+      return;
     }
     if (state.stepIdx > 0) state.stepIdx -= 1;
     else if (state.modIdx > 0) {
@@ -772,6 +809,11 @@
       revSend.addEventListener('click', async function () {
         var txt = revTa.value.trim();
         if (!txt) return;
+        if (state.stepComments.length >= MAX_STEP_COMMENTS) {
+          showCommentStatus('error', Model.ui(lang, 'stepCommentLimit'));
+          revTa.focus();
+          return;
+        }
         var comment = {
           moduleId: mod.id,
           stepId: step.id,
@@ -788,14 +830,17 @@
         try {
           var result = await sendResponse(false);
           if (!grantIsCurrent(commentGrant)) return;
-          if (!result.ok) throw new Error('Comment unavailable');
+          if (!result.ok) {
+            var reason = result.status === 422 ? await result.json().catch(() => ({})) : {};
+            throw new Error(reason.error_code === 'step_comment_limit' ? 'stepCommentLimit' : 'feedbackFailed');
+          }
           saveLocalProgress();
           revTa.value = '';
           showCommentStatus('success', Model.ui(lang, 'stepCommentSent'));
         } catch (_err) {
           if (!grantIsCurrent(commentGrant)) return;
           state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
-          showCommentStatus('error', Model.ui(lang, 'feedbackFailed'));
+          showCommentStatus('error', Model.ui(lang, _err.message === 'stepCommentLimit' ? 'stepCommentLimit' : 'feedbackFailed'));
         } finally {
           revSend.disabled = false;
           revTa.readOnly = false;
@@ -1039,6 +1084,12 @@
         }
         submitError.hidden = true;
         subBtn.addEventListener('click', async function () {
+          if (!scores.clarity && !scores.engagement && !ta.value.trim()) {
+            submitError.textContent = Model.ui(lang, 'feedbackRequired');
+            submitError.hidden = false;
+            ta.focus();
+            return;
+          }
           var feedbackGrant = state.consent;
           subBtn.disabled = true;
           submitError.hidden = true;
@@ -1088,7 +1139,7 @@
         homeHint.className = 'sr-only el-player-home-hint';
         homeBtn.appendChild(homeHint);
       }
-      homeHint.textContent = ', ' + Model.ui(state.lang, 'returnHome');
+      homeHint.textContent = Model.ui(state.lang, 'returnHome');
     } else homeBtn.setAttribute('aria-label', Model.ui(state.lang, 'returnHome'));
     comfortTrigger.setAttribute('aria-label', 'Aa, ' + Model.ui(state.lang, 'readingComfort'));
     langDD.trigger.setAttribute('aria-label', Model.ui(state.lang, 'language'));
@@ -1265,6 +1316,7 @@
         return;
       }
       state.exp = data.expedition;
+      restorePosition();
       var options = state.exp.shareOptions || {};
       if (!state.consent || !options.collectResponses || state.consent.version !== options.collectionVersion ||
           !['private', 'share'].includes(state.consent.choice)) resetSharing();
