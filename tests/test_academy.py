@@ -20,6 +20,17 @@ def _requirements(filename):
     return [Requirement(line) for line in lines if line and not line.startswith('#')]
 
 
+@pytest.mark.parametrize(('language', 'disclosure'), [
+    ('nl', 'de taal van de getoonde vragen en het uur waarin je antwoordt'),
+    ('de', 'die Sprache der angezeigten Fragen und die Stunde, in der Sie antworten'),
+])
+def test_live_privacy_pages_explain_response_language_and_hour(academy_client, language, disclosure):
+    academy_client.set_cookie('xped-language', language)
+    for path in ('/privacy', '/doe-mee/ABC234/privacy'):
+        page = html.fromstring(academy_client.get(path).data)
+        assert disclosure in page.find('.//main').text_content(), path
+
+
 def _installed_closure(requirements):
     """Canonical names of the installed distributions these requirements pull in, extras included."""
     found, pending = set(), [(requirement.name, frozenset(requirement.extras)) for requirement in requirements]

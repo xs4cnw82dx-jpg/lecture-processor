@@ -738,6 +738,7 @@
      stay while the pointer is on them, or a dialog or list is open. */
   var IDLE_AFTER = 3000;
   var idleTimer = 0;
+  var navigatingWithTab = false;
   function wake() {
     clearTimeout(idleTimer);
     doc.body.classList.remove('is-idle');
@@ -746,7 +747,7 @@
   function rest() {
     if (!doc.fullscreenElement) return;
     // Let keyboard users pause on a control. Leaving the dock starts a fresh idle timer.
-    if (dock.contains(doc.activeElement) && doc.activeElement.matches(':focus-visible')) return;
+    if (navigatingWithTab && dock.contains(doc.activeElement)) return;
     if (dock.matches(':hover') || doc.querySelector('dialog[open], .app-select-menu.visible')) return wake();
     // A pointer click may leave the last button focused as the toolbar hides.
     if (dock.contains(doc.activeElement)) stageEl.focus({ preventScroll: true });
@@ -755,8 +756,16 @@
   doc.addEventListener('fullscreenchange', wake);
   dock.addEventListener('focusout', function (event) { if (!dock.contains(event.relatedTarget)) wake(); });
   doc.addEventListener('mousemove', wake, { passive: true });
-  doc.addEventListener('pointerdown', wake, { passive: true });
-  doc.addEventListener('keydown', function (event) { if (event.key === 'Tab') wake(); }, true);
+  doc.addEventListener('pointerdown', function () {
+    navigatingWithTab = false;
+    wake();
+  }, { passive: true });
+  doc.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab') {
+      navigatingWithTab = true;
+      wake();
+    }
+  }, true);
   // Ending stops the session for everyone in the room, so it always asks first.
   btnEnd.addEventListener('click', function () { if (!endDialog.open) endDialog.showModal(); });
   doc.getElementById('xp-end-confirm').addEventListener('click', function () {

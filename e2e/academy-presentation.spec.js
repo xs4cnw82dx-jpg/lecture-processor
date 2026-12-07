@@ -1222,6 +1222,24 @@ test('in full screen the buttons step away after a few seconds without the mouse
   await page.evaluate(() => document.exitFullscreen());
 });
 
+test('a clicker used after clicking fullscreen leaves Space available for the next slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const { goTo } = await startSession(page, academyOrigin, request);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await goTo(4);
+  await page.clock.install();
+  await page.locator('#xp-btn-fullscreen').click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.mouse.move(640, 300);
+  await page.keyboard.press('PageDown');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(/^5 \//);
+  await page.clock.fastForward(4000);
+  await expect(page.locator('#xp-dock')).toBeHidden({ timeout: 1000 });
+  await expect(page.locator('#xp-stage')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#xp-slide-counter')).toHaveText(/^6 \//);
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+});
+
 test('a keyboard pause on Notes keeps Space on that control in full screen', async ({ academyPage: page, academyOrigin, request }) => {
   const { goTo } = await startSession(page, academyOrigin, request);
   await page.setViewportSize({ width: 1280, height: 720 });

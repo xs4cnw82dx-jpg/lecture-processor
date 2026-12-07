@@ -3,7 +3,7 @@ const { test, expect } = require('./helpers/academy-service');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
 // A course with every kind of question a phone can answer, next to the starter's own slides.
-async function liveCourse(request, origin, change) {
+async function liveCourse(request, origin, change, { collect = false } = {}) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const text = nl => ({ nl, de: '', en: '' });
   starter.modules.push({ id: 'mod_more', title: text('Extra vragen'), domain: 'general', estimatedMinutes: 5, visibleToLearners: true, steps: [
@@ -25,6 +25,12 @@ async function liveCourse(request, origin, change) {
   const created = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter });
   expect(created.ok(), await created.text()).toBe(true);
   const { expedition } = await created.json();
+  if (collect) {
+    const sharing = await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+      headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true },
+    });
+    expect(sharing.ok()).toBe(true);
+  }
   const started = await (await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH, data: {} })).json();
   const patch = async data => {
     const response = await request.patch(origin + '/api/elearning/live-sessions/' + started.session.code, { headers: AUTH, data });
@@ -94,7 +100,7 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
 }
 
 test('opening a meeting is anonymous and joining gives only that meeting a phone identity', async ({ academyOrigin, browser, request }) => {
-  const first = await liveCourse(request, academyOrigin);
+  const first = await liveCourse(request, academyOrigin, undefined, { collect: true });
   const second = await liveCourse(request, academyOrigin);
   const { context, page } = await phone(browser);
   const polls = [];
@@ -110,6 +116,7 @@ test('opening a meeting is anonymous and joining gives only that meeting a phone
       await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
       const join = page.getByRole('button', { name: 'Doe mee' });
       await expect(join).toBeVisible();
+      if (meeting === first) await expect(page.locator('.xl-privacy-line')).toContainText('de taal van de getoonde vragen en het uur waarin je antwoordt');
       expect((await meeting.patch({})).participantCount).toBe(0);
       expect(polls.at(-1).member).toBeUndefined();
       expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), meeting.code)).toBeNull();
@@ -127,6 +134,7 @@ test('opening a meeting is anonymous and joining gives only that meeting a phone
     await page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true }).click();
     await page.getByRole('button', { name: 'Wis van dit apparaat' }).click();
     await expect(page.getByRole('button', { name: 'Doe mee' })).toBeVisible();
+    await expect(page.locator('#xl-status-text')).toHaveText('Deze bijeenkomst is van dit apparaat gewist.');
     expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), second.code)).toBeNull();
     await page.goto(academyOrigin + '/doe-mee/' + first.code);
     await expect(page.locator('.xl-wait-card')).toBeVisible();
@@ -171,18 +179,22 @@ test('a bilingual phone sends the language of the question it shows', async ({ a
       for (const child of Object.values(value)) translate(child);
     }
     translate(course);
-  });
+  }, { collect: true });
   const { context, page } = await phone(browser);
   try {
     await context.addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
     await meeting.patch({ currentSlideIndex: meeting.index('blk_9_1') });
     await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
+    await expect(page.locator('.xl-privacy-line')).toContainText('die Sprache der angezeigten Fragen und die Stunde, in der Sie antworten');
     await page.getByRole('button', { name: 'Mitmachen' }).click();
     const question = page.locator('[data-block-id="blk_9_1"]');
     await expect(question.getByRole('heading')).toHaveText('Geprüfter Text');
     const submission = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/answer'));
     await question.getByRole('radio').first().click();
     expect((await submission).postDataJSON().language).toBe('de');
+    await page.getByText('Diese Veranstaltung vom Gerät löschen', { exact: true }).click();
+    await page.getByRole('button', { name: 'Vom Gerät löschen' }).click();
+    await expect(page.locator('#xl-status-text')).toHaveText('Diese Veranstaltung wurde von diesem Gerät gelöscht.');
   } finally { await context.close(); }
 });
 
