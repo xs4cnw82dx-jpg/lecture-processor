@@ -303,8 +303,8 @@ def test_adding_a_group_reads_no_sessions_and_a_group_with_results_cannot_be_rem
     assert noord.status_code == zuid.status_code == 200 and 'elearning_responses' not in scans
     noord, zuid = noord.json['added'], zuid.json['added']
     assert submit(client, course['share']['token'], sessionId='learner_noord', cohort=noord['slug']).status_code == 200
-    assert client.post(groups, headers=ADMIN, json={'groups': [zuid]}).status_code == 409
-    kept = client.post(groups, headers=ADMIN, json={'groups': [noord]})
+    assert client.post(groups, headers=ADMIN, json={'remove': noord['slug']}).status_code == 409
+    kept = client.post(groups, headers=ADMIN, json={'remove': zuid['slug']})
     assert kept.status_code == 200 and kept.json['groups'] == [noord]
 
 

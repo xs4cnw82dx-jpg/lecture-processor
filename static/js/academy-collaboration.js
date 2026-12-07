@@ -797,7 +797,7 @@
           const removeBtn = action(
             uiText('workspace.remove'),
             () => confirmInline(removeBtn, uiText('workspace.confirmRemoveGroup'), () => saveGroups(
-              allGroups.filter(item => item.slug !== group.slug),
+              { remove: group.slug, previous: group },
               uiText('workspace.groupRemoved'),
             )),
             'xc-text-action is-danger',
@@ -854,8 +854,8 @@
       await loadSharing(true); notice(uiText('workspace.translatorLinkCreated'));
     });
   }
-  async function saveGroups(nextGroups, successMessage, autoCollect = false) {
-    const payload = { action: 'update_public', groups: nextGroups };
+  async function saveGroups(change, successMessage, autoCollect = false) {
+    const payload = { action: 'update_public', groupChange: change };
     if (autoCollect && !sharing?.share?.collectResponses) payload.collectResponses = true;
     const result = await api(shareEndpoint, payload);
     sharing.share = result.share;
@@ -883,10 +883,10 @@
       async data => {
         const cleaned = String(data.get('name') || '').trim();
         if (!cleaned) throw new Error(uiText('workspace.groupNameRequired'));
-        const next = existing
-          ? current.map(item => item.slug === existing.slug ? { ...item, name: cleaned } : item)
-          : [...current, { name: cleaned }];
-        await saveGroups(next, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
+        const change = existing
+          ? { update: { slug: existing.slug, field: 'name', previous: existing.name, value: cleaned } }
+          : { add: cleaned };
+        await saveGroups(change, existing ? uiText('workspace.groupUpdated') : uiText('workspace.groupAdded'), !existing);
       },
     );
   }

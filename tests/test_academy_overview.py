@@ -32,7 +32,7 @@ def test_dashboard_uses_calendar_periods_comparison_and_allows_only_permitted_re
     response(private, 'elsewhere', 0, completed=True, cohort='unrelated', pilotFeedback={'comment':'Private comment'})
 
     data = studio.get(URL + '?days=7', headers=ADMIN).get_json()
-    assert data['current'] == {'sessions': 2, 'completed': 1, 'completion': 50, 'medianSeconds': 90, 'measured': 1, 'active': 1}
+    assert data['current'] == {'sessions': 2, 'ownPaceSessions': 2, 'completed': 1, 'completion': 50, 'medianSeconds': 90, 'measured': 1, 'active': 1}
     assert data['previous']['sessions'] == 1 and data['previous']['medianSeconds'] is None
     assert data['cohorts'] == ['group-a', 'group-b']
     assert [x['id'] for x in data['courses']] == [own['id']]
