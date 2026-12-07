@@ -491,7 +491,9 @@
     eraseAgree.disabled = true;
     eraseError.hidden = true;
     try {
-      await trashApi('/api/elearning/expeditions/' + encodeURIComponent(course.id), { method: 'DELETE' });
+      await trashApi('/api/elearning/expeditions/' + encodeURIComponent(course.id), {
+        method: 'DELETE', body: JSON.stringify({ trashedAt: course.trashedAt }),
+      });
       window.XpedElearningIcons.closeDialogAnimated(eraseDialog);
       toast(uiText('trash.erased', { title: course.title }), 'success');
       await reloadLibrary();

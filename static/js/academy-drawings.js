@@ -166,7 +166,15 @@
         gone.type = 'button';
         gone.addEventListener('click', async () => {
           if (!await confirmChoice(uiText('drawing.removeForGoodTitle'), uiText('drawing.removeForGoodConfirm'), uiText('drawing.removeForGood'), true)) return;
-          await run(gone, async () => { await Studio.library.remove(item.id); await load(); });
+          await run(gone, async () => {
+            try {
+              await Studio.library.purge(item.id, item.trashVersion);
+            } catch (failure) {
+              if (failure.code !== 'drawing_trash_changed' && failure.status !== 404) throw failure;
+              toast(uiText('drawing.trashChanged'), 'error');
+            }
+            await load();
+          });
         });
         actions.append(back, gone);
         card.append(actions);

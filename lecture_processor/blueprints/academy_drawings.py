@@ -41,23 +41,37 @@ def _author():
     return runtime, user
 
 
+def _version(entry):
+    """The version of a drawing that comes with the Academy: 1 unless its manifest says it was improved."""
+    return int(entry.get('version') or 1)
+
+
 def _seed(db, user):
-    """Adds the drawings that come with the Academy once. Removing one later keeps it removed."""
+    """Adds the drawings that come with the Academy once. Removing one later keeps it removed.
+
+    A drawing whose manifest `version` went up gets its new code once, but only while it is still the Academy's own:
+    an author who changed it keeps the change. Its title, folder and description stay as they are."""
     folder, manifest = _starters(current_app.root_path)
     keys = {entry['key'] for entry in manifest['drawings']}
-    # Once every drawing was added, a visit only reads the marker: no files, no cleaning, no transaction.
-    if keys <= set((db.get(SEEDED) or {}).get('keys') or []):
+    improved = {entry['key']: _version(entry) for entry in manifest['drawings'] if _version(entry) > 1}
+    marker = db.get(SEEDED) or {}
+    known = marker.get('versions') or {}
+    # Once every drawing was added and brought up to date, a visit only reads the marker: no files, no transaction.
+    if keys <= set(marker.get('keys') or []) and all(int(known.get(key) or 1) >= version for key, version in improved.items()):
         return
 
     def add(unit):
         marker = unit.get(SEEDED) or {}
         done = set(marker.get('keys') or [])
+        versions = dict(marker.get('versions') or {})
         missing = [entry for entry in manifest['drawings'] if entry['key'] not in done]
-        if not missing:
+        newer = [entry for entry in manifest['drawings'] if entry['key'] in done and int(versions.get(entry['key']) or 1) < _version(entry)]
+        if not missing and not newer:
             return
         needed = {entry['folder'] for entry in missing}
         folders = {entry['key']: entry['name'] for entry in manifest['folders']}
         existing = {key: unit.get(f'{FOLDERS}/map_{key}') for key in needed}
+        current = {entry['key']: unit.get(f"{DRAWINGS}/tek_{entry['key']}") for entry in newer}
         stamp = studio.now()
         for key in needed:
             if not existing[key] and key not in set(marker.get('folders') or []):
@@ -69,10 +83,26 @@ def _seed(db, user):
                 'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
+        for entry in newer:
+            row = current[entry['key']]
+            # Only the Academy's own copy changes; one an author edited, or that is gone, stays as it is.
+            if not row or row.get('builtIn') != entry['key'] or row.get('updatedBy') != 'xPED':
+                continue
+            wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
+            kept = {name: value for name, value in row.items() if name != '_id'}
+            unit.put(f"{DRAWINGS}/tek_{entry['key']}", {**kept, 'svgMarkup': wide, 'svgMarkupMobile': upright,
+                                                       **hashes(wide, upright), 'updatedAt': stamp})
+        versions.update({entry['key']: _version(entry) for entry in missing + newer})
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
-                          'folders': sorted(set(marker.get('folders') or []) | needed)})
+                          'folders': sorted(set(marker.get('folders') or []) | needed), 'versions': versions})
 
     db.atomic(add)
+
+
+def _trash_version(row):
+    # Older trash entries have only a timestamp. A new trash cycle always gets a fresh ID.
+    # Course saves can update the artwork while it is in the trash.
+    return f"{row.get('trashId') or row['deletedAt']}:{row.get('updatedAt', '')}"
 
 
 def _summary(row):
@@ -81,7 +111,7 @@ def _summary(row):
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
         # Who changed a drawing stays on the server: the library never shows one author's address to the others.
         'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
-        **({'deletedAt': row['deletedAt']} if row.get('deletedAt') else {}),
+        **({'deletedAt': row['deletedAt'], 'trashVersion': _trash_version(row)} if row.get('deletedAt') else {}),
         # The course a drawing came from by itself, so the library can say so.
         **({'fromCourse': _source(row['fromCourse'])} if isinstance(row.get('fromCourse'), dict) else {}),
     }
@@ -95,7 +125,7 @@ def _public(row):
     return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
 
 
-SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'fromCourse']
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse']
 MAX_CODES = 40
 
 
@@ -249,14 +279,10 @@ def change_drawing(drawing_id):
         if not current:
             raise model.ElearningError('This drawing is unavailable.', 404)
         if request.method == 'DELETE':
-            if current.get('deletedAt'):
-                # A second removal, from the list of removed drawings, is final: no course brings it back.
-                unit.delete(path)
-                unit.put(f'{ERASED}/{drawing_id}', {**hashes_of(current), 'erasedAt': studio.now()})
-                result['deleted'] = True
-            else:
-                unit.put(path, {**current, 'deletedAt': studio.now(), 'deletedBy': studio._verified_member_email(user)})
-                result['removed'] = True
+            if not current.get('deletedAt'):
+                unit.update_fields(path, {'deletedAt': studio.now(), 'deletedBy': studio._verified_member_email(user),
+                                          'trashId': model.new_id('trash')})
+            result['removed'] = True
             return
         if current.get('deletedAt'):
             raise model.ElearningError('Put this drawing back before you change it.', 409)
@@ -280,6 +306,31 @@ def change_drawing(drawing_id):
     return jsonify(result)
 
 
+@academy_drawings_bp.delete('/drawings/<drawing_id>/purge')
+def purge_drawing(drawing_id):
+    runtime, _ = _author()
+    drawing_id = model.identifier(drawing_id, 'drawing')
+    version = studio.payload().get('trashVersion')
+    if not isinstance(version, str) or not version:
+        raise model.ElearningError('Confirm the drawing in the trash first.', 400)
+    path = f'{DRAWINGS}/{drawing_id}'
+    erased = f'{ERASED}/{drawing_id}'
+
+    def purge(unit):
+        current = unit.get(path)
+        if current is None:
+            if (unit.get(erased) or {}).get('trashVersion') == version:
+                return
+            raise model.ElearningError('This drawing is unavailable.', 404)
+        if not current.get('deletedAt') or _trash_version(current) != version:
+            raise model.ElearningError('The drawing changed after you opened the trash.', 409, code='drawing_trash_changed')
+        unit.delete(path)
+        unit.put(erased, {**hashes_of(current), 'erasedAt': studio.now(), 'trashVersion': version})
+
+    studio._store(runtime).atomic(purge)
+    return jsonify(deleted=True)
+
+
 def _changed_since(current, base):
     """True when the drawing was saved after the version the author started from. Older pages send no version."""
     if base is None:
@@ -301,7 +352,7 @@ def restore_drawing(drawing_id):
         current = unit.get(path)
         if not current:
             raise model.ElearningError('This drawing is unavailable.', 404)
-        doc = {key: value for key, value in current.items() if key not in ('deletedAt', 'deletedBy', '_id')}
+        doc = {key: value for key, value in current.items() if key not in ('deletedAt', 'deletedBy', 'trashId', '_id')}
         # A drawing whose folder is gone comes back without a folder.
         if doc.get('folder') and not unit.get(f"{FOLDERS}/{doc['folder']}"):
             doc['folder'] = ''
