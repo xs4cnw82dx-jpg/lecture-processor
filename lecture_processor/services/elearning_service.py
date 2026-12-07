@@ -88,6 +88,7 @@ PUBLIC_VIEW_SECONDS = 30
 _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage')
+PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
 SUMMARY_VERSION = 1
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
@@ -1858,7 +1859,7 @@ def public_submit_response(runtime, share_token: str):
 
     def save(tx):
         # Read only the sharing state; reuse the sanitized course while its stamp matches.
-        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx, fields=PUBLIC_STAMP_FIELDS)
+        _, exp = _resolve_public_expedition(runtime, share_token, unit=tx, fields=PEER_STAMP_FIELDS)
         options = model.response_collection_options(exp.get('share') or {})
         if not options['collectResponses'] or body.get('consent') is not True:
             raise model.ElearningError('Sharing requires the learner’s permission on an active pilot.', 403)
@@ -1878,9 +1879,11 @@ def public_submit_response(runtime, share_token: str):
             raise model.ElearningError('Start a new response session for these collection settings.', 409)
         answers = dict(old.get('answers') or {})
         peer_answers = dict(old.get('peerAnswers') or {})
-        for bid in tuple(peer_answers):
-            if bid in blocks and _empty_text_answer(blocks[bid]['type'], answers.get(bid, '')):
+        for bid, shared in tuple(peer_answers.items()):
+            kind = 'reflection' if 'reflection' in shared else (blocks.get(bid) or {}).get('type')
+            if _empty_text_answer(kind, answers.get(bid, '')):
                 peer_answers.pop(bid)
+                answers.pop(bid, None)
         disclosed = body.get('peerDisclosureTypes')
         if not isinstance(disclosed, dict):
             disclosed = {}
@@ -1931,7 +1934,13 @@ def public_submit_response(runtime, share_token: str):
         if options['allowStepComments'] and isinstance(body.get('stepComments'), list):
             # The client repeats its saved comments. Preserve notes from another tab, including their timestamps.
             saved = Counter((note.get('stepId'), note.get('comment')) for note in comments if isinstance(note, dict))
-            for item in body['stepComments']:
+            incoming = body['stepComments']
+            # Old players sent their entire unbounded list on every progress save.
+            legacy_snapshot = (len(incoming) > MAX_STEP_COMMENTS and isinstance(body.get('answers'), dict)
+                               and isinstance(body.get('visitedStepIds'), list) and isinstance(body.get('completed'), bool))
+            if legacy_snapshot:
+                incoming = incoming[:MAX_STEP_COMMENTS]
+            for item in incoming:
                 if not isinstance(item, dict):
                     continue
                 sid = model.safe_text(item.get('stepId'), 80)
@@ -1943,6 +1952,8 @@ def public_submit_response(runtime, share_token: str):
                     saved[key] -= 1
                     continue
                 if len(comments) >= MAX_STEP_COMMENTS:
+                    if legacy_snapshot:
+                        break
                     raise model.ElearningError('You can send up to 60 step comments.', 422, code='step_comment_limit')
                 module, step = steps[sid]
                 comments.append({'moduleId': module['id'], 'stepId': sid, 'comment': comment,
@@ -1953,15 +1964,21 @@ def public_submit_response(runtime, share_token: str):
         if not old and not _once(new_session, lambda: may_start(exp['id'])):
             raise model.ElearningError('Please wait a moment before trying again.', 429)
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
-                      'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers,
+                      'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers, 'peerReflectionsChecked': True,
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
                       'pilotFeedback': feedback, 'stepComments': comments, 'started_at': started_at, 'updated_at': ts})
-        return (exp['id'], (field, scope)), doc_id, peer_answers, bool(set(old.get('peerAnswers') or {}) - peer_answers.keys())
+        # All workers stop serving the old words or counts as soon as the withdrawal commits.
+        version = exp.get('_peerWithdrawalVersion', 0)
+        if any(bid not in peer_answers or ('wordcloud' in previous and previous != peer_answers[bid])
+               for bid, previous in (old.get('peerAnswers') or {}).items()):
+            version += 1
+            tx.update_fields(_exp_path(exp['id']), {'_peerWithdrawalVersion': version})
+        return (exp['id'], (field, scope), version), doc_id, peer_answers
 
-    course_key, doc_id, peer_answers, withdrew = _store(runtime).atomic(save)
-    _remember_peer_answers(course_key, doc_id, ts, peer_answers, withdrew)
+    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
+    _remember_peer_answers(course_key, doc_id, ts, peer_answers)
     return jsonify(saved=True, updatedAt=ts)
 
 
@@ -2027,6 +2044,32 @@ def _peer_blocks(course):
             if (block.get('settings') or {}).get('showPeerResults')]
 
 
+def _read_peer_answers(db, scope, reflections):
+    rows = db.list('elearning_responses', *scope, limit=None, fields=['peerAnswers', 'updated_at', 'peerReflectionsChecked'])
+    answers, unchecked = {}, {}
+    for row in rows:
+        shared = dict(row.get('peerAnswers') or {})
+        answers[row['_id']] = (row.get('updated_at') or 0, shared)
+        if not row.get('peerReflectionsChecked'):
+            legacy = [bid for bid in reflections.intersection(shared) if 'reflection' in shared[bid]]
+            if legacy:
+                unchecked['elearning_responses/' + row['_id']] = (shared, legacy)
+    # Older records may retain a count after the reflection was cleared. Only those
+    # markers need a private-field read. The cache keeps counts, never reflection text.
+    paths = list(unchecked)
+    for start in range(0, len(paths), 100):
+        batch = paths[start:start + 100]
+        fields = sorted({FieldPath('answers', bid).to_api_repr() for path in batch for bid in unchecked[path][1]})
+        records = db.get_many(batch, fields=fields)
+        for path in batch:
+            private = (records[path] or {}).get('answers') or {}
+            shared, legacy = unchecked[path]
+            for bid in legacy:
+                if _empty_text_answer('reflection', private.get(bid, '')):
+                    shared.pop(bid)
+    return answers
+
+
 def _peer_answer_rows(db, course_key, reflections):
     """{response id: (updated_at, shared answers)} for every session of a course, read at most every few minutes."""
     with _peer_read_locks[hash(course_key) % len(_peer_read_locks)]:
@@ -2037,32 +2080,24 @@ def _peer_answer_rows(db, course_key, reflections):
                 return entry
             _peer_loading[course_key] = {}
         try:
-            fields = ['peerAnswers', 'updated_at', *(FieldPath('answers', bid).to_api_repr() for bid in sorted(reflections))]
-            rows = db.list('elearning_responses', *course_key[1], limit=None, fields=fields)
+            answers = _read_peer_answers(db, course_key[1], reflections)
         except BaseException:
             with _peer_lock:
                 _peer_loading.pop(course_key, None)
             raise
-        answers = {}
-        for row in rows:
-            # Old reflections share a count-only marker even when their text was cleared.
-            shared = dict(row.get('peerAnswers') or {})
-            for bid in reflections.intersection(shared):
-                if 'reflection' in shared[bid] and _empty_text_answer('reflection', (row.get('answers') or {}).get(bid, '')):
-                    shared.pop(bid)
-            answers[row['_id']] = (row.get('updated_at') or 0, shared)
         with _peer_lock:
             # Answers saved while the scan ran are newer than what it found.
             answers.update(_peer_loading.pop(course_key, {}))
+            version = next(_peer_versions)
             entry = _peer_rows[course_key] = {'until': time.monotonic() + PEER_ROWS_SECONDS, 'rows': answers,
-                                              'version': next(_peer_versions), 'reflections': reflections}
+                                              'version': version, 'scanVersion': version, 'reflections': reflections}
             _peer_rows.move_to_end(course_key)
             while len(_peer_rows) > 1 and sum(len(kept['rows']) for kept in _peer_rows.values()) > _PEER_ROW_LIMIT:
                 _peer_rows.popitem(last=False)
         return entry
 
 
-def _remember_peer_answers(course_key, doc_id, ts, answers, withdrew):
+def _remember_peer_answers(course_key, doc_id, ts, answers):
     """Add an answer this process just saved to the kept rows, so totals include it without a scan."""
     with _peer_lock:
         if course_key in _peer_loading:
@@ -2071,20 +2106,18 @@ def _remember_peer_answers(course_key, doc_id, ts, answers, withdrew):
         if entry is None or entry['rows'].get(doc_id, (0, None))[0] > ts:
             return
         # Readers keep the copy they hold, so a new answer makes a new copy.
-        version = next(_peer_versions)
-        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)}, 'version': version,
-                                  'withdrawn': version if withdrew else entry.get('withdrawn', 0)}
+        _peer_rows[course_key] = {**entry, 'rows': {**entry['rows'], doc_id: (ts, answers)}, 'version': next(_peer_versions)}
 
 
 def _peer_totals(db, exp, course):
     """Totals of every peer question of this course revision, counted from the kept rows."""
-    course_key = (exp['id'], reporting.response_scope(exp))
-    key = (exp['id'], exp.get('revision'), course_key[1])
+    course_key = (exp['id'], reporting.response_scope(exp), exp.get('_peerWithdrawalVersion', 0))
+    key = (course_key, exp.get('revision'))
     blocks = _peer_blocks(course)
     rows = _peer_answer_rows(db, course_key, {block['id'] for block in blocks if block['type'] == 'reflection'})
     with _peer_lock:
         cached = _peer_cache.get(key)
-        if (cached and cached[1] >= rows.get('withdrawn', 0) and (cached[1] == rows['version'] or cached[0] > time.monotonic())
+        if (cached and cached[1] >= rows['scanVersion'] and (cached[1] == rows['version'] or cached[0] > time.monotonic())
                 and all(block['id'] in cached[2] for block in blocks)):
             _peer_cache.move_to_end(key)
             return cached[2]
@@ -2103,7 +2136,7 @@ def _peer_totals(db, exp, course):
 
 
 def public_get_aggregates(runtime, share_token: str, block_id: str):
-    db, exp = _resolve_public_expedition(runtime, share_token, fields=PUBLIC_STAMP_FIELDS)
+    db, exp = _resolve_public_expedition(runtime, share_token, fields=PEER_STAMP_FIELDS)
     if not model.response_collection_options(exp.get('share') or {})['showPeerResults']:
         raise model.ElearningError('Peer results are disabled for this expedition.', 403)
     bid = model.identifier(block_id, 'block id')
