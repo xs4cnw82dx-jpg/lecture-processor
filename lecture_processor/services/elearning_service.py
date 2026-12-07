@@ -359,7 +359,21 @@ def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
         for key in ('members', 'owner_uid', 'owner_email', 'folder_id'):
             view.pop(key, None)
     if role == 'translate':
-        view.pop('share', None)
+        if current_app.config.get('XPED_ACADEMY'):
+            content = ('id', 'schemaVersion', 'title', 'localizedTitle', 'defaultLanguage', 'enabledLanguages',
+                       'deliveryMode', 'theme', 'startPage', 'modules', 'glossary', 'revision', 'updated_at')
+            view = {key: view[key] for key in content if key in view}
+            view['modules'] = deepcopy(view.get('modules', []))
+            for module in view['modules']:
+                for step in module.get('steps', []):
+                    step.pop('authorNotes', None)
+                    step.pop('presenterNotes', None)
+                    for block in step.get('blocks', []):
+                        if block.get('type') == 'custom_visual':
+                            block['data'].pop('agentBrief', None)
+                            block['data'].pop('slotId', None)
+        else:
+            view.pop('share', None)
     elif 'share' in view:
         share = view['share'] or {}
         view['share'] = {**share, 'collectResponses': model.collects_responses(share)}
@@ -622,18 +636,9 @@ def preview_import(runtime):
         for step in module['steps']:
             if not isinstance(step, dict) or not isinstance(step.get('blocks'), list):
                 raise model.ElearningError('Each imported step must contain a list of blocks.', 400)
-    course = model.validate_authored_expedition(raw)
+    course = model.validate_authored_expedition(raw, unique_ids=True)
     if model.media_ids(course):
         raise model.ElearningError('This JSON references uploaded files. Duplicate the original expedition to include its media, or remove these references before importing.', 400)
-    ids = set()
-    for module in course['modules']:
-        items = [module, *module['steps']]
-        for step in module['steps']:
-            items.extend(step['blocks'])
-        for item in items:
-            if item['id'] in ids:
-                raise model.ElearningError('Two items have the same ID. Give each station, step and block its own ID before importing.', 400)
-            ids.add(item['id'])
     return jsonify(title=course['title'], enabledLanguages=course['enabledLanguages'],
                    stationCount=len(course['modules']), stepCount=sum(len(module['steps']) for module in course['modules']))
 
@@ -643,7 +648,7 @@ def create_expedition(runtime):
     _require_author(runtime, user)
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
-        normalized = model.validate_authored_expedition(raw)
+        normalized = model.validate_authored_expedition(raw, unique_ids=current_app.config.get('XPED_ACADEMY'))
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -790,7 +795,8 @@ def save_expedition(runtime, expedition_id: str):
     def txn(unit):
         _, current, role, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
         body = payload()
-        normalized = _once(validated, lambda: model.validate_authored_expedition(body, current))
+        normalized = _once(validated, lambda: model.validate_authored_expedition(
+            body, current, unique_ids=current_app.config.get('XPED_ACADEMY')))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -860,11 +866,13 @@ def duplicate_expedition(runtime, expedition_id: str):
     copy_payload = model.normalize_expedition_payload(exp)
     academy = current_app.config.get('XPED_ACADEMY')
     if academy:
+        model.require_unique_structure(copy_payload)
         options = request.get_json(silent=True)
         german = isinstance(options, dict) and options.get('interfaceLanguage') == 'de'
         copy_payload['title'] = (('Kopie von ' if german else 'Kopie van ') + copy_payload['title'])[:200]
     else:
         copy_payload['title'] = (copy_payload['title'] + ' (Copy)')[:200]
+    copy_payload['localizedTitle'][copy_payload['defaultLanguage']] = copy_payload['title']
     new_eid = model.new_id('exp')
     share_token = 'xped-' + secrets.token_urlsafe(12).replace('-', '').replace('_', '')[:14]
     ts = now()
@@ -1292,28 +1300,40 @@ def save_translations(runtime, expedition_id: str):
         _check_translation_target(current, role, target_lang)
         text_updates = body.get('textUpdates') if isinstance(body.get('textUpdates'), dict) else {}
         media_updates = body.get('mediaUpdates') if isinstance(body.get('mediaUpdates'), dict) else {}
+        if current_app.config.get('XPED_ACADEMY'):
+            conflicts = model.translation_conflicts(current, target_lang, text_updates, media_updates, body.get('originals'))
+            if any(conflicts.values()):
+                return current, role, grant_lang, conflicts, False
         patched = model.apply_translation_patch(
             current, target_lang, text_updates, media_updates, canonical_source=current_app.config.get('XPED_ACADEMY'),
         )
+        if current_app.config.get('XPED_ACADEMY') and patched == current:
+            return current, role, grant_lang, None, True
         elearning_storage.attach_new_media(unit, current, patched)
         patched['revision'] = int(current.get('revision', 1)) + 1
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
         unit.put(_exp_path(expedition_id), with_summary(patched))
-        return patched, role, grant_lang
+        return patched, role, grant_lang, None, False
 
-    saved, role, grant_lang = _store(runtime).atomic(txn)
-    return jsonify(expedition=_public_studio_view(saved, role, grant_lang))
+    saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
+    if conflicts:
+        return jsonify(error='Another editor changed this translation. Compare both versions before saving.',
+                       conflicts=conflicts, expedition=_public_studio_view(saved, role, grant_lang)), 409
+    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
 
 
 def export_translations_csv(runtime, expedition_id: str):
     _, exp, _, _, grant_lang = access(runtime, expedition_id, required='translate')
     source_lang = model.normalize_lang(request.args.get('source', exp.get('defaultLanguage', 'nl')))
+    academy = current_app.config.get('XPED_ACADEMY')
+    if academy:
+        source_lang = exp.get('defaultLanguage', 'nl')
     target_lang = model.normalize_lang(request.args.get('target', grant_lang or 'de'))
     rows = model.extract_translation_rows(exp, source_lang=source_lang, target_lang=target_lang,
                                           canonical_source=current_app.config.get('XPED_ACADEMY'))
-    csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang)
+    csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang, with_versions=academy)
     filename = f"xped-translations-{expedition_id}-{target_lang}.csv"
     return send_file(
         io.BytesIO(csv_data.encode('utf-8-sig')),
@@ -1344,12 +1364,38 @@ def import_translations_csv(runtime, expedition_id: str):
         updates = _once(uploaded, lambda: model.csv_to_translation_updates(_uploaded_csv_text(), target_lang))
         if not updates:
             raise model.ElearningError('No translation rows found for the target language.', 400)
-        original = {r['key']: r['target'] for r in model.extract_translation_rows(current, target_lang=target_lang)}
-        # An unedited exported cell must keep its original author text on import.
-        filtered = {k: original[k] if v == sanitize_csv_cell(original[k]) else v
-                    for k, v in updates.items() if k in original}
-        if not filtered:
+        academy = current_app.config.get('XPED_ACADEMY')
+        current_rows = {}
+        ambiguous = set()
+        for row in model.extract_translation_rows(current, source_lang=current.get('defaultLanguage', 'nl'), target_lang=target_lang):
+            if row['key'] in current_rows:
+                ambiguous.add(row['key'])
+            current_rows[row['key']] = row
+        filtered = {}
+        for key, (value, source_version, target_version) in updates.items():
+            if academy and target_version and model.csv_field_version(value) == target_version:
+                continue  # The spreadsheet did not edit this row.
+            if academy and key in ambiguous:
+                raise model.ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
+            row = current_rows.get(key)
+            if row is None and not (academy and target_version):
+                continue
+            saved_cell = sanitize_csv_cell(row['target']) if row else None
+            if academy:
+                if saved_cell == value and not target_version:
+                    continue  # Older exports cannot distinguish a review from a round trip.
+                source_changed = source_version and row and source_version != model.csv_field_version(row['source'])
+                target_changed = (target_version != model.csv_field_version(saved_cell) if target_version and row else bool(saved_cell))
+                if not row or source_changed or (target_changed and saved_cell != value):
+                    raise model.ElearningError('A translation in this file changed. Export a fresh CSV and copy your edited cells into it.', 409)
+            filtered[key] = row['target'] if value == saved_cell else value
+        if not current_rows.keys() & updates.keys():
             raise model.ElearningError('No matching translation keys found in this CSV.', 400)
+        if not filtered:
+            return current, 0, role, grant_lang
+        if academy:
+            # A second item may still be blank in every language and absent from exported rows.
+            model.selected_translation_fields(current, filtered)
         patched = model.apply_translation_patch(
             current, target_lang, filtered, canonical_source=current_app.config.get('XPED_ACADEMY'),
         )

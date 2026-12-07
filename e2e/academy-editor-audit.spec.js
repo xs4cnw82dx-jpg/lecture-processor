@@ -2,7 +2,7 @@ const {test, expect} = require('./helpers/academy-service');
 const Model = require('../static/js/elearning-model');
 const AUTH = {Authorization: 'Bearer academy-preview-token'};
 
-async function editor(page, request, origin, {lang = 'nl', width = 1280, share = false} = {}) {
+async function editor(page, request, origin, {lang = 'nl', width = 1280, share = false, smallTip = false} = {}) {
   const draft = Model.createExpeditionPreset('blank', 'Samen een lange expeditie voorbereiden', 'nl');
   draft.enabledLanguages = ['nl', 'de'];
   const made = await request.post(origin + '/api/elearning/expeditions', {headers: AUTH, data: draft});
@@ -13,7 +13,7 @@ async function editor(page, request, origin, {lang = 'nl', width = 1280, share =
     action: 'update_public', enabled: true, collectResponses: true,
   }})).ok()).toBe(true);
   await page.context().addCookies([{name: 'xped-language', value: lang, url: origin}]);
-  await page.addInitScript(() => sessionStorage.setItem('xped-small-screen', '1'));
+  if (!smallTip) await page.addInitScript(() => sessionStorage.setItem('xped-small-screen', '1'));
   await page.setViewportSize({width, height: 860});
   const mod = expedition.modules[0];
   await page.goto(origin + '/expedities/' + expedition.id + '/bewerken?module=' + mod.id + '&step=' + mod.steps[0].id);
@@ -93,12 +93,33 @@ test('the skip link focuses each current editor pane', async ({academyPage:page,
   }
 });
 
-test('resizing keeps the complete German names of both workspace panels', async ({academyPage:page, academyOrigin, request}) => {
-  await editor(page, request, academyOrigin, {lang:'de'});
+for (const lang of ['nl', 'de']) test('the workspace and preview use their full ' + lang + ' width labels', async ({academyPage:page, academyOrigin, request}) => {
+  const nl = lang === 'nl';
+  const canvas = page.locator('#el-canvas-frame'), preview = page.locator('#el-preview-container');
+  const canvasWide = nl ? 'Werkblad op beschikbare breedte' : 'Arbeitsfläche in verfügbarer Breite';
+  const previewWide = nl ? 'Deelnemersvoorbeeld op beschikbare breedte' : 'Lernvorschau in verfügbarer Breite';
+  const canvasPhone = nl ? 'Werkblad op telefoonbreedte' : 'Arbeitsfläche in Smartphonebreite';
+  const previewPhone = nl ? 'Deelnemersvoorbeeld op telefoonbreedte' : 'Lernvorschau in Smartphonebreite';
+  await editor(page, request, academyOrigin, {lang, width: 375, smallTip: true});
+  const advice = page.locator('#ac-small-screen');
+  await expect(advice).toContainText(nl ? 'Bewerken gaat het makkelijkst op een laptop.' : 'Bearbeiten geht am einfachsten am Laptop.');
+  await advice.locator('#ac-small-go').click();
+  await page.setViewportSize({width:1280,height:812});
+  await expect(canvas).toHaveAttribute('aria-label', canvasWide);
+  await page.locator('#el-vp-mobile').click();
+  await expect(canvas).toHaveAttribute('aria-label', canvasPhone);
   await page.locator('[role="tab"][data-mode="preview"]').click();
+  await expect(preview).toHaveAttribute('aria-label', previewWide);
+  await page.locator('#el-pv-mobile').click();
+  await expect(preview).toHaveAttribute('aria-label', previewPhone);
   await page.setViewportSize({width:375,height:812});
-  await expect(page.locator('#el-canvas-frame')).toHaveAttribute('aria-label','Arbeitsfläche in verfügbarer Breite');
-  await expect(page.locator('#el-preview-container')).toHaveAttribute('aria-label','Lernvorschau in verfügbarer Breite');
+  await expect(canvas).toHaveAttribute('aria-label', canvasWide);
+  await expect(preview).toHaveAttribute('aria-label', previewWide);
+  await expect(page.locator('#el-pv-mobile')).toBeHidden();
+  await page.setViewportSize({width:1280,height:812});
+  await expect(preview).toHaveAttribute('aria-label', previewPhone);
+  await page.locator('#el-pv-desktop').click();
+  await expect(preview).toHaveAttribute('aria-label', previewWide);
 });
 
 test('the wide learner preview explains active time with the same wording as the learner page', async ({academyPage:page, academyOrigin, request}) => {
