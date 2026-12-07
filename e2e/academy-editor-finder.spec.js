@@ -9,6 +9,67 @@ function gate() {
   return { pending, release };
 }
 
+for (const entry of ['editor', 'drawings']) {
+  for (const admin of [false, true]) {
+    test('the closed Finder sidebar checks Team access for a direct ' + entry + ' visit by ' + (admin ? 'an administrator' : 'an editor'), async ({ page, academyOrigin, request }) => {
+      const uid = admin ? 'studio-owner' : editor.uid;
+      const language = entry === 'editor' ? 'de' : 'nl';
+      await signIn(page, academyOrigin, admin ? undefined : editor);
+      await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+      let destination = '/tekeningen';
+      if (entry === 'editor') {
+        const created = await request.post(academyOrigin + '/api/elearning/expeditions', {headers:owner, data:{title:'Groepsroute'}});
+        expect(created.status()).toBe(201);
+        const {expedition} = await created.json();
+        const granted = await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+          headers:owner, data:{action:'add_member', email:editor.email, role:'edit'},
+        });
+        expect(granted.ok()).toBe(true);
+        destination = '/expedities/' + expedition.id + '/bewerken';
+        // A returning tab has already read its saved language.
+        await page.addInitScript(({uid, language}) => sessionStorage.setItem('xped-language-checked:' + uid, language), {uid, language});
+      }
+      const pending = gate();
+      const expensive = [];
+      let reads = 0;
+      page.on('request', req => {
+        const path = new URL(req.url()).pathname;
+        if (['/api/academy/navigation', '/api/academy/overview', '/api/academy/team', '/api/elearning/expeditions'].includes(path)) expensive.push(path);
+      });
+      await page.route('**/api/academy/preferences*', async route => {
+        reads++;
+        await pending.pending;
+        return route.continue();
+      });
+      try {
+        await page.goto(academyOrigin + destination);
+        const rail = page.locator('#ac-rail');
+        const team = rail.locator('a[href="/team"]');
+        await expect(rail).toBeVisible();
+        await expect(team).toBeHidden();
+        await expect(page.locator('#ac-search')).toBeHidden();
+        const checked = page.waitForResponse(r => new URL(r.url()).pathname === '/api/academy/preferences');
+        pending.release();
+        const data = await (await checked).json();
+        expect(data.studioAdmin).toBe(admin);
+        if (entry === 'editor') expect(data).not.toHaveProperty('language');
+        else expect(data).toHaveProperty('language');
+        if (admin) await expect(team).toBeVisible();
+        else await expect(team).toBeHidden();
+        await expect(rail.locator('a[href="/resultaten"]')).toBeVisible();
+        await expect(rail.locator('a[href="/vertalingen"]')).toBeVisible();
+        expect(reads).toBe(1);
+        expect(expensive).toEqual([]);
+        if (admin) {
+          await team.click();
+          await expect(page).toHaveURL(academyOrigin + '/team');
+          await expect(page.locator('#xc-team-count')).toBeVisible();
+        }
+      } finally { pending.release(); }
+    });
+  }
+}
+
 for (const entry of ['editor', 'home']) {
   test('the first signed-in search loads on demand and a later outage recovers on ' + entry, async ({ page, academyOrigin, request }) => {
     const title = 'Wandelroute ' + entry;

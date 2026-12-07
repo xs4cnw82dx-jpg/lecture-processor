@@ -451,3 +451,71 @@ test('a permission change immediately clears previous results and replaces an ol
     await expect(finder.getByRole('option', { name:'Team', exact:true })).toHaveCount(0);
   } finally { releaseOld(); releaseNew(); }
 });
+
+test('a late administrator hint cannot override a directory denial on the same page', async ({ page, academyOrigin }) => {
+  let release, started;
+  const pending = new Promise(resolve => { release = resolve; });
+  const loading = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/academy/preferences*', async route => {
+    started(); await pending;
+    return route.fulfill({json:{language:null, studioAdmin:true}});
+  });
+  await page.route('**/api/academy/navigation', route => route.fulfill({status:403, json:{}}));
+  try {
+    await page.goto(academyOrigin + '/tekeningen');
+    await loading;
+    const team = page.locator('#ac-rail a[href="/team"]');
+    const finder = await showFinder(page);
+    await expect(finder.getByRole('button', {name:'Opnieuw proberen'})).toBeVisible();
+    const completed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/academy/preferences');
+    release();
+    await (await completed).finished();
+    await page.keyboard.press('Escape');
+    await expect(team).toBeHidden();
+  } finally { release(); }
+});
+
+test('a slow account check cannot grant Team to a different signed-in editor', async ({ page, academyOrigin }) => {
+  let release, started;
+  const pending = new Promise(resolve => { release = resolve; });
+  const loading = new Promise(resolve => { started = resolve; });
+  const from = (response, member) => new URL(response.url()).pathname === '/api/academy/preferences' &&
+    response.request().headers().authorization === 'Bearer ' + member;
+  await page.route('**/api/academy/preferences*', async route => {
+    const admin = route.request().headers().authorization === 'Bearer member-a';
+    if (admin) { started(); await pending; }
+    return route.fulfill({json:{language:null, studioAdmin:admin}});
+  });
+  try {
+    await page.goto(academyOrigin + '/tekeningen');
+    await loading;
+    const team = page.locator('#ac-rail a[href="/team"]');
+    const checkedEditor = page.waitForResponse(r => from(r, 'member-b'));
+    await page.evaluate(() => window.selectFixtureMember('member-b'));
+    await (await checkedEditor).finished();
+    const lateAdmin = page.waitForResponse(r => from(r, 'member-a'));
+    release();
+    await (await lateAdmin).finished();
+    await expect(team).toBeHidden();
+    const checkedAdmin = page.waitForResponse(r => from(r, 'member-a'));
+    await page.evaluate(() => window.selectFixtureMember('member-a'));
+    await (await checkedAdmin).finished();
+    await expect(team).toBeVisible();
+    await page.evaluate(() => window.selectFixtureMember(null));
+    await expect(team).toBeHidden();
+  } finally { release(); }
+});
+
+test('a failed account check keeps Team hidden until Finder confirms admin access', async ({ page, academyOrigin }) => {
+  await page.route('**/api/academy/preferences*', route => route.fulfill({status:503, json:{}}));
+  await page.route('**/api/academy/navigation', route => route.fulfill({json:payload('Werkruimte')}));
+  const failure = page.waitForResponse(r => new URL(r.url()).pathname === '/api/academy/preferences');
+  await page.goto(academyOrigin + '/tekeningen');
+  expect((await failure).status()).toBe(503);
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await expect(team).toBeHidden();
+  await showFinder(page);
+  await expect(page.locator('#ac-search a[href="/team"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(team).toBeVisible();
+});

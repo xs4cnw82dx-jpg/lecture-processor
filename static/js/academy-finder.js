@@ -17,6 +17,7 @@
   const historyKey = 'xped.finder.history';
   let optionSerial = 0;
   let account, client, uid, workspaceAccess, salt = '', history = [], entries = [], pending, ready = false, failed = false;
+  let directoryAccessKnown = false;
   let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
   let recoveryScroll = 0;
 
@@ -47,10 +48,12 @@
     uid = nextUid;
     clearResults(!previousUid);
     workspaceAccess = null;
+    directoryAccessKnown = false;
     history = [];
     salt = '';
     readHistory();
     if (previousUid || !uid) roleNav(false, false, []);
+    applyAccountAccess();
   }
 
   function remember(ref) {
@@ -59,14 +62,25 @@
     writeHistory();
   }
 
-  function roleNav(canCreate, admin, roles) {
-    const allowed = { '/team':admin, '/resultaten':canCreate || roles.some(r => r === 'owner' || r === 'edit'), '/vertalingen':canCreate || roles.length > 0 };
+  function setRoleLinks(allowed) {
     document.querySelectorAll('#ac-rail .ac-route, #ac-search [data-ac-pages] > a').forEach(link => {
       if (Object.hasOwn(allowed, link.pathname)) {
         link.toggleAttribute('data-ac-unavailable', !allowed[link.pathname]);
         if (!link.closest('dialog')) link.hidden = !allowed[link.pathname];
       }
     });
+  }
+
+  function roleNav(canCreate, admin, roles) {
+    setRoleLinks({ '/team':admin, '/resultaten':canCreate || roles.some(r => r === 'owner' || r === 'edit'), '/vertalingen':canCreate || roles.length > 0 });
+  }
+
+  function applyAccountAccess() {
+    const access = window.Xped.accountAccess;
+    // The full workspace or directory may already have answered while the account check was pending.
+    if (workspaceAccess != null || directoryAccessKnown || !uid || access?.uid !== uid || account.currentUser?.uid !== uid) return;
+    if (access.studioAdmin) roleNav(true, true, []); else setRoleLinks({'/team': false});
+    if (dialog.open) render();
   }
 
   const destination = option => option.href || option.textContent;
@@ -260,6 +274,7 @@
       if (pending !== request || account.currentUser?.uid !== member) return;
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
+          directoryAccessKnown = true;
           roleNav(false, false, []); history = []; writeHistory();
           ready = false; recoveryScroll = 0;
           highlighted = ''; query.removeAttribute('aria-activedescendant');
@@ -269,6 +284,7 @@
       const payload = await response.json();
       const found = await destinations(payload, salt);
       if (pending !== request || account.currentUser?.uid !== member) return;
+      directoryAccessKnown = true;
       roleNav(payload.canCreate, payload.studioAdmin, payload.items.filter(item => item.type === 'course').map(item => item.role));
       entries = found;
       ready = true;
@@ -299,6 +315,7 @@
   new MutationObserver(() => {
     if (dialog.open) load(); else clearResults();
   }).observe(dialog, {attributes:true, attributeFilter:['open']});
+  window.addEventListener('academy:account-access', applyAccountAccess);
   window.addEventListener('academy:workspace-access', event => {
     const {canCreate, studioAdmin, courses} = event.detail;
     const scope = JSON.stringify([canCreate, studioAdmin, courses.map(course => [course.id, course.role]).sort()]);

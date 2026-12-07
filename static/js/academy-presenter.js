@@ -74,6 +74,7 @@
     // Changes waiting for the running request, and the last state the server confirmed.
     queued: [],
     busy: false,
+    sending: null,
     confirmed: null,
     generation: 0,
     intent: 0,
@@ -248,6 +249,7 @@
     state.aggregates = {};
     state.spotlightParticipantNum = state.spotlightAnswer = null;
     state.confirmed = null;
+    state.sending = null;
     state.queued = [];
     state.busy = state.starting = state.pollInFlight = state.restartAfterSave = false;
   }
@@ -291,10 +293,12 @@
     state.busy = true;
     var next = change;
     while (next && state.session) {
+      state.sending = next.patch;
       await sendPatch(next, generation);
       if (generation !== state.generation) return;
       next = state.queued.shift();
     }
+    state.sending = null;
     state.busy = false;
     if (state.restartAfterSave) {
       state.restartAfterSave = false;
@@ -330,6 +334,8 @@
       state.sharedPages = '';
       state.session = state.confirmed.session;
       state.aggregates = state.confirmed.aggregates;
+      // The end may have reached the server even when its reply was lost.
+      if (patch.status === 'ended' && state.session.status !== 'ended') startPolling();
       renderAll();
       broadcastNotes();
       // Telling the division of a slide is not something the presenter did, so it fails without a message.
@@ -499,9 +505,17 @@
   }
   // A session that runs elsewhere already, for example started on the presenter's phone, is taken over.
   function startAgain() {
-    // Let an end that is still in the queue reach the previous meeting before opening the next one.
-    if (state.queued.some(function (item) { return item.patch.status === 'ended'; })) state.restartAfterSave = true;
-    else initSession(false);
+    // The optimistic closing screen can appear before the old meeting has finished saving.
+    if ((state.sending && state.sending.status === 'ended') || state.queued.some(function (item) { return item.patch.status === 'ended'; })) {
+      state.restartAfterSave = true;
+      var restart = stageEl.querySelector('.xp-ended-actions button');
+      if (restart) {
+        restart.disabled = true;
+        restart.setAttribute('aria-busy', 'true');
+      }
+      return;
+    }
+    initSession(false);
   }
 
   function pollView() {
@@ -748,7 +762,7 @@
     doc.getElementById('xp-group-error').hidden = true;
     if (groupSelect.value !== '+') return;
     groupSelect.value = 'default';
-    renderGroupChoice(!(Number(state.session.currentSlideIndex) || 0));
+    if (state.session) renderGroupChoice(!(Number(state.session.currentSlideIndex) || 0));
     window.Xped.ux.refreshEnhancedSelect(groupSelect);
   });
   newGroupForm.addEventListener('submit', async function (event) {

@@ -53,16 +53,26 @@ def test_language_preference_is_personal_and_cannot_recreate_a_deleted_profile(s
     endpoint = '/api/academy/preferences'
     auth = {'Authorization': 'Bearer academy-preview-token'}
     assert client.get(endpoint).status_code == 401
-    assert client.get(endpoint, headers=auth).json == {'language': None}
+    assert client.get(endpoint, headers=auth).json == {'language': None, 'studioAdmin': True}
     store.put('academy_users/studio-owner', {'existing': 'preserved'})
     assert client.put(endpoint, headers=auth, json={'language': 'en'}).status_code == 400
     assert client.put(endpoint, headers=auth, json={'language': 'de'}).status_code == 200
-    assert client.get(endpoint, headers=auth).json == {'language': 'de'}
+    assert client.get(endpoint, headers=auth).json == {'language': 'de', 'studioAdmin': True}
     assert store.get('academy_users/studio-owner') == {'existing': 'preserved', 'language': 'de'}
     store.delete('academy_users/studio-owner')
     store.put('account_deletions/studio-owner', {'status': 'deleted'})
     assert client.put(endpoint, headers=auth, json={'language': 'nl'}).status_code == 409
     assert store.get('academy_users/studio-owner') is None
+
+
+def test_sidebar_access_uses_the_verified_account_without_reading_workspace_or_preferences(studio, monkeypatch):
+    client, _ = studio
+    endpoint = '/api/academy/preferences?fields=studioAdmin'
+    def unexpected_store(_runtime):
+        pytest.fail('A role-only request opened the course store')
+    monkeypatch.setattr(elearning_service, '_store', unexpected_store)
+    assert client.get(endpoint).status_code == 401
+    assert client.get(endpoint, headers={'Authorization': 'Bearer academy-preview-token'}).json == {'studioAdmin': True}
 
 
 def test_learners_get_only_complete_reviewed_languages_and_may_request_an_offered_language(studio):

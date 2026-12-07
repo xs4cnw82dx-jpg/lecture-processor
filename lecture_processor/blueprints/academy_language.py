@@ -145,13 +145,15 @@ def account_preferences():
     if not user:
         return jsonify(error='Sign in required'), 401
     uid = user['uid']
-    store = elearning_service._store(runtime)
     profile_path = 'academy_users/' + uid
     try:
         if request.method == 'GET':
-            profile = store.get(profile_path) or {}
+            admin = elearning_service._is_studio_admin(runtime, user)
+            if request.args.get('fields') == 'studioAdmin':
+                return jsonify(studioAdmin=admin)
+            profile = elearning_service._store(runtime).get(profile_path) or {}
             locale = profile.get('language')
-            return jsonify(language=locale if locale in LANGUAGES else None)
+            return jsonify(language=locale if locale in LANGUAGES else None, studioAdmin=admin)
         data = request.get_json(silent=True)
         locale = data.get('language') if isinstance(data, dict) else None
         if locale not in LANGUAGES:
@@ -165,7 +167,7 @@ def account_preferences():
             tx.put(profile_path, {**profile, 'language': locale})
             return True
 
-        if not store.atomic(save):
+        if not elearning_service._store(runtime).atomic(save):
             return jsonify(error='This account is being removed.'), 409
         return jsonify(language=locale)
     except GoogleAPICallError:

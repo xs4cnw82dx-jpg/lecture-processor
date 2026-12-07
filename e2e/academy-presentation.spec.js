@@ -548,53 +548,7 @@ test('a refused change goes back and can be tried again', async ({ academyPage: 
   await expect(page.locator('#xp-btn-results')).toHaveAttribute('aria-pressed', 'true');
 });
 
-for (const reply of [200, 403, 503]) {
-  test('a restarted projector keeps its new meeting when the old ending replies ' + reply, async ({ academyPage: page, academyOrigin, request }) => {
-    const { code } = await startSession(page, academyOrigin, request);
-    const oldUrl = academyOrigin + '/api/elearning/live-sessions/' + code;
-    let open, saved;
-    const delayed = new Promise(resolve => { open = resolve; });
-    const oldEnded = new Promise(resolve => { saved = resolve; });
-    await page.route(oldUrl, async route => {
-      if (route.request().postDataJSON()?.status !== 'ended') return route.continue();
-      const response = await route.fetch();
-      saved(response.ok());
-      await delayed;
-      return reply === 200 ? route.fulfill({ response }) : route.fulfill({ status: reply, json: {} });
-    });
-    const endedReply = page.waitForResponse(response => response.url() === oldUrl && response.request().postDataJSON()?.status === 'ended');
-    let newCode;
-    async function advanceNewMeeting() {
-      const [response] = await Promise.all([
-        page.waitForResponse(response => response.url().endsWith('/' + newCode) && response.request().method() === 'PATCH'
-          && response.request().postDataJSON().currentSlideIndex === 1, { timeout: 5000 }),
-        page.locator('#xp-btn-next').click({ timeout: 3500 }),
-      ]);
-      expect(response.ok()).toBe(true);
-    }
-    try {
-      await page.locator('#xp-btn-end').click();
-      await page.locator('#xp-end-confirm').click();
-      expect(await oldEnded).toBe(true);
-      await page.getByRole('button', { name: 'Nieuwe sessie starten' }).click();
-      const lobby = page.locator('.xp-lobby .xp-qr-code-big');
-      await expect(lobby).toBeVisible();
-      newCode = (await lobby.innerText()).replace(/\s/g, '');
-      expect(newCode).not.toBe(code);
-      if (reply === 200) await advanceNewMeeting();
-    } finally { open(); }
-    await endedReply;
-    if (reply !== 200) await advanceNewMeeting();
-    await expect(page.locator('#xp-slide-counter')).toHaveText(/^1 \/ /);
-    await expect(page.getByRole('button', { name: 'Opnieuw', exact: true })).toHaveCount(0);
-    const state = await request.get(academyOrigin + '/api/elearning/live-sessions/' + newCode + '/presenter-state', {
-      headers: { Authorization: 'Bearer academy-preview-token' },
-    });
-    expect((await state.json()).session.currentSlideIndex).toBe(1);
-  });
-}
-
-test('a late presenter reply for another account leaves the current editor on their own meeting', async ({ page, academyOrigin, request }) => {
+async function signInSwitchablePresenter(page, academyOrigin) {
   await page.route('**/*', route => new URL(route.request().url()).origin === academyOrigin ? route.continue() : route.abort());
   await page.addInitScript(() => {
     const owner = { uid: 'studio-owner', email: 'studio@example.test', emailVerified: true, getIdToken: async () => 'academy-preview-token' };
@@ -611,37 +565,158 @@ test('a late presenter reply for another account leaves the current editor on th
     };
     window.switchMeetingEditor = () => { auth.currentUser = editor; listeners.forEach(fn => fn(editor)); };
   });
-  const { code, expedition } = await startSession(page, academyOrigin, request);
-  const api = academyOrigin + '/api/elearning/expeditions/' + expedition.id;
+}
+
+async function addMeetingEditor(request, api) {
   expect((await request.post(api + '/sharing', { headers: { Authorization: 'Bearer academy-preview-token' }, data: {
     action: 'add_member', email: 'editor@example.test', role: 'edit',
   } })).ok()).toBe(true);
-  const oldUrl = academyOrigin + '/api/elearning/live-sessions/' + code;
-  let release, saving;
-  const held = new Promise(resolve => { release = resolve; });
-  const started = new Promise(resolve => { saving = resolve; });
-  await page.route(oldUrl, async route => {
-    saving();
-    await held;
-    return route.fulfill({ status: 403, json: {} });
+}
+
+for (const [status, savedEarly] of [[200, false], [403, false], [503, false], [503, true]]) {
+  test('restart waits for the outgoing end with a ' + status + (savedEarly ? ' lost acknowledgement' : ' response'),
+    async ({ academyPage: page, academyOrigin, request }) => {
+      const { code, expedition } = await startSession(page, academyOrigin, request);
+      const url = academyOrigin + '/api/elearning/live-sessions/' + code;
+      const start = academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions';
+      const auth = { Authorization: 'Bearer academy-preview-token' };
+      const previous = async () => (await (await request.get(url + '/presenter-state', { headers: auth })).json()).session;
+      let attempts = 0, starts = 0, release, received;
+      const held = new Promise(resolve => { release = resolve; });
+      const pendingEnd = new Promise(resolve => { received = resolve; });
+      page.on('request', req => { if (req.method() === 'POST' && req.url() === start) starts++; });
+      await page.route(url, async route => {
+        if (route.request().postDataJSON()?.status !== 'ended' || ++attempts > 1) return route.continue();
+        if (savedEarly) await route.fetch();
+        received();
+        await held;
+        return status === 200 ? route.continue() : route.fulfill({ status, json: {} });
+      });
+      const restart = page.getByRole('button', { name: 'Nieuwe sessie starten' });
+      const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+      const lobby = page.locator('.xp-lobby .xp-qr-code-big');
+      try {
+        await page.locator('#xp-btn-end').click();
+        await page.locator('#xp-end-confirm').click();
+        await pendingEnd;
+        await restart.click();
+        await expect(restart).toBeDisabled({ timeout: 1500 });
+        expect((await previous()).status).toBe(savedEarly ? 'ended' : 'lobby');
+        expect(starts).toBe(0);
+      } finally { release(); }
+      if (status === 403) {
+        await expect(page.locator('#xp-presenter-signin')).toBeVisible();
+        expect((await previous()).status).toBe('lobby');
+        expect(starts).toBe(0);
+        return;
+      }
+      if (status === 503) {
+        if (!savedEarly) {
+          await expect(lobby).toBeVisible();
+          expect((await previous()).status).toBe('lobby');
+          expect(starts).toBe(0);
+          const [ended] = await Promise.all([
+            page.waitForResponse(response => response.url() === url && response.request().postDataJSON()?.status === 'ended'),
+            retry.click(),
+          ]);
+          expect(ended.ok()).toBe(true);
+        }
+        // The actual closing is confirmed either by the retry or by a poll after a lost reply.
+        await expect(restart).toBeEnabled({ timeout: 6000 });
+        await expect(retry).toHaveCount(0);
+        await restart.click();
+      }
+      await expect(lobby).toBeVisible();
+      expect((await lobby.innerText()).replace(/\s/g, '')).not.toBe(code);
+      expect((await previous()).status).toBe('ended');
+      expect(starts).toBe(1);
+      expect(attempts).toBe(status === 503 && !savedEarly ? 2 : 1);
+    });
+}
+
+for (const reply of [200, 403, 503]) {
+  test('a previous presenter account receiving ' + reply + ' leaves the new editor in their own meeting', async ({ page, academyOrigin, request }) => {
+    await signInSwitchablePresenter(page, academyOrigin);
+    const { code, expedition } = await startSession(page, academyOrigin, request);
+    await addMeetingEditor(request, academyOrigin + '/api/elearning/expeditions/' + expedition.id);
+    const oldUrl = academyOrigin + '/api/elearning/live-sessions/' + code;
+    let release, saving;
+    const held = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { saving = resolve; });
+    await page.route(oldUrl, async route => {
+      const previous = reply === 200 ? await route.fetch() : null;
+      saving();
+      await held;
+      return previous ? route.fulfill({ response: previous }) : route.fulfill({ status: reply, json: {} });
+    });
+    const oldReply = page.waitForResponse(response => response.url() === oldUrl && response.request().method() === 'PATCH');
+    let newCode;
+    try {
+      await page.locator('#xp-btn-next').click();
+      await started;
+      await page.evaluate(() => window.switchMeetingEditor());
+      const lobby = page.locator('.xp-lobby .xp-qr-code-big');
+      await expect(lobby).toBeVisible();
+      newCode = (await lobby.innerText()).replace(/\s/g, '');
+      expect(newCode).not.toBe(code);
+      const [currentSave] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith('/' + newCode) && response.request().method() === 'PATCH'),
+        page.locator('#xp-btn-next').click(),
+      ]);
+      expect(currentSave.ok()).toBe(true);
+    } finally { release(); }
+    await oldReply;
+    await expect(page.locator('#xp-slide-counter')).toHaveText(/^1 \/ /);
+    await expect(page.getByRole('button', { name: 'Opnieuw', exact: true })).toHaveCount(0);
+    const state = await request.get(academyOrigin + '/api/elearning/live-sessions/' + newCode + '/presenter-state', {
+      headers: { Authorization: 'Bearer academy-preview-editor' },
+    });
+    expect((await state.json()).session.currentSlideIndex).toBe(1);
   });
-  const oldReply = page.waitForResponse(response => response.url() === oldUrl && response.request().method() === 'PATCH');
-  let newCode;
-  try {
-    await page.locator('#xp-btn-next').click();
-    await started;
-    await page.evaluate(() => window.switchMeetingEditor());
+}
+
+for (const reset of ['account switch', 'expired access']) {
+  test('an open group dialog closes cleanly on ' + reset, async ({ page, academyOrigin, request }) => {
+    await signInSwitchablePresenter(page, academyOrigin);
+    const { code, expedition } = await startSession(page, academyOrigin, request);
+    const api = academyOrigin + '/api/elearning/expeditions/' + expedition.id;
+    await addMeetingEditor(request, api);
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await page.locator('#xp-group-select-button').click();
+    await page.getByRole('option', { name: 'Nieuwe groep…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nieuwe groep' });
+    await dialog.getByLabel('Naam van de groep').fill('Nog niet opgeslagen');
+    await dialog.evaluate(node => {
+      window.groupDialogClosed = new Promise(resolve => node.addEventListener('close', resolve, { once: true }));
+    });
+    let unblock;
+    const delayedStart = new Promise(resolve => { unblock = resolve; });
+    try {
+      if (reset === 'account switch') {
+        await page.route(api + '/live-sessions', async route => { await delayedStart; return route.continue(); });
+        await page.evaluate(() => window.switchMeetingEditor());
+      } else {
+        await page.route(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', route => route.fulfill({ status: 403, json: {} }));
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      }
+      await page.evaluate(async () => { await window.groupDialogClosed; });
+      await expect(dialog).toBeHidden();
+      expect(errors).toEqual([]);
+    } finally { unblock(); }
+    if (reset === 'expired access') {
+      await expect(page.locator('#xp-presenter-signin')).toBeVisible();
+      return;
+    }
     const lobby = page.locator('.xp-lobby .xp-qr-code-big');
     await expect(lobby).toBeVisible();
-    newCode = (await lobby.innerText()).replace(/\s/g, '');
-    expect(newCode).not.toBe(code);
-  } finally { release(); }
-  await oldReply;
-  const currentSave = page.waitForResponse(response => response.url().endsWith('/' + newCode) && response.request().method() === 'PATCH', { timeout: 3500 });
-  await page.locator('#xp-btn-next').click({ timeout: 3500 });
-  expect((await currentSave).ok()).toBe(true);
-  await expect(page.locator('#xp-slide-counter')).toHaveText(/^1 \/ /);
-});
+    expect((await lobby.innerText()).replace(/\s/g, '')).not.toBe(code);
+    await expect(page.locator('#xp-group-select')).toHaveValue('default');
+    await page.locator('#xp-group-select-button').click();
+    await page.getByRole('option', { name: 'Nieuwe groep…' }).click();
+    await expect(dialog.getByLabel('Naam van de groep')).toHaveValue('');
+  });
+}
 
 test('a late group confirmation cannot assign that group to the next meeting', async ({ academyPage: page, academyOrigin, request }) => {
   const { code, expedition } = await startSession(page, academyOrigin, request);

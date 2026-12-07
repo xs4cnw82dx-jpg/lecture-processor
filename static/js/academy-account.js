@@ -108,9 +108,11 @@
     }
   }
   var actor;
+  const checksTeamAccess = !!document.querySelector('#ac-rail[data-ac-check-team]');
   bootstrap.onAuthStateReady(auth, async function (user) {
     const nextActor = user?.uid || null;
     if (actor !== undefined && actor !== nextActor) window.Xped.ux.clearToasts();
+    window.Xped.accountAccess = null;
     actor = nextActor;
     const requestVersion = ++preferenceVersion;
     updateAccountPill(user);
@@ -119,15 +121,24 @@
     if (!user || !user.emailVerified) return;
     // One check per browser session is enough while the page already uses the saved language.
     const checkedKey = 'xped-language-checked:' + user.uid;
-    try { if (sessionStorage.getItem(checkedKey) === locale.language) return; } catch (_) { /* Check again. */ }
+    let languageChecked = false;
+    try { languageChecked = sessionStorage.getItem(checkedKey) === locale.language; } catch (_) { /* Check again. */ }
+    if (languageChecked && !checksTeamAccess) return;
     try {
       const token = await user.getIdToken();
-      const response = await fetch('/api/academy/preferences', { headers: { Authorization: 'Bearer ' + token } });
+      const fields = languageChecked ? '?fields=studioAdmin' : '';
+      const response = await fetch('/api/academy/preferences' + fields, { headers: { Authorization: 'Bearer ' + token } });
       if (!response.ok) return;
-      const saved = (await response.json()).language;
+      const data = await response.json();
+      if (auth.currentUser !== user || requestVersion !== preferenceVersion) return;
+      if (checksTeamAccess && typeof data.studioAdmin === 'boolean') {
+        window.Xped.accountAccess = {uid: user.uid, studioAdmin: data.studioAdmin};
+        window.dispatchEvent(new Event('academy:account-access'));
+      }
+      if (languageChecked) return;
+      const saved = data.language;
       try { sessionStorage.setItem(checkedKey, saved || locale.language); } catch (_) { /* Optional. */ }
-      if (saved && saved !== locale.language && auth.currentUser === user &&
-          requestVersion === preferenceVersion && !interacted) locale.setLanguage(saved);
+      if (saved && saved !== locale.language && !interacted) locale.setLanguage(saved);
     } catch (_) { /* The language cookie still works while offline. */ }
   });
   if (!button) return;
