@@ -38,7 +38,7 @@ test('an open erase dialog cannot erase a newly trashed version of the course', 
   expect((await request.delete(trash, { headers })).ok()).toBe(true);
   expect((await request.post(trash, { headers, data: {} })).ok()).toBe(true);
   await dialog.getByRole('button', { name: 'Definitief verwijderen', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('Open de prullenbak opnieuw');
+  await expect(dialog.getByRole('alert')).toHaveText('De prullenbak is intussen gewijzigd. Open de prullenbak opnieuw en probeer het nog eens.');
   expect((await request.delete(trash, { headers })).ok()).toBe(true);
   expect((await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers })).ok()).toBe(true);
 });

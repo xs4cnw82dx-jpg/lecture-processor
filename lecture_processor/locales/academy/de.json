@@ -1174,7 +1174,7 @@
     "trash.eraseUnknown": "Die Expedition, ihre Dateien und alle gespeicherten Ergebnisse werden gelöscht. Das lässt sich nicht rückgängig machen.",
     "trash.erased": "„{title}“ wurde endgültig gelöscht.",
     "Move this expedition to the trash first.": "Legen Sie diese Expedition zuerst in den Papierkorb.",
-    "This trash entry changed. Reopen the trash before erasing the expedition.": "Die Expedition wurde inzwischen wiederhergestellt. Öffnen Sie den Papierkorb erneut, um zu sehen, was Sie entfernen können.",
+    "This trash entry changed. Reopen the trash before erasing the expedition.": "Der Papierkorb hat sich inzwischen geändert. Öffnen Sie den Papierkorb erneut und versuchen Sie es noch einmal.",
     "library.deletionImpact": "{count, plural, one {# gespeichertes Ergebnis ist nach dem Löschen nicht mehr zugänglich.} other {# gespeicherte Ergebnisse sind nach dem Löschen nicht mehr zugänglich.} =0 {Diese Expedition hat keine gespeicherten Ergebnisse.}}",
     "trash.eraseEffect": "Auch die Schritte ({steps}) und Dateien ({files}) verschwinden.",
     "trash.eraseKeep": "Möchten Sie die Ergebnisse behalten? Stellen Sie die Expedition zuerst wieder her und laden Sie die Excel-Datei herunter.",

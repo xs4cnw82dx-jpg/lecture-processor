@@ -1174,7 +1174,7 @@
     "trash.eraseUnknown": "De expeditie, de bestanden en alle opgeslagen resultaten verdwijnen. Dit kan niet ongedaan worden gemaakt.",
     "trash.erased": "“{title}” is definitief verwijderd.",
     "Move this expedition to the trash first.": "Zet deze expeditie eerst in de prullenbak.",
-    "This trash entry changed. Reopen the trash before erasing the expedition.": "De expeditie is intussen teruggezet. Open de prullenbak opnieuw om te zien wat je kunt verwijderen.",
+    "This trash entry changed. Reopen the trash before erasing the expedition.": "De prullenbak is intussen gewijzigd. Open de prullenbak opnieuw en probeer het nog eens.",
     "library.deletionImpact": "{count, plural, one {# opgeslagen resultaat is na verwijdering niet meer toegankelijk.} other {# opgeslagen resultaten zijn na verwijdering niet meer toegankelijk.} =0 {Deze expeditie heeft geen opgeslagen resultaten.}}",
     "trash.eraseEffect": "Ook de stappen ({steps}) en bestanden ({files}) verdwijnen.",
     "trash.eraseKeep": "Wil je de resultaten bewaren? Zet de expeditie dan eerst terug en download de Excel.",
