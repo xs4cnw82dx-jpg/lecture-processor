@@ -74,7 +74,7 @@ body.el-player-body[data-active-domain="social"] {
   object-fit: contain;
   flex-shrink: 0;
 }
-.el-player-brand span {
+.el-player-brand span:not(.el-player-home-hint) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -436,7 +436,7 @@ html[data-reading-size="lg"] { font-size: 120%; }
 .el-player-state { text-align: center; padding: 52px 24px; }
 
 @media (max-width: 640px) {
-  .el-player-brand span { display: none; }
+  .el-player-brand span:not(.el-player-home-hint) { display: none; }
   .el-player-header-inner { width: calc(100% - 24px); gap: 4px; }
   .el-player-main, .el-player-main.is-step-view { width: calc(100% - 24px); margin-top: 16px; }
   .el-player-brand img { width: clamp(90px, 30vw, 120px); height: 24px; }
