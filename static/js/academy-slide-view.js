@@ -24,6 +24,22 @@
   var READABLE = 15;
 
 
+  // A picture that takes longer than this to arrive no longer holds its slide back; it appears in its place later.
+  var PICTURE_WAIT = 400;
+  // A picture whose file is not decoded yet, or whose source is still being fetched (see mediaSource).
+  function arriving(img) {
+    return !img.getAttribute('src') || !img.complete;
+  }
+  function arrived(img) {
+    return new Promise(function (resolve) {
+      img.addEventListener('load', function () {
+        if (img.decode) img.decode().then(resolve, resolve);
+        else resolve();
+      }, { once: true });
+      img.addEventListener('error', resolve, { once: true });
+    });
+  }
+
   var mounts = 0;
   /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */
   function mount(host, how) {
@@ -54,17 +70,43 @@
     var observer = new ResizeObserver(scale);
     observer.observe(host);
     scale();
+    /* A new screen stays out of sight, at the start of its fade, until its pictures are there, so it never
+       appears without them. The layout does not wait: it is measured at once, with the room each picture has. */
+    var holding = 0;
+    var holdTimer = 0;
+    function holdForPictures(node) {
+      clearTimeout(holdTimer);
+      var turn = ++holding;
+      var pictures = Array.prototype.filter.call(node.querySelectorAll('img'), arriving);
+      if (!pictures.length) {
+        delete canvas.dataset.waiting;
+        return;
+      }
+      canvas.dataset.waiting = '';
+      function reveal() {
+        if (turn !== holding) return;
+        clearTimeout(holdTimer);
+        delete canvas.dataset.waiting;
+      }
+      holdTimer = setTimeout(reveal, PICTURE_WAIT);
+      Promise.all(pictures.map(arrived)).then(reveal);
+    }
     return {
       canvas: canvas,
       show: function (node) {
         canvas.replaceChildren(node);
-        if (!node.layoutSlide) return;
-        canvas.classList.add('is-measuring');
-        node.layoutSlide();
-        canvas.classList.remove('is-measuring');
-        node.refit();
+        if (node.layoutSlide) {
+          canvas.classList.add('is-measuring');
+          node.layoutSlide();
+          canvas.classList.remove('is-measuring');
+          node.refit();
+        }
+        // The blocks of a slide stand in it once it is laid out.
+        holdForPictures(node);
       },
       destroy: function () {
+        holding += 1;
+        clearTimeout(holdTimer);
         observer.disconnect();
         doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (other) { return other !== sheet; });
       },
@@ -658,32 +700,37 @@
       foot.append(banner, legend);
       box.append(drawing, foot);
       var previous = null;
+      var last = null;
+      function draw(view, agg) {
+        last = { view: view, agg: agg };
+        var shown = view.session.resultsVisible;
+        var spotlight = !!view.session.spotlightSessionId;
+        var answer = view.spotlightAnswer;
+        // One participant's answer can be from before scores; sidesOf reads both kinds.
+        var sides = !shown ? Balance.sidesOf(block.data, null, loc)
+          : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
+          : Balance.groupSides(block.data, agg, loc);
+        var levels = {};
+        sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
+        // As wide as the card for the height there is, in the units of the drawing.
+        var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
+        var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
+        if (previous && previous.state === state) return;
+        var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+          colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+        drawing.replaceChildren(picture);
+        banner.replaceChildren();
+        if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
+          ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
+        else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
+        banner.hidden = !shown;
+        previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
+      }
       return {
         node: box,
-        update: function (view, agg) {
-          var shown = view.session.resultsVisible;
-          var spotlight = !!view.session.spotlightSessionId;
-          var answer = view.spotlightAnswer;
-          // One participant's answer can be from before scores; sidesOf reads both kinds.
-          var sides = !shown ? Balance.sidesOf(block.data, null, loc)
-            : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
-            : Balance.groupSides(block.data, agg, loc);
-          var levels = {};
-          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
-          // As wide as the card for the height there is, in the units of the drawing.
-          var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
-          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
-          if (previous && previous.state === state) return;
-          var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
-            colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
-          drawing.replaceChildren(picture);
-          banner.replaceChildren();
-          if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
-            ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
-          else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
-          banner.hidden = !shown;
-          previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
-        },
+        update: draw,
+        // The drawing takes the shape of its room once the text of the slide has its final size.
+        resize: function () { if (last) draw(last.view, last.agg); },
       };
     }
 
@@ -702,6 +749,9 @@
       // Questions about someone's background carry the promise of the join screen, in the same look.
       if (block.type === 'profile_form') head.append(anonymousLine());
       var count = el('span', 'xp-vote-pill');
+      // The count keeps the room of a large count (academy-slide.css), so answers that come in, or the real count
+      // that follows a new slide, never move the question or change the size of the slide's text.
+      count.dataset.room = uiText('presenter.answersReceived', { count: 999 });
       head.append(count);
       var poll = RENDERERS[block.type](block);
       var status = el('p', 'xp-poll-status');
@@ -710,6 +760,7 @@
         id: block.id,
         node: card,
         wall: poll.wall || null,
+        resize: poll.resize || null,
         update: function (view) {
           var agg = view.aggregates[block.id];
           card.classList.toggle('has-results', !!view.session.resultsVisible);
@@ -782,6 +833,7 @@
         else if (!Model.applyXpedImage(img, hero.staticPath, { width: 560 })) img.src = hero.staticPath;
         art.append(img);
         left.append(art);
+        readyPictures(art);
       }
       var right = el('div', 'xp-lobby-qr-card');
       right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
@@ -794,6 +846,20 @@
       wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
       wrap.updateCount(participantCount);
       return wrap;
+    }
+
+    /* Pictures on a slide are always on the screen: they load at once, and are drawn with the slide rather than a
+       moment after it. An xPED illustration has its size before its file arrives, so its room is kept. */
+    function readyPictures(node) {
+      Array.prototype.forEach.call(node.querySelectorAll('img'), function (img) {
+        img.loading = 'eager';
+        img.decoding = 'sync';
+        var known = !img.hasAttribute('width') && Model.xpedImageSources(img.getAttribute('src') || '');
+        if (known) {
+          img.width = known.width;
+          img.height = known.height;
+        }
+      });
     }
 
     /* Returns the slide with: parts (how many screens it needs), showPart(i), update(view). */
@@ -828,6 +894,7 @@
           node = poll.node;
         } else node = block.type === 'stat_highlight' ? statCard(block) : contentBlock(block);
         if (!node) return;
+        readyPictures(node);
         node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
         if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
         items.push({ id: block.id, node: node });
@@ -995,6 +1062,8 @@
           else wall.collapse();
         });
         showLabel();
+        // A drawing shaped by its room is drawn again for the room the chosen text size and pages leave it.
+        polls.forEach(function (poll) { if (poll.resize && poll.node.isConnected) poll.resize(); });
       }
       function paged() { return seen.session.resultsVisible && pages.length > 1; }
       // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.

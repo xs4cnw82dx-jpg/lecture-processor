@@ -7582,7 +7582,11 @@
       return api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/participant-view');
     },
     onStep: function (slide) { state.previewPos = Object.assign({}, state.previewPos, { view: 'step', modIdx: slide.moduleIndex, stepIdx: slide.stepIndex }); },
+    onKey: function (event) { previewKey(event); },
   });
+
+  // What "Vorige" and "Volgende" do on the page the preview shows now; the arrow keys do the same.
+  var previewTurn = { prev: null, next: null };
 
   function updatePreviewWidth() {
     var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
@@ -7601,8 +7605,10 @@
     var simulatePhone = updatePreviewWidth();
     previewContainerEl.textContent = '';
     var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
+    previewTurn = { prev: null, next: null };
     if (phoneView) phoneView.hide();
     if (simulatePhone && phoneView) {
+      previewTurn = { prev: function () { phoneView.turn(-1); }, next: function () { phoneView.turn(1); } };
       var shown = visibleMods[state.previewPos.modIdx] && visibleMods[state.previewPos.modIdx].steps[state.previewPos.stepIdx];
       phoneView.show({ view: ['start', 'summary'].includes(state.previewPos.view) ? state.previewPos.view : 'step', stepId: shown && shown.id })
         .catch(function () {
@@ -7628,20 +7634,22 @@
     }
 
     if (state.previewPos.view === 'start' || !visibleMods.length) {
+      var startRoute = function () {
+        state.previewPos.view = 'step';
+        state.previewPos.modIdx = 0;
+        state.previewPos.stepIdx = 0;
+        state.previewPos.navDir = 'next';
+        state.previewPos.navHistory = [];
+        renderPreviewMode();
+      };
+      if (visibleMods.length) previewTurn.next = startRoute;
       RouteMap.renderStartPage(previewContainerEl, {
         exp: state.exp,
         lang: pLang,
         editable: false,
         completedModuleIds: state.previewPos.completedIds || [],
         assetUrl: assetUrl, setMediaSource: setMediaSource,
-        onStart: function () {
-          state.previewPos.view = 'step';
-          state.previewPos.modIdx = 0;
-          state.previewPos.stepIdx = 0;
-          state.previewPos.navDir = 'next';
-          state.previewPos.navHistory = [];
-          renderPreviewMode();
-        },
+        onStart: startRoute,
         onSelectModule: function (_m, idx) {
           state.previewPos.view = 'step';
           state.previewPos.modIdx = idx;
@@ -7666,6 +7674,17 @@
 
     // UX-070: Real completion summary view at the end of Preview
     if (state.previewPos.view === 'summary') {
+      // Back from the closing page is the last step of the route.
+      var lastModIdx = visibleMods.map(function (m) { return (m.steps || []).length > 0; }).lastIndexOf(true);
+      if (lastModIdx >= 0) {
+        previewTurn.prev = function () {
+          state.previewPos.view = 'step';
+          state.previewPos.modIdx = lastModIdx;
+          state.previewPos.stepIdx = visibleMods[lastModIdx].steps.length - 1;
+          state.previewPos.navDir = 'prev';
+          renderPreviewMode();
+        };
+      }
       var sumCard = RouteMap.renderSummaryCard(state.exp, state.previewPos.answers, pLang);
       sumCard.classList.add('anim-next');
       var sNav = document.createElement('div');
@@ -7775,6 +7794,14 @@
       });
       mCard.append(mh, mp, mBtn);
       previewContainerEl.appendChild(mCard);
+      previewTurn = {
+        prev: function () {
+          state.previewPos.view = 'step';
+          state.previewPos.navDir = 'prev';
+          renderPreviewMode();
+        },
+        next: function () { mBtn.click(); },
+      };
       return;
     }
 
@@ -7902,6 +7929,8 @@
       }
       renderPreviewMode();
     });
+    // The arrow keys use these buttons, so on the beamer they turn the pages and parts of a slide first.
+    previewTurn = { prev: function () { prevBtn.click(); }, next: function () { nextBtn.click(); } };
     if (showBeamer) {
       renderBeamerPreview(mod, step, pLang, prevBtn, nextBtn);
       return;
@@ -9105,6 +9134,43 @@
     pvDesk.addEventListener('click', function () { setPvViewport('desktop'); });
     pvMob.addEventListener('click', function () { setPvViewport('mobile'); });
     if (pvBeamer) pvBeamer.addEventListener('click', function () { setPvViewport('beamer'); });
+  }
+
+  /* In the preview the arrow keys and Page Up / Page Down go to the previous or next page, as "Vorige" and
+     "Volgende" do, in every width and on the start and closing pages. Whatever uses the arrows itself keeps them:
+     fields, lists, sliders, tabs, the choices of a question, and the switches above the preview while the keyboard
+     is in them. */
+  var PREVIEW_KEYS = { ArrowLeft: 'prev', PageUp: 'prev', ArrowRight: 'next', PageDown: 'next' };
+  var OWN_ARROWS = ['input:not([type="checkbox"], [type="button"], [type="submit"], [type="reset"])', 'textarea', 'select',
+    '[contenteditable]:not([contenteditable="false"])', 'audio', 'video', '.app-select-upgraded']
+    .concat(['slider', 'spinbutton', 'radio', 'radiogroup', 'tab', 'tablist', 'listbox', 'option', 'combobox', 'menu',
+      'menubar', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'grid', 'tree', 'treegrid'].map(function (role) {
+      return '[role="' + role + '"]';
+    })).join(', ');
+  var previewStageBar = document.querySelector('#el-mode-preview .el-stage-bar');
+  if (academyUi && previewContainerEl && previewStageBar) {
+    // The preview itself takes the focus after a switch is chosen with the mouse; only a script puts it there.
+    previewContainerEl.tabIndex = -1;
+    previewContainerEl.setAttribute('role', 'group');
+    previewStageBar.addEventListener('click', function (event) {
+      // A click from the keyboard has no count; the arrow keys then keep moving between the choices.
+      if (event.detail > 0 && event.target.closest('.el-vp-switch button')) previewContainerEl.focus({ preventScroll: true });
+    });
+    document.addEventListener('keydown', function (event) {
+      var target = event.target;
+      if (target === document.body || (target.closest && target.closest('#el-mode-preview'))) previewKey(event);
+    });
+  }
+  // Also for the keys pressed in the participant's page of the phone preview, which hands them on.
+  function previewKey(event) {
+    var way = PREVIEW_KEYS[event.key];
+    if (!way || state.mode !== 'preview' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    var target = event.target;
+    if (!previewTurn[way] || !target.closest || target.closest(OWN_ARROWS)) return;
+    var open = 'dialog[open], .app-select-menu.visible';
+    if (document.querySelector(open) || target.ownerDocument.querySelector(open)) return;
+    event.preventDefault();
+    previewTurn[way]();
   }
   // UX-098: On narrow screens, Live Preview opens a field-scoped dialog sheet and returns focus to the active field
   var trSheetDialog = document.getElementById('el-tr-preview-dialog');

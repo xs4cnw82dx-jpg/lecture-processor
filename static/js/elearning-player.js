@@ -555,6 +555,22 @@
     });
   }
 
+  function startRoute() {
+    var mods = state.exp.modules || [];
+    if (!mods.length) return;
+    state.navDir = 'next';
+    if (state.visitedStepIds.length > 0 && mods[state.lastModIdx]) {
+      state.modIdx = state.lastModIdx;
+      var stLen = (mods[state.modIdx].steps || []).length;
+      state.stepIdx = Math.min(state.lastStepIdx, Math.max(0, stLen - 1));
+    } else {
+      state.modIdx = 0;
+      state.stepIdx = 0;
+    }
+    state.view = 'step';
+    showCurrentView();
+  }
+
   function renderStartPage() {
     mainEl.classList.remove('is-step-view');
     document.body.removeAttribute('data-active-domain');
@@ -568,21 +584,7 @@
       hasProgress: state.visitedStepIds.length > 0,
       completedModuleIds: state.completedModuleIds,
       assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource,
-      onStart: function () {
-        var mods = state.exp.modules || [];
-        if (!mods.length) return;
-        state.navDir = 'next';
-        if (state.visitedStepIds.length > 0 && mods[state.lastModIdx]) {
-          state.modIdx = state.lastModIdx;
-          var stLen = (mods[state.modIdx].steps || []).length;
-          state.stepIdx = Math.min(state.lastStepIdx, Math.max(0, stLen - 1));
-        } else {
-          state.modIdx = 0;
-          state.stepIdx = 0;
-        }
-        state.view = 'step';
-        showCurrentView();
-      },
+      onStart: startRoute,
       onSelectModule: function (_m, idx) {
         state.navDir = 'next';
         state.modIdx = idx;
@@ -904,6 +906,19 @@
     return svg;
   }
 
+  // From a milestone to the first step of the next station.
+  function continueRoute() {
+    var mods = state.exp.modules || [];
+    var mod = mods[state.modIdx];
+    var nextIdx = playableModule(state.modIdx, 1);
+    state.navDir = 'next';
+    if (mod.steps[state.stepIdx]) state.navHistory.push(mod.steps[state.stepIdx].id);
+    state.modIdx = nextIdx < 0 ? state.modIdx + 1 : nextIdx;
+    state.stepIdx = 0;
+    state.view = 'step';
+    showCurrentView();
+  }
+
   function renderMilestone() {
     mainEl.classList.add('is-step-view');
     var exp = state.exp;
@@ -972,14 +987,7 @@
     btn.className = 'xped-btn xped-btn-sun';
     btn.appendChild(document.createTextNode(Model.ui(lang, 'milestoneNext')));
     btn.appendChild(Icons.icon('arrowRight', 18));
-    btn.addEventListener('click', function () {
-      state.navDir = 'next';
-      if (mod.steps[state.stepIdx]) state.navHistory.push(mod.steps[state.stepIdx].id);
-      state.modIdx = nextIdx < 0 ? state.modIdx + 1 : nextIdx;
-      state.stepIdx = 0;
-      state.view = 'step';
-      showCurrentView();
-    });
+    btn.addEventListener('click', continueRoute);
     acts.appendChild(btn);
 
     var pauseBtn = document.createElement('button');
@@ -1262,6 +1270,30 @@
     });
   });
 
+  /* In the editor's phone preview the editor's arrow keys turn the pages as the buttons of this page do. Back from a
+     milestone or the closing page is the step before it, as in the editor's other previews. */
+  if (phonePreview.open) {
+    phonePreview.turn = function (delta) {
+      if (!state.exp || routeDialog.open) return;
+      if (state.view === 'step') {
+        if (delta < 0) goBack();
+        else goNext();
+      } else if (delta > 0 && state.view === 'start') startRoute();
+      else if (delta > 0 && state.view === 'milestone') continueRoute();
+      else if (delta < 0 && (state.view === 'milestone' || state.view === 'summary')) {
+        if (state.view === 'summary') {
+          var last = playableModule(state.exp.modules.length, -1);
+          if (last < 0) return;
+          state.modIdx = last;
+          state.stepIdx = state.exp.modules[last].steps.length - 1;
+        }
+        state.navDir = 'prev';
+        state.view = 'step';
+        showCurrentView();
+      }
+    };
+  }
+
   // Keyboard arrow navigation between steps when not typing in an input
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && comfortDd.classList.contains('is-open')) {
@@ -1270,7 +1302,8 @@
       comfortTrigger.focus();
       return;
     }
-    if (state.view !== 'step' || routeDialog.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    // In the editor's phone preview the editor turns the pages (see phonePreview.turn).
+    if (phonePreview.turn || state.view !== 'step' || routeDialog.open || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (document.activeElement.closest('input, textarea, select, button, [contenteditable="true"], .el-dd')) return;
     if (e.key === 'ArrowRight') goNext();
     else if (e.key === 'ArrowLeft') goBack();

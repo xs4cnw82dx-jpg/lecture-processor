@@ -18,4 +18,12 @@
   Object.defineProperty(window, 'localStorage', { value: storage });
   window.fetch = (url, options) => host.respond(String(url), options);
   window.XpedPhonePreview = { assetUrl: host.assetUrl, setMediaSource: host.setMediaSource, open: host.open };
+  // The editor's arrow keys turn the preview's pages, also while this page has the focus.
+  window.addEventListener('keydown', event => host.keydown?.(event));
+  // The page moves the focus within itself while the author works in it, but never takes it from the editor,
+  // for example from the switch the author is choosing with the keyboard.
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (options) {
+    if (document.hasFocus()) focus.call(this, options);
+  };
 })();

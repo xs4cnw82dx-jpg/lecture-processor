@@ -536,11 +536,19 @@
     preloadImages(nextSlide());
   }
 
-  // The next slide's pictures are ready before it is shown.
+  // The next slide's pictures are ready before it is shown: those of pictures, stories, hotspots and picture choices.
+  var PICTURE_BLOCKS = ['image', 'story', 'hotspot', 'image_cards', 'image_choice'];
   function preloadImages(slide) {
+    var language = i18n.language || courseLang();
     (slide && slide.blocks || []).forEach(function (block) {
-      var url = block.type === 'image' && Model.resolveMediaUrl(block.data.media, block.data.mediaOverrides, i18n.language || courseLang(), assetUrl);
-      if (url) setMediaSource(new Image(), url);
+      if (PICTURE_BLOCKS.indexOf(block.type) < 0) return;
+      var data = block.data || {};
+      var sources = [[data.media, block.type === 'image' ? data.mediaOverrides : null]]
+        .concat((data.options || []).map(function (option) { return [option.media, null]; }));
+      sources.forEach(function (source) {
+        var url = source[0] && Model.resolveMediaUrl(source[0], source[1], language, assetUrl);
+        if (url) setMediaSource(new Image(), url);
+      });
     });
   }
 
@@ -896,10 +904,13 @@
     }
   });
 
-  // A slide is divided by measuring its text, so the letters it is drawn in have to be there first.
+  // A slide is divided by measuring its text, so the letters it is drawn in have to be there first: also the bold
+  // letters the start screen does not use yet, or a later slide would change its letters while it is shown.
+  var SLIDE_FACES = ['400 24px "General Sans"', '700 24px "General Sans"', '700 24px Nohemi'];
   function fontsReady() {
     if (!doc.fonts || !doc.fonts.ready) return Promise.resolve();
-    return Promise.race([doc.fonts.ready, new Promise(function (resolve) { setTimeout(resolve, 3000); })]);
+    var faces = SLIDE_FACES.map(function (face) { return doc.fonts.load(face).catch(function () {}); });
+    return Promise.race([Promise.all(faces).then(function () { return doc.fonts.ready; }), new Promise(function (resolve) { setTimeout(resolve, 3000); })]);
   }
 
   function showProblem(text, canRetry) {

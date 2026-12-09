@@ -47,6 +47,8 @@
     const host = {
       assetUrl: options.assetUrl,
       setMediaSource: options.setMediaSource,
+      // A key the page in the frame leaves alone, such as an arrow key that turns the preview's pages.
+      keydown(event) { options.onKey?.(event); },
       storage() {
         return side === 'presentatie' && at.view !== 'start'
           ? { ['xped-live:' + CODE]: JSON.stringify({ expiresAt: Date.now() + 86400000, sid: 'preview_phone', kept: {}, drafts: {} }) } : {};
@@ -210,6 +212,20 @@
         at = { view: position.view, slide: found || 1 };
         build();
         openPage();
+      },
+      // The editor's arrow keys: the steps of the presentation here, or the participant's own pages in the frame.
+      turn(delta) {
+        if (!frame || !data) return;
+        if (side !== 'presentatie') {
+          frame.contentWindow?.XpedPhonePreview?.turn?.(delta);
+          return;
+        }
+        if (at.view === 'summary') {
+          if (delta < 0) showSlide(data.slides.length);
+          return;
+        }
+        const button = delta < 0 ? previous : next;
+        if (!button.disabled) button.click();
       },
       hide() {
         asked += 1;
