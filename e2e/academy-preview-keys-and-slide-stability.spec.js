@@ -24,15 +24,14 @@ const stepTitle = page => preview(page).locator('.xped-step-title');
 const slideCounter = page => preview(page).locator('.xp-slide-counter');
 const titleOf = (course, stepId) => course.expedition.modules.flatMap(module => module.steps).find(step => step.id === stepId).title.nl;
 
-/* After the change `action` makes in the page, every frame for `ms`: where the parts named in `selectors` stand,
-   measured from the slide, so the slide's own fade-in movement does not count. */
+/* Where the parts named in `selectors` stand, measured from the slide, so the slide's own fade-in movement does not
+   count. With `next`, first goes to the next slide and measures every frame for `ms`, after each frame is drawn. */
 function framesAfter(page, action, selectors, ms = 900) {
   return page.evaluate(({ action, selectors, ms }) => new Promise(resolve => {
     const frames = [];
     const start = performance.now();
     const channel = new MessageChannel();
     let count = 0;
-    // Measured after each frame is drawn, with what that frame drew.
     channel.port1.onmessage = () => {
       const slide = document.querySelector('.xp-canvas .xp-slide');
       if (slide && !slide.sampled) slide.sampled = ++count;
@@ -44,35 +43,85 @@ function framesAfter(page, action, selectors, ms = 900) {
         rects[name] = box ? [box.left - origin.left, box.top - origin.top, box.width, box.height] : null;
       }
       const pictures = slide ? [...slide.querySelectorAll('img')] : [];
+      const style = slide && getComputedStyle(slide);
       frames.push({
+        t: performance.now() - start,
         slide: slide ? slide.sampled : 0,
-        shown: !!slide && getComputedStyle(slide).visibility === 'visible',
+        shown: !!style && style.visibility === 'visible',
+        opacity: style ? Number(style.opacity) : 0,
         pictures: pictures.every(img => img.complete && img.naturalWidth > 0),
         rects,
       });
+      if (action !== 'next') resolve(frames);
     };
     const tick = () => {
       channel.port2.postMessage(0);
-      if (performance.now() - start < ms) requestAnimationFrame(tick);
-      else setTimeout(() => resolve(frames), 50);
+      if (action === 'next' && performance.now() - start < ms) requestAnimationFrame(tick);
+      else if (action === 'next') setTimeout(() => resolve(frames), 50);
     };
     if (action === 'next') (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     requestAnimationFrame(tick);
   }), { action, selectors, ms });
 }
 
-// The first frame in which the new slide can be seen already has the place and size every part keeps.
-function expectFinalFromFirstFrame(frames, names) {
-  const last = frames[frames.length - 1];
-  const shown = frames.filter(frame => frame.slide === last.slide && frame.shown);
+// From the first frame of the new slide on, every part stands where it stands in `final`, within a pixel.
+function expectFinalFromFirstFrame(frames, names, final = frames[frames.length - 1]) {
+  const shown = frames.filter(frame => frame.slide === final.slide);
   expect(shown.length).toBeGreaterThan(5);
-  expect(shown[0].pictures).toBe(true);
+  expect(shown[0].shown).toBe(true);
   for (const name of names) {
-    expect(last.rects[name], name).not.toBeNull();
+    expect(final.rects[name], name).not.toBeNull();
     shown.forEach(frame => frame.rects[name].forEach((value, index) => {
-      expect(Math.abs(value - last.rects[name][index]), name + ' in frame ' + frames.indexOf(frame)).toBeLessThanOrEqual(1);
+      expect(Math.abs(value - final.rects[name][index]), name + ' in frame ' + frames.indexOf(frame)).toBeLessThanOrEqual(1);
     }));
   }
+}
+
+/* A page for a check of what the browser keeps in memory. Playwright's own routing turns the browser's caches off,
+   so this page has none: it signs in as the other tests do, and the network is watched and slowed through the
+   browser's protocol, which leaves the caches on. Pictures are counted and delayed by `delay` ms each. */
+async function pageWithCaches(browser, origin, delay) {
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const page = await context.newPage();
+  await page.addInitScript(({ uid, email, token }) => {
+    let app;
+    const user = { uid, email, emailVerified: true, getIdToken: async () => token };
+    const auth = { currentUser: user, onAuthStateChanged(cb) { queueMicrotask(() => cb(this.currentUser)); return () => {}; } };
+    window.firebase = { app() { if (!app) throw Error('Not initialized'); return app; }, initializeApp(options) { app = { options }; return app; }, auth: () => auth };
+  }, { uid: 'studio-owner', email: 'studio@example.test', token: 'academy-preview-token' });
+  const asked = new Map();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    try {
+      if (url.origin !== origin) return await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+      if (url.pathname.startsWith('/static/images/xped/') && request.method === 'GET') {
+        asked.set(url.pathname, (asked.get(url.pathname) || 0) + 1);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      await cdp.send('Fetch.continueRequest', { requestId });
+    } catch (_) { /* The page closed meanwhile. */ }
+  });
+  return { page, context, asked: path => asked.get(path) || 0 };
+}
+
+// Until the page has received this picture, then a moment to decode it.
+async function untilReceived(page, picture) {
+  await expect.poll(() => page.evaluate(name => performance.getEntriesByType('resource')
+    .some(entry => entry.name.endsWith(name) && entry.responseEnd > 0), picture), { timeout: 10000 }).toBe(true);
+  await page.waitForTimeout(300);
+}
+
+// In the first frame after the step to the next slide: whether all its pictures are there.
+function picturesInFirstFrame(page) {
+  return page.evaluate(() => new Promise(resolve => {
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    requestAnimationFrame(() => {
+      const pictures = [...document.querySelectorAll('.xp-canvas .xp-slide img')];
+      resolve({ count: pictures.length, complete: pictures.every(img => img.complete && img.naturalWidth > 0) });
+    });
+  }));
 }
 
 test('the arrow keys turn the preview after a switch is chosen with the mouse', async ({ academyPage: page, academyOrigin, request }) => {
@@ -80,10 +129,13 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   const order = course.order;
   await page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
   await expect(slideCounter(page)).toHaveText((order.indexOf('stp_2') + 1) + ' / ' + order.length);
-  // The preview has the focus now, so the arrow keys do what "Volgende" and "Vorige" do.
+  // The preview has the focus now, so the arrow keys do what "Volgende" and "Vorige" do. It says what it shows,
+  // and it is no control of its own, so the keys draw no ring around it.
   await expect(preview(page)).toBeFocused();
+  await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op de beamer (16:9)');
   await page.keyboard.press('ArrowRight');
   await expect(slideCounter(page)).toHaveText((order.indexOf('stp_3') + 1) + ' / ' + order.length);
+  await expect(preview(page)).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('PageDown');
   await expect(slideCounter(page)).toHaveText((order.indexOf('stp_4') + 1) + ' / ' + order.length);
   await page.keyboard.press('PageUp');
@@ -92,6 +144,7 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   await expect(page.getByRole('radio', { name: 'Beamer (16:9)' })).toHaveAttribute('aria-checked', 'true');
 
   await page.getByRole('radio', { name: 'Breed' }).click();
+  await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op beschikbare breedte');
   await page.keyboard.press('ArrowRight');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_3'));
   await page.getByRole('radio', { name: 'Donker' }).click();
@@ -119,6 +172,7 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
 
   // On the phone the arrows turn the presentation, also once the participant's page has taken the focus.
   await page.getByRole('radio', { name: 'Telefoon' }).click();
+  await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op telefoonbreedte');
   const phone = page.frameLocator('.ac-phone-device iframe');
   await expect(phone.locator('body')).toContainText('Meer pijn betekent altijd meer schade');
   await page.keyboard.press('ArrowRight');
@@ -134,6 +188,21 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_4b'));
   await page.keyboard.press('ArrowLeft');
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_4'));
+});
+
+test('the preview opened with the mouse turns its slides with the arrow keys at once; from the keyboard the tab keeps the focus', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await openPreview(page, academyOrigin, request, 'stp_2');
+  await expect(preview(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_3'));
+  await expect(preview(page)).toHaveCSS('outline-style', 'none');
+  await page.getByRole('tab', { name: 'Maken' }).click();
+  const tab = page.getByRole('tab', { name: 'Voorbeeld', exact: true });
+  await tab.focus();
+  await page.keyboard.press('Enter');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(tab).toBeFocused();
+  await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_2'));
 });
 
 test('from the keyboard the arrow keys keep moving between the switches above the preview', async ({ academyPage: page, academyOrigin, request }) => {
@@ -239,23 +308,88 @@ test('a balance slide stands in its final size from its first frame, also when t
   }
 });
 
-test('a picture slide and a drawing slide stand in their final place from their first frame', async ({ academyPage: page, academyOrigin, request }) => {
-  // The pictures arrive a moment after the slide asks for them, as over a real connection.
-  await page.route('**/static/images/xped/**', async route => {
-    await new Promise(resolve => setTimeout(resolve, 250));
-    await route.continue();
-  });
+test('a picture still on its way has its final room from the first frame, and a drawing slide stands still', async ({ academyPage: page, academyOrigin, request }) => {
   for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+    // This picture only arrives when the test lets it, long after its slide is shown.
+    let arrive;
+    const held = new Promise(resolve => { arrive = resolve; });
+    await page.route('**/static/images/xped/xped-arts*', async route => {
+      await held;
+      await route.continue();
+    });
     await openPreview(page, academyOrigin, request, 'stp_over', size);
     await page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
     await expect(preview(page).locator('.xp-slide')).toBeVisible();
-    // A picture beside text.
-    let frames = await framesAfter(page, 'next', { title: '.xp-slide-title', picture: 'img', text: '.xped-richtext-body' });
-    expectFinalFromFirstFrame(frames, ['title', 'picture', 'text']);
+    const parts = { title: '.xp-slide-title', picture: 'img', text: '.xped-richtext-body' };
+    const frames = await framesAfter(page, 'next', parts);
+    expect(frames[0].pictures).toBe(false);
+    arrive();
+    await expect(preview(page).locator('.xp-slide img')).toHaveJSProperty('complete', true);
+    await expect.poll(() => preview(page).locator('.xp-slide img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    const [final] = await framesAfter(page, 'measure', parts);
+    expectFinalFromFirstFrame(frames, Object.keys(parts), { ...final, slide: frames[frames.length - 1].slide });
+    await page.unroute('**/static/images/xped/xped-arts*');
     await page.keyboard.press('ArrowRight');
     await expect(preview(page).locator('.xp-slide-title')).toHaveText('Fabel of feit');
     // A drawing with its title.
-    frames = await framesAfter(page, 'next', { title: '.xp-slide-title', drawing: '.xped-custom-svg-art' });
-    expectFinalFromFirstFrame(frames, ['title', 'drawing']);
+    expectFinalFromFirstFrame(await framesAfter(page, 'next', { title: '.xp-slide-title', drawing: '.xped-custom-svg-art' }), ['title', 'drawing']);
+  }
+});
+
+test('a slide is shown at once, with its usual fade, while a picture of it never arrives', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, order } = await createCourse(request, academyOrigin);
+  await page.route('**/static/images/xped/xped-arts*', () => new Promise(() => {}));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(page.locator('.xp-qr-code-big')).toBeVisible();
+  const code = (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH })).json()).session.code;
+  await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: order.indexOf('stp_over') + 1 } });
+  await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + (order.indexOf('stp_over') + 1) + ' /'), { timeout: 8000 });
+  const frames = await framesAfter(page, 'next', { title: '.xp-slide-title', picture: 'img' }, 500);
+  const slide = frames[frames.length - 1].slide;
+  const shown = frames.filter(frame => frame.slide === slide);
+  expect(shown[0].shown).toBe(true);
+  expect(shown.every(frame => frame.shown && !frame.pictures)).toBe(true);
+  // The fade ends as it always does, without the picture.
+  expect(shown.find(frame => frame.opacity === 1).t).toBeLessThan(1000);
+  await expect(page.locator('.xp-slide-title')).toHaveText(titleOf({ expedition }, 'stp_2'));
+});
+
+test('a picture that was fetched before its slide is there in the first frame, without asking for it again', async ({ browser, academyOrigin, request }) => {
+  const { expedition, order } = await createCourse(request, academyOrigin);
+  const picture = '/static/images/xped/xped-arts.webp';
+  // The editor's beamer preview fetches the pictures of the next steps while one step is shown.
+  const editor = await pageWithCaches(browser, academyOrigin, 800);
+  try {
+    await editor.page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+    await editor.page.locator('.el-step-row').nth(order.indexOf('stp_over')).click();
+    await editor.page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
+    await editor.page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
+    await expect.poll(() => editor.asked(picture)).toBeGreaterThan(0);
+    await untilReceived(editor.page, picture);
+    const before = editor.asked(picture);
+    expect(await picturesInFirstFrame(editor.page)).toEqual({ count: 1, complete: true });
+    await editor.page.waitForTimeout(300);
+    expect(editor.asked(picture)).toBe(before);
+  } finally {
+    await editor.context.close();
+  }
+  // So does the presenter, from the start screen on.
+  const presenter = await pageWithCaches(browser, academyOrigin, 800);
+  try {
+    await presenter.page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+    await expect(presenter.page.locator('.xp-qr-code-big')).toBeVisible();
+    const code = (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH })).json()).session.code;
+    await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: order.indexOf('stp_over') + 1 } });
+    await expect(presenter.page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + (order.indexOf('stp_over') + 1) + ' /'), { timeout: 8000 });
+    await expect.poll(() => presenter.asked(picture)).toBeGreaterThan(0);
+    await untilReceived(presenter.page, picture);
+    const before = presenter.asked(picture);
+    expect(await picturesInFirstFrame(presenter.page)).toEqual({ count: 1, complete: true });
+    await presenter.page.waitForTimeout(300);
+    expect(presenter.asked(picture)).toBe(before);
+    await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } });
+  } finally {
+    await presenter.context.close();
   }
 });

@@ -2544,6 +2544,7 @@
   });
   var beamerCheckTimer;
   var beamerCheckHost;
+  var beamerPictures = SlideView && SlideView.preloader(setMediaSource);
 
   function beamerSlide(mod, step) {
     return Object.assign({}, step, {
@@ -7592,7 +7593,8 @@
     var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
     previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
     previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
-    previewContainerEl.setAttribute('aria-label', simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
+    previewContainerEl.setAttribute('aria-label', state.previewViewport === 'beamer' ? uiText('Learner preview on the beamer')
+      : simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
     return simulatePhone;
   }
 
@@ -8796,9 +8798,12 @@
 
   // A slower save may resolve after the user has chosen a different workspace.
   document.querySelectorAll('.el-mode-tab').forEach(function (tab) {
-    tab.addEventListener('click', async function () {
+    tab.addEventListener('click', async function (event) {
       if (!state.exp) return;
       var requested = tab.getAttribute('data-mode');
+      // Opened with the mouse, the preview takes the focus, so the arrow keys turn its slides at once. From the
+      // keyboard the focus stays on the tab.
+      var toPreview = academyUi && requested === 'preview' && event.detail > 0;
       markRequestedMode(requested);
       if (state.mode === 'edit' && savedVersion !== saveVersion) {
         clearTimeout(state.saveTimer);
@@ -8812,7 +8817,7 @@
       if (state.pendingMode !== requested) return;
       markRequestedMode('');
       setMode(requested);
-      tab.focus({ preventScroll: true });
+      (toPreview ? previewContainerEl : tab).focus({ preventScroll: true });
     });
   });
   var inspectorTabs = Array.from(document.querySelectorAll('.el-insp-tab'));
@@ -9110,6 +9115,14 @@
     throughParts(nextBtn, 1);
     bar.append(prevBtn, results, nextBtn);
     results.hidden = !node.querySelector('.xp-live-chart-card');
+    // The pictures of the step before and the two after are fetched and decoded before the author goes there.
+    var route = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; }).reduce(function (list, m) {
+      return list.concat((m.steps || []).map(function (s) { return { mod: m, step: s }; }));
+    }, []);
+    var at = route.findIndex(function (entry) { return entry.step === step; });
+    beamerPictures.keep((at < 0 ? [] : [at - 1, at, at + 1, at + 2]).reduce(function (urls, i) {
+      return i >= 0 && i < route.length ? urls.concat(beamerSlides.picturesOf(beamerSlide(route[i].mod, route[i].step))) : urls;
+    }, []));
   }
 
   var pvDesk = document.getElementById('el-pv-desktop');

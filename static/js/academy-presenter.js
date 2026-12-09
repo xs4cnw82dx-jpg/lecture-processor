@@ -5,7 +5,6 @@
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
   var el = window.Xped.dom.el;
-  var Model = window.XpedElearningModel;
   var Icons = window.XpedElearningIcons;
   var expeditionId = doc.body.dataset.expeditionId || '';
 
@@ -125,11 +124,6 @@
   function currentSlide() {
     var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
     return idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
-  }
-
-  function nextSlide() {
-    var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
-    return idx < state.slides.length ? state.slides[idx] : null;
   }
 
   function assetUrl(assetId) {
@@ -533,23 +527,24 @@
     canvas.show(node);
     node.showPart(Number(state.session.slidePart) || 0);
     state.slideNode = node;
-    preloadImages(nextSlide());
   }
 
-  // The next slide's pictures are ready before it is shown: those of pictures, stories, hotspots and picture choices.
-  var PICTURE_BLOCKS = ['image', 'story', 'hotspot', 'image_cards', 'image_choice'];
-  function preloadImages(slide) {
-    var language = i18n.language || courseLang();
-    (slide && slide.blocks || []).forEach(function (block) {
-      if (PICTURE_BLOCKS.indexOf(block.type) < 0) return;
-      var data = block.data || {};
-      var sources = [[data.media, block.type === 'image' ? data.mediaOverrides : null]]
-        .concat((data.options || []).map(function (option) { return [option.media, null]; }));
-      sources.forEach(function (source) {
-        var url = source[0] && Model.resolveMediaUrl(source[0], source[1], language, assetUrl);
-        if (url) setMediaSource(new Image(), url);
-      });
-    });
+  /* The pictures of the slide before, this one and the next two are fetched and decoded in advance and held, so a
+     slide never waits for its pictures. Meanwhile, from the start screen on, the pictures of the rest of the course
+     are fetched one by one when the page has time. With data saving on, only the next slide is prepared. */
+  var pictures = View.preloader(setMediaSource);
+  var browsedPictures = false;
+  function preparePictures(idx) {
+    var saving = !!(navigator.connection && navigator.connection.saveData);
+    var near = saving ? [idx + 1] : [idx, idx + 1, idx + 2, idx - 1];
+    var picturesAt = function (n) { return n >= 1 && n <= state.slides.length ? slides.picturesOf(state.slides[n - 1]) : []; };
+    pictures.keep(near.reduce(function (urls, n) { return urls.concat(picturesAt(n)); }, []));
+    if (saving || browsedPictures) return;
+    browsedPictures = true;
+    var later = [];
+    for (var n = idx + 3; n <= state.slides.length; n++) later = later.concat(picturesAt(n));
+    for (var m = 1; m < idx - 1; m++) later = later.concat(picturesAt(m));
+    pictures.browse(later);
   }
 
   function renderAll() {
@@ -715,6 +710,7 @@
       if (isEnded) renderEnded();
       else if (idx === 0 || !slide) renderLobby();
       else renderSlide(slide);
+      if (!isEnded) preparePictures(idx);
       if (announced) announce(isEnded ? uiText('presenter.sessionEndedTitle') : idx === 0 || !slide ? uiText('presenter.lobbyLabel')
         : uiText('presenter.slideAnnounce', { n: idx, total: state.slides.length, title: loc(slide.title) || loc(slide.moduleTitle) }));
       return;

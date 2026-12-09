@@ -24,22 +24,6 @@
   var READABLE = 15;
 
 
-  // A picture that takes longer than this to arrive no longer holds its slide back; it appears in its place later.
-  var PICTURE_WAIT = 400;
-  // A picture whose file is not decoded yet, or whose source is still being fetched (see mediaSource).
-  function arriving(img) {
-    return !img.getAttribute('src') || !img.complete;
-  }
-  function arrived(img) {
-    return new Promise(function (resolve) {
-      img.addEventListener('load', function () {
-        if (img.decode) img.decode().then(resolve, resolve);
-        else resolve();
-      }, { once: true });
-      img.addEventListener('error', resolve, { once: true });
-    });
-  }
-
   var mounts = 0;
   /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */
   function mount(host, how) {
@@ -70,43 +54,17 @@
     var observer = new ResizeObserver(scale);
     observer.observe(host);
     scale();
-    /* A new screen stays out of sight, at the start of its fade, until its pictures are there, so it never
-       appears without them. The layout does not wait: it is measured at once, with the room each picture has. */
-    var holding = 0;
-    var holdTimer = 0;
-    function holdForPictures(node) {
-      clearTimeout(holdTimer);
-      var turn = ++holding;
-      var pictures = Array.prototype.filter.call(node.querySelectorAll('img'), arriving);
-      if (!pictures.length) {
-        delete canvas.dataset.waiting;
-        return;
-      }
-      canvas.dataset.waiting = '';
-      function reveal() {
-        if (turn !== holding) return;
-        clearTimeout(holdTimer);
-        delete canvas.dataset.waiting;
-      }
-      holdTimer = setTimeout(reveal, PICTURE_WAIT);
-      Promise.all(pictures.map(arrived)).then(reveal);
-    }
     return {
       canvas: canvas,
       show: function (node) {
         canvas.replaceChildren(node);
-        if (node.layoutSlide) {
-          canvas.classList.add('is-measuring');
-          node.layoutSlide();
-          canvas.classList.remove('is-measuring');
-          node.refit();
-        }
-        // The blocks of a slide stand in it once it is laid out.
-        holdForPictures(node);
+        if (!node.layoutSlide) return;
+        canvas.classList.add('is-measuring');
+        node.layoutSlide();
+        canvas.classList.remove('is-measuring');
+        node.refit();
       },
       destroy: function () {
-        holding += 1;
-        clearTimeout(holdTimer);
         observer.disconnect();
         doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (other) { return other !== sheet; });
       },
@@ -235,6 +193,61 @@
         return '';
       });
       cache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
+    };
+  }
+
+  /* Pictures fetched and decoded before the slides that show them, so a slide has its pictures in its first frame.
+     Each picture is asked for exactly as the slide's own <img> asks for it, through the same setMediaSource.
+     keep(urls) fetches these pictures at once and holds them decoded, and lets go of the others; browse(urls)
+     fetches pictures for later, one at a time and at a low priority, once the kept ones are there and the page
+     has time, and does not hold them: their files are then at hand for keep. */
+  function preloader(setMediaSource) {
+    var held = new Map();
+    var nearby = Promise.resolve();
+    var queue = [];
+    var browsing = false;
+    function load(url, low) {
+      var img = new Image();
+      img.decoding = 'async';
+      if (low) img.fetchPriority = 'low';
+      var done = new Promise(function (resolve) {
+        img.addEventListener('load', function () { img.decode().then(resolve, resolve); }, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+      setMediaSource(img, url);
+      return { img: img, done: done };
+    }
+    function idle() {
+      return new Promise(function (resolve) {
+        if (root.requestIdleCallback) root.requestIdleCallback(resolve, { timeout: 2000 });
+        else setTimeout(resolve, 200);
+      });
+    }
+    function browseNext() {
+      if (browsing || !queue.length) return;
+      browsing = true;
+      nearby.then(idle).then(function () {
+        var url = queue.shift();
+        return url && !held.has(url) ? load(url, true).done : null;
+      }).then(function () {
+        browsing = false;
+        browseNext();
+      });
+    }
+    return {
+      keep: function (urls) {
+        var wanted = new Set(urls);
+        held.forEach(function (_, url) { if (!wanted.has(url)) held.delete(url); });
+        wanted.forEach(function (url) { if (!held.has(url)) held.set(url, load(url, false)); });
+        // A picture that never arrives does not keep the others waiting for ever.
+        nearby = Promise.race([Promise.all(Array.from(wanted, function (url) { return held.get(url).done; })),
+          new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+        return nearby;
+      },
+      browse: function (urls) {
+        queue = urls.slice();
+        browseNext();
+      },
     };
   }
 
@@ -848,6 +861,26 @@
       return wrap;
     }
 
+    /* The pictures a slide shows, each with the address its <img> asks for (elearning-blocks.js), so they can be
+       fetched before the slide is shown. */
+    function picturesOf(slide) {
+      var urls = [];
+      function add(media, overrides) {
+        var url = Model.resolveMediaUrl(media, overrides || null, options.lang(), options.assetUrl);
+        if (url && urls.indexOf(url) < 0) urls.push(url);
+      }
+      (slide && slide.blocks || []).forEach(function (block) {
+        var data = block.data || {};
+        if (block.type === 'image') add(data.media, data.mediaOverrides);
+        else if (block.type === 'story' || block.type === 'hotspot') add(data.media);
+        else if (block.type === 'image_cards' || block.type === 'image_choice') {
+          // A choice drawn as a drawing has no picture to fetch.
+          (data.options || []).forEach(function (option) { if (!option.svgMarkup) add(option.media); });
+        }
+      });
+      return urls;
+    }
+
     /* Pictures on a slide are always on the screen: they load at once, and are drawn with the slide rather than a
        moment after it. An xPED illustration has its size before its file arrives, so its room is kept. */
     function readyPictures(node) {
@@ -1145,7 +1178,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc, picturesOf: picturesOf };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the
@@ -1263,7 +1296,7 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
-    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,
   };
 })(window);

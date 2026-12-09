@@ -213,8 +213,6 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 }
 .xp-slide[data-dir="prev"] { animation-name: xp-slide-in-prev; }
 .xp-slide:is([data-dir="still"], [data-measuring]) { animation: none; }
-/* A new screen waits out of sight, at the start of its fade, until its pictures are there (academy-slide-view.js). */
-.xp-canvas[data-waiting] > * { visibility: hidden; animation-play-state: paused; }
 @keyframes xp-slide-in-next { from { opacity: 0; transform: translateX(12px); } }
 @keyframes xp-slide-in-prev { from { opacity: 0; transform: translateX(-12px); } }
 .xp-slide-header {
