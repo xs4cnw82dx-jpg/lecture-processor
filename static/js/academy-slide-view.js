@@ -196,6 +196,74 @@
     };
   }
 
+  /* Pictures fetched and decoded before the slides that show them, so a slide has its pictures in its first frame.
+     Each picture is asked for exactly as the slide's own <img> asks for it, through the same setMediaSource.
+     keep(urls) fetches these pictures at once and holds them decoded, and lets go of the others; browse(urls)
+     fetches pictures for later, one at a time and at a low priority, whenever the kept ones are there and the page
+     has time, and does not hold them: their files are then at hand for keep. stop() ends both. */
+  function preloader(setMediaSource) {
+    var held = new Map();
+    var nearby = Promise.resolve();
+    var queue = [];
+    var browsing = false;
+    var turn = 0;
+    function load(url, low) {
+      var img = new Image();
+      img.decoding = 'async';
+      if (low) img.fetchPriority = 'low';
+      var done = new Promise(function (resolve) {
+        img.addEventListener('load', function () { img.decode().then(resolve, resolve); }, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+      setMediaSource(img, url);
+      return { img: img, done: done };
+    }
+    function idle() {
+      return new Promise(function (resolve) {
+        if (root.requestIdleCallback) root.requestIdleCallback(resolve, { timeout: 2000 });
+        else setTimeout(resolve, 200);
+      });
+    }
+    // The pictures near the slide shown now, also when another slide is shown meanwhile, and then a quiet moment.
+    function nearbyFirst() {
+      var waited = nearby;
+      return waited.then(idle).then(function () { return waited === nearby ? null : nearbyFirst(); });
+    }
+    function browseNext() {
+      if (browsing || !queue.length) return;
+      browsing = true;
+      var started = turn;
+      nearbyFirst().then(function () {
+        var url = started === turn && queue.shift();
+        return url && !held.has(url) ? load(url, true).done : null;
+      }).then(function () {
+        browsing = false;
+        browseNext();
+      });
+    }
+    function keep(urls) {
+      var wanted = new Set(urls);
+      held.forEach(function (_, url) { if (!wanted.has(url)) held.delete(url); });
+      wanted.forEach(function (url) { if (!held.has(url)) held.set(url, load(url, false)); });
+      // A picture that never arrives does not keep the others waiting for ever.
+      nearby = Promise.race([Promise.all(Array.from(wanted, function (url) { return held.get(url).done; })),
+        new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+      return nearby;
+    }
+    return {
+      keep: keep,
+      browse: function (urls) {
+        queue = urls.slice();
+        browseNext();
+      },
+      stop: function () {
+        turn += 1;
+        queue = [];
+        keep([]);
+      },
+    };
+  }
+
   function formatCode(code) {
     var text = String(code || '');
     return text.length === 6 ? text.slice(0, 3) + ' ' + text.slice(3) : text;
@@ -658,32 +726,37 @@
       foot.append(banner, legend);
       box.append(drawing, foot);
       var previous = null;
+      var last = null;
+      function draw(view, agg) {
+        last = { view: view, agg: agg };
+        var shown = view.session.resultsVisible;
+        var spotlight = !!view.session.spotlightSessionId;
+        var answer = view.spotlightAnswer;
+        // One participant's answer can be from before scores; sidesOf reads both kinds.
+        var sides = !shown ? Balance.sidesOf(block.data, null, loc)
+          : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
+          : Balance.groupSides(block.data, agg, loc);
+        var levels = {};
+        sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
+        // As wide as the card for the height there is, in the units of the drawing.
+        var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
+        var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
+        if (previous && previous.state === state) return;
+        var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
+          colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
+        drawing.replaceChildren(picture);
+        banner.replaceChildren();
+        if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
+          ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
+        else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
+        banner.hidden = !shown;
+        previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
+      }
       return {
         node: box,
-        update: function (view, agg) {
-          var shown = view.session.resultsVisible;
-          var spotlight = !!view.session.spotlightSessionId;
-          var answer = view.spotlightAnswer;
-          // One participant's answer can be from before scores; sidesOf reads both kinds.
-          var sides = !shown ? Balance.sidesOf(block.data, null, loc)
-            : spotlight ? Balance.sidesOf(block.data, answer && answer.blockId === block.id ? answer.value : null, loc)
-            : Balance.groupSides(block.data, agg, loc);
-          var levels = {};
-          sides.load.concat(sides.resource).forEach(function (item) { levels[item.key] = [item.score, item.people || 0]; });
-          // As wide as the card for the height there is, in the units of the drawing.
-          var width = drawing.clientHeight ? Math.round(drawing.clientWidth * Balance.STAGE_HEIGHT / drawing.clientHeight) : 0;
-          var state = JSON.stringify([shown, spotlight, view.spotlightNum, levels, sides.loadPoints, sides.resourcePoints, width]);
-          if (previous && previous.state === state) return;
-          var picture = Balance.figure(sides, { variant: 'stage', width: width, lang: lang, group: !spotlight, loadLabel: titles.load, resourceLabel: titles.resource,
-            colors: block.data.colors, otherColor: block.data.otherColor, from: previous ? previous.tilt : 0, earlier: previous && previous.places });
-          drawing.replaceChildren(picture);
-          banner.replaceChildren();
-          if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
-            ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
-          else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
-          banner.hidden = !shown;
-          previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
-        },
+        update: draw,
+        // The drawing takes the shape of its room once the text of the slide has its final size.
+        resize: function () { if (last) draw(last.view, last.agg); },
       };
     }
 
@@ -702,6 +775,9 @@
       // Questions about someone's background carry the promise of the join screen, in the same look.
       if (block.type === 'profile_form') head.append(anonymousLine());
       var count = el('span', 'xp-vote-pill');
+      // The count keeps the room of a large count (academy-slide.css), so answers that come in, or the real count
+      // that follows a new slide, never move the question or change the size of the slide's text.
+      count.dataset.room = uiText('presenter.answersReceived', { count: 999 });
       head.append(count);
       var poll = RENDERERS[block.type](block);
       var status = el('p', 'xp-poll-status');
@@ -710,6 +786,7 @@
         id: block.id,
         node: card,
         wall: poll.wall || null,
+        resize: poll.resize || null,
         update: function (view) {
           var agg = view.aggregates[block.id];
           card.classList.toggle('has-results', !!view.session.resultsVisible);
@@ -782,6 +859,7 @@
         else if (!Model.applyXpedImage(img, hero.staticPath, { width: 560 })) img.src = hero.staticPath;
         art.append(img);
         left.append(art);
+        readyPictures(art);
       }
       var right = el('div', 'xp-lobby-qr-card');
       right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
@@ -794,6 +872,40 @@
       wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
       wrap.updateCount(participantCount);
       return wrap;
+    }
+
+    /* The pictures a slide shows, each with the address its <img> asks for (elearning-blocks.js), so they can be
+       fetched before the slide is shown. */
+    function picturesOf(slide) {
+      var urls = [];
+      function add(media, overrides) {
+        var url = Model.resolveMediaUrl(media, overrides || null, options.lang(), options.assetUrl);
+        if (url && urls.indexOf(url) < 0) urls.push(url);
+      }
+      (slide && slide.blocks || []).forEach(function (block) {
+        var data = block.data || {};
+        if (block.type === 'image') add(data.media, data.mediaOverrides);
+        else if (block.type === 'story' || block.type === 'hotspot') add(data.media);
+        else if (block.type === 'image_cards' || block.type === 'image_choice') {
+          // A choice drawn as a drawing has no picture to fetch.
+          (data.options || []).forEach(function (option) { if (!option.svgMarkup) add(option.media); });
+        }
+      });
+      return urls;
+    }
+
+    /* Pictures on a slide are always on the screen: they load at once, and are drawn with the slide rather than a
+       moment after it. An xPED illustration has its size before its file arrives, so its room is kept. */
+    function readyPictures(node) {
+      Array.prototype.forEach.call(node.querySelectorAll('img'), function (img) {
+        img.loading = 'eager';
+        img.decoding = 'sync';
+        var known = !img.hasAttribute('width') && Model.xpedImageSources(img.getAttribute('src') || '');
+        if (known) {
+          img.width = known.width;
+          img.height = known.height;
+        }
+      });
     }
 
     /* Returns the slide with: parts (how many screens it needs), showPart(i), update(view). */
@@ -828,6 +940,7 @@
           node = poll.node;
         } else node = block.type === 'stat_highlight' ? statCard(block) : contentBlock(block);
         if (!node) return;
+        readyPictures(node);
         node.dataset.kind = POLLS.includes(block.type) ? 'poll' : MEDIA.includes(block.type) ? 'media' : 'text';
         if (node.classList.contains('is-freeform-image')) node.dataset.kind = 'free';
         items.push({ id: block.id, node: node });
@@ -995,6 +1108,8 @@
           else wall.collapse();
         });
         showLabel();
+        // A drawing shaped by its room is drawn again for the room the chosen text size and pages leave it.
+        polls.forEach(function (poll) { if (poll.resize && poll.node.isConnected) poll.resize(); });
       }
       function paged() { return seen.session.resultsVisible && pages.length > 1; }
       // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.
@@ -1076,7 +1191,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc, picturesOf: picturesOf };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the
@@ -1194,7 +1309,7 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
-    mediaSource: mediaSource, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,
   };
 })(window);
