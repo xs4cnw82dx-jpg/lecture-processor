@@ -199,13 +199,14 @@
   /* Pictures fetched and decoded before the slides that show them, so a slide has its pictures in its first frame.
      Each picture is asked for exactly as the slide's own <img> asks for it, through the same setMediaSource.
      keep(urls) fetches these pictures at once and holds them decoded, and lets go of the others; browse(urls)
-     fetches pictures for later, one at a time and at a low priority, once the kept ones are there and the page
-     has time, and does not hold them: their files are then at hand for keep. */
+     fetches pictures for later, one at a time and at a low priority, whenever the kept ones are there and the page
+     has time, and does not hold them: their files are then at hand for keep. stop() ends both. */
   function preloader(setMediaSource) {
     var held = new Map();
     var nearby = Promise.resolve();
     var queue = [];
     var browsing = false;
+    var turn = 0;
     function load(url, low) {
       var img = new Image();
       img.decoding = 'async';
@@ -223,30 +224,42 @@
         else setTimeout(resolve, 200);
       });
     }
+    // The pictures near the slide shown now, also when another slide is shown meanwhile, and then a quiet moment.
+    function nearbyFirst() {
+      var waited = nearby;
+      return waited.then(idle).then(function () { return waited === nearby ? null : nearbyFirst(); });
+    }
     function browseNext() {
       if (browsing || !queue.length) return;
       browsing = true;
-      nearby.then(idle).then(function () {
-        var url = queue.shift();
+      var started = turn;
+      nearbyFirst().then(function () {
+        var url = started === turn && queue.shift();
         return url && !held.has(url) ? load(url, true).done : null;
       }).then(function () {
         browsing = false;
         browseNext();
       });
     }
+    function keep(urls) {
+      var wanted = new Set(urls);
+      held.forEach(function (_, url) { if (!wanted.has(url)) held.delete(url); });
+      wanted.forEach(function (url) { if (!held.has(url)) held.set(url, load(url, false)); });
+      // A picture that never arrives does not keep the others waiting for ever.
+      nearby = Promise.race([Promise.all(Array.from(wanted, function (url) { return held.get(url).done; })),
+        new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+      return nearby;
+    }
     return {
-      keep: function (urls) {
-        var wanted = new Set(urls);
-        held.forEach(function (_, url) { if (!wanted.has(url)) held.delete(url); });
-        wanted.forEach(function (url) { if (!held.has(url)) held.set(url, load(url, false)); });
-        // A picture that never arrives does not keep the others waiting for ever.
-        nearby = Promise.race([Promise.all(Array.from(wanted, function (url) { return held.get(url).done; })),
-          new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
-        return nearby;
-      },
+      keep: keep,
       browse: function (urls) {
         queue = urls.slice();
         browseNext();
+      },
+      stop: function () {
+        turn += 1;
+        queue = [];
+        keep([]);
       },
     };
   }

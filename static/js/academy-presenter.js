@@ -232,6 +232,7 @@
   function resetSessionWork() {
     state.generation++;
     stopPolling();
+    stopPictures();
     clearSaveFeedback();
     if (newGroupDialog.open) newGroupDialog.close();
     newGroupForm.querySelector('[type=submit]').disabled = false;
@@ -531,7 +532,10 @@
 
   /* The pictures of the slide before, this one and the next two are fetched and decoded in advance and held, so a
      slide never waits for its pictures. Meanwhile, from the start screen on, the pictures of the rest of the course
-     are fetched one by one when the page has time. With data saving on, only the next slide is prepared. */
+     are fetched one by one when the page has time: all xPED illustrations, which the browser keeps in its cache, and
+     the next uploaded pictures, which this page keeps in memory, as far as BROWSED_UPLOADS. With data saving on,
+     only the next slide is prepared. Nothing is fetched any more once the session has ended. */
+  var BROWSED_UPLOADS = 40;
   var pictures = View.preloader(setMediaSource);
   var browsedPictures = false;
   function preparePictures(idx) {
@@ -544,7 +548,12 @@
     var later = [];
     for (var n = idx + 3; n <= state.slides.length; n++) later = later.concat(picturesAt(n));
     for (var m = 1; m < idx - 1; m++) later = later.concat(picturesAt(m));
-    pictures.browse(later);
+    var uploads = 0;
+    pictures.browse(later.filter(function (url) { return url.startsWith('/static/') || ++uploads <= BROWSED_UPLOADS; }));
+  }
+  function stopPictures() {
+    pictures.stop();
+    browsedPictures = false;
   }
 
   function renderAll() {
@@ -710,7 +719,8 @@
       if (isEnded) renderEnded();
       else if (idx === 0 || !slide) renderLobby();
       else renderSlide(slide);
-      if (!isEnded) preparePictures(idx);
+      if (isEnded) stopPictures();
+      else preparePictures(idx);
       if (announced) announce(isEnded ? uiText('presenter.sessionEndedTitle') : idx === 0 || !slide ? uiText('presenter.lobbyLabel')
         : uiText('presenter.slideAnnounce', { n: idx, total: state.slides.length, title: loc(slide.title) || loc(slide.moduleTitle) }));
       return;

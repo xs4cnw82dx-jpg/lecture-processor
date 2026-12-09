@@ -103,7 +103,7 @@ async function pageWithCaches(browser, origin, delay) {
       await cdp.send('Fetch.continueRequest', { requestId });
     } catch (_) { /* The page closed meanwhile. */ }
   });
-  return { page, context, asked: path => asked.get(path) || 0 };
+  return { page, context, asked: path => asked.get(path) || 0, total: () => [...asked.values()].reduce((sum, n) => sum + n, 0) };
 }
 
 // Until the page has received this picture, then a moment to decode it.
@@ -389,6 +389,25 @@ test('a picture that was fetched before its slide is there in the first frame, w
     await presenter.page.waitForTimeout(300);
     expect(presenter.asked(picture)).toBe(before);
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } });
+  } finally {
+    await presenter.context.close();
+  }
+});
+
+test('the presenter fetches no pictures for later once the session has ended', async ({ browser, academyOrigin, request }) => {
+  const { expedition } = await createCourse(request, academyOrigin);
+  // Slow pictures, so the rest of the course is still being fetched when the session ends.
+  const presenter = await pageWithCaches(browser, academyOrigin, 1000);
+  try {
+    await presenter.page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+    await expect(presenter.page.locator('.xp-qr-code-big')).toBeVisible();
+    await expect.poll(() => presenter.asked('/static/images/xped/xped-arts.webp'), { timeout: 10000 }).toBeGreaterThan(0);
+    await presenter.page.locator('#xp-btn-end').click();
+    await presenter.page.locator('#xp-end-confirm').click();
+    await expect(presenter.page.locator('.xp-ended-title')).toBeVisible();
+    const asked = presenter.total();
+    await presenter.page.waitForTimeout(4000);
+    expect(presenter.total()).toBe(asked);
   } finally {
     await presenter.context.close();
   }

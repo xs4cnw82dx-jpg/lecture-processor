@@ -377,7 +377,9 @@
     return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(assetId);
   }
 
-  function setMediaSource(element, url) {
+  // A quiet source is a picture fetched ahead for another step: it says nothing when it fails, the step that shows
+  // it later does.
+  function setMediaSource(element, url, quiet) {
     if (!url.startsWith('/api/elearning/')) {
       element.src = url;
       return;
@@ -395,7 +397,7 @@
     privateMedia.get(url).then(function (objectUrl) {
       if (!leavingAccount) element.src = objectUrl;
     }).catch(function (error) {
-      if (privateMedia.delete(url) && !leavingAccount) showToast(error.message, 'error');
+      if (!quiet && privateMedia.delete(url) && !leavingAccount) showToast(error.message, 'error');
     });
   }
 
@@ -2544,7 +2546,7 @@
   });
   var beamerCheckTimer;
   var beamerCheckHost;
-  var beamerPictures = SlideView && SlideView.preloader(setMediaSource);
+  var beamerPictures = SlideView && SlideView.preloader(function (img, url) { setMediaSource(img, url, true); });
 
   function beamerSlide(mod, step) {
     return Object.assign({}, step, {
