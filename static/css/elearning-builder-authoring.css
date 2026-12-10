@@ -334,9 +334,21 @@
 }
 [data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
 
-/* The tabs of the settings panel fit, "Talen" included, from a laptop up. */
-[data-product="academy"] .el-inspector .el-insp-tabs { gap: 0; padding-inline: 4px; }
-[data-product="academy"] .el-inspector .el-insp-tab { padding-inline: 4px; }
+/* The labels of the settings tabs start at the panel's gutter, in line with the headings below (14px, as
+   #el-inspector-body), and share the row. A tab reaches 4px past its label on each side, so the line under the
+   chosen tab and the focus ring sit just around the label. On the narrowest panel the labels keep 7px apart
+   and the row gives up most of its right gutter, so "Talen" still fits from a laptop up. */
+[data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 7px; padding-inline: 14px; }
+[data-product="academy"] .el-inspector .el-insp-tab { margin-inline: -4px; padding-inline: 4px; }
+@media (min-width: 1240px) {
+  [data-product="academy"] .el-inspector .el-insp-tabs { justify-content: space-between; }
+}
+@media (min-width: 921px) and (max-width: 1239px) {
+  [data-product="academy"] .el-inspector .el-insp-tabs { padding-inline-end: 4px; }
+}
+@media (max-width: 920px) {
+  [data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 24px; }
+}
 
 /* A choice in the settings reads from the left, on one line. */
 [data-product="academy"] .el-inspector .el-dd-trigger.is-full { justify-content: space-between; text-align: start; }

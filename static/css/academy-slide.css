@@ -279,11 +279,32 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xp-stage-block .xped-callout-title { margin: 0 0 6px; color: var(--xp-navy); font: 700 26px/1.3 var(--ac-font-display, var(--xped-font-display, sans-serif)); }
 .xp-canvas .xp-stage-block :is(.xped-caption, figcaption, figcaption p, .xped-story-meta) { color: var(--xp-muted); font-size: 18px; line-height: 1.4; }
 
-/* Pictures and drawings use the room the text leaves */
+/* Pictures and drawings use the room the text leaves. Only the picture, drawing or video itself grows: a title,
+   a caption, a list of points or an explanation keeps the height of its text. */
 .xp-stage-block[data-kind="media"] { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-height: 250px; }
 .xp-stage-block.xped-block-custom_visual { min-height: 300px; }
-.xp-stage-block[data-kind="media"] > :not(p) { flex: 1 1 0; min-height: 0; }
-.xp-stage-block[data-kind="media"] > p { flex: none; text-align: center; }
+.xp-stage-block[data-kind="media"] > * { flex: none; }
+.xp-stage-block[data-kind="media"] > :is(.xped-image-block, .xped-visual-stage, .xped-video-frame, .xped-hotspot-stage) { flex: 1 1 0; min-height: 0; }
+.xp-stage-block[data-kind="media"] > p { text-align: center; }
+/* A picture with points: the whole picture with each point on its place, the points in a row under it and the
+   explanation of the chosen point centred below. The picture gives up room for the explanation. The padding
+   keeps a point at the edge of the picture clear of the text around it. */
+.xp-canvas .xped-hotspot-stage { position: relative; display: grid; place-content: center; container-type: size; overflow: visible; padding: 14px 16px; border: 0; border-radius: 0; background: none; }
+.xp-canvas .xped-hotspot-stage img { grid-area: 1 / 1 / 2 / 2; width: auto; height: auto; max-width: 100cqw; max-height: 100cqh; border-radius: var(--ac-radius-surface); }
+/* The points are drawn on the picture's own cell, so their places are places on the picture. */
+.xp-canvas .xped-hotspot-overlay { grid-area: 1 / 1 / 2 / 2; overflow: visible; }
+.xp-canvas .xped-hotspot-pin circle { r: 22px; stroke-width: 3px; }
+.xp-canvas .xped-hotspot-pin.is-active circle { stroke-width: 4.5px; }
+.xp-canvas .xped-hotspot-pin text { font-size: 22px; }
+.xp-canvas .xped-block-hotspot .xped-hotspot-fallback { margin-top: 0; justify-content: center; }
+/* The buttons of the points have the colours of the slide, as the beamer is always light. */
+.xp-canvas .xped-hotspot-fallback .xped-btn { border-color: var(--xp-line); background: var(--xp-surface); color: var(--xp-navy); }
+.xp-canvas .xped-hotspot-fallback .xped-btn:hover:not([disabled]) { border-color: var(--xp-navy); background: var(--xp-soft); }
+.xp-canvas .xped-hotspot-fallback .xped-btn[aria-pressed="true"] { border-color: var(--xp-blue); background: var(--xp-blue-soft); }
+/* The room reads the author's instruction above the picture; the prompt to choose a point is for a phone. */
+.xp-canvas .xped-hotspot-prompt { display: none; }
+.xp-canvas .xped-block-hotspot .xped-feedback-box { box-sizing: border-box; width: fit-content; max-width: min(760px, 100%); margin: 4px auto 0; padding: 4px 0 4px 20px; border-left-width: 4px; }
+.xp-canvas .xped-block-hotspot .xped-pin-title { color: var(--xp-navy); font-size: 20px; line-height: 1.3; }
 .xp-canvas .xped-visual-stage { display: grid; min-height: 0; padding: 0; border: 0; background: none; }
 .xp-canvas .xped-visual-stage > svg, .xp-canvas .xped-custom-svg-art { width: 100%; max-width: none; height: 100%; max-height: none; min-height: 0; }
 .xp-canvas .xped-image-block { display: flex; gap: 28px; align-items: center; justify-content: center; }
@@ -602,6 +623,12 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-focus-lead > [data-kind="media"] { flex: none; width: auto; max-width: 280px; height: 112px; min-height: 0; }
 .xp-focus-lead > .xped-block-custom_visual { min-height: 0; }
 .xp-canvas .xp-focus-lead :is(figcaption, [data-kind="media"] > p) { display: none; }
+/* A picture with points is a small picture here, with its points on it; their list and explanation stay out. */
+.xp-canvas .xp-focus-lead > .xped-block-hotspot { width: 280px; }
+.xp-canvas .xp-focus-lead .xped-block-hotspot > :is(.xped-hotspot-fallback, .xped-hotspot-fallback ~ *) { display: none; }
+.xp-canvas .xp-focus-lead .xped-hotspot-stage { padding: 0; }
+.xp-canvas .xp-focus-lead .xped-hotspot-pin circle { r: 12px; stroke-width: 2px; }
+.xp-canvas .xp-focus-lead .xped-hotspot-pin text { font-size: 12px; }
 .xp-focus-lead > .xp-stat-card { display: flex; align-items: center; gap: 18px; padding: 12px 18px; }
 .xp-focus-lead > .xp-stat-card > .xp-stat-value { flex: none; font-size: 44px; }
 .xp-focus-lead > .xp-stat-card > :is(.xp-stat-bar, .xp-stat-caption) { display: none; }
