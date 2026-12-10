@@ -1360,25 +1360,31 @@
     // The code stays on one line with the word before it.
     text.append(before.replace(/ $/, '\u00a0'), userText('strong', codeText(shown.code)), after);
     strip.append(badge, text);
-    const stop = own && action(uiText('workspace.presentStop'), () => stopDialog(own.code), 'btn small danger xc-live-stop');
+    // Safari and Firefox do not focus a clicked button, so the button itself is where the dialog came from.
+    const stop = own && action(uiText('workspace.presentStop'), () => stopDialog(own.code, stop), 'btn small danger xc-live-stop');
     if (stop) strip.append(stop);
     present.closest('.xc-hero-actions').after(strip);
     if (focused && stop) stop.focus();
   }
   // Stopping takes the same way as the end button of the presenter: phones get their closing card.
-  function stopDialog(code) {
+  function stopDialog(code, opener) {
     let target = code;
-    const opener = doc.activeElement;
     const kept = workspace.course.share?.collectResponses;
     const help = node('p', uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
-    dialog(uiText('workspace.presentStopTitle'), [help], uiText('workspace.presentStopConfirm'), async () => {
+    // When another presentation started meanwhile, the dialog asks again about that one.
+    const question = noticeBox('warning', '');
+    question.hidden = true;
+    dialog(uiText('workspace.presentStopTitle'), [help, question], uiText('workspace.presentStopConfirm'), async () => {
       const version = epoch;
+      question.hidden = true;
       // Meanwhile the presentation may have ended, or another one started: only the one that runs now is stopped.
       const running = (await askLive(version))?.session?.code || '';
       if (!isCurrent(version)) return;
       if (running && running !== target) {
         target = running;
-        throw new Error(uiText('workspace.presentStopOther', { code: codeText(running).replace(' ', '\u00a0') }));
+        question.querySelector('.ac-notice-text').textContent = uiText('workspace.presentStopOther', { code: codeText(running).replace(' ', '\u00a0') });
+        question.hidden = false;
+        return false;
       }
       if (running) {
         try {
@@ -1434,7 +1440,8 @@
       fields.inert = true;
       confirm.disabled = $('cancel').disabled = $('close').disabled = true;
       confirm.setAttribute('aria-busy','true');
-      try { await handler(data); if (isCurrent(version)) clearDialog(); }
+      // A task that returns false keeps the dialog open, for example to ask again.
+      try { if (await handler(data) !== false && isCurrent(version)) clearDialog(); }
       catch (error) { if (isCurrent(version)) showDialogError(error.message); }
       finally { if (isCurrent(version)) { fields.inert = false; confirm.disabled = $('cancel').disabled = $('close').disabled = false; confirm.removeAttribute('aria-busy'); } }
     });

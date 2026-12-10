@@ -163,7 +163,11 @@ test('a stop asked for one presentation never ends another one that started mean
   const second = await startElsewhere(request, academyOrigin, course);
   expect(second).not.toBe(first);
   await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Er loopt nu een andere presentatie, met code ' + spaced(second) + '. Wil je die stoppen?');
+  // The dialog asks again, in a warning: nothing went wrong and nothing was stopped.
+  const question = dialog.locator('.ac-notice[data-tone="warning"]');
+  await expect(question).toHaveText('Er loopt nu een andere presentatie, met code ' + spaced(second) + '. Wil je die stoppen?');
+  await expect(question).toHaveAttribute('role', 'status');
+  await expect(dialog.getByRole('alert')).toBeHidden();
   await expect(live).toContainText(spaced(second));
   expect((await ownStatus(request, academyOrigin, course)).code).toBe(second);
 
@@ -173,6 +177,20 @@ test('a stop asked for one presentation never ends another one that started mean
   await expect(live).toHaveCount(0);
   await expect(page.getByText('De presentatie is gestopt.')).toBeVisible();
   expect(await ownStatus(request, academyOrigin, course)).toBeNull();
+  await expect(page.getByRole('link', { name: 'Presenteren', exact: true })).toBeFocused();
+});
+
+test('after a stop focus goes to Presenteren, also where a click does not focus the button', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  await startElsewhere(request, academyOrigin, course);
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const stop = page.getByRole('button', { name: 'Presentatie stoppen' });
+  // As in Safari and Firefox on a Mac: the click leaves focus where it was.
+  await stop.evaluate(button => button.addEventListener('mousedown', event => event.preventDefault()));
+  await stop.click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('link', { name: 'Presenteren', exact: true })).toBeFocused();
 });
 

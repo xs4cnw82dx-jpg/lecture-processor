@@ -1,6 +1,8 @@
 """The course page asks the server which presentations of the course run now, and can stop its own."""
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from lecture_processor.services import elearning_live
@@ -32,6 +34,34 @@ def test_the_status_names_the_own_running_session_until_it_ends(live_env):
     assert client.get(STATUS, headers=_auth()).json['session']['code'] == code
     assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'status': 'ended'}).status_code == 200
     assert client.get(STATUS, headers=_auth()).json == {'session': None, 'others': []}
+
+
+def test_a_status_read_never_hides_a_session_that_starts_while_it_looks(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    old = _start(client)
+    assert client.patch(f'/api/elearning/live-sessions/{old}', headers=_auth(), json={'status': 'ended'}).status_code == 200
+    started = []
+    look = elearning_live._load_session
+
+    def presenter_starts_meanwhile(store, code):
+        found = look(store, code)
+        if code == old and not started:
+            # While this read finds the old session ended, the presenter starts the next one on another request.
+            worker = threading.Thread(target=lambda: started.append(client.post(
+                '/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json['session']['code']))
+            worker.start()
+            worker.join()
+        return found
+
+    monkeypatch.setattr(elearning_live, '_load_session', presenter_starts_meanwhile)
+    during = client.get(STATUS, headers=_auth()).json
+    [new] = started
+    assert new != old
+    assert during['session']['code'] == new
+    # Later reads, and the presenter's second screen, still find the new session.
+    assert client.get(STATUS, headers=_auth()).json['session']['code'] == new
+    assert client.get('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth()).json['session']['code'] == new
 
 
 def test_a_session_nobody_steered_for_twelve_hours_is_not_running(live_env, monkeypatch):

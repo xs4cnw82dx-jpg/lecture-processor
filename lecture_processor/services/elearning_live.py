@@ -656,11 +656,24 @@ def end_course_sessions(db, expedition_id: str) -> None:
                 _LIVE_CACHE[code].update(session=ended, closed=True, course=None)
 
 
-def _remember_running(expedition_id: str, uid: str, code: str) -> None:
+_UNREAD = object()
+
+
+def _remember_running(expedition_id: str, uid: str, code: str, *, read=_UNREAD) -> str:
+    """Record the code of the presenter's running session, or '' for none, and return what is recorded.
+
+    With `read`, the value the caller started from, the code is recorded only when nothing else was
+    recorded since: a session that started meanwhile is newer than what the caller found, and stays.
+    """
+    key = (expedition_id, uid)
     with _LIVE_LOCK:
-        if len(_RUNNING) >= _MAX_RUNNING_INDEX and (expedition_id, uid) not in _RUNNING:
+        current = _RUNNING.get(key)
+        if read is not _UNREAD and current is not None and current != read:
+            return current
+        if len(_RUNNING) >= _MAX_RUNNING_INDEX and key not in _RUNNING:
             _RUNNING.pop(next(iter(_RUNNING)))
-        _RUNNING[(expedition_id, uid)] = code
+        _RUNNING[key] = code
+        return code
 
 
 def _running_path(expedition_id: str, uid: str) -> str:
@@ -706,7 +719,8 @@ def _resumable_session(db, expedition_id: str, uid: str, pointed: str | None = N
     A session found to have ended is not looked at again, so it leaves this process's memory in time.
     """
     with _LIVE_LOCK:
-        known = _RUNNING.get((expedition_id, uid))
+        read = _RUNNING.get((expedition_id, uid))
+    known = read
     if known is None:
         known = pointed if pointed is not None else _stored_running_code(db, expedition_id, uid)
     if known:
@@ -716,8 +730,8 @@ def _resumable_session(db, expedition_id: str, uid: str, pointed: str | None = N
             session = None
         if not _running(session) or session.get('ownerUid') != uid or session.get('expedition_id') != expedition_id:
             known = ''
-    _remember_running(expedition_id, uid, known)
-    return known
+    # A session the presenter started while this look took place is not overwritten.
+    return _remember_running(expedition_id, uid, known, read=read)
 
 
 def _live_group(exp: dict, wanted: str) -> str:
@@ -1244,11 +1258,12 @@ def live_status(db, expedition_id: str, uid: str) -> dict:
     own_pointer = pointed.get(uid, '' if len(rows) < _MAX_LISTED_PRESENTERS else None)
     own = _resumable_session(db, expedition_id, uid, pointed=own_pointer)
     session = _held_session(own) if own else None
+    session = session if _running(session) else None
     others = []
     for presenter, code in pointed.items():
         running = _resumable_session(db, expedition_id, presenter, pointed=code) if presenter != uid else ''
         current = _held_session(running) if running else None
-        if current:
+        if _running(current):
             others.append((running, current))
     others.sort(key=lambda found: float(found[1].get('updatedAt') or 0), reverse=True)
     return {'session': _live_brief(own, session) if session else None,
