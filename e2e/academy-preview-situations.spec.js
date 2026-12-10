@@ -145,10 +145,9 @@ test('during the presentation the beamer and the phone show the waiting screen, 
   await expect(screen.locator('.xp-slide')).toBeVisible();
   await expect(preview(page).locator('.el-consent-card')).toHaveCount(0);
 
-  // The QR code's scripts are fetched when the waiting screen first shows the code.
-  expect(scripts).toEqual([]);
   await radio(page, 'Wachtscherm').click();
   await expect(screen.locator('.xp-lobby-title')).toHaveText('Begrijp je pijn, stap voor stap');
+  // The QR code's scripts are fetched once, for the first waiting screen: the presentation's start page in the editor.
   expect(scripts).toHaveLength(2);
   await expect(screen.locator('.xp-qr-box svg')).toBeVisible();
   await expect(screen.locator('.xp-qr-code-big')).toHaveText('ABC 234');
@@ -232,10 +231,12 @@ test('the editor shows the settings that the type of the course uses, and keeps 
     await page.locator('#el-nav-start-page').click();
     await page.getByRole('tab', { name: 'Instellingen', exact: true }).click();
     await expect(panel.getByText('Link naar een introductievideo (YouTube of Vimeo)').or(panel.locator('.el-completion-settings'))).toHaveCount(alone ? 2 : 0);
+    // A course for both says what its waiting screen uses; a presentation's start page is the waiting screen itself.
     const note = panel.locator('.el-live-start-note');
-    if (!live) await expect(note).toHaveCount(0);
-    else await expect(note).toHaveText('Bij een presentatie toont de beamer de titel, de ondertitel en de afbeelding als wachtscherm.'
-      + (alone ? ' De rest van deze pagina zien alleen mensen die de expeditie zelf volgen.' : ''));
+    if (live && alone) await expect(note).toHaveText('Bij een presentatie toont de beamer de titel, de ondertitel en de afbeelding als wachtscherm.'
+      + ' De rest van deze pagina zien alleen mensen die de expeditie zelf volgen.');
+    else await expect(note).toHaveCount(0);
+    if (live && !alone) await expect(panel).toContainText('Schrijf de titel en de ondertitel op het wachtscherm zelf.');
   }
   await check('elearning', false, true);
   await check('presentation', true, false);

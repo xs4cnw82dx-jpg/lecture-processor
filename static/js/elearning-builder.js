@@ -7659,6 +7659,7 @@
     },
     // What the participant does on the phone holds for the other size of the preview as well.
     consent: function () { return state.previewConsent; },
+    appearance: function () { return state.previewAppearance; },
     onConsent: function (choice) { state.previewConsent = choice; },
     joined: function () { return state.previewJoined; },
     onJoin: function () { state.previewJoined = true; },

@@ -353,7 +353,9 @@
         if (turn !== asked) return;
         data = loaded;
         situation = position.situation === 'live' ? 'live' : 'zelf';
-        appearance = position.appearance === 'dark' && situation === 'zelf' ? 'dark' : 'light';
+        // Light or dark as chosen now, also when it was changed while the page was on its way.
+        const chosen = options.appearance ? options.appearance() : position.appearance;
+        appearance = chosen === 'dark' && situation === 'zelf' ? 'dark' : 'light';
         const found = data.slides.findIndex(slide => slide.stepId === position.stepId) + 1;
         at = { view: position.view, slide: found || 1 };
         build();
