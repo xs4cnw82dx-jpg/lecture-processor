@@ -335,18 +335,20 @@
 [data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
 
 /* The labels of the settings tabs start at the panel's gutter, in line with the headings below (14px, as
-   #el-inspector-body), and share the row, at least 5px apart. A tab reaches 4px past its label on each side,
-   so the line under the chosen tab and the focus ring sit just around the label. */
-[data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 5px; padding-inline: 14px; }
-[data-product="academy"] .el-inspector .el-insp-tab { margin-inline: -4px; padding-inline: 4px; }
-/* Beside the canvas the panel is clamp(244px, 21vw, 310px) wide (elearning-studio.css). Its right gutter is
-   the panel's width less 240px, from 4px on the narrowest panel to 14px from a panel of 254px, so "Talen" fits
-   from a laptop up, whatever fonts the system draws. */
+   #el-inspector-body). A tab reaches 4px past its label on each side, so the line under the chosen tab and the
+   focus ring sit just around the label. Beside the canvas the room left over goes between the tabs. When the
+   room runs short, the space between the labels gives way first, down to 5px, then the right gutter (the
+   ::after), down to the 4px the last tab reaches out. Labels that are still too long, such as the German ones
+   on a narrow panel, scroll with the fading edges of every tab row (academy-controls.js). */
+[data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 1px; padding-inline: 14px 0; }
+[data-product="academy"] .el-inspector .el-insp-tabs::after { content: ""; flex: 0 1 13px; min-width: 3px; }
+[data-product="academy"] .el-inspector .el-insp-tab { margin-inline: 0 -4px; padding-inline: 4px; }
+[data-product="academy"] .el-inspector .el-insp-tab:first-child { margin-inline-start: -4px; }
 @media (min-width: 921px) {
-  [data-product="academy"] .el-inspector .el-insp-tabs { justify-content: space-between; padding-inline-end: clamp(4px, calc(21vw - 240px), 14px); }
+  [data-product="academy"] .el-inspector .el-insp-tab:not(:first-child) { margin-inline-start: auto; }
 }
 @media (max-width: 920px) {
-  [data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 24px; }
+  [data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 20px; }
 }
 
 /* A choice in the settings reads from the left, on one line. */
