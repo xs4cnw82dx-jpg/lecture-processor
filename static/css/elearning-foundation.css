@@ -1288,8 +1288,14 @@
 
 /* Item 34: option descriptions in value pickers. */
 [data-product="academy"] .el-dd-item .el-dd-item-desc { display: block; flex-basis: 100%; margin-top: 2px; color: var(--theme-muted); font-size: var(--ac-type-caption); line-height: 1.4; white-space: normal; }
-[data-product="academy"] .el-dd-menu[role="listbox"] .el-dd-item { flex-wrap: wrap; }
+[data-product="academy"] .el-dd-menu[role="listbox"] .el-dd-item:has(> .el-dd-item-desc) { flex-wrap: wrap; }
 [data-product="academy"] .el-dd-menu[role="listbox"] { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+/* An option and its check share one line: the check keeps its size at the end and a description goes below.
+   A menu beside its button is as wide as its longest option; in a menu as wide as its field a long option
+   wraps beside its check. */
+[data-product="academy"] .el-dd .el-dd-check { flex: none; order: 1; margin-inline-start: auto; }
+[data-product="academy"] .el-dd .el-dd-item-desc { order: 2; }
+[data-product="academy"] .el-dd.is-full .el-dd-item > span:not(.el-dd-item-desc) { flex: 1 1 0; min-width: 0; white-space: normal; }
 /* A value picker shows its value as text, not as a button label. */
 [data-product="academy"] .el-dd-trigger[aria-haspopup="listbox"] { font-weight: 400; }
 
