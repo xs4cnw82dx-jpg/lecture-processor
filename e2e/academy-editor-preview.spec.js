@@ -2,10 +2,10 @@ const { test, expect } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
-// Opens the step with this id: by default the step with text and a picture.
-async function open(page, request, origin, stepId = 'stp_2') {
+// Opens the step with this id: by default the step with text and a picture. The starter is a presentation.
+async function open(page, request, origin, stepId = 'stp_2', kind = 'presentation') {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
-  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode: kind } })).json();
   const order = starter.modules.flatMap(module => module.steps.map(step => step.id));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin + '/expedities/' + expedition.id + '/bewerken');
@@ -36,11 +36,15 @@ test('the settings of a step are one click away, and the beamer layout is saved'
 });
 
 test('the phone preview is the page of a participant at the width of a real phone', async ({ academyPage: page, academyOrigin, request }) => {
-  const { expedition, order } = await open(page, request, academyOrigin, 'stp_1');
+  // A course for both, so the phone shows the room and the participant on their own.
+  const { expedition, order } = await open(page, request, academyOrigin, 'stp_1', 'hybrid');
   await page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
+  await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
   await page.locator('#el-pv-mobile').click();
   const frame = page.frameLocator('.ac-phone-device iframe');
-  // This course is a presentation, so the preview starts with the phone in the room.
+  // In the room a participant joins first, on the screen that says that taking part is anonymous.
+  await expect(frame.locator('.xl-anonymous')).toBeVisible();
+  await frame.getByRole('button', { name: 'Doe mee' }).click();
   await expect(frame.locator('.xl-word-form input[type="text"]')).toBeVisible();
   expect(await frame.locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 664]);
   await frame.locator('.xl-word-form input[type="text"]').fill('voorbeeldwoord');
@@ -49,7 +53,9 @@ test('the phone preview is the page of a participant at the width of a real phon
   // Past the questions that follow, to the first step with text and a picture.
   for (let step = order.indexOf('stp_1'); step < order.indexOf('stp_2'); step++) await page.getByRole('button', { name: 'Volgende stap' }).click();
   await expect(frame.locator('.xl-info-card')).toBeVisible();
-  await page.getByRole('button', { name: 'Zelf volgen' }).click();
+  // On their own, on the phone too, at the same step.
+  await page.getByRole('radio', { name: 'Zelf volgen' }).click();
+  await page.locator('#el-pv-mobile').click();
   await expect(frame.locator('.xped-step-title')).toHaveText('Jouw pijn is altijd 100% echt');
   await expect(page.locator('.ac-phone-notes li').first()).toBeVisible();
   // Trying it out leaves nothing behind: no session, no answers and nothing in this browser.
@@ -59,7 +65,7 @@ test('the phone preview is the page of a participant at the width of a real phon
 
 test('the phone preview behaves as a participant who shares answers', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
-  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode: 'elearning' } })).json();
   await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
     headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: true, allowStepComments: true },
   });
@@ -69,9 +75,12 @@ test('the phone preview behaves as a participant who shares answers', async ({ a
   await page.locator('.el-step-row').nth(order.indexOf('stp_2')).click();
   await page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
   await page.locator('#el-pv-mobile').click();
-  await page.getByRole('button', { name: 'Zelf volgen' }).click();
+  const frame = page.frameLocator('.ac-phone-device iframe');
+  // The participant is asked first, as on their own phone, and shares.
+  await frame.getByRole('radio', { name: /Ja, ik deel/ }).click();
+  await frame.locator('.el-consent-card').getByRole('button', { name: 'Volgende' }).click();
   // A participant who shares answers can leave a comment on a step; the preview shows that too.
-  await expect(page.frameLocator('.ac-phone-device iframe').locator('.el-review-wrap')).toBeVisible();
+  await expect(frame.locator('.el-review-wrap')).toBeVisible();
 });
 
 test('only the Academy itself can show the phone page in a frame', async ({ academyOrigin, request }) => {

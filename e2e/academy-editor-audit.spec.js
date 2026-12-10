@@ -97,7 +97,8 @@ for (const lang of ['nl', 'de']) test('the workspace and preview use their full 
   const nl = lang === 'nl';
   const canvas = page.locator('#el-canvas-frame'), preview = page.locator('#el-preview-container');
   const canvasWide = nl ? 'Werkblad op beschikbare breedte' : 'Arbeitsfläche in verfügbarer Breite';
-  const previewWide = nl ? 'Deelnemersvoorbeeld op beschikbare breedte' : 'Lernvorschau in verfügbarer Breite';
+  // The preview of a course followed on its own is a laptop or a phone.
+  const previewWide = nl ? 'Deelnemersvoorbeeld op een laptop' : 'Lernvorschau auf einem Laptop';
   const canvasPhone = nl ? 'Werkblad op telefoonbreedte' : 'Arbeitsfläche in Smartphonebreite';
   const previewPhone = nl ? 'Deelnemersvoorbeeld op telefoonbreedte' : 'Lernvorschau in Smartphonebreite';
   await editor(page, request, academyOrigin, {lang, width: 375, smallTip: true});

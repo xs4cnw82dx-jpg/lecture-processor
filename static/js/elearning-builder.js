@@ -7648,23 +7648,18 @@
      situation share what the participant did: the consent, joining the session and the page they are on. */
   var SITUATIONS = { elearning: ['zelf'], presentation: ['live'], hybrid: ['zelf', 'live'] };
   var SITUATION_SIZES = { zelf: ['desktop', 'mobile'], live: ['beamer', 'mobile'] };
-  // The size last chosen for each situation holds for every course in this tab; the situation of a course for both
-  // is remembered for that course.
-  var PREVIEW_SIZES = 'xped-preview-sizes';
-  var PREVIEW_SITUATION = 'xped-preview-situation:' + expeditionId;
+  // The situation and the size last chosen for each are remembered for this course in this tab, for example
+  // after a visit to the course page.
+  var PREVIEW_CHOICE = 'xped-preview:' + expeditionId;
   try {
-    var savedSizes = JSON.parse(sessionStorage.getItem(PREVIEW_SIZES) || 'null') || {};
+    var savedChoice = JSON.parse(sessionStorage.getItem(PREVIEW_CHOICE) || 'null') || {};
+    if (SITUATION_SIZES[savedChoice.situation]) state.previewSituation = savedChoice.situation;
     Object.keys(SITUATION_SIZES).forEach(function (situation) {
-      if (SITUATION_SIZES[situation].indexOf(savedSizes[situation]) >= 0) state.previewViewports[situation] = savedSizes[situation];
+      if (SITUATION_SIZES[situation].indexOf((savedChoice.sizes || {})[situation]) >= 0) state.previewViewports[situation] = savedChoice.sizes[situation];
     });
-    var savedSituation = sessionStorage.getItem(PREVIEW_SITUATION);
-    if (SITUATION_SIZES[savedSituation]) state.previewSituation = savedSituation;
   } catch (_) { /* Session storage is optional. */ }
-  function rememberPreviewChoice(situationChosen) {
-    try {
-      sessionStorage.setItem(PREVIEW_SIZES, JSON.stringify(state.previewViewports));
-      if (situationChosen) sessionStorage.setItem(PREVIEW_SITUATION, state.previewSituation);
-    } catch (_) { /* optional */ }
+  function rememberPreviewChoice() {
+    try { sessionStorage.setItem(PREVIEW_CHOICE, JSON.stringify({ situation: state.previewSituation, sizes: state.previewViewports })); } catch (_) { /* optional */ }
   }
   function previewSituations() {
     return SITUATIONS[state.exp && state.exp.deliveryMode] || SITUATIONS.elearning;
@@ -9417,7 +9412,7 @@
     button.addEventListener('click', function () {
       if (button.dataset.situation === previewSituation()) return;
       state.previewSituation = button.dataset.situation;
-      rememberPreviewChoice(true);
+      rememberPreviewChoice();
       renderPreviewMode();
     });
   });

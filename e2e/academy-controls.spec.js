@@ -151,23 +151,20 @@ test('preview switches are single-choice groups that follow the arrow keys', asy
   await page.locator('[data-mode=preview]').click();
   const width = page.locator('.el-vp-width-switch');
   await expect(width).toHaveAttribute('role', 'radiogroup');
-  const [available, phone, beamer] = [
-    width.getByRole('radio').nth(0),
-    width.getByRole('radio').nth(1),
-    width.getByRole('radio').nth(2),
-  ];
-  await expect(available).toHaveAttribute('aria-checked', 'true');
+  // An e-learning course is seen on a laptop or a phone; the arrow keys go round those two.
+  await expect(width.getByRole('radio')).toHaveCount(2);
+  const [laptop, phone] = [width.getByRole('radio').nth(0), width.getByRole('radio').nth(1)];
+  await expect(laptop).toHaveAttribute('aria-checked', 'true');
   await expect(phone).toHaveAttribute('tabindex', '-1');
-  await available.focus();
+  await laptop.focus();
   await page.keyboard.press('ArrowRight');
   await expect(phone).toHaveAttribute('aria-checked', 'true');
   await expect(phone).toBeFocused();
-  await expect(available).toHaveAttribute('aria-checked', 'false');
+  await expect(laptop).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.ac-phone-device iframe')).toHaveAttribute('width', '390');
   await page.keyboard.press('ArrowRight');
-  await expect(beamer).toHaveAttribute('aria-checked', 'true');
-  await expect(beamer).toBeFocused();
-  await expect(page.locator('#el-preview-container')).toHaveClass(/is-beamer/);
+  await expect(laptop).toHaveAttribute('aria-checked', 'true');
+  await expect(laptop).toBeFocused();
   const look = page.locator('.el-vp-switch').filter({ has: page.locator('[data-academy-preview-appearance]') });
   const dark = look.getByRole('radio').last();
   await look.getByRole('radio', { checked: true }).focus();

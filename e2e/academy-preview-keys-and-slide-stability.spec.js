@@ -9,9 +9,9 @@ async function createCourse(request, origin, change = () => {}) {
   return { expedition, order: expedition.modules.flatMap(module => module.steps.map(step => step.id)) };
 }
 
-// The editor's preview of the course, opened on this step.
-async function openPreview(page, origin, request, stepId, size = { width: 1440, height: 900 }) {
-  const course = await createCourse(request, origin);
+// The editor's preview of the course, opened on this step. The starter is a presentation; `kind` makes it another type.
+async function openPreview(page, origin, request, stepId, size = { width: 1440, height: 900 }, kind = 'presentation') {
+  const course = await createCourse(request, origin, starter => { starter.deliveryMode = kind; });
   await page.setViewportSize(size);
   await page.goto(origin + '/expedities/' + course.expedition.id + '/bewerken');
   await page.locator('.el-step-row').nth(course.order.indexOf(stepId)).click();
@@ -125,9 +125,11 @@ function picturesInFirstFrame(page) {
 }
 
 test('the arrow keys turn the preview after a switch is chosen with the mouse', async ({ academyPage: page, academyOrigin, request }) => {
-  const course = await openPreview(page, academyOrigin, request, 'stp_2');
+  // A course for both: people follow it on their own and it is presented.
+  const course = await openPreview(page, academyOrigin, request, 'stp_2', undefined, 'hybrid');
   const order = course.order;
-  await page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
+  await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
+  await expect(page.getByRole('radio', { name: 'Beamer (16:9)' })).toHaveAttribute('aria-checked', 'true');
   await expect(slideCounter(page)).toHaveText((order.indexOf('stp_2') + 1) + ' / ' + order.length);
   // The preview has the focus now, so the arrow keys do what "Volgende" and "Vorige" do. It says what it shows,
   // and it is no control of its own, so the keys draw no ring around it.
@@ -141,10 +143,21 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   await page.keyboard.press('PageUp');
   await page.keyboard.press('ArrowLeft');
   await expect(slideCounter(page)).toHaveText((order.indexOf('stp_2') + 1) + ' / ' + order.length);
-  await expect(page.getByRole('radio', { name: 'Beamer (16:9)' })).toHaveAttribute('aria-checked', 'true');
+  // From the waiting screen the arrow goes to the first slide, and from the closing screen back to the last one.
+  await page.getByRole('radio', { name: 'Wachtscherm' }).click();
+  await expect(preview(page).locator('.xp-lobby')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(slideCounter(page)).toHaveText('1 / ' + order.length);
+  await page.getByRole('radio', { name: 'Afsluiting' }).click();
+  await expect(preview(page).locator('.xp-ended')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(slideCounter(page)).toHaveText(order.length + ' / ' + order.length);
+  await page.getByRole('radio', { name: 'Huidige stap' }).click();
+  await expect(slideCounter(page)).toHaveText((order.indexOf('stp_2') + 1) + ' / ' + order.length);
 
-  await page.getByRole('radio', { name: 'Breed' }).click();
-  await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op beschikbare breedte');
+  await page.getByRole('radio', { name: 'Zelf volgen' }).click();
+  await expect(page.getByRole('radio', { name: 'Laptop' })).toHaveAttribute('aria-checked', 'true');
+  await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op een laptop');
   await page.keyboard.press('ArrowRight');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_3'));
   await page.getByRole('radio', { name: 'Donker' }).click();
@@ -170,17 +183,10 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   await page.keyboard.press('ArrowRight');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_3'));
 
-  // On the phone the arrows turn the presentation, also once the participant's page has taken the focus.
+  // A participant on their own turns their own pages on the phone with the same keys, from the same step.
   await page.getByRole('radio', { name: 'Telefoon' }).click();
   await expect(preview(page)).toHaveAttribute('aria-label', 'Deelnemersvoorbeeld op telefoonbreedte');
   const phone = page.frameLocator('.ac-phone-device iframe');
-  await expect(phone.locator('body')).toContainText('Meer pijn betekent altijd meer schade');
-  await page.keyboard.press('ArrowRight');
-  await expect(phone.locator('body')).toContainText(titleOf(course, 'stp_4'));
-  await page.keyboard.press('ArrowLeft');
-  await expect(phone.locator('body')).toContainText('Meer pijn betekent altijd meer schade');
-  // A participant on their own turns their own pages with the same keys.
-  await page.getByRole('button', { name: 'Zelf volgen' }).click();
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_3'));
   await page.keyboard.press('ArrowRight');
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_4'));
@@ -188,10 +194,23 @@ test('the arrow keys turn the preview after a switch is chosen with the mouse', 
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_4b'));
   await page.keyboard.press('ArrowLeft');
   await expect(phone.locator('.xped-step-title')).toHaveText(titleOf(course, 'stp_4'));
+  // The laptop goes on where the phone is.
+  await page.getByRole('radio', { name: 'Laptop' }).click();
+  await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_4'));
+
+  // During the presentation the arrows turn the presentation on the phone, also once the participant's page has the focus.
+  await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
+  await page.getByRole('radio', { name: 'Telefoon' }).click();
+  await phone.getByRole('button', { name: 'Doe mee' }).click();
+  await expect(phone.locator('body')).toContainText(titleOf(course, 'stp_4'));
+  await page.keyboard.press('ArrowLeft');
+  await expect(phone.locator('body')).toContainText('Meer pijn betekent altijd meer schade');
+  await page.keyboard.press('ArrowRight');
+  await expect(phone.locator('body')).toContainText(titleOf(course, 'stp_4'));
 });
 
 test('the preview opened with the mouse turns its slides with the arrow keys at once; from the keyboard the tab keeps the focus', async ({ academyPage: page, academyOrigin, request }) => {
-  const course = await openPreview(page, academyOrigin, request, 'stp_2');
+  const course = await openPreview(page, academyOrigin, request, 'stp_2', undefined, 'elearning');
   await expect(preview(page)).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_3'));
@@ -206,19 +225,17 @@ test('the preview opened with the mouse turns its slides with the arrow keys at 
 });
 
 test('from the keyboard the arrow keys keep moving between the switches above the preview', async ({ academyPage: page, academyOrigin, request }) => {
-  const course = await openPreview(page, academyOrigin, request, 'stp_2');
+  const course = await openPreview(page, academyOrigin, request, 'stp_2', undefined, 'hybrid');
   await page.getByRole('radio', { name: 'Huidige stap' }).focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('radio', { name: 'Breed' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Laptop' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Telefoon' })).toBeFocused();
   await expect(page.getByRole('radio', { name: 'Telefoon' })).toHaveAttribute('aria-checked', 'true');
+  // On their own there is no beamer: the keys go round the two sizes there are.
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Beamer (16:9)' })).toBeFocused();
-  await expect(slideCounter(page)).toHaveText((course.order.indexOf('stp_2') + 1) + ' / ' + course.order.length);
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('radio', { name: 'Breed' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: 'Laptop' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Laptop' })).toHaveAttribute('aria-checked', 'true');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_2'));
   // Choosing with Enter keeps the focus on the choice as well.
   await page.keyboard.press('Tab');
@@ -229,11 +246,17 @@ test('from the keyboard the arrow keys keep moving between the switches above th
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('radio', { name: 'Licht' })).toHaveAttribute('aria-checked', 'true');
   await expect(stepTitle(page)).toHaveText(titleOf(course, 'stp_2'));
+  // The situation is chosen the same way, and keeps the focus.
+  await page.getByRole('radio', { name: 'Zelf volgen' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Tijdens de presentatie' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Tijdens de presentatie' })).toHaveAttribute('aria-checked', 'true');
+  await expect(slideCounter(page)).toHaveText((course.order.indexOf('stp_2') + 1) + ' / ' + course.order.length);
 });
 
 test('the arrow keys stay in a text field and in the numbers of a scale', async ({ academyPage: page, academyOrigin, request }) => {
-  const course = await openPreview(page, academyOrigin, request, 'stp_1');
-  await page.getByRole('radio', { name: 'Breed' }).click();
+  const course = await openPreview(page, academyOrigin, request, 'stp_1', undefined, 'elearning');
+  await expect(page.getByRole('radio', { name: 'Laptop' })).toHaveAttribute('aria-checked', 'true');
   const field = preview(page).getByRole('textbox').first();
   await field.fill('rust');
   await field.press('ArrowLeft');
