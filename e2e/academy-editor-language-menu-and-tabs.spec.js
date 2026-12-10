@@ -62,7 +62,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
       // The first label starts where the text of the panel starts, and all four stand on one line, apart.
       expect(Math.abs(labels[0].left - heading.left)).toBeLessThanOrEqual(1);
       labels.forEach(label => expect(Math.abs(label.top - labels[0].top)).toBeLessThanOrEqual(1));
-      labels.slice(1).forEach((label, index) => expect(label.left - labels[index].right).toBeGreaterThanOrEqual(6));
+      labels.slice(1).forEach((label, index) => expect(label.left - labels[index].right).toBeGreaterThanOrEqual(4.5));
       // Every tab can be seen without scrolling the row, "Talen" included.
       const row = page.locator('.el-inspector [role="tablist"]');
       expect(await row.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);

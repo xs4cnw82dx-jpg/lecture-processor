@@ -335,16 +335,15 @@
 [data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
 
 /* The labels of the settings tabs start at the panel's gutter, in line with the headings below (14px, as
-   #el-inspector-body), and share the row. A tab reaches 4px past its label on each side, so the line under the
-   chosen tab and the focus ring sit just around the label. On the narrowest panel the labels keep 7px apart
-   and the row gives up most of its right gutter, so "Talen" still fits from a laptop up. */
-[data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 7px; padding-inline: 14px; }
+   #el-inspector-body), and share the row, at least 5px apart. A tab reaches 4px past its label on each side,
+   so the line under the chosen tab and the focus ring sit just around the label. */
+[data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 5px; padding-inline: 14px; }
 [data-product="academy"] .el-inspector .el-insp-tab { margin-inline: -4px; padding-inline: 4px; }
-@media (min-width: 1240px) {
-  [data-product="academy"] .el-inspector .el-insp-tabs { justify-content: space-between; }
-}
-@media (min-width: 921px) and (max-width: 1239px) {
-  [data-product="academy"] .el-inspector .el-insp-tabs { padding-inline-end: 4px; }
+/* Beside the canvas the panel is clamp(244px, 21vw, 310px) wide (elearning-studio.css). Its right gutter is
+   the panel's width less 240px, from 4px on the narrowest panel to 14px from a panel of 254px, so "Talen" fits
+   from a laptop up, whatever fonts the system draws. */
+@media (min-width: 921px) {
+  [data-product="academy"] .el-inspector .el-insp-tabs { justify-content: space-between; padding-inline-end: clamp(4px, calc(21vw - 240px), 14px); }
 }
 @media (max-width: 920px) {
   [data-product="academy"] .el-inspector .el-insp-tabs { column-gap: 24px; }
