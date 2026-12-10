@@ -7697,7 +7697,7 @@
     var type = SITUATIONS[state.exp.deliveryMode] ? state.exp.deliveryMode : 'elearning';
     kind.hidden = offered.length > 1;
     kind.dataset.kind = type;
-    kind.textContent = uiText('kind.' + type);
+    kind.textContent = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[type];
     document.getElementById('el-pv-situation').hidden = offered.length < 2;
     document.querySelectorAll('#el-pv-situation [data-situation]').forEach(function (button) {
       var on = button.dataset.situation === situation;
@@ -9273,7 +9273,7 @@
     nextBtn.type = 'button';
     nextBtn.className = 'xped-btn xped-btn-primary';
     nextBtn.append(document.createTextNode(Model.ui(language, 'next')), Icons.icon('arrowRight', 16));
-    nextBtn.disabled = view === 'summary';
+    nextBtn.disabled = view === 'summary' || !route.length;
     nextBtn.addEventListener('click', function () {
       if (view === 'start') go('step', 0, 'next');
       else if (at < route.length - 1) go('step', at + 1, 'next');
@@ -9286,6 +9286,24 @@
     };
     if (view === 'step') renderBeamerPreview(route[at].mod, route[at].step, language, prevBtn, nextBtn);
     else renderBeamerScreen(view, language, prevBtn, nextBtn);
+  }
+
+  // The QR code's scripts, fetched the first time the waiting screen is shown, as on the course page.
+  var qrLoading = null;
+  function loadQR() {
+    var sources = document.querySelector('.ac-pv-bar').dataset;
+    function load(src) {
+      return new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = src;
+        document.head.append(script);
+      });
+    }
+    qrLoading = qrLoading || load(sources.qrSrc).then(function () { return load(sources.qrHelperSrc); })
+      .catch(function (error) { qrLoading = null; throw error; });
+    return qrLoading;
   }
 
   // The waiting screen with the code and the QR code, or the closing screen, as the presenter shows them.
@@ -9302,6 +9320,11 @@
     previewContainerEl.replaceChildren(screen, bar);
     if (state.beamerMount) state.beamerMount.destroy();
     state.beamerMount = SlideView.mount(host, { wide: true });
+    // Without its scripts the waiting screen waits for them; it is drawn as soon as they are there.
+    if (view === 'start' && !window.XpedElearningQR) {
+      loadQR().then(function () { if (screen.isConnected) renderPreviewMode(); }, function () { /* The bar below still works. */ });
+      return;
+    }
     var share = state.exp.share || {};
     var node = view === 'start' ? beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE)
       : beamerSlides.renderEnded({ resultsUrl: share.collectResponses ? Model.coursePaths(expeditionId).report : '' });

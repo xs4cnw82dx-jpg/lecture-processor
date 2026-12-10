@@ -143,8 +143,9 @@ test('builder exposes presenter notes, Beamer 16:9 preview, and default trajecto
   await settings.getByRole('button', { name: 'In het midden' }).click();
   await expect(settings.getByRole('button', { name: 'In het midden' })).toHaveAttribute('aria-pressed', 'true');
 
-  // Switch to Preview mode and select Beamer (16:9) viewport.
+  // Switch to Preview mode and select Beamer (16:9) viewport, which this course for both has during the presentation.
   await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
   const beamerBtn = page.locator('#el-pv-beamer');
   await expect(beamerBtn).toBeVisible();
   await beamerBtn.click();
@@ -1415,7 +1416,8 @@ test('written answers that do not fit are shown a page of whole cards at a time,
 test('the editor and the beamer agree on the mini-plan steps of both starters', async ({ academyPage: page, academyOrigin, request }) => {
   const auth = { Authorization: 'Bearer academy-preview-token' };
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const [starterId, stepId] of [['bedrijven-fysiek', 'stp_5_2'], ['wij-teams-live', 'stp_15']]) {
+  // The first starter is for both, the second a presentation.
+  for (const [starterId, stepId, both] of [['bedrijven-fysiek', 'stp_5_2', true], ['wij-teams-live', 'stp_15', false]]) {
     const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/' + starterId, { headers: auth })).json();
     const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: auth, data: starter })).json();
     await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
@@ -1425,6 +1427,7 @@ test('the editor and the beamer agree on the mini-plan steps of both starters', 
     // The editor says the step fits, and in its beamer preview the question and the line under the list stand clear of the list.
     await expect(page.locator('.el-beamer-fit')).toHaveText('Past op de beamer', { timeout: 8000 });
     await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+    if (both) await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
     await page.locator('#el-pv-beamer').click();
     const preview = page.locator('#el-preview-container .xp-slide');
     await expect(preview).toHaveCount(1);

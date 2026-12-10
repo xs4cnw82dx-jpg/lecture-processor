@@ -135,6 +135,8 @@ test('on their own, the consent question comes once before the first step, on th
 });
 
 test('during the presentation the beamer and the phone show the waiting screen, the slides and the closing screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const scripts = [];
+  page.on('request', item => { if (/qrcode|elearning-qr/.test(item.url())) scripts.push(item.url()); });
   const { order, titleOf } = await openCourse(page, request, academyOrigin, 'presentation', { collect: true });
   await showPreview(page);
   const screen = preview(page).locator('.el-beamer-screen');
@@ -142,8 +144,11 @@ test('during the presentation the beamer and the phone show the waiting screen, 
   await expect(screen.locator('.xp-slide')).toBeVisible();
   await expect(preview(page).locator('.el-consent-card')).toHaveCount(0);
 
+  // The QR code's scripts are fetched when the waiting screen first shows the code.
+  expect(scripts).toEqual([]);
   await radio(page, 'Wachtscherm').click();
   await expect(screen.locator('.xp-lobby-title')).toHaveText('Begrijp je pijn, stap voor stap');
+  expect(scripts).toHaveLength(2);
   await expect(screen.locator('.xp-qr-box svg')).toBeVisible();
   await expect(screen.locator('.xp-qr-code-big')).toHaveText('ABC 234');
   await expect(screen.locator('.xp-slide-counter')).toHaveText('Startscherm');

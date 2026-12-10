@@ -3,7 +3,8 @@
    (see the situations in elearning-builder.js). Every switch is in the page from the start, so the shared
    segmented controls take them over; the editor hides the choices that do not apply. #}
 {% block preview_bar %}
-    <div class="el-stage-bar ac-pv-bar">
+    {# The QR code of the beamer's waiting screen needs these scripts; they are fetched the first time it is shown. #}
+    <div class="el-stage-bar ac-pv-bar" data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
       <div class="ac-pv-head">
         <h2>{{ xped_t("Interactive Preview") }}</h2>
         <span class="ac-kind-badge ac-pv-kind" id="el-pv-kind" hidden></span>

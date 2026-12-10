@@ -269,7 +269,6 @@
 .ac-pv-tools { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 [data-product="academy"] .ac-pv-bar .el-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 [data-product="academy"] .ac-pv-bar .el-pv-peer-toggle { margin: 0 0 0 2px; }
-[data-product="academy"] .ac-pv-bar :is(.el-vp-btn, .el-pv-peer-toggle, .ac-kind-badge, .ac-pv-situation)[hidden] { display: none; }
 /* The pages of a presentation are its waiting and closing screens; the other names are hidden. */
 #el-mode-preview:not([data-situation="live"]) [data-situation-text="live"],
 #el-mode-preview[data-situation="live"] [data-situation-text="zelf"] { display: none; }
