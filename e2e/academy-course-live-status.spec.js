@@ -232,13 +232,64 @@ test('on an e-learning course a running presentation is in the first paint and n
   await page.waitForTimeout(300);
   expect(await places()).toEqual(before);
 
-  // After the stop the buttons stay in their order, and editing is the main action again.
+  // After the stop editing is the main action again, and an e-learning course offers no presenting.
   await live.getByRole('button', { name: 'Presentatie stoppen' }).click();
   await page.getByRole('dialog', { name: 'Presentatie stoppen?' }).getByRole('button', { name: 'Stoppen', exact: true }).click();
   await expect(live).toHaveCount(0);
-  await expect(buttons).toHaveText(['Bewerken', 'Presenteren', 'Voorbeeld']);
+  await expect(page.locator('.xc-hero-actions > :visible')).toHaveText(['Bewerken', 'Voorbeeld']);
+  await expect(page.locator('#xc-present')).toBeHidden();
   await expect(page.locator('#xc-edit')).not.toHaveClass(/is-secondary/);
-  await expect(page.locator('#xc-present')).toHaveClass(/is-secondary/);
+  await expect(page.locator('#xc-edit')).toBeFocused();
+});
+
+test('an e-learning course offers Presenteren only while your own presentation of it runs', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin, 'elearning');
+  await page.clock.install();
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  await expect(page.locator('#xc-title')).toHaveText(course.title);
+  await expect(page.locator('.xc-hero-actions > :visible')).toHaveText(['Bewerken', 'Voorbeeld']);
+  await expect(page.locator('#xc-present')).toBeHidden();
+  // A presentation started elsewhere, for example with the address of the presenter page: the next answer
+  // brings the way back to it.
+  const code = await startElsewhere(request, academyOrigin, course);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator('#xc-live')).toContainText(spaced(code));
+  await expect(page.locator('.xc-hero-actions > :visible')).toHaveText(['Bewerken', 'Ga verder met presenteren', 'Voorbeeld']);
+  // Ended elsewhere: the button goes again.
+  await endElsewhere(request, academyOrigin, code);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator('#xc-live')).toHaveCount(0);
+  await expect(page.locator('#xc-present')).toBeHidden();
+});
+
+test('a colleague who presents an e-learning course is mentioned, without a Presenteren button', async ({ browser, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin, 'elearning');
+  const code = await startElsewhere(request, academyOrigin, course);
+  await share(request, academyOrigin, course, EDITOR.email, 'edit');
+  const context = await browser.newContext();
+  try {
+    await signIn(context, academyOrigin, EDITOR);
+    const editor = await context.newPage();
+    await editor.goto(academyOrigin + '/expedities/' + course.id);
+    await expect(editor.locator('#xc-live')).toContainText('Een collega presenteert nu. Deelnemers doen mee met code ' + spaced(code) + '.');
+    await expect(editor.locator('#xc-present')).toBeHidden();
+    await expect(editor.locator('.xc-hero-actions > :visible')).toHaveText(['Bewerken', 'Voorbeeld']);
+  } finally {
+    await context.close();
+  }
+});
+
+test('changing the kind on the course page shows or hides Presenteren at once', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin, 'elearning');
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const present = page.locator('#xc-present');
+  await expect(present).toBeHidden();
+  for (const [kind, shown] of [['Interactieve presentatie', true], ['E-learning én presentatie', true], ['E-learning', false]]) {
+    await page.locator('#xc-kind-button').click();
+    await page.getByRole('option', { name: kind, exact: true }).click();
+    await expect(page.getByText('Soort opgeslagen.').first()).toBeVisible();
+    await expect(present).toBeVisible({ visible: shown });
+  }
 });
 
 test('a stop that fails says why in the dialog and leaves the presentation running', async ({ academyPage: page, academyOrigin, request }) => {

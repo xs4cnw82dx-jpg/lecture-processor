@@ -210,7 +210,7 @@ test('after the end both screens offer the next session and the results, and the
   await expect(beamer.locator('.xp-qr-code-big')).toBeVisible();
   const next = (await beamer.locator('.xp-qr-code-big').textContent()).replace(/\s+/g, '');
   expect(next).not.toBe(session.code);
-  await expect(notes.locator('#xpn-slide-number')).toHaveText('Startscherm');
+  await expect(notes.locator('#xpn-slide-number')).toHaveText('Wachtscherm');
   await expect(ended).toBeHidden();
   expect((await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session.code).toBe(next);
 });

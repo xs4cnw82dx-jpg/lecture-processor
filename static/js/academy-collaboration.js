@@ -500,6 +500,9 @@
   function showPrimaryAction(course, arrange = false) {
     const edit = $('edit'), present = $('present');
     if (!present || course.role === 'translate') return;
+    // A course that people follow on their own is not presented; your own presentation of it that still runs stays
+    // reachable here until it ends.
+    present.hidden = course.deliveryMode === 'elearning' && !liveStatus?.session;
     const presenting = course.deliveryMode === 'presentation';
     const main = presenting || !!liveStatus?.session;
     present.classList.toggle('is-secondary', !main);
@@ -1332,6 +1335,12 @@
     if (!liveAsking) scheduleLive(Math.max(0, liveAskedAt + LIVE_AGAIN - Date.now()));
   }
   function codeText(code) { return code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code; }
+  // Where focus goes when a presentation ends: the button that starts one, or, on a course that is not presented,
+  // the main button.
+  function startButton() {
+    const present = $('present');
+    return present && !present.hidden ? present : $('edit');
+  }
   // Your own presentation is continued or stopped here; one of a colleague is only mentioned.
   function showLive(status) {
     const present = $('present');
@@ -1345,7 +1354,7 @@
     // Focus on the stop button of a presentation that ended meanwhile goes to the button that starts one.
     const focused = $('live')?.contains(doc.activeElement);
     $('live')?.remove();
-    if (focused && !own) present.focus();
+    if (focused && !own) startButton()?.focus();
     if (!shown) return;
     const strip = node('div', null, 'xc-live');
     strip.id = 'xc-live';
@@ -1408,7 +1417,7 @@
     // The button that opened the dialog may be gone by the time it closes: focus goes to the stop button
     // that stands there now, or to the button that starts a presentation.
     $('dialog').addEventListener('close', () => {
-      if (!opener?.isConnected) ($('live')?.querySelector('.xc-live-stop') || $('present'))?.focus();
+      if (!opener?.isConnected) ($('live')?.querySelector('.xc-live-stop') || startButton())?.focus();
     }, { once: true });
   }
   function bindControls() {

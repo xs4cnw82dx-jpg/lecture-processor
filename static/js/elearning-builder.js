@@ -86,6 +86,13 @@
     blockUploads: {},
     viewport: 'desktop',
     previewViewport: 'desktop',
+    // Academy: what the preview shows, as the course type allows: 'zelf' (on their own) or 'live' (presentation),
+    // the size last chosen for each, and what the participant did in any of its sizes.
+    previewSituation: '',
+    previewViewports: { zelf: 'desktop', live: 'beamer' },
+    previewConsent: '',
+    previewJoined: false,
+    previewAppearance: 'light',
     previewFrom: 'step',
     previewSamplePeers: false,
     collapsedModules: {},
@@ -912,6 +919,8 @@
   }
   // A switch for the group's answers after answering. Turning it on also lets the course collect and show them.
   function peerToggle(blk, label, undoLabel) {
+    // During a presentation the beamer shows the group's answers; this is for people on their own.
+    if (!courseHas('zelf')) return document.createDocumentFragment();
     return fieldCheck(label, blk.settings.showPeerResults, function (v) {
       mutate(function () { blk.settings.showPeerResults = v; }, { label: undoLabel });
       if (v && state.role === 'owner' && !(state.exp.share && state.exp.share.collectResponses && state.exp.share.showPeerResults)) {
@@ -1623,6 +1632,8 @@
 
   function syncPreviewStartPosition() {
     if (!state.exp) return;
+    // The page chosen here wins over where the participant went in the phone (adoptPhonePosition).
+    state.previewPosFresh = true;
     if (state.previewFrom === 'summary') {
       state.previewPos = { view: 'summary', modIdx: 0, stepIdx: 0, navDir: 'next', navHistory: [], answers: {}, completedIds: [] };
       return;
@@ -2490,7 +2501,8 @@
     stDot.setAttribute('role', 'img');
     stDot.setAttribute('aria-label', stDot.title);
     sbtn.appendChild(stDot);
-    if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
+    // Jumps exist for people on their own; a presentation has none to repair, so it shows no warning for them.
+    if (courseHas('zelf') && (step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
       var broken = Icons.icon('alertCircle', 14);
       broken.setAttribute('aria-hidden', 'false');
       broken.setAttribute('role', 'img');
@@ -2523,14 +2535,16 @@
   function updateReadabilityCue() {
     var pair = currentModuleAndStep();
     if (!pair.step) return;
-    var report = Model.analyzeStepReadability(pair.step, state.editLang, state.exp.defaultLanguage);
     readabilityBarEl.textContent = '';
-
-    var left = document.createElement('span');
-    var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + uiText(' min read')) : (report.seconds + uiText(' sec read'));
-    var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
-    left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
-    readabilityBarEl.appendChild(left);
+    // Reading time belongs to people who read on their own; in a presentation the presenter sets the pace.
+    if (courseHas('zelf')) {
+      var report = Model.analyzeStepReadability(pair.step, state.editLang, state.exp.defaultLanguage);
+      var left = document.createElement('span');
+      var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + uiText(' min read')) : (report.seconds + uiText(' sec read'));
+      var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
+      left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
+      readabilityBarEl.appendChild(left);
+    }
     scheduleBeamerCheck(pair);
   }
 
@@ -2562,7 +2576,7 @@
   }
 
   function scheduleBeamerCheck(pair) {
-    if (!beamerSlides) return;
+    if (!beamerSlides || !courseHas('live')) return;
     clearTimeout(beamerCheckTimer);
     var note = document.createElement('span');
     note.className = 'el-beamer-fit';
@@ -2670,6 +2684,14 @@
       stepDialogBody.appendChild(box);
       return box;
     }
+    // A course that is only followed on its own has no beamer, speaker notes or phone in the room: only its status.
+    if (courseHas('live')) buildLiveStepSettings(pair, section);
+    // Settings for the whole course, such as comments on steps, are on the course page.
+    section(uiText('builder.stepStatus')).appendChild(stepStatusField(pair.step));
+    if (at >= 0) Array.from(stepDialogBody.querySelectorAll(focusable))[at]?.focus();
+  }
+  // The beamer layout, the way to the speaker notes and the text on the participants' phones.
+  function buildLiveStepSettings(pair, section) {
     if (beamerSlides) section(uiText('builder.beamerSettings')).appendChild(buildBeamerSettings(pair.step));
     // Speaker notes have one place: below the slide. The dialog leads there.
     var notesDrawer = document.getElementById('el-presenter-notes-drawer');
@@ -2706,9 +2728,6 @@
     phoneField.querySelector('label').className = 'xped-caption';
     phoneField.querySelector('textarea').setAttribute('aria-label', uiText('builder.phoneText'));
     phone.appendChild(phoneField);
-    // Settings for the whole course, such as comments on steps, are on the course page.
-    section(uiText('builder.stepStatus')).appendChild(stepStatusField(pair.step));
-    if (at >= 0) Array.from(stepDialogBody.querySelectorAll(focusable))[at]?.focus();
   }
   // Deleting this step, next to its settings.
   var stepDeleteBtn = document.createElement('button');
@@ -3144,7 +3163,11 @@
     canvasCrumbEl.textContent = uiText('Station ') + (modIndex + 1) + uiText(' · Step ') + (stepIndex + 1) + uiText(' of ') + (pair.mod.steps || []).length + ' · ' + lang.toUpperCase();
     stageFooterEl.hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
-    if (presenterNotesEl) presenterNotesEl.value = pair.step.presenterNotes || '';
+    if (presenterNotesEl) {
+      presenterNotesEl.value = pair.step.presenterNotes || '';
+      // Speaker notes are for presenting; a course followed only on its own keeps them, out of sight.
+      document.getElementById('el-presenter-notes-drawer').hidden = !courseHas('live');
+    }
 
     canvasCardEl.textContent = '';
     var effDomain = Model.effectiveStepDomain(pair.mod, pair.step);
@@ -3853,6 +3876,8 @@
 
   // Text, pictures and drawings can wait until the learner answered a question on the step.
   function buildRevealSetting(blk, pair, moreOptions, moreHost, lang, defLang) {
+    // The beamer shows a whole slide at once and the phones in the room only the questions.
+    if (!courseHas('zelf')) return;
     // UX-076: Warn / guard revealAfterAnswer if step has no interactive question block
     if (blk.type === 'callout' || blk.type === 'richtext' || blk.type === 'image' || blk.type === 'story' || blk.type === 'sources') {
       var interactiveSet = { mcq: 1, myth_fact: 1, scale: 1, reflection: 1, wordcloud: 1, ranking: 1, hotspot: 1, balance_scale: 1, mini_plan: 1, image_choice: 1, profile_form: 1 };
@@ -5751,9 +5776,12 @@
     });
     inspectorBodyEl.appendChild(applyPalette);
 
-    inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
-      mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
-    }));
+    // The route map is part of the start page of a course followed on its own.
+    if (courseHas('zelf')) {
+      inspectorBodyEl.appendChild(fieldCheck(uiText('Show animated Expedition Route Map on Start Page'), !state.exp.theme || state.exp.theme.showRouteMap !== false, function (v) {
+        mutate(function () { state.exp.theme.showRouteMap = v; }, { label: uiText('toggle route map') });
+      }));
+    }
   }
 
   /* The languages tab: the default language and the languages the course offers. */
@@ -5824,10 +5852,26 @@
         ['elearning', uiText('kind.elearning')], ['presentation', uiText('kind.presentation')], ['hybrid', uiText('kind.hybrid')],
       ], function (v) { mutate(function () { state.exp.deliveryMode = v; }, { label: uiText('kind.label') }); }));
     }
+    // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
+    // and the closing page, belong to people who follow the course on their own.
+    var alone = courseHas('zelf');
+    if (academyUi && courseHas('live')) {
+      var liveNote = document.createElement('p');
+      liveNote.className = 'xped-caption el-live-start-note';
+      liveNote.textContent = uiText('preview.liveStartPage') + (alone ? ' ' + uiText('preview.ownStartPage') : '');
+      inspectorBodyEl.appendChild(liveNote);
+    }
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
     }, false));
+    if (alone) buildOwnStartSettings(sp, lang);
+    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
+    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+  }
 
+  /* What only the start and closing pages of a course followed on its own show: the intro video, highlights and
+     the texts of the closing page. */
+  function buildOwnStartSettings(sp, lang) {
     inspectorBodyEl.appendChild(fieldText(uiText('Optional Intro YouTube/Vimeo URL'), sp.heroVideoUrl, function (v) {
       mutate(function () {
         sp.heroVideoUrl = v;
@@ -5857,15 +5901,14 @@
       }, false, '', Model.textLimit('startPage', item[0])));
     });
     inspectorBodyEl.appendChild(completion);
-    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
   }
 
   /* The station and step tab: the settings of the station, then those of this step. */
   function buildStationPanel(mod, step, lang, defLang) {
     buildStationSettings(mod, lang);
     buildStepSettings(mod, step);
-    buildJumpRules(mod, step, lang, defLang);
+    // The presenter shows every slide in order; jumps after an answer exist for people on their own.
+    if (courseHas('zelf')) buildJumpRules(mod, step, lang, defLang);
     buildMoveStep(mod, step, lang, defLang);
     buildStepDangerRow(mod, step);
   }
@@ -5917,6 +5960,8 @@
       function (v) { mutate(function () { mod.domain = v; }, { label: uiText('change station theme') }); }
     ));
 
+    // Minutes and the milestone note belong to people who follow the course on their own.
+    var alone = courseHas('zelf');
     // UX-108: Validated numeric duration input labeled as author estimate
     var minWrap = document.createElement('div');
     minWrap.className = 'el-field';
@@ -5946,11 +5991,12 @@
       }
     });
     minWrap.append(minLab, minInp);
-    inspectorBodyEl.append(minWrap, minErr);
+    if (alone) inspectorBodyEl.append(minWrap, minErr);
 
     inspectorBodyEl.appendChild(fieldCheck(uiText('Visible in Public Test Link'), mod.visibleToLearners !== false, function (v) {
       mutate(function () { mod.visibleToLearners = v; }, { label: uiText('toggle station visibility') });
     }));
+    if (!alone) return;
     inspectorBodyEl.appendChild(fieldText(uiText('Milestone Celebration Note'), mod.milestoneMessage[lang], function (v) {
       mutate(function () { mod.milestoneMessage = Model.setLocalized(mod.milestoneMessage, lang, v); }, { recordUndo: false });
     }, true, '', Model.LIMITS.module.milestoneMessage));
@@ -5978,7 +6024,7 @@
 
     inspectorBodyEl.appendChild(stepStatusField(step));
 
-    if (beamerSlides) {
+    if (beamerSlides && courseHas('live')) {
       var beamerTitle = document.createElement('div');
       beamerTitle.className = 'el-insp-section-title';
       beamerTitle.textContent = uiText('builder.beamerSettings');
@@ -7584,19 +7630,123 @@
       await queueStructureSave();
       return api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/participant-view');
     },
-    onStep: function (slide) { state.previewPos = Object.assign({}, state.previewPos, { view: 'step', modIdx: slide.moduleIndex, stepIdx: slide.stepIndex }); },
+    // What the participant does on the phone holds for the other size of the preview as well.
+    consent: function () { return state.previewConsent; },
+    onConsent: function (choice) { state.previewConsent = choice; },
+    joined: function () { return state.previewJoined; },
+    onJoin: function () { state.previewJoined = true; },
+    onPosition: function (where) {
+      state.previewPos = Object.assign({}, state.previewPos, { view: where.view, modIdx: where.moduleIndex, stepIdx: where.stepIndex });
+    },
     onKey: function (event) { previewKey(event); },
   });
 
   // What "Vorige" and "Volgende" do on the page the preview shows now; the arrow keys do the same.
   var previewTurn = { prev: null, next: null };
 
+  /* ---- Academy: the course type decides what the preview offers ----
+     A course people follow on their own is previewed on a laptop and a phone, from its start page to its closing
+     page. A presentation is previewed on the beamer and on the phones in the room, from the waiting screen to the
+     closing screen, in the presenter's order. A course for both offers both, with a switch. The sizes of one
+     situation share what the participant did: the consent, joining the session and the page they are on. */
+  var SITUATIONS = { elearning: ['zelf'], presentation: ['live'], hybrid: ['zelf', 'live'] };
+  var SITUATION_SIZES = { zelf: ['desktop', 'mobile'], live: ['beamer', 'mobile'] };
+  // The situation and the size last chosen for each are remembered for this course in this tab, for example
+  // after a visit to the course page.
+  var PREVIEW_CHOICE = 'xped-preview:' + expeditionId;
+  try {
+    var savedChoice = JSON.parse(sessionStorage.getItem(PREVIEW_CHOICE) || 'null') || {};
+    if (SITUATION_SIZES[savedChoice.situation]) state.previewSituation = savedChoice.situation;
+    Object.keys(SITUATION_SIZES).forEach(function (situation) {
+      if (SITUATION_SIZES[situation].indexOf((savedChoice.sizes || {})[situation]) >= 0) state.previewViewports[situation] = savedChoice.sizes[situation];
+    });
+  } catch (_) { /* Session storage is optional. */ }
+  function rememberPreviewChoice() {
+    try { sessionStorage.setItem(PREVIEW_CHOICE, JSON.stringify({ situation: state.previewSituation, sizes: state.previewViewports })); } catch (_) { /* optional */ }
+  }
+  function previewSituations() {
+    return SITUATIONS[state.exp && state.exp.deliveryMode] || SITUATIONS.elearning;
+  }
+  // Whether people meet this course on their own ('zelf') or in a presentation ('live'). Lecture Processor has both.
+  function courseHas(situation) {
+    return !academyUi || !state.exp || previewSituations().indexOf(situation) >= 0;
+  }
+  function previewSituation() {
+    if (!academyUi) return 'zelf';
+    var offered = previewSituations();
+    if (offered.indexOf(state.previewSituation) < 0) state.previewSituation = offered[0];
+    return state.previewSituation;
+  }
+  // The size shown is the one last chosen for this situation, or its first.
+  function syncPreviewSituation() {
+    var sizes = SITUATION_SIZES[previewSituation()];
+    var wanted = state.previewViewports[previewSituation()];
+    state.previewViewport = sizes.indexOf(wanted) >= 0 ? wanted : sizes[0];
+  }
+  function hasGroupResults() {
+    return (state.exp.modules || []).some(function (mod) {
+      return mod.visibleToLearners !== false && (mod.steps || []).some(function (step) {
+        return (step.blocks || []).some(function (block) { return block.settings && block.settings.showPeerResults; });
+      });
+    });
+  }
+  // Only the choices that apply: the situations of this type, their sizes, and the switches that change something.
+  function updatePreviewControls() {
+    var situation = previewSituation();
+    var offered = previewSituations();
+    var section = document.getElementById('el-mode-preview');
+    section.dataset.situation = situation;
+    var kind = document.getElementById('el-pv-kind');
+    var type = SITUATIONS[state.exp.deliveryMode] ? state.exp.deliveryMode : 'elearning';
+    kind.hidden = offered.length > 1;
+    kind.dataset.kind = type;
+    kind.textContent = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[type];
+    document.getElementById('el-pv-situation').hidden = offered.length < 2;
+    document.querySelectorAll('#el-pv-situation [data-situation]').forEach(function (button) {
+      var on = button.dataset.situation === situation;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    [['el-pv-desktop', 'desktop'], ['el-pv-mobile', 'mobile'], ['el-pv-beamer', 'beamer']].forEach(function (pair) {
+      var button = document.getElementById(pair[0]);
+      var shown = SITUATION_SIZES[situation].indexOf(pair[1]) >= 0;
+      button.hidden = button.disabled = !shown;
+      button.classList.toggle('is-active', state.previewViewport === pair[1]);
+      button.setAttribute('aria-pressed', String(state.previewViewport === pair[1]));
+    });
+    // Light and dark are the participant's page; the beamer and the phone in the room have one look, whatever was
+    // chosen for a course followed on its own.
+    document.getElementById('el-pv-look').hidden = situation !== 'zelf';
+    previewContainerEl.dataset.learnerAppearance = situation === 'zelf' ? state.previewAppearance : 'light';
+    document.querySelector('.el-pv-peer-toggle').hidden = situation !== 'zelf' || state.previewViewport !== 'desktop' || !hasGroupResults();
+    previewContainerEl.classList.toggle('is-beamer', state.previewViewport === 'beamer');
+  }
+  // Where the participant went in the phone, unless a page was chosen above the preview since.
+  function adoptPhonePosition() {
+    var fresh = state.previewPosFresh;
+    state.previewPosFresh = false;
+    var where = phoneView && phoneView.position();
+    if (fresh || !where) return;
+    state.previewPos = Object.assign({}, state.previewPos, { view: where.view, modIdx: where.moduleIndex, stepIdx: where.stepIndex, navHistory: [] });
+  }
+  // The address the participant's browser shows: the join page in the room, the course's own link on their own.
+  function participantAddress(situation) {
+    if (situation === 'live') return location.host + '/doe-mee';
+    var token = state.exp.share && state.exp.share.token;
+    return location.host + (token ? (window.Xped && window.Xped.learnerPath ? window.Xped.learnerPath(token) : '/start/' + encodeURIComponent(token)) : '/start');
+  }
+
+  // The participant's answer to the consent question. In the Academy the laptop and the phone share it.
+  function previewConsentChoice() {
+    return academyUi ? state.previewConsent : state.previewPos.consent;
+  }
+
   function updatePreviewWidth() {
     var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
     previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
     previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
     previewContainerEl.setAttribute('aria-label', state.previewViewport === 'beamer' ? uiText('Learner preview on the beamer')
-      : simulatePhone ? uiText('Learner preview at phone width') : uiText('Learner preview at available width'));
+      : simulatePhone ? uiText('Learner preview at phone width') : academyUi ? uiText('preview.laptopLabel') : uiText('Learner preview at available width'));
     return simulatePhone;
   }
 
@@ -7604,6 +7754,12 @@
     if (!state.exp) return;
     var pLang = state.previewLang || state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
+    if (academyUi) {
+      adoptPhonePosition();
+      syncPreviewSituation();
+      updatePreviewControls();
+    }
+    var live = academyUi && previewSituation() === 'live';
     previewContainerEl.lang = pLang;
     previewContainerEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
     var simulatePhone = updatePreviewWidth();
@@ -7614,7 +7770,13 @@
     if (simulatePhone && phoneView) {
       previewTurn = { prev: function () { phoneView.turn(-1); }, next: function () { phoneView.turn(1); } };
       var shown = visibleMods[state.previewPos.modIdx] && visibleMods[state.previewPos.modIdx].steps[state.previewPos.stepIdx];
-      phoneView.show({ view: ['start', 'summary'].includes(state.previewPos.view) ? state.previewPos.view : 'step', stepId: shown && shown.id })
+      phoneView.show({
+        situation: previewSituation(),
+        view: ['start', 'summary'].includes(state.previewPos.view) ? state.previewPos.view : 'step',
+        stepId: shown && shown.id,
+        address: participantAddress(previewSituation()),
+        appearance: state.previewAppearance,
+      })
         .catch(function () {
           var notice = document.createElement('div');
           notice.className = 'ac-notice';
@@ -7634,6 +7796,10 @@
           notice.append(message, actions);
           previewContainerEl.replaceChildren(notice);
         });
+      return;
+    }
+    if (live) {
+      renderLivePreview(visibleMods, pLang);
       return;
     }
 
@@ -7667,10 +7833,11 @@
     }
 
     var share = state.exp.share || {};
-    // The audience of a beamer is never asked for consent there.
-    if (state.previewPos.view === 'step' && state.previewViewport !== 'beamer' && share.collectResponses && !state.previewPos.consent) {
+    // Before the first step, as in the participant's own page; in the Academy once for the laptop and the phone.
+    if (state.previewPos.view === 'step' && share.collectResponses && !previewConsentChoice()) {
       RouteMap.renderConsent(previewContainerEl, pLang, visibleMods, { ...share, activeTimeDisclosure: !!academyUi }, function (choice) {
-        state.previewPos.consent = choice;
+        if (academyUi) state.previewConsent = choice;
+        else state.previewPos.consent = choice;
         renderPreviewMode();
       });
       return;
@@ -7713,7 +7880,7 @@
       sumCard.appendChild(sNav);
       previewContainerEl.appendChild(sumCard);
 
-      if (share.collectResponses && share.collectPilotFeedback && state.previewPos.consent !== 'private') {
+      if (share.collectResponses && share.collectPilotFeedback && previewConsentChoice() !== 'private') {
         var pilot = document.createElement('section');
         pilot.className = 'el-pilot-card';
         var ph2 = document.createElement('h2');
@@ -7812,7 +7979,6 @@
     var step = (mod.steps || [])[state.previewPos.stepIdx] || (mod.steps || [])[0];
     if (!step) { state.previewPos.view = 'start'; renderPreviewMode(); return; }
 
-    var showBeamer = state.previewViewport === 'beamer' && beamerSlides;
     var pvDomain = Model.effectiveStepDomain(mod, step);
     // UX-072: Directional animation anim-next vs anim-prev
     var card = document.createElement('div');
@@ -7858,8 +8024,8 @@
         interactive: true,
         stepHasAnswered: stepHasAnswered,
         answers: state.previewPos.answers,
-        collectResponses: state.previewPos.consent === 'share',
-        sharedAnswer: state.previewPos.consent !== 'private' && share.collectResponses && share.showPeerResults && blk.settings && blk.settings.showPeerResults,
+        collectResponses: previewConsentChoice() === 'share',
+        sharedAnswer: previewConsentChoice() !== 'private' && share.collectResponses && share.showPeerResults && blk.settings && blk.settings.showPeerResults,
         fetchAggregate: (state.previewSamplePeers || (share.collectResponses && share.showPeerResults)) ? function () { return mockPreviewAggregate(blk); } : null,
         onAnswer: function (bid, val) {
           state.previewPos.answers[bid] = val;
@@ -7933,18 +8099,14 @@
       }
       renderPreviewMode();
     });
-    // The arrow keys use these buttons, so on the beamer they turn the pages and parts of a slide first.
+    // The arrow keys use these buttons.
     previewTurn = { prev: function () { prevBtn.click(); }, next: function () { nextBtn.click(); } };
-    if (showBeamer) {
-      renderBeamerPreview(mod, step, pLang, prevBtn, nextBtn);
-      return;
-    }
     nav.appendChild(prevBtn);
     nav.appendChild(nextBtn);
     card.appendChild(nav);
     previewContainerEl.appendChild(card);
 
-    if (share.collectResponses && share.allowStepComments && state.previewPos.consent !== 'private') {
+    if (share.collectResponses && share.allowStepComments && previewConsentChoice() !== 'private') {
       var revWrap = document.createElement('div');
       revWrap.className = 'el-review-wrap el-no-print';
       var revBtn = document.createElement('button');
@@ -8614,6 +8776,9 @@
     titleInput.disabled = !canEditStructure() || !state.leaseToken;
     workspace.inert = !state.leaseToken;
     document.getElementById('el-share-btn').hidden = !canEditStructure();
+    // A course that people only follow on their own is not presented; a running session stays on the course page.
+    var presentButton = document.getElementById('el-present-btn');
+    if (presentButton) presentButton.hidden = !courseHas('live');
     updateShareLabel();
     moreMenuDD.el.hidden = !canEditStructure();
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');
@@ -8964,7 +9129,9 @@
         state.previewFrom = 'summary';
         updatePreviewStartButtons();
         syncPreviewStartPosition();
-        state.previewPos.consent = state.previewPos.consent || 'share';
+        // The closing page belongs to a participant who went through the course. In the Academy the consent
+        // question stays open until the participant answers it in a step.
+        if (!academyUi) state.previewPos.consent = state.previewPos.consent || 'share';
         renderPreviewMode();
       });
     }
@@ -8993,6 +9160,9 @@
       document.querySelectorAll('.xped-surface-scope[data-xped-theme]').forEach(function (canvas) {
         canvas.dataset.learnerAppearance = appearance;
       });
+      // The phone shows the participant's page as a phone set to light or dark does.
+      state.previewAppearance = appearance;
+      if (phoneView) phoneView.setAppearance(appearance);
       previewAppearanceButtons.forEach(function (button) {
         var selected = button.dataset.academyPreviewAppearance === appearance;
         button.classList.toggle('is-active', selected);
@@ -9015,8 +9185,9 @@
   }
 
   /* The bar the room sees above the slide on the beamer, as it stands there: the station, an example code,
-     the participants of the example results and the number of the slide. */
-  function beamerRoomBar(mod, step, language) {
+     the participants of the example results and the number of the slide. On the waiting screen it names the
+     programme and says so; on the closing screen it names the course. */
+  function beamerRoomBar(mod, step, language, view) {
     var bar = document.createElement('header');
     bar.className = 'xp-stage-topbar';
     bar.setAttribute('aria-hidden', 'true');
@@ -9033,30 +9204,142 @@
     home.append(logo);
     var station = document.createElement('span');
     station.className = 'xp-station-pill';
-    station.dataset.domain = Model.effectiveStepDomain(mod, step) || 'general';
-    station.textContent = Model.getLocalized(mod.title, language, state.exp.defaultLanguage) || state.exp.title || '';
+    station.dataset.domain = step ? Model.effectiveStepDomain(mod, step) || 'general' : 'general';
+    var courseTitle = Model.getLocalized(state.exp.startPage && state.exp.startPage.title, language, state.exp.defaultLanguage) || state.exp.title;
+    station.textContent = view === 'start' ? uiText('presenter.brandTitle')
+      : view === 'summary' ? courseTitle || uiText('presenter.brandTitle')
+        : Model.getLocalized(mod.title, language, state.exp.defaultLanguage) || state.exp.title || '';
     brand.append(home, station);
     var meta = document.createElement('div');
     meta.className = 'xp-stage-meta';
-    var join = document.createElement('span');
-    join.className = 'xp-join-pill';
-    var address = document.createElement('span');
-    address.className = 'xp-join-url';
-    address.textContent = location.host + '/doe-mee';
-    var code = document.createElement('strong');
-    code.className = 'xped-code';
-    code.textContent = 'ABC 234';
-    join.append(address, code);
-    var people = document.createElement('span');
-    people.className = 'xp-count-pill';
-    people.textContent = uiText('presenter.participantsShort', { count: 24 });
-    var steps = (state.exp.modules || []).flatMap(function (module) { return module.steps || []; });
-    var counter = document.createElement('span');
-    counter.className = 'xp-slide-counter';
-    counter.textContent = (steps.indexOf(step) + 1) + ' / ' + steps.length;
-    meta.append(join, people, counter);
+    if (view === 'start') {
+      var lobby = document.createElement('span');
+      lobby.className = 'xp-slide-counter';
+      lobby.textContent = uiText('presenter.lobbyLabel');
+      meta.append(lobby);
+    } else if (view !== 'summary') {
+      var join = document.createElement('span');
+      join.className = 'xp-join-pill';
+      var address = document.createElement('span');
+      address.className = 'xp-join-url';
+      address.textContent = location.host + '/doe-mee';
+      var code = document.createElement('strong');
+      code.className = 'xped-code';
+      code.textContent = SlideView.formatCode(LIVE_CODE);
+      join.append(address, code);
+      var people = document.createElement('span');
+      people.className = 'xp-count-pill';
+      people.textContent = uiText('presenter.participantsShort', { count: LIVE_PEOPLE });
+      var steps = liveRoute().map(function (entry) { return entry.step; });
+      var counter = document.createElement('span');
+      counter.className = 'xp-slide-counter';
+      counter.textContent = (steps.indexOf(step) + 1) + ' / ' + steps.length;
+      meta.append(join, people, counter);
+    }
     bar.append(brand, meta);
     return bar;
+  }
+
+  // The example code of the preview's session. Real codes never have a B, so it never leads to someone's session.
+  var LIVE_CODE = 'ABC234';
+  var LIVE_PEOPLE = 24;
+  // The slides of the presentation, in the presenter's order: the steps of the stations participants see.
+  function liveRoute() {
+    return (state.exp.modules || []).reduce(function (list, mod) {
+      if (mod.visibleToLearners === false) return list;
+      return list.concat((mod.steps || []).map(function (step) { return { mod: mod, step: step }; }));
+    }, []);
+  }
+
+  /* During the presentation the beamer goes from the waiting screen through every slide to the closing screen, as
+     the presenter does: no jumps after answers and no milestones in between. */
+  function renderLivePreview(visibleMods, language) {
+    var route = liveRoute();
+    var pos = state.previewPos;
+    var view = !route.length ? 'start' : pos.view === 'summary' || pos.view === 'start' ? pos.view : 'step';
+    var mod = visibleMods[pos.modIdx];
+    var at = view === 'step' ? Math.max(0, route.findIndex(function (entry) { return !!mod && entry.mod === mod && entry.step === (mod.steps || [])[pos.stepIdx]; })) : -1;
+    function go(nextView, index, direction) {
+      var entry = route[index] || route[0];
+      state.previewPos = Object.assign({}, state.previewPos, {
+        view: nextView, navDir: direction, navHistory: [],
+        modIdx: entry ? visibleMods.indexOf(entry.mod) : 0, stepIdx: entry ? entry.mod.steps.indexOf(entry.step) : 0,
+      });
+      renderPreviewMode();
+    }
+    var prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'xped-btn xped-btn-secondary';
+    prevBtn.append(Icons.icon('arrowLeft', 16), document.createTextNode(Model.ui(language, 'back')));
+    prevBtn.disabled = view === 'start';
+    prevBtn.addEventListener('click', function () {
+      if (view === 'summary') go('step', route.length - 1, 'prev');
+      else if (at > 0) go('step', at - 1, 'prev');
+      else go('start', 0, 'prev');
+    });
+    var nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'xped-btn xped-btn-primary';
+    nextBtn.append(document.createTextNode(Model.ui(language, 'next')), Icons.icon('arrowRight', 16));
+    nextBtn.disabled = view === 'summary' || !route.length;
+    nextBtn.addEventListener('click', function () {
+      if (view === 'start') go('step', 0, 'next');
+      else if (at < route.length - 1) go('step', at + 1, 'next');
+      else go('summary', at, 'next');
+    });
+    // The arrow keys use these buttons, so on the beamer they turn the pages and parts of a slide first.
+    previewTurn = {
+      prev: function () { if (!prevBtn.disabled) prevBtn.click(); },
+      next: function () { if (!nextBtn.disabled) nextBtn.click(); },
+    };
+    if (view === 'step') renderBeamerPreview(route[at].mod, route[at].step, language, prevBtn, nextBtn);
+    else renderBeamerScreen(view, language, prevBtn, nextBtn);
+  }
+
+  // The QR code's scripts, fetched the first time the waiting screen is shown, as on the course page.
+  var qrLoading = null;
+  function loadQR() {
+    var sources = document.querySelector('.ac-pv-bar').dataset;
+    function load(src) {
+      return new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = src;
+        document.head.append(script);
+      });
+    }
+    qrLoading = qrLoading || load(sources.qrSrc).then(function () { return load(sources.qrHelperSrc); })
+      .catch(function (error) { qrLoading = null; throw error; });
+    return qrLoading;
+  }
+
+  // The waiting screen with the code and the QR code, or the closing screen, as the presenter shows them.
+  function renderBeamerScreen(view, language, prevBtn, nextBtn) {
+    beamerLang = language;
+    var screen = document.createElement('div');
+    screen.className = 'xp-room el-beamer-screen';
+    var host = document.createElement('div');
+    host.className = 'el-beamer-host';
+    screen.append(beamerRoomBar(null, null, language, view), host);
+    var bar = document.createElement('div');
+    bar.className = 'el-beamer-bar';
+    bar.append(prevBtn, nextBtn);
+    previewContainerEl.replaceChildren(screen, bar);
+    if (state.beamerMount) state.beamerMount.destroy();
+    state.beamerMount = SlideView.mount(host, { wide: true });
+    // Without its scripts the waiting screen waits for them; it is drawn as soon as they are there.
+    if (view === 'start' && !window.XpedElearningQR) {
+      loadQR().then(function () { if (screen.isConnected) renderPreviewMode(); }, function () { /* The bar below still works. */ });
+      return;
+    }
+    var share = state.exp.share || {};
+    var node = view === 'start' ? beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE)
+      : beamerSlides.renderEnded({ resultsUrl: share.collectResponses ? Model.coursePaths(expeditionId).report : '' });
+    // The presenter's buttons on the closing screen belong to the presenter, not to the preview.
+    var actions = node.querySelector('.xp-ended-actions');
+    if (actions) actions.inert = true;
+    state.beamerMount.show(node);
   }
 
   // The slide exactly as the beamer shows it. A slide that needs two screens shows them one after the other.
@@ -9132,6 +9415,11 @@
   var pvBeamer = document.getElementById('el-pv-beamer');
   if (pvDesk && pvMob) {
     var setPvViewport = function (mode) {
+      if (academyUi) {
+        // The page the participant is on stays; the size is remembered for this situation.
+        state.previewViewports[previewSituation()] = mode;
+        rememberPreviewChoice();
+      }
       state.previewViewport = mode;
       [
         [pvDesk, 'desktop'],
@@ -9150,6 +9438,15 @@
     pvMob.addEventListener('click', function () { setPvViewport('mobile'); });
     if (pvBeamer) pvBeamer.addEventListener('click', function () { setPvViewport('beamer'); });
   }
+  // A course for both: on their own or during the presentation, each with its own sizes and pages, at the same step.
+  document.querySelectorAll('#el-pv-situation [data-situation]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (button.dataset.situation === previewSituation()) return;
+      state.previewSituation = button.dataset.situation;
+      rememberPreviewChoice();
+      renderPreviewMode();
+    });
+  });
 
   /* In the preview the arrow keys and Page Up / Page Down go to the previous or next page, as "Vorige" and
      "Volgende" do, in every width and on the start and closing pages. Whatever uses the arrows itself keeps them:
@@ -9328,6 +9625,12 @@
   });
 
   document.getElementById('el-preview-reset').addEventListener('click', function () {
+    // As a participant who opens the course or joins the session for the first time, in every size.
+    if (academyUi) {
+      state.previewConsent = '';
+      state.previewJoined = false;
+      if (phoneView) phoneView.reset();
+    }
     syncPreviewStartPosition();
     renderPreviewMode();
   });

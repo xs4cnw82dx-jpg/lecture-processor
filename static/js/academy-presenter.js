@@ -4,7 +4,6 @@
   var doc = document;
   var i18n = window.Xped && window.Xped.i18n ? window.Xped.i18n : { language: 'nl', t: function (k) { return k; } };
   var uiText = i18n.t;
-  var el = window.Xped.dom.el;
   var Icons = window.XpedElearningIcons;
   var expeditionId = doc.body.dataset.expeditionId || '';
 
@@ -476,24 +475,11 @@
 
   /* The room is thanked; the presenter starts the next session or opens what this one gave. */
   function renderEnded() {
-    var wrap = el('section', 'xp-ended');
-    wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
-    wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
-    var actions = el('div', 'xp-ended-actions');
-    var restartBtn = el('button', 'btn primary', uiText('presenter.newSession'));
-    restartBtn.type = 'button';
-    restartBtn.addEventListener('click', startAgain);
-    actions.append(restartBtn);
     // Live answers reach the course results only when the course collects responses.
-    if (state.expedition && state.expedition.storesAnswers) {
-      var resultsLink = el('a', 'btn', uiText('presenter.openResults'));
-      resultsLink.href = resultsUrl();
-      actions.append(resultsLink);
-    }
-    wrap.append(actions);
+    var wrap = slides.renderEnded({ onRestart: startAgain, resultsUrl: state.expedition && state.expedition.storesAnswers ? resultsUrl() : '' });
     canvas.show(wrap);
     // The end button that was pressed is gone; the next step is where the presenter continues.
-    restartBtn.focus({ preventScroll: true });
+    wrap.restartButton.focus({ preventScroll: true });
   }
   function resultsUrl() {
     return '/expedities/' + encodeURIComponent(expeditionId) + '/resultaten?meeting=' + encodeURIComponent(state.session.meeting || '');

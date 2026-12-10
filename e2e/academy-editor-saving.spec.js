@@ -170,7 +170,8 @@ test('leaving right after a translator saved waits for the merged save and goes 
 });
 
 test('every way out saves first: Presenteren right after typing opens the beamer with the edit and no browser question', async ({ academyPage: page, academyOrigin, request }) => {
-  const course = await createCourse(request, academyOrigin, 'Snel weg');
+  // Presenteren is there for a course that is presented.
+  const course = await createCourse(request, academyOrigin, 'Snel weg', [], draft => { draft.deliveryMode = 'presentation'; });
   await openStep(page, academyOrigin, course);
   const dialogs = [];
   page.on('dialog', dialog => { dialogs.push(dialog.type()); dialog.dismiss(); });

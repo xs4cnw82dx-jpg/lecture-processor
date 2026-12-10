@@ -164,19 +164,23 @@ test('a message stays at the edge of the screen while a dialog is open, clear of
   }
 });
 
-test('the dark course preview keeps its headings readable on the wide and beamer sizes', async ({ academyPage: page, academyOrigin, request }) => {
+test('the dark course preview keeps its headings readable on a laptop and on a phone', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await sharedCourse(request, academyOrigin);
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?modus=voorbeeld');
   await page.locator('[data-academy-preview-appearance="dark"]').first().click();
-  // The phone size shows the participant's own page in a frame, which has its own dark mode.
-  for (const size of ['Breed', 'Beamer']) {
-    await page.locator('button:visible', { hasText: size }).first().click();
-    const heading = page.locator('#el-preview-container h2, #el-preview-container h3').filter({ hasText: 'xPEDitieroute' }).first();
-    await expect(heading).toBeVisible();
-    for (const { text, contrast } of await readability(page, '#el-preview-container :is(h2, h3)')) {
-      expect(contrast, size + ': ' + text).toBeGreaterThanOrEqual(4.5);
-    }
+  const heading = page.locator('#el-preview-container h2, #el-preview-container h3').filter({ hasText: 'xPEDitieroute' }).first();
+  await expect(heading).toBeVisible();
+  for (const { text, contrast } of await readability(page, '#el-preview-container :is(h2, h3)')) {
+    expect(contrast, 'Laptop: ' + text).toBeGreaterThanOrEqual(4.5);
   }
+  // The phone shows the participant's own page as a phone set to dark does.
+  await page.getByRole('radio', { name: 'Telefoon' }).click();
+  const phone = page.frameLocator('.ac-phone-device iframe');
+  await expect(phone.locator('h2, h3').filter({ hasText: 'xPEDitieroute' }).first()).toBeVisible();
+  await expect(phone.locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
+  const frame = page.frames().find(item => item.url().includes('/telefoonvoorbeeld/'));
+  // The page fades to its dark background, as it does on a phone.
+  await expect.poll(async () => Math.min(...(await readability(frame, ':is(h2, h3)')).map(item => item.contrast))).toBeGreaterThanOrEqual(4.5);
 });
 
 test('on a touch screen every Studio control is at least 44 pixels high', async ({ browser, academyOrigin }) => {
