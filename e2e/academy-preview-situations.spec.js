@@ -328,3 +328,19 @@ test('a presentation has no jumps, so its outline warns about none', async ({ ac
   await expect(page.locator('.el-step-row').first()).toBeVisible();
   await expect(warning).toHaveCount(0);
 });
+
+test('Donker chosen while the phone\'s page is still on its way is the look it arrives in', async ({ academyPage: page, academyOrigin, request }) => {
+  await openCourse(page, request, academyOrigin, 'elearning');
+  await showPreview(page);
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/participant-view', async route => {
+    await held;
+    await route.continue();
+  });
+  await radio(page, 'Telefoon').click();
+  await radio(page, 'Donker').click();
+  release();
+  await expect(page.locator('.ac-phone-device')).toHaveAttribute('data-appearance', 'dark');
+  await expect(phone(page).locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
+});

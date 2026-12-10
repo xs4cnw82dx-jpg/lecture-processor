@@ -3088,7 +3088,7 @@
   function updateCanvasWidth() {
     // The waiting screen is a beamer, so it has no phone width; the switch for it goes while it shows.
     var beamer = showsWaitingScreen();
-    vpDesk.parentNode.hidden = beamer;
+    vpDesk.parentNode.classList.toggle('is-unused', beamer);
     var simulatePhone = !beamer && state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
     canvasFrameEl.classList.toggle('is-mobile', simulatePhone);
     canvasFrameEl.setAttribute('aria-label', simulatePhone ? uiText('Editing canvas at phone width') : uiText('Editing canvas at available width'));
@@ -3178,6 +3178,7 @@
     // UX-029: Crisp non-redundant outer breadcrumb ("Station N · Step M of K · LANG")
     canvasCrumbEl.textContent = uiText('Station ') + (modIndex + 1) + uiText(' · Step ') + (stepIndex + 1) + uiText(' of ') + (pair.mod.steps || []).length + ' · ' + lang.toUpperCase();
     stageFooterEl.hidden = false;
+    document.getElementById('el-notes-drawer').hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
     if (presenterNotesEl) {
       presenterNotesEl.value = pair.step.presenterNotes || '';
@@ -5892,8 +5893,9 @@
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
     }, false));
     if (alone) buildOwnStartSettings(sp, lang);
-    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+    // The end cards have their own place in the outline; the waiting screen's panel keeps to the waiting screen.
+    if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+    else if (!lobby) addButton(uiText('endCards.open'), false, openEndCards);
   }
 
   /* What only the start and closing pages of a course followed on its own show: the intro video, highlights and
@@ -9340,13 +9342,21 @@
   var canvasLobbyMount = null;
   function renderWaitingScreen(lang) {
     canvasCrumbEl.textContent = uiText('preview.lobby') + ' · ' + lang.toUpperCase();
-    stageFooterEl.hidden = true;
+    // Below the screen, where a step says whether it fits the beamer, without the notes that belong to steps.
+    stageFooterEl.hidden = false;
+    document.getElementById('el-notes-drawer').hidden = true;
+    document.getElementById('el-presenter-notes-drawer').hidden = true;
     beamerLang = '';
     var screen = document.createElement('div');
     screen.className = 'xp-room el-beamer-screen';
     var host = document.createElement('div');
     host.className = 'el-beamer-host';
     screen.append(beamerRoomBar(null, null, lang, 'start'), host);
+    // Whether the texts fit beside the QR code, as the bar below a slide says whether a step fits the beamer.
+    var fitNote = document.createElement('span');
+    fitNote.className = 'el-beamer-fit';
+    fitNote.setAttribute('role', 'status');
+    readabilityBarEl.replaceChildren(fitNote);
     canvasCardEl.replaceChildren(screen);
     canvasLobbyMount = SlideView.mount(host, { wide: true });
     if (!window.XpedElearningQR) {
@@ -9354,12 +9364,22 @@
       return;
     }
     var sp = state.exp.startPage;
-    var hints = { title: uiText('preview.lobbyTitleHint'), subtitle: uiText('preview.lobbySubtitleHint') };
+    // An empty title shows what the beamer shows instead: the name of the course.
+    var hints = { title: state.exp.title || uiText('preview.lobbyTitleHint'), subtitle: uiText('preview.lobbySubtitleHint') };
+    var lobby;
+    function showFit() {
+      if (!lobby || !lobby.isConnected) return;
+      var size = lobby.refit();
+      var fits = lobby.dataset.fits === 'true';
+      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : size === '100' ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
+      fitNote.classList.toggle('is-split', !fits || size !== '100');
+    }
     var writable = canEditStructure() ? {
       edit: function (field, node) {
         Model.bindEditableText(node, hints[field], true, function (value) {
           value = keepWithin(value, Model.textLimit('startPage', field));
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
+          showFit();
         });
         // A title is one line: Enter finishes it, as on the start page.
         if (field === 'title') {
@@ -9372,7 +9392,11 @@
         }
       },
     } : null;
-    canvasLobbyMount.show(beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable));
+    lobby = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable);
+    canvasLobbyMount.show(lobby);
+    showFit();
+    // Text measured before its font arrived is measured again.
+    if (document.fonts) document.fonts.ready.then(showFit);
   }
 
   // The QR code's scripts, fetched the first time the waiting screen is shown, as on the course page.

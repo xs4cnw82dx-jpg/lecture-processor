@@ -22,6 +22,10 @@
   var ROOMY = 0.85;
   // Words in a drawing smaller than this, in canvas pixels, cannot be read from the back of a room.
   var READABLE = 15;
+  // The sizes, in percent, that the texts of the start screen step through until they fit.
+  var LOBBY_SIZES = ['100', '88', '76', '64'];
+  // The smallest height, in canvas pixels, at which the start screen still shows its picture.
+  var LOBBY_ART = 160;
 
 
   var mounts = 0;
@@ -880,6 +884,23 @@
       wrap.append(left, right);
       wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
       wrap.updateCount(participantCount);
+      // The canvas lays the screen out when it shows it, and again for another width: the texts take the largest of
+      // the sizes that fits. data-fits says whether even the smallest does.
+      // A picture that the texts leave too little room for is left out rather than shown as a thumbnail.
+      wrap.layoutSlide = function () {};
+      wrap.refit = function () {
+        var art = left.querySelector('.xp-lobby-art');
+        var fits = false;
+        delete wrap.dataset.art;
+        wrap.dataset.fit = LOBBY_SIZES[0];
+        if (art && art.offsetHeight < LOBBY_ART) wrap.dataset.art = 'left-out';
+        for (var i = 0; i < LOBBY_SIZES.length && !fits; i += 1) {
+          wrap.dataset.fit = LOBBY_SIZES[i];
+          fits = left.scrollHeight <= left.clientHeight + 1;
+        }
+        wrap.dataset.fits = String(fits);
+        return wrap.dataset.fit;
+      };
       return wrap;
     }
 

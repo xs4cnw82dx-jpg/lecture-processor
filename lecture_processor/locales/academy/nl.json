@@ -997,6 +997,8 @@
     "preview.lobbyHint": "Schrijf de titel en de ondertitel op het wachtscherm zelf. De afbeelding kies je hieronder.",
     "preview.lobbyTitleHint": "Titel op het wachtscherm",
     "preview.lobbySubtitleHint": "Korte tekst onder de titel",
+    "preview.lobbyShrunk": "De tekst staat kleiner om naast de QR-code te passen. Een kortere tekst blijft groot.",
+    "preview.lobbyTooLong": "Deze tekst past niet op het wachtscherm. Maak de titel of de ondertitel korter.",
     "preview.showLobby": "Wachtscherm bekijken",
     "builder.stepSettings": "Instellingen van deze stap",
     "builder.stepPreview": "Voorbeeld",

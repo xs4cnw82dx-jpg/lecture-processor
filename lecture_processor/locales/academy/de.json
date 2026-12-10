@@ -997,6 +997,8 @@
     "preview.lobbyHint": "Schreiben Sie Titel und Untertitel direkt auf den Wartebildschirm. Das Bild wählen Sie unten aus.",
     "preview.lobbyTitleHint": "Titel auf dem Wartebildschirm",
     "preview.lobbySubtitleHint": "Kurzer Text unter dem Titel",
+    "preview.lobbyShrunk": "Der Text wird kleiner dargestellt, damit er neben den QR-Code passt. Ein kürzerer Text bleibt groß.",
+    "preview.lobbyTooLong": "Dieser Text passt nicht auf den Wartebildschirm. Kürzen Sie den Titel oder den Untertitel.",
     "preview.showLobby": "Wartebildschirm ansehen",
     "builder.stepSettings": "Einstellungen dieses Schritts",
     "builder.stepPreview": "Vorschau",

@@ -40,6 +40,9 @@ test('a presentation\'s start page is its waiting screen, written on as the beam
   await expect(panel(page).getByText('Link naar een introductievideo (YouTube of Vimeo)')).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: 'Kernpunt aan startpagina toevoegen' })).toHaveCount(0);
   await expect(panel(page).locator('.el-completion-settings')).toHaveCount(0);
+  // The end cards have their own place in the outline.
+  await expect(panel(page).getByRole('button', { name: 'Eindkaarten bewerken' })).toHaveCount(0);
+  await expect(page.locator('#el-readability-bar .el-beamer-fit')).toHaveText('Past op de beamer');
   // The canvas width belongs to pages; a beamer has one.
   await expect(page.locator('#el-vp-mobile')).toBeHidden();
 
@@ -67,11 +70,12 @@ test('a presentation\'s start page is its waiting screen, written on as the beam
 });
 
 test('an empty title or subtitle of the waiting screen says what goes there', async ({ academyPage: page, academyOrigin, request }) => {
-  await openStartPage(page, request, academyOrigin, 'presentation', starter => {
+  const { expedition } = await openStartPage(page, request, academyOrigin, 'presentation', starter => {
     starter.startPage.title = { nl: '', de: '', en: '' };
     starter.startPage.subtitle = { nl: '', de: '', en: '' };
   });
-  await expect(lobby(page).locator('.xp-lobby-title')).toHaveAttribute('data-placeholder', 'Titel op het wachtscherm');
+  // Without a title the beamer shows the name of the course, so the editor shows that name as the hint.
+  await expect(lobby(page).locator('.xp-lobby-title')).toHaveAttribute('data-placeholder', expedition.title);
   await expect(lobby(page).locator('.xp-lobby-title')).toHaveText('');
   await expect(lobby(page).locator('.xp-lobby-sub')).toHaveAttribute('data-placeholder', 'Korte tekst onder de titel');
 });
@@ -158,4 +162,94 @@ test('the results page and the library offer Presenteren for courses that are pr
   };
   expect(await actions('Avond over pijn')).toContain('Presenteren');
   expect(await actions('Zelf door de pijn')).not.toContain('Presenteren');
+});
+
+test('the author\'s line breaks in the subtitle stay, on the preview beamer and in the room', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition, saved } = await openStartPage(page, request, academyOrigin, 'presentation');
+  const lines = locator => locator.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+  });
+  // Enter in the subtitle starts a new line, as it does in a text field.
+  const subtitle = lobby(page).locator('.xp-lobby-sub');
+  await subtitle.fill('Welkom allemaal.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Scan de code.');
+  await expect.poll(async () => (await saved()).startPage.subtitle.nl).toBe('Welkom allemaal.\nScan de code.');
+
+  await page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
+  await page.getByRole('radio', { name: 'Wachtscherm' }).click();
+  const beamer = page.locator('#el-preview-container .xp-lobby-sub');
+  await expect(beamer).toHaveText(/Welkom allemaal\.\s+Scan de code\./);
+  await expect(beamer).toHaveCSS('white-space', 'pre-line');
+  expect(await lines(beamer)).toBe(2);
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  const room = page.locator('.xp-lobby-sub');
+  await expect(room).toHaveText(/Welkom allemaal\.\s+Scan de code\./);
+  expect(await lines(room)).toBe(2);
+});
+
+test('long texts on the waiting screen get smaller to fit beside the QR code, and the editor says so', async ({ academyPage: page, academyOrigin, request }) => {
+  const words = 'Een lange zin over pijn, over het alarm in het lichaam en over wat je zelf kunt doen. ';
+  // The longest title and subtitle the fields allow.
+  await openStartPage(page, request, academyOrigin, 'presentation', starter => {
+    starter.startPage.title = { nl: words.repeat(4).slice(0, 300).trim(), de: '', en: '' };
+    starter.startPage.subtitle = { nl: words.repeat(12).slice(0, 1000).trim(), de: '', en: '' };
+  });
+  const screen = lobby(page);
+  const note = page.locator('#el-readability-bar .el-beamer-fit');
+  await expect(screen).toHaveAttribute('data-fits', 'true');
+  expect(Number(await screen.getAttribute('data-fit'))).toBeLessThan(100);
+  await expect(note).toHaveText('De tekst staat kleiner om naast de QR-code te passen. Een kortere tekst blijft groot.');
+  // The picture makes room first, rather than shrinking to a thumbnail.
+  await expect(screen.locator('.xp-lobby-art')).toBeHidden();
+  // The texts stay in their column, clear of the QR code, and within the screen.
+  const boxes = await screen.evaluate(node => {
+    const box = element => element.getBoundingClientRect();
+    return { title: box(node.querySelector('.xp-lobby-title')), sub: box(node.querySelector('.xp-lobby-sub')), card: box(node.querySelector('.xp-lobby-qr-card')), screen: box(node) };
+  });
+  expect(Math.max(boxes.title.right, boxes.sub.right)).toBeLessThanOrEqual(boxes.card.left);
+  expect(boxes.title.top).toBeGreaterThanOrEqual(boxes.screen.top - 1);
+  expect(boxes.sub.bottom).toBeLessThanOrEqual(boxes.screen.bottom + 1);
+  // Line after line does not fit even at the smallest size: the editor asks for a shorter text.
+  await screen.locator('.xp-lobby-sub').fill('Regel\n'.repeat(40).trim());
+  await expect(note).toHaveText('Deze tekst past niet op het wachtscherm. Maak de titel of de ondertitel korter.');
+  await expect(screen).toHaveAttribute('data-fits', 'false');
+  // Short again: full size, with the picture.
+  await screen.locator('.xp-lobby-title').fill('Samen sterker');
+  await screen.locator('.xp-lobby-sub').fill('Scan de code.');
+  await expect(note).toHaveText('Past op de beamer');
+  await expect(screen).toHaveAttribute('data-fit', '100');
+  await expect(screen.locator('.xp-lobby-art')).toBeVisible();
+});
+
+test('a stale "Ga verder met presenteren" on the results page never starts a new presentation', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode: 'elearning' } })).json();
+  const live = '/api/elearning/expeditions/' + expedition.id + '/live-sessions';
+  const status = async () => (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-status', { headers: AUTH })).json()).session;
+  const started = await (await request.post(academyOrigin + live, { headers: AUTH, data: {} })).json();
+  await page.clock.install();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  const present = page.locator('#academy-report-present');
+  await expect(present).toHaveText('Ga verder met presenteren');
+  // Stopped elsewhere; the button still stands, but following it checks first and leads nowhere.
+  expect((await request.patch(academyOrigin + '/api/elearning/live-sessions/' + started.session.code, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
+  await present.click();
+  await expect(present).toBeHidden();
+  await expect(page).toHaveURL(/\/resultaten/);
+  expect(await status()).toBeNull();
+
+  // Coming back into view asks again, at most once in five seconds.
+  const again = await (await request.post(academyOrigin + live, { headers: AUTH, data: {} })).json();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.fastForward(5_100);
+  await expect(present).toHaveText('Ga verder met presenteren');
+  await expect(present).toBeVisible();
+  // While it runs, the button continues it.
+  await present.click();
+  await expect(page).toHaveURL(/\/presenteren/);
+  await expect(page.locator('.xp-qr-code-big')).toHaveText(again.session.code.slice(0, 3) + ' ' + again.session.code.slice(3));
 });
