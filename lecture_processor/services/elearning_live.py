@@ -66,6 +66,8 @@ _RESULTS_CHECK_SECONDS = 2.0
 _PRESENTER_CHECK_SECONDS = 30.0
 _MAX_PRESENTER_CHECKS = 1000
 _MAX_RUNNING_INDEX = 2000
+# Presenters of one course whose running session the course page looks for.
+_MAX_LISTED_PRESENTERS = 50
 # Phones wait between 2 and 6 seconds between two questions to the server, longer in a larger room.
 POLL_AFTER_MIN = 2.0
 POLL_AFTER_MAX = 6.0
@@ -1212,6 +1214,49 @@ def get_running_session(runtime, expedition_id: str):
         session_doc = entry['session']
     return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                    expedition=_presenter_course(course, share))
+
+
+def _live_brief(code: str, session: dict) -> dict:
+    """What the course page shows of a running session: its code, and since when it runs."""
+    return {'code': code, 'status': _status(session), 'startedAt': session.get('createdAt')}
+
+
+def _others_running(db, expedition_id: str, uid: str) -> list[dict]:
+    """The running sessions of the course's other presenters, newest first.
+
+    One small query names every presenter's last session of the course; the sessions themselves
+    come from this process when it has them, which it keeps for every running one.
+    """
+    others = []
+    rows = db.list(RUNNING_COLLECTION, 'expedition_id', expedition_id, limit=_MAX_LISTED_PRESENTERS,
+                   fields=['code', 'ownerUid'])
+    for row in rows:
+        presenter, code = row.get('ownerUid'), str(row.get('code') or '')
+        if not presenter or presenter == uid or not code:
+            continue
+        try:
+            session, _ = _load_session(db, code)
+        except model.ElearningError:
+            continue
+        if _running(session) and session.get('ownerUid') == presenter and session.get('expedition_id') == expedition_id:
+            others.append((code, session))
+    others.sort(key=lambda found: float(found[1].get('updatedAt') or 0), reverse=True)
+    return [_live_brief(code, session) for code, session in others]
+
+
+def get_course_live_status(runtime, expedition_id: str):
+    """GET /api/elearning/expeditions/<id>/live-status: the presentations of a course that run now.
+
+    For the course page, which asks every half minute while it is in view. `session` is the
+    asker's own running session, which they continue or stop there; `others` are those of other
+    presenters of the course. Who may present the course may ask; no slides or course are sent.
+    """
+    db, _stub, uid = _authorize_presenter(runtime, expedition_id)
+    # _resumable_session has just checked the session and keeps it in this process.
+    code = _resumable_session(db, expedition_id, uid)
+    own = _load_session(db, code)[0] if code else None
+    return jsonify(session=_live_brief(code, own) if _running(own) else None,
+                   others=_others_running(db, expedition_id, uid))
 
 
 def get_presenter_state(runtime, raw_code: str):

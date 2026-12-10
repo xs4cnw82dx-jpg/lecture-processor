@@ -18,6 +18,8 @@
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
   const MAX_GROUPS = 50;
   let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
+  const LIVE_EVERY = 30000;
+  let liveStatus = null, liveKey = '', liveTimer = 0, liveAsking = false;
   const content = $('content');
 
   function node(tag, value, className) {
@@ -79,10 +81,10 @@
     return result && typeof result.error === 'string' && result.error ? uiText(result.error) : uiText('workspace.retryPrompt');
   }
 
-  async function api(url, body, version = epoch) {
+  async function api(url, body, version = epoch, method = 'POST') {
     if (!isCurrent(version)) throw new Error(uiText('workspace.signInAgain'));
     const response = await client.authFetch(url, body === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     const result = await readJson(response);
     if (!isCurrent(version)) throw new Error(uiText('workspace.accountChanged'));
@@ -489,11 +491,11 @@
       status.setAttribute('role', 'alert');
     }
   }
-  // One main button: a presentation is presented, anything else is edited first.
+  // One main button: a presentation is presented, anything else is edited first. A presentation that runs is continued.
   function showPrimaryAction(course) {
     const edit = $('edit'), present = $('present');
     if (!present || course.role === 'translate') return;
-    const presenting = course.deliveryMode === 'presentation';
+    const presenting = course.deliveryMode === 'presentation' || !!liveStatus?.session;
     present.classList.toggle('is-secondary', !presenting);
     edit.classList.toggle('is-secondary', presenting);
     if (presenting) edit.before(present); else present.before(edit);
@@ -1288,23 +1290,81 @@
     $('team-list').replaceChildren(filters, card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
-  // Set by the presenter page in this browser; the session itself stops after 12 idle hours.
-  function showRunningPresentation() {
-    const link = $('present');
-    if (!link) return;
-    let seen = 0;
-    try { seen = Number(localStorage.getItem('xped-presenting:' + courseId)) || 0; } catch { /* no reminder in a private window */ }
-    if (Date.now() - seen > 12 * 3600 * 1000) return;
-    link.textContent = uiText('workspace.presentResume');
-    link.classList.add('primary');
-    link.closest('.xc-hero-actions').after(node('p', uiText('workspace.presentRunning'), 'xc-running-note'));
+  // Whether a presentation of this course runs now, as the server knows it: on any device, and also when it
+  // ended elsewhere. Only who may present asks, when the page opens, every half minute while it is in view
+  // and when it comes back into view.
+  function checkLive() {
+    clearTimeout(liveTimer);
+    if (!$('present') || teamPage || !workspace || liveAsking) return;
+    const version = epoch;
+    liveAsking = true;
+    api('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/live-status', undefined, version)
+      .then(result => { if (isCurrent(version)) showLive(result); })
+      .catch(() => { /* What the page shows stays until the next check. */ })
+      .finally(() => {
+        if (version !== epoch) return;
+        liveAsking = false;
+        if (!doc.hidden) liveTimer = setTimeout(checkLive, LIVE_EVERY);
+      });
+  }
+  function codeText(code) { return code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code; }
+  // Your own presentation is continued or stopped here; one of a colleague is only mentioned.
+  function showLive(status) {
+    const present = $('present');
+    const own = status?.session || null, shown = own || status?.others?.[0] || null;
+    const key = shown ? (own ? 'own:' : 'other:') + shown.code : '';
+    liveStatus = status;
+    if (!present || key === liveKey) return;
+    liveKey = key;
+    present.textContent = own ? uiText('workspace.presentResume') : uiText('workspace.present');
+    showPrimaryAction(workspace.course);
+    // Focus on the stop button of a presentation that ended meanwhile goes to the button that starts one.
+    const focused = $('live')?.contains(doc.activeElement);
+    $('live')?.remove();
+    if (focused && !own) present.focus();
+    if (!shown) return;
+    const strip = node('div', null, 'xc-live');
+    strip.id = 'xc-live';
+    const badge = node('span', null, 'xc-live-badge');
+    const dot = node('span', null, 'xc-live-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    badge.append(dot, uiText('workspace.presentLive'));
+    const mark = '\u2063';
+    const message = own ? uiText('workspace.presentLiveOwn', { code: mark }) : uiText('workspace.presentLiveOther', { code: mark });
+    const [before, after = ''] = message.split(mark);
+    const text = node('p', null, 'xc-live-text');
+    // The code stays on one line with the word before it.
+    text.append(before.replace(/ $/, '\u00a0'), userText('strong', codeText(shown.code)), after);
+    strip.append(badge, text);
+    const stop = own && action(uiText('workspace.presentStop'), () => stopDialog(own.code), 'btn small danger xc-live-stop');
+    if (stop) strip.append(stop);
+    present.closest('.xc-hero-actions').after(strip);
+    if (focused && stop) stop.focus();
+  }
+  // Stopping takes the same way as the end button of the presenter: phones get their closing card.
+  function stopDialog(code) {
+    const kept = workspace.course.share?.collectResponses;
+    const help = node('p', uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
+    dialog(uiText('workspace.presentStopTitle'), [help], uiText('workspace.presentStopConfirm'), async () => {
+      const version = epoch;
+      try {
+        await api('/api/elearning/live-sessions/' + encodeURIComponent(code), { status: 'ended' }, version, 'PATCH');
+      } catch (error) {
+        // A session that is gone is over as well.
+        if (error.status !== 404) throw error;
+      }
+      if (!isCurrent(version)) return;
+      // The stop button is gone; the presentation can be started again from the same place.
+      $('dialog').addEventListener('close', () => $('present')?.focus(), { once: true });
+      showLive({ session: null, others: liveStatus?.others || [] });
+      notice(uiText('workspace.presentStopped'));
+    }, { danger: true });
   }
   function bindControls() {
     const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);
-    showRunningPresentation();
     const frame = $('dialog');
     $('cancel').addEventListener('click', clearDialog); $('close').addEventListener('click', clearDialog);
     frame.addEventListener('click', event => {
@@ -1339,7 +1399,8 @@
     if ($('dialog')?.open) $('dialog').close();
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
-    identity = user; task = workspace = sharing = loading = null;
+    identity = user; task = workspace = sharing = loading = liveStatus = null;
+    clearTimeout(liveTimer); liveAsking = false; liveKey = '';
     content.replaceChildren();
     doc.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (!user || !user.emailVerified) {
@@ -1360,7 +1421,7 @@
         courses: result.course ? [{role: result.course.role}] : [],
       } }));
       bindControls();
-      if (teamPage) showTeam(); else showCourse();
+      if (teamPage) showTeam(); else { showCourse(); checkLive(); }
       $('state').hidden = true; content.setAttribute('aria-busy','false');
     } catch (error) {
       if (!isCurrent(version)) return;
@@ -1372,6 +1433,9 @@
   }
   $('retry').addEventListener('click', () => load(auth?.currentUser));
   window.addEventListener('hashchange', showView);
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) clearTimeout(liveTimer); else checkLive(); });
+  // Back from the presenter, the browser may show this page as it was left.
+  window.addEventListener('pageshow', event => { if (event.persisted) checkLive(); });
   try {
     auth = window.Xped.bootstrap.getAuth();
     client = window.Xped.auth.createAuthClient(auth);

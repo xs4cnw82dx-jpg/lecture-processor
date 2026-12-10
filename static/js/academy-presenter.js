@@ -624,7 +624,6 @@
 
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
-    rememberPresenting(!isEnded);
     renderStage(slide, idx, isEnded);
   }
 
@@ -692,18 +691,9 @@
     window.Xped.ux.refreshEnhancedSelect(groupSelect);
   }
 
-  // The course page reads this to offer a way back into a presentation that is still running.
   function courseTitle() {
     var expedition = state.expedition || {};
     return loc(expedition.startPage && expedition.startPage.title) || expedition.title || uiText('presenter.brandTitle');
-  }
-
-  function rememberPresenting(running) {
-    try {
-      var key = 'xped-presenting:' + expeditionId;
-      if (running) localStorage.setItem(key, String(Date.now()));
-      else localStorage.removeItem(key);
-    } catch (_) { /* private window: the course page simply shows no reminder */ }
   }
 
   // The stage is drawn again only for another slide. Results, answers and the other

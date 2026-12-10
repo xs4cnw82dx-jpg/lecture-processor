@@ -64,6 +64,7 @@ EXPECTED_ROUTES = [
     ('PATCH', '/api/elearning/live-sessions/<code>', 'elearning.api_live_session_update'),
     ('GET', '/api/elearning/expeditions/<expedition_id>/participant-view', 'elearning.api_participant_view'),
     ('GET', '/api/elearning/expeditions/<expedition_id>/live-sessions', 'elearning.api_live_session_running'),
+    ('GET', '/api/elearning/expeditions/<expedition_id>/live-status', 'elearning.api_live_session_status'),
     ('POST', '/api/elearning/expeditions/<expedition_id>/live-sessions', 'elearning.api_live_session_create'),
     ('POST', '/api/elearning/public/live/<code>/answer', 'elearning.api_public_live_answer'),
 
