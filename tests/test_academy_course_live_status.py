@@ -60,20 +60,65 @@ def test_only_people_who_may_present_the_course_may_ask(live_env):
     assert client.get(STATUS, headers=_auth()).json['others'] == []
 
 
-def test_a_later_status_read_reads_only_the_list_of_presenters(live_env, monkeypatch):
+def test_a_status_read_costs_the_presenter_check_and_one_query(live_env, monkeypatch):
     client, db = live_env
     _seed_presentation_course(db)
     _share_with_editor(db)
     _start(client)
-    assert client.get(STATUS, headers=_auth()).json['session']
-    assert client.get(STATUS, headers=_auth('outsider')).json['others']
+    for uid in ('owner', 'outsider'):
+        assert client.get(STATUS, headers=_auth(uid)).status_code == 200
     reads = []
     for name in ('get', 'list', 'get_many'):
         real = getattr(db, name)
-        monkeypatch.setattr(db, name, lambda *args, _real=real, **kw: reads.append(args[0]) or _real(*args, **kw))
+        monkeypatch.setattr(db, name, lambda *args, _real=real, _name=name, **kw:
+                            reads.append((_name, args[0], kw.get('fields'))) or _real(*args, **kw))
+    # Within the 30-second presenter check only the presenters of the course are listed.
     for uid in ('owner', 'outsider'):
         assert client.get(STATUS, headers=_auth(uid)).status_code == 200
-    assert reads == ['elearning_live_running', 'elearning_live_running']
+    assert [(name, path) for name, path, _ in reads] == [('list', 'elearning_live_running')] * 2
+    # The page asks 30 seconds after each answer, just after that check: access is checked again with the
+    # course's access fields only, and the sessions still come from memory.
+    reads.clear()
+    later = elearning_live._now() + 31
+    monkeypatch.setattr(elearning_live, '_now', lambda: later)
+    assert client.get(STATUS, headers=_auth()).json['session']
+    course_reads = [fields for _, path, fields in reads if path == 'elearning_expeditions/pres-course']
+    assert len(course_reads) == 1 and course_reads[0]
+    assert [path for name, path, _ in reads if name == 'list'] == ['elearning_live_running']
+    assert not [path for _, path, _ in reads if path.startswith('elearning_live_sessions')]
+
+
+def test_a_colleagues_ended_session_leaves_memory_while_the_course_page_keeps_asking(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    _share_with_editor(db)
+    colleague = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth('outsider'),
+                            json={}).json['session']['code']
+    # The owner's own session keeps running; every status read also clears unused sessions from memory.
+    own = _start(client)
+    assert [other['code'] for other in client.get(STATUS, headers=_auth()).json['others']] == [colleague]
+    assert client.patch(f'/api/elearning/live-sessions/{colleague}', headers=_auth('outsider'),
+                        json={'status': 'ended'}).status_code == 200
+    now = [elearning_live._now()]
+    monkeypatch.setattr(elearning_live, '_now', lambda: now[0])
+    for _ in range(5):
+        assert client.get(STATUS, headers=_auth()).json['others'] == []
+        now[0] += 5 * 60
+    assert colleague not in elearning_live._LIVE_CACHE and own in elearning_live._LIVE_CACHE
+
+
+def test_the_course_page_gets_the_running_presentation_with_its_content(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    _share_with_editor(db)
+    hub = '/api/academy/courses/pres-course/workspace'
+    assert client.get(hub, headers=_auth()).json['live'] == {'session': None, 'others': []}
+    code = _start(client)
+    assert client.get(hub, headers=_auth()).json['live']['session']['code'] == code
+    assert [other['code'] for other in client.get(hub, headers=_auth('outsider')).json['live']['others']] == [code]
+    # A translator opens the course page but does not present: nothing about live sessions.
+    translator = client.get(hub, headers=_auth('translator'))
+    assert translator.status_code == 200 and 'live' not in translator.json
 
 
 @pytest.mark.parametrize('stopped_from', ['course page', 'presenter'])

@@ -2448,6 +2448,8 @@
     "workspace.presentStopKept": "De antwoorden blijven bewaard in de resultaten.",
     "workspace.presentStopConfirm": "Stoppen",
     "workspace.presentStopped": "De presentatie is gestopt.",
+    "workspace.presentStopOther": "Er loopt nu een andere presentatie, met code {code}. Wil je die stoppen?",
+    "workspace.presentAlreadyStopped": "De presentatie was al gestopt.",
     "workspace.trashHeading": "Expeditie verwijderen",
     "workspace.trashHelp": "De deelnemerslink werkt dan niet meer en een lopende presentatie stopt. Je resultaten blijven bewaard. Je kunt de expeditie 30 dagen terugzetten vanuit de prullenbak.",
     "workspace.trashTitle": "Naar de prullenbak?",

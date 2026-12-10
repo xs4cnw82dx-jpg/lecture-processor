@@ -698,15 +698,17 @@ def _stored_running_code(db, expedition_id: str, uid: str) -> str:
     return str(pointer.get('code') or '')
 
 
-def _resumable_session(db, expedition_id: str, uid: str) -> str:
+def _resumable_session(db, expedition_id: str, uid: str, pointed: str | None = None) -> str:
     """The code of this presenter's running session for the course, if there is one.
 
     Sessions start in this process, so after the first look it knows the answer without a read.
+    `pointed` is the code the presenter's pointer names, when the caller has read it already.
+    A session found to have ended is not looked at again, so it leaves this process's memory in time.
     """
     with _LIVE_LOCK:
         known = _RUNNING.get((expedition_id, uid))
     if known is None:
-        known = _stored_running_code(db, expedition_id, uid)
+        known = pointed if pointed is not None else _stored_running_code(db, expedition_id, uid)
     if known:
         try:
             session, _ = _load_session(db, known)
@@ -1221,42 +1223,50 @@ def _live_brief(code: str, session: dict) -> dict:
     return {'code': code, 'status': _status(session), 'startedAt': session.get('createdAt')}
 
 
-def _others_running(db, expedition_id: str, uid: str) -> list[dict]:
-    """The running sessions of the course's other presenters, newest first.
+def _held_session(code: str) -> dict | None:
+    """A session this process holds, without counting the look as a use: unused sessions must still leave."""
+    with _LIVE_LOCK:
+        entry = _LIVE_CACHE.get(code)
+        return entry['session'] if entry else None
 
-    One small query names every presenter's last session of the course; the sessions themselves
-    come from this process when it has them, which it keeps for every running one.
+
+def live_status(db, expedition_id: str, uid: str) -> dict:
+    """The presentations of a course that run now, for a presenter of the course.
+
+    `session` is this presenter's own running session, which the course page continues or stops;
+    `others` are those of the other presenters of the course, newest first. One small query lists
+    the presenters' pointers; which session runs comes from this process (see _resumable_session).
     """
-    others = []
     rows = db.list(RUNNING_COLLECTION, 'expedition_id', expedition_id, limit=_MAX_LISTED_PRESENTERS,
                    fields=['code', 'ownerUid'])
-    for row in rows:
-        presenter, code = row.get('ownerUid'), str(row.get('code') or '')
-        if not presenter or presenter == uid or not code:
-            continue
-        try:
-            session, _ = _load_session(db, code)
-        except model.ElearningError:
-            continue
-        if _running(session) and session.get('ownerUid') == presenter and session.get('expedition_id') == expedition_id:
-            others.append((code, session))
+    pointed = {row['ownerUid']: str(row.get('code') or '') for row in rows if row.get('ownerUid')}
+    # Without a pointer this presenter has no session, unless the list was cut off.
+    own_pointer = pointed.get(uid, '' if len(rows) < _MAX_LISTED_PRESENTERS else None)
+    own = _resumable_session(db, expedition_id, uid, pointed=own_pointer)
+    session = _held_session(own) if own else None
+    others = []
+    for presenter, code in pointed.items():
+        running = _resumable_session(db, expedition_id, presenter, pointed=code) if presenter != uid else ''
+        current = _held_session(running) if running else None
+        if current:
+            others.append((running, current))
     others.sort(key=lambda found: float(found[1].get('updatedAt') or 0), reverse=True)
-    return [_live_brief(code, session) for code, session in others]
+    return {'session': _live_brief(own, session) if session else None,
+            'others': [_live_brief(code, current) for code, current in others]}
 
 
 def get_course_live_status(runtime, expedition_id: str):
     """GET /api/elearning/expeditions/<id>/live-status: the presentations of a course that run now.
 
-    For the course page, which asks every half minute while it is in view. `session` is the
-    asker's own running session, which they continue or stop there; `others` are those of other
-    presenters of the course. Who may present the course may ask; no slides or course are sent.
+    Who may present the course may ask; no slides or course content are sent. The course page
+    gets the first answer with its own content and asks again 30 seconds after each answer while
+    it is in view. That is just past the 30-second presenter check (see _authorize_presenter),
+    so each of those reads verifies the sign-in with Firebase, revocation included, and reads the
+    account's deletion marker, the access fields of the course and, for its owner, the author
+    invitation, before the one query of live_status.
     """
     db, _stub, uid = _authorize_presenter(runtime, expedition_id)
-    # _resumable_session has just checked the session and keeps it in this process.
-    code = _resumable_session(db, expedition_id, uid)
-    own = _load_session(db, code)[0] if code else None
-    return jsonify(session=_live_brief(code, own) if _running(own) else None,
-                   others=_others_running(db, expedition_id, uid))
+    return jsonify(**live_status(db, expedition_id, uid))
 
 
 def get_presenter_state(runtime, raw_code: str):

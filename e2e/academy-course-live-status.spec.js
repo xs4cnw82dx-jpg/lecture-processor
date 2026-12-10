@@ -5,10 +5,18 @@ const EDITOR = { uid: 'preview-editor', email: 'editor@example.test', token: 'ac
 const TRANSLATOR = { uid: 'preview-translator', email: 'translator@example.test', token: 'academy-preview-translator' };
 const spaced = code => code.slice(0, 3) + ' ' + code.slice(3);
 
-async function presentationCourse(request, origin) {
+async function presentationCourse(request, origin, deliveryMode = 'presentation') {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
-  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter })).json();
+  const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode } })).json();
   return expedition;
+}
+async function endElsewhere(request, origin, code) {
+  expect((await request.patch(origin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
+}
+function statusQuestions(page) {
+  const asked = [];
+  page.on('request', req => { if (req.url().includes('/live-status')) asked.push(req); });
+  return asked;
 }
 // A session started elsewhere, such as on the presenter's laptop in the room.
 async function startElsewhere(request, origin, course) {
@@ -78,22 +86,141 @@ test('the course page shows the running presentation and stops it, also on the p
 test('the course page follows a presentation that runs or ends on another device', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await presentationCourse(request, academyOrigin);
   const first = await startElsewhere(request, academyOrigin, course);
+  const asked = statusQuestions(page);
   await page.clock.install();
   await page.goto(academyOrigin + '/expedities/' + course.id);
   const live = page.locator('#xc-live');
   await expect(live).toContainText(spaced(first));
+  // The page came with the answer.
+  expect(asked).toHaveLength(0);
 
-  // Ended elsewhere: the page shows it once it is looked at again.
-  expect((await request.patch(academyOrigin + '/api/elearning/live-sessions/' + first, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  // Ended elsewhere: the page asks when it is looked at again, at most once in five seconds.
+  await endElsewhere(request, academyOrigin, first);
+  for (let i = 0; i < 3; i++) await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.fastForward(5_100);
   await expect(live).toHaveCount(0);
   await expect(page.locator('.xc-hero-actions > *').first()).toHaveText('Presenteren');
+  expect(asked).toHaveLength(1);
 
   // Started elsewhere: the page asks again every half minute while it is in view.
   const second = await startElsewhere(request, academyOrigin, course);
   await page.clock.fastForward(31_000);
   await expect(live).toContainText(spaced(second));
   await expect(page.locator('.xc-hero-actions > *').first()).toHaveText('Ga verder met presenteren');
+  expect(asked).toHaveLength(2);
+});
+
+test('an answer asked before the stop does not bring the stopped presentation back', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  const code = await startElsewhere(request, academyOrigin, course);
+  await page.clock.install();
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const live = page.locator('#xc-live');
+  await expect(live).toContainText(spaced(code));
+  // The half-minute question is answered while the presentation still runs; the answer is held back.
+  let held, release;
+  const answered = new Promise(resolve => {
+    void page.route('**/live-status', async route => {
+      if (held) return route.fallback();
+      held = route.request();
+      const response = await route.fetch();
+      resolve();
+      await new Promise(go => { release = go; });
+      await route.fulfill({ response });
+    });
+  });
+  await page.clock.fastForward(31_000);
+  await answered;
+  expect(await (await request.get(academyOrigin + '/api/elearning/expeditions/' + course.id + '/live-status', { headers: AUTH })).json())
+    .toMatchObject({ session: { code } });
+
+  await live.getByRole('button', { name: 'Presentatie stoppen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(live).toHaveCount(0);
+  await expect(page.getByText('De presentatie is gestopt.')).toBeVisible();
+  expect(await ownStatus(request, academyOrigin, course)).toBeNull();
+
+  // The old answer arrives after the stop and changes nothing.
+  const finished = page.waitForEvent('requestfinished', req => req === held);
+  release();
+  await finished;
+  await page.waitForTimeout(500);
+  expect(await live.count()).toBe(0);
+  await expect(page.locator('.xc-hero-actions > *').first()).toHaveText('Presenteren');
+});
+
+test('a stop asked for one presentation never ends another one that started meanwhile', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  const first = await startElsewhere(request, academyOrigin, course);
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const live = page.locator('#xc-live');
+  await live.getByRole('button', { name: 'Presentatie stoppen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  // While the dialog is open, the presenter ends this presentation on the laptop and starts the next one.
+  await endElsewhere(request, academyOrigin, first);
+  const second = await startElsewhere(request, academyOrigin, course);
+  expect(second).not.toBe(first);
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Er loopt nu een andere presentatie, met code ' + spaced(second) + '. Wil je die stoppen?');
+  await expect(live).toContainText(spaced(second));
+  expect((await ownStatus(request, academyOrigin, course)).code).toBe(second);
+
+  // Confirming again stops the presentation that runs now.
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(live).toHaveCount(0);
+  await expect(page.getByText('De presentatie is gestopt.')).toBeVisible();
+  expect(await ownStatus(request, academyOrigin, course)).toBeNull();
+  await expect(page.getByRole('link', { name: 'Presenteren', exact: true })).toBeFocused();
+});
+
+test('a presentation that ended while the dialog was open is reported as stopped already', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin);
+  const code = await startElsewhere(request, academyOrigin, course);
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  await page.getByRole('button', { name: 'Presentatie stoppen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Presentatie stoppen?' });
+  await endElsewhere(request, academyOrigin, code);
+  const patches = [];
+  page.on('request', req => { if (req.method() === 'PATCH') patches.push(req.url()); });
+  await dialog.getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('De presentatie was al gestopt.')).toBeVisible();
+  await expect(page.locator('#xc-live')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Presenteren', exact: true })).toBeFocused();
+  expect(patches).toEqual([]);
+});
+
+test('on an e-learning course a running presentation is in the first paint and no button moves', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin, 'elearning');
+  await startElsewhere(request, academyOrigin, course);
+  const asked = statusQuestions(page);
+  await page.clock.install();
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const live = page.locator('#xc-live');
+  await expect(live).toBeVisible();
+  expect(asked).toHaveLength(0);
+  const buttons = page.locator('.xc-hero-actions > *');
+  // The order follows the kind of course; the running presentation only takes the emphasis.
+  await expect(buttons).toHaveText(['Bewerken', 'Ga verder met presenteren', 'Voorbeeld']);
+  await expect(page.locator('#xc-present')).not.toHaveClass(/is-secondary/);
+  await expect(page.locator('#xc-edit')).toHaveClass(/is-secondary/);
+  const places = () => buttons.evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.left, box.top]; }));
+  const before = await places();
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => asked.length).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await places()).toEqual(before);
+
+  // After the stop the buttons stay in their order, and editing is the main action again.
+  await live.getByRole('button', { name: 'Presentatie stoppen' }).click();
+  await page.getByRole('dialog', { name: 'Presentatie stoppen?' }).getByRole('button', { name: 'Stoppen', exact: true }).click();
+  await expect(live).toHaveCount(0);
+  await expect(buttons).toHaveText(['Bewerken', 'Presenteren', 'Voorbeeld']);
+  await expect(page.locator('#xc-edit')).not.toHaveClass(/is-secondary/);
+  await expect(page.locator('#xc-present')).toHaveClass(/is-secondary/);
 });
 
 test('a stop that fails says why in the dialog and leaves the presentation running', async ({ academyPage: page, academyOrigin, request }) => {

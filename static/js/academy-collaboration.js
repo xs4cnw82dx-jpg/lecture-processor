@@ -18,8 +18,12 @@
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
   const MAX_GROUPS = 50;
   let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
-  const LIVE_EVERY = 30000;
-  let liveStatus = null, liveKey = '', liveTimer = 0, liveAsking = false;
+  // A running presentation is asked for again 30 seconds after each answer, and at most every 5 seconds on tab switches.
+  const LIVE_EVERY = 30000, LIVE_AGAIN = 5000;
+  let liveStatus = null, liveKey = '', liveTimer = 0, liveAsking = false, liveAskedAt = 0;
+  // Every question about it has a number. An answer is drawn only when it is the newest one drawn, and
+  // only when no presentation was stopped after the question was asked.
+  let liveAsked = 0, liveDrawn = 0, liveStopped = 0;
   const content = $('content');
 
   function node(tag, value, className) {
@@ -491,13 +495,16 @@
       status.setAttribute('role', 'alert');
     }
   }
-  // One main button: a presentation is presented, anything else is edited first. A presentation that runs is continued.
-  function showPrimaryAction(course) {
+  // One main button: a presentation is presented, anything else is edited first. The order follows the kind of
+  // course only; your own presentation that runs takes the emphasis where its button stands, so nothing moves.
+  function showPrimaryAction(course, arrange = false) {
     const edit = $('edit'), present = $('present');
     if (!present || course.role === 'translate') return;
-    const presenting = course.deliveryMode === 'presentation' || !!liveStatus?.session;
-    present.classList.toggle('is-secondary', !presenting);
-    edit.classList.toggle('is-secondary', presenting);
+    const presenting = course.deliveryMode === 'presentation';
+    const main = presenting || !!liveStatus?.session;
+    present.classList.toggle('is-secondary', !main);
+    edit.classList.toggle('is-secondary', main);
+    if (!arrange) return;
     if (presenting) edit.before(present); else present.before(edit);
   }
   function showCourseStatus(course) {
@@ -532,7 +539,7 @@
     }
     if (!modules.length) $('stations').append(emptyState(uiText('workspace.emptyRoute'), uiText('workspace.emptyRouteHelp'),
       role === 'translate' ? [] : [link(uiText('workspace.edit'), path + '/bewerken', 'btn small')], 'li'));
-    showPrimaryAction(c);
+    showPrimaryAction(c, true);
     const archive = $('archive');
     if (archive) {
       const label = () => { archive.textContent = c.archived ? uiText('library.unarchive') : uiText('library.archive'); };
@@ -558,7 +565,7 @@
         const before = c.deliveryMode;
         try {
           c.deliveryMode = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/kind', { deliveryMode: kindSelect.value })).deliveryMode;
-          showPrimaryAction(c);
+          showPrimaryAction(c, true);
           notice(uiText('library.kindSaved'));
         } catch (error) {
           kindSelect.value = before || 'elearning';
@@ -1291,21 +1298,38 @@
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
   // Whether a presentation of this course runs now, as the server knows it: on any device, and also when it
-  // ended elsewhere. Only who may present asks, when the page opens, every half minute while it is in view
-  // and when it comes back into view.
+  // ended elsewhere. The first answer comes with the page; only who may present asks again.
+  function canAskLive() { return !teamPage && !!workspace && !!$('present'); }
+  async function askLive(version = epoch) {
+    const asked = ++liveAsked;
+    liveAskedAt = Date.now();
+    const result = await api('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/live-status', undefined, version);
+    if (isCurrent(version) && asked > liveDrawn && asked > liveStopped) {
+      liveDrawn = asked;
+      showLive(result);
+    }
+    return result;
+  }
+  function scheduleLive(wait) {
+    clearTimeout(liveTimer);
+    if (!doc.hidden && canAskLive()) liveTimer = setTimeout(checkLive, wait);
+  }
   function checkLive() {
     clearTimeout(liveTimer);
-    if (!$('present') || teamPage || !workspace || liveAsking) return;
+    if (!canAskLive() || liveAsking) return;
     const version = epoch;
     liveAsking = true;
-    api('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/live-status', undefined, version)
-      .then(result => { if (isCurrent(version)) showLive(result); })
+    askLive(version)
       .catch(() => { /* What the page shows stays until the next check. */ })
       .finally(() => {
         if (version !== epoch) return;
         liveAsking = false;
-        if (!doc.hidden) liveTimer = setTimeout(checkLive, LIVE_EVERY);
+        scheduleLive(LIVE_EVERY);
       });
+  }
+  // Back in view: ask now, or as soon as five seconds have passed since the last question.
+  function checkLiveSoon() {
+    if (!liveAsking) scheduleLive(Math.max(0, liveAskedAt + LIVE_AGAIN - Date.now()));
   }
   function codeText(code) { return code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code; }
   // Your own presentation is continued or stopped here; one of a colleague is only mentioned.
@@ -1343,22 +1367,43 @@
   }
   // Stopping takes the same way as the end button of the presenter: phones get their closing card.
   function stopDialog(code) {
+    let target = code;
+    const opener = doc.activeElement;
     const kept = workspace.course.share?.collectResponses;
     const help = node('p', uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
     dialog(uiText('workspace.presentStopTitle'), [help], uiText('workspace.presentStopConfirm'), async () => {
       const version = epoch;
-      try {
-        await api('/api/elearning/live-sessions/' + encodeURIComponent(code), { status: 'ended' }, version, 'PATCH');
-      } catch (error) {
-        // A session that is gone is over as well.
-        if (error.status !== 404) throw error;
-      }
+      // Meanwhile the presentation may have ended, or another one started: only the one that runs now is stopped.
+      const running = (await askLive(version))?.session?.code || '';
       if (!isCurrent(version)) return;
-      // The stop button is gone; the presentation can be started again from the same place.
-      $('dialog').addEventListener('close', () => $('present')?.focus(), { once: true });
-      showLive({ session: null, others: liveStatus?.others || [] });
-      notice(uiText('workspace.presentStopped'));
+      if (running && running !== target) {
+        target = running;
+        throw new Error(uiText('workspace.presentStopOther', { code: codeText(running).replace(' ', '\u00a0') }));
+      }
+      if (running) {
+        try {
+          await api('/api/elearning/live-sessions/' + encodeURIComponent(target), { status: 'ended' }, version, 'PATCH');
+        } catch (error) {
+          // A session that is gone is over as well.
+          if (error.status !== 404) throw error;
+        }
+        if (!isCurrent(version)) return;
+        // An answer to a question asked before now may still say it runs; the next answer says what runs.
+        liveStopped = liveAsked;
+        try {
+          await askLive(version);
+        } catch (_) {
+          if (isCurrent(version)) showLive({ session: null, others: (liveStatus?.others || []).filter(other => other.code !== target) });
+        }
+        if (!isCurrent(version)) return;
+      }
+      notice(running ? uiText('workspace.presentStopped') : uiText('workspace.presentAlreadyStopped'));
     }, { danger: true });
+    // The button that opened the dialog may be gone by the time it closes: focus goes to the stop button
+    // that stands there now, or to the button that starts a presentation.
+    $('dialog').addEventListener('close', () => {
+      if (!opener?.isConnected) ($('live')?.querySelector('.xc-live-stop') || $('present'))?.focus();
+    }, { once: true });
   }
   function bindControls() {
     const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
@@ -1421,7 +1466,17 @@
         courses: result.course ? [{role: result.course.role}] : [],
       } }));
       bindControls();
-      if (teamPage) showTeam(); else { showCourse(); checkLive(); }
+      if (teamPage) showTeam();
+      else {
+        showCourse();
+        // A running presentation is drawn with the rest of the page; later answers only change it.
+        if (result.live) {
+          showLive(result.live);
+          liveDrawn = liveAsked;
+          liveAskedAt = Date.now();
+          scheduleLive(LIVE_EVERY);
+        } else checkLive();
+      }
       $('state').hidden = true; content.setAttribute('aria-busy','false');
     } catch (error) {
       if (!isCurrent(version)) return;
@@ -1433,9 +1488,9 @@
   }
   $('retry').addEventListener('click', () => load(auth?.currentUser));
   window.addEventListener('hashchange', showView);
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden) clearTimeout(liveTimer); else checkLive(); });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) clearTimeout(liveTimer); else checkLiveSoon(); });
   // Back from the presenter, the browser may show this page as it was left.
-  window.addEventListener('pageshow', event => { if (event.persisted) checkLive(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) checkLiveSoon(); });
   try {
     auth = window.Xped.bootstrap.getAuth();
     client = window.Xped.auth.createAuthClient(auth);
