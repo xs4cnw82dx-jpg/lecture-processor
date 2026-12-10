@@ -874,6 +874,27 @@
       return wrap;
     }
 
+    /* The closing screen: the room is thanked; the presenter starts the next session or, when the course keeps the
+       answers, opens what this one gave. The editor's beamer preview shows the same screen. */
+    function renderEnded(how) {
+      var wrap = el('section', 'xp-ended');
+      wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
+      wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
+      var actions = el('div', 'xp-ended-actions');
+      var restart = el('button', 'btn primary', uiText('presenter.newSession'));
+      restart.type = 'button';
+      if (how.onRestart) restart.addEventListener('click', how.onRestart);
+      actions.append(restart);
+      if (how.resultsUrl) {
+        var results = el('a', 'btn', uiText('presenter.openResults'));
+        results.href = how.resultsUrl;
+        actions.append(results);
+      }
+      wrap.append(actions);
+      wrap.restartButton = restart;
+      return wrap;
+    }
+
     /* The pictures a slide shows, each with the address its <img> asks for (elearning-blocks.js), so they can be
        fetched before the slide is shown. */
     function picturesOf(slide) {
@@ -1191,7 +1212,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, joinParts: joinParts, loc: loc, picturesOf: picturesOf };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, loc: loc, picturesOf: picturesOf };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the

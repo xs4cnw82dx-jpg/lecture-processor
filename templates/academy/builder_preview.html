@@ -1,5 +1,40 @@
 {% extends 'elearning/builder_preview.html' %}
-{% block preview_appearance %}{% include 'academy/preview_appearance.html' %}{% endblock %}
+{# The course type decides what the preview offers: a course people follow on their own, a presentation, or both
+   (see the situations in elearning-builder.js). Every switch is in the page from the start, so the shared
+   segmented controls take them over; the editor hides the choices that do not apply. #}
+{% block preview_bar %}
+    <div class="el-stage-bar ac-pv-bar">
+      <div class="ac-pv-head">
+        <h2>{{ xped_t("Interactive Preview") }}</h2>
+        <span class="ac-kind-badge ac-pv-kind" id="el-pv-kind" hidden></span>
+        <div class="el-vp-switch ac-pv-situation" id="el-pv-situation" role="group" aria-label="{{ xped_t('phonePreview.side') }}" hidden>
+          <button type="button" class="el-vp-btn is-active" id="el-pv-alone" data-situation="zelf" aria-pressed="true">{{ xped_t('phonePreview.alone') }}</button>
+          <button type="button" class="el-vp-btn" id="el-pv-live" data-situation="live" aria-pressed="false">{{ xped_t('phonePreview.live') }}</button>
+        </div>
+        <div class="ac-pv-tools">
+          <div id="el-preview-lang-host"></div>
+          <button type="button" class="el-btn el-btn-sm" id="el-preview-reset">{{ xped_t("Reset preview") }}</button>
+        </div>
+      </div>
+      <div class="el-btn-row el-preview-controls">
+        <div class="el-vp-switch" role="group" aria-label="{{ xped_t("Preview starting point") }}">
+          <button type="button" class="el-vp-btn" id="el-pv-from-start" aria-pressed="false"><span data-situation-text="zelf">{{ xped_t("Start page") }}</span><span data-situation-text="live">{{ xped_t('preview.lobby') }}</span></button>
+          <button type="button" class="el-vp-btn is-active" id="el-pv-from-step" aria-pressed="true">{{ xped_t("Current step") }}</button>
+          <button type="button" class="el-vp-btn" id="el-pv-from-summary" aria-pressed="false"><span data-situation-text="zelf">{{ xped_t("Completion page") }}</span><span data-situation-text="live">{{ xped_t('preview.ended') }}</span></button>
+        </div>
+        <div class="el-vp-switch el-vp-width-switch" role="group" aria-label="{{ xped_t('preview.device') }}">
+          <button type="button" class="el-vp-btn is-active" id="el-pv-desktop" aria-pressed="true">{{ xped_t('preview.laptop') }}</button>
+          <button type="button" class="el-vp-btn" id="el-pv-beamer" aria-pressed="false" hidden disabled>{{ xped_t('presenter.beamerPreview') }}</button>
+          <button type="button" class="el-vp-btn" id="el-pv-mobile" aria-pressed="false">{{ xped_t("Phone") }}</button>
+        </div>
+        {% include 'academy/preview_appearance.html' %}
+        <label class="el-field-check el-pv-peer-toggle" hidden>
+          <input type="checkbox" id="el-pv-sample-peers">
+          <span>{{ xped_t("Sample peer votes") }}</span>
+        </label>
+      </div>
+    </div>
+{% endblock %}
 {% block block_picker_categories %}
   <div class="el-picker-cats" id="el-picker-cats" role="group" aria-label="{{ xped_t("Block categories") }}"></div>
 {% endblock %}

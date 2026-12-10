@@ -1,5 +1,6 @@
 <!-- Mode 3: Full Interactive Learner Preview -->
   <section class="el-stage" id="el-mode-preview" tabindex="-1" hidden>
+    {% block preview_bar %}
     <div class="el-stage-bar">
       <div class="el-btn-row el-preview-controls">
         <h2>{{ tr("Interactive Preview") }}</h2>
@@ -12,11 +13,7 @@
         <div class="el-vp-switch el-vp-width-switch" role="group" aria-label="{{ tr("Preview width") }}">
           <button type="button" class="el-vp-btn is-active" id="el-pv-desktop" aria-pressed="true">{{ tr("Available width") }}</button>
           <button type="button" class="el-vp-btn" id="el-pv-mobile" aria-pressed="false">{{ tr("Phone") }}</button>
-          {% if academy_mode %}
-          <button type="button" class="el-vp-btn" id="el-pv-beamer" aria-pressed="false">{{ xped_t('presenter.beamerPreview') }}</button>
-          {% endif %}
         </div>
-        {% block preview_appearance %}{% endblock %}
         <label class="el-field-check el-pv-peer-toggle">
           <input type="checkbox" id="el-pv-sample-peers">
           <span>{{ tr("Sample peer votes") }}</span>
@@ -24,6 +21,7 @@
       </div>
       <button type="button" class="el-btn el-btn-sm" id="el-preview-reset">{{ tr("Reset preview") }}</button>
     </div>
+    {% endblock %}
     <div class="el-canvas-frame xped-surface-scope" aria-label="{{ tr("Learner preview at available width") }}" id="el-preview-container" data-i18n-ignore data-xped-theme="xped-warm-sand"></div>
   </section>
 

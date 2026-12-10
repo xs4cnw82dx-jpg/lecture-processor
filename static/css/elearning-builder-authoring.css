@@ -261,11 +261,79 @@
 .ec-tools { justify-self: end; }
 @media (max-width: 900px) { .ec-card { grid-template-columns: minmax(0, 1fr); } .ec-preview { max-width: 260px; } }
 
-/* The participant's own page in a frame with the size of a real phone */
+/* The preview's switches (Academy): what the participant experiences, the page and the size, then the look.
+   The bar keeps its place for every size, so a switch stays under the pointer that chose it. */
+[data-product="academy"] #el-mode-preview > .ac-pv-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 860px; }
+.ac-pv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+.ac-pv-head h2 { margin: 0; font-size: 1.3rem; line-height: 1.3; letter-spacing: -.025em; }
+.ac-pv-tools { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+[data-product="academy"] .ac-pv-bar .el-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+[data-product="academy"] .ac-pv-bar .el-pv-peer-toggle { margin: 0 0 0 2px; }
+[data-product="academy"] .ac-pv-bar :is(.el-vp-btn, .el-pv-peer-toggle, .ac-kind-badge, .ac-pv-situation)[hidden] { display: none; }
+/* The pages of a presentation are its waiting and closing screens; the other names are hidden. */
+#el-mode-preview:not([data-situation="live"]) [data-situation-text="live"],
+#el-mode-preview[data-situation="live"] [data-situation-text="zelf"] { display: none; }
+@media (max-width: 720px) {
+  .ac-pv-head h2 { flex-basis: 100%; font-size: 1.05rem; }
+  .ac-pv-tools { margin-inline-start: 0; }
+}
+
+/* The participant's own page at the size of a real phone, in a drawing of a phone with its browser: the status bar
+   above the page, the address and tool bars below it. The page keeps its own size; only the drawing is scaled to
+   the room that is left (academy-phone-view.js sets --phone-scale). */
 #el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
-.ac-phone-preview { display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
-.ac-phone-device { padding: 14px 10px 18px; border-radius: 40px; background: var(--xped-navy-ink); }
-.ac-phone-device iframe { display: block; border: 0; border-radius: 26px; background: var(--xped-card-paper); }
+.ac-phone-preview { --page-w: 390px; --page-h: 664px; --phone-scale: 1; --phone-edge: 12px; display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
+.ac-phone-stage { width: calc((var(--page-w) + 2 * var(--phone-edge)) * var(--phone-scale)); height: calc((var(--page-h) + 180px + 2 * var(--phone-edge)) * var(--phone-scale)); }
+.ac-phone-device {
+  /* A phone looks the same in the Studio's light and dark themes; its screen follows the participant's page. */
+  --phone-metal: #2b3238;
+  --phone-metal-deep: #0f1418;
+  --phone-metal-mid: #1c2328;
+  --phone-rim: #49535b;
+  --phone-glass: #0d1114;
+  --phone-black: #000000;
+  --phone-white: #ffffff;
+  --phone-paper: #ffffff;
+  --phone-ink: #0b0d0f;
+  --phone-bar: rgb(246 246 247 / 94%);
+  --phone-field: #ffffff;
+  --phone-glyph: #1a6fe0;
+  position: relative;
+  box-sizing: border-box;
+  width: calc(var(--page-w) + 2 * var(--phone-edge));
+  padding: var(--phone-edge);
+  border-radius: 64px;
+  background: linear-gradient(145deg, var(--phone-metal), var(--phone-metal-deep) 42%, var(--phone-metal-mid));
+  box-shadow: inset 0 0 0 1.5px var(--phone-rim), inset 0 0 0 5px var(--phone-glass), 0 30px 60px -22px rgb(13 34 50 / 45%), 0 12px 24px -12px rgb(13 34 50 / 35%);
+  transform: scale(var(--phone-scale));
+  transform-origin: 0 0;
+}
+.ac-phone-device[data-appearance="dark"] { --phone-paper: #000000; --phone-ink: #f5f5f7; --phone-bar: rgb(28 28 30 / 94%); --phone-field: #3a3a3c; --phone-glyph: #4aa3ff; }
+.ac-phone-screen { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 52px; background: var(--page-tint, var(--phone-paper)); }
+.ac-phone-status { position: relative; display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 4px 28px 0 44px; color: var(--page-tint-ink, var(--phone-ink)); font: 600 16px/1 system-ui, sans-serif; letter-spacing: -.01em; }
+.ac-phone-island { position: absolute; top: 11px; left: 50%; width: 122px; height: 35px; border-radius: 20px; background: var(--phone-black); transform: translateX(-50%); }
+.ac-phone-signals { display: inline-flex; align-items: center; gap: 6px; }
+.ac-phone-signals svg { display: block; }
+.ac-phone-device iframe { display: block; flex: none; border: 0; background: var(--xped-card-paper); }
+.ac-phone-browser { display: flex; flex-direction: column; height: 130px; padding: 9px 12px 0; border-top: .5px solid rgb(0 0 0 / 12%); background: var(--phone-bar); color: var(--phone-ink); }
+.ac-phone-device[data-appearance="dark"] .ac-phone-browser { border-top-color: rgb(255 255 255 / 10%); }
+.ac-phone-address { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; height: 46px; padding: 0 10px; border-radius: 14px; background: var(--phone-field); box-shadow: 0 1px 4px rgb(0 0 0 / 9%), 0 0 0 .5px rgb(0 0 0 / 7%); font: 400 16px/1.2 system-ui, sans-serif; }
+.ac-phone-aa { font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
+.ac-phone-where { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.ac-phone-where svg { flex: none; opacity: .7; }
+.ac-phone-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-phone-address > svg { justify-self: end; }
+.ac-phone-toolbar { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px; color: var(--phone-glyph); }
+.ac-phone-toolbar svg { display: block; }
+.ac-phone-toolbar .is-back { transform: scaleX(-1); }
+.ac-phone-toolbar .is-off { opacity: .32; }
+.ac-phone-home { width: 136px; height: 5px; margin: auto auto 8px; border-radius: 3px; background: var(--phone-ink); }
+.ac-phone-key { position: absolute; width: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--phone-metal-deep), var(--phone-rim)); }
+.ac-phone-key:not(.is-side) { left: -3px; }
+.ac-phone-key.is-silent { top: 128px; height: 30px; }
+.ac-phone-key.is-louder { top: 186px; height: 60px; }
+.ac-phone-key.is-softer { top: 258px; height: 60px; }
+.ac-phone-key.is-side { right: -3px; top: 214px; height: 96px; background: linear-gradient(270deg, var(--phone-metal-deep), var(--phone-rim)); }
 .ac-phone-panel { display: grid; gap: 18px; padding-top: 12px; color: var(--theme-ink); }
 .ac-phone-panel .el-field { margin: 0; }
 .ac-phone-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -275,10 +343,6 @@
 .ac-phone-notes li { padding: 10px 12px; border: 1px solid var(--theme-line); border-inline-start: 4px solid var(--theme-warning-ink); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
 .ac-phone-notes .is-good { border-inline-start-color: var(--theme-success-ink); }
 @media (max-width: 1080px) { .ac-phone-preview { grid-template-columns: minmax(0, 1fr); justify-items: center; } .ac-phone-panel { width: 100%; max-width: 420px; } }
-
-/* The phone page has its own light and answers, so these switches do nothing here. */
-#el-mode-preview:has(#el-preview-container.is-phone) :is(.el-pv-peer-toggle, .el-vp-switch:has([data-academy-preview-appearance])) { display: none; }
-.ac-phone-panel .ac-segments { justify-self: start; }
 
 /* Cropping: the picture moves inside its frame, as learners will see it */
 .el-crop-editor { margin-bottom: 8px; border-radius: var(--ac-radius-surface); cursor: grab; touch-action: none; user-select: none; }
