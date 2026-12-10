@@ -162,14 +162,20 @@
     var presenting = course.deliveryMode === 'presentation';
     var editable = ['owner', 'edit'].includes(course.role);
     var resume = resumes(course) && ownRunning;
+    var focused = document.activeElement === present;
     present.hidden = !editable || !(presenting || course.deliveryMode === 'hybrid' || resume);
     present.textContent = resume ? uiText('workspace.presentResume') : uiText('workspace.present');
     present.classList.toggle('is-secondary', !presenting && !resume);
     edit.classList.toggle('is-secondary', editable && (presenting || resume));
-    if (presenting && editable) edit.before(present);
-    else present.before(edit);
+    // Only a button that is not in its place moves, so a button with the focus keeps it.
+    if (presenting && editable) {
+      if (present.nextElementSibling !== edit) edit.before(present);
+    } else if (edit.nextElementSibling !== present) present.before(edit);
+    // A button that goes while it has the focus hands it to the editor's button beside it.
+    if (focused && present.hidden) edit.focus();
   }
-  // Continuing checks first that the presentation still runs; one that ended is not started again.
+  /* Continuing checks first that the presentation still runs; one that ended is not started again. Because of that
+     check, a middle click or Cmd-click on a running presentation's button opens it in this tab, not in a new one. */
   function continuePresenting(event) {
     if (!resumes(heroCourse) || (event.type === 'auxclick' && event.button !== 1)) return;
     event.preventDefault();

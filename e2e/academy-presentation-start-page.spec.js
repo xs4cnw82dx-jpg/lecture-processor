@@ -253,3 +253,73 @@ test('a stale "Ga verder met presenteren" on the results page never starts a new
   await expect(page).toHaveURL(/\/presenteren/);
   await expect(page.locator('.xp-qr-code-big')).toHaveText(again.session.code.slice(0, 3) + ' ' + again.session.code.slice(3));
 });
+
+test('the waiting screen fits its texts again once the font arrives, also when the presenter did not wait for it', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  // A title that fits at full size in the fallback font, but not in the course's own font.
+  const title = 'Samen sterker worden na pijn in het dagelijks leven '.repeat(8).slice(0, 220).trim();
+  const make = async () => (await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
+    ...starter, deliveryMode: 'presentation', startPage: { ...starter.startPage, title: { nl: title, de: '', en: '' } } } })).json()).expedition;
+  await page.setViewportSize({ width: 1512, height: 982 });
+  // With its fonts at once.
+  await page.goto(academyOrigin + '/expedities/' + (await make()).id + '/presenteren');
+  const screen = page.locator('.xp-lobby');
+  await expect(screen).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const settled = await screen.getAttribute('data-fit');
+  // With its fonts held back longer than the presenter waits for them.
+  await page.goto('about:blank');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/*.woff2*', async route => { await held; await route.continue(); });
+  await page.goto(academyOrigin + '/expedities/' + (await make()).id + '/presenteren', { waitUntil: 'commit' });
+  await expect(screen).toBeVisible({ timeout: 10_000 });
+  await expect(screen).toHaveAttribute('data-fit', '100');
+  expect(settled).not.toBe('100');
+  release();
+  await expect(screen).toHaveAttribute('data-fit', settled);
+});
+
+test('when a stale "Ga verder met presenteren" goes, the focus goes to Bewerken', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode: 'elearning' } })).json();
+  const live = academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions';
+  const end = async code => expect((await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } })).ok()).toBe(true);
+  const first = await (await request.post(live, { headers: AUTH, data: {} })).json();
+  await page.clock.install();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  const present = page.locator('#academy-report-present');
+  const edit = page.locator('#academy-report-editor');
+  await expect(present).toHaveText('Ga verder met presenteren');
+  // From the keyboard: Enter on the button of a presentation that ended meanwhile.
+  await end(first.session.code);
+  await present.focus();
+  await page.keyboard.press('Enter');
+  await expect(present).toBeHidden();
+  await expect(edit).toBeFocused();
+  // While looking elsewhere: the check on coming back hides the focused button.
+  const second = await (await request.post(live, { headers: AUTH, data: {} })).json();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.fastForward(5_100);
+  await expect(present).toBeVisible();
+  await present.focus();
+  await end(second.session.code);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.fastForward(5_100);
+  await expect(present).toBeHidden();
+  await expect(edit).toBeFocused();
+});
+
+test('the editor\'s fit note speaks for the narrowest beamer, as the presenter on a 16:9 screen shows it', async ({ academyPage: page, academyOrigin, request }) => {
+  // A title that fits at full size on a wide screen, but not on a beamer of 1280 × 720.
+  const title = 'Samen sterker worden na pijn in het dagelijks leven '.repeat(8).slice(0, 210).trim();
+  const { expedition } = await openStartPage(page, request, academyOrigin, 'presentation', starter => {
+    starter.startPage.title = { nl: title, de: '', en: '' };
+  });
+  await expect(page.locator('#el-readability-bar .el-beamer-fit')).toHaveText('De tekst staat kleiner om naast de QR-code te passen. Een kortere tekst blijft groot.');
+  // The presenter on a laptop of 1512 × 982 indeed makes it smaller.
+  await page.setViewportSize({ width: 1512, height: 982 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+  await expect(page.locator('.xp-lobby')).toHaveAttribute('data-fit', '88');
+});

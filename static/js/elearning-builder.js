@@ -2598,7 +2598,8 @@
   }
 
   // The block ids shown on each screen this step needs.
-  function measureBeamer(pair) {
+  // A hidden beamer of 1280 × 720, the narrowest a beamer gets, for measuring what fits.
+  function measureHost() {
     if (!beamerCheckHost) {
       beamerCheckHost = document.createElement('div');
       beamerCheckHost.className = 'el-beamer-measure';
@@ -2607,8 +2608,11 @@
       beamerCheckHost.inert = true;
       document.body.appendChild(beamerCheckHost);
     }
+    return beamerCheckHost;
+  }
+  function measureBeamer(pair) {
     beamerLang = '';
-    var mounted = SlideView.mount(beamerCheckHost);
+    var mounted = SlideView.mount(measureHost());
     var node = beamerSlides.renderSlide(beamerSlide(pair.mod, pair.step), beamerView(false));
     mounted.show(node);
     var parts = node.partIds();
@@ -9367,19 +9371,34 @@
     // An empty title shows what the beamer shows instead: the name of the course.
     var hints = { title: state.exp.title || uiText('preview.lobbyTitleHint'), subtitle: uiText('preview.lobbySubtitleHint') };
     var lobby;
+    var fitTimer = 0;
+    /* The canvas here is as wide as the editor's room allows; the note says what happens on the narrowest beamer,
+       1280 wide, as the note below a step does. */
     function showFit() {
       if (!lobby || !lobby.isConnected) return;
-      var size = lobby.refit();
-      var fits = lobby.dataset.fits === 'true';
+      lobby.refit();
+      beamerLang = '';
+      var mounted = SlideView.mount(measureHost());
+      var measured = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE);
+      mounted.show(measured);
+      var size = measured.dataset.fit;
+      var fits = measured.dataset.fits === 'true';
+      mounted.destroy();
+      beamerCheckHost.replaceChildren();
       fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : size === '100' ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
       fitNote.classList.toggle('is-split', !fits || size !== '100');
+    }
+    function showFitSoon() {
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(showFit, 150);
     }
     var writable = canEditStructure() ? {
       edit: function (field, node) {
         Model.bindEditableText(node, hints[field], true, function (value) {
           value = keepWithin(value, Model.textLimit('startPage', field));
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
-          showFit();
+          lobby.refit();
+          showFitSoon();
         });
         // A title is one line: Enter finishes it, as on the start page.
         if (field === 'title') {

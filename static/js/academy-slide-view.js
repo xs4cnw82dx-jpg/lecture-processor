@@ -886,9 +886,18 @@
       wrap.updateCount(participantCount);
       // The canvas lays the screen out when it shows it, and again for another width: the texts take the largest of
       // the sizes that fits. data-fits says whether even the smallest does.
-      // A picture that the texts leave too little room for is left out rather than shown as a thumbnail.
+      // A picture that the texts leave too little room for is left out rather than shown as a thumbnail. Texts measured
+      // while their font is still on its way are measured again once it has arrived.
+      var awaitingFonts = false;
       wrap.layoutSlide = function () {};
       wrap.refit = function () {
+        if (!awaitingFonts && doc.fonts && doc.fonts.status === 'loading') {
+          awaitingFonts = true;
+          doc.fonts.ready.then(function () {
+            awaitingFonts = false;
+            if (wrap.isConnected) wrap.refit();
+          });
+        }
         var art = left.querySelector('.xp-lobby-art');
         var fits = false;
         delete wrap.dataset.art;
