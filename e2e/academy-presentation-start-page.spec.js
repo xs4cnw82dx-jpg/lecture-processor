@@ -201,7 +201,8 @@ test('long texts on the waiting screen get smaller to fit beside the QR code, an
   const note = page.locator('#el-readability-bar .el-beamer-fit');
   await expect(screen).toHaveAttribute('data-fits', 'true');
   expect(Number(await screen.getAttribute('data-fit'))).toBeLessThan(100);
-  await expect(note).toHaveText('De tekst staat kleiner om naast de QR-code te passen. Een kortere tekst blijft groot.');
+  // The canvas, as wide as the editor allows, makes it fit; on the narrowest beamer, 1280 wide, it does not.
+  await expect(note).toHaveText('Deze tekst past niet op het wachtscherm. Maak de titel of de ondertitel korter.');
   // The picture makes room first, rather than shrinking to a thumbnail.
   await expect(screen.locator('.xp-lobby-art')).toBeHidden();
   // The texts stay in their column, clear of the QR code, and within the screen.
