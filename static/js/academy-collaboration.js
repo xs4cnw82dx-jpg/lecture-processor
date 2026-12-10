@@ -18,6 +18,12 @@
   const shareEndpoint = '/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/sharing';
   const MAX_GROUPS = 50;
   let auth, client, workspace, sharing, identity, epoch = 0, task, loading, coverURL, teamFilter = 'all';
+  // A running presentation is asked for again 30 seconds after each answer, and at most every 5 seconds on tab switches.
+  const LIVE_EVERY = 30000, LIVE_AGAIN = 5000;
+  let liveStatus = null, liveKey = '', liveTimer = 0, liveAsking = false, liveAskedAt = 0;
+  // Every question about it has a number. An answer is drawn only when it is the newest one drawn, and
+  // only when no presentation was stopped after the question was asked.
+  let liveAsked = 0, liveDrawn = 0, liveStopped = 0;
   const content = $('content');
 
   function node(tag, value, className) {
@@ -79,10 +85,10 @@
     return result && typeof result.error === 'string' && result.error ? uiText(result.error) : uiText('workspace.retryPrompt');
   }
 
-  async function api(url, body, version = epoch) {
+  async function api(url, body, version = epoch, method = 'POST') {
     if (!isCurrent(version)) throw new Error(uiText('workspace.signInAgain'));
     const response = await client.authFetch(url, body === undefined ? {} : {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     const result = await readJson(response);
     if (!isCurrent(version)) throw new Error(uiText('workspace.accountChanged'));
@@ -489,13 +495,16 @@
       status.setAttribute('role', 'alert');
     }
   }
-  // One main button: a presentation is presented, anything else is edited first.
-  function showPrimaryAction(course) {
+  // One main button: a presentation is presented, anything else is edited first. The order follows the kind of
+  // course only; your own presentation that runs takes the emphasis where its button stands, so nothing moves.
+  function showPrimaryAction(course, arrange = false) {
     const edit = $('edit'), present = $('present');
     if (!present || course.role === 'translate') return;
     const presenting = course.deliveryMode === 'presentation';
-    present.classList.toggle('is-secondary', !presenting);
-    edit.classList.toggle('is-secondary', presenting);
+    const main = presenting || !!liveStatus?.session;
+    present.classList.toggle('is-secondary', !main);
+    edit.classList.toggle('is-secondary', main);
+    if (!arrange) return;
     if (presenting) edit.before(present); else present.before(edit);
   }
   function showCourseStatus(course) {
@@ -530,7 +539,7 @@
     }
     if (!modules.length) $('stations').append(emptyState(uiText('workspace.emptyRoute'), uiText('workspace.emptyRouteHelp'),
       role === 'translate' ? [] : [link(uiText('workspace.edit'), path + '/bewerken', 'btn small')], 'li'));
-    showPrimaryAction(c);
+    showPrimaryAction(c, true);
     const archive = $('archive');
     if (archive) {
       const label = () => { archive.textContent = c.archived ? uiText('library.unarchive') : uiText('library.archive'); };
@@ -556,7 +565,7 @@
         const before = c.deliveryMode;
         try {
           c.deliveryMode = (await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/kind', { deliveryMode: kindSelect.value })).deliveryMode;
-          showPrimaryAction(c);
+          showPrimaryAction(c, true);
           notice(uiText('library.kindSaved'));
         } catch (error) {
           kindSelect.value = before || 'elearning';
@@ -1288,23 +1297,125 @@
     $('team-list').replaceChildren(filters, card);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
-  // Set by the presenter page in this browser; the session itself stops after 12 idle hours.
-  function showRunningPresentation() {
-    const link = $('present');
-    if (!link) return;
-    let seen = 0;
-    try { seen = Number(localStorage.getItem('xped-presenting:' + courseId)) || 0; } catch { /* no reminder in a private window */ }
-    if (Date.now() - seen > 12 * 3600 * 1000) return;
-    link.textContent = uiText('workspace.presentResume');
-    link.classList.add('primary');
-    link.closest('.xc-hero-actions').after(node('p', uiText('workspace.presentRunning'), 'xc-running-note'));
+  // Whether a presentation of this course runs now, as the server knows it: on any device, and also when it
+  // ended elsewhere. The first answer comes with the page; only who may present asks again.
+  function canAskLive() { return !teamPage && !!workspace && !!$('present'); }
+  async function askLive(version = epoch) {
+    const asked = ++liveAsked;
+    liveAskedAt = Date.now();
+    const result = await api('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/live-status', undefined, version);
+    if (isCurrent(version) && asked > liveDrawn && asked > liveStopped) {
+      liveDrawn = asked;
+      showLive(result);
+    }
+    return result;
+  }
+  function scheduleLive(wait) {
+    clearTimeout(liveTimer);
+    if (!doc.hidden && canAskLive()) liveTimer = setTimeout(checkLive, wait);
+  }
+  function checkLive() {
+    clearTimeout(liveTimer);
+    if (!canAskLive() || liveAsking) return;
+    const version = epoch;
+    liveAsking = true;
+    askLive(version)
+      .catch(() => { /* What the page shows stays until the next check. */ })
+      .finally(() => {
+        if (version !== epoch) return;
+        liveAsking = false;
+        scheduleLive(LIVE_EVERY);
+      });
+  }
+  // Back in view: ask now, or as soon as five seconds have passed since the last question.
+  function checkLiveSoon() {
+    if (!liveAsking) scheduleLive(Math.max(0, liveAskedAt + LIVE_AGAIN - Date.now()));
+  }
+  function codeText(code) { return code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code; }
+  // Your own presentation is continued or stopped here; one of a colleague is only mentioned.
+  function showLive(status) {
+    const present = $('present');
+    const own = status?.session || null, shown = own || status?.others?.[0] || null;
+    const key = shown ? (own ? 'own:' : 'other:') + shown.code : '';
+    liveStatus = status;
+    if (!present || key === liveKey) return;
+    liveKey = key;
+    present.textContent = own ? uiText('workspace.presentResume') : uiText('workspace.present');
+    showPrimaryAction(workspace.course);
+    // Focus on the stop button of a presentation that ended meanwhile goes to the button that starts one.
+    const focused = $('live')?.contains(doc.activeElement);
+    $('live')?.remove();
+    if (focused && !own) present.focus();
+    if (!shown) return;
+    const strip = node('div', null, 'xc-live');
+    strip.id = 'xc-live';
+    const badge = node('span', null, 'xc-live-badge');
+    const dot = node('span', null, 'xc-live-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    badge.append(dot, uiText('workspace.presentLive'));
+    const mark = '\u2063';
+    const message = own ? uiText('workspace.presentLiveOwn', { code: mark }) : uiText('workspace.presentLiveOther', { code: mark });
+    const [before, after = ''] = message.split(mark);
+    const text = node('p', null, 'xc-live-text');
+    // The code stays on one line with the word before it.
+    text.append(before.replace(/ $/, '\u00a0'), userText('strong', codeText(shown.code)), after);
+    strip.append(badge, text);
+    // Safari and Firefox do not focus a clicked button, so the button itself is where the dialog came from.
+    const stop = own && action(uiText('workspace.presentStop'), () => stopDialog(own.code, stop), 'btn small danger xc-live-stop');
+    if (stop) strip.append(stop);
+    present.closest('.xc-hero-actions').after(strip);
+    if (focused && stop) stop.focus();
+  }
+  // Stopping takes the same way as the end button of the presenter: phones get their closing card.
+  function stopDialog(code, opener) {
+    let target = code;
+    const kept = workspace.course.share?.collectResponses;
+    const help = node('p', uiText('workspace.presentStopHelp') + (kept ? ' ' + uiText('workspace.presentStopKept') : ''));
+    // When another presentation started meanwhile, the dialog asks again about that one.
+    const question = noticeBox('warning', '');
+    question.hidden = true;
+    dialog(uiText('workspace.presentStopTitle'), [help, question], uiText('workspace.presentStopConfirm'), async () => {
+      const version = epoch;
+      question.hidden = true;
+      // Meanwhile the presentation may have ended, or another one started: only the one that runs now is stopped.
+      const running = (await askLive(version))?.session?.code || '';
+      if (!isCurrent(version)) return;
+      if (running && running !== target) {
+        target = running;
+        question.querySelector('.ac-notice-text').textContent = uiText('workspace.presentStopOther', { code: codeText(running).replace(' ', '\u00a0') });
+        question.hidden = false;
+        return false;
+      }
+      if (running) {
+        try {
+          await api('/api/elearning/live-sessions/' + encodeURIComponent(target), { status: 'ended' }, version, 'PATCH');
+        } catch (error) {
+          // A session that is gone is over as well.
+          if (error.status !== 404) throw error;
+        }
+        if (!isCurrent(version)) return;
+        // An answer to a question asked before now may still say it runs; the next answer says what runs.
+        liveStopped = liveAsked;
+        try {
+          await askLive(version);
+        } catch (_) {
+          if (isCurrent(version)) showLive({ session: null, others: (liveStatus?.others || []).filter(other => other.code !== target) });
+        }
+        if (!isCurrent(version)) return;
+      }
+      notice(running ? uiText('workspace.presentStopped') : uiText('workspace.presentAlreadyStopped'));
+    }, { danger: true });
+    // The button that opened the dialog may be gone by the time it closes: focus goes to the stop button
+    // that stands there now, or to the button that starts a presentation.
+    $('dialog').addEventListener('close', () => {
+      if (!opener?.isConnected) ($('live')?.querySelector('.xc-live-stop') || $('present'))?.focus();
+    }, { once: true });
   }
   function bindControls() {
     const handlers = { member: () => memberDialog(), grant: grantDialog, group: () => groupDialog(), rotate: rotateDialog, team: teamDialog, trash: trashDialog };
     content.querySelectorAll('[data-xc-open]').forEach(button => button.addEventListener('click', handlers[button.dataset.xcOpen]));
     const coverEdit = $('cover-edit');
     if (coverEdit) coverEdit.addEventListener('click', coverDialog);
-    showRunningPresentation();
     const frame = $('dialog');
     $('cancel').addEventListener('click', clearDialog); $('close').addEventListener('click', clearDialog);
     frame.addEventListener('click', event => {
@@ -1329,7 +1440,8 @@
       fields.inert = true;
       confirm.disabled = $('cancel').disabled = $('close').disabled = true;
       confirm.setAttribute('aria-busy','true');
-      try { await handler(data); if (isCurrent(version)) clearDialog(); }
+      // A task that returns false keeps the dialog open, for example to ask again.
+      try { if (await handler(data) !== false && isCurrent(version)) clearDialog(); }
       catch (error) { if (isCurrent(version)) showDialogError(error.message); }
       finally { if (isCurrent(version)) { fields.inert = false; confirm.disabled = $('cancel').disabled = $('close').disabled = false; confirm.removeAttribute('aria-busy'); } }
     });
@@ -1339,7 +1451,8 @@
     if ($('dialog')?.open) $('dialog').close();
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
-    identity = user; task = workspace = sharing = loading = null;
+    identity = user; task = workspace = sharing = loading = liveStatus = null;
+    clearTimeout(liveTimer); liveAsking = false; liveKey = '';
     content.replaceChildren();
     doc.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (!user || !user.emailVerified) {
@@ -1360,7 +1473,17 @@
         courses: result.course ? [{role: result.course.role}] : [],
       } }));
       bindControls();
-      if (teamPage) showTeam(); else showCourse();
+      if (teamPage) showTeam();
+      else {
+        showCourse();
+        // A running presentation is drawn with the rest of the page; later answers only change it.
+        if (result.live) {
+          showLive(result.live);
+          liveDrawn = liveAsked;
+          liveAskedAt = Date.now();
+          scheduleLive(LIVE_EVERY);
+        } else checkLive();
+      }
       $('state').hidden = true; content.setAttribute('aria-busy','false');
     } catch (error) {
       if (!isCurrent(version)) return;
@@ -1372,6 +1495,9 @@
   }
   $('retry').addEventListener('click', () => load(auth?.currentUser));
   window.addEventListener('hashchange', showView);
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) clearTimeout(liveTimer); else checkLiveSoon(); });
+  // Back from the presenter, the browser may show this page as it was left.
+  window.addEventListener('pageshow', event => { if (event.persisted) checkLiveSoon(); });
   try {
     auth = window.Xped.bootstrap.getAuth();
     client = window.Xped.auth.createAuthClient(auth);

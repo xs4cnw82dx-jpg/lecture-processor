@@ -10,7 +10,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import academy_trash, elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_trash, elearning_live, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 
@@ -46,7 +46,7 @@ def starter_template(starter_key):
 @collaboration.get('/courses/<expedition_id>/workspace')
 def workspace(expedition_id):
     runtime = get_runtime()
-    _, course, role, _, target = studio.access(runtime, expedition_id, required='translate')
+    db, course, role, who, target = studio.access(runtime, expedition_id, required='translate')
     user = studio.identity(runtime)
     language = target or ('nl' if course.get('defaultLanguage') == 'de' else 'de')
     rows = model.extract_translation_rows(course, course.get('defaultLanguage', 'nl'), language, canonical_source=True)
@@ -64,7 +64,15 @@ def workspace(expedition_id):
         overview['hasPublished'] = bool(share.get('enabled') or course.get('publicRevisionWeeks'))
     translations = [{'key': row['key'], 'source': row['source'] or row['nl'], 'target': row['target'],
                      'status': row['status']} for row in rows]
+    extra = {}
+    if role in ('owner', 'edit'):
+        # The hero shows a running presentation in its first paint, so no button moves after it.
+        try:
+            extra['live'] = elearning_live.live_status(db, expedition_id, who['id'])
+        except (model.ElearningError, GoogleAPICallError):
+            pass  # The page asks for it by itself.
     return jsonify(
+        **extra,
         course=overview, coverage=model.compute_language_coverage(course, canonical_source=True), cover=model.course_cover(course),
         target=language, dueDate=(course.get('_translationDates') or {}).get(language), translations=translations,
         # The owner role already proved the author invitation inside access().

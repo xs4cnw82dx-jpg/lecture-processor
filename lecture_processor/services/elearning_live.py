@@ -66,6 +66,8 @@ _RESULTS_CHECK_SECONDS = 2.0
 _PRESENTER_CHECK_SECONDS = 30.0
 _MAX_PRESENTER_CHECKS = 1000
 _MAX_RUNNING_INDEX = 2000
+# Presenters of one course whose running session the course page looks for.
+_MAX_LISTED_PRESENTERS = 50
 # Phones wait between 2 and 6 seconds between two questions to the server, longer in a larger room.
 POLL_AFTER_MIN = 2.0
 POLL_AFTER_MAX = 6.0
@@ -654,11 +656,24 @@ def end_course_sessions(db, expedition_id: str) -> None:
                 _LIVE_CACHE[code].update(session=ended, closed=True, course=None)
 
 
-def _remember_running(expedition_id: str, uid: str, code: str) -> None:
+_UNREAD = object()
+
+
+def _remember_running(expedition_id: str, uid: str, code: str, *, read=_UNREAD) -> str:
+    """Record the code of the presenter's running session, or '' for none, and return what is recorded.
+
+    With `read`, the value the caller started from, the code is recorded only when nothing else was
+    recorded since: a session that started meanwhile is newer than what the caller found, and stays.
+    """
+    key = (expedition_id, uid)
     with _LIVE_LOCK:
-        if len(_RUNNING) >= _MAX_RUNNING_INDEX and (expedition_id, uid) not in _RUNNING:
+        current = _RUNNING.get(key)
+        if read is not _UNREAD and current is not None and current != read:
+            return current
+        if len(_RUNNING) >= _MAX_RUNNING_INDEX and key not in _RUNNING:
             _RUNNING.pop(next(iter(_RUNNING)))
-        _RUNNING[(expedition_id, uid)] = code
+        _RUNNING[key] = code
+        return code
 
 
 def _running_path(expedition_id: str, uid: str) -> str:
@@ -696,15 +711,18 @@ def _stored_running_code(db, expedition_id: str, uid: str) -> str:
     return str(pointer.get('code') or '')
 
 
-def _resumable_session(db, expedition_id: str, uid: str) -> str:
+def _resumable_session(db, expedition_id: str, uid: str, pointed: str | None = None) -> str:
     """The code of this presenter's running session for the course, if there is one.
 
     Sessions start in this process, so after the first look it knows the answer without a read.
+    `pointed` is the code the presenter's pointer names, when the caller has read it already.
+    A session found to have ended is not looked at again, so it leaves this process's memory in time.
     """
     with _LIVE_LOCK:
-        known = _RUNNING.get((expedition_id, uid))
+        read = _RUNNING.get((expedition_id, uid))
+    known = read
     if known is None:
-        known = _stored_running_code(db, expedition_id, uid)
+        known = pointed if pointed is not None else _stored_running_code(db, expedition_id, uid)
     if known:
         try:
             session, _ = _load_session(db, known)
@@ -712,8 +730,8 @@ def _resumable_session(db, expedition_id: str, uid: str) -> str:
             session = None
         if not _running(session) or session.get('ownerUid') != uid or session.get('expedition_id') != expedition_id:
             known = ''
-    _remember_running(expedition_id, uid, known)
-    return known
+    # A session the presenter started while this look took place is not overwritten.
+    return _remember_running(expedition_id, uid, known, read=read)
 
 
 def _live_group(exp: dict, wanted: str) -> str:
@@ -1212,6 +1230,58 @@ def get_running_session(runtime, expedition_id: str):
         session_doc = entry['session']
     return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                    expedition=_presenter_course(course, share))
+
+
+def _live_brief(code: str, session: dict) -> dict:
+    """What the course page shows of a running session: its code, and since when it runs."""
+    return {'code': code, 'status': _status(session), 'startedAt': session.get('createdAt')}
+
+
+def _held_session(code: str) -> dict | None:
+    """A session this process holds, without counting the look as a use: unused sessions must still leave."""
+    with _LIVE_LOCK:
+        entry = _LIVE_CACHE.get(code)
+        return entry['session'] if entry else None
+
+
+def live_status(db, expedition_id: str, uid: str) -> dict:
+    """The presentations of a course that run now, for a presenter of the course.
+
+    `session` is this presenter's own running session, which the course page continues or stops;
+    `others` are those of the other presenters of the course, newest first. One small query lists
+    the presenters' pointers; which session runs comes from this process (see _resumable_session).
+    """
+    rows = db.list(RUNNING_COLLECTION, 'expedition_id', expedition_id, limit=_MAX_LISTED_PRESENTERS,
+                   fields=['code', 'ownerUid'])
+    pointed = {row['ownerUid']: str(row.get('code') or '') for row in rows if row.get('ownerUid')}
+    # Without a pointer this presenter has no session, unless the list was cut off.
+    own_pointer = pointed.get(uid, '' if len(rows) < _MAX_LISTED_PRESENTERS else None)
+    own = _resumable_session(db, expedition_id, uid, pointed=own_pointer)
+    session = _held_session(own) if own else None
+    session = session if _running(session) else None
+    others = []
+    for presenter, code in pointed.items():
+        running = _resumable_session(db, expedition_id, presenter, pointed=code) if presenter != uid else ''
+        current = _held_session(running) if running else None
+        if _running(current):
+            others.append((running, current))
+    others.sort(key=lambda found: float(found[1].get('updatedAt') or 0), reverse=True)
+    return {'session': _live_brief(own, session) if session else None,
+            'others': [_live_brief(code, current) for code, current in others]}
+
+
+def get_course_live_status(runtime, expedition_id: str):
+    """GET /api/elearning/expeditions/<id>/live-status: the presentations of a course that run now.
+
+    Who may present the course may ask; no slides or course content are sent. The course page
+    gets the first answer with its own content and asks again 30 seconds after each answer while
+    it is in view. That is just past the 30-second presenter check (see _authorize_presenter),
+    so each of those reads verifies the sign-in with Firebase, revocation included, and reads the
+    account's deletion marker, the access fields of the course and, for its owner, the author
+    invitation, before the one query of live_status.
+    """
+    db, _stub, uid = _authorize_presenter(runtime, expedition_id)
+    return jsonify(**live_status(db, expedition_id, uid))
 
 
 def get_presenter_state(runtime, raw_code: str):

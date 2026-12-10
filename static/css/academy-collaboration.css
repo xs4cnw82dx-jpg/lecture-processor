@@ -900,7 +900,58 @@
   color: var(--xc-muted);
   line-height: 1.45;
 }
-.xc-running-note { margin: 10px 0 0; color: var(--theme-ink-soft); font-size: 14px; }
+/* A presentation that runs now: a red light, the code participants join with and, for its presenter, the way to stop it. */
+.xc-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 8px 8px 8px 10px;
+  background: var(--xc-surface);
+  border: 1px solid var(--ac-coast);
+  border-radius: var(--ac-radius-surface);
+}
+.xc-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 9px;
+  border-radius: var(--ac-radius-round);
+  background: var(--theme-danger-soft);
+  color: var(--theme-danger-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.xc-live-dot {
+  position: relative;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ac-danger-solid);
+}
+.xc-main .xc-live-text { flex: 1 1 260px; margin: 0; color: var(--xc-ink); font-size: 14px; line-height: 1.45; }
+.xc-live-text strong { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; }
+.xc-course-heading .xc-live .btn.xc-live-stop { flex: none; margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .xc-live-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--ac-danger-solid);
+    animation: xc-live-ping 1.8s cubic-bezier(0, 0, .2, 1) infinite;
+  }
+  @keyframes xc-live-ping { 0% { transform: scale(1); opacity: .7; } 75%, 100% { transform: scale(2.6); opacity: 0; } }
+}
+@media (max-width: 560px) {
+  .xc-live { width: 100%; padding: 10px 12px; }
+}
 .xc-metadata-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 18px; }
 .xc-kind { display: grid; gap: 6px; margin-block-start: 14px; max-width: 260px; }
 .xc-kind label { color: var(--theme-muted-strong); font-size: 14px; }

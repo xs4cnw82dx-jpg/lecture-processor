@@ -401,6 +401,11 @@ def api_live_session_running(expedition_id: str):
     return elearning_live.get_running_session(get_runtime(), expedition_id)
 
 
+@elearning_bp.route('/api/elearning/expeditions/<expedition_id>/live-status', methods=['GET'])
+def api_live_session_status(expedition_id: str):
+    return elearning_live.get_course_live_status(get_runtime(), expedition_id)
+
+
 @elearning_bp.route('/api/elearning/live-sessions/<code>', methods=['PATCH'])
 def api_live_session_update(code: str):
     return elearning_live.update_live_session(get_runtime(), code)
