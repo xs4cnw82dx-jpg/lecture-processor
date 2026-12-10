@@ -261,6 +261,9 @@
 .ec-tools { justify-self: end; }
 @media (max-width: 900px) { .ec-card { grid-template-columns: minmax(0, 1fr); } .ec-preview { max-width: 260px; } }
 
+/* The way from a course for both to its waiting screen, under the note about it. */
+.el-live-start-link { justify-self: start; margin: -4px 0 16px; }
+
 /* The preview's switches (Academy): what the participant experiences, the page and the size, then the look.
    The bar keeps its place for every size, so a switch stays under the pointer that chose it. */
 [data-product="academy"] #el-mode-preview > .ac-pv-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 860px; }

@@ -843,13 +843,22 @@
       return [notice, box, el('p', 'xp-qr-url', location.host + '/doe-mee'), big];
     }
 
-    /* The start screen: what it is about on the left, how to join on the right. */
-    function renderLobby(expedition, session, participantCount) {
+    /* The start screen: what it is about on the left, how to join on the right. The editor shows this same screen
+       as a presentation's start page: `how.edit(field, node)` makes its title and subtitle writable there, and the
+       subtitle is then shown also while it is empty. */
+    function renderLobby(expedition, session, participantCount, how) {
+      var edit = how && how.edit;
       var start = expedition.startPage || {};
       var wrap = el('section', 'xp-lobby');
       var left = el('div', 'xp-lobby-copy');
-      left.append(el('h1', 'xp-lobby-title', loc(start.title) || expedition.title));
-      if (loc(start.subtitle)) left.append(el('p', 'xp-lobby-sub', loc(start.subtitle)));
+      var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
+      left.append(title);
+      if (edit) edit('title', title);
+      if (loc(start.subtitle) || edit) {
+        var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle));
+        left.append(subtitle);
+        if (edit) edit('subtitle', subtitle);
+      }
       var hero = start.heroMedia;
       if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
         var art = el('div', 'xp-lobby-art');

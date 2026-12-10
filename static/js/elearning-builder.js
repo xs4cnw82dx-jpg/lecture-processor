@@ -3081,8 +3081,15 @@
     });
   }
 
+  // A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen).
+  function showsWaitingScreen() {
+    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && !courseHas('zelf'));
+  }
   function updateCanvasWidth() {
-    var simulatePhone = state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
+    // The waiting screen is a beamer, so it has no phone width; the switch for it goes while it shows.
+    var beamer = showsWaitingScreen();
+    vpDesk.parentNode.hidden = beamer;
+    var simulatePhone = !beamer && state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
     canvasFrameEl.classList.toggle('is-mobile', simulatePhone);
     canvasFrameEl.setAttribute('aria-label', simulatePhone ? uiText('Editing canvas at phone width') : uiText('Editing canvas at available width'));
   }
@@ -3095,7 +3102,16 @@
     canvasCardEl.lang = lang;
     canvasFrameEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
     updateCanvasWidth();
+    if (canvasLobbyMount) {
+      canvasLobbyMount.destroy();
+      canvasLobbyMount = null;
+    }
+    canvasFrameEl.classList.toggle('is-waiting-screen', showsWaitingScreen());
 
+    if (showsWaitingScreen()) {
+      renderWaitingScreen(lang);
+      return;
+    }
     if (state.selectedTarget.type === 'startPage') {
       canvasCrumbEl.textContent = uiText('Start Page · ') + lang.toUpperCase();
       stageFooterEl.hidden = true;
@@ -5837,14 +5853,16 @@
   /* The start page: its kind, illustration, intro video, highlights and completion page. */
   function buildStartPagePanel(lang) {
     var sp = state.exp.startPage;
+    // A presentation's start page is its waiting screen.
+    var lobby = showsWaitingScreen();
     var spHead = document.createElement('div');
     spHead.className = 'el-insp-section-title';
-    spHead.textContent = uiText('Start Page Properties');
+    spHead.textContent = lobby ? uiText('preview.lobby') : uiText('Start Page Properties');
     inspectorBodyEl.appendChild(spHead);
 
     var hint = document.createElement('p');
     hint.className = 'xped-caption';
-    hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
+    hint.textContent = lobby ? uiText('preview.lobbyHint') : uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
     inspectorBodyEl.appendChild(hint);
 
     if (academyUi) {
@@ -5855,11 +5873,20 @@
     // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
     // and the closing page, belong to people who follow the course on their own.
     var alone = courseHas('zelf');
-    if (academyUi && courseHas('live')) {
+    if (academyUi && courseHas('live') && alone) {
       var liveNote = document.createElement('p');
       liveNote.className = 'xped-caption el-live-start-note';
-      liveNote.textContent = uiText('preview.liveStartPage') + (alone ? ' ' + uiText('preview.ownStartPage') : '');
+      liveNote.textContent = uiText('preview.liveStartPage') + ' ' + uiText('preview.ownStartPage');
       inspectorBodyEl.appendChild(liveNote);
+      // The waiting screen itself is one click away, in the preview during the presentation.
+      addButton(uiText('preview.showLobby'), false, function () {
+        state.previewSituation = 'live';
+        state.previewViewports.live = 'beamer';
+        state.previewFrom = 'start';
+        rememberPreviewChoice();
+        updatePreviewStartButtons();
+        setMode('preview');
+      }).classList.add('el-live-start-link');
     }
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
@@ -8779,6 +8806,16 @@
     // A course that people only follow on their own is not presented; a running session stays on the course page.
     var presentButton = document.getElementById('el-present-btn');
     if (presentButton) presentButton.hidden = !courseHas('live');
+    // The outline names the start page after what a presentation's is: its waiting screen.
+    if (academyUi) {
+      var lobby = !courseHas('zelf');
+      var startItem = document.getElementById('el-nav-start-page');
+      if (startItem.dataset.lobby !== String(lobby)) {
+        startItem.dataset.lobby = String(lobby);
+        startItem.querySelector('.el-outline-item-text').textContent = lobby ? uiText('preview.lobby') : uiText('Start Page');
+        document.getElementById('el-nav-start-icon').replaceChildren(Icons.icon(lobby ? 'qr' : 'compass', 16));
+      }
+    }
     updateShareLabel();
     moreMenuDD.el.hidden = !canEditStructure();
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');
@@ -9294,6 +9331,47 @@
     };
     if (view === 'step') renderBeamerPreview(route[at].mod, route[at].step, language, prevBtn, nextBtn);
     else renderBeamerScreen(view, language, prevBtn, nextBtn);
+  }
+
+  /* A presentation has no start page of its own: what the room sees before the first slide is the waiting screen.
+     The editor shows it as the beamer does, with the presenter's own renderer, and the title and subtitle are
+     written on it; the picture is chosen in the panel. */
+  var canvasLobbyMount = null;
+  function renderWaitingScreen(lang) {
+    canvasCrumbEl.textContent = uiText('preview.lobby') + ' · ' + lang.toUpperCase();
+    stageFooterEl.hidden = true;
+    beamerLang = '';
+    var screen = document.createElement('div');
+    screen.className = 'xp-room el-beamer-screen';
+    var host = document.createElement('div');
+    host.className = 'el-beamer-host';
+    screen.append(beamerRoomBar(null, null, lang, 'start'), host);
+    canvasCardEl.replaceChildren(screen);
+    canvasLobbyMount = SlideView.mount(host, { wide: true });
+    if (!window.XpedElearningQR) {
+      loadQR().then(function () { if (screen.isConnected) renderCanvas(); }, function () { /* The texts wait for the next try. */ });
+      return;
+    }
+    var sp = state.exp.startPage;
+    var hints = { title: uiText('preview.lobbyTitleHint'), subtitle: uiText('preview.lobbySubtitleHint') };
+    var writable = canEditStructure() ? {
+      edit: function (field, node) {
+        Model.bindEditableText(node, hints[field], true, function (value) {
+          value = keepWithin(value, Model.textLimit('startPage', field));
+          mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
+        });
+        // A title is one line: Enter finishes it, as on the start page.
+        if (field === 'title') {
+          node.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              node.blur();
+            }
+          });
+        }
+      },
+    } : null;
+    canvasLobbyMount.show(beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable));
   }
 
   // The QR code's scripts, fetched the first time the waiting screen is shown, as on the course page.

@@ -1349,12 +1349,14 @@
     liveStatus = status;
     if (!present || key === liveKey) return;
     liveKey = key;
+    // Focus on the stop button or on the button that continues a presentation that ended meanwhile goes to the
+    // button that starts one, also when the button that continued it is no longer there.
+    const focused = $('live')?.contains(doc.activeElement);
+    const onPresent = doc.activeElement === present;
     present.textContent = own ? uiText('workspace.presentResume') : uiText('workspace.present');
     showPrimaryAction(workspace.course);
-    // Focus on the stop button of a presentation that ended meanwhile goes to the button that starts one.
-    const focused = $('live')?.contains(doc.activeElement);
     $('live')?.remove();
-    if (focused && !own) startButton()?.focus();
+    if ((focused || onPresent) && !own) startButton()?.focus();
     if (!shown) return;
     const strip = node('div', null, 'xc-live');
     strip.id = 'xc-live';

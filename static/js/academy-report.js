@@ -116,6 +116,14 @@
     image.onload = function () { if (key === heroCoverKey) { box.classList.remove('is-empty'); box.hidden = false; } };
     image.src = source;
   }
+  // Whether your own presentation of this course runs now, asked once per visit.
+  var ownPresentationAnswer = null;
+  function ownPresentation() {
+    ownPresentationAnswer = ownPresentationAnswer || client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-status', { cache: 'no-store' })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (status) { return !!(status && status.session); }, function () { return false; });
+    return ownPresentationAnswer;
+  }
   function renderHero(course) {
     var mark = document.getElementById('academy-report-status');
     mark.textContent = i18n.courseStatus(course)[1];
@@ -125,11 +133,23 @@
     var present = document.getElementById('academy-report-present');
     var presenting = course.deliveryMode === 'presentation';
     var editable = ['owner', 'edit'].includes(course.role);
-    present.hidden = !editable;
+    // An e-learning course is not presented; your own presentation of it that still runs is continued from here.
+    var presented = presenting || course.deliveryMode === 'hybrid';
+    present.hidden = !editable || !presented;
+    present.textContent = uiText('workspace.present');
     present.classList.toggle('is-secondary', !presenting);
     edit.classList.toggle('is-secondary', presenting && editable);
     if (presenting && editable) edit.before(present);
     else present.before(edit);
+    if (editable && !presented) {
+      ownPresentation().then(function (running) {
+        if (!running) return;
+        present.textContent = uiText('workspace.presentResume');
+        present.classList.remove('is-secondary');
+        edit.classList.add('is-secondary');
+        present.hidden = false;
+      });
+    }
     document.getElementById('academy-report-cover-edit').hidden = !editable;
     var key = JSON.stringify(course.coverMedia || null);
     if (key === heroCoverKey) return;

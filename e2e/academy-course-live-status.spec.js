@@ -262,6 +262,20 @@ test('an e-learning course offers Presenteren only while your own presentation o
   await expect(page.locator('#xc-present')).toBeHidden();
 });
 
+test('when a presentation of an e-learning course ends elsewhere, focus on its button goes to Bewerken', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await presentationCourse(request, academyOrigin, 'elearning');
+  const code = await startElsewhere(request, academyOrigin, course);
+  await page.clock.install();
+  await page.goto(academyOrigin + '/expedities/' + course.id);
+  const resume = page.getByRole('link', { name: 'Ga verder met presenteren' });
+  await resume.focus();
+  await endElsewhere(request, academyOrigin, code);
+  await page.clock.fastForward(31_000);
+  await expect(page.locator('#xc-live')).toHaveCount(0);
+  await expect(page.locator('#xc-present')).toBeHidden();
+  await expect(page.locator('#xc-edit')).toBeFocused();
+});
+
 test('a colleague who presents an e-learning course is mentioned, without a Presenteren button', async ({ browser, academyOrigin, request }) => {
   const course = await presentationCourse(request, academyOrigin, 'elearning');
   const code = await startElsewhere(request, academyOrigin, course);
