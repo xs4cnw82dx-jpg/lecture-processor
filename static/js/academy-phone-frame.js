@@ -24,10 +24,25 @@
   };
   Object.defineProperty(window, 'localStorage', { value: storage });
   window.fetch = (url, options) => host.respond(String(url), options);
-  // Light or dark as the editor's switch says, as on a phone set to one of them.
+  // Light or dark as the editor's switch says, as on a phone set to one of them, not as the author's computer is set.
   if (host.scheme) {
     const ask = window.matchMedia.bind(window);
     window.matchMedia = query => (/prefers-color-scheme/.test(query) ? host.scheme(query) : ask(query));
+    // The parts of the page that choose by themselves follow the switch as well: the page's theme, and pictures with
+    // a version for each, such as the logo. Their own query would follow the computer.
+    const dark = host.scheme('(prefers-color-scheme: dark)');
+    const theme = () => (dark.matches ? 'dark' : 'light');
+    const follow = () => {
+      if (document.documentElement.dataset.theme !== theme()) document.documentElement.dataset.theme = theme();
+      document.querySelectorAll('picture source[media*="prefers-color-scheme"], picture source[data-scheme]').forEach(source => {
+        if (!source.dataset.scheme) source.dataset.scheme = /dark/.test(source.media) ? 'dark' : 'light';
+        source.media = source.dataset.scheme === theme() ? 'all' : 'not all';
+      });
+    };
+    follow();
+    document.addEventListener('DOMContentLoaded', follow);
+    dark.addEventListener('change', follow);
+    new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   }
   window.XpedPhonePreview = { assetUrl: host.assetUrl, setMediaSource: host.setMediaSource, open: host.open };
   // The editor's arrow keys turn the preview's pages, also while this page has the focus.

@@ -2501,7 +2501,8 @@
     stDot.setAttribute('role', 'img');
     stDot.setAttribute('aria-label', stDot.title);
     sbtn.appendChild(stDot);
-    if ((step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
+    // Jumps exist for people on their own; a presentation has none to repair, so it shows no warning for them.
+    if (courseHas('zelf') && (step.branching || []).some(function (rule) { return !mod.steps.some(function (candidate) { return candidate.id === rule.targetStepId; }); })) {
       var broken = Icons.icon('alertCircle', 14);
       broken.setAttribute('aria-hidden', 'false');
       broken.setAttribute('role', 'img');
@@ -2534,14 +2535,16 @@
   function updateReadabilityCue() {
     var pair = currentModuleAndStep();
     if (!pair.step) return;
-    var report = Model.analyzeStepReadability(pair.step, state.editLang, state.exp.defaultLanguage);
     readabilityBarEl.textContent = '';
-
-    var left = document.createElement('span');
-    var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + uiText(' min read')) : (report.seconds + uiText(' sec read'));
-    var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
-    left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
-    readabilityBarEl.appendChild(left);
+    // Reading time belongs to people who read on their own; in a presentation the presenter sets the pace.
+    if (courseHas('zelf')) {
+      var report = Model.analyzeStepReadability(pair.step, state.editLang, state.exp.defaultLanguage);
+      var left = document.createElement('span');
+      var readEst = report.seconds >= 60 ? (Math.round(report.seconds / 60) + uiText(' min read')) : (report.seconds + uiText(' sec read'));
+      var optTxt = report.optionalWords ? (' (+' + report.optionalWords + uiText(' optional in sources/transcripts)')) : '';
+      left.textContent = report.words + uiText(' words · ~') + readEst + optTxt;
+      readabilityBarEl.appendChild(left);
+    }
     scheduleBeamerCheck(pair);
   }
 
@@ -5852,10 +5855,10 @@
     // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
     // and the closing page, belong to people who follow the course on their own.
     var alone = courseHas('zelf');
-    if (!alone) {
+    if (academyUi && courseHas('live')) {
       var liveNote = document.createElement('p');
       liveNote.className = 'xped-caption el-live-start-note';
-      liveNote.textContent = uiText('preview.liveStartPage');
+      liveNote.textContent = uiText('preview.liveStartPage') + (alone ? ' ' + uiText('preview.ownStartPage') : '');
       inspectorBodyEl.appendChild(liveNote);
     }
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
@@ -7711,8 +7714,10 @@
       button.classList.toggle('is-active', state.previewViewport === pair[1]);
       button.setAttribute('aria-pressed', String(state.previewViewport === pair[1]));
     });
-    // Light and dark are the participant's page; the beamer and the phone in the room have one look.
+    // Light and dark are the participant's page; the beamer and the phone in the room have one look, whatever was
+    // chosen for a course followed on its own.
     document.getElementById('el-pv-look').hidden = situation !== 'zelf';
+    previewContainerEl.dataset.learnerAppearance = situation === 'zelf' ? state.previewAppearance : 'light';
     document.querySelector('.el-pv-peer-toggle').hidden = situation !== 'zelf' || state.previewViewport !== 'desktop' || !hasGroupResults();
     previewContainerEl.classList.toggle('is-beamer', state.previewViewport === 'beamer');
   }
@@ -8771,6 +8776,9 @@
     titleInput.disabled = !canEditStructure() || !state.leaseToken;
     workspace.inert = !state.leaseToken;
     document.getElementById('el-share-btn').hidden = !canEditStructure();
+    // A course that people only follow on their own is not presented; a running session stays on the course page.
+    var presentButton = document.getElementById('el-present-btn');
+    if (presentButton) presentButton.hidden = !courseHas('live');
     updateShareLabel();
     moreMenuDD.el.hidden = !canEditStructure();
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');

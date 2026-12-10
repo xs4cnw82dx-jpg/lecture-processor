@@ -522,13 +522,6 @@ button:disabled { cursor: default; }
   --ac-learner-danger-line: #7a4644;
   color: var(--xped-ink);
 }
-/* The editor's beamer preview has no frame of its own. In dark mode it still shows the course's
-   dark page around the content, without changing the beamer's layout. */
-#el-preview-container.is-beamer.xped-surface-scope[data-learner-appearance="dark"] {
-  background: var(--xped-canvas);
-  border-radius: var(--ac-radius-surface);
-  box-shadow: 0 0 0 clamp(12px, 2vw, 20px) var(--xped-canvas);
-}
 .xped-surface-scope[data-xped-theme="xped-clean"][data-learner-appearance="dark"] {
   --xped-canvas: #0b1827;
   --xped-surface: #142a3b;

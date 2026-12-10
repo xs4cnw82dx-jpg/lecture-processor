@@ -2,10 +2,11 @@ const { test, expect } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
-/* A course of this type from the starter of a meeting, optionally collecting answers, opened in the editor on
-   this step. */
-async function openCourse(page, request, origin, kind, { stepId = 'stp_2', collect = false } = {}) {
+/* A course of this type from the starter of a meeting, optionally collecting answers and changed by `change`,
+   opened in the editor on this step. */
+async function openCourse(page, request, origin, kind, { stepId = 'stp_2', collect = false, change = () => {} } = {}) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  change(starter);
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, deliveryMode: kind } })).json();
   if (collect) {
     await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
@@ -151,7 +152,7 @@ test('during the presentation the beamer and the phone show the waiting screen, 
   expect(scripts).toHaveLength(2);
   await expect(screen.locator('.xp-qr-box svg')).toBeVisible();
   await expect(screen.locator('.xp-qr-code-big')).toHaveText('ABC 234');
-  await expect(screen.locator('.xp-slide-counter')).toHaveText('Startscherm');
+  await expect(screen.locator('.xp-slide-counter')).toHaveText('Wachtscherm');
   await page.locator('.el-beamer-bar').getByRole('button', { name: /Volgende/ }).click();
   await expect(screen.locator('.xp-slide-counter')).toHaveText('1 / ' + order.length);
 
@@ -205,9 +206,9 @@ test('the phone is drawn with its browser, at the real size of its page, with th
 
 test('the editor shows the settings that the type of the course uses, and keeps the others', async ({ academyPage: page, academyOrigin, request }) => {
   const stepSettings = page.getByRole('dialog', { name: 'Instellingen van deze stap' });
-  const station = page.locator('#el-inspector-body');
+  const panel = page.locator('#el-inspector-body');
   async function check(kind, live, alone) {
-    const { expedition } = await openCourse(page, request, academyOrigin, kind);
+    await openCourse(page, request, academyOrigin, kind);
     // The step: the beamer, speaker notes and the phone in the room belong to a presentation.
     await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
     await expect(stepSettings.getByRole('heading', { name: 'Op de beamer' })).toHaveCount(live ? 1 : 0);
@@ -216,22 +217,113 @@ test('the editor shows the settings that the type of the course uses, and keeps 
     await stepSettings.getByRole('button', { name: 'Klaar' }).click();
     await expect(page.locator('#el-presenter-notes-drawer')).toBeVisible({ visible: live });
     await expect(page.locator('.el-beamer-fit')).toHaveCount(live ? 1 : 0);
+    // Reading time is for people who read on their own; the presenter sets the pace.
+    if (alone) await expect(page.locator('#el-readability-bar')).toContainText('leestijd');
+    else await expect(page.locator('#el-readability-bar')).not.toContainText('leestijd');
+    // Presenteren is there for a course that is presented.
+    await expect(page.locator('#el-present-btn')).toBeVisible({ visible: live });
     // The station: minutes, the milestone and jumps belong to people on their own.
     await page.getByRole('tab', { name: 'Station', exact: true }).click();
-    await expect(station.getByText('Bericht na het afronden van een station')).toHaveCount(alone ? 1 : 0);
-    await expect(station.getByText('Geschatte duur in minuten (1–120)')).toHaveCount(alone ? 1 : 0);
-    await expect(station.locator('.el-beamer-settings')).toHaveCount(live ? 1 : 0);
-    // The start page: the intro video and the closing page belong to people on their own.
+    await expect(panel.getByText('Bericht na het afronden van een station')).toHaveCount(alone ? 1 : 0);
+    await expect(panel.getByText('Geschatte duur in minuten (1–120)')).toHaveCount(alone ? 1 : 0);
+    await expect(panel.locator('.el-beamer-settings')).toHaveCount(live ? 1 : 0);
+    // The start page: the intro video and the closing page belong to people on their own; for a presentation the
+    // panel says what its waiting screen uses.
     await page.locator('#el-nav-start-page').click();
     await page.getByRole('tab', { name: 'Instellingen', exact: true }).click();
-    await expect(station.getByText('Link naar een introductievideo (YouTube of Vimeo)').or(station.locator('.el-completion-settings'))).toHaveCount(alone ? 2 : 0);
-    await expect(station.locator('.el-live-start-note')).toHaveCount(alone ? 0 : 1);
-    return expedition;
+    await expect(panel.getByText('Link naar een introductievideo (YouTube of Vimeo)').or(panel.locator('.el-completion-settings'))).toHaveCount(alone ? 2 : 0);
+    const note = panel.locator('.el-live-start-note');
+    if (!live) await expect(note).toHaveCount(0);
+    else await expect(note).toHaveText('Bij een presentatie toont de beamer de titel, de ondertitel en de afbeelding als wachtscherm.'
+      + (alone ? ' De rest van deze pagina zien alleen mensen die de expeditie zelf volgen.' : ''));
   }
   await check('elearning', false, true);
-  const presentation = await check('presentation', true, false);
+  await check('presentation', true, false);
   await check('hybrid', true, true);
-  // Hiding is not deleting: what was set stays in the course.
-  const saved = (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + presentation.id, { headers: AUTH })).json()).expedition;
-  expect(saved.modules[0].milestoneMessage.nl).toBeTruthy();
+});
+
+test('a type that hides a setting keeps its value, in the course and back in the editor', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition } = await openCourse(page, request, academyOrigin, 'hybrid', { stepId: 'stp_1' });
+  const saved = async () => (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition;
+  const panel = page.locator('#el-inspector-body');
+  const note = panel.getByLabel('Bericht na het afronden van een station');
+  async function chooseKind(name) {
+    await page.locator('#el-nav-start-page').click();
+    await page.getByRole('tab', { name: 'Instellingen', exact: true }).click();
+    await panel.locator('.el-field').filter({ hasText: 'Soort' }).getByRole('button').click();
+    await page.getByRole('option', { name }).click();
+    await page.locator('.el-step-row').first().click();
+    await page.getByRole('tab', { name: 'Station', exact: true }).click();
+  }
+  await page.getByRole('tab', { name: 'Station', exact: true }).click();
+  await note.fill('Goed gedaan, op naar het volgende station.');
+  await expect.poll(async () => (await saved()).modules[0].milestoneMessage.nl).toBe('Goed gedaan, op naar het volgende station.');
+
+  await chooseKind('Interactieve presentatie');
+  await expect(note).toHaveCount(0);
+  await expect.poll(async () => (await saved()).deliveryMode).toBe('presentation');
+  expect((await saved()).modules[0].milestoneMessage.nl).toBe('Goed gedaan, op naar het volgende station.');
+
+  await chooseKind('E-learning én presentatie');
+  await expect(note).toHaveValue('Goed gedaan, op naar het volgende station.');
+  await expect.poll(async () => (await saved()).deliveryMode).toBe('hybrid');
+});
+
+test('the dark look of a course followed on its own never reaches the beamer', async ({ academyPage: page, academyOrigin, request }) => {
+  await openCourse(page, request, academyOrigin, 'hybrid');
+  await showPreview(page);
+  await radio(page, 'Donker').click();
+  await expect(preview(page)).toHaveAttribute('data-learner-appearance', 'dark');
+  // During the presentation the beamer keeps its one look, without a dark frame around it.
+  await radio(page, 'Tijdens de presentatie').click();
+  await expect(preview(page).locator('.el-beamer-screen')).toBeVisible();
+  await expect(preview(page)).toHaveAttribute('data-learner-appearance', 'light');
+  await expect(preview(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(preview(page)).toHaveCSS('box-shadow', 'none');
+  // Back on their own, the chosen look returns.
+  await radio(page, 'Zelf volgen').click();
+  await expect(preview(page)).toHaveAttribute('data-learner-appearance', 'dark');
+  // A presentation opened next in this tab shows its beamer light as well.
+  await openCourse(page, request, academyOrigin, 'presentation');
+  await showPreview(page);
+  await expect(preview(page).locator('.el-beamer-screen')).toBeVisible();
+  await expect(preview(page)).toHaveAttribute('data-learner-appearance', 'light');
+  await expect(preview(page)).toHaveCSS('box-shadow', 'none');
+});
+
+for (const [computer, look, shown] of [['dark', 'Licht', 'light'], ['light', 'Donker', 'dark']]) {
+  test(`the phone's page and logo follow ${look} in the preview, not a computer set to ${computer}`, async ({ academyPage: page, academyOrigin, request }) => {
+    await page.emulateMedia({ colorScheme: computer });
+    await openCourse(page, request, academyOrigin, 'elearning');
+    await showPreview(page);
+    await radio(page, look).click();
+    await radio(page, 'Telefoon').click();
+    const frame = phone(page);
+    const logo = frame.locator('.el-player-brand picture img');
+    // The light page has the logo with dark letters, the dark page the one with light letters.
+    const version = { light: /\/logo_nl_light\.svg(\?|$)/, dark: /\/logo_nl\.svg(\?|$)/ };
+    await expect(frame.locator('body')).toHaveAttribute('data-learner-appearance', shown);
+    await expect(frame.locator('html')).toHaveAttribute('data-theme', shown);
+    await expect.poll(() => logo.evaluate(img => img.currentSrc)).toMatch(version[shown]);
+    // The switch changes the page that is open, logo included.
+    const other = shown === 'dark' ? 'light' : 'dark';
+    await radio(page, other === 'dark' ? 'Donker' : 'Licht').click();
+    await expect(frame.locator('body')).toHaveAttribute('data-learner-appearance', other);
+    await expect(frame.locator('html')).toHaveAttribute('data-theme', other);
+    await expect.poll(() => logo.evaluate(img => img.currentSrc)).toMatch(version[other]);
+  });
+}
+
+test('a presentation has no jumps, so its outline warns about none', async ({ academyPage: page, academyOrigin, request }) => {
+  // A jump after the first question leads to a step that is gone.
+  const broken = starter => {
+    const step = starter.modules[0].steps[0];
+    step.branching = [{ blockId: step.blocks.find(block => block.type === 'wordcloud').id, operator: 'equals', value: 'x', targetStepId: 'stp_gone' }];
+  };
+  const warning = page.locator('.el-step-row').first().getByRole('img', { name: 'Bestemming van de sprong ontbreekt' });
+  await openCourse(page, request, academyOrigin, 'hybrid', { change: broken });
+  await expect(warning).toBeVisible();
+  await openCourse(page, request, academyOrigin, 'presentation', { change: broken });
+  await expect(page.locator('.el-step-row').first()).toBeVisible();
+  await expect(warning).toHaveCount(0);
 });
