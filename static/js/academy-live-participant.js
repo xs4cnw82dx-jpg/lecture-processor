@@ -1367,18 +1367,27 @@
     return data.currentSlide && data.currentSlide.stepId ? 'step:' + data.currentSlide.stepId : 'slide:' + data.slideIndex;
   }
 
-  /* Where somebody is typing or choosing, so the same question drawn again with new content keeps them there. */
+  /* Where somebody is typing or choosing, so the same question drawn again with new content keeps them there. A field is
+     found again by what it is, never by its place: when a colleague removes a choice above it, Enter still picks the same one. */
   var FIELDS = 'input, textarea, select, button';
+  var TEXT_FIELDS = 'textarea, input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range])';
+  function fieldKey(node, card) {
+    if (node.dataset.option) return 'option:' + node.dataset.option;
+    if (node.dataset.value) return 'value:' + node.dataset.value;
+    if (node.name) return 'name:' + node.name;
+    if (node.type === 'range') return 'range';
+    if (node.matches(TEXT_FIELDS)) return 'text:' + Array.from(card.querySelectorAll(TEXT_FIELDS)).indexOf(node);
+    return '';
+  }
   function focusPlace() {
     var active = doc.activeElement;
     var card = active && active.closest ? active.closest('.xl-question-card') : null;
-    if (!card) return null;
-    return { block: card.dataset.blockId, index: Array.from(card.querySelectorAll(FIELDS)).indexOf(active),
-      start: active.selectionStart, end: active.selectionEnd };
+    var key = card && active.matches(FIELDS) ? fieldKey(active, card) : '';
+    return key ? { block: card.dataset.blockId, key: key, start: active.selectionStart, end: active.selectionEnd } : null;
   }
   function restoreFocus(place) {
     var card = place && Array.from(mainEl.querySelectorAll('.xl-question-card')).find(function (node) { return node.dataset.blockId === place.block; });
-    var field = card && card.querySelectorAll(FIELDS)[place.index];
+    var field = card && Array.from(card.querySelectorAll(FIELDS)).find(function (node) { return fieldKey(node, card) === place.key; });
     if (!field) return;
     field.focus({ preventScroll: true });
     if (typeof place.start === 'number' && field.setSelectionRange) {

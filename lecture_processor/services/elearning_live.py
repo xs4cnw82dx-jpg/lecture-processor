@@ -84,7 +84,7 @@ _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 # What a phone poll reads to notice a changed or removed course.
 _CHECK_FIELDS = ['id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt']
-_PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'currentStepId', 'resultsVisible', 'votingLocked', 'revealCorrect',
+_PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'currentStepId', 'currentStepAt', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart',
                      'slideParts', 'cardPage', 'cardPages', 'timer')
 MAX_TARGET_MINUTES = 720
@@ -177,29 +177,49 @@ _SLIDE_STATE = {'resultsVisible': False, 'votingLocked': False, 'revealCorrect':
                 'slidePart': 0, 'slideParts': None, 'cardPage': 0, 'cardPages': None}
 
 
+def _step_number(slides: list, step: str, near: int) -> int:
+    """The number of the slide of this step: the one at `near` when it is there, else the copy closest to it.
+
+    A course may show one step more than once, so the first copy is not always the one meant. 0 when it is gone.
+    """
+    if 1 <= near <= len(slides) and slides[near - 1].get('stepId') == step:
+        return near
+    copies = [n for n, slide in enumerate(slides, 1) if slide.get('stepId') == step]
+    return min(copies, key=lambda n: (abs(n - near), n)) if copies else 0
+
+
 def _anchored(session: dict, slides: list) -> dict:
     """The session as the room sees it with these slides: on the step it showed, wherever that step stands now.
 
     A colleague may add, move or remove slides during a presentation. The session keeps the step it is on, so the
     screens, the phones and the answers follow that step to its new number, with its part, page and switches.
     When the step itself was removed, the room sees the slide that took its number, or the last slide, from its
-    start. Sessions from before steps were kept follow their number.
+    start. The step counts only for the number it was kept with: a server of an earlier version, during a deploy,
+    changes the number without it, and sessions from before steps were kept follow their number as well.
     """
     idx = int(session.get('currentSlideIndex') or 0)
     step = session.get('currentStepId') or ''
-    found = next((n for n, slide in enumerate(slides, 1) if slide.get('stepId') == step), 0) if step and idx else 0
-    at = found or max(0, min(idx, len(slides)))
-    if at == idx and (found or not step or not idx):
-        return session
-    view = {**session, 'currentSlideIndex': at}
+    trusted = bool(step and idx and session.get('currentStepAt') == idx)
+    found = _step_number(slides, step, idx) if trusted else 0
     if found:
+        if found == idx:
+            return session
+        view = {**session, 'currentSlideIndex': found, 'currentStepAt': found}
         # The same step at another number: what is shown on it stays, also how it is divided.
         for key in ('slideParts', 'cardPages'):
             value = session.get(key)
             if isinstance(value, dict) and value.get('slide') == idx:
-                view[key] = {**value, 'slide': at}
+                view[key] = {**value, 'slide': found}
         return view
-    view.update(_SLIDE_STATE, currentStepId=slides[at - 1].get('stepId', '') if at else '')
+    at = max(0, min(idx, len(slides)))
+    shown = slides[at - 1].get('stepId', '') if at else ''
+    if at == idx and not trusted and step == shown and session.get('currentStepAt') == at:
+        return session
+    # The number decides: the step follows it, so a later edit finds the room's slide again.
+    view = {**session, 'currentSlideIndex': at, 'currentStepId': shown, 'currentStepAt': at}
+    if trusted or at != idx:
+        # The step that was shown was removed, or the slides ended before its number: another slide, from its start.
+        view.update(_SLIDE_STATE)
     return view
 
 
@@ -850,6 +870,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             'status': 'lobby',
             'currentSlideIndex': 0,
             'currentStepId': '',
+            'currentStepAt': 0,
             'resultsVisible': False,
             'votingLocked': False,
             'revealCorrect': False,
@@ -1082,13 +1103,14 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         # A screen names the step of the slide it means as well. When a colleague moved slides since that screen
         # last looked, the step decides, so the room goes to the slide the presenter chose.
         wanted = body.get('currentStepId')
-        found = next((n for n, slide in enumerate(slides, 1) if slide.get('stepId') == wanted), 0) if isinstance(wanted, str) and wanted else 0
+        found = _step_number(slides, wanted, idx) if isinstance(wanted, str) and wanted else 0
         idx = found or max(0, min(len(slides), idx))
         if idx != updated.get('currentSlideIndex'):
             slide_changed = True
         updated['currentSlideIndex'] = idx
         # The step goes with the number, so the session stays on it when a colleague adds or moves slides.
         updated['currentStepId'] = slides[idx - 1].get('stepId', '') if idx else ''
+        updated['currentStepAt'] = idx
         if idx > 0 and updated.get('status') == 'lobby':
             updated['status'] = 'active'
         elif idx == 0 and updated.get('status') == 'active' and 'status' not in body:

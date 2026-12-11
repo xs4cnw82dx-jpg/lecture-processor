@@ -242,3 +242,68 @@ test('a participant typing an answer keeps the keyboard when a colleague edits t
     await expect(field).toHaveValue('Vermoeid en blij');
   } finally { await context.close(); }
 });
+
+test('a participant keeps the choice in focus when a colleague removes a choice above it', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const slide = live.index('mcq');
+  const block = live.slides[slide - 1].blocks.find(item => item.type === 'mcq');
+  const [removed, kept] = block.data.options;
+  await live.patch({ currentSlideIndex: slide });
+  const { context, page, join } = await joinedPhone(browser, academyOrigin, live.code);
+  try {
+    await join();
+    const option = id => page.locator('.xl-question-card .xl-choice-btn[data-option="' + id + '"]');
+    await option(kept.id).focus();
+    // The colleague takes the first choice away; the server sends the question without it from now on.
+    await page.route(academyOrigin + '/api/elearning/public/live/' + live.code, async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } });
+      const body = await response.json();
+      const edited = body.currentSlide.blocks.find(item => item.id === block.id);
+      edited.data.options = edited.data.options.filter(item => item.id !== removed.id);
+      await route.fulfill({ response, headers: { ...response.headers(), etag: '"zonder-keuze"' }, json: body });
+    });
+    await expect(option(removed.id)).toHaveCount(0, { timeout: 10_000 });
+    await expect(option(kept.id)).toBeFocused();
+    const sent = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/answer'));
+    await page.keyboard.press('Enter');
+    expect((await sent).postDataJSON()).toMatchObject({ blockId: block.id, value: kept.id });
+  } finally { await context.close(); }
+});
+
+test('a slide chosen while the beamer fetches the edited slides is the slide it shows', async ({ academyPage: page, academyOrigin, request }) => {
+  test.setTimeout(120_000);
+  const live = await liveCourse(request, academyOrigin);
+  const slide = live.index('myth_fact');
+  await live.patch({ currentSlideIndex: slide });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(academyOrigin + '/expedities/' + live.expedition.id + '/presenteren');
+  const counter = page.locator('#xp-slide-counter');
+  await expect(counter).toHaveText(slide + ' / ' + live.slides.length);
+  // The server answers the request for the new slides at once; the answer reaches the beamer only after a click.
+  let fetched, release;
+  const asked = new Promise(resolve => { fetched = resolve; });
+  await page.route(/\/presenter-state\?slides=1$/, async route => {
+    const response = await route.fetch();
+    fetched();
+    await new Promise(go => { release = go; });
+    await route.fulfill({ response });
+  });
+  await editCourse(request, academyOrigin, live.expedition.id, steps => steps.unshift({ ...structuredClone(steps[0]), id: 'stp_added', title: { nl: 'Nieuw', de: '', en: '' }, blocks: [] }));
+  await asked;
+  const moved = page.waitForResponse(response => response.request().method() === 'PATCH' && response.ok());
+  await page.keyboard.press('ArrowRight');
+  await moved;
+  // Everything the counter says from here on is written down.
+  await page.evaluate(() => {
+    window.counterLines = [];
+    const node = document.getElementById('xp-slide-counter');
+    new MutationObserver(() => window.counterLines.push(node.textContent)).observe(node, { childList: true, characterData: true, subtree: true });
+  });
+  release();
+  const target = (slide + 2) + ' / ' + (live.slides.length + 1);
+  await expect(counter).toHaveText(target);
+  // The beamer never went back to the slide shown before the click.
+  expect([...new Set(await page.evaluate(() => window.counterLines))]).toEqual([target]);
+  const state = await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json();
+  expect(state.session).toMatchObject({ currentSlideIndex: slide + 2, currentStepId: live.slides[slide].stepId });
+});

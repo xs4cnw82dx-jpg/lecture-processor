@@ -257,6 +257,7 @@
     state.queued = [];
     state.busy = state.starting = state.pollInFlight = state.restartAfterSave = state.refetching = false;
     state.courseVersion = '';
+    state.waiting = null;
   }
 
   async function patchSession(patch) {
@@ -365,10 +366,12 @@
     // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
     if (!data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion) {
       state.etag = '';
+      // The newest of these answers, such as the one to a click, is shown once the slides are here.
+      if (!state.waiting || seq > state.waiting.seq) state.waiting = { data: data, seq: seq };
       refetchSlides();
       return;
     }
-    if (data.slides) adoptSlides(data);
+    if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
     state.appliedSeq = seq;
     state.session = data.session;
@@ -388,12 +391,11 @@
   /* Somebody edited the course during the presentation. The server keeps the session on the step it showed, so
      this screen only needs the new slides of this session: the same slide at another number stays as it is, with
      its part and pages; a slide that changed is drawn again, without sliding in. */
-  function adoptSlides(data) {
+  function adoptSlides(data, idx) {
     var shown = currentSlide();
     state.slides = data.slides || [];
     state.expedition = Object.assign({}, state.expedition, data.expedition || {});
     state.courseVersion = data.courseVersion || '';
-    var idx = Number(data.session.currentSlideIndex) || 0;
     var next = idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
     var content = function (slide) { return JSON.stringify(slide, function (key, value) { return key === 'presenterNotes' || key === 'slideIndex' ? undefined : value; }); };
     if (shown && next && data.session.status !== 'ended' && content(shown) === content(next)) {
@@ -404,12 +406,23 @@
     }
   }
 
+  // The number of a step's slide: the one at `near` when it is there, else the copy closest to it, as the server finds it.
+  function stepNumber(step, near) {
+    if (near >= 1 && near <= state.slides.length && state.slides[near - 1].stepId === step) return near;
+    var best = 0;
+    state.slides.forEach(function (slide, index) {
+      if (slide.stepId === step && (!best || Math.abs(index + 1 - near) < Math.abs(best - near))) best = index + 1;
+    });
+    return best;
+  }
+
   // Fetches this session's slides with its state; one request at a time, and again at the next answer if it failed.
   async function refetchSlides() {
     if (state.refetching || !state.session) return;
     state.refetching = true;
     var generation = state.generation;
     var seq = ++state.requestSeq;
+    var acted = state.intent;
     try {
       var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state?slides=1', { cache: 'no-store' });
       if (generation !== state.generation) return;
@@ -419,8 +432,22 @@
       var data = await resp.json();
       if (generation !== state.generation || !data.slides) return;
       state.etag = etag;
-      // The slides and the numbers in this answer belong together, so the answer is shown even when another arrived.
-      applyPresenterState(data, Math.max(seq, state.appliedSeq));
+      var waiting = state.waiting;
+      state.waiting = null;
+      if (state.intent !== acted && state.session) {
+        // The presenter clicked meanwhile: this answer is older than that click. The slide the click chose is kept,
+        // found in the new slides by its step, until the answer to the click arrives.
+        var chosen = currentSlide();
+        var idx = chosen ? stepNumber(chosen.stepId, Number(state.session.currentSlideIndex) || 0) : Number(state.session.currentSlideIndex) || 0;
+        adoptSlides(data, idx);
+        state.session = Object.assign({}, state.session, { currentSlideIndex: idx });
+        renderAll();
+        broadcastNotes();
+      } else {
+        // The slides and the numbers in this answer belong together, so the answer is shown even when another arrived.
+        applyPresenterState(data, Math.max(seq, state.appliedSeq));
+      }
+      if (waiting && waiting.seq > seq && waiting.data.courseVersion === state.courseVersion) applyPresenterState(waiting.data, waiting.seq);
     } catch (_) {
       /* The next answer of the server tells again that the course changed. */
     } finally {

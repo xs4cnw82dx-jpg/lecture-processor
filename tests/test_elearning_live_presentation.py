@@ -1731,9 +1731,13 @@ def test_the_room_stays_on_its_step_when_a_colleague_moves_slides_without_any_be
     state = _presenter(client, code)
     assert state['session']['currentSlideIndex'] == 2 and state['session']['currentStepId'] == 'stp_1'
     assert state['aggregates']['blk_mf']['counts'] == {'myth': 1}
-    # The next change of the presenter starts from there, and stores the new number.
+    # The next change of the presenter starts from there, and stores the new number with its step.
     assert _patch(client, code, resultsVisible=True).json['session']['currentSlideIndex'] == 2
-    assert db.get(f'elearning_live_sessions/{code}')['currentSlideIndex'] == 2
+    stored = db.get(f'elearning_live_sessions/{code}')
+    assert (stored['currentSlideIndex'], stored['currentStepId'], stored['currentStepAt']) == (2, 'stp_1', 2)
+    # So a later edit still finds the room's step.
+    _edit_course(db, course, lambda steps: steps.insert(0, steps.pop(2)))
+    assert _presenter(client, code)['session']['currentSlideIndex'] == 3
 
 
 def test_a_moved_slide_keeps_its_part_its_pages_and_its_switches(live_env):
@@ -1815,3 +1819,40 @@ def test_an_answer_whose_results_write_fails_is_taken_off_the_screen_again(live_
     first_time = 'sess_write_fails2'
     assert _answer(client, code, first_time, value='fact', consent=True, collectionVersion=version).status_code >= 500
     assert _presenter(client, code)['answeredCount'] == 1
+
+
+def test_a_step_shown_twice_keeps_the_room_on_the_copy_it_is_on(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    steps = course['modules'][0]['steps']
+    # An older course shows its first step again at the end: slides stp_1, stp_2, stp_3, stp_9, stp_1.
+    steps.append({**steps[2], 'id': 'stp_9', 'title': {'nl': 'Tussendoor'}, 'blocks': []})
+    steps.append(json.loads(json.dumps(steps[0])))
+    db.put('elearning_expeditions/pres-course', course)
+    code = _start(client, slide=4)
+    assert _patch(client, code, currentSlideIndex=5, currentStepId='stp_1').json['session']['currentSlideIndex'] == 5
+    assert _presenter(client, code)['session']['currentSlideIndex'] == 5
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_twice_ph1').json['slideIndex'] == 5
+    # A screen that sends only the number gets that copy as well.
+    _patch(client, code, currentSlideIndex=4)
+    assert _patch(client, code, currentSlideIndex=5).json['session']['currentSlideIndex'] == 5
+    assert _presenter(client, code)['session']['currentSlideIndex'] == 5
+    # A slide added in front moves the room to the copy closest to where it was.
+    _edit_course(db, course, lambda steps: steps.insert(0, {**steps[2], 'id': 'stp_new', 'title': {'nl': 'Nieuw'}, 'blocks': []}))
+    assert _presenter(client, code)['session']['currentSlideIndex'] == 6
+
+
+def test_a_slide_change_made_by_a_server_of_an_earlier_version_is_kept(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client, slide=1)
+    path = f'elearning_live_sessions/{code}'
+    assert (db.get(path)['currentStepId'], db.get(path)['currentStepAt']) == ('stp_1', 1)
+    # During a deploy the previous version moves the room on, and does not know about steps.
+    db.update_fields(path, {'currentSlideIndex': 2, 'stateVersion': db.get(path)['stateVersion'] + 1})
+    session = _patch(client, code, resultsVisible=True).json['session']
+    assert (session['currentSlideIndex'], session['currentStepId'], session['currentStepAt']) == (2, 'stp_2', 2)
+    elearning_live.reset_memory()
+    db.update_fields(path, {'currentSlideIndex': 3})
+    assert _presenter(client, code)['session']['currentSlideIndex'] == 3
+    assert client.get(f'/api/elearning/public/live/{code}?sid=sess_deploy_ph1').json['currentSlide']['stepId'] == 'stp_3'
