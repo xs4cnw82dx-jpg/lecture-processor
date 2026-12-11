@@ -295,7 +295,7 @@
   box-shadow: var(--ac-shadow-raised);
   transition: border-color var(--ac-motion-fast) ease, box-shadow var(--ac-motion-fast) ease, background-color var(--ac-motion-fast) ease;
 }
-[data-product="academy"] .app-select .app-select-button svg { width: 14px; height: 14px; color: var(--theme-muted); transition: transform var(--ac-motion-medium) var(--ac-ease); }
+[data-product="academy"] .app-select .app-select-button svg { width: var(--ac-icon-disclosure); height: var(--ac-icon-disclosure); color: var(--theme-muted); transition: transform var(--ac-motion-medium) var(--ac-ease); }
 [data-product="academy"] .app-select .app-select-button.open svg { transform: rotate(180deg); color: var(--theme-ink); }
 [data-product="academy"] .app-select .app-select-button:hover:not(:disabled) { border-color: var(--ac-field-hover-border); background: var(--theme-surface-soft); }
 [data-product="academy"] .app-select .app-select-button.open { border-color: var(--focus-ring); box-shadow: var(--ac-ring); background: var(--theme-surface); }
@@ -701,7 +701,7 @@
 }
 [data-product="academy"] .el-exp-card-actions .el-dd-trigger:hover,
 [data-product="academy"] .el-exp-card-actions .el-dd-trigger[aria-expanded="true"] { background: var(--theme-surface-soft); color: var(--theme-ink); }
-[data-product="academy"] .el-library-body .el-exp-card-actions .el-dd-trigger svg { width: 16px; height: 16px; stroke-width: 2.4; }
+[data-product="academy"] .el-library-body .el-exp-card-actions .el-dd-trigger svg { width: var(--ac-icon-control); height: var(--ac-icon-control); stroke-width: var(--ac-icon-stroke); }
 [data-product="academy"] .el-exp-row.is-just-duplicated { background: var(--theme-accent-soft); }
 
 /* Empty library */

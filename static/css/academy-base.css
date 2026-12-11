@@ -26,6 +26,19 @@
   --ac-type-title: 28px;
   --ac-type-display: 40px;
   --ac-type-figure: var(--ac-type-title);
+  /* Line icons in controls: one line weight (in the icon's 24-unit grid) and one size per kind of control. */
+  --ac-icon-stroke: 1.85;
+  --ac-icon-control: 16px;
+  --ac-icon-disclosure: 14px;
+  /* One switch for a few choices that exclude each other (.ac-segments below). The settings toggles
+     (.ac-choice, academy-shell.css) and the team filter (academy-collaboration.css) use the same values. */
+  --ac-segment-track: var(--theme-surface-soft);
+  --ac-segment-pad: 2px;
+  --ac-segment-item-h: var(--ac-control-h-sm);
+  --ac-segment-ink: var(--theme-muted-strong);
+  --ac-segment-active-ink: var(--theme-ink);
+  --ac-segment-active-bg: var(--theme-surface);
+  --ac-segment-active-shadow: 0 0 0 1px var(--theme-line), var(--ac-shadow-raised);
   /* Two weights between Regular and Bold. Pages for learners and the beamer load only General Sans 400 and 700
      from our own files (xped-theme.css), so there medium text is set in Regular and semibold text in Bold.
      Studio pages also load 500 and 600 and restore them in academy-shell.css. */
@@ -171,6 +184,7 @@ button:disabled { cursor: default; }
 }
 .app-select-menu[popover], .app-date-panel[popover] { position: fixed; inset: auto; margin: 0; overflow-y: auto; }
 .app-select-button svg { width: 1rem; height: 1rem; flex: none; transition: transform var(--ac-motion-medium) var(--ac-ease, ease); }
+[data-product="academy"] .app-select-button svg { stroke-width: var(--ac-icon-stroke); }
 .app-select-button.open svg { transform: rotate(180deg); }
 .app-select-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-select-item {
@@ -425,7 +439,10 @@ button:disabled { cursor: default; }
 :root[data-theme="dark"] .academy-error-brand .el-mark-on-dark { display: block; }
 .academy-error-brand span { padding-inline-start: .75rem; border-inline-start: 1px solid currentColor; }
 .academy-error-copy h1 { font-size: clamp(2rem, 4vw, 3.75rem); line-height: 1.05; margin: .5rem 0 1rem; }
-.academy-error-code { color: var(--theme-muted); margin: 2.5rem 0 0; font-variant-numeric: tabular-nums; }
+/* The Studio's error page sets its title in the display face, like every Studio page title. The status code
+   follows the button as a quiet reference, never as a line above the title. */
+[data-product="academy"] .academy-error-copy h1 { margin-top: 2.5rem; font-family: var(--ac-font-display); letter-spacing: var(--ac-display-tracking); }
+.academy-error-code { margin: 1.25rem 0 0; color: var(--theme-muted-strong); font-size: var(--ac-type-label); font-variant-numeric: tabular-nums; }
 .academy-error-copy .btn { margin-top: 1rem; }
 .academy-error-art {
   width: 100%; aspect-ratio: 1.3; border-radius: 50% 45% 32% 18%;
@@ -439,6 +456,11 @@ button:disabled { cursor: default; }
   height: 84%;
   background: url('/static/images/xped/academy-detour.webp') center/contain no-repeat;
 }
+/* In the dark Studio the panels behind the sign-in and error illustrations take the dark green of the course
+   page's hero, so no light block stands in a dark page. */
+:root[data-product="academy"][data-theme="dark"] { --ac-illustration-panel: #123b38; }
+:root[data-product="academy"][data-theme="dark"] .academy-error-art { background: var(--ac-illustration-panel); }
+:root[data-product="academy"][data-theme="dark"] .academy-auth-landscape { --journey-meadow: var(--ac-illustration-panel); }
 @media (max-width: 640px) {
   .academy-error { grid-template-columns: minmax(0, 1fr); }
   .academy-error-art { width: min(100%, 18rem); justify-self: center; }
@@ -739,12 +761,13 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
 .ac-pv-title { display: grid; justify-items: start; gap: 2px; min-width: 0; }
 .ac-kind-badge.ac-pv-kind { font-size: var(--ac-type-control); }
 @media (max-width: 720px) { .ac-pv-title { flex-basis: 100%; } }
-/* One switch for a few choices that exclude each other */
-.ac-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--ac-radius-control); background: var(--theme-surface-soft); }
+/* One switch for a few choices that exclude each other: a soft track 36 px high, items of the small control
+   height, the chosen item raised on the surface colour. */
+.ac-segments { display: inline-flex; flex-wrap: wrap; gap: var(--ac-segment-pad); padding: var(--ac-segment-pad); border-radius: var(--ac-radius-control); background: var(--ac-segment-track); }
 .ac-segments[hidden] { display: none; }
-.ac-segments button { min-height: var(--ac-control-h-sm); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--theme-muted-strong); font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
-.ac-segments button:hover { color: var(--theme-ink); }
-.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--theme-surface); color: var(--theme-ink); box-shadow: var(--ac-shadow-raised); }
+.ac-segments button { min-height: var(--ac-segment-item-h); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--ac-segment-ink); font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
+.ac-segments button:hover { color: var(--ac-segment-active-ink); }
+.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--ac-segment-active-bg); color: var(--ac-segment-active-ink); box-shadow: var(--ac-segment-active-shadow); }
 .ac-segments button:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; }
 .ac-index-kinds { margin: 16px 20px; }
 
@@ -856,14 +879,18 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
     .ac-segments button, .app-select-button, .app-date-trigger, .el-dd-menu :is(button, a), .el-mode-tab, .el-vp-btn,
     .el-dialog-header .el-icon-btn, .xc-close, .ac-status-option, .ac-pop-links :is(a, button)) { min-height: var(--ac-touch-target); }
   [data-product="academy"] :is(.ac-icon, .ac-search-trigger, .el-dialog-header .el-icon-btn, .xc-close, .el-exp-card-actions .el-dd-trigger) { min-width: var(--ac-touch-target); min-height: var(--ac-touch-target); }
-  /* Period choices, text actions, table sort buttons, page tabs and the breadcrumb. */
-  :root[data-product="academy"] :is(.ao-pills button, .ao-text-link, .ao-course-link, th > button, .xc-tabs a) { min-height: var(--ac-touch-target); }
-  :root[data-product="academy"] .xc-tabs a { display: inline-flex; align-items: center; }
-  :root[data-product="academy"] .ac-crumbs a { display: inline-block; line-height: var(--ac-touch-target); }
+  /* Period choices, text actions, table sort buttons, page tabs and the breadcrumb. Sharing, team and report
+     controls: copy and QR, group and member actions, the team filter, role menus and the statistics reset. */
+  :root[data-product="academy"] :is(.ao-pills button, .ao-text-link, .ao-course-link, th > button, .xc-tabs a,
+    .xc-text-action, .xc-filter-pill, .xc-role-trigger, .xc-copy > a, .xc-identity-btn) { min-height: var(--ac-touch-target); }
+  :root[data-product="academy"] :is(.xc-tabs a, .xc-text-action) { display: inline-flex; align-items: center; }
+  :root[data-product="academy"] #academy-report-reset { min-height: var(--ac-touch-target); }
+  /* The links are flex items of the breadcrumb, so a phone's rule that hides the far steps still applies. */
+  :root[data-product="academy"] .ac-crumbs a { line-height: var(--ac-touch-target); }
   :is([data-product="academy"], [data-academy-player]) :is(.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
-    .xl-live-footer a) { position: relative; }
+    .xl-live-footer a, .xc-courses-chip, .academy-metric-info) { position: relative; }
   :is([data-product="academy"], [data-academy-player]) :is(button.el-lang-cov, .ac-mobile-brand, .academy-player-footer a, .academy-footer a,
-    .xl-live-footer a)::after {
+    .xl-live-footer a, .xc-courses-chip, .academy-metric-info)::after {
     content: '';
     position: absolute;
     inset-block-start: 50%;

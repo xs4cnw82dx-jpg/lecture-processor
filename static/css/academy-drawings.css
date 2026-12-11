@@ -5,10 +5,12 @@
   width: min(100%, 1240px); min-width: 0; margin: 0 auto; padding: var(--ac-section-gap) var(--ac-page-gutter);
   color: var(--theme-ink); font: 400 15px/1.6 var(--ac-font);
 }
-.ac-drawings-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ac-space-4); margin-bottom: var(--ac-space-6); }
-.ac-drawings-heading h1 { margin: 0 0 6px; font: 700 clamp(27px, 2.5vw, 38px)/1.1 var(--ac-font-display); letter-spacing: var(--ac-display-tracking); }
-.ac-drawings-heading p { margin: 0; max-width: 62ch; color: var(--theme-muted-strong); }
-.ac-drawings-actions { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); }
+/* The title and the page's buttons share one row, as on the other Studio pages; the explanation runs below. */
+.ac-drawings-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px var(--ac-space-4); margin-bottom: var(--ac-space-6); }
+.ac-drawings-heading > div:first-child { display: contents; }
+.ac-drawings-heading h1 { grid-area: 1 / 1; margin: 0; font: 700 var(--ac-type-title)/1.1 var(--ac-font-display); letter-spacing: var(--ac-display-tracking); }
+.ac-drawings-heading p { grid-area: 2 / 1 / 3 / -1; margin: 0; max-width: 62ch; color: var(--theme-muted-strong); }
+.ac-drawings-actions { grid-area: 1 / 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ac-space-2); }
 .ac-drawings-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
 .xd-capacity, .xd-folder-recovery { margin: 0 0 var(--ac-space-6); }
 .xd-folder-recovery .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -150,6 +152,12 @@ details.xd-step:not([open]) { gap: 0; }
   .xd-folder.is-removed { margin-top: 0; }
   .xd-columns, .xd-naming { grid-template-columns: minmax(0, 1fr); }
   .xd-search input { width: 150px; }
+}
+@media (max-width: 600px) {
+  /* Two buttons do not fit beside the title on a phone; they follow the explanation. */
+  .ac-drawings-heading { grid-template-columns: minmax(0, 1fr); row-gap: 12px; }
+  .ac-drawings-heading p { grid-area: 2 / 1; }
+  .ac-drawings-actions { grid-area: 3 / 1; justify-content: flex-start; }
 }
 @media (max-width: 520px) {
   .xd-grid { grid-template-columns: minmax(0, 1fr); }

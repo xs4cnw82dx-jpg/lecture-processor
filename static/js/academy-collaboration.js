@@ -1698,6 +1698,8 @@
       avatar.dataset.avatarTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
       avatar.setAttribute('aria-hidden','true'); const info = node('span', null, 'xc-person-info');
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
+      // A very long address ends in an ellipsis in the table; the pointer shows it in full.
+      info.title = person.email;
       idBtn.append(avatar, info); first.append(idBtn);
 
       const roleCell = row.insertCell();

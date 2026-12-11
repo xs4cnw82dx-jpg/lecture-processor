@@ -11,7 +11,8 @@
 {%- endmacro %}
 {% set topics = [
   ('maken', 'help.create'), ('delen', 'help.share'), ('groepen', 'help.groups'), ('presenteren', 'help.present'),
-  ('resultaten', 'help.results'), ('vertalen', 'help.translation'), ('tekeningen', 'help.drawings'), ('deelnemers', 'help.learner')] %}
+  ('resultaten', 'help.results'), ('vertalen', 'help.translation'), ('tekeningen', 'help.drawings'), ('bewaren', 'help.organise'),
+  ('deelnemers', 'help.learner')] %}
 {% block body %}
   {% include '_academy_header.html' %}
   <main class="ac-settings-page ac-help" id="main-content" tabindex="-1">
@@ -67,6 +68,14 @@
           <li>{{ rich(xped_t('help.drawingsTip5')) }}</li>
         </ul>
         <a class="ac-inline-link" href="/tekeningen">{{ xped_t('help.drawingsLink') }}</a>
+      </section>
+      <section id="bewaren" class="ac-help-topic" aria-labelledby="bewaren-title"><h2 id="bewaren-title">{{ xped_t('help.organise') }}</h2>
+        <p>{{ rich(xped_t('help.foldersHelp')) }}</p>
+        <p>{{ rich(xped_t('help.trashHelp')) }}</p>
+        <p>{{ rich(xped_t('help.trashRestore')) }}</p>
+        <p>{{ rich(xped_t('help.historyHelp')) }}</p>
+        <p>{{ rich(xped_t('help.historyCopy')) }}</p>
+        <a class="ac-inline-link" href="/expedities">{{ xped_t('help.courses') }}</a>
       </section>
       <section id="deelnemers" class="ac-help-topic" aria-labelledby="deelnemers-title"><h2 id="deelnemers-title">{{ xped_t('help.learner') }}</h2>
         <p>{{ rich(xped_t('help.learnerHelp')) }}</p>
