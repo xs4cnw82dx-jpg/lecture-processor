@@ -5,7 +5,9 @@ import threading
 import pytest
 
 from lecture_processor.services import academy_trash, elearning_live
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy, make_course, submit, who  # noqa: F401
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit, who
+
+academy = academy_fixture
 
 AUTHOR = who('author')
 DAY = 86400

@@ -5,8 +5,11 @@ from google.api_core.exceptions import ServiceUnavailable
 import pytest
 
 from lecture_processor.blueprints.elearning import UNAVAILABLE_MESSAGE
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy, make_course  # noqa: F401
-from tests.test_elearning_api import _create_sample, auth_headers, setup  # noqa: F401
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course
+from tests.test_elearning_api import _create_sample, auth_headers, setup as setup_fixture
+
+academy = academy_fixture
+setup = setup_fixture
 
 # Deeper than Python's JSON reader follows with a server's usual stack, and within the size a learner may send.
 NESTED = '[' * 250_000 + ']' * 250_000

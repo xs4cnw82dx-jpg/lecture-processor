@@ -2,7 +2,9 @@
 import pytest
 
 from lecture_processor.services import elearning_live
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy, make_course  # noqa: F401
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course
+
+academy = academy_fixture
 
 SCHOOL = {'X-Forwarded-For': '198.51.100.44'}
 PRESENTER = {**ADMIN, **SCHOOL}

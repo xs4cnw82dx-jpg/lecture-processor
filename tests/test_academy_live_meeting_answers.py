@@ -4,7 +4,9 @@ import threading
 import pytest
 
 from lecture_processor.services import elearning_live
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy, make_course, submit  # noqa: F401
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit
+
+academy = academy_fixture
 
 # Each scenario also runs with every transaction run twice, as Firestore does after a conflict.
 pytestmark = pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)

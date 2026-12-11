@@ -4,8 +4,11 @@ import threading
 import pytest
 
 from lecture_processor.services import elearning_storage
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy, make_course, store_edit  # noqa: F401
-from tests.test_elearning_api import _create_sample, auth_headers, setup  # noqa: F401
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, store_edit
+from tests.test_elearning_api import _create_sample, auth_headers, setup as setup_fixture
+
+academy = academy_fixture
+setup = setup_fixture
 
 
 def _pictures(store, storage, course_id, count):

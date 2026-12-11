@@ -12,7 +12,7 @@ import re
 import secrets
 from datetime import datetime
 
-from flask import after_this_request, current_app, g, has_request_context, jsonify, request
+from flask import after_this_request, current_app, g, has_request_context, jsonify
 
 from lecture_processor.domains.elearning import model, versions
 from lecture_processor.domains.elearning.reporting import ZONE
