@@ -894,8 +894,10 @@
 
   /* Follows who has the editing turn. The banner changes only when someone else takes it or nobody has it any more;
      the time since they were last active is not followed, so the live region does not speak every 20 seconds. */
+  // After an error in the banner, the next answer says again who edits; the turn this tab was just given (and could not
+  // finish taking) is not named as someone else's.
   function followWho(editor) {
-    if (whoShown === 'error') return;
+    if (whoShown === 'error' && editor && editor.expires_at === grantExpires) return;
     if (!editor) {
       if (whoShown === 'free') return;
       whoShown = 'free';
@@ -941,6 +943,7 @@
         body: JSON.stringify({ action: 'acquire', takeover: !!takeover }),
       });
       if (res.granted) {
+        grantExpires = res.expires_at;
         if (openSaved || (res.revision && res.revision !== state.exp.revision && !hasPendingTranslations())) {
           state.leaseToken = '';
           // The workspace waits while the saved version is merged in; acquireLease opens it again however this ends.
@@ -989,7 +992,6 @@
           renderAll();
         }
         state.leaseToken = res.lease_token;
-        grantExpires = res.expires_at;
         renewBeforeSave = false;
         turnFree = false;
         whoShown = '';
@@ -1012,7 +1014,7 @@
       }
     } catch (err) {
       if (!state.leaseToken) {
-        // The banner says what went wrong until the author tries again; following the course leaves it.
+        // The banner says what went wrong; the next check of who edits writes it again.
         whoShown = 'error';
         leaseMsg.textContent = err.message;
         leaseBanner.hidden = false;
@@ -9106,24 +9108,31 @@
       }
       // Marked for the stylesheet: a choice or switch shows what is set, a button that only changes something goes.
       node.dataset.readOnly = '';
-      if (node.matches(SHOWS_VALUE) && !node.disabled && !node.closest('[role="listbox"], [role="menu"]')) node.setAttribute('aria-disabled', 'true');
-      else node.disabled = true;
+      if (node.matches(SHOWS_VALUE) && !node.disabled && !node.closest('[role="listbox"], [role="menu"]')) {
+        node.setAttribute('aria-disabled', 'true');
+        if (node.matches('select')) node.dataset.readValue = node.value;
+      } else node.disabled = true;
     });
   }
-  // Clicks, keys and changes on a control kept still while reading do nothing; Tab and Escape still move on.
+  // Clicks, changes and the keys that would change a control kept still while reading do nothing. Other keys, such as
+  // Tab, Escape and those that scroll the page, still work.
+  var CHANGING_KEYS = [' ', 'Spacebar', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   function keptStill(target) {
     var node = target && target.closest && target.closest('[data-read-only][aria-disabled="true"]');
-    return !!node && readOnlyView();
+    return node && readOnlyView() ? node : null;
   }
   ['click', 'mousedown', 'pointerdown', 'input', 'change'].forEach(function (type) {
     document.addEventListener(type, function (event) {
-      if (!keptStill(event.target)) return;
+      var node = keptStill(event.target);
+      if (!node) return;
       if (event.cancelable) event.preventDefault();
       event.stopImmediatePropagation();
+      // A list changed directly, for instance by assistive software, shows its stored choice again.
+      if (node.matches('select') && 'readValue' in node.dataset) node.value = node.dataset.readValue;
     }, true);
   });
   document.addEventListener('keydown', function (event) {
-    if (!keptStill(event.target) || event.key === 'Tab' || event.key === 'Escape') return;
+    if (!keptStill(event.target) || !CHANGING_KEYS.includes(event.key)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);

@@ -134,6 +134,11 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   // A click by pointer, which Playwright otherwise holds back on a control that says it is unavailable.
   await visible.click({ force: true });
   expect(await visible.isChecked()).toBe(wasVisible);
+  // Keys that only move the page still reach it from there.
+  await page.evaluate(() => { window.pageKeys = 0; document.addEventListener('keydown', event => { if (event.key === 'PageDown') window.pageKeys++; }); });
+  await visible.focus();
+  await page.keyboard.press('PageDown');
+  expect(await page.evaluate(() => window.pageKeys)).toBe(1);
   await inspector.getByRole('tab', { name: 'Vormgeving' }).click();
   await expect(inspector.getByRole('button', { name: /Warm zand/ })).toHaveAttribute('aria-pressed', 'true');
   await inspector.getByRole('tab', { name: 'Talen' }).click();
@@ -363,6 +368,22 @@ test('when the saved version cannot be fetched during a take-over, the editor st
   await expect(outline.locator('.el-step-row', { hasText: 'Wat is pijn voor jou?' })).toBeVisible();
 });
 
+test('after an error in the editing notice, the next check says again who edits', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const course = await courseInColleagueHands(request, academyOrigin);
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
+  const banner = page.locator('#el-lease-banner');
+  await expect(banner).toContainText('editor bewerkt deze expeditie');
+  let failures = 1;
+  await page.route(url => url.pathname.endsWith('/lease'), route => (
+    failures-- > 0 ? route.fulfill({ status: 503, json: { error: 'Tijdelijk niet bereikbaar' } }) : route.continue()));
+  await banner.getByRole('button', { name: 'Bewerking overnemen' }).click();
+  await expect(banner).toContainText('Tijdelijk niet bereikbaar');
+  await page.clock.fastForward('00:21');
+  await expect(banner).toContainText('editor bewerkt deze expeditie');
+});
+
 test('the table of balance items opens to read while a co-author edits, and scrolls', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const course = await courseInColleagueHands(request, academyOrigin);
@@ -373,6 +394,14 @@ test('the table of balance items opens to read while a co-author edits, and scro
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + station.id + '&step=' + step.id);
   await expect(page.locator('#el-lease-banner')).toBeVisible();
   await page.locator('[data-wrap-block-id="' + balance.id + '"]').click();
+  // A list changed directly, as assistive software may do, shows its stored choice again.
+  const list = page.locator('#el-inspector-body select[data-read-only]').first();
+  const stored = await list.inputValue();
+  expect(await list.evaluate(node => {
+    node.value = [...node.options].find(option => option.value !== node.value).value;
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+    return node.value;
+  })).toBe(stored);
   await page.getByRole('button', { name: 'Items bekijken' }).click();
   const dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
   await expect(dialog).toContainText('editor bewerkt deze expeditie');
