@@ -229,7 +229,7 @@ def delete_expedition(db, eid, uid, *, authorize=None, erase_if=None, before_era
     # retains ownership through interruptions, so the same request can resume.
     for collection in ('elearning_share_index', 'elearning_grant_tokens', 'elearning_grants',
                        'elearning_assets', 'elearning_responses', 'elearning_live_sessions',
-                       'elearning_live_running'):
+                       'elearning_live_running', 'elearning_versions'):
         assets = collection == 'elearning_assets'
         # Only identifiers are needed to delete a row; media rows carry their storage path.
         while rows := db.list(collection, 'expedition_id', eid, limit=100,

@@ -685,7 +685,473 @@
     card.append(table);
     list.append(card);
   }
-  function showView() {
+  // Version history: the kept days in a list, what changed on the chosen day beside it.
+  const historyEndpoint = '/api/academy/courses/' + encodeURIComponent(courseId) + '/versions';
+  const SVG = 'http://www.w3.org/2000/svg';
+  const CHANGE_ICONS = {
+    added: 'M12 5v14M5 12h14',
+    removed: 'M5 12h14',
+    changed: 'm4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3',
+    moved: 'M8 4v16m0 0-3-3m3 3 3-3M16 20V4m0 0-3 3m3-3 3 3',
+    settings: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8M9 4v4m6 2v4m-4 2v4',
+    translation: 'M3 5h12M9 3v2m4 0c-1.3 5.5-4.3 9-9 11m2-8c1 3.1 3.3 5.8 6.3 7.8M14 21l3.5-9 3.5 9m-6-3h5',
+  };
+  let history = null, historyLoading = null, historyShown = '', historyAsked = 0, historyNames = null;
+  const historyCache = new Map();
+
+  function capital(text) { return text ? text.charAt(0).toLocaleUpperCase(window.Xped.i18n.locale) + text.slice(1) : text; }
+  // A kept day is a calendar date; noon keeps it on that date in every time zone.
+  function dayText(day, options = {}) {
+    const value = new Date(day + 'T12:00:00');
+    return formatDate(value, { weekday: 'long', day: 'numeric', month: 'long',
+      ...(options.year || value.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  }
+  // Times are those of the day boundary and of a copy's title: Amsterdam time.
+  const AMSTERDAM = 'Europe/Amsterdam';
+  const isoParts = new Intl.DateTimeFormat('en', { timeZone: AMSTERDAM, year: 'numeric', month: '2-digit', day: '2-digit' });
+  function clock(seconds) { return formatDate(seconds * 1000, { hour: '2-digit', minute: '2-digit', timeZone: AMSTERDAM }); }
+  // The calendar date of a moment in Amsterdam, as YYYY-MM-DD.
+  function savedOn(seconds) {
+    const parts = Object.fromEntries(isoParts.formatToParts(seconds * 1000).map(part => [part.type, part.value]));
+    return parts.year + '-' + parts.month + '-' + parts.day;
+  }
+  // "di 10 dec. 01:30": an edit after midnight still belongs to the evening before, so its own date is named.
+  function shortStamp(seconds) {
+    return formatDate(seconds * 1000, { weekday: 'short', day: 'numeric', month: 'short', timeZone: AMSTERDAM }) + ' ' + clock(seconds);
+  }
+  function longStamp(seconds) {
+    return formatDate(seconds * 1000, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: AMSTERDAM }) + ', ' + clock(seconds);
+  }
+  function shortDay(seconds) { return formatDate(seconds * 1000, { day: 'numeric', month: 'long', timeZone: AMSTERDAM }); }
+  // A version of a course from before version history may not know its time.
+  function knownTime(entry) { return entry.savedAt !== null && entry.savedAt !== undefined; }
+  function versionTitle(entry) {
+    if (entry.current) return entry.today ? uiText('workspace.history.today') : uiText('workspace.history.currentVersion');
+    return capital(dayText(entry.day));
+  }
+  function versionMeta(entry) {
+    const parts = [];
+    if (knownTime(entry)) {
+      const ownDay = savedOn(entry.savedAt) === entry.day && !(entry.current && !entry.today);
+      parts.push(ownDay ? clock(entry.savedAt) : shortStamp(entry.savedAt));
+    }
+    if (entry.first) parts.push(uiText('workspace.history.oldest'));
+    else if (entry.summary) parts.push(uiText('workspace.history.changes', { count: entry.summary.changes }));
+    return parts.join(' · ');
+  }
+
+  // Every name a change can use, in the interface language.
+  function names() {
+    historyNames ||= {
+      blocks: {
+        richtext: uiText('workspace.history.block.richtext'), video: uiText('workspace.history.block.video'),
+        image: uiText('workspace.history.block.image'), audio: uiText('workspace.history.block.audio'),
+        callout: uiText('workspace.history.block.callout'), story: uiText('workspace.history.block.story'),
+        sources: uiText('workspace.history.block.sources'), stat_highlight: uiText('workspace.history.block.stat_highlight'),
+        mcq: uiText('workspace.history.block.mcq'), myth_fact: uiText('workspace.history.block.myth_fact'),
+        scale: uiText('workspace.history.block.scale'), reflection: uiText('workspace.history.block.reflection'),
+        wordcloud: uiText('workspace.history.block.wordcloud'), ranking: uiText('workspace.history.block.ranking'),
+        hotspot: uiText('workspace.history.block.hotspot'), balance_scale: uiText('workspace.history.block.balance_scale'),
+        bps_triad: uiText('workspace.history.block.bps_triad'), mini_plan: uiText('workspace.history.block.mini_plan'),
+        image_choice: uiText('workspace.history.block.image_choice'), image_cards: uiText('workspace.history.block.image_cards'),
+        profile_form: uiText('workspace.history.block.profile_form'), data_table: uiText('workspace.history.block.data_table'),
+        custom_visual: uiText('workspace.history.block.custom_visual'),
+      },
+      fields: {
+        title: uiText('workspace.history.field.title'), heading: uiText('workspace.history.field.heading'),
+        headline: uiText('workspace.history.field.heading'), body: uiText('workspace.history.field.body'),
+        subtitle: uiText('workspace.history.field.subtitle'), caption: uiText('workspace.history.field.caption'),
+        transcript: uiText('workspace.history.field.transcript'), alt: uiText('workspace.history.field.alt'),
+        sideHeading: uiText('workspace.history.field.sideHeading'), sideBody: uiText('workspace.history.field.sideBody'),
+        description: uiText('workspace.history.field.description'), speakerName: uiText('workspace.history.field.speakerName'),
+        speakerRole: uiText('workspace.history.field.speakerRole'), quote: uiText('workspace.history.field.quote'),
+        question: uiText('workspace.history.field.question'), explanation: uiText('workspace.history.field.explanation'),
+        statement: uiText('workspace.history.field.statement'), sourceLabel: uiText('workspace.history.field.sourceLabel'),
+        sourceUrl: uiText('workspace.history.field.sourceUrl'), url: uiText('workspace.history.field.url'),
+        minLabel: uiText('workspace.history.field.minLabel'), lowLabel: uiText('workspace.history.field.minLabel'),
+        maxLabel: uiText('workspace.history.field.maxLabel'), highLabel: uiText('workspace.history.field.maxLabel'),
+        feedback: uiText('workspace.history.field.feedback'), prompt: uiText('workspace.history.field.prompt'),
+        placeholder: uiText('workspace.history.field.placeholder'), helperNote: uiText('workspace.history.field.helperNote'),
+        instruction: uiText('workspace.history.field.instruction'), intro: uiText('workspace.history.field.intro'),
+        summaryIntro: uiText('workspace.history.field.intro'), summaryTitle: uiText('workspace.history.field.title'),
+        loadLabel: uiText('workspace.history.field.loadLabel'), resourceLabel: uiText('workspace.history.field.resourceLabel'),
+        overloadTip: uiText('workspace.history.field.overloadTip'), balancedTip: uiText('workspace.history.field.balancedTip'),
+        bioTitle: uiText('workspace.history.field.bioTitle'), bioBody: uiText('workspace.history.field.bioBody'),
+        psychoTitle: uiText('workspace.history.field.psychoTitle'), psychoBody: uiText('workspace.history.field.psychoBody'),
+        socialTitle: uiText('workspace.history.field.socialTitle'), socialBody: uiText('workspace.history.field.socialBody'),
+        value: uiText('workspace.history.field.value'), citation: uiText('workspace.history.field.citation'),
+        detail: uiText('workspace.history.field.detail'), contact: uiText('workspace.history.field.contact'),
+        note: uiText('workspace.history.field.note'), values: uiText('workspace.history.field.values'),
+        eyebrow: uiText('workspace.history.field.eyebrow'), ctaLabel: uiText('workspace.history.field.ctaLabel'),
+        heroVideoUrl: uiText('workspace.history.field.video'), summaryPlanHeading: uiText('workspace.history.field.summaryPlanHeading'),
+        summaryClosing: uiText('workspace.history.field.summaryClosing'), phoneText: uiText('workspace.history.field.phoneText'),
+        presenterNotes: uiText('workspace.history.field.presenterNotes'), authorNotes: uiText('workspace.history.field.authorNotes'),
+        milestoneMessage: uiText('workspace.history.field.milestoneMessage'),
+      },
+      items: {
+        options: uiText('workspace.history.item.options'), items: uiText('workspace.history.item.items'),
+        pins: uiText('workspace.history.item.pins'), factors: uiText('workspace.history.item.factors'),
+        suggestions: uiText('workspace.history.item.suggestions'), questions: uiText('workspace.history.item.questions'),
+        columns: uiText('workspace.history.item.columns'), rows: uiText('workspace.history.item.rows'),
+        highlights: uiText('workspace.history.item.highlights'), points: uiText('workspace.history.item.points'),
+        help: uiText('workspace.history.item.help'),
+      },
+      text: uiText('workspace.history.field.text'), cardTitle: uiText('workspace.history.field.cardTitle'),
+      item: uiText('workspace.history.item.other'), block: uiText('workspace.history.block.other'),
+    };
+    return historyNames;
+  }
+  function mediaName(row) {
+    if (row.field === 'heroMedia') return uiText('workspace.history.media.cover');
+    if (/MediaOverrides$|^mediaOverrides$/.test(row.field || '')) return uiText('workspace.history.media.language');
+    if (row.block === 'audio') return uiText('workspace.history.media.audio');
+    if (row.block === 'story') return uiText('workspace.history.media.portrait');
+    return uiText('workspace.history.media.image');
+  }
+  // What a change is about, from the block to the field: "Meerkeuzevraag · Optie 2 · Terugkoppeling".
+  function subject(row) {
+    const all = names(), parts = [];
+    if (row.target === 'station') return uiText('workspace.history.station');
+    if (row.target === 'step') return uiText('workspace.history.step');
+    if (row.block) parts.push(all.blocks[row.block] || all.block);
+    if (row.list) parts.push((all.items[row.list] || all.item) + (row.item ? ' ' + number(row.item) : ''));
+    if (row.type === 'media') parts.push(mediaName(row));
+    else if (row.group === 'titles') parts.push(all.cardTitle);
+    else if (row.field && !(row.list && ['label', 'text'].includes(row.field))) parts.push(all.fields[row.field] || all.text);
+    return parts.join(' · ') || all.text;
+  }
+  function settingText(row) {
+    const yesNo = value => value ? uiText('workspace.history.yes') : uiText('workspace.history.no');
+    const kinds = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
+    switch (row.setting) {
+      case 'kind': return uiText('workspace.history.setting.kind', { before: kinds[row.before] || row.before, after: kinds[row.after] || row.after });
+      case 'language': return uiText('workspace.history.setting.language', { before: String(row.before).toUpperCase(), after: String(row.after).toUpperCase() });
+      case 'minutes': return uiText('workspace.history.setting.minutes', { before: number(row.before), after: number(row.after) });
+      default: return uiText('workspace.history.setting.visible', { before: yesNo(row.before), after: yesNo(row.after) });
+    }
+  }
+  function settingsText(row) {
+    switch (row.field) {
+      case 'theme': return uiText('workspace.history.settings.theme');
+      case 'glossary': return uiText('workspace.history.settings.glossary');
+      case 'slide': return uiText('workspace.history.settings.slide');
+      case 'branching': return uiText('workspace.history.settings.branching');
+      case 'domain': return uiText('workspace.history.settings.domain');
+      default: return uiText('workspace.history.settingsChanged', { what: subject(row) });
+    }
+  }
+  function movedText(row) {
+    const what = subject(row);
+    if (row.from) return uiText('workspace.history.movedPlace', { what, from: number(row.from), to: number(row.to) });
+    if ('fromStation' in row) return uiText('workspace.history.movedFrom', { what, place: uiText('workspace.history.placeStation', { number: number(row.fromNumber) }) });
+    if ('toStation' in row) return uiText('workspace.history.movedTo', { what, place: uiText('workspace.history.placeStation', { number: number(row.toNumber) }) });
+    if ('fromStep' in row) return uiText('workspace.history.movedFrom', { what, place: uiText('workspace.history.placeStep', { number: number(row.fromNumber) }) });
+    return uiText('workspace.history.movedTo', { what, place: uiText('workspace.history.placeStep', { number: number(row.toNumber) }) });
+  }
+  // Whether a text change filled an empty field, emptied one, or changed it.
+  function textKind(parts) {
+    const before = parts.some(([op]) => op !== '+'), after = parts.some(([op]) => op !== '-');
+    return before && after ? 'changed' : after ? 'added' : 'removed';
+  }
+  function describe(row) {
+    const what = subject(row);
+    switch (row.type) {
+      case 'added': return uiText('workspace.history.added', { what }) + countSuffix(row);
+      case 'removed': return uiText('workspace.history.removed', { what }) + countSuffix(row);
+      case 'moved': return movedText(row);
+      case 'text': {
+        const kind = textKind(row.words);
+        if (kind === 'added') return uiText('workspace.history.added', { what });
+        if (kind === 'removed') return uiText('workspace.history.removed', { what });
+        return uiText('workspace.history.changed', { what });
+      }
+      case 'format': return uiText('workspace.history.formatChanged', { what });
+      case 'media': return row.action === 'added' ? uiText('workspace.history.added', { what })
+        : row.action === 'removed' ? uiText('workspace.history.removed', { what }) : uiText('workspace.history.replaced', { what });
+      case 'drawing': return uiText('workspace.history.drawingChanged', { what });
+      case 'answer': return uiText('workspace.history.answerChanged', { what });
+      case 'order': return row.target === 'blocks' ? uiText('workspace.history.blocksOrder') : uiText('workspace.history.orderChanged', { what });
+      case 'setting': return settingText(row);
+      case 'settings': return settingsText(row);
+      case 'translation': return row.language === 'de' ? uiText('workspace.history.translation.de', { count: row.count })
+        : uiText('workspace.history.translation.nl', { count: row.count });
+      default: return uiText('workspace.history.changed', { what });
+    }
+  }
+  function countSuffix(row) {
+    if (row.target === 'station') return ' · ' + uiText('count.steps', { count: row.steps || 0 });
+    if (row.target === 'step') return ' · ' + uiText('workspace.history.blocks', { count: row.blocks || 0 });
+    return '';
+  }
+  function tone(row) {
+    if (row.type === 'text') return textKind(row.words);
+    if (row.type === 'media' && row.action !== 'changed') return row.action;
+    return { added: 'added', removed: 'removed', moved: 'moved', order: 'moved', setting: 'settings', settings: 'settings',
+      translation: 'translation' }[row.type] || 'changed';
+  }
+  function changeIcon(kind) {
+    const holder = node('span', null, 'xc-change-icon');
+    holder.setAttribute('aria-hidden', 'true');
+    const svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('focusable', 'false');
+    const shape = doc.createElementNS(SVG, 'path');
+    shape.setAttribute('d', CHANGE_ICONS[kind]);
+    svg.append(shape);
+    holder.append(svg);
+    return holder;
+  }
+  // The earlier and the later wording, with removed and added words marked.
+  function diffBox(parts) {
+    const box = node('div', null, 'xc-diff');
+    const side = (label, mark, tag, name) => {
+      const row = node('div', null, 'xc-diff-side');
+      row.dataset.side = name;
+      const text = node('p', null, 'xc-diff-text');
+      text.translate = false;
+      for (const [op, value] of parts) {
+        if (op === '=') text.append(value);
+        else if (op === mark) text.append(node(tag, value));
+      }
+      row.append(node('span', label, 'xc-diff-label'), text);
+      return row;
+    };
+    const kind = textKind(parts);
+    if (kind !== 'added') box.append(side(uiText('workspace.history.before'), '-', 'del', 'before'));
+    if (kind !== 'removed') box.append(side(uiText('workspace.history.after'), '+', 'ins', 'after'));
+    return box;
+  }
+  function changeRow(row) {
+    const item = node('li', null, 'xc-change');
+    item.dataset.change = tone(row);
+    const body = node('div', null, 'xc-change-body');
+    body.append(node('p', describe(row), 'xc-change-title'));
+    // The words of the course itself: what was added, removed or moved, or which step moved away.
+    const detail = row.preview || (row.type === 'moved' && row.target === 'step' ? row.title || row.fromStation : '');
+    if (detail) {
+      const quote = userText('p', detail);
+      quote.className = 'xc-change-preview';
+      body.append(quote);
+    }
+    if (row.type === 'text') body.append(diffBox(row.words));
+    item.append(changeIcon(item.dataset.change), body);
+    return item;
+  }
+  function changeList(rows) {
+    const list = node('ul', null, 'xc-changes');
+    list.append(...rows.map(changeRow));
+    return list;
+  }
+  // "Station 2 · Pijn begrijpen"; a title that already starts with "Station 2" stands on its own.
+  function placeHeading(tag, label, title, className) {
+    const heading = node(tag, null, className);
+    const text = node('span', null, 'xc-change-place-text');
+    const numbered = title && window.Xped.i18n.searchKey(title).startsWith(window.Xped.i18n.searchKey(label));
+    if (!numbered) text.append(label);
+    if (title) text.append(...(numbered ? [] : [' · ']), userText('span', title));
+    heading.append(text);
+    return heading;
+  }
+  function changeGroup(group) {
+    const section = node('section', null, 'xc-change-group');
+    section.dataset.place = group.kind;
+    if (group.state) section.dataset.state = group.state;
+    let heading;
+    if (group.kind === 'station') {
+      heading = placeHeading('h4', uiText('workspace.history.stationHeading', { number: number(group.number) }), group.title, 'xc-change-place');
+      const badge = node('span', number(group.number), 'xc-change-number');
+      badge.setAttribute('aria-hidden', 'true');
+      heading.prepend(badge);
+    } else {
+      const label = { course: uiText('workspace.course'), start: uiText('workspace.history.start'),
+        completion: uiText('workspace.history.completion') }[group.kind];
+      heading = placeHeading('h4', label, '', 'xc-change-place');
+    }
+    section.append(heading);
+    if (group.changes.length) section.append(changeList(group.changes));
+    for (const step of group.steps || []) {
+      const part = node('section', null, 'xc-change-step');
+      if (step.state) part.dataset.state = step.state;
+      part.append(placeHeading('h5', uiText('workspace.history.stepHeading', { number: number(step.number) }), step.title, 'xc-change-step-title'),
+        changeList(step.changes));
+      section.append(part);
+    }
+    return section;
+  }
+  function versionDetail(entry, data) {
+    const head = node('header', null, 'xc-history-head');
+    const titles = node('div', null, 'xc-history-titles');
+    titles.append(node('h3', entry.current ? versionTitle(entry) : capital(dayText(entry.day, { year: true }))));
+    const saved = data.version.savedAt, meta = [];
+    if (knownTime(data.version)) {
+      meta.push(savedOn(saved) === entry.day ? uiText('workspace.history.lastEdit', { time: clock(saved) })
+        : uiText('workspace.history.lastEditOn', { date: shortDay(saved), time: clock(saved) }));
+    }
+    if (data.previous) meta.push(uiText('workspace.history.comparedWith', { date: dayText(data.previous.day) }));
+    if (meta.length) titles.append(node('p', meta.join(' · '), 'xc-history-when'));
+    head.append(titles);
+    if (!entry.current) {
+      const copy = action(uiText('workspace.history.copy'), () => copyDialog(entry), 'btn');
+      head.append(copy);
+    }
+    const parts = [head];
+    if (data.version.first) {
+      parts.push(noticeBox('info', uiText('workspace.history.oldestHelp', {
+        stations: uiText('count.stations', { count: data.outline.stations }), steps: uiText('count.steps', { count: data.outline.steps }),
+      })));
+    } else if (!data.groups.length) {
+      parts.push(emptyState(uiText('workspace.history.noVisibleChanges'), uiText('workspace.history.noVisibleChangesHelp')));
+    } else {
+      const totals = data.totals;
+      parts.push(node('p', uiText('workspace.history.changes', { count: totals.changes })
+        + (totals.steps ? ' ' + uiText('workspace.history.inSteps', { count: totals.steps }) : ''), 'xc-history-totals'));
+      parts.push(...data.groups.map(changeGroup));
+    }
+    return parts;
+  }
+  function copyDialog(entry) {
+    // The same date and time as the copy's title, also for an edit after midnight.
+    const when = knownTime(entry) ? longStamp(entry.savedAt) : dayText(entry.day, { year: true });
+    dialog(uiText('workspace.history.copy'), [node('p', uiText('workspace.history.copyHelp', { date: when }), 'xc-dialog-hint')],
+      uiText('workspace.history.copyConfirm'), async () => {
+        const version = epoch;
+        const result = await api(historyEndpoint + '/' + encodeURIComponent(entry.id) + '/copy', { interfaceLanguage: lang });
+        if (!isCurrent(version)) return;
+        const href = '/expedities/' + encodeURIComponent(result.expedition.id);
+        const title = result.expedition.title;
+        let message = uiText('workspace.history.copied', { title });
+        if (result.missingAudio) message = uiText('workspace.history.copiedMissingFiles', { count: result.missingMedia, title });
+        else if (result.missingMedia) message = uiText('workspace.history.copiedMissing', { count: result.missingMedia, title });
+        const done = noticeBox(result.missingMedia ? 'warning' : 'success', message, [link(uiText('workspace.history.openCopy'), href, 'btn small')]);
+        done.classList.add('xc-history-copied');
+        const panel = $('history-panel');
+        panel?.querySelector('.xc-history-copied')?.remove();
+        if (historyShown === entry.id) panel?.querySelector('.xc-history-head')?.after(done);
+      });
+  }
+  function selectHistoryTab(id) {
+    for (const tab of $('history').querySelectorAll('[role=tab]')) {
+      const chosen = tab.dataset.version === id;
+      tab.setAttribute('aria-selected', String(chosen));
+      tab.tabIndex = chosen ? 0 : -1;
+    }
+  }
+  async function showVersion(id, options = {}) {
+    const entry = history.find(item => item.id === id);
+    if (!entry) return;
+    historyShown = id;
+    selectHistoryTab(id);
+    const asked = ++historyAsked, version = epoch, panel = $('history-panel');
+    panel.setAttribute('aria-labelledby', 'xc-day-' + id);
+    let data = historyCache.get(id);
+    if (!data) {
+      panel.setAttribute('aria-busy', 'true');
+      panel.replaceChildren(node('p', uiText('workspace.loading'), 'xc-state-loading'));
+      try {
+        data = await api(historyEndpoint + '/' + encodeURIComponent(id), undefined, version);
+      } catch (error) {
+        if (asked !== historyAsked || !isCurrent(version)) return;
+        panel.replaceChildren(noticeBox('error', error.message, [action(uiText('workspace.retry'), () => showVersion(id))]));
+        panel.setAttribute('aria-busy', 'false');
+        return;
+      }
+      if (asked !== historyAsked || !isCurrent(version)) return;
+      historyCache.set(id, data);
+    }
+    panel.replaceChildren(...versionDetail(entry, data));
+    panel.setAttribute('aria-busy', 'false');
+    // In one column the changes stand below the list: bring them into view.
+    if (!options.initial && window.matchMedia('(max-width: 900px)').matches) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      panel.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+  }
+  // Arrow keys move between days, Home and End jump to the newest and the oldest; Enter or Space shows a day.
+  function moveBetweenDays(event) {
+    const tabs = [...event.currentTarget.querySelectorAll('[role=tab]')];
+    const index = tabs.indexOf(doc.activeElement);
+    const next = { ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    const target = tabs[Math.max(0, Math.min(tabs.length - 1, next))];
+    for (const tab of tabs) tab.tabIndex = tab === target ? 0 : -1;
+    target.focus();
+  }
+  function showHistory() {
+    const host = $('history');
+    if (!history.length) {
+      host.replaceChildren(emptyState(uiText('workspace.history.emptyTitle'), uiText('workspace.history.emptyText')));
+      return;
+    }
+    const list = node('div', null, 'xc-history-days');
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-orientation', 'vertical');
+    list.setAttribute('aria-label', uiText('workspace.history.days'));
+    for (const entry of history) {
+      const tab = node('button', null, 'xc-history-day');
+      tab.type = 'button';
+      tab.id = 'xc-day-' + entry.id;
+      tab.dataset.version = entry.id;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', 'xc-history-panel');
+      if (entry.current) tab.dataset.current = 'true';
+      tab.append(node('span', versionTitle(entry), 'xc-history-date'), node('span', versionMeta(entry), 'xc-history-meta'));
+      tab.addEventListener('click', () => showVersion(entry.id));
+      list.append(tab);
+    }
+    list.addEventListener('keydown', moveBetweenDays);
+    // Leaving the list, Tab returns to the day that is shown.
+    list.addEventListener('focusout', event => {
+      if (!list.contains(event.relatedTarget)) selectHistoryTab(historyShown);
+    });
+    const panel = node('section', null, 'xc-history-detail');
+    panel.id = 'xc-history-panel';
+    panel.setAttribute('role', 'tabpanel');
+    panel.tabIndex = 0;
+    const layout = node('div', null, 'xc-history-layout');
+    layout.append(list, panel);
+    host.replaceChildren(layout);
+    void showVersion(history.some(entry => entry.id === historyShown) ? historyShown : history[0].id, { initial: true });
+  }
+  // Asked again each time the tab opens, so "Vandaag" includes edits made meanwhile, also on this page.
+  async function loadHistory() {
+    if (historyLoading) return historyLoading;
+    const version = epoch, host = $('history');
+    if (!history) host.replaceChildren(node('p', uiText('workspace.loading'), 'xc-state-loading'));
+    host.setAttribute('aria-busy', 'true');
+    historyLoading = (async () => {
+      try {
+        const result = await api(historyEndpoint, undefined, version);
+        if (!isCurrent(version)) return;
+        history = Array.isArray(result.versions) ? result.versions : [];
+        // Kept days do not change; the comparison with now does.
+        historyCache.delete('current');
+        showHistory();
+      } catch (error) {
+        if (!isCurrent(version)) return;
+        // A list that is already shown stays; only a first load becomes the error.
+        if (history) notice(error.message, null, 'error');
+        else host.replaceChildren(noticeBox('error', error.message, [action(uiText('workspace.retry'), () => loadHistory())]));
+      } finally {
+        if (isCurrent(version)) {
+          historyLoading = null;
+          host.setAttribute('aria-busy', 'false');
+        }
+      }
+    })();
+    return historyLoading;
+  }
+  // In a narrow window the course tabs scroll sideways: the chosen tab is brought into view there,
+  // without moving the page or focus.
+  function revealTab(tab, smooth) {
+    const strip = tab.parentElement;
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+    const box = tab.getBoundingClientRect(), frame = strip.getBoundingClientRect();
+    if (box.left >= frame.left && box.right <= frame.right) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: strip.scrollLeft + box.left - frame.left - (frame.width - box.width) / 2, behavior: smooth && !reduced ? 'smooth' : 'auto' });
+  }
+  function showView(chosen = false) {
     if (teamPage || !workspace) return;
     const anchors = [...content.querySelectorAll('[data-view]')];
     const selected = anchors.find(a => a.hash === location.hash) || anchors.find(a => a.dataset.view === (workspace.course.role === 'translate' ? 'vertalingen' : 'overzicht'));
@@ -694,6 +1160,7 @@
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
       $(a.dataset.view).hidden = !active;
     }
+    revealTab(selected, chosen === true);
     // Keep the originating course tab on ordinary links, including open in a new tab.
     for (const link of content.querySelectorAll('a[href]')) {
       const destination = new URL(link.href);
@@ -702,6 +1169,7 @@
       link.href = destination.href;
     }
     if (['delen', 'instellingen'].includes(selected.dataset.view)) void loadSharing();
+    if (selected.dataset.view === 'versies') void loadHistory();
   }
   async function loadSharing(refresh = false) {
     if (sharing && !refresh) return;
@@ -1463,6 +1931,7 @@
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
     identity = user; task = workspace = sharing = loading = liveStatus = null;
+    history = historyLoading = null; historyShown = ''; historyCache.clear();
     clearTimeout(liveTimer); liveAsking = false; liveKey = '';
     content.replaceChildren();
     doc.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
@@ -1505,7 +1974,7 @@
     }
   }
   $('retry').addEventListener('click', () => load(auth?.currentUser));
-  window.addEventListener('hashchange', showView);
+  window.addEventListener('hashchange', () => showView(true));
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) clearTimeout(liveTimer); else checkLiveSoon(); });
   // Back from the presenter, the browser may show this page as it was left.
   window.addEventListener('pageshow', event => { if (event.persisted) checkLiveSoon(); });
