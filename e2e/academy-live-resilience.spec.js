@@ -270,40 +270,68 @@ test('a participant keeps the choice in focus when a colleague removes a choice 
   } finally { await context.close(); }
 });
 
-test('a slide chosen while the beamer fetches the edited slides is the slide it shows', async ({ academyPage: page, academyOrigin, request }) => {
-  test.setTimeout(120_000);
-  const live = await liveCourse(request, academyOrigin);
-  const slide = live.index('myth_fact');
-  await live.patch({ currentSlideIndex: slide });
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(academyOrigin + '/expedities/' + live.expedition.id + '/presenteren');
-  const counter = page.locator('#xp-slide-counter');
-  await expect(counter).toHaveText(slide + ' / ' + live.slides.length);
-  // The server answers the request for the new slides at once; the answer reaches the beamer only after a click.
-  let fetched, release;
-  const asked = new Promise(resolve => { fetched = resolve; });
-  await page.route(/\/presenter-state\?slides=1$/, async route => {
-    const response = await route.fetch();
-    fetched();
-    await new Promise(go => { release = go; });
-    await route.fulfill({ response });
+for (const outcome of ['arrives', 'fails']) {
+  test('a slide chosen while the beamer fetches the edited slides ' + (outcome === 'arrives' ? 'is the slide it shows' : 'and refused leaves the beamer where the room is'), async ({ academyPage: page, academyOrigin, request }) => {
+    test.setTimeout(120_000);
+    const live = await liveCourse(request, academyOrigin);
+    const slide = live.index('myth_fact');
+    const total = live.slides.length + 1;
+    await live.patch({ currentSlideIndex: slide });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(academyOrigin + '/expedities/' + live.expedition.id + '/presenteren');
+    const counter = page.locator('#xp-slide-counter');
+    await expect(counter).toHaveText(slide + ' / ' + live.slides.length);
+    // The server answers the request for the new slides at once; the beamer gets that answer only after a click.
+    let asked, release;
+    const refetched = new Promise(resolve => { asked = resolve; });
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route(/\/presenter-state\?slides=1$/, async route => {
+      const response = await route.fetch();
+      asked();
+      await held;
+      await route.fulfill({ response });
+    });
+    // The click reaches the server, or is refused, only after the new slides are on the beamer.
+    let clicked, answer;
+    const sent = new Promise(resolve => { clicked = resolve; });
+    const replied = new Promise(resolve => { answer = resolve; });
+    await page.route(academyOrigin + '/api/elearning/live-sessions/' + live.code, async route => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const response = outcome === 'arrives' ? await route.fetch() : null;
+      clicked();
+      await replied;
+      await (response ? route.fulfill({ response }) : route.fulfill({ status: 500, json: { error: 'Tijdelijk niet bereikbaar' } }));
+    });
+    await editCourse(request, academyOrigin, live.expedition.id, steps => steps.unshift({ ...structuredClone(steps[0]), id: 'stp_added', title: { nl: 'Nieuw', de: '', en: '' }, blocks: [] }));
+    await refetched;
+    await page.keyboard.press('ArrowRight');
+    await sent;
+    // Every number the counter shows from here on is written down, also one that is replaced at once.
+    await page.evaluate(() => {
+      window.counterLines = [];
+      new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => window.counterLines.push(node.textContent))))
+        .observe(document.getElementById('xp-slide-counter'), { childList: true });
+    });
+    release();
+    // Until the answer to the click arrives, the beamer shows the slide the click chose, at its new number.
+    const chosen = (slide + 2) + ' / ' + total;
+    await expect(counter).toHaveText(chosen);
+    answer();
+    const server = async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json()).session;
+    if (outcome === 'arrives') {
+      await expect(counter).toHaveText(chosen);
+      expect([...new Set(await page.evaluate(() => window.counterLines))]).toEqual([chosen]);
+      expect(await server()).toMatchObject({ currentSlideIndex: slide + 2, currentStepId: live.slides[slide].stepId });
+      return;
+    }
+    // Refused: the beamer shows where the room still is, and its next question to the server gets a whole answer.
+    expect(await server()).toMatchObject({ currentSlideIndex: slide + 1, currentStepId: live.slides[slide - 1].stepId });
+    const room = (slide + 1) + ' / ' + total;
+    await expect(counter).toHaveText(room);
+    const poll = await page.waitForResponse(response => /\/presenter-state$/.test(new URL(response.url()).pathname) && !response.url().includes('slides=1'));
+    expect(poll.status()).toBe(200);
+    await expect(counter).toHaveText(room);
+    const lines = await page.evaluate(() => window.counterLines);
+    expect(lines.filter((line, index) => line !== lines[index - 1])).toEqual([chosen, room]);
   });
-  await editCourse(request, academyOrigin, live.expedition.id, steps => steps.unshift({ ...structuredClone(steps[0]), id: 'stp_added', title: { nl: 'Nieuw', de: '', en: '' }, blocks: [] }));
-  await asked;
-  const moved = page.waitForResponse(response => response.request().method() === 'PATCH' && response.ok());
-  await page.keyboard.press('ArrowRight');
-  await moved;
-  // Everything the counter says from here on is written down.
-  await page.evaluate(() => {
-    window.counterLines = [];
-    const node = document.getElementById('xp-slide-counter');
-    new MutationObserver(() => window.counterLines.push(node.textContent)).observe(node, { childList: true, characterData: true, subtree: true });
-  });
-  release();
-  const target = (slide + 2) + ' / ' + (live.slides.length + 1);
-  await expect(counter).toHaveText(target);
-  // The beamer never went back to the slide shown before the click.
-  expect([...new Set(await page.evaluate(() => window.counterLines))]).toEqual([target]);
-  const state = await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json();
-  expect(state.session).toMatchObject({ currentSlideIndex: slide + 2, currentStepId: live.slides[slide].stepId });
-});
+}

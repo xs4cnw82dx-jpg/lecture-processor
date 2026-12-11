@@ -335,6 +335,8 @@
       if (!state.queued.length) applyPresenterState(data, seq);
     } catch (err) {
       if (generation !== state.generation) return;
+      // The next question to the server gets a whole answer, so the screen cannot stay on a state the server never had.
+      state.etag = '';
       // Roll back dependent settings but still send deliberate moderation clicks.
       state.queued = state.queued.filter(function (item) { return 'toggleHideReflection' in item.patch; })
         .map(function (item) { return { patch: { toggleHideReflection: item.patch.toggleHideReflection }, intent: item.intent }; });
@@ -407,10 +409,10 @@
   }
 
   // The number of a step's slide: the one at `near` when it is there, else the copy closest to it, as the server finds it.
-  function stepNumber(step, near) {
-    if (near >= 1 && near <= state.slides.length && state.slides[near - 1].stepId === step) return near;
+  function stepNumber(slides, step, near) {
+    if (near >= 1 && near <= slides.length && slides[near - 1].stepId === step) return near;
     var best = 0;
-    state.slides.forEach(function (slide, index) {
+    slides.forEach(function (slide, index) {
       if (slide.stepId === step && (!best || Math.abs(index + 1 - near) < Math.abs(best - near))) best = index + 1;
     });
     return best;
@@ -438,9 +440,12 @@
         // The presenter clicked meanwhile: this answer is older than that click. The slide the click chose is kept,
         // found in the new slides by its step, until the answer to the click arrives.
         var chosen = currentSlide();
-        var idx = chosen ? stepNumber(chosen.stepId, Number(state.session.currentSlideIndex) || 0) : Number(state.session.currentSlideIndex) || 0;
+        var near = Number(state.session.currentSlideIndex) || 0;
+        var idx = chosen ? stepNumber(data.slides, chosen.stepId, near) || Math.min(near, data.slides.length) : near;
         adoptSlides(data, idx);
         state.session = Object.assign({}, state.session, { currentSlideIndex: idx });
+        // Should the click fail, the screen goes back to what the server showed, in the new numbers.
+        state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
         renderAll();
         broadcastNotes();
       } else {
