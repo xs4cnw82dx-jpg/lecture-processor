@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from contextlib import contextmanager
 import threading
 import time
 
@@ -17,6 +18,55 @@ MEDIA_CACHE_BYTES = 64 * 1024 * 1024
 _MEDIA_CACHE_ENTRY_BYTES = 16 * 1024 * 1024
 # A request for media another request is already fetching waits at most this long for it.
 _MEDIA_WAIT_SECONDS = 35
+# In the Academy, a storage read holds one of a few request threads for as long as storage takes. At most this many
+# run at once, so slow storage never takes the threads that live sessions and the Studio need.
+STORAGE_READS = 2
+# Each read gives up after this long; uploads keep the longer time of book_storage.
+MEDIA_READ_TIMEOUT_SECONDS = 10
+# A request that finds the reads busy, or its file being read, waits while storage answers quickly. Once a read has
+# taken this long, storage is slow: the request gets 503 with Retry-After at once instead of holding its thread.
+_SLOW_READ_SECONDS = 1.0
+_MAX_READ_WAIT_SECONDS = 3.0
+BUSY_RETRY_SECONDS = 2
+
+
+class MediaBusy(ElearningError):
+    """Storage is slow and its reads are busy: ask again after BUSY_RETRY_SECONDS."""
+
+    def __init__(self):
+        super().__init__('Media storage is temporarily unavailable.', 503)
+
+
+class StorageReads:
+    """At most `size` storage reads at once; a request waits for one only while storage answers quickly."""
+
+    def __init__(self, size=STORAGE_READS, *, slow_after=_SLOW_READ_SECONDS, longest_wait=_MAX_READ_WAIT_SECONDS):
+        self.size, self.slow_after, self.longest_wait = size, slow_after, longest_wait
+        self._started = []
+        self._changed = threading.Condition()
+
+    @contextmanager
+    def _slot(self):
+        give_up = time.monotonic() + self.longest_wait
+        with self._changed:
+            while len(self._started) >= self.size:
+                now = time.monotonic()
+                until = min(give_up, min(self._started, default=now) + self.slow_after)
+                if now >= until:
+                    raise MediaBusy()
+                self._changed.wait(until - now)
+            started = time.monotonic()
+            self._started.append(started)
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._started.remove(started)
+                self._changed.notify()
+
+    def run(self, load):
+        with self._slot():
+            return load()
 
 
 class MediaCache:
@@ -39,7 +89,9 @@ class MediaCache:
             self._entries.move_to_end(key)
         return data
 
-    def get_or_load(self, key, load):
+    def get_or_load(self, key, load, *, reads=None):
+        """The bytes of `key`, from memory or from `load`. With `reads`, storage reads go through that bound,
+        and a request waits for another request's read of the same file only while storage answers quickly."""
         with self._lock:
             data = self._hit(key)
             if data is not None:
@@ -48,14 +100,17 @@ class MediaCache:
             loader = ready is None
             if loader:
                 ready = self._loading[key] = threading.Event()
+        read = load if reads is None else lambda: reads.run(load)
         if not loader:
-            ready.wait(_MEDIA_WAIT_SECONDS)
+            done = ready.wait(_MEDIA_WAIT_SECONDS if reads is None else reads.slow_after)
             with self._lock:
                 data = self._hit(key)
+            if data is None and not done and reads is not None:
+                raise MediaBusy()
             # The first reader failed: try once more for this request.
-            return data if data is not None else load()
+            return data if data is not None else read()
         try:
-            data = load()
+            data = read()
             self._keep(key, data)
             return data
         finally:
@@ -88,6 +143,7 @@ class MediaCache:
 
 
 media_cache = MediaCache()
+storage_reads = StorageReads()
 
 
 def can_reclaim(asset, session):
@@ -190,20 +246,28 @@ def store_asset(db, meta, data, *, authorize=None):
         raise
 
 
-def read_asset(db, meta):
+def read_asset(db, meta, *, timeout=None):
     """Read a file from storage and count it against the monthly and the course's media transfer."""
     if not meta.get('ready', True):
         raise ElearningError('This file is unavailable.', 404)
     reserve_transfer(db, meta['size'], course_id=meta.get('expedition_id'), course_limit=COURSE_MONTHLY_BYTES)
-    data = book_storage.request('GET', meta['path'], max_response_bytes=meta['size'])
+    options = {'timeout': timeout} if timeout else {}
+    data = book_storage.request('GET', meta['path'], max_response_bytes=meta['size'], **options)
     if len(data) != meta['size']:
         raise ElearningError('The media file could not be read completely. Please try again.', 503)
     return data
 
 
-def serve_asset(db, meta):
-    """The bytes to send for a file. A file this process served recently costs no storage read or transfer."""
-    return media_cache.get_or_load(meta['id'], lambda: read_asset(db, meta))
+def serve_asset(db, meta, *, limited=False):
+    """The bytes to send for a file. A file this process served recently costs no storage read or transfer.
+
+    `limited` (the Academy) bounds the storage reads that run at once and how long each may take; a request
+    that would wait for slow storage gets MediaBusy.
+    """
+    if not limited:
+        return media_cache.get_or_load(meta['id'], lambda: read_asset(db, meta))
+    return media_cache.get_or_load(meta['id'], lambda: read_asset(db, meta, timeout=MEDIA_READ_TIMEOUT_SECONDS),
+                                   reads=storage_reads)
 
 
 def delete_expedition(db, eid, uid, *, authorize=None, erase_if=None, before_erase=None):

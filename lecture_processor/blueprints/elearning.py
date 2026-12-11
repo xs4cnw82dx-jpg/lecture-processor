@@ -38,7 +38,7 @@ def _public_write_limit(runtime, address):
     )
     if not allowed:
         return allowed, retry
-    body = request.get_json(silent=True)
+    body = service.request_json()
     session = body.get('sessionId') if isinstance(body, dict) else None
     if isinstance(session, str) and service._SESSION_ID_RE.fullmatch(session):
         return limiter.check_rate_limit(
@@ -75,6 +75,13 @@ def _guard_rate_limits():
             )
         elif is_public:
             allowed, retry = _public_write_limit(runtime, address)
+        elif (request.endpoint == 'elearning.api_live_session_update'
+              and (code := elearning_live.steered_session((request.view_args or {}).get('code')))):
+            # A presenter's slide changes count per session, so authors on the same network never stop them.
+            allowed, retry = limiter.check_rate_limit(
+                key='elearning:live-presenter:' + code, limit=elearning_live.PRESENTER_CHANGES_PER_MINUTE,
+                window_seconds=60, runtime=runtime, local_only=True,
+            )
         else:
             allowed, retry = limiter.check_rate_limit(
                 key='elearning:write:' + address,
@@ -130,11 +137,14 @@ UNAVAILABLE_MESSAGE = 'Cloud saving is temporarily unavailable. Please try again
 # request, needs a fix: retrying cannot help, so it is a server error.
 PASSING_DATABASE_ERRORS = (Aborted, BadGateway, DeadlineExceeded, InternalServerError, ServiceUnavailable,
                            TooManyRequests)
+# These are RuntimeErrors too, but no outage: code that recursed too deep or is missing fails the same way again.
+CODE_FAULTS = (RecursionError, NotImplementedError)
 
 
 def storage_error_response(error, message=UNAVAILABLE_MESSAGE):
     """503 for an outage that passes, 500 for a fault; both logged with the reason."""
-    if isinstance(error, GoogleAPICallError) and not isinstance(error, PASSING_DATABASE_ERRORS):
+    if isinstance(error, CODE_FAULTS) or (isinstance(error, GoogleAPICallError)
+                                          and not isinstance(error, PASSING_DATABASE_ERRORS)):
         logger.error('E-learning request failed: endpoint=%s', request.endpoint, exc_info=error)
         return jsonify(error='The request could not be completed. Please try again.'), 500
     logger.warning('E-learning storage unavailable: endpoint=%s', request.endpoint, exc_info=error)

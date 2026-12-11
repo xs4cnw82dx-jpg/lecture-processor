@@ -209,6 +209,11 @@
   function closedText() {
     return state.data.revealCorrect && state.data.resultsVisible ? uiText('live.answerShown') : uiText('live.votingClosed');
   }
+  // Nothing chosen or written, for example after unticking every choice: no answer, and the server keeps none.
+  function given(value) {
+    return value !== undefined && value !== null && !(Array.isArray(value) && !value.length)
+      && !(typeof value === 'string' && !value.trim());
+  }
   function showAnswerStatus() {
     // A closed question has its own line in its card; the line at the bottom is about the open ones.
     var ids = (state.questionIds || []).filter(function (id) { return !isClosed(id); });
@@ -216,7 +221,7 @@
     if (ids.some(function (id) { return state.pending[id] && state.pending[id].failed; })) return undefined;
     if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
     var answers = state.data.myAnswers || {};
-    if (ids.some(function (id) { return answers[id] !== undefined; })) return showStatus('sent', uiText('live.autoSaved'));
+    if (ids.some(function (id) { return given(answers[id]); })) return showStatus('sent', uiText('live.autoSaved'));
     return showStatus('', '');
   }
   /* Nobody changes a closed answer. When other questions on the slide stay open, the closed one says so in its
@@ -1539,7 +1544,7 @@
       }
       // Asked after the server took these answers, and still without them: the server lost them, for example in a restart.
       var lost = Object.keys(state.localAnswers).filter(function (id) {
-        return seq > (state.localAt[id] || 0) && !(data.myAnswers && id in data.myAnswers);
+        return given(state.localAnswers[id]) && seq > (state.localAt[id] || 0) && !(data.myAnswers && id in data.myAnswers);
       });
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';

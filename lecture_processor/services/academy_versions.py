@@ -271,7 +271,7 @@ def copy_version(runtime, expedition_id, version_id):
         raise model.ElearningError('This version is no longer available.', 404)
     content = model.normalize_expedition_payload(versions.unpack(kept['content']))
     model.require_unique_structure(content)
-    options = request.get_json(silent=True)
+    options = studio.request_json()
     language = options.get('interfaceLanguage') if isinstance(options, dict) else ''
     content['title'] = copy_title(content['title'], kept.get('savedAt'), language, kept['day'])
     content['localizedTitle'][content['defaultLanguage']] = content['title']

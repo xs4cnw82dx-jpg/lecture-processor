@@ -75,6 +75,9 @@ _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
 _SWEEP_INTERVAL_SECONDS = 30.0
 PHONE_ANSWERS_PER_MINUTE = 90
+# Changes to one session in a minute from its presenters' screens: slides, parts and pages, for a presenter who
+# clicks through as fast as they can. They do not count against the writes of everybody else on their network.
+PRESENTER_CHANGES_PER_MINUTE = 600
 # Answers from one network in a minute. A full room on one school network that fills in a balance sends about
 # eight answers a phone in a minute; a lower limit made phones wait most of a minute before their answer arrived.
 ANSWERS_PER_NETWORK_PER_MINUTE = 12 * MAX_PARTICIPANTS_PER_ADDRESS
@@ -158,6 +161,9 @@ def _phone_key(code: str, credential: str) -> str:
 
 
 def _status(session: dict) -> str:
+    if session.get('answersErasedAt'):
+        # Its author erased its answers: the session stays over, so its meeting never comes back.
+        return 'ended'
     status = session.get('status') or 'lobby'
     if status in ('lobby', 'active') and _now() - float(session.get('updatedAt') or 0) > LIVE_IDLE_LIMIT_SECONDS:
         return 'ended'
@@ -314,6 +320,8 @@ def _new_entry(session: dict, *, hydrated: bool) -> dict:
         # The course went to the trash: phones get the closing screen and nothing of the course.
         'closed': False,
         'results': None,
+        # Answers being added to the course results at this moment.
+        'saving': 0,
         'touched': _now(),
         'course_lock': threading.Lock(),
         'results_lock': threading.Lock(),
@@ -712,6 +720,50 @@ def end_course_sessions(db, expedition_id: str) -> None:
                 _LIVE_CACHE[code].update(session=ended, closed=True, course=None)
 
 
+# Erasing a meeting waits at most this long for the answers its phones are saving at that moment.
+_SAVING_WAIT_SECONDS = 10.0
+_SAVED = threading.Condition(_LIVE_LOCK)
+
+
+def close_erased_meeting(db, expedition_id: str, code: str) -> None:
+    """Before the answers of this session's meeting are erased: the session ends for good and forgets its answers.
+
+    The beamer and the phones show that it is over, without the answers. The session can never run again,
+    so no later answer brings the meeting back. Answers that phones are saving at this moment are waited for,
+    so the erase that follows finds them too.
+    """
+    path = f'{LIVE_COLLECTION}/{code}'
+
+    def end(unit):
+        session = unit.get(path)
+        if not session or session.get('expedition_id') != expedition_id:
+            return None
+        now_ts = _now()
+        changes = {'status': 'ended', 'answersErasedAt': now_ts, 'updatedAt': now_ts,
+                   'stateVersion': int(session.get('stateVersion') or 1) + 1}
+        unit.update_fields(path, changes)
+        return {**session, **changes}
+
+    with _LIVE_LOCK:
+        entry = _LIVE_CACHE.get(code)
+    if entry is None:
+        db.atomic(end)
+        return
+    # A change of the presenter that is being saved now cannot put back the session as it was.
+    with entry['update_lock']:
+        ended = db.atomic(end)
+        with _LIVE_LOCK:
+            if ended is None or _LIVE_CACHE.get(code) is not entry:
+                return
+            entry['session'] = ended
+            entry['answers'] = {}
+            entry['answerVersion'] += 1
+    deadline = time.monotonic() + _SAVING_WAIT_SECONDS
+    with _SAVED:
+        while entry['saving'] and (left := deadline - time.monotonic()) > 0:
+            _SAVED.wait(left)
+
+
 _UNREAD = object()
 
 
@@ -987,6 +1039,20 @@ def _presenter_check_key(expedition_id: str) -> tuple | None:
     if not signed and not grant:
         return None
     return hashlib.sha256(f'{signed}\n{grant}'.encode()).hexdigest(), expedition_id
+
+
+def steered_session(raw_code: str) -> str:
+    """The code of the session this request changes, when its sender was allowed to present it a moment ago; else ''.
+
+    Only memory is read, so the request's limit is known before anything else happens. Any other sender, and a
+    presenter this process has not checked yet, counts with the other writes of their network.
+    """
+    code = re.sub(r'[^A-Za-z0-9]', '', str(raw_code or '')).upper()
+    with _LIVE_LOCK:
+        entry = _LIVE_CACHE.get(code)
+        key = _presenter_check_key(entry['session'].get('expedition_id', '')) if entry else None
+        known = _PRESENTERS.get(key) if key else None
+    return code if known and known[0] > _now() else ''
 
 
 def _authorize_presenter(runtime, expedition_id: str, *, with_title: bool = False) -> tuple:
@@ -1534,7 +1600,23 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
     """Add one answer to the course results if the course still collects under the version the phone saw.
 
     Each consent version gets its own row, so answers given under earlier settings keep their own consent.
+    A `value` of None takes the phone's answer to this question back.
     """
+    with _LIVE_LOCK:
+        if entry['session'].get('answersErasedAt'):
+            # The author erased the meeting's answers meanwhile: this one goes with them.
+            return False
+        entry['saving'] += 1
+    try:
+        return _save_answer(db, entry, course, code, key, session, step_id, block_id, value, consent_version, language)
+    finally:
+        with _SAVED:
+            entry['saving'] -= 1
+            _SAVED.notify_all()
+
+
+def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
+                 block_id: str, value, consent_version: str, language) -> bool:
     check = _results_check(db, entry, course)
     exp_id = course['exp']['id']
     if not check['collects'] or check['version'] != consent_version:
@@ -1555,7 +1637,15 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
         old = tx.get(path) or {}
         shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
-        answers[block_id] = value
+        if value is None:
+            # Taken back: the answer leaves the results, and so does a row that has no answer left.
+            if answers.pop(block_id, _UNREAD) is _UNREAD:
+                return False
+            if not answers:
+                tx.delete(path)
+                return True
+        else:
+            answers[block_id] = value
         visited = list(old.get('visitedStepIds') or [])
         if step_id not in visited:
             visited.append(step_id)
@@ -1617,6 +1707,8 @@ def public_submit_live_answer(runtime, raw_code: str):
     clean_value = studio._learner_answer(target_block, body.get('value'))
     if clean_value is None:
         raise model.ElearningError('Choose or enter a valid answer.', 400)
+    # Nothing chosen any more, for example after unticking every choice: the phone takes its answer back.
+    withdrawn = studio._no_answer(target_block['type'], clean_value)
 
     with _LIVE_LOCK:
         # The presenter may have closed the answers or moved on while this answer was checked: it counts only
@@ -1631,12 +1723,14 @@ def public_submit_live_answer(runtime, raw_code: str):
             raise model.ElearningError('This question is not on the current slide.', 400)
         if block_id in _closed_questions(session_doc, now_slide):
             raise model.ElearningError('Answers to this question are closed.', 409)
-        if key not in entry['answers'].get(block_id, {}) and len(entry['answers'].get(block_id, {})) >= MAX_ANSWERS_PER_QUESTION:
+        if (not withdrawn and key not in entry['answers'].get(block_id, {})
+                and len(entry['answers'].get(block_id, {})) >= MAX_ANSWERS_PER_QUESTION):
             raise model.ElearningError('This question has received the most answers it can take.', 409)
         answers = entry['answers'].setdefault(block_id, {})
         # The latest answer moves to the end, so the newest written answers are easy to find.
         before = answers.pop(key, _UNREAD)
-        answers[key] = clean_value
+        if not withdrawn:
+            answers[key] = clean_value
         entry['answerVersion'] += 1
 
     stored = False
@@ -1644,14 +1738,14 @@ def public_submit_live_answer(runtime, raw_code: str):
     # The version is new each time the settings change, so another version than the course's is never stored.
     if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
         try:
-            stored = _save_to_results(db, entry, course, code, key, session_doc,
-                                      now_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
+            stored = _save_to_results(db, entry, course, code, key, session_doc, now_slide['stepId'], block_id,
+                                      None if withdrawn else clean_value, consent_version, body.get('language'))
         except Exception:
             # The phone hears that its answer did not arrive, so the screen does not count it either; the phone
             # sends it again. A newer answer of the same phone that arrived meanwhile stays.
             with _LIVE_LOCK:
                 answers = entry['answers'].get(block_id, {})
-                if answers.get(key) is clean_value:
+                if (key not in answers) if withdrawn else (answers.get(key) is clean_value):
                     if before is _UNREAD:
                         answers.pop(key, None)
                     else:

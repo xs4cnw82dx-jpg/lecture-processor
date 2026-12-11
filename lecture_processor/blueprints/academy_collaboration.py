@@ -13,6 +13,8 @@ from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_trash, academy_versions, elearning_live, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
+# Every response of the Academy may start the hourly look for courses whose time in the trash is over.
+collaboration.after_app_request(academy_trash.sweep_after)
 
 
 @collaboration.errorhandler(model.ElearningError)
@@ -84,9 +86,10 @@ def workspace(expedition_id):
 
 
 def _signed_in_body():
-    """Check who is asking before reading what they sent."""
+    """Check who is asking before reading what they sent: a JSON object, or None for anything else."""
     studio.identity(get_runtime(), required=True)
-    return request.get_json(silent=True)
+    body = studio.request_json()
+    return body if isinstance(body, dict) else None
 
 
 @collaboration.post('/courses/<expedition_id>/translation-date')

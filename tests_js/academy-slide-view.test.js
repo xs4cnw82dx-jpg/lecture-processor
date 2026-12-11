@@ -108,3 +108,51 @@ test('speaker notes are parts with the word in capitals before the colon as thei
   assert.deepEqual(noteParts('Vraag de zaal: wat helpt jou?\nGeef twee minuten.'), [{ lead: '', text: 'Vraag de zaal: wat helpt jou?\nGeef twee minuten.' }]);
   assert.deepEqual(noteParts(''), []);
 });
+
+test('a picture that slow storage could not give yet is asked for again after the wait the server names', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asked = [];
+  const answers = [
+    () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { 'Retry-After': '2' } }),
+    () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { 'Retry-After': '3' } }),
+    () => new Response(new Blob(['picture'], { type: 'image/webp' }), { status: 200 }),
+  ];
+  const client = { authFetch: url => { asked.push(url); return Promise.resolve(answers[asked.length - 1]()); } };
+  const setSource = globalThis.XpedSlideView.mediaSource(() => client);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const img = { src: '' };
+  setSource(img, '/api/elearning/expeditions/c1/assets/a1');
+  await settle();
+  assert.equal(asked.length, 1);
+  t.mock.timers.tick(1999);
+  await settle();
+  assert.equal(asked.length, 1);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(asked.length, 2);
+  t.mock.timers.tick(3000);
+  await settle();
+  await settle();
+  assert.equal(asked.length, 3);
+  assert.match(img.src, /^blob:/);
+});
+
+test('a picture that stays unavailable is left alone after a few tries and asked for again by the next slide', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let asked = 0;
+  const client = { authFetch: () => { asked += 1; return Promise.resolve(new Response('', { status: 503 })); } };
+  const setSource = globalThis.XpedSlideView.mediaSource(() => client);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const img = { src: '' };
+  setSource(img, '/api/elearning/expeditions/c1/assets/a2');
+  for (let turn = 0; turn < 6; turn++) {
+    await settle();
+    t.mock.timers.tick(2000);
+  }
+  await settle();
+  assert.equal(asked, 5);
+  assert.equal(img.src, '');
+  setSource(img, '/api/elearning/expeditions/c1/assets/a2');
+  await settle();
+  assert.equal(asked, 6);
+});

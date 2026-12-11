@@ -1743,7 +1743,7 @@
     "report.eraseMeetingConfirm": "Definitief verwijderen",
     "report.eraseUnderstand": "Ik begrijp dat deze antwoorden definitief verdwijnen en niet terug te halen zijn.",
     "report.meetingErased": "De antwoorden van de bijeenkomst zijn verwijderd.",
-    "report.eraseMeetingText": "Alle antwoorden worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "report.eraseMeetingText": "Alle antwoorden worden definitief verwijderd. Loopt de presentatie van deze bijeenkomst nog, dan stopt die. Dit kan niet ongedaan worden gemaakt.",
     "report.eraseMeetingSummary": "{name} · {people}.",
     "report.today": "Vandaag",
     "report.thisQuarter": "Dit kwartaal"

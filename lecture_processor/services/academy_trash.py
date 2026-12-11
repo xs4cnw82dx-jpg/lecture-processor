@@ -5,8 +5,12 @@ present or answer it. `trashedAt` marks it; only its owner can restore or erase 
 """
 import logging
 import threading
+import time
+
+from flask import current_app
 
 from lecture_processor.domains.elearning import model
+from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_drawing_library, elearning_live, elearning_service as studio, elearning_storage
 
 logger = logging.getLogger(__name__)
@@ -84,6 +88,16 @@ def summary(course):
 
 _erasing = threading.Lock()
 _worker = None
+# Besides the owner's visit to the library, any response of the Academy looks for courses whose 30 days in
+# the trash are over, at most once an hour per process, so they also go when their owner never comes back.
+SWEEP_SECONDS = 3600.0
+SWEEP_BATCH = 5
+_last_sweep = [None]
+_sweep_lock = threading.Lock()
+
+
+def _clock():
+    return time.monotonic()
 
 
 def _due(course):
@@ -95,32 +109,109 @@ def same_trash_entry(course, trashed_at):
     return course.get('trashedAt') == trashed_at and bool(trashed_at or course.get('deleted'))
 
 
+def _erase(db, eid, uid, trashed_at):
+    """Erase a course for good while it is the same trash entry and its 30 days are over. False when it stays."""
+    # Its drawings stay in the shared library; a failure to keep them leaves the course in the trash.
+    return elearning_storage.delete_expedition(
+        db, eid, uid,
+        erase_if=lambda course: same_trash_entry(course, trashed_at) and _due(course),
+        before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
+
+
+def _in_background(work):
+    """Run `work` in a thread of its own, unless this process is erasing already. Returns whether it started."""
+    global _worker
+    if not _erasing.acquire(blocking=False):
+        return False
+
+    def run():
+        try:
+            work()
+        finally:
+            _erasing.release()
+
+    worker = threading.Thread(target=run, name='academy-trash-erase', daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
+        _erasing.release()
+        logger.warning('Erasing from the trash could not start; a later request tries again.', exc_info=True)
+        return False
+    _worker = worker
+    return True
+
+
 def erase_expired(db, uid, courses):
     """Start erasing one due course in the background; the library answers without waiting.
 
     One course is erased at a time. A failure is logged and the course stays in the trash,
     so a later library visit tries again where the last attempt stopped.
     """
-    global _worker
     due = next((course for course in courses if _due(course)), None)
-    if due is None or not _erasing.acquire(blocking=False):
+    if due is None:
         return
     eid = due.get('id') or due['_id']
 
     def erase():
         try:
-            # Its drawings stay in the shared library; a failure to keep them leaves the course in the trash.
-            elearning_storage.delete_expedition(
-                db, eid, uid,
-                erase_if=lambda course: same_trash_entry(course, due['trashedAt']) and _due(course),
-                before_erase=lambda course: academy_drawing_library.keep_before_erase(db, course))
+            _erase(db, eid, uid, due['trashedAt'])
         except Exception:
             logger.warning('Erasing course %s from the trash did not finish; a later visit retries.', eid, exc_info=True)
-        finally:
-            _erasing.release()
 
-    _worker = threading.Thread(target=erase, name='academy-trash-erase', daemon=True)
-    _worker.start()
+    _in_background(erase)
+
+
+def erase_overdue(db, *, limit=SWEEP_BATCH):
+    """Erase at most `limit` courses whose 30 days in the trash are over, whoever owns them. Returns how many went.
+
+    A query on the single field `trashedAt` finds them, the oldest first. Each erase checks its course again in a
+    transaction, so a course restored meanwhile stays. The removal is the resumable one of erasing by hand, so two
+    servers that erase the same course at the same moment both end without harm, and a run that stops halfway is
+    continued by the next.
+    """
+    cutoff = studio.now() - TRASH_DAYS * 86400
+    erased = 0
+    for row in db.list('elearning_expeditions', 'trashedAt', cutoff, '<', limit=limit, fields=['owner_uid', 'trashedAt']):
+        try:
+            erased += bool(_erase(db, row['_id'], row.get('owner_uid'), row['trashedAt']))
+        except model.ElearningError as error:
+            if error.status != 404:  # 404: another server finished it meanwhile.
+                logger.warning('Erasing course %s from the trash did not finish; the next look retries.', row['_id'],
+                               exc_info=True)
+        except Exception:
+            logger.warning('Erasing course %s from the trash did not finish; the next look retries.', row['_id'],
+                           exc_info=True)
+    return erased
+
+
+def _sweep(db):
+    try:
+        erased = erase_overdue(db)
+    except Exception:
+        logger.warning('Looking for courses whose time in the trash is over did not finish; the next look retries.',
+                       exc_info=True)
+        return
+    if erased:
+        logger.info('Erased %s courses whose %s days in the trash were over.', erased, TRASH_DAYS)
+
+
+def sweep_after(response):
+    """After a response of the Academy, at most once an hour: erase the courses whose time in the trash is over.
+
+    The look starts once the response is sent, in the thread that erases, so no request waits for it. Tests and
+    the isolated preview leave it out, unless they set ACADEMY_TRASH_SWEEP.
+    """
+    app = current_app
+    if not app.config.get('ACADEMY_TRASH_SWEEP', not app.testing):
+        return response
+    now_ts = _clock()
+    with _sweep_lock:
+        if _last_sweep[0] is not None and now_ts - _last_sweep[0] < SWEEP_SECONDS:
+            return response
+        _last_sweep[0] = now_ts
+    db = studio._store(get_runtime())
+    response.call_on_close(lambda: _in_background(lambda: _sweep(db)))
+    return response
 
 
 def wait_for_erasing(timeout=10.0):

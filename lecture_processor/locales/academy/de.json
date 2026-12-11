@@ -1743,7 +1743,7 @@
     "report.eraseMeetingConfirm": "Endgültig löschen",
     "report.eraseUnderstand": "Mir ist klar, dass diese Antworten endgültig gelöscht werden und nicht wiederhergestellt werden können.",
     "report.meetingErased": "Die Antworten des Treffens sind gelöscht.",
-    "report.eraseMeetingText": "Alle Antworten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "report.eraseMeetingText": "Alle Antworten werden endgültig gelöscht. Läuft die Präsentation dieses Treffens noch, wird sie beendet. Das lässt sich nicht rückgängig machen.",
     "report.eraseMeetingSummary": "{name} · {people}.",
     "report.today": "Heute",
     "report.thisQuarter": "Dieses Quartal"
