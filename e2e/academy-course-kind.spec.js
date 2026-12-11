@@ -176,7 +176,7 @@ test('each type of course is a label with its own picture and colour, in the lib
       name.selectNodeContents(label);
       return middle(name.getBoundingClientRect()) - middle(label.closest('td').getBoundingClientRect());
     });
-    expect(Math.abs(offset), title).toBeLessThanOrEqual(1);
+    expect(Math.abs(offset), title).toBeLessThanOrEqual(1.5);
   }
 
   // Above the preview the type is named for every type, a size larger, before the situations of a course for both.

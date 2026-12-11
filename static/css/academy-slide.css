@@ -605,7 +605,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-live-chart-card[data-poll="profile_form"] { flex-shrink: 1; min-height: 0; }
 .xp-live-chart-card[data-poll="profile_form"] .xp-live-chart-head { align-items: center; }
 /* While the results are shown the line under the questions is empty and gives its room to them. */
-.xp-live-chart-card[data-poll="profile_form"]:has(> .xp-poll-status:empty) { grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="profile_form"]:not(.has-status) { grid-template-rows: auto minmax(0, 1fr); }
 .xp-live-chart-card[data-poll="profile_form"] > .xp-poll-status:empty { display: none; }
 .xp-profile-poll { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .xp-profile-questions { display: flex; flex-direction: column; gap: 26px; min-height: 0; overflow: hidden; }

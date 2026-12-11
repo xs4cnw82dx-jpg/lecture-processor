@@ -817,6 +817,8 @@
           poll.update(view, agg);
           status.textContent = view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)) ? uiText('presenter.votingClosed')
             : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : uiText('presenter.votingOpen');
+          // Said with a class for the layout: Safari does not update a :has(:empty) rule when the line clears.
+          card.classList.toggle('has-status', !!status.textContent);
         },
       };
     }
