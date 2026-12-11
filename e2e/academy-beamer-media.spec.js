@@ -8,8 +8,9 @@ const ROUTE = '/static/images/xped/samen-op-pad-met-route.png';
 /* A presentation with one slide for each kind of media on the beamer. "Waarom situatie alles verandert" has text,
    then the drawing of the street with a title, a caption and a source, as a presenter showed it in a live
    session. The other slides: the same drawing alone, a picture with and without a caption, a video, a picture
-   with points, a percentage, and a drawing without words beside text. Drawings have a viewBox and no width or
-   height, as every drawing from the library. */
+   with points, a percentage, the alarm dial alone and beside text, the breathing circle, and a drawing without
+   words beside text. Drawings have a viewBox and no width or height, as every drawing from the library and the
+   built-in ones. */
 async function createCourse(request, origin) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const steps = starter.modules.flatMap(module => module.steps);
@@ -20,6 +21,8 @@ async function createCourse(request, origin) {
   const words = blockOf('stp_2', 'richtext');
   const step = (id, title, blocks, extra = {}) => ({ ...copy(steps.find(item => item.id === 'stp_4')), id, title: text(title), blocks, ...extra });
   const art = (id, data = {}) => ({ ...copy(drawing), id, data: { ...copy(drawing.data), ...data } });
+  const preset = (id, name) => ({ id, type: 'custom_visual', settings: SETTINGS,
+    data: { title: text(''), caption: text(''), alt: text(name), preset: name, height: 'medium' } });
   const own = [
     step('stp_situatie', 'Waarom situatie alles verandert: Rico Verhoeven', [
       { ...words, id: 'blk_situatie_text' },
@@ -37,6 +40,10 @@ async function createCourse(request, origin) {
       pins: [{ id: 'pin_a', label: text('Start'), detail: text('Hier begint de route.'), x: 30, y: 40, color: '#0072CE' }] } }]),
     step('stp_percentage', 'Een percentage', [{ id: 'blk_percentage', type: 'custom_visual', settings: SETTINGS,
       data: { title: text(''), caption: text('van de mensen'), alt: text('64 procent'), preset: 'percentage', percentage: 64, height: 'medium' } }]),
+    // The built-in drawings: the alarm dial alone and beside text, and the breathing circle.
+    step('stp_dial', 'Het alarm', [preset('blk_dial', 'alarm-dial')]),
+    step('stp_dial_beside', 'Het alarm naast tekst', [{ ...words, id: 'blk_dial_text' }, preset('blk_dial_beside', 'alarm-dial')], { slideLayout: 'hero-split' }),
+    step('stp_breath', 'Rustig ademen', [preset('blk_breath', 'breathing-circle')]),
     // Without words the drawing stays readable beside the text, so it shares the slide.
     step('stp_beside', 'Een tekening naast tekst', [{ ...words, id: 'blk_beside_text' },
       art('blk_beside_art', { caption: text(''), svgMarkupMobile: '', svgMarkup: drawing.data.svgMarkup.replace(/<text[\s\S]*?<\/text>/g, '') })],
@@ -49,8 +56,8 @@ async function createCourse(request, origin) {
 }
 
 /* The media of the slide on the canvas, in pixels of the screen. A drawing is drawn as large as fits in its box,
-   in the middle (the default of an SVG), so `drawn` is where its picture is. `room` is the part of its block a
-   picture, drawing or video can take: the stage, without padding, above a caption. */
+   in the middle (the default of an SVG), so for a drawing `media` is where its picture is. `room` is the part of
+   its block a picture, drawing or video can take: the stage, without padding, above a caption. */
 function measure(page) {
   return page.locator('.xp-canvas .xp-stage-block[data-kind="media"]').first().evaluate(block => {
     const box = node => {
@@ -102,8 +109,8 @@ function measure(page) {
 
 const within = (inner, outer) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
 
-// Takes the room: inside it, as wide or as high as it, and in the middle across. Pictures, drawings and videos keep
-// their shape.
+// Takes the room: inside it, as wide or as high as it, and in the middle across; a drawing also from top to bottom.
+// Pictures, drawings and videos keep their shape.
 function expectFillsRoom(m, where) {
   expect(within(m.media, m.room), `${where}: the ${m.kind} lies inside its room`).toBe(true);
   const wide = Math.abs(m.media.width - m.room.width) <= 1.5;
@@ -111,6 +118,8 @@ function expectFillsRoom(m, where) {
   expect(wide || high, `${where}: the ${m.kind} is as wide or as high as its room (${Math.round(m.media.width)} × ${Math.round(m.media.height)} in ${Math.round(m.room.width)} × ${Math.round(m.room.height)})`).toBe(true);
   const middle = r => (r.left + r.right) / 2;
   expect(Math.abs(middle(m.media) - middle(m.room)), `${where}: the ${m.kind} stands in the middle`).toBeLessThanOrEqual(1);
+  const centre = r => (r.top + r.bottom) / 2;
+  if (m.kind === 'drawing') expect(Math.abs(centre(m.media) - centre(m.room)), `${where}: the drawing stands in the middle from top to bottom`).toBeLessThanOrEqual(1);
   if (m.ratio) expect(Math.abs(m.media.width / m.media.height - m.ratio) / m.ratio, `${where}: the ${m.kind} keeps its shape`).toBeLessThan(0.01);
 }
 
@@ -159,7 +168,7 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const caption = await slide.getByText('Krijgt iemand onverwacht een klap op straat?', { exact: false }).boundingBox();
     expect(caption.y).toBeGreaterThanOrEqual(situation.room.bottom - 1);
 
-    for (const stepId of ['stp_drawing', 'stp_picture', 'stp_photo', 'stp_video', 'stp_points', 'stp_beside']) {
+    for (const stepId of ['stp_drawing', 'stp_picture', 'stp_photo', 'stp_video', 'stp_points', 'stp_dial', 'stp_dial_beside', 'stp_breath', 'stp_beside']) {
       await goTo(stepId);
       if (['stp_picture', 'stp_photo', 'stp_points'].includes(stepId)) await expect.poll(async () => (await measure(page)).loaded).toBe(true);
       const m = await measure(page);
