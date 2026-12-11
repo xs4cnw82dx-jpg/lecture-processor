@@ -4,6 +4,7 @@ const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const text = nl => ({ nl, en: '', de: '' });
 const SETTINGS = { required: false, showPeerResults: false, allowMultiple: false, saveToSummary: false, revealAfterAnswer: false };
 const ROUTE = '/static/images/xped/samen-op-pad-met-route.png';
+const LONG = 'Pijn is een signaal van je brein dat je wil beschermen. Het zegt iets over hoe veilig je brein de situatie inschat, niet altijd over schade. '.repeat(8).slice(0, 960);
 
 /* A presentation with one slide for each kind of media on the beamer. "Waarom situatie alles verandert" has text,
    then the drawing of the street with a title, a caption and a source, as a presenter showed it in a live
@@ -44,6 +45,17 @@ async function createCourse(request, origin) {
     step('stp_dial', 'Het alarm', [preset('blk_dial', 'alarm-dial')]),
     step('stp_dial_beside', 'Het alarm naast tekst', [{ ...words, id: 'blk_dial_text' }, preset('blk_dial_beside', 'alarm-dial')], { slideLayout: 'hero-split' }),
     step('stp_breath', 'Rustig ademen', [preset('blk_breath', 'breathing-circle')]),
+    // Much text beside a picture with points: the slide may show its text a little smaller.
+    step('stp_points_beside', 'Een afbeelding met punten naast veel tekst', [
+      { ...words, id: 'blk_points_text', data: { ...copy(words.data), body: text(LONG) } },
+      { id: 'blk_points_beside', type: 'hotspot', settings: SETTINGS, data: {
+        title: text(''), instruction: text('Klik op een punt.'), mode: 'explore', alt: text('Een route'),
+        media: { kind: 'xped', assetId: '', staticPath: ROUTE },
+        pins: [{ id: 'pin_b', label: text('Start'), detail: text('Hier begint de route.'), x: 30, y: 40, color: '#0072CE' }] } }],
+    { slideLayout: 'hero-split' }),
+    // A drawing with a version for phones whose own words stay readable beside a short text shares the slide.
+    step('stp_phone_version', 'Een tekening met een versie voor de telefoon', [{ ...words, id: 'blk_phone_text' },
+      art('blk_phone_art', { caption: text(''), svgMarkup: drawing.data.svgMarkup.replace(/<text[\s\S]*?<\/text>/g, '') })]),
     // Without words the drawing stays readable beside the text, so it shares the slide.
     step('stp_beside', 'Een tekening naast tekst', [{ ...words, id: 'blk_beside_text' },
       art('blk_beside_art', { caption: text(''), svgMarkupMobile: '', svgMarkup: drawing.data.svgMarkup.replace(/<text[\s\S]*?<\/text>/g, '') })],
@@ -88,7 +100,7 @@ function measure(page) {
     }
     const hotspot = block.querySelector('.xped-hotspot-stage img');
     if (hotspot) {
-      return { kind: 'points', scale, loaded: hotspot.complete && hotspot.naturalWidth > 0, room: sized(inner(hotspot.parentElement)), media: box(hotspot), ratio: hotspot.naturalWidth / hotspot.naturalHeight };
+      return { kind: 'picture with points', scale, loaded: hotspot.complete && hotspot.naturalWidth > 0, room: sized(inner(hotspot.parentElement)), media: box(hotspot), ratio: hotspot.naturalWidth / hotspot.naturalHeight };
     }
     const picture = block.querySelector('.xped-image-figure img');
     if (picture) {
@@ -168,13 +180,19 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const caption = await slide.getByText('Krijgt iemand onverwacht een klap op straat?', { exact: false }).boundingBox();
     expect(caption.y).toBeGreaterThanOrEqual(situation.room.bottom - 1);
 
-    for (const stepId of ['stp_drawing', 'stp_picture', 'stp_photo', 'stp_video', 'stp_points', 'stp_dial', 'stp_dial_beside', 'stp_breath', 'stp_beside']) {
+    for (const stepId of ['stp_drawing', 'stp_picture', 'stp_photo', 'stp_video', 'stp_points', 'stp_points_beside', 'stp_dial', 'stp_dial_beside', 'stp_breath', 'stp_beside']) {
       await goTo(stepId);
-      if (['stp_picture', 'stp_photo', 'stp_points'].includes(stepId)) await expect.poll(async () => (await measure(page)).loaded).toBe(true);
+      if (['stp_picture', 'stp_photo', 'stp_points', 'stp_points_beside'].includes(stepId)) await expect.poll(async () => (await measure(page)).loaded).toBe(true);
       const m = await measure(page);
       expectFillsRoom(m, stepId);
       if (m.caption) expect(m.caption.top, stepId + ': the caption stands under the ' + m.kind).toBeGreaterThanOrEqual(m.media.bottom - 1);
     }
+
+    // The version for phones is hidden on the beamer and does not count: the drawing stands beside the text.
+    await goTo('stp_phone_version');
+    await expect(slide.locator('.xp-slide-part')).toBeHidden();
+    await expect(slide.getByText('Eerst even dit')).toBeVisible();
+    expectFillsRoom(await measure(page), 'stp_phone_version');
 
     // A percentage: a card across the room with its number and a bar across the card.
     await goTo('stp_percentage');

@@ -704,16 +704,19 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
   --ac-kind-icon-width: 1.4em;
   flex: none;
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: .45em;
   max-width: 100%;
   color: var(--theme-accent-ink);
   font: var(--xped-weight-semibold) var(--ac-type-label)/1.4 var(--ac-font);
   white-space: nowrap;
 }
+/* The picture stands in the middle of the line; the name gives the label its baseline, so the label lines up with
+   the text beside it, as in a row of the results. */
 .ac-kind-badge::before {
   content: '';
   flex: none;
+  align-self: center;
   width: var(--ac-kind-icon-width);
   height: 1.4em;
   background: currentColor;

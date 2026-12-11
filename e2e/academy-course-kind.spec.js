@@ -168,6 +168,16 @@ test('each type of course is a label with its own picture and colour, in the lib
   await checkLabels(title => page.getByRole('row').filter({ hasText: title }).locator('.ac-kind-badge'));
   await page.goto(academyOrigin + '/resultaten');
   await checkLabels(title => page.getByRole('row').filter({ hasText: title }).locator('.ac-kind-badge'));
+  // In a row of the results the name stands in the middle of its cell, on one line with the title beside it.
+  for (const title of Object.values(kinds)) {
+    const offset = await page.getByRole('row').filter({ hasText: title }).locator('.ac-kind-badge').evaluate(label => {
+      const middle = box => (box.top + box.bottom) / 2;
+      const name = document.createRange();
+      name.selectNodeContents(label);
+      return middle(name.getBoundingClientRect()) - middle(label.closest('td').getBoundingClientRect());
+    });
+    expect(Math.abs(offset), title).toBeLessThanOrEqual(1.5);
+  }
 
   // Above the preview the type is named for every type, a size larger, before the situations of a course for both.
   const sizes = {};

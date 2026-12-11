@@ -265,6 +265,16 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide-content[data-zoom="80"] .xp-slide-column > * { zoom: .8; }
 .xp-slide-content[data-zoom="72"] .xp-slide-column > * { zoom: .72; }
 .xp-slide-content[data-zoom="64"] .xp-slide-column > * { zoom: .64; }
+.xp-slide-content[data-zoom="125"] { --xp-zoom: 1.25; }
+.xp-slide-content[data-zoom="112"] { --xp-zoom: 1.12; }
+.xp-slide-content[data-zoom="94"] { --xp-zoom: .94; }
+.xp-slide-content[data-zoom="88"] { --xp-zoom: .88; }
+.xp-slide-content[data-zoom="80"] { --xp-zoom: .8; }
+.xp-slide-content[data-zoom="72"] { --xp-zoom: .72; }
+.xp-slide-content[data-zoom="64"] { --xp-zoom: .64; }
+/* How the slide view finds out whether the browser applies a zoom twice to container units (Safari does). */
+.xp-zoom-probe { position: absolute; inset: 0 auto auto 0; width: 100px; height: 1px; container-type: size; zoom: .5; visibility: hidden; pointer-events: none; }
+.xp-zoom-probe > div { width: 100cqw; height: 1px; }
 
 /* Text blocks */
 .xp-canvas .xp-stage-block { font-size: 24px; line-height: 1.45; }
@@ -304,6 +314,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xp-stage-block.xped-block-hotspot > .xped-hotspot-stage { box-sizing: content-box; min-height: 160px; }
 .xp-canvas .xp-stage-block.xped-block-hotspot > .xped-hotspot-stage:first-child { padding-top: 28px; }
 .xp-canvas .xped-hotspot-stage img { grid-area: 1 / 1 / 2 / 2; width: auto; height: auto; max-width: 100cqw; max-height: 100cqh; border-radius: var(--ac-radius-surface); }
+/* A browser that applies the zoom of the slide's text twice to container units gets it divided out once. */
+:root[data-zoomed-units="twice"] .xp-canvas .xped-hotspot-stage img { max-width: calc(100cqw / var(--xp-zoom, 1)); max-height: calc(100cqh / var(--xp-zoom, 1)); }
 /* The points are drawn on the picture's own cell, so their places are places on the picture. */
 .xp-canvas .xped-hotspot-overlay { grid-area: 1 / 1 / 2 / 2; overflow: visible; }
 .xp-canvas .xped-hotspot-pin circle { r: 22px; stroke-width: 3px; }
@@ -489,8 +501,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-card-poll { display: flex; flex-direction: column; min-height: 0; }
 .xp-card-poll > .xp-live-empty { padding: 28px 0 20px; }
 /* Before the first answer the card takes the slide, as other questions do, with the waiting line in the middle. */
-.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) { flex: 1 1 auto; }
-.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(.xp-card-wall:empty) > .xp-card-poll { flex: 1 1 auto; justify-content: center; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]):has(> .xp-card-poll:not(.has-cards)) { flex: 1 1 auto; }
+.xp-live-chart-card:is([data-poll="reflection"], [data-poll="wordcloud"]) > .xp-card-poll:not(.has-cards) { flex: 1 1 auto; justify-content: center; }
 .xp-card-wall { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; gap: 12px; min-height: 0; overflow: hidden; }
 .xp-answer-card[hidden] { display: none; }
 /* While another question on the slide shows its pages of cards, this one shows its question at full height. */
@@ -593,7 +605,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-live-chart-card[data-poll="profile_form"] { flex-shrink: 1; min-height: 0; }
 .xp-live-chart-card[data-poll="profile_form"] .xp-live-chart-head { align-items: center; }
 /* While the results are shown the line under the questions is empty and gives its room to them. */
-.xp-live-chart-card[data-poll="profile_form"]:has(> .xp-poll-status:empty) { grid-template-rows: auto minmax(0, 1fr); }
+.xp-live-chart-card[data-poll="profile_form"]:not(.has-status) { grid-template-rows: auto minmax(0, 1fr); }
 .xp-live-chart-card[data-poll="profile_form"] > .xp-poll-status:empty { display: none; }
 .xp-profile-poll { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .xp-profile-questions { display: flex; flex-direction: column; gap: 26px; min-height: 0; overflow: hidden; }

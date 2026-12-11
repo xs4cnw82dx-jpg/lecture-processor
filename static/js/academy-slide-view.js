@@ -28,9 +28,25 @@
   var LOBBY_ART = 160;
 
 
+  /* Safari applies the zoom of a slide with much text twice to lengths in container units (cqw, cqh), so a
+     picture with points sized by them came out smaller by that zoom. Measured once on a small zoomed container:
+     the style sheet then makes up for it, and nothing changes in a browser that sizes them right. */
+  var unitsChecked = false;
+  function checkZoomedUnits() {
+    if (unitsChecked) return;
+    unitsChecked = true;
+    var probe = el('div', 'xp-zoom-probe');
+    probe.append(el('div'));
+    doc.body.append(probe);
+    var twice = probe.firstChild.getBoundingClientRect().width < probe.getBoundingClientRect().width * 0.75;
+    probe.remove();
+    if (twice) doc.documentElement.dataset.zoomedUnits = 'twice';
+  }
+
   var mounts = 0;
   /* Scales one canvas to the largest size that fits its host. With `wide` it also uses the room beside 16:9. */
   function mount(host, how) {
+    checkZoomedUnits();
     var box = el('div', 'xp-canvas-box');
     // The page's policy has no inline styles, so the scale lives in a small sheet of its own.
     var sheet = new CSSStyleSheet();
@@ -698,6 +714,9 @@
           var items = view.session.resultsVisible ? itemsOf(agg) : [];
           empty.textContent = view.session.resultsVisible ? waiting() : uiText('presenter.votingOpen');
           empty.hidden = items.length > 0;
+          // Said with a class rather than read from an empty wall: Safari does not notice the first card arrive in
+          // a :has(:empty) rule.
+          body.classList.toggle('has-cards', items.length > 0);
           wall.show(items);
         },
       };
@@ -798,6 +817,8 @@
           poll.update(view, agg);
           status.textContent = view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)) ? uiText('presenter.votingClosed')
             : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : uiText('presenter.votingOpen');
+          // Said with a class for the layout: Safari does not update a :has(:empty) rule when the line clears.
+          card.classList.toggle('has-status', !!status.textContent);
         },
       };
     }
@@ -1056,8 +1077,11 @@
         content.dataset.columns = String(columns.length);
       }
       // A drawing beside text can end up too small to read. Alone on the slide it gets all the room there is.
+      // Only the drawing that is shown counts: the upright version for phones is hidden on the beamer.
       function crowdsDrawing() {
-        return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) { return smallestWords(svg) < READABLE; });
+        return Array.from(content.querySelectorAll('svg.xped-custom-svg-art')).some(function (svg) {
+          return svg.getClientRects().length > 0 && smallestWords(svg) < READABLE;
+        });
       }
       function overflows() {
         return Array.from(content.querySelectorAll('.xp-slide-column, .xp-live-chart-card:not([data-poll="reflection"], [data-poll="wordcloud"]), .xp-poll-body, .xp-picture-poll, .xp-picture-poll > .xp-stage-block, .xped-picture-card'))
