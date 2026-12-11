@@ -356,7 +356,6 @@
   window.addEventListener('online', function () {
     sendWaiting();
     if (state.polling) {
-      state.failures = 0;
       pollNow();
     } else if (state.connectTimer) {
       clearTimeout(state.connectTimer);
@@ -1361,7 +1360,30 @@
      presented changes this, and the phone then draws the slide again, also when its number stayed the same. */
   var ANSWER_KEYS = ['correctAnswer', 'explanation', 'isCorrect'];
   function slideContent(slide) {
-    return slide ? JSON.stringify(slide, function (key, value) { return ANSWER_KEYS.includes(key) ? undefined : value; }) : '';
+    return slide ? JSON.stringify(slide, function (key, value) { return ANSWER_KEYS.includes(key) || key === 'slideIndex' ? undefined : value; }) : '';
+  }
+  // Which slide a reply is about: its step, which keeps its name when a colleague moves slides; else its number.
+  function slideId(data) {
+    return data.currentSlide && data.currentSlide.stepId ? 'step:' + data.currentSlide.stepId : 'slide:' + data.slideIndex;
+  }
+
+  /* Where somebody is typing or choosing, so the same question drawn again with new content keeps them there. */
+  var FIELDS = 'input, textarea, select, button';
+  function focusPlace() {
+    var active = doc.activeElement;
+    var card = active && active.closest ? active.closest('.xl-question-card') : null;
+    if (!card) return null;
+    return { block: card.dataset.blockId, index: Array.from(card.querySelectorAll(FIELDS)).indexOf(active),
+      start: active.selectionStart, end: active.selectionEnd };
+  }
+  function restoreFocus(place) {
+    var card = place && Array.from(mainEl.querySelectorAll('.xl-question-card')).find(function (node) { return node.dataset.blockId === place.block; });
+    var field = card && card.querySelectorAll(FIELDS)[place.index];
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    if (typeof place.start === 'number' && field.setSelectionRange) {
+      try { field.setSelectionRange(place.start, place.end); } catch (_) { /* a field without a caret */ }
+    }
   }
 
   function renderLiveView() {
@@ -1377,13 +1399,13 @@
       return;
     }
 
-    var key = [
+    var head = [
       state.data.status,
-      state.data.slideIndex,
+      slideId(state.data),
       state.data.spotlightActive ? '1' : '0',
       state.data.isSpotlightHost ? '1' : '0',
-      slideContent(state.data.currentSlide),
     ].join('|');
+    var key = head + '\n' + slideContent(state.data.currentSlide);
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
       closeQuestions();
@@ -1392,9 +1414,14 @@
       return;
     }
     var unsent = (state.questionIds || []).some(function (id) { return String(state.drafts[id] || '').trim(); });
+    // The same slide with new content, after a colleague's edit: whoever was typing stays in place, and the page does not move.
+    var sameSlide = !!state.lastRenderedKey && head === state.lastRenderedHead;
+    var place = sameSlide ? focusPlace() : null;
+    var scrolled = window.scrollY;
     state.lastRenderedKey = key;
+    state.lastRenderedHead = head;
     state.questionIds = [];
-    showStatus('', '');
+    if (!sameSlide) showStatus('', '');
 
     if (state.data.status === 'ended') {
       stopPolling();
@@ -1438,10 +1465,15 @@
       showReveal();
       showAnswerStatus();
       var first = questions[0];
-      announce(uiText('live.newQuestion', { question: loc(first.data.question || first.data.statement || first.data.prompt || first.data.title) || loc(slide.title) }));
+      if (!sameSlide) announce(uiText('live.newQuestion', { question: loc(first.data.question || first.data.statement || first.data.prompt || first.data.title) || loc(slide.title) }));
     } else {
       show(renderInfoSlide(slide));
-      announce(loc(slide.title) || uiText('live.lookAtScreenTitle'));
+      if (!sameSlide) announce(loc(slide.title) || uiText('live.lookAtScreenTitle'));
+    }
+    if (sameSlide) {
+      restoreFocus(place);
+      window.scrollTo({ top: scrolled });
+      return;
     }
     focusHeading();
     window.scrollTo({ top: 0 });
@@ -1459,7 +1491,8 @@
       renderCodeEntry();
       return 'refused';
     }
-    if (state.inFlight && !initial) return 'ok';
+    // A question is on its way already; whoever sent it decides about the next one.
+    if (state.inFlight && !initial) return 'skipped';
     var seq = ++state.requestSeq;
     state.inFlight = true;
     try {
@@ -1489,7 +1522,7 @@
       // A slower, older reply must not replace a newer one.
       if (seq < state.appliedSeq) return 'ok';
       state.appliedSeq = seq;
-      if (state.data && data.slideIndex !== state.data.slideIndex) {
+      if (state.data && slideId(data) !== slideId(state.data)) {
         state.localAnswers = {};
         state.localAt = {};
         // An answer that could not be sent belongs to the slide that has passed.
@@ -1548,16 +1581,16 @@
      to stay counted. After a hiccup the wait doubles and is drawn at random up to that, so a room
      that lost the server comes back spread out instead of all at once. */
   function pollDelay(failures) {
-    if (doc.hidden) return 15000;
-    if (!failures) return state.pollAfter * (0.85 + Math.random() * 0.3);
     var most = Math.min(30000, state.pollAfter * Math.pow(2, failures));
-    return Math.max(state.retryAt - Date.now(), 1000 + Math.random() * (most - 1000));
+    var wait = doc.hidden ? 15000 : !failures ? state.pollAfter * (0.85 + Math.random() * 0.3) : 1000 + Math.random() * (most - 1000);
+    // A server that asked to wait gets its time, also when the phone was back in view or online meanwhile.
+    return Math.max(state.retryAt - Date.now(), wait);
   }
 
   // One question to the server; its answer decides when the next one goes.
   async function pollOnce() {
     var result = await fetchState(false);
-    if (!state.polling) return;
+    if (!state.polling || result === 'skipped') return;
     if (result === 'gone') return sessionGone();
     if (result === 'invalid' || result === 'refused') {
       stopPolling();
@@ -1583,7 +1616,9 @@
   function pollNow() {
     if (!state.polling) return;
     clearTimeout(state.pollTimer);
-    pollOnce();
+    // A server that asked to wait gets its time first.
+    if (state.retryAt > Date.now()) scheduleNextPoll();
+    else pollOnce();
   }
 
   function startPolling() {

@@ -84,7 +84,7 @@ _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 # What a phone poll reads to notice a changed or removed course.
 _CHECK_FIELDS = ['id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt']
-_PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'resultsVisible', 'votingLocked', 'revealCorrect',
+_PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'currentStepId', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart',
                      'slideParts', 'cardPage', 'cardPages', 'timer')
 MAX_TARGET_MINUTES = 720
@@ -171,6 +171,36 @@ def _running(session: dict | None) -> bool:
 def _meeting_id(session: dict) -> str:
     """The name under which the answers of this session stand in the course results."""
     return f"live-{reporting.local_day(session.get('createdAt') or _now()):%Y%m%d}-{session['code'].lower()}"
+
+
+_SLIDE_STATE = {'resultsVisible': False, 'votingLocked': False, 'revealCorrect': False, 'spotlightSessionId': '',
+                'slidePart': 0, 'slideParts': None, 'cardPage': 0, 'cardPages': None}
+
+
+def _anchored(session: dict, slides: list) -> dict:
+    """The session as the room sees it with these slides: on the step it showed, wherever that step stands now.
+
+    A colleague may add, move or remove slides during a presentation. The session keeps the step it is on, so the
+    screens, the phones and the answers follow that step to its new number, with its part, page and switches.
+    When the step itself was removed, the room sees the slide that took its number, or the last slide, from its
+    start. Sessions from before steps were kept follow their number.
+    """
+    idx = int(session.get('currentSlideIndex') or 0)
+    step = session.get('currentStepId') or ''
+    found = next((n for n, slide in enumerate(slides, 1) if slide.get('stepId') == step), 0) if step and idx else 0
+    at = found or max(0, min(idx, len(slides)))
+    if at == idx and (found or not step or not idx):
+        return session
+    view = {**session, 'currentSlideIndex': at}
+    if found:
+        # The same step at another number: what is shown on it stays, also how it is divided.
+        for key in ('slideParts', 'cardPages'):
+            value = session.get(key)
+            if isinstance(value, dict) and value.get('slide') == idx:
+                view[key] = {**value, 'slide': at}
+        return view
+    view.update(_SLIDE_STATE, currentStepId=slides[at - 1].get('stepId', '') if at else '')
+    return view
 
 
 def _shown_session(session: dict) -> dict:
@@ -819,6 +849,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             'cohort': _live_group(exp, requested_cohort),
             'status': 'lobby',
             'currentSlideIndex': 0,
+            'currentStepId': '',
             'resultsVisible': False,
             'votingLocked': False,
             'revealCorrect': False,
@@ -832,7 +863,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
         _remember_running(expedition_id, who['id'], session_doc['code'])
     course = _course(db, entry, exp)
     with _LIVE_LOCK:
-        session_doc = entry['session']
+        session_doc = _anchored(entry['session'], course['presenter_slides'])
     response = jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                        expedition=_presenter_course(course), courseVersion=_course_version(entry, course))
     if not created:
@@ -1048,10 +1079,16 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
             idx = int(body['currentSlideIndex'])
         except (TypeError, ValueError, OverflowError):
             raise model.ElearningError('Choose a valid slide number.', 400) from None
-        idx = max(0, min(len(slides), idx))
+        # A screen names the step of the slide it means as well. When a colleague moved slides since that screen
+        # last looked, the step decides, so the room goes to the slide the presenter chose.
+        wanted = body.get('currentStepId')
+        found = next((n for n, slide in enumerate(slides, 1) if slide.get('stepId') == wanted), 0) if isinstance(wanted, str) and wanted else 0
+        idx = found or max(0, min(len(slides), idx))
         if idx != updated.get('currentSlideIndex'):
             slide_changed = True
         updated['currentSlideIndex'] = idx
+        # The step goes with the number, so the session stays on it when a colleague adds or moves slides.
+        updated['currentStepId'] = slides[idx - 1].get('stepId', '') if idx else ''
         if idx > 0 and updated.get('status') == 'lobby':
             updated['status'] = 'active'
         elif idx == 0 and updated.get('status') == 'active' and 'status' not in body:
@@ -1166,7 +1203,8 @@ def update_live_session(runtime, raw_code: str):
         course = _course(db, entry, stamp=_stamp(stub))
         if 'cohort' in body:
             body = {**body, 'cohort': _live_group(stub, str(body['cohort'] or ''))}
-        updated = _apply_update(body, current, entry, course['slides'])
+        # Changes start from where the room is now; the number of its slide may have moved with an edit.
+        updated = _apply_update(body, _anchored(current, course['slides']), entry, course['slides'])
         tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
         return course, updated
 
@@ -1190,14 +1228,16 @@ def _course_version(entry: dict, course: dict) -> str:
     return f"{entry['epoch']}.{course['version']}"
 
 
-def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
+def _build_presenter_response(course: dict, session_doc: dict, entry: dict, *, with_slides: bool = False):
+    """What a presenter screen shows; `with_slides` adds the slides and the course, for a screen whose copy is old."""
+    session_doc = _anchored(session_doc, course['presenter_slides'])
     participants = _active_participants(entry)
     stores = course['stores']
     with _LIVE_LOCK:
         answer_version = entry['answerVersion']
     etag = (f'"{session_doc["stateVersion"]}-{answer_version}-{len(participants)}'
             f'-{course["version"]}-{int(stores)}-{_status(session_doc)}"')
-    if request.method == 'GET' and request.headers.get('If-None-Match') == etag:
+    if request.method == 'GET' and not with_slides and request.headers.get('If-None-Match') == etag:
         resp = make_response('', 304)
         resp.headers['ETag'] = etag
         resp.headers['Cache-Control'] = 'no-store'
@@ -1219,6 +1259,7 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
         storesAnswers=stores,
         courseVersion=_course_version(entry, course),
         serverNow=_now(),
+        **({'slides': course['presenter_slides'], 'expedition': _presenter_course(course)} if with_slides else {}),
     ))
     resp.headers['ETag'] = etag
     resp.headers['Cache-Control'] = 'no-store'
@@ -1240,7 +1281,7 @@ def get_running_session(runtime, expedition_id: str):
     # A group made on the start screen a moment ago is not in the copy here yet.
     share = (stub or db.get(studio._exp_path(expedition_id), fields=['id', 'share']) or {}).get('share')
     with _LIVE_LOCK:
-        session_doc = entry['session']
+        session_doc = _anchored(entry['session'], course['presenter_slides'])
     return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
                    expedition=_presenter_course(course, share), courseVersion=_course_version(entry, course))
 
@@ -1302,7 +1343,8 @@ def get_presenter_state(runtime, raw_code: str):
     code = _normalize_code(raw_code)
     _, entry = _load_session(studio._store(runtime), code)
     _db, course, session_doc = _presenter_access(runtime, entry)
-    return _build_presenter_response(course, session_doc, entry)
+    # A screen that holds an older copy of the course asks for this session's slides with `slides=1`.
+    return _build_presenter_response(course, session_doc, entry, with_slides=request.args.get('slides') == '1')
 
 
 def _current_slide(session_doc: dict, slides: list[dict]) -> dict | None:
@@ -1382,7 +1424,7 @@ def public_get_live_state(runtime, raw_code: str):
             return _closed_reply(code)
         raise
     with _LIVE_LOCK:
-        session_doc = entry['session']
+        session_doc = _anchored(entry['session'], course['slides'])
     status = _status(session_doc)
     stores = course['stores']
 
@@ -1516,8 +1558,6 @@ def public_submit_live_answer(runtime, raw_code: str):
         session_doc = entry['session']
     if _status(session_doc) != 'active':
         raise model.ElearningError('Voting is not open right now.', 409)
-    if session_doc.get('votingLocked'):
-        raise model.ElearningError('Voting is locked for this slide.', 409)
 
     body = studio.payload()
     sid = str(request.headers.get('X-Xped-Participant') or body.get('sessionId') or '').strip()
@@ -1531,13 +1571,16 @@ def public_submit_live_answer(runtime, raw_code: str):
     if not allowed:
         return jsonify(error='Please wait a moment before trying again.'), 429, {'Retry-After': str(retry)}
 
+    course = _course(db, entry)
+    session_doc = _anchored(session_doc, course['slides'])
+    if session_doc.get('votingLocked'):
+        raise model.ElearningError('Voting is locked for this slide.', 409)
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')
     if spotlight_key and key != spotlight_key:
         raise model.ElearningError('Another participant is currently presenting on the screen.', 409)
     if _touch_participant(runtime, entry, key, _network()) is None:
         raise model.ElearningError('This live session is full.', 409)
 
-    course = _course(db, entry)
     current_slide = _current_slide(session_doc, course['slides'])
     if not current_slide:
         raise model.ElearningError('There is no active question on this slide.', 409)
@@ -1556,7 +1599,7 @@ def public_submit_live_answer(runtime, raw_code: str):
     with _LIVE_LOCK:
         # The presenter may have closed the answers or moved on while this answer was checked: it counts only
         # when its question is still open on the slide the room sees now, so the room never sees it come in late.
-        session_doc = entry['session']
+        session_doc = _anchored(entry['session'], course['slides'])
         if _status(session_doc) != 'active':
             raise model.ElearningError('Voting is not open right now.', 409)
         if session_doc.get('votingLocked'):
@@ -1570,16 +1613,28 @@ def public_submit_live_answer(runtime, raw_code: str):
             raise model.ElearningError('This question has received the most answers it can take.', 409)
         answers = entry['answers'].setdefault(block_id, {})
         # The latest answer moves to the end, so the newest written answers are easy to find.
-        answers.pop(key, None)
+        before = answers.pop(key, _UNREAD)
         answers[key] = clean_value
         entry['answerVersion'] += 1
 
     stored = False
     consent_version = str(body.get('collectionVersion') or '')
     # The version is new each time the settings change, so another version than the course's is never stored.
-    # A failed write leaves the answer on the screen; the phone sends it again and the same row is written then.
     if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
-        stored = _save_to_results(db, entry, course, code, key, session_doc,
-                                  now_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
+        try:
+            stored = _save_to_results(db, entry, course, code, key, session_doc,
+                                      now_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
+        except Exception:
+            # The phone hears that its answer did not arrive, so the screen does not count it either; the phone
+            # sends it again. A newer answer of the same phone that arrived meanwhile stays.
+            with _LIVE_LOCK:
+                answers = entry['answers'].get(block_id, {})
+                if answers.get(key) is clean_value:
+                    if before is _UNREAD:
+                        answers.pop(key, None)
+                    else:
+                        answers[key] = before
+                    entry['answerVersion'] += 1
+            raise
 
     return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored)

@@ -1,4 +1,4 @@
-const { test, expect } = require('./helpers/academy-service');
+const { test, expect, signIn } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
@@ -162,5 +162,83 @@ test('an edit of the course during the presentation reaches the beamer and the p
     await fact(phone).click();
     await expect(phone.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
     await expect(page.locator('#xp-btn-results')).toContainText('1');
+  } finally { await context.close(); }
+});
+
+// A colleague's edit of the course, saved with the editing turn of another tab.
+async function editCourse(request, origin, id, change) {
+  const editing = { ...AUTH, 'X-Elearning-Session': 'colleague-tab' };
+  const turn = await (await request.post(origin + '/api/elearning/expeditions/' + id + '/lease', { headers: editing, data: { takeover: true } })).json();
+  const course = (await (await request.get(origin + '/api/elearning/expeditions/' + id, { headers: AUTH })).json()).expedition;
+  change(course.modules[0].steps);
+  const saved = await request.put(origin + '/api/elearning/expeditions/' + id, {
+    headers: editing, data: { ...course, lease_token: turn.lease_token, base_revision: course.revision, editedLanguage: 'nl' },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+}
+
+for (const [name, change, shift] of [
+  ['adds a slide before it', steps => steps.unshift({ ...structuredClone(steps[0]), id: 'stp_added', title: { nl: 'Nieuw', de: '', en: '' }, blocks: [] }), 1],
+  ['removes a slide before it', steps => steps.splice(1, 1), -1],
+]) {
+  test('two beamers keep the room on its slide when a colleague ' + name, async ({ academyPage: first, academyOrigin, browser, request }) => {
+    test.setTimeout(120_000);
+    const live = await liveCourse(request, academyOrigin);
+    const slide = live.index('myth_fact');
+    const shown = live.slides[slide - 1].stepId;
+    await live.patch({ currentSlideIndex: slide });
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await signIn(second, academyOrigin);
+    try {
+      for (const page of [first, second]) {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(academyOrigin + '/expedities/' + live.expedition.id + '/presenteren');
+        await expect(page.locator('#xp-slide-counter')).toHaveText(slide + ' / ' + live.slides.length);
+      }
+      // Each beamer fetches the new slides of its session once the server has read the edited course.
+      const fetched = page => page.waitForResponse(response => response.url().includes('/presenter-state?slides=1') && response.ok(), { timeout: 60_000 });
+      const both = Promise.all([fetched(first), fetched(second)]);
+      await editCourse(request, academyOrigin, live.expedition.id, change);
+      await both;
+      const counter = (slide + shift) + ' / ' + (live.slides.length + shift);
+      for (const page of [first, second]) {
+        await expect(page.locator('#xp-slide-counter')).toHaveText(counter);
+        await expect(page.locator('#xp-stage')).toContainText('Meer pijn betekent altijd meer schade');
+      }
+      const state = async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json()).session;
+      expect(await state()).toMatchObject({ currentSlideIndex: slide + shift, currentStepId: shown });
+      // The next slide is the one after it in the edited course, whichever beamer the presenter uses.
+      await second.keyboard.press('ArrowRight');
+      await expect(first.locator('#xp-slide-counter')).toHaveText((slide + shift + 1) + ' / ' + (live.slides.length + shift));
+      expect((await state()).currentStepId).toBe(live.slides[slide].stepId);
+    } finally { await other.close(); }
+  });
+}
+
+test('a participant typing an answer keeps the keyboard when a colleague edits that question', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const slide = live.index('wordcloud');
+  const block = live.slides[slide - 1].blocks.find(item => item.type === 'wordcloud');
+  await live.patch({ currentSlideIndex: slide });
+  const { context, page, join } = await joinedPhone(browser, academyOrigin, live.code);
+  try {
+    await join();
+    const field = page.locator('.xl-word-form input[type="text"]');
+    await field.click();
+    await page.keyboard.type('Vermoeid');
+    // From the next question on, the server sends the question as the colleague rewrote it.
+    await page.route(academyOrigin + '/api/elearning/public/live/' + live.code, async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), 'if-none-match': '' } });
+      const body = await response.json();
+      const edited = body.currentSlide.blocks.find(item => item.id === block.id);
+      edited.data.question = { ...edited.data.question, nl: 'Welk woord past bij jouw week?' };
+      await route.fulfill({ response, headers: { ...response.headers(), etag: '"bewerkt"' }, json: body });
+    });
+    await expect(page.locator('.xl-question-card')).toContainText('Welk woord past bij jouw week?', { timeout: 10_000 });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Vermoeid');
+    await page.keyboard.type(' en blij');
+    await expect(field).toHaveValue('Vermoeid en blij');
   } finally { await context.close(); }
 });

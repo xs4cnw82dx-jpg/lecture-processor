@@ -277,18 +277,33 @@
     return { data, etag: response.headers.get('ETag') || '' };
   }
   function apply(data) {
+    // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
+    if (!data.slides && data.courseVersion && courseVersion && data.courseVersion !== courseVersion) {
+      etag = '';
+      refetch();
+      return;
+    }
+    if (data.slides) {
+      slides = data.slides;
+      expedition = data.expedition || expedition;
+      courseVersion = data.courseVersion || '';
+      nowKey = nextKey = '';
+    }
     if (data.serverNow) clockOffset = data.serverNow - Date.now() / 1000;
     live = data;
     session = data.session;
     render();
-    if (data.courseVersion && courseVersion && data.courseVersion !== courseVersion) refetch();
   }
-  // The course was edited during the presentation: this screen fetches the slides again, as the beamer does.
+  // The slides of this session, with its state; the server keeps the session on the step it showed.
   async function refetch() {
-    if (refetching) return;
+    if (refetching || !session) return;
     refetching = true;
     try {
-      if (await findSession()) render();
+      const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state?slides=1');
+      if (result && result.data.slides) {
+        etag = result.etag;
+        apply(result.data);
+      }
     } catch (_) {
       /* The next answer of the server tells again that the course changed. */
     } finally {
@@ -396,6 +411,8 @@
   }
   async function send(patch) {
     beamerAt = 0;
+    // A slide is named by its step as well: when a colleague moved slides meanwhile, the server finds the one meant.
+    if ('currentSlideIndex' in patch) patch = { ...patch, currentStepId: slideAt(patch.currentSlideIndex)?.stepId || '' };
     try {
       const result = await request('/api/elearning/live-sessions/' + session.code, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),

@@ -1697,3 +1697,121 @@ def test_a_full_room_on_one_network_answers_a_busy_slide_without_being_told_to_w
             value = {'f_load': turn % 4, 'f_res': 2}
             statuses[_answer(client, code, sid, block='blk_bal', value=value).status_code] += 1
     assert statuses == {200: 8 * len(phones)}
+
+
+def _edit_course(db, course, change):
+    """A colleague saves the course; the live session reads it again at its next check."""
+    change(course['modules'][0]['steps'])
+    course.update(revision=course.get('revision', 1) + 1, updated_at=course.get('updated_at', 0) + 1000)
+    db.put('elearning_expeditions/pres-course', course)
+    for entry in elearning_live._LIVE_CACHE.values():
+        if entry.get('course'):
+            entry['course']['checked'] = 0
+
+
+def _presenter(client, code, **query):
+    return client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth(), query_string=query).json
+
+
+def test_the_room_stays_on_its_step_when_a_colleague_moves_slides_without_any_beamer_open(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db, collect=True)
+    code = _start(client, slide=1)
+    sid = 'sess_anchor_phone1'
+    version = client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['collectionVersion']
+    # The second step moves in front of the one the room is on; no screen of the presenter corrects anything.
+    _edit_course(db, course, lambda steps: steps.insert(0, steps.pop(1)))
+
+    phone = client.get(f'/api/elearning/public/live/{code}?sid={sid}').json
+    assert phone['currentSlide']['stepId'] == 'stp_1' and phone['slideIndex'] == 2
+    assert _answer(client, code, sid, block='blk_bal', value={'f_load': 2}).status_code == 400
+    assert _answer(client, code, sid, consent=True, collectionVersion=version).status_code == 200
+    [row] = _responses(db)
+    assert row['answers'] == {'blk_mf': 'myth'} and row['visitedStepIds'] == ['stp_1']
+    state = _presenter(client, code)
+    assert state['session']['currentSlideIndex'] == 2 and state['session']['currentStepId'] == 'stp_1'
+    assert state['aggregates']['blk_mf']['counts'] == {'myth': 1}
+    # The next change of the presenter starts from there, and stores the new number.
+    assert _patch(client, code, resultsVisible=True).json['session']['currentSlideIndex'] == 2
+    assert db.get(f'elearning_live_sessions/{code}')['currentSlideIndex'] == 2
+
+
+def test_a_moved_slide_keeps_its_part_its_pages_and_its_switches(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    code = _start(client, slide=1)
+    _patch(client, code, slideParts={'slide': 1, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}, slidePart=1, resultsVisible=True,
+           votingLocked=True, cardPages={'slide': 1, 'part': 1, 'starts': [0, 4]})
+    _patch(client, code, cardPage=1, cardPageOf={'slide': 1, 'part': 1})
+    _edit_course(db, course, lambda steps: steps.insert(0, {**steps[2], 'id': 'stp_new', 'title': {'nl': 'Nieuw'}, 'blocks': []}))
+
+    session = _presenter(client, code)['session']
+    assert session['currentSlideIndex'] == 2 and session['slidePart'] == 1 and session['cardPage'] == 1
+    assert session['slideParts'] == {'slide': 2, 'count': 2, 'starts': ['blk_mf', 'blk_ref']}
+    assert session['cardPages'] == {'slide': 2, 'part': 1, 'starts': [0, 4]}
+    assert session['resultsVisible'] is True and session['votingLocked'] is True
+    # Turning a page of the moved slide still works with its new number.
+    assert _patch(client, code, cardPage=0, cardPageOf={'slide': 2, 'part': 1}).json['session']['cardPage'] == 0
+
+
+def test_a_presenter_screen_with_older_slides_reaches_the_slide_it_chose(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    code = _start(client, slide=1)
+    # The slide before the one shown is removed; a screen that has not heard yet presses Next from its old numbers.
+    _edit_course(db, course, lambda steps: steps.insert(0, {**steps[2], 'id': 'stp_new', 'title': {'nl': 'Nieuw'}, 'blocks': []}))
+    moved = _patch(client, code, currentSlideIndex=2, currentStepId='stp_2').json['session']
+    assert moved['currentSlideIndex'] == 3 and moved['currentStepId'] == 'stp_2'
+    # A step that is gone falls back to the number.
+    assert _patch(client, code, currentSlideIndex=1, currentStepId='stp_gone').json['session']['currentStepId'] == 'stp_new'
+
+
+@pytest.mark.parametrize('removed, index, step', [('stp_3', 2, 'stp_2'), ('stp_2', 2, 'stp_3')])
+def test_a_removed_slide_gives_the_room_the_slide_that_took_its_place_from_its_start(live_env, removed, index, step):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    current = int(removed[-1])
+    code = _start(client, slide=current)
+    _patch(client, code, votingLocked=True, resultsVisible=True, slidePart=1)
+    _edit_course(db, course, lambda steps: steps.remove(next(item for item in steps if item['id'] == removed)))
+
+    session = _presenter(client, code)['session']
+    assert (session['currentSlideIndex'], session['currentStepId']) == (index, step)
+    assert session['votingLocked'] is False and session['resultsVisible'] is False and session['slidePart'] == 0
+    phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_removed_ph1').json
+    assert phone['slideIndex'] == index and phone['currentSlide']['stepId'] == step and phone['totalSlides'] == 2
+
+
+def test_a_presenter_screen_gets_the_slides_of_its_own_session_when_it_asks(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    first = _start(client, slide=1)
+    newest = _start(client, slide=2, force_new=True)
+    plain = client.get(f'/api/elearning/live-sessions/{first}/presenter-state', headers=_auth())
+    assert 'slides' not in plain.json
+    full = client.get(f'/api/elearning/live-sessions/{first}/presenter-state?slides=1', headers={**_auth(), 'If-None-Match': plain.headers['ETag']})
+    assert full.status_code == 200 and full.json['session']['code'] == first != newest
+    assert [slide['stepId'] for slide in full.json['slides']] == ['stp_1', 'stp_2', 'stp_3']
+    assert full.json['expedition']['id'] == 'pres-course' and full.json['courseVersion'] == plain.json['courseVersion']
+
+
+def test_an_answer_whose_results_write_fails_is_taken_off_the_screen_again(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    code = _start(client)
+    sid = 'sess_write_fails1'
+    version = client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['collectionVersion']
+    assert _answer(client, code, sid, value='myth', consent=True, collectionVersion=version).status_code == 200
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError('database unavailable')
+
+    monkeypatch.setattr(elearning_live, '_save_to_results', unavailable)
+    assert _answer(client, code, sid, value='fact', consent=True, collectionVersion=version).status_code >= 500
+    # The phone hears that the new answer did not arrive, and the screen keeps counting the earlier one.
+    state = _presenter(client, code)
+    assert state['aggregates']['blk_mf']['counts'] == {'myth': 1}
+    assert client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['myAnswers'] == {'blk_mf': 'myth'}
+    first_time = 'sess_write_fails2'
+    assert _answer(client, code, first_time, value='fact', consent=True, collectionVersion=version).status_code >= 500
+    assert _presenter(client, code)['answeredCount'] == 1
