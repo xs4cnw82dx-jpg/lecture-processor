@@ -1282,6 +1282,8 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
   outline-offset: -2px !important;
   box-shadow: none;
 }
+/* Studio fields outside a course canvas (translations, notes) have the edge of the Studio's other fields, at 3:1. */
+:where([data-product="academy"]) .xped-textarea:where(:not(.xped-surface-scope *)) { border-color: var(--theme-control-border); }
 .xped-word-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .xped-word-tags.has-room { min-height: calc(12px + 1.65rem); align-content: flex-start; }
 .xped-word-chip {
@@ -1460,6 +1462,8 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 .xped-bps-tab.is-active[data-bps="bio"] { background: var(--xped-mint); border-color: var(--xped-mint); color: var(--xped-on-fill); }
 .xped-bps-tab.is-active[data-bps="psycho"] { background: var(--xped-blue); border-color: var(--xped-blue); color: var(--xped-on-fill); }
 .xped-bps-tab.is-active[data-bps="social"] { background: var(--xped-yellow); border-color: var(--xped-yellow); color: var(--xped-navy); }
+/* The name of the chosen side stays readable on its fill (4.5:1): the body side takes the deeper mint. */
+:is([data-product="academy"], [data-academy-player]) .xped-bps-tab.is-active[data-bps="bio"] { background: var(--xped-mint-ink); border-color: var(--xped-mint-ink); }
 .xped-bps-panel {
   margin-top: 12px;
   padding: 20px 22px;
@@ -1761,6 +1765,20 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 /* A drawing at phone width is too small to read, so it opens at its own size. */
 .xped-enlarge { display: none; align-items: center; min-height: 44px; margin-top: 8px; padding: 8px 14px; border: 1px solid var(--xped-border-strong); border-radius: var(--xped-radius-md); background: var(--xped-surface); color: var(--xped-navy); font: inherit; font-size: 0.95rem; cursor: pointer; }
 @media (max-width: 720px) { .xped-enlarge { display: inline-flex; } }
+/* In the Academy it is a pill like the player's other buttons. */
+:is([data-product="academy"], [data-academy-player]) .xped-enlarge {
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 11px 22px;
+  border: 1.5px solid var(--xped-border-strong);
+  border-radius: var(--xped-radius-pill);
+  font: 700 1rem/1.25 var(--xped-font-body);
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  :is([data-product="academy"], [data-academy-player]) .xped-enlarge:hover { border-color: var(--xped-navy); background: var(--xped-surface-soft); }
+}
 .xped-drawing-viewer { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--xped-white); }
 .xped-drawing-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .xped-drawing-viewer > button { justify-self: end; min-height: 44px; margin: calc(10px + env(safe-area-inset-top)) 12px 10px; padding: 8px 16px; border: 1px solid var(--xped-navy); border-radius: var(--xped-radius-md); background: var(--xped-white); color: var(--xped-navy); font: var(--xped-weight-semibold, 600) 1rem/1.2 var(--xped-font-body); cursor: pointer; }
@@ -1919,7 +1937,8 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   :is([data-product="academy"], [data-academy-player]) button.xped-option-btn:not(.is-selected, .is-correct, .is-incorrect):hover { border-color: var(--xped-blue); background: var(--xped-blue-soft); }
 }
 :is([data-product="academy"], [data-academy-player]) button.xped-option-btn:active:enabled { transform: scale(0.985); }
-:is([data-product="academy"], [data-academy-player]) .xped-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+/* Only long words are hyphenated. Safari ignores hyphenate-limit-chars and reads its own -webkit- limits instead. */
+:is([data-product="academy"], [data-academy-player]) .xped-option-label { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 .xped-option-detail { display: block; margin-top: 3px; color: var(--xped-ink-muted); font-size: 0.9375rem; font-weight: 400; line-height: 1.4; }
 /* "Juist antwoord" under the words of the right one, once it is shown. */
 :is(.xped-option-label, .xped-picture-copy) > .xped-option-key { display: block; margin-top: 3px; color: var(--xped-mint-ink); font-size: 0.875rem; font-weight: var(--xped-weight-semibold, 700); }
@@ -1961,8 +1980,8 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 :is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-selected .xped-picture-detail { color: color-mix(in srgb, var(--xped-on-navy) 82%, transparent); }
 :is([data-product="academy"], [data-academy-player]) .xped-picture-card.is-incorrect .xped-picture-detail { color: var(--xped-amber-ink); }
 :is([data-product="academy"], [data-academy-player]) .xped-picture-art :is(img, svg) { border-radius: var(--xped-radius-sm); }
-:is([data-product="academy"], [data-academy-player]) .xped-picture-label { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
-:is([data-product="academy"], [data-academy-player]) .xped-picture-detail { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-label { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
+:is([data-product="academy"], [data-academy-player]) .xped-picture-detail { overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 @container xped-blocks (max-width: 279px) {
   :is([data-product="academy"], [data-academy-player]) .xped-picture-card { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 46px 14px 12px; }
   :is([data-product="academy"], [data-academy-player]) .xped-picture-art { height: 100px; aspect-ratio: auto; justify-items: start; }
@@ -2003,7 +2022,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 /* Ranking: the yellow place, the words, and two round buttons. */
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item { padding: 10px 10px 10px 14px; border-color: var(--xped-border); color: var(--xped-navy); font-size: 1rem; font-weight: var(--xped-weight-semibold, 700); line-height: 1.35; }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child { flex: 1; min-width: 0; gap: 12px; }
-:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+:is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-btn-row:first-child > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn { border: 1.5px solid var(--xped-border-strong); border-radius: 50%; touch-action: manipulation; }
 @media (hover: hover) { :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:hover:enabled { border-color: var(--xped-navy); } }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:disabled { opacity: 0.35; }
@@ -2055,7 +2074,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: var(--xped-weight-semibold, 700);
   line-height: 1.3;
 }
-:is([data-product="academy"], [data-academy-player]) .xped-word-chip > span { min-width: 0; padding-block: 10px; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+:is([data-product="academy"], [data-academy-player]) .xped-word-chip > span { min-width: 0; padding-block: 10px; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 :is([data-product="academy"], [data-academy-player]) .xped-word-chip > button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: 400 22px/1 var(--xped-font-body); cursor: pointer; }
 :is([data-product="academy"], [data-academy-player]) .xped-word-chip:not(:has(> button)) { padding-inline-end: 16px; }
 
@@ -2364,6 +2383,19 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
   .xped-table tbody td { flex: 1 1 0; min-width: 0; padding: 0; border: 0; }
   .xped-table td::before { content: attr(data-column); display: block; color: var(--xped-ink-muted); font-size: 0.85rem; }
 }
+/* There a long column name is hyphenated in the course's language instead of being cut at any letter,
+   and the values of a row stay on one line when the names take more lines in one column than in another. */
+:is([data-product="academy"], [data-academy-player]) .xped-table td::before {
+  overflow-wrap: break-word;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 3 3;
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+}
+@container xped-blocks (max-width: 560px) {
+  :is([data-product="academy"], [data-academy-player]) .xped-table tbody td { display: flex; flex-direction: column; }
+  :is([data-product="academy"], [data-academy-player]) .xped-table td::before { flex: 1 0 auto; }
+}
 
 /* The balance: one drawing, and per side the items as tiles in their groups. A tapped tile opens a panel
    under its row with a score from 1 to 5. */
@@ -2402,7 +2434,7 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
    of its own, also with large text; there its name may wrap. */
 :is([data-product="academy"], [data-academy-player]) .xb-tabs { display: flex; flex-wrap: wrap; }
 :is([data-product="academy"], [data-academy-player]) .xb-tab { flex: 1 1 0; box-sizing: border-box; min-width: fit-content; text-align: center; white-space: normal; }
-:is([data-product="academy"], [data-academy-player]) .xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; }
+:is([data-product="academy"], [data-academy-player]) .xb-tab-name { min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 16 7 7; -webkit-hyphenate-limit-before: 7; -webkit-hyphenate-limit-after: 7; }
 .xb-tab[aria-selected="true"] { background: var(--xb-side, var(--xped-navy)); color: var(--xb-side-ink, var(--xped-on-navy)); box-shadow: 0 2px 6px rgba(6, 41, 64, 0.16); }
 /* A chosen tab has the colour of its side, as its dish and its name on the scale; an author's own colours come from
    xped-balance.js, with dark letters on a light colour. */

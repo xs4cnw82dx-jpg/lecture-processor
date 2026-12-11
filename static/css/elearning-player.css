@@ -340,6 +340,19 @@ body.el-player-body[data-active-domain="social"] {
   transition: color 0.14s ease, background-color 0.14s ease;
 }
 .el-milestone-pause:hover { color: var(--xped-white); background: rgba(255, 255, 255, 0.08); }
+/* In the Academy a title that wraps on a phone ("Station abgeschlossen!") breaks between its words, in even lines.
+   The stations stay on one line: the dashes between them give way first, and only a long route wraps.
+   The way back to the route is a full-size target. */
+[data-academy-player] .el-milestone-card h1 { line-height: 1.15; hyphens: manual; text-wrap: balance; }
+[data-academy-player] .el-ms-dot { flex: none; }
+[data-academy-player] .el-ms-dash { flex: 1 1 4px; min-width: 4px; max-width: 14px; }
+/* On a phone a route of seven stations or more has smaller stations, so up to nine still fit one line. */
+@media (max-width: 480px) {
+  [data-academy-player] .el-milestone-trail:has(> :nth-child(13)) { gap: 3px; padding-inline: 10px; }
+  [data-academy-player] .el-milestone-trail:has(> :nth-child(13)) .el-ms-dot { width: 20px; height: 20px; font-size: 0.6875rem; }
+  [data-academy-player] .el-milestone-trail:has(> :nth-child(13)) .el-ms-dash { min-width: 3px; }
+}
+[data-academy-player] .el-milestone-pause { min-height: var(--ac-touch-target); padding-inline: 16px; touch-action: manipulation; }
 
 @media (prefers-reduced-motion: reduce) {
   .el-ms-ripple, .el-ms-circle, .el-ms-check, .el-ms-sparks { animation: none !important; stroke-dashoffset: 0 !important; }
@@ -373,6 +386,7 @@ body.el-player-body[data-active-domain="social"] {
   display: flex;
   justify-content: flex-end;
 }
+[data-academy-player] .el-route-dialog-foot .xped-btn { min-height: var(--ac-touch-target); }
 
 /* Pilot Feedback Card */
 .el-pilot-card {
