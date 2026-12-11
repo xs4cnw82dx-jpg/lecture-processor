@@ -61,10 +61,10 @@ test('the course type decides the situations, sizes and pages of the preview', a
   await expect(radio(page, 'Donker')).toBeHidden();
   await expect(page.locator('#el-pv-sample-peers')).toBeHidden();
 
-  // Both: a switch at the top, and each situation has its own sizes and pages.
+  // Both: the type, a switch at the top, and each situation has its own sizes and pages.
   await openCourse(page, request, academyOrigin, 'hybrid');
   await showPreview(page);
-  await expect(page.locator('#el-pv-kind')).toBeHidden();
+  await expect(page.locator('#el-pv-kind')).toHaveText('E-learning én presentatie');
   expect(await choices(page, 'Wanneer kijkt de deelnemer?')).toEqual(['Zelf volgen', 'Tijdens de presentatie']);
   await expect(radio(page, 'Zelf volgen')).toHaveAttribute('aria-checked', 'true');
   expect(await choices(page, 'Scherm')).toEqual(['Laptop', 'Telefoon']);

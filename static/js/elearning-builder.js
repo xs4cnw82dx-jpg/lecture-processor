@@ -7730,9 +7730,10 @@
     var offered = previewSituations();
     var section = document.getElementById('el-mode-preview');
     section.dataset.situation = situation;
+    // The type says which situations follow, also before the switch between them.
     var kind = document.getElementById('el-pv-kind');
     var type = SITUATIONS[state.exp.deliveryMode] ? state.exp.deliveryMode : 'elearning';
-    kind.hidden = offered.length > 1;
+    kind.hidden = false;
     kind.dataset.kind = type;
     kind.textContent = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') }[type];
     document.getElementById('el-pv-situation').hidden = offered.length < 2;

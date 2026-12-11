@@ -6,8 +6,11 @@
     {# The QR code of the beamer's waiting screen needs these scripts; they are fetched the first time it is shown. #}
     <div class="el-stage-bar ac-pv-bar" data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
       <div class="ac-pv-head">
-        <h2>{{ xped_t("Interactive Preview") }}</h2>
-        <span class="ac-kind-badge ac-pv-kind" id="el-pv-kind" hidden></span>
+        {# The type of the course under the heading: it says which situations the preview offers. #}
+        <div class="ac-pv-title">
+          <h2>{{ xped_t("Interactive Preview") }}</h2>
+          <span class="ac-kind-badge ac-pv-kind" id="el-pv-kind" hidden></span>
+        </div>
         <div class="el-vp-switch ac-pv-situation" id="el-pv-situation" role="group" aria-label="{{ xped_t('phonePreview.side') }}" hidden>
           <button type="button" class="el-vp-btn is-active" id="el-pv-alone" data-situation="zelf" aria-pressed="true">{{ xped_t('phonePreview.alone') }}</button>
           <button type="button" class="el-vp-btn" id="el-pv-live" data-situation="live" aria-pressed="false">{{ xped_t('phonePreview.live') }}</button>
