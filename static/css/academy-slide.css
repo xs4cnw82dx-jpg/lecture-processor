@@ -141,11 +141,18 @@
   height: 100%;
   padding: 40px 64px;
 }
-.xp-lobby-copy { display: flex; flex-direction: column; justify-content: center; gap: 20px; height: 100%; min-height: 0; }
+.xp-lobby-copy { display: flex; flex-direction: column; justify-content: safe center; gap: 20px; height: 100%; min-height: 0; }
 .xp-lobby-copy > * { flex: none; }
-.xp-lobby-title { font-size: 56px; line-height: 1.08; letter-spacing: var(--ac-display-tracking); overflow-wrap: anywhere; }
-.xp-lobby-sub { max-width: 30em; }
+/* Long texts step down in size until they fit beside the QR code (academy-slide-view.js), as a slide's text does. */
+.xp-lobby { --lobby-text: 1; }
+.xp-lobby[data-fit="88"] { --lobby-text: .88; }
+.xp-lobby[data-fit="76"] { --lobby-text: .76; }
+.xp-lobby[data-fit="64"] { --lobby-text: .64; }
+.xp-lobby-title { font-size: calc(56px * var(--lobby-text)); line-height: 1.08; letter-spacing: var(--ac-display-tracking); overflow-wrap: anywhere; }
+/* The author's line breaks stay where they were written. */
+.xp-lobby-sub { max-width: 30em; font-size: calc(24px * var(--lobby-text)); white-space: pre-line; overflow-wrap: anywhere; }
 .xp-lobby-copy > .xp-lobby-art { flex: 0 1 400px; min-height: 0; }
+.xp-lobby[data-art="left-out"] .xp-lobby-art { display: none; }
 .xp-lobby-art img { display: block; width: auto; max-width: 100%; height: 100%; object-fit: contain; object-position: left center; }
 .xp-lobby-qr-card {
   display: flex;

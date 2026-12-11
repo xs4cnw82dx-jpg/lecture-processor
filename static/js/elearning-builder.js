@@ -2598,7 +2598,8 @@
   }
 
   // The block ids shown on each screen this step needs.
-  function measureBeamer(pair) {
+  // A hidden beamer of 1280 × 720, the narrowest a beamer gets, for measuring what fits.
+  function measureHost() {
     if (!beamerCheckHost) {
       beamerCheckHost = document.createElement('div');
       beamerCheckHost.className = 'el-beamer-measure';
@@ -2607,8 +2608,11 @@
       beamerCheckHost.inert = true;
       document.body.appendChild(beamerCheckHost);
     }
+    return beamerCheckHost;
+  }
+  function measureBeamer(pair) {
     beamerLang = '';
-    var mounted = SlideView.mount(beamerCheckHost);
+    var mounted = SlideView.mount(measureHost());
     var node = beamerSlides.renderSlide(beamerSlide(pair.mod, pair.step), beamerView(false));
     mounted.show(node);
     var parts = node.partIds();
@@ -3081,8 +3085,15 @@
     });
   }
 
+  // A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen).
+  function showsWaitingScreen() {
+    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && !courseHas('zelf'));
+  }
   function updateCanvasWidth() {
-    var simulatePhone = state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
+    // The waiting screen is a beamer, so it has no phone width; the switch for it goes while it shows.
+    var beamer = showsWaitingScreen();
+    vpDesk.parentNode.classList.toggle('is-unused', beamer);
+    var simulatePhone = !beamer && state.viewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
     canvasFrameEl.classList.toggle('is-mobile', simulatePhone);
     canvasFrameEl.setAttribute('aria-label', simulatePhone ? uiText('Editing canvas at phone width') : uiText('Editing canvas at available width'));
   }
@@ -3095,7 +3106,16 @@
     canvasCardEl.lang = lang;
     canvasFrameEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
     updateCanvasWidth();
+    if (canvasLobbyMount) {
+      canvasLobbyMount.destroy();
+      canvasLobbyMount = null;
+    }
+    canvasFrameEl.classList.toggle('is-waiting-screen', showsWaitingScreen());
 
+    if (showsWaitingScreen()) {
+      renderWaitingScreen(lang);
+      return;
+    }
     if (state.selectedTarget.type === 'startPage') {
       canvasCrumbEl.textContent = uiText('Start Page · ') + lang.toUpperCase();
       stageFooterEl.hidden = true;
@@ -3162,6 +3182,7 @@
     // UX-029: Crisp non-redundant outer breadcrumb ("Station N · Step M of K · LANG")
     canvasCrumbEl.textContent = uiText('Station ') + (modIndex + 1) + uiText(' · Step ') + (stepIndex + 1) + uiText(' of ') + (pair.mod.steps || []).length + ' · ' + lang.toUpperCase();
     stageFooterEl.hidden = false;
+    document.getElementById('el-notes-drawer').hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
     if (presenterNotesEl) {
       presenterNotesEl.value = pair.step.presenterNotes || '';
@@ -5837,14 +5858,16 @@
   /* The start page: its kind, illustration, intro video, highlights and completion page. */
   function buildStartPagePanel(lang) {
     var sp = state.exp.startPage;
+    // A presentation's start page is its waiting screen.
+    var lobby = showsWaitingScreen();
     var spHead = document.createElement('div');
     spHead.className = 'el-insp-section-title';
-    spHead.textContent = uiText('Start Page Properties');
+    spHead.textContent = lobby ? uiText('preview.lobby') : uiText('Start Page Properties');
     inspectorBodyEl.appendChild(spHead);
 
     var hint = document.createElement('p');
     hint.className = 'xped-caption';
-    hint.textContent = uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
+    hint.textContent = lobby ? uiText('preview.lobbyHint') : uiText('Edit headlines, intro, highlights, and CTA directly on the Start Page canvas.');
     inspectorBodyEl.appendChild(hint);
 
     if (academyUi) {
@@ -5855,18 +5878,28 @@
     // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
     // and the closing page, belong to people who follow the course on their own.
     var alone = courseHas('zelf');
-    if (academyUi && courseHas('live')) {
+    if (academyUi && courseHas('live') && alone) {
       var liveNote = document.createElement('p');
       liveNote.className = 'xped-caption el-live-start-note';
-      liveNote.textContent = uiText('preview.liveStartPage') + (alone ? ' ' + uiText('preview.ownStartPage') : '');
+      liveNote.textContent = uiText('preview.liveStartPage') + ' ' + uiText('preview.ownStartPage');
       inspectorBodyEl.appendChild(liveNote);
+      // The waiting screen itself is one click away, in the preview during the presentation.
+      addButton(uiText('preview.showLobby'), false, function () {
+        state.previewSituation = 'live';
+        state.previewViewports.live = 'beamer';
+        state.previewFrom = 'start';
+        rememberPreviewChoice();
+        updatePreviewStartButtons();
+        setMode('preview');
+      }).classList.add('el-live-start-link');
     }
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
     }, false));
     if (alone) buildOwnStartSettings(sp, lang);
-    if (academyUi) addButton(uiText('endCards.open'), false, openEndCards);
-    else inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+    // The end cards have their own place in the outline; the waiting screen's panel keeps to the waiting screen.
+    if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
+    else if (!lobby) addButton(uiText('endCards.open'), false, openEndCards);
   }
 
   /* What only the start and closing pages of a course followed on its own show: the intro video, highlights and
@@ -7632,6 +7665,7 @@
     },
     // What the participant does on the phone holds for the other size of the preview as well.
     consent: function () { return state.previewConsent; },
+    appearance: function () { return state.previewAppearance; },
     onConsent: function (choice) { state.previewConsent = choice; },
     joined: function () { return state.previewJoined; },
     onJoin: function () { state.previewJoined = true; },
@@ -8779,6 +8813,16 @@
     // A course that people only follow on their own is not presented; a running session stays on the course page.
     var presentButton = document.getElementById('el-present-btn');
     if (presentButton) presentButton.hidden = !courseHas('live');
+    // The outline names the start page after what a presentation's is: its waiting screen.
+    if (academyUi) {
+      var lobby = !courseHas('zelf');
+      var startItem = document.getElementById('el-nav-start-page');
+      if (startItem.dataset.lobby !== String(lobby)) {
+        startItem.dataset.lobby = String(lobby);
+        startItem.querySelector('.el-outline-item-text').textContent = lobby ? uiText('preview.lobby') : uiText('Start Page');
+        document.getElementById('el-nav-start-icon').replaceChildren(Icons.icon(lobby ? 'qr' : 'compass', 16));
+      }
+    }
     updateShareLabel();
     moreMenuDD.el.hidden = !canEditStructure();
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');
@@ -9294,6 +9338,84 @@
     };
     if (view === 'step') renderBeamerPreview(route[at].mod, route[at].step, language, prevBtn, nextBtn);
     else renderBeamerScreen(view, language, prevBtn, nextBtn);
+  }
+
+  /* A presentation has no start page of its own: what the room sees before the first slide is the waiting screen.
+     The editor shows it as the beamer does, with the presenter's own renderer, and the title and subtitle are
+     written on it; the picture is chosen in the panel. */
+  var canvasLobbyMount = null;
+  function renderWaitingScreen(lang) {
+    canvasCrumbEl.textContent = uiText('preview.lobby') + ' · ' + lang.toUpperCase();
+    // Below the screen, where a step says whether it fits the beamer, without the notes that belong to steps.
+    stageFooterEl.hidden = false;
+    document.getElementById('el-notes-drawer').hidden = true;
+    document.getElementById('el-presenter-notes-drawer').hidden = true;
+    beamerLang = '';
+    var screen = document.createElement('div');
+    screen.className = 'xp-room el-beamer-screen';
+    var host = document.createElement('div');
+    host.className = 'el-beamer-host';
+    screen.append(beamerRoomBar(null, null, lang, 'start'), host);
+    // Whether the texts fit beside the QR code, as the bar below a slide says whether a step fits the beamer.
+    var fitNote = document.createElement('span');
+    fitNote.className = 'el-beamer-fit';
+    fitNote.setAttribute('role', 'status');
+    readabilityBarEl.replaceChildren(fitNote);
+    canvasCardEl.replaceChildren(screen);
+    canvasLobbyMount = SlideView.mount(host, { wide: true });
+    if (!window.XpedElearningQR) {
+      loadQR().then(function () { if (screen.isConnected) renderCanvas(); }, function () { /* The texts wait for the next try. */ });
+      return;
+    }
+    var sp = state.exp.startPage;
+    // An empty title shows what the beamer shows instead: the name of the course.
+    var hints = { title: state.exp.title || uiText('preview.lobbyTitleHint'), subtitle: uiText('preview.lobbySubtitleHint') };
+    var lobby;
+    var fitTimer = 0;
+    /* The canvas here is as wide as the editor's room allows; the note says what happens on the narrowest beamer,
+       1280 wide, as the note below a step does. */
+    function showFit() {
+      if (!lobby || !lobby.isConnected) return;
+      lobby.refit();
+      beamerLang = '';
+      var mounted = SlideView.mount(measureHost());
+      var measured = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE);
+      mounted.show(measured);
+      var size = measured.dataset.fit;
+      var fits = measured.dataset.fits === 'true';
+      mounted.destroy();
+      beamerCheckHost.replaceChildren();
+      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : size === '100' ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
+      fitNote.classList.toggle('is-split', !fits || size !== '100');
+    }
+    function showFitSoon() {
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(showFit, 150);
+    }
+    var writable = canEditStructure() ? {
+      edit: function (field, node) {
+        Model.bindEditableText(node, hints[field], true, function (value) {
+          value = keepWithin(value, Model.textLimit('startPage', field));
+          mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
+          lobby.refit();
+          showFitSoon();
+        });
+        // A title is one line: Enter finishes it, as on the start page.
+        if (field === 'title') {
+          node.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              node.blur();
+            }
+          });
+        }
+      },
+    } : null;
+    lobby = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable);
+    canvasLobbyMount.show(lobby);
+    showFit();
+    // Text measured before its font arrived is measured again.
+    if (document.fonts) document.fonts.ready.then(showFit);
   }
 
   // The QR code's scripts, fetched the first time the waiting screen is shown, as on the course page.

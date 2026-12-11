@@ -22,6 +22,10 @@
   var ROOMY = 0.85;
   // Words in a drawing smaller than this, in canvas pixels, cannot be read from the back of a room.
   var READABLE = 15;
+  // The sizes, in percent, that the texts of the start screen step through until they fit.
+  var LOBBY_SIZES = ['100', '88', '76', '64'];
+  // The smallest height, in canvas pixels, at which the start screen still shows its picture.
+  var LOBBY_ART = 160;
 
 
   var mounts = 0;
@@ -843,13 +847,22 @@
       return [notice, box, el('p', 'xp-qr-url', location.host + '/doe-mee'), big];
     }
 
-    /* The start screen: what it is about on the left, how to join on the right. */
-    function renderLobby(expedition, session, participantCount) {
+    /* The start screen: what it is about on the left, how to join on the right. The editor shows this same screen
+       as a presentation's start page: `how.edit(field, node)` makes its title and subtitle writable there, and the
+       subtitle is then shown also while it is empty. */
+    function renderLobby(expedition, session, participantCount, how) {
+      var edit = how && how.edit;
       var start = expedition.startPage || {};
       var wrap = el('section', 'xp-lobby');
       var left = el('div', 'xp-lobby-copy');
-      left.append(el('h1', 'xp-lobby-title', loc(start.title) || expedition.title));
-      if (loc(start.subtitle)) left.append(el('p', 'xp-lobby-sub', loc(start.subtitle)));
+      var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
+      left.append(title);
+      if (edit) edit('title', title);
+      if (loc(start.subtitle) || edit) {
+        var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle));
+        left.append(subtitle);
+        if (edit) edit('subtitle', subtitle);
+      }
       var hero = start.heroMedia;
       if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
         var art = el('div', 'xp-lobby-art');
@@ -871,6 +884,32 @@
       wrap.append(left, right);
       wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
       wrap.updateCount(participantCount);
+      // The canvas lays the screen out when it shows it, and again for another width: the texts take the largest of
+      // the sizes that fits. data-fits says whether even the smallest does.
+      // A picture that the texts leave too little room for is left out rather than shown as a thumbnail. Texts measured
+      // while their font is still on its way are measured again once it has arrived.
+      var awaitingFonts = false;
+      wrap.layoutSlide = function () {};
+      wrap.refit = function () {
+        if (!awaitingFonts && doc.fonts && doc.fonts.status === 'loading') {
+          awaitingFonts = true;
+          doc.fonts.ready.then(function () {
+            awaitingFonts = false;
+            if (wrap.isConnected) wrap.refit();
+          });
+        }
+        var art = left.querySelector('.xp-lobby-art');
+        var fits = false;
+        delete wrap.dataset.art;
+        wrap.dataset.fit = LOBBY_SIZES[0];
+        if (art && art.offsetHeight < LOBBY_ART) wrap.dataset.art = 'left-out';
+        for (var i = 0; i < LOBBY_SIZES.length && !fits; i += 1) {
+          wrap.dataset.fit = LOBBY_SIZES[i];
+          fits = left.scrollHeight <= left.clientHeight + 1;
+        }
+        wrap.dataset.fits = String(fits);
+        return wrap.dataset.fit;
+      };
       return wrap;
     }
 

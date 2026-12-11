@@ -493,7 +493,9 @@
             icon: 'pencil',
             onClick: function () { openRenameDialog(exp); },
           });
-          if (academy && (exp.role === 'owner' || exp.role === 'edit')) {
+          // A course that people only follow on their own is not presented; a presentation of it that still runs
+          // is continued from its course page.
+          if (academy && (exp.role === 'owner' || exp.role === 'edit') && ['presentation', 'hybrid'].includes(exp.deliveryMode)) {
             menuItems.push({
               label: uiText('workspace.present'),
               icon: 'external',

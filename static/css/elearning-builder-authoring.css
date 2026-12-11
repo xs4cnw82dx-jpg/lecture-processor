@@ -261,6 +261,17 @@
 .ec-tools { justify-self: end; }
 @media (max-width: 900px) { .ec-card { grid-template-columns: minmax(0, 1fr); } .ec-preview { max-width: 260px; } }
 
+/* A presentation's start page is its waiting screen, a beamer: it takes the width there is, up to the size of the
+   preview's beamer, and the crumb above lines up with it. The width switch keeps its room while it is not used, so
+   the canvas stays in place between the waiting screen and the steps. */
+[data-product="academy"] #el-canvas-frame.is-waiting-screen { max-width: 1180px; }
+[data-product="academy"] #el-stage:has(#el-canvas-frame.is-waiting-screen) > :is(.el-stage-bar, .el-stage-footer) { max-width: 1180px; }
+[data-product="academy"] #el-stage .el-vp-switch.is-unused { visibility: hidden; }
+#el-canvas-card .xp-lobby .el-inline-edit:empty::before { opacity: .64; }
+
+/* The way from a course for both to its waiting screen, under the note about it. */
+.el-live-start-link { justify-self: start; margin: -4px 0 16px; }
+
 /* The preview's switches (Academy): what the participant experiences, the page and the size, then the look.
    The bar keeps its place for every size, so a switch stays under the pointer that chose it. */
 [data-product="academy"] #el-mode-preview > .ac-pv-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 860px; }

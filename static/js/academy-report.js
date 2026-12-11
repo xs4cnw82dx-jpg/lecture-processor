@@ -116,20 +116,84 @@
     image.onload = function () { if (key === heroCoverKey) { box.classList.remove('is-empty'); box.hidden = false; } };
     image.src = source;
   }
+  /* Whether your own presentation of this course runs now. An e-learning course offers Presenteren only to continue
+     that presentation. The page asks when it first shows the course, again when it comes back into view (at most
+     once in five seconds, as the course page does), and right before the button is followed, so a presentation
+     that ended elsewhere is never started anew from here. */
+  var ASK_AGAIN = 5000;
+  var heroCourse = null;
+  var ownRunning = false;
+  var ownAskedAt = 0;
+  var ownAsking = null;
+  var ownTimer = 0;
+  function resumes(course) {
+    return !!course && ['owner', 'edit'].includes(course.role) && !['presentation', 'hybrid'].includes(course.deliveryMode);
+  }
+  function askOwnPresentation() {
+    if (ownAsking) return ownAsking;
+    clearTimeout(ownTimer);
+    ownAskedAt = Date.now();
+    ownAsking = client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-status', { cache: 'no-store' })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (status) { return !!(status && status.session); }, function () { return false; })
+      .then(function (running) {
+        ownAsking = null;
+        ownRunning = running;
+        showPresent();
+        return running;
+      });
+    return ownAsking;
+  }
+  function askOwnPresentationSoon() {
+    if (!resumes(heroCourse) || ownAsking || document.hidden) return;
+    clearTimeout(ownTimer);
+    ownTimer = setTimeout(askOwnPresentation, Math.max(0, ownAskedAt + ASK_AGAIN - Date.now()));
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) clearTimeout(ownTimer);
+    else askOwnPresentationSoon();
+  });
+  window.addEventListener('pageshow', function (event) { if (event.persisted) askOwnPresentationSoon(); });
+  function showPresent() {
+    var course = heroCourse;
+    if (!course) return;
+    var edit = document.getElementById('academy-report-editor');
+    var present = document.getElementById('academy-report-present');
+    var presenting = course.deliveryMode === 'presentation';
+    var editable = ['owner', 'edit'].includes(course.role);
+    var resume = resumes(course) && ownRunning;
+    var focused = document.activeElement === present;
+    present.hidden = !editable || !(presenting || course.deliveryMode === 'hybrid' || resume);
+    present.textContent = resume ? uiText('workspace.presentResume') : uiText('workspace.present');
+    present.classList.toggle('is-secondary', !presenting && !resume);
+    edit.classList.toggle('is-secondary', editable && (presenting || resume));
+    // Only a button that is not in its place moves, so a button with the focus keeps it.
+    if (presenting && editable) {
+      if (present.nextElementSibling !== edit) edit.before(present);
+    } else if (edit.nextElementSibling !== present) present.before(edit);
+    // A button that goes while it has the focus hands it to the editor's button beside it.
+    if (focused && present.hidden) edit.focus();
+  }
+  /* Continuing checks first that the presentation still runs; one that ended is not started again. Because of that
+     check, a middle click or Cmd-click on a running presentation's button opens it in this tab, not in a new one. */
+  function continuePresenting(event) {
+    if (!resumes(heroCourse) || (event.type === 'auxclick' && event.button !== 1)) return;
+    event.preventDefault();
+    var target = event.currentTarget.href;
+    askOwnPresentation().then(function (running) { if (running) window.location.assign(target); });
+  }
+  var presentLink = document.getElementById('academy-report-present');
+  presentLink.addEventListener('click', continuePresenting);
+  presentLink.addEventListener('auxclick', continuePresenting);
   function renderHero(course) {
     var mark = document.getElementById('academy-report-status');
     mark.textContent = i18n.courseStatus(course)[1];
     mark.classList.toggle('is-live', !!course.shareEnabled);
     mark.hidden = false;
-    var edit = document.getElementById('academy-report-editor');
-    var present = document.getElementById('academy-report-present');
-    var presenting = course.deliveryMode === 'presentation';
     var editable = ['owner', 'edit'].includes(course.role);
-    present.hidden = !editable;
-    present.classList.toggle('is-secondary', !presenting);
-    edit.classList.toggle('is-secondary', presenting && editable);
-    if (presenting && editable) edit.before(present);
-    else present.before(edit);
+    heroCourse = course;
+    showPresent();
+    if (resumes(course) && !ownAskedAt) askOwnPresentation();
     document.getElementById('academy-report-cover-edit').hidden = !editable;
     var key = JSON.stringify(course.coverMedia || null);
     if (key === heroCoverKey) return;
