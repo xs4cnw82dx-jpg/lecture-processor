@@ -116,3 +116,68 @@ test('up to three folders are pinned in the bar and open with one click', async 
   await page.reload();
   await expect(pins.getByRole('button')).toHaveCount(3);
 });
+
+/* How a type label looks where it stands: its picture, the colours of the picture and the name, and whatever would
+   make it a chip. */
+function looks(label) {
+  return label.evaluate(node => {
+    const own = getComputedStyle(node);
+    const picture = getComputedStyle(node, '::before');
+    const box = node.getBoundingClientRect();
+    return {
+      text: own.color, background: own.backgroundColor, border: parseFloat(own.borderTopWidth) + parseFloat(own.borderBottomWidth),
+      paddingBlock: parseFloat(own.paddingTop) + parseFloat(own.paddingBottom),
+      picture: picture.maskImage || picture.webkitMaskImage, pictureColour: picture.backgroundImage !== 'none' ? picture.backgroundImage : picture.backgroundColor,
+      pictureWidth: parseFloat(picture.width), pictureHeight: parseFloat(picture.height), height: box.height,
+    };
+  });
+}
+
+test('each type of course is a label with its own picture and colour, in the library, the results and above the preview', async ({ academyPage: page, academyOrigin, request }) => {
+  const kinds = { elearning: 'Pijn op eigen tempo', presentation: 'Wijkavond over pijn', hybrid: 'Les met terugkijken' };
+  const ids = {};
+  for (const [deliveryMode, title] of Object.entries(kinds)) {
+    const made = await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: { title, deliveryMode } });
+    ids[deliveryMode] = (await made.json()).expedition.id;
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const names = { elearning: 'E-learning', presentation: 'Interactieve presentatie', hybrid: 'E-learning én presentatie' };
+  const checkLabels = async (labelOf) => {
+    const seen = {};
+    for (const kind of Object.keys(kinds)) {
+      const label = labelOf(kinds[kind]);
+      await expect(label).toHaveText(names[kind]);
+      seen[kind] = await looks(label);
+      // A label, not a chip: no fill, no border and no padding around the name.
+      expect(seen[kind].background).toBe('rgba(0, 0, 0, 0)');
+      expect(seen[kind].border).toBe(0);
+      expect(seen[kind].paddingBlock).toBe(0);
+      expect(seen[kind].picture).toMatch(/^url\(/);
+      expect(seen[kind].pictureHeight).toBeGreaterThan(14);
+    }
+    // Three different pictures; the one for both is twice as wide. The colours of e-learning and a presentation
+    // differ, and both return in the picture for both.
+    expect(new Set(Object.values(seen).map(look => look.picture)).size).toBe(3);
+    expect(seen.hybrid.pictureWidth).toBeGreaterThan(seen.elearning.pictureWidth * 1.7);
+    expect(seen.elearning.text).not.toBe(seen.presentation.text);
+    expect(seen.hybrid.pictureColour).toContain(seen.elearning.text);
+    expect(seen.hybrid.pictureColour).toContain(seen.presentation.text);
+  };
+
+  await page.goto(academyOrigin + '/expedities');
+  await checkLabels(title => page.getByRole('row').filter({ hasText: title }).locator('.ac-kind-badge'));
+  await page.goto(academyOrigin + '/resultaten');
+  await checkLabels(title => page.getByRole('row').filter({ hasText: title }).locator('.ac-kind-badge'));
+
+  // Above the preview the type is named for every type, a size larger, before the situations of a course for both.
+  const sizes = {};
+  for (const kind of Object.keys(kinds)) {
+    await page.goto(academyOrigin + '/expedities/' + ids[kind] + '/bewerken?modus=voorbeeld');
+    const label = page.locator('#el-pv-kind');
+    await expect(label).toHaveText(names[kind]);
+    await expect(label).toBeVisible();
+    sizes[kind] = (await looks(label)).pictureHeight;
+  }
+  await expect(page.getByRole('radio', { name: 'Zelf volgen' })).toBeVisible();
+  expect(sizes.presentation).toBeGreaterThan(17);
+});
