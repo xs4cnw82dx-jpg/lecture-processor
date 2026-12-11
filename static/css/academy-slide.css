@@ -336,8 +336,17 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
     animation-timeline: scroll(self);
   }
 }
-.xp-canvas .xped-visual-stage { display: grid; min-height: 0; padding: 0; border: 0; background: none; }
-.xp-canvas .xped-visual-stage > svg, .xp-canvas .xped-custom-svg-art { width: 100%; max-width: none; height: 100%; max-height: none; min-height: 0; }
+/* A drawing has a shape (its viewBox) but no size of its own. It fills its stage, the room the slide leaves it,
+   and is drawn as large as fits in the middle of it. The stage takes its size from the slide, never from the
+   drawing: a browser that has to size the room around a drawing without width and height falls back to
+   300 × 150 (Safari). Percentages of the stage hold under the zoom of a slide with much text; container units
+   do not in Safari. */
+.xp-canvas .xped-visual-stage { position: relative; display: grid; min-height: 0; padding: 0; border: 0; background: none; }
+.xp-canvas .xped-custom-svg-art { width: 100%; max-width: none; height: 100%; max-height: none; min-height: 0; }
+.xp-canvas .xped-visual-stage > :is(svg, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* Above the question of "Vraag groot" the stage has no width of its own, so a drawing takes the width that a
+   picture with points takes there. */
+.xp-canvas .xp-focus-lead > .xped-block-custom_visual:has(> .xped-visual-stage) { width: 280px; }
 .xp-canvas .xped-image-block { display: flex; gap: 28px; align-items: center; justify-content: center; }
 .xp-canvas .xped-image-block:is(.layout-split-left, .layout-split-right) > * { flex: 1 1 0; min-width: 0; }
 .xp-canvas .xped-image-block.layout-split-right .xped-image-figure { order: 2; }
