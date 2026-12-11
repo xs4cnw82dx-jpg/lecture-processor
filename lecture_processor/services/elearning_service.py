@@ -701,6 +701,13 @@ def _keep_drawings(db, course, before):
         academy_drawing_library.keep_saved(db, course, before)
 
 
+def _keep_version(unit, expedition_id, before, after):
+    """Academy only: the first content save of a new edit day keeps the course as the previous day left it."""
+    if current_app.config.get('XPED_ACADEMY'):
+        from lecture_processor.services import academy_versions
+        academy_versions.keep(unit, expedition_id, before, after)
+
+
 def _erase_with_drawings(db):
     """Academy only: a course's drawings go to the shared library before the course is erased."""
     if not current_app.config.get('XPED_ACADEMY'):
@@ -811,6 +818,7 @@ def save_expedition(runtime, expedition_id: str):
         next_exp['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(next_exp, next_exp['updated_at'])
+        _keep_version(unit, expedition_id, current, next_exp)
         unit.put(_exp_path(expedition_id), with_summary(next_exp))
         # The editor may ask for a short answer when the stored course is exactly what it sent.
         unchanged = body.get('compactReply') is True and all(next_exp[key] == body.get(key) for key in normalized)
@@ -1316,6 +1324,7 @@ def save_translations(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
+        _keep_version(unit, expedition_id, current, patched)
         unit.put(_exp_path(expedition_id), with_summary(patched))
         return patched, role, grant_lang, None, False
 
@@ -1431,6 +1440,7 @@ def import_translations_csv(runtime, expedition_id: str):
         patched['updated_at'] = now()
         if current_app.config.get('XPED_ACADEMY'):
             reporting.record_public_revision(patched, patched['updated_at'])
+        _keep_version(unit, expedition_id, current, patched)
         unit.put(_exp_path(expedition_id), with_summary(patched))
         return patched, len(filtered), role, grant_lang
 

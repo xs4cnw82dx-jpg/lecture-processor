@@ -10,7 +10,7 @@ from google.api_core.exceptions import GoogleAPICallError
 from lecture_processor.blueprints.elearning import storage_error_response
 from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.runtime.container import get_runtime
-from lecture_processor.services import academy_trash, elearning_live, elearning_service as studio, elearning_storage
+from lecture_processor.services import academy_trash, academy_versions, elearning_live, elearning_service as studio, elearning_storage
 
 collaboration = Blueprint('academy_collaboration', __name__, url_prefix='/api/academy')
 
@@ -124,7 +124,7 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
 
     def save(unit):
         fields = {'title', 'localizedTitle', 'defaultLanguage', 'enabledLanguages', 'startPage', 'revision', 'lease',
-                  'share', 'publicRevisionWeeks', '_summary'}
+                  'share', 'publicRevisionWeeks', '_summary', *academy_versions.DUE_FIELDS}
         fields.update(extra_fields)
         _, course, _, _, _ = studio.access(
             runtime, expedition_id, required='edit', unit=unit,
@@ -136,6 +136,8 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
         ts = studio.now()
         if (course.get('lease') or {}).get('expires_at', 0) > ts:
             raise model.ElearningError('Another collaborator is currently editing.', 409)
+        # The first edit of a new day keeps the whole course as the day before left it; read it before any write.
+        before = unit.get(studio._exp_path(expedition_id)) if academy_versions.version_due(course, ts) else course
         if cover_asset:
             elearning_storage.attach_media(unit, expedition_id, [cover_asset], required_kind='image')
         changes.update(updated_at=ts, revision=course.get('revision', 1) + 1)
@@ -147,6 +149,7 @@ def _quick_edit(expedition_id, build_changes, *, cover_asset=None, extra_fields=
         summary = studio.quick_edit_summary(course, changes)
         if summary is not None:
             changes['_summary'] = summary
+        academy_versions.keep(unit, expedition_id, before, changes, changed=True)
         unit.update_fields(studio._exp_path(expedition_id), changes)
 
     studio._store(runtime).atomic(save)

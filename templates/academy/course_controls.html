@@ -21,6 +21,7 @@
   {% if role != 'translate' %}<a href="{{ url_for('academy.report', expedition_id=expedition_id) }}">{{ xped_t('workspace.results') }}</a>
   <a href="#delen" data-view="delen">{{ xped_t('workspace.sharing') }}</a>{% endif %}
   <a href="#vertalingen" data-view="vertalingen">{{ xped_t('workspace.translations') }}</a>
+  {% if role in ['owner', 'edit'] %}<a href="#versies" data-view="versies">{{ xped_t('workspace.history.tab') }}</a>{% endif %}
   {% if role == 'owner' %}<a href="#instellingen" data-view="instellingen">{{ xped_t('workspace.settings') }}</a>{% endif %}
 </nav>
 <section id="xc-overzicht" class="xc-panel" hidden>
@@ -82,6 +83,10 @@
   <label class="xc-check"><input type="checkbox" id="xc-review-only" checked>{{ xped_t('workspace.onlyMissing') }}</label>
   <div id="xc-translation-rows"></div>
 </section>
+{% if role in ['owner', 'edit'] %}<section id="xc-versies" class="xc-panel" hidden>
+  <div class="xc-section-title"><div><h2>{{ xped_t('workspace.history.tab') }}</h2><p>{{ xped_t('workspace.history.help') }}</p></div></div>
+  <div id="xc-history" class="xc-history" aria-busy="true"></div>
+</section>{% endif %}
 {% if role == 'owner' %}<section id="xc-instellingen" class="xc-panel" hidden>
   <section><h2>{{ xped_t('workspace.pauseNote') }}</h2><form id="xc-pause" class="xc-form"><label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label><textarea id="xc-paused-message" maxlength="400" rows="3" placeholder="{{ xped_t('workspace.pausedPlaceholder') }}" aria-describedby="xc-pause-help xc-pause-status"></textarea><p class="xc-field-help" id="xc-pause-help">{{ xped_t('workspace.pausedHelp') }}</p><span class="xc-autosave" id="xc-pause-status" role="status"></span></form></section>
   <section class="xc-danger"><h2>{{ xped_t('workspace.renewLink') }}</h2><p>{{ xped_t('workspace.renewWarning') }}</p><button class="btn danger" data-xc-open="rotate" type="button">{{ xped_t('workspace.renewAction') }}</button></section>

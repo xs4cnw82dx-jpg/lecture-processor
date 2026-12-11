@@ -61,4 +61,21 @@ def academy_preview(credential_path, *, memory=False):
                 from scripts.elearning_preview_store import MemoryStore
                 repository = MemoryStore()
                 isolated.enter_context(patch('lecture_processor.services.elearning_service._store', return_value=repository))
+                _add_time_travel(app, repository)
             yield app
+
+
+def _add_time_travel(app, repository):
+    """Preview only: move a course's last edit days back, so a browser test builds a version history without waiting."""
+    from flask import jsonify, request
+
+    @app.post('/api/preview/courses/<course_id>/days-back')
+    def move_last_edit_back(course_id):
+        days = (request.get_json(silent=True) or {}).get('days')
+        course = repository.data.get('elearning_expeditions/' + course_id)
+        if course is None or type(days) is not int or not 0 < days <= 400:
+            return jsonify(error='Unknown course or number of days.'), 400
+        for key in ('created_at', 'updated_at', '_editedAt'):
+            if key in course:
+                course[key] -= days * 86400
+        return jsonify(ok=True)

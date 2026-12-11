@@ -1,0 +1,128 @@
+const { test, expect } = require('./helpers/academy-service');
+
+const AUTH = { Authorization: 'Bearer academy-preview-token' };
+const EDITING = { ...AUTH, 'X-Elearning-Session': 'version-history' };
+
+async function createCourse(request, origin, title) {
+  const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const made = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: { ...starter, title } });
+  expect(made.ok()).toBe(true);
+  return (await made.json()).expedition.id;
+}
+
+// Saves the course the way the editor does: with an editing turn and the revision it started from.
+async function save(request, origin, id, change) {
+  const api = origin + '/api/elearning/expeditions/' + id;
+  const lease = await (await request.post(api + '/lease', { headers: EDITING, data: { action: 'acquire' } })).json();
+  const { expedition } = await (await request.get(api, { headers: AUTH })).json();
+  change(expedition);
+  const saved = await request.put(api, { headers: EDITING, data: { ...expedition, lease_token: lease.lease_token, base_revision: expedition.revision } });
+  expect(saved.ok()).toBe(true);
+  await request.post(api + '/lease', { headers: EDITING, data: { action: 'release' } });
+}
+
+// The isolated preview moves the course's last edit back, so the next save starts a new edit day.
+async function daysBack(request, origin, id, days) {
+  expect((await request.post(origin + '/api/preview/courses/' + id + '/days-back', { data: { days } })).ok()).toBe(true);
+}
+
+const step = (course, stepId) => course.modules.flatMap(module => module.steps).find(item => item.id === stepId);
+
+// Created three days ago, edited yesterday, and edited again today.
+async function courseWithHistory(request, origin, title) {
+  const id = await createCourse(request, origin, title);
+  await daysBack(request, origin, id, 3);
+  await save(request, origin, id, course => {
+    const check = step(course, 'stp_9').blocks[0];
+    check.data.question.nl = check.data.question.nl.replace(/\?$/, '') + ' volgens jou?';
+    step(course, 'stp_3').title.nl = 'Feit of fabel?';
+    step(course, 'stp_4b').blocks.pop();
+  });
+  await daysBack(request, origin, id, 1);
+  await save(request, origin, id, course => {
+    const moved = course.modules[0].steps.splice(1, 1)[0];
+    course.modules[1].steps.unshift(moved);
+  });
+  return id;
+}
+
+test('the course page keeps a version per edited day, shows what changed per step and copies a version', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await courseWithHistory(request, academyOrigin, 'Pijn in de wijk');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(academyOrigin + '/expedities/' + id);
+  const tabs = page.getByRole('navigation', { name: 'Expeditiepagina’s' }).getByRole('link');
+  await expect(tabs).toHaveText(['Overzicht', 'Resultaten', 'Delen en toegang', 'Vertalingen', 'Versiegeschiedenis', 'Instellingen']);
+  await tabs.filter({ hasText: 'Versiegeschiedenis' }).click();
+  await expect(page).toHaveURL(/#versies$/);
+
+  const days = page.getByRole('tablist', { name: 'Bewaarde dagen' }).getByRole('tab');
+  await expect(days).toHaveCount(3);
+  await expect(days.nth(0)).toContainText('Vandaag');
+  await expect(days.nth(2)).toContainText('Oudste bewaarde versie');
+  await expect(days.nth(0)).toHaveAttribute('aria-selected', 'true');
+  const panel = page.getByRole('tabpanel');
+  // Today: one step moved to the next station, named in both stations.
+  await expect(panel.locator('.xc-change-step').filter({ hasText: 'Waarom denk je dat mensen pijn voelen?' }))
+    .toContainText('Stap hierheen verplaatst uit station 1');
+  await expect(panel.locator('.xc-change-group').first()).toContainText('Stap verplaatst naar station 2');
+
+  // Arrow keys move between days; Enter shows the day.
+  await days.nth(0).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(days.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(days.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(panel).toContainText('3 wijzigingen in 3 stappen');
+  const question = panel.locator('.xc-change-step').filter({ hasText: 'Even checken met elkaar' }).locator('.xc-change');
+  await expect(question.locator('.xc-change-title')).toHaveText('Meerkeuzevraag · Vraag gewijzigd');
+  // The question mark belongs to the last word, so "bij?" became "bij volgens jou?".
+  await expect(question.locator('del')).toHaveText('bij?');
+  await expect(question.locator('ins')).toHaveText('bij volgens jou?');
+  await expect(panel.locator('.xc-change-step').filter({ hasText: 'Feit of fabel?' }).locator('.xc-change-title')).toHaveText('Titel gewijzigd');
+  await expect(panel.locator('.xc-change-step').filter({ hasText: 'Dezelfde klap, een ander gevoel' }).locator('.xc-change-title'))
+    .toHaveText('Bronnen verwijderd');
+  await expect(panel.locator('.xc-change-icon').first()).toHaveAttribute('aria-hidden', 'true');
+
+  await panel.getByRole('button', { name: 'Kopie maken van deze versie' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Kopie maken van deze versie' });
+  await expect(dialog).toContainText('In Expedities komt een nieuwe expeditie');
+  await dialog.getByRole('button', { name: 'Kopie maken' }).click();
+  await expect(dialog).toBeHidden();
+  const copied = panel.locator('.xc-history-copied');
+  await expect(copied).toContainText(/Kopie gemaakt: Pijn in de wijk \(\d{1,2} [a-z]{3}\.? \d{4}, \d{2}:\d{2}\)/);
+  await copied.getByRole('link', { name: 'Kopie openen' }).click();
+  await expect(page.locator('#xc-title')).toHaveText(/^Pijn in de wijk \(\d{1,2} [a-z]{3}\.? \d{4}, \d{2}:\d{2}\)$/);
+  // The copy has yesterday's content: the step that moved today is still in the first station.
+  await page.goto(academyOrigin + '/expedities');
+  await expect(page.getByRole('row').filter({ hasText: /^.*Pijn in de wijk \(\d/ })).toHaveCount(1);
+});
+
+test('a course without kept versions says when they appear, also on a phone and in German', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await createCourse(request, academyOrigin, 'Nog vers');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+  await expect(page.locator('#xc-versies')).toBeVisible();
+  await expect(page.locator('#xc-history .ac-empty')).toContainText('Nog geen versies');
+  await expect(page.locator('#xc-history .ac-empty')).toContainText('zodra de expeditie op een volgende dag wordt bewerkt');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.context().addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: /Expedition/ }).getByRole('link', { name: 'Versionsverlauf' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#xc-history .ac-empty')).toContainText('Noch keine Versionen');
+});
+
+test('on a phone the chosen day comes into view and the changes fit the screen', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await courseWithHistory(request, academyOrigin, 'Op de telefoon');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+  const days = page.getByRole('tab');
+  await expect(days).toHaveCount(3);
+  await days.nth(1).click();
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toContainText('Meerkeuzevraag · Vraag gewijzigd');
+  await expect(panel.locator('h3')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await days.nth(2).click();
+  await expect(panel.getByRole('status')).toContainText('Dit is de oudste bewaarde versie');
+});
