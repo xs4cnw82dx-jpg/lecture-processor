@@ -482,7 +482,10 @@ test('when someone else has the editing turn, the table says so and can take it 
   await name.fill('Slecht slapen bij pijn');
   const turn = dialog.locator('.ac-notice').filter({ hasText: 'Mila bewerkt deze expeditie' });
   await expect(turn).toBeVisible();
-  await expect(dialog.locator('.el-items-scroll')).toHaveAttribute('inert', '');
+  // The table stays open to read and scroll; its fields wait for the editing turn.
+  await expect(dialog.locator('.el-items-scroll')).not.toHaveAttribute('inert', '');
+  await expect(name).not.toBeEditable();
+  await expect(name).toHaveValue('Slecht slapen bij pijn');
   await turn.getByRole('button', { name: 'Bewerking overnemen' }).click();
   await expect(turn).toBeHidden();
   await expect(name).toBeFocused();

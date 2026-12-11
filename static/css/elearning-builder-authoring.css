@@ -398,6 +398,36 @@
 [data-product="academy"] .ac-editor-notice { margin: 10px 18px 0; }
 [data-product="academy"] .ac-editor-notice + .ac-editor-notice { margin-top: 8px; }
 
+/* ---- Academy editor without the editing turn: the course to read (elearning-builder.js, lockForReading) ---------
+   Everything opens and scrolls. Fields show their value on sand, without the frame of a field that takes typing;
+   choices and switches show what is set, at full colour; buttons that only change something are left out. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(:focus) {
+  border-color: var(--theme-surface-soft);
+  background: var(--theme-surface-soft);
+  box-shadow: none;
+}
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly] { color: var(--theme-ink); cursor: default; }
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(.el-notes-drawer textarea)::placeholder { color: transparent; }
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(button, input, select)[data-read-only]:disabled {
+  opacity: 1;
+  cursor: default;
+  transform: none;
+}
+/* A list to choose from shows its choice as a value, without the arrow that opens it. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) button[aria-haspopup][data-read-only] {
+  border-color: var(--theme-surface-soft);
+  background: var(--theme-surface-soft);
+  color: var(--theme-ink);
+}
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) button[aria-haspopup][data-read-only] > svg:last-child:not(:first-child) { visibility: hidden; }
+[data-product="academy"] :is(#el-inspector-body, #ac-step-dialog-body, .el-items-dialog[data-read-only]) button[data-read-only]:not([aria-pressed], [aria-haspopup], [role="switch"], [role="radio"], [role="option"]),
+[data-product="academy"] #el-mode-edit[data-read-only] :is(.el-upload-control, .el-asset-library, .el-edit-tip, .el-edit-help) { display: none; }
+/* A slider shows its value as a filled bar, without the handle that invites dragging. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) input[type="range"][data-read-only]::-webkit-slider-thumb { visibility: hidden; }
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) input[type="range"][data-read-only]::-moz-range-thumb { visibility: hidden; }
+[data-product="academy"] #el-mode-edit[data-read-only] .el-dot-trigger.is-shown { cursor: default; }
+[data-product="academy"] #el-mode-edit[data-read-only] .el-read-empty { margin: 8px 0 0; }
+
 /* The outline: a name may take two lines; the whole name is in the tip of its row. */
 [data-product="academy"] .el-outline-rail :is(.el-step-row, .el-module-title-btn) .el-outline-item-text { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 [data-product="academy"] .el-outline-rail .el-step-title,

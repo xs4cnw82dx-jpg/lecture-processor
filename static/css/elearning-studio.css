@@ -784,7 +784,8 @@ button.el-dropzone {
 }
 .el-translate-welcome h1, .el-preview-controls h2 { margin: 0; font-size: 1.3rem; line-height: 1.3; letter-spacing: -.025em; }
 .el-translate-welcome p { margin: 4px 0 0; font-size: .88rem; color: var(--xped-ink-muted); }
-#el-lease-banner { padding: 10px 16px; margin: 0; background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
+/* Lecture Processor's banner; the Academy's is the shared notice (.ac-notice), whose padding leaves room for its icon. */
+#el-lease-banner:not(.ac-notice) { padding: 10px 16px; margin: 0; background: var(--theme-warning-soft); color: var(--theme-warning-ink); }
 
 .el-translate-toolbar {
   display: flex;
