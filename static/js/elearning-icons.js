@@ -119,7 +119,12 @@
     var isOpen = false;
     function close() { setOpen(false); }
     function outside(event) {
-      if (!wrap.contains(event.target)) close();
+      if (wrap.contains(event.target)) return;
+      // Safari does not focus a button that is pressed with the mouse: the focus goes to the nearest ancestor that
+      // can take it, such as the editor's workspace. That is no step away from the menu; closing it there made the
+      // press of a choice land on whatever lay under the menu (Academy only).
+      if (event.type === 'focusin' && event.target.contains(wrap) && document.documentElement.dataset.product === 'academy') return;
+      close();
     }
     function setOpen(next) {
       if (!!next === isOpen) return;
