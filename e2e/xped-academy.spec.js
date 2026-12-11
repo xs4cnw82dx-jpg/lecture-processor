@@ -674,7 +674,7 @@ test('Dutch exercise scores and German editing notices follow their own language
   granted = false;
   await page.reload();
   await expect(page.getByText('A. Auteur bearbeitet diese Expedition', { exact: false })).toContainText('vor 3 Minuten');
-  await expect(page.getByText('Sie können die Vorschau öffnen.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Sie können alles ansehen und übersetzen, aber sonst nichts ändern.', { exact: false })).toBeVisible();
 });
 
 test('dynamic interface labels use the scoped catalog and authored titles remain literal', async ({ page }) => {

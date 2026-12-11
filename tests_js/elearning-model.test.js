@@ -191,6 +191,24 @@ test('an editing takeover merges separate translation changes by stable ID and d
   assert.deepEqual(Model.mergeCourseEdits(before, ours, latest).conflicts, ['blocks.a']);
 });
 
+test('fields the server writes take the latest value in a merge and are never a conflict', () => {
+  const before = { revision: 3, updated_at: 200, editor: { name: 'A' }, steps: [{ id: 'a', title: 'Een' }, { id: 'b', title: 'Twee' }] };
+  const ours = structuredClone(before);
+  Object.assign(ours, { updated_at: 100, editor: null });
+  ours.steps[0].title = 'Een, aangepast';
+  const latest = structuredClone(before);
+  Object.assign(latest, { revision: 4, updated_at: 300, editor: { name: 'B' } });
+  latest.steps[1].title = 'Twee, vertaald';
+  const serverFields = ['revision', 'updated_at', 'created_at', 'editor', 'role'];
+  const result = Model.mergeCourseEdits(before, ours, latest, { serverFields });
+  assert.deepEqual(result.conflicts, []);
+  assert.deepEqual(result.expedition, {
+    revision: 4, updated_at: 300, editor: { name: 'B' }, steps: [{ id: 'a', title: 'Een, aangepast' }, { id: 'b', title: 'Twee, vertaald' }],
+  });
+  // Without the option, as Lecture Processor merges, the stale time still counts as a change on both sides.
+  assert.deepEqual(Model.mergeCourseEdits(before, ours, latest).conflicts, ['updated_at', 'editor']);
+});
+
 test('a check-up takes over the choices of the earlier picture question, and only of an earlier one', () => {
   const start = Model.createBlock('image_choice');
   const check = Model.createBlock('image_choice');

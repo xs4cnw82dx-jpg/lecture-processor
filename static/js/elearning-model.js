@@ -2118,8 +2118,11 @@
   }
 
   // Merge independent edits by stable object ID. A collision needs the author's decision.
-  function mergeCourseEdits(base, local, latest) {
+  // options.serverFields: top-level fields the server writes (its revision, time, who edits). They always take the
+  // latest value and are never a conflict.
+  function mergeCourseEdits(base, local, latest, options) {
     var conflicts = [];
+    var serverFields = new Set((options && options.serverFields) || []);
     function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
     function merge(before, ours, theirs, path) {
       if (same(ours, before) || same(ours, theirs)) return theirs;
@@ -2142,6 +2145,10 @@
       if (values.every(function (v) { return v && typeof v === 'object' && !Array.isArray(v); })) {
         var fields = [];
         new Set(values.flatMap(Object.keys)).forEach(function (key) {
+          if (!path && serverFields.has(key)) {
+            if (theirs[key] !== undefined) fields.push([key, theirs[key]]);
+            return;
+          }
           var value = merge(before[key], ours[key], theirs[key], path ? path + '.' + key : key);
           if (value !== undefined) fields.push([key, value]);
         });

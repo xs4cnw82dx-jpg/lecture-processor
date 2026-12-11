@@ -63,6 +63,16 @@ test('a course tab opens the editor, Escape stays in it, and the back link retur
   await expect(page.locator('#xc-delen')).toBeVisible();
   await expect(page.locator('#xc-title')).toHaveText('Samen leren onderweg');
   expect(browserDialogs).toEqual([]);
+
+  // From the version history the way back leads to the version history.
+  await page.goto(course + '#versies');
+  await expect(page.locator('#xc-versies')).toBeVisible();
+  await page.locator('#xc-edit').click();
+  await expect(input).toBeEnabled();
+  await expect(back).toHaveJSProperty('href', course + '#versies');
+  await back.click();
+  await expect(page).toHaveURL(course + '#versies');
+  await expect(page.locator('#xc-versies')).toBeVisible();
 });
 
 test('the content-language selector follows the saved fields of the active course', async ({academyPage: page, academyOrigin, request}) => {

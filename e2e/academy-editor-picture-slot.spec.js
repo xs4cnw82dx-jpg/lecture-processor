@@ -12,7 +12,7 @@ async function openPictureCards(page, request, origin, width) {
   await page.setViewportSize({ width, height: 1000 });
   const mod = course.modules[0];
   await page.goto(origin + '/expedities/' + course.id + '/bewerken?module=' + mod.id + '&step=' + mod.steps[0].id);
-  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await expect(page.locator('#el-canvas-card .xped-picture-art .el-dropzone').first()).toBeVisible();
   return course;
 }
 
