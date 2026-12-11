@@ -1788,7 +1788,7 @@
     var canRequireReview = !root.Xped || tgt !== (exp.defaultLanguage || 'nl');
     var altLang = SUPPORTED_LANGS.find(function (lang) { return lang !== src && lang !== tgt; });
     var rows = [];
-    function pushField(key, location, locObj, blockId) {
+    function pushField(key, location, locObj, blockId, notes) {
       if (!locObj || typeof locObj !== 'object') return;
       var srcVal = String(locObj[src] || '');
       var altVal = altLang !== tgt ? String(locObj[altLang] || '') : '';
@@ -1807,6 +1807,8 @@
         status: status,
         locObj: locObj,
         blockId: blockId || '',
+        // Speaker notes are translated like other texts, but participants never see them.
+        notes: !!notes,
       });
     }
     if (exp && exp.startPage) {
@@ -1869,6 +1871,7 @@
             }
           });
         });
+        pushField(sKey + '.presenterNotes', sLab + ' · Speaker notes', step.presenterNotes, '', true);
       });
     });
     return rows;
@@ -2036,15 +2039,20 @@
     };
   }
 
+  // What participants read decides the progress; speaker notes are counted on their own.
   function getTranslationStats(rows) {
-    var total = rows.length;
-    var translated = 0;
-    var review = 0;
-    rows.forEach(function (r) {
-      if (r.status === 'translated') translated += 1;
-      else if (r.status === 'needs_review') review += 1;
-    });
-    return { total: total, translated: translated, review: review, untranslated: total - translated - review };
+    function count(list) {
+      var translated = 0;
+      var review = 0;
+      list.forEach(function (r) {
+        if (r.status === 'translated') translated += 1;
+        else if (r.status === 'needs_review') review += 1;
+      });
+      return { total: list.length, translated: translated, review: review, untranslated: list.length - translated - review };
+    }
+    var stats = count(rows.filter(function (r) { return !r.notes; }));
+    stats.notes = count(rows.filter(function (r) { return r.notes; }));
+    return stats;
   }
 
   // Modern Web Guidance: Safari light-dismiss fallback for <dialog closedby="any">

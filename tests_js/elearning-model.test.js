@@ -59,6 +59,26 @@ test('extractTranslationRows and stats report untranslated, translated, and need
   assert.ok(stats.untranslated >= 1);
 });
 
+test('speaker notes are translation rows of their own and are counted apart from what participants read', () => {
+  const exp = Model.createExpeditionPreset('blank', 'Notities', 'nl');
+  const step = exp.modules[0].steps[0];
+  step.title = Model.loc('Welkom', '', 'Willkommen');
+  step.presenterNotes = { nl: 'Vertel het verhaal.', en: '', de: '', _review: {} };
+  const before = Model.getTranslationStats(Model.extractTranslationRows(exp, 'nl', 'de'));
+  const notes = Model.extractTranslationRows(exp, 'nl', 'de').find((row) => row.notes);
+  assert.equal(notes.key, 'mod.' + exp.modules[0].id + '.stp.' + step.id + '.presenterNotes');
+  assert.ok(notes.location.endsWith('Speaker notes'));
+  assert.equal(notes.status, 'untranslated');
+  assert.deepEqual(before.notes, { total: 1, translated: 0, review: 0, untranslated: 1 });
+
+  notes.locObj.de = 'Erzählen Sie die Geschichte.';
+  const after = Model.getTranslationStats(Model.extractTranslationRows(exp, 'nl', 'de'));
+  assert.deepEqual(after.notes, { total: 1, translated: 1, review: 0, untranslated: 0 });
+  // What participants read is counted as before.
+  assert.deepEqual({ ...after, notes: null }, { ...before, notes: null });
+  assert.equal(step.presenterNotes.nl, 'Vertel het verhaal.');
+});
+
 
 test('balance items offer their question and end labels for translation, never the title of their post', () => {
   const exp = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');

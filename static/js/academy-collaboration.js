@@ -584,8 +584,11 @@
     $('translate').href = translationURL;
     if (role === 'translate') $('edit').href = translationURL;
     $('translation-heading').textContent = uiText('workspace.translationInto', { language: workspace.target.toUpperCase() });
-    const coverage = workspace.coverage[workspace.target] || { translated: 0, total: workspace.translations.length };
-    $('coverage').textContent = uiText('count.translated', { count: coverage.total, ready: number(coverage.translated) });
+    // Speaker notes are translated too, but participants never see them: they have a count of their own.
+    const notes = workspace.translations.filter(row => row.notes);
+    const coverage = workspace.coverage[workspace.target] || { translated: 0, total: workspace.translations.length - notes.length };
+    $('coverage').textContent = uiText('count.translated', { count: coverage.total, ready: number(coverage.translated) })
+      + (notes.length ? ' · ' + uiText('count.notesTranslated', { ready: number(notes.filter(row => row.status === 'translated').length), total: number(notes.length) }) : '');
     const deadline = $('deadline');
     if (deadline) {
       deadline.value = workspace.dueDate || '';
@@ -644,10 +647,11 @@
     const tbody = table.createTBody();
     for (const row of rows) {
       const tr = tbody.insertRow();
-      tr.className = 'xc-translation-row';
+      tr.className = 'xc-translation-row' + (row.notes ? ' is-notes' : '');
       const srcCell = tr.insertCell();
       srcCell.className = 'xc-tr-source';
       srcCell.dataset.column = colLabels[0];
+      if (row.notes) srcCell.append(node('span', uiText('Speaker notes'), 'xc-tr-kind'));
       srcCell.append(userText('p', row.source || row.nl || '—'));
 
       const tgtCell = tr.insertCell();

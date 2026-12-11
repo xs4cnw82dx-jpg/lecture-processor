@@ -1204,9 +1204,10 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
         'blocks': blocks,
         'branching': branching,
     }
-    raw_notes = safe_text(raw.get('presenterNotes', ''), 4000)
-    if raw_notes:
-        step_doc['presenterNotes'] = raw_notes
+    # Speaker notes per language. A plain text, as older courses store it, is in the course's language.
+    notes = normalize_localized(raw.get('presenterNotes'), 4000, default_lang)
+    if any(str(notes.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES):
+        step_doc['presenterNotes'] = notes
     # What a phone says during this slide; without it the phone shows the first sentences of the step.
     phone_text = normalize_localized(raw.get('phoneText'), 600, default_lang)
     if any(str(phone_text.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES):
@@ -1409,8 +1410,48 @@ def build_default_expedition(title: str = 'xPEDitie Pijn — Nieuw ontwerp', def
 UNTRANSLATED_ITEM_TEXTS = frozenset({'postTitle'})
 
 
-def _walk_localized_fields(expedition: dict):
-    """Yield (field_key, location_label, localized_dict) for every translatable text field."""
+def presenter_notes(step: dict, default_lang: str = 'nl') -> dict:
+    """A step's speaker notes per language. Older courses store one plain text, in the course's language."""
+    notes = step.get('presenterNotes')
+    if isinstance(notes, dict):
+        return notes
+    result = {lang: '' for lang in SUPPORTED_LANGUAGES}
+    if isinstance(notes, str):
+        result[normalize_lang(default_lang)] = notes
+    return result
+
+
+def with_localized_notes(expedition: dict) -> dict:
+    """The course with every plain-text speaker note as notes per language, so each language can be written.
+    Steps that need no change are shared with `expedition`; it is never changed itself."""
+    modules = expedition.get('modules')
+    if not isinstance(modules, list) or not any(
+            isinstance(step, dict) and isinstance(step.get('presenterNotes'), str)
+            for module in modules if isinstance(module, dict) for step in _structure_children(module, 'steps')):
+        return expedition
+    lang = expedition.get('defaultLanguage', 'nl')
+
+    def step_copy(step):
+        if not isinstance(step, dict) or not isinstance(step.get('presenterNotes'), str):
+            return step
+        return {**step, 'presenterNotes': presenter_notes(step, lang)}
+
+    return {**expedition, 'modules': [
+        {**module, 'steps': [step_copy(step) for step in module['steps']]}
+        if isinstance(module, dict) and isinstance(module.get('steps'), list) else module
+        for module in modules]}
+
+
+def is_notes_key(field_key: str) -> bool:
+    """Whether a translation key names speaker notes, which participants never see."""
+    return field_key.endswith('.presenterNotes')
+
+
+def _walk_localized_fields(expedition: dict, *, notes: bool = True):
+    """Yield (field_key, location_label, localized_dict) for every translatable text field.
+
+    Speaker notes are included unless `notes` is false. A plain-text note yields a new dict; use
+    `with_localized_notes` first to write into it."""
     yield ('startPage.eyebrow', 'Start Page · Eyebrow', expedition['startPage']['eyebrow'])
     yield ('startPage.title', 'Start Page · Title', expedition['startPage']['title'])
     yield ('startPage.subtitle', 'Start Page · Subtitle', expedition['startPage']['subtitle'])
@@ -1479,6 +1520,9 @@ def _walk_localized_fields(expedition: dict):
                                         f'{b_label} · {f_label} #{item_idx + 1} · {sf_label}',
                                         subval,
                                     )
+            if notes and step.get('presenterNotes'):
+                yield (f'{s_prefix}.presenterNotes', f'{s_label} · Speaker notes',
+                       presenter_notes(step, expedition.get('defaultLanguage', 'nl')))
 
 
 def steps_without_descriptions(expedition: dict) -> list:
@@ -1504,7 +1548,8 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False) -> di
     if not coverage:
         coverage[default_lang] = {'translated': 0, 'needsReview': 0, 'total': 0}
     try:
-        fields = list(_walk_localized_fields(expedition))
+        # Speaker notes are for the presenter; a language is complete for participants without them.
+        fields = list(_walk_localized_fields(expedition, notes=False))
     except (KeyError, TypeError):
         return coverage
     for _, _, loc in fields:
@@ -1692,6 +1737,7 @@ def extract_translation_rows(expedition: dict, source_lang: str = 'nl', target_l
             'en': en_text,
             'target': tgt_text,
             'status': status,
+            **({'notes': True} if is_notes_key(key) else {}),
         })
     return rows
 
@@ -1784,7 +1830,9 @@ def apply_translation_patch(
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Choose a valid target language (nl, en, or de).', 400)
-    updated = deepcopy(expedition)
+    # Notes stored as one plain text become notes per language only when a translation of them arrives.
+    notes_arrive = any(is_notes_key(str(key)) for key in text_updates or {})
+    updated = deepcopy(with_localized_notes(expedition) if notes_arrive else expedition)
     if tgt not in updated.get('enabledLanguages', []):
         updated.setdefault('enabledLanguages', ['nl']).append(tgt)
 

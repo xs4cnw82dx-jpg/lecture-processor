@@ -459,7 +459,7 @@ def test_a_duplicated_parent_can_be_repaired_before_its_children(academy):
 
 
 @pytest.mark.parametrize('access', ['member', 'link'])
-def test_translator_get_save_and_import_include_content_without_private_notes(academy, access):
+def test_translator_get_save_and_import_include_speaker_notes_but_not_the_notes_for_colleagues(academy, access):
     client = academy.client
     url, course = create(client)
     if access == 'member':
@@ -486,7 +486,8 @@ def test_translator_get_save_and_import_include_content_without_private_notes(ac
         assert view['role'] == 'translate' and view['startPage']['title']['nl'] == 'Welkom'
         step = view['modules'][0]['steps'][0]
         assert step['title']['de'] == 'Schritt'
-        assert not {'authorNotes', 'presenterNotes'} & step.keys()
+        # Translators translate the speaker notes; the notes for colleagues stay with the authors.
+        assert 'authorNotes' not in step and step['presenterNotes']['nl'] == 'Privé voor de presentator'
         assert not {'agentBrief', 'slotId'} & step['blocks'][-1]['data'].keys()
     refused = client.post(url + '/translations', headers=translator, json={
         'targetLanguage': 'de', 'textUpdates': {'startPage.title': 'Andere tekst'},
@@ -494,7 +495,7 @@ def test_translator_get_save_and_import_include_content_without_private_notes(ac
     })
     assert refused.status_code == 409
     latest = refused.json['expedition']['modules'][0]['steps'][0]
-    assert 'authorNotes' not in latest and 'presenterNotes' not in latest
+    assert 'authorNotes' not in latest and latest['presenterNotes']['nl']
     stored = academy.store.get('elearning_expeditions/' + course['id'])
     assert stored['modules'][0]['steps'][0]['authorNotes'] == 'Auteur privé'
 

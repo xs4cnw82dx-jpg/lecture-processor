@@ -220,7 +220,8 @@
     restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
-    const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
+    // The notes in the language of the slides, or in the course's language until they are translated.
+    const notes = slide ? view.loc(slide.presenterNotes) || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
     if ($('xpn-notes').dataset.notes !== notes) {
       $('xpn-notes').dataset.notes = notes;
       View.showNotes($('xpn-notes'), notes);

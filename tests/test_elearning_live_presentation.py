@@ -163,7 +163,7 @@ def test_live_session_auth_lifecycle_and_notes_isolation(live_env):
     assert created.status_code == 201
     code = created.json['session']['code']
     assert len(code) == 6
-    assert created.json['slides'][0]['presenterNotes'] == 'Vertel hier het voorbeeld van de papiersnee.'
+    assert created.json['slides'][0]['presenterNotes']['nl'] == 'Vertel hier het voorbeeld van de papiersnee.'
 
     # Resuming returns the same active session without forceNew.
     resumed = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth('owner'), json={})
@@ -684,7 +684,7 @@ def test_starter_templates_endpoint_and_content_quality(live_env, starter_key):
     sources_by_step = {}
     for mod in normalized['modules']:
         for step in mod['steps']:
-            assert (step.get('presenterNotes') or '').strip(), f'Missing presenterNotes on {step["id"]}'
+            assert (step.get('presenterNotes') or {}).get('nl', '').strip(), f'Missing presenterNotes on {step["id"]}'
             for blk in step['blocks']:
                 if blk['type'] == 'sources':
                     sources_by_step[step['id']] = len(blk['data'].get('items') or [])
@@ -1087,7 +1087,7 @@ def test_a_second_screen_finds_the_running_session_and_the_group_is_chosen_at_th
     assert chosen['session']['cohort'] == 'beijum'
     second = client.get(running, headers=_auth()).json
     assert second['session']['code'] == code and second['session']['cohort'] == 'beijum'
-    assert second['slides'][0]['presenterNotes'] == 'Vertel hier het voorbeeld van de papiersnee.'
+    assert second['slides'][0]['presenterNotes']['nl'] == 'Vertel hier het voorbeeld van de papiersnee.'
     assert client.get(running, headers=_auth('translator')).status_code == 403
     # A slide that needs two screens keeps its half until the next slide.
     assert client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1, 'slidePart': 1}).json['session']['slidePart'] == 1

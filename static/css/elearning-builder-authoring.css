@@ -111,6 +111,11 @@
 #el-notes-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--xped-navy); background: var(--xped-yellow); }
 #el-notes-drawer .el-notes-drawer-body { display: grid; gap: 8px; padding: 15px 16px; }
 #el-notes-drawer label { color: var(--xped-ink-muted); font-size: .85rem; }
+/* Speaker notes not written in the language being edited: the notes the presenter sees until then. */
+[data-product="academy"] .el-notes-source { display: grid; gap: 4px; margin-block: 6px 2px; padding: 10px 12px; border-inline-start: 3px solid var(--xped-yellow); border-radius: var(--xped-radius-sm); background: color-mix(in srgb, var(--xped-yellow) 9%, var(--xped-surface)); }
+[data-product="academy"] .el-notes-source[hidden] { display: none; }
+[data-product="academy"] .el-notes-source-label { margin: 0; color: var(--xped-ink-muted); font-size: .85rem; font-weight: 600; }
+[data-product="academy"] .el-notes-source-text { margin: 0; color: var(--xped-ink); font-size: .9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .el-asset-library .el-asset-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); }
 .el-asset-library .el-asset-thumb { padding: 10px; text-align: start; justify-content: start; align-items: stretch; gap: 6px; font-size: .82rem; }
 .el-asset-thumb img { height: 86px; }

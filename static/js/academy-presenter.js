@@ -697,7 +697,8 @@
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
-    var notes = slide ? (slide.presenterNotes || uiText('presenter.noNotesForSlide')) : uiText('presenter.lobbyNotes');
+    // The notes in the language of the slides, or in the course's language until they are translated.
+    var notes = slide ? (loc(slide.presenterNotes) || uiText('presenter.noNotesForSlide')) : uiText('presenter.lobbyNotes');
     if (notesBody.dataset.notes !== notes) {
       notesBody.dataset.notes = notes;
       View.showNotes(notesBody, notes);

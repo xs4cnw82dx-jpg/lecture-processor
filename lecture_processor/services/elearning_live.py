@@ -298,8 +298,16 @@ def participant_view(runtime, expedition_id: str):
 
 
 def _presenter_notes(exp: dict) -> dict:
-    return {step['id']: step.get('presenterNotes', '') or step.get('authorNotes', '')
-            for mod in exp.get('modules') or [] for step in mod.get('steps') or []}
+    """Each step's speaker notes: per language, or one plain text as older courses store it."""
+    def notes(step):
+        value = step.get('presenterNotes')
+        if isinstance(value, dict):
+            texts = {lang: value.get(lang) or '' for lang in model.SUPPORTED_LANGUAGES}
+            if any(text.strip() for text in texts.values()):
+                return texts
+            value = ''
+        return value or step.get('authorNotes', '')
+    return {step['id']: notes(step) for mod in exp.get('modules') or [] for step in mod.get('steps') or []}
 
 
 def _new_entry(session: dict, *, hydrated: bool) -> dict:

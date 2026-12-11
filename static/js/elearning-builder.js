@@ -3394,7 +3394,7 @@
     document.getElementById('el-notes-drawer').hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
     if (presenterNotesEl) {
-      presenterNotesEl.value = pair.step.presenterNotes || '';
+      showPresenterNotes(pair.step);
       // Speaker notes are for presenting; a course followed only on its own keeps them, out of sight.
       document.getElementById('el-presenter-notes-drawer').hidden = !courseHas('live');
     }
@@ -7518,7 +7518,9 @@
 
   function updateTranslationProgress(rows) {
     var stats = Model.getTranslationStats(rows);
-    translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '');
+    translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '')
+      // Speaker notes have a count of their own: participants never see them.
+      + (stats.notes.total ? ' · ' + uiText('count.notesTranslated', { ready: stats.notes.translated, total: stats.notes.total }) : '');
   }
 
   /* The status of one field. In the Academy a tag: missing in yellow, to review in blue and done in green, as on the
@@ -9277,6 +9279,26 @@
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();
   });
+  /* Speaker notes are kept per language; older courses keep one plain text in the course's language. */
+  function notesByLanguage(notes) {
+    if (typeof notes !== 'string') return notes || Model.loc('', '', '');
+    return Model.setLocalized(null, state.exp.defaultLanguage || 'nl', notes);
+  }
+  /* The field holds the notes of the language being edited, and typing writes only that language. Without notes
+     in it, the notes the presenter sees until then show above the field, marked as not translated yet. */
+  function showPresenterNotes(step) {
+    var notes = notesByLanguage(step.presenterNotes);
+    var own = String(notes[state.editLang] || '');
+    presenterNotesEl.value = own;
+    presenterNotesEl.lang = state.editLang;
+    var shownLang = own.trim() ? '' : [state.exp.defaultLanguage || 'nl'].concat(Model.SUPPORTED_LANGS).find(function (lang) {
+      return String(notes[lang] || '').trim();
+    });
+    var source = document.getElementById('el-presenter-notes-source');
+    source.hidden = !shownLang;
+    source.lang = shownLang || state.editLang;
+    document.getElementById('el-presenter-notes-source-text').textContent = shownLang ? notes[shownLang] : '';
+  }
   authorNotesEl.maxLength = Model.LIMITS.step.authorNotes;
   if (presenterNotesEl) presenterNotesEl.maxLength = Model.LIMITS.step.presenterNotes;
   authorNotesEl.addEventListener('input', function () {
@@ -9286,7 +9308,9 @@
   if (presenterNotesEl) {
     presenterNotesEl.addEventListener('input', function () {
       var pair = currentModuleAndStep();
-      if (pair.step) mutate(function () { pair.step.presenterNotes = presenterNotesEl.value; }, { recordUndo: false, rerender: false });
+      if (pair.step) mutate(function () {
+        pair.step.presenterNotes = Model.setLocalized(notesByLanguage(pair.step.presenterNotes), state.editLang, presenterNotesEl.value);
+      }, { recordUndo: false, rerender: false });
     });
   }
   var endCardsBtn = document.getElementById('el-nav-end-cards');
