@@ -1,3 +1,4 @@
+const path = require('path');
 const { test, expect } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
@@ -257,28 +258,30 @@ test('a stale "Ga verder met presenteren" on the results page never starts a new
 
 test('the waiting screen fits its texts again once the font arrives, also when the presenter did not wait for it', async ({ academyPage: page, academyOrigin, request }) => {
   const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
-  // A title that fits at full size in the fallback font, but not in the course's own font.
+  // The title font arrives as a narrower font. Meanwhile the screen uses General Sans, the next font it names. Both come with
+  // the app, so on every machine this title fits at full size once the font is there, and one step smaller before.
   const title = 'Samen sterker worden na pijn in het dagelijks leven '.repeat(8).slice(0, 220).trim();
+  const narrow = path.join(__dirname, '..', 'static', 'fonts', 'books', 'comicneue-ComicNeue-Bold.woff2');
+  const titleFont = '**/xped-Nohemi-Bold.woff2*';
   const make = async () => (await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
     ...starter, deliveryMode: 'presentation', startPage: { ...starter.startPage, title: { nl: title, de: '', en: '' } } } })).json()).expedition;
   await page.setViewportSize({ width: 1512, height: 982 });
-  // With its fonts at once.
-  await page.goto(academyOrigin + '/expedities/' + (await make()).id + '/presenteren');
   const screen = page.locator('.xp-lobby');
-  await expect(screen).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const settled = await screen.getAttribute('data-fit');
-  // With its fonts held back longer than the presenter waits for them.
+  // With its font at once.
+  await page.route(titleFont, route => route.fulfill({ path: narrow, contentType: 'font/woff2' }));
+  await page.goto(academyOrigin + '/expedities/' + (await make()).id + '/presenteren');
+  await expect(screen).toHaveAttribute('data-fit', '100');
+  // With its font held back longer than the presenter waits for it.
   await page.goto('about:blank');
+  await page.unroute(titleFont);
   let release;
   const held = new Promise(resolve => { release = resolve; });
-  await page.route('**/*.woff2*', async route => { await held; await route.continue(); });
+  await page.route(titleFont, async route => { await held; await route.fulfill({ path: narrow, contentType: 'font/woff2' }); });
   await page.goto(academyOrigin + '/expedities/' + (await make()).id + '/presenteren', { waitUntil: 'commit' });
   await expect(screen).toBeVisible({ timeout: 10_000 });
-  await expect(screen).toHaveAttribute('data-fit', '100');
-  expect(settled).not.toBe('100');
+  await expect(screen).toHaveAttribute('data-fit', '88');
   release();
-  await expect(screen).toHaveAttribute('data-fit', settled);
+  await expect(screen).toHaveAttribute('data-fit', '100');
 });
 
 test('when a stale "Ga verder met presenteren" goes, the focus goes to Bewerken', async ({ academyPage: page, academyOrigin, request }) => {
