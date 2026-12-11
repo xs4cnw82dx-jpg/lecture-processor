@@ -45,6 +45,16 @@ async function colleagueRenamesFirstStep(request, origin, course, title) {
   expect(put.ok()).toBe(true);
 }
 
+/* Moves the clock in small steps until done() holds. The editor plans each question about the turn after the answer to
+   the last one, so one long jump could pass before the next question is planned. */
+async function waitWithClock(page, done) {
+  await expect.poll(async () => {
+    if (await done()) return true;
+    await page.clock.fastForward('00:10');
+    return done();
+  }, { timeout: 15_000 }).toBe(true);
+}
+
 // What the editor sends besides the course itself when it saves.
 const SAVE_FIELDS = ['lease_token', 'base_revision', 'editedLanguage', 'compactReply'];
 
@@ -233,16 +243,13 @@ test('what a co-author saves appears for the reader without a reload, and the no
   });
 
   // Nothing changed: the editor asks, and the notice stays as it is.
-  await page.clock.fastForward('00:21');
-  await expect.poll(() => asked.length).toBe(1);
-  await page.clock.fastForward('00:21');
-  await expect.poll(() => asked.length).toBe(2);
+  await waitWithClock(page, () => asked.length >= 2);
   expect(await page.evaluate(() => window.noticeWrites)).toBe(0);
 
   // The co-author saves: the renamed step appears where the reader is.
   await colleagueRenamesFirstStep(request, academyOrigin, course, 'Wat is pijn voor jou?');
-  await page.clock.fastForward('00:21');
-  await expect(outline.locator('.el-step-row', { hasText: 'Wat is pijn voor jou?' })).toBeVisible();
+  const renamed = outline.locator('.el-step-row', { hasText: 'Wat is pijn voor jou?' });
+  await waitWithClock(page, async () => await renamed.count() === 1);
   await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
   expect(await page.evaluate(() => window.noticeWrites)).toBe(0);
 
@@ -252,15 +259,13 @@ test('what a co-author saves appears for the reader without a reload, and the no
   await page.clock.fastForward('01:05');
   expect(asked.length).toBe(whileShown);
   await page.evaluate(() => { delete document.visibilityState; });
-  await page.clock.fastForward('00:21');
-  await expect.poll(() => asked.length).toBeGreaterThan(whileShown);
+  await waitWithClock(page, () => asked.length > whileShown);
 
   // The co-author closes the editor: the notice says nobody edits now, and its button takes the turn.
   expect((await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/lease', {
     headers: COLLEAGUE, data: { action: 'release' },
   })).ok()).toBe(true);
-  await page.clock.fastForward('00:21');
-  await expect(banner).toContainText('Niemand bewerkt deze expeditie nu.');
+  await waitWithClock(page, async () => (await banner.textContent()).includes('Niemand bewerkt deze expeditie nu.'));
   await expect(banner).toHaveAttribute('data-tone', 'info');
   await banner.getByRole('button', { name: 'Bewerken', exact: true }).click();
   await expect(banner).toBeHidden();
@@ -270,8 +275,7 @@ test('what a co-author saves appears for the reader without a reload, and the no
   // With the editing turn the editor no longer draws a saved version; it only checks that it still has the turn.
   const drawnBefore = fetched.length;
   const checkedBefore = asked.length;
-  await page.clock.fastForward('00:31');
-  await expect.poll(() => asked.length).toBeGreaterThan(checkedBefore);
+  await waitWithClock(page, () => asked.length > checkedBefore + 1);
   expect(fetched.length).toBe(drawnBefore);
 });
 
