@@ -168,6 +168,22 @@
   }
 
   var academyUi = window.Xped && window.Xped.i18n;
+  // Below this width the Academy's top bar names its buttons by icon only, so the name and the mode tabs keep their room.
+  var COMPACT_BAR = '(min-width: 721px) and (max-width: 1279.98px)';
+  // Presenting starts from the top bar; in a narrow bar it keeps only its icon, with its name as the tip.
+  var presentLink = academyUi && document.getElementById('el-present-btn');
+  if (presentLink) {
+    var presentName = document.createElement('span');
+    presentName.className = 'el-present-name';
+    presentName.textContent = presentLink.textContent.trim();
+    presentLink.replaceChildren(Icons.icon('play', 15), presentName);
+    var tipPresent = function () {
+      if (window.matchMedia(COMPACT_BAR).matches) presentLink.dataset.academyTip = presentName.textContent;
+      else delete presentLink.dataset.academyTip;
+    };
+    tipPresent();
+    window.matchMedia(COMPACT_BAR).addEventListener('change', tipPresent);
+  }
   // How wide a drawing is shown on the beamer and on a phone, and the letter size each needs.
   var drawingShapes = (window.XpedDrawingColors && window.XpedDrawingColors.SHAPES) || { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
   var courseLanguages = academyUi ? ['nl', 'de'] : Model.SUPPORTED_LANGS;
@@ -207,21 +223,26 @@
       return;
     }
     if (editLangDD.trigger.getAttribute('aria-expanded') === 'true') return;
-    // The name of the expedition and the save state need the room on a tablet.
+    // The name of the expedition and the save state need the room on a tablet: there the button names only the language.
     var contentLabel = uiText('builder.contentLanguage');
-    var roomy = window.matchMedia('(min-width: 1360px)').matches;
+    var roomy = window.matchMedia('(min-width: 1440px)').matches;
+    var compact = window.matchMedia(COMPACT_BAR).matches;
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
       var percent = stats.total ? academyUi.number(stats.translated / stats.total, {style:'percent'}) : '—';
       var name = item.value.toUpperCase() + ' · ' + percent;
-      return {value: item.value, label: item.label + ' · ' + percent, shortLabel: roomy ? contentLabel + ': ' + name : name, fullLabel: contentLabel + ': ' + name};
+      return {value: item.value, label: item.label + ' · ' + percent, shortLabel: compact ? item.value.toUpperCase() : roomy ? contentLabel + ': ' + name : name, fullLabel: contentLabel + ': ' + name};
     });
     editLangDD.setItems(items, state.editLang);
-    editLangDD.trigger.setAttribute('aria-label', items.find(item => item.value === state.editLang).fullLabel);
+    var fullLabel = items.find(item => item.value === state.editLang).fullLabel;
+    editLangDD.trigger.setAttribute('aria-label', fullLabel);
+    if (compact) editLangDD.trigger.dataset.academyTip = fullLabel;
+    else delete editLangDD.trigger.dataset.academyTip;
   }
   if (academyUi) {
-    window.matchMedia('(min-width: 1360px)').addEventListener('change', refreshEditLanguages);
+    window.matchMedia('(min-width: 1440px)').addEventListener('change', refreshEditLanguages);
+    window.matchMedia(COMPACT_BAR).addEventListener('change', refreshEditLanguages);
     editLangDD.trigger.addEventListener('click', refreshEditLanguages, true);
     editLangDD.trigger.addEventListener('keydown', function (event) {
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) refreshEditLanguages();
@@ -1795,6 +1816,7 @@
       var active = tab.getAttribute('data-mode') === nextMode;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (academyUi) tab.tabIndex = active ? 0 : -1;
     });
     var editSec = document.getElementById('el-mode-edit');
     var trSec = document.getElementById('el-mode-translate');
@@ -2063,13 +2085,39 @@
         chk.classList.add('el-color-check');
         item.appendChild(chk);
       }
+      if (academyUi) item.tabIndex = -1;
       item.addEventListener('click', function (ev) {
         ev.stopPropagation();
+        var fromMenu = academyUi && pop.contains(document.activeElement);
         closeColorPopover();
         onSelect(val);
+        if (fromMenu) focusColorAnchor(anchorEl);
       });
       pop.appendChild(item);
     });
+    // Academy: the menu takes the keyboard. The arrow keys move between the colours; Escape and Tab close it
+    // and return to the button that opened it, as the outline's own menu does.
+    if (academyUi) {
+      pop.addEventListener('keydown', function (event) {
+        var items = Array.from(pop.querySelectorAll('[role="menuitemradio"]'));
+        var at = items.indexOf(document.activeElement);
+        var next = null;
+        if (event.key === 'ArrowDown') next = items[(at + 1) % items.length];
+        else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+        else if (event.key === 'Home') next = items[0];
+        else if (event.key === 'End') next = items[items.length - 1];
+        else if (event.key === 'Escape' || event.key === 'Tab') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeColorPopover();
+          focusColorAnchor(anchorEl);
+          return;
+        }
+        if (!next) return;
+        event.preventDefault();
+        next.focus();
+      });
+    }
     anchorEl.classList.add('el-color-anchor-active');
     anchorEl.setAttribute('aria-expanded', 'true');
     activeColorPopover = pop;
@@ -2086,6 +2134,13 @@
     } else {
       anchorEl.parentElement.appendChild(pop);
     }
+    if (academyUi) (pop.querySelector('[aria-checked="true"]') || pop.querySelector('[role="menuitemradio"]')).focus({ preventScroll: true });
+  }
+  // After a choice the outline or the settings are drawn again; the keyboard returns to the same colour button.
+  function focusColorAnchor(anchorEl) {
+    var key = anchorEl.dataset.colorFor;
+    var target = anchorEl.isConnected ? anchorEl : key && document.querySelector('[data-color-for="' + CSS.escape(key) + '"]');
+    if (target) target.focus({ preventScroll: true });
   }
 
   function updateBuilderShareFlags(patch, successMessage) {
@@ -2284,6 +2339,9 @@
   }
 
   function renderOutline(focusSelector) {
+    // Academy: a keyboard in the outline stays at the same place when the outline is drawn again, such as after
+    // choosing a step or a colour with Enter.
+    var keep = academyUi && !focusSelector ? outlinePlace(document.activeElement) : '';
     renderedOutline = outlineSignature();
     outlineNames = {};
     var startBtn = document.getElementById('el-nav-start-page');
@@ -2321,6 +2379,26 @@
       outlineModulesEl.appendChild(group);
     });
     if (focusSelector) restoreOutlineFocus(focusSelector);
+    else if (keep && !outlineModulesEl.contains(document.activeElement)) restoreOutlineFocus(keep);
+  }
+  // The selector of a control in the outline, to find it again after the outline is drawn again.
+  function outlinePlace(node) {
+    if (!node || !outlineModulesEl.contains(node) || !node.dataset) return '';
+    var data = node.dataset;
+    if (data.stepId) return '.el-step-row[data-step-id="' + CSS.escape(data.stepId) + '"]';
+    if (data.toggleMod) return '[data-toggle-mod="' + CSS.escape(data.toggleMod) + '"]';
+    if (data.colorFor) return '[data-color-for="' + CSS.escape(data.colorFor) + '"]';
+    if (data.moveStep) return '[data-move-step="' + CSS.escape(data.moveStep) + '"][data-dir="' + data.dir + '"]';
+    if (data.moveMod) return '[data-move-mod="' + CSS.escape(data.moveMod) + '"][data-dir="' + data.dir + '"]';
+    var group = node.closest('[data-mod-id]');
+    if (group && node.classList.contains('el-module-title-btn')) return '[data-mod-id="' + CSS.escape(group.dataset.modId) + '"] .el-module-title-btn';
+    return '';
+  }
+  /* Academy: the colour and move buttons of a step, and of the station it is in, are Tab stops only for the chosen
+     step. The keyboard goes from step to step in one press; Enter chooses a step and brings its buttons in reach. */
+  function outlineTabStops(isCurrent, buttons) {
+    if (!academyUi || isCurrent) return;
+    buttons.forEach(function (button) { if (button) button.tabIndex = -1; });
   }
 
   /* The head of a station in the outline: fold, colour, name, step count and move buttons.
@@ -2360,6 +2438,7 @@
       var dotBtn = document.createElement('button');
       dotBtn.type = 'button';
       dotBtn.className = 'el-dot-trigger';
+      dotBtn.dataset.colorFor = 'station:' + mod.id;
       dotBtn.title = academyUi ? uiText('builder.stationColorTip', { color: domainName(mod.domain || 'general') }) : uiText('Change station color');
       dotBtn.setAttribute('aria-label', uiText('Change station color') + ' · ' + modTitle);
       dotBtn.setAttribute('aria-haspopup', 'menu');
@@ -2450,6 +2529,8 @@
       modMove.appendChild(mDn);
       head.appendChild(modMove);
     }
+    outlineTabStops(state.selectedTarget.type === 'step' && (mod.steps || []).some(function (step) { return step.id === state.selectedTarget.stepId; }),
+      [dotBtn, mUp, mDn]);
     outlineNames[mod.id] = function (title) {
       if (title === modTitle) return;
       modTitle = title;
@@ -2605,6 +2686,7 @@
       var stepDotBtn = document.createElement('button');
       stepDotBtn.type = 'button';
       stepDotBtn.className = 'el-dot-trigger is-step-dot' + (step.domain ? ' is-custom' : '');
+      stepDotBtn.dataset.colorFor = 'step:' + step.id;
       stepDotBtn.title = academyUi ? uiText('builder.stepColorTip', { color: domainName(step.domain || 'inherit') }) : uiText('Change step color');
       stepDotBtn.setAttribute('aria-label', uiText('Change step color') + ' · ' + cleanStepTitle);
       stepDotBtn.setAttribute('aria-haspopup', 'menu');
@@ -2714,6 +2796,7 @@
       sbtn.appendChild(broken);
     }
 
+    outlineTabStops(active, [stepDotBtn, sUp, sDn]);
     outlineNames[step.id] = function (title) {
       if (title === cleanStepTitle) return;
       cleanStepTitle = title;
@@ -2862,6 +2945,21 @@
   /* ---- Everything about one step in one dialog, opened above the canvas ---- */
   var stepDialog = document.getElementById('ac-step-dialog');
   var stepDialogBody = document.getElementById('ac-step-dialog-body');
+  /* The line above Klaar shows once the settings are read to the end. Until then the settings fade out under the space
+     above Klaar, so a section's own line never stands right above it as a second line. */
+  var stepDialogScroller = stepDialog && stepDialog.querySelector('.el-dialog-body');
+  function markStepDialogEnd() {
+    var scroller = stepDialogScroller;
+    scroller.classList.toggle('is-at-end', scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2);
+  }
+  if (stepDialogScroller) {
+    stepDialogScroller.addEventListener('scroll', markStepDialogEnd, { passive: true });
+    if (window.ResizeObserver) {
+      var stepDialogSize = new ResizeObserver(markStepDialogEnd);
+      stepDialogSize.observe(stepDialogScroller);
+      stepDialogSize.observe(stepDialogBody);
+    }
+  }
   function renderStepTools() {
     if (!stepDialog) return;
     var pair = currentModuleAndStep();
@@ -3413,6 +3511,7 @@
       var cDotBtn = document.createElement('button');
       cDotBtn.type = 'button';
       cDotBtn.className = 'el-dot-trigger';
+      cDotBtn.dataset.colorFor = 'canvas';
       cDotBtn.title = uiText('Change step color');
       cDotBtn.setAttribute('aria-label', uiText('Change step color'));
       cDotBtn.setAttribute('aria-haspopup', 'menu');
@@ -4248,7 +4347,11 @@
     var blk = ctx.blk, d = ctx.d, lang = ctx.lang, locField = ctx.locField;
     // UX-047: Explicit Poll vs Knowledge Check + per-option answer key & feedback
     var isGraded = d.graded !== undefined ? !!d.graded : (d.options || []).some(function (o) { return !!o.isCorrect; });
-    inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', [
+    // Academy: a short name that fits the field, with what it means under it in the list.
+    inspectorBodyEl.appendChild(fieldSelect(uiText('Question Mode'), isGraded ? 'graded' : 'poll', academyUi ? [
+      ['poll', uiText('builder.questionPoll'), uiText('builder.questionPollHint')],
+      ['graded', uiText('builder.questionGraded'), uiText('builder.questionGradedHint')],
+    ] : [
       ['poll', uiText('Poll / Opinion (no right or wrong)')],
       ['graded', uiText('Knowledge Check (graded answer key)')],
     ], function (v) {
@@ -4433,38 +4536,47 @@
         inspectorBodyEl.querySelector(academyUi ? card + ' > .el-insp-card-head > button' : card + ' input')?.focus({ preventScroll:true });
       };
       pHead.appendChild(pinHeading);
-      var pActs = document.createElement('div');
-      pActs.className = 'el-btn-row';
-      if ((d.pins || []).length > 1) {
-        var pUp = document.createElement('button');
-        pUp.type = 'button';
-        pUp.className = 'el-btn el-btn-sm';
-        pUp.textContent = '↑';
-        pUp.title = uiText('Move pin earlier');
-        pUp.disabled = idx === 0;
-        pUp.addEventListener('click', function () {
-          mutate(function () { swapEntries(d.pins, idx - 1, idx); }, { label: uiText('reorder pin') });
+      // Academy: moving and removing a point are the icon buttons of every list in the settings, beside its name.
+      if (academyUi) {
+        pHead.appendChild(listRow(idx, d.pins.length, function (delta) {
+          mutate(function () { swapEntries(d.pins, idx + delta, idx); }, { label: uiText('reorder pin') });
+        }, function () {
+          removeWithUndo(blk.id, d, 'pins', pin, idx, { remove: uiText('delete hotspot pin'), removed: uiText('Pin removed.'), restore: uiText('restore pin') });
+        }, pinHeading.textContent));
+      } else {
+        var pActs = document.createElement('div');
+        pActs.className = 'el-btn-row';
+        if ((d.pins || []).length > 1) {
+          var pUp = document.createElement('button');
+          pUp.type = 'button';
+          pUp.className = 'el-btn el-btn-sm';
+          pUp.textContent = '↑';
+          pUp.title = uiText('Move pin earlier');
+          pUp.disabled = idx === 0;
+          pUp.addEventListener('click', function () {
+            mutate(function () { swapEntries(d.pins, idx - 1, idx); }, { label: uiText('reorder pin') });
+          });
+          var pDn = document.createElement('button');
+          pDn.type = 'button';
+          pDn.className = 'el-btn el-btn-sm';
+          pDn.textContent = '↓';
+          pDn.title = uiText('Move pin later');
+          pDn.disabled = idx === d.pins.length - 1;
+          pDn.addEventListener('click', function () {
+            mutate(function () { swapEntries(d.pins, idx + 1, idx); }, { label: uiText('reorder pin') });
+          });
+          pActs.append(pUp, pDn);
+        }
+        var pDel = document.createElement('button');
+        pDel.type = 'button';
+        pDel.className = 'el-btn el-btn-danger el-btn-sm';
+        pDel.textContent = uiText('Remove');
+        pDel.addEventListener('click', function () {
+          removeWithUndo(blk.id, d, 'pins', pin, idx, { remove: uiText('delete hotspot pin'), removed: uiText('Pin removed.'), restore: uiText('restore pin') });
         });
-        var pDn = document.createElement('button');
-        pDn.type = 'button';
-        pDn.className = 'el-btn el-btn-sm';
-        pDn.textContent = '↓';
-        pDn.title = uiText('Move pin later');
-        pDn.disabled = idx === d.pins.length - 1;
-        pDn.addEventListener('click', function () {
-          mutate(function () { swapEntries(d.pins, idx + 1, idx); }, { label: uiText('reorder pin') });
-        });
-        pActs.append(pUp, pDn);
+        pActs.appendChild(pDel);
+        pHead.appendChild(pActs);
       }
-      var pDel = document.createElement('button');
-      pDel.type = 'button';
-      pDel.className = 'el-btn el-btn-danger el-btn-sm';
-      pDel.textContent = uiText('Remove');
-      pDel.addEventListener('click', function () {
-        removeWithUndo(blk.id, d, 'pins', pin, idx, { remove: uiText('delete hotspot pin'), removed: uiText('Pin removed.'), restore: uiText('restore pin') });
-      });
-      pActs.appendChild(pDel);
-      pHead.appendChild(pActs);
       pCard.appendChild(pHead);
 
       if (academyUi) {
@@ -6204,6 +6316,7 @@
     var trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'el-color-pill-trigger';
+    trigger.dataset.colorFor = 'setting:' + labelText;
     trigger.setAttribute('aria-haspopup', 'menu');
     trigger.setAttribute('aria-expanded', 'false');
     var dot = document.createElement('span');
@@ -9162,7 +9275,23 @@
   });
 
   var titleShown = document.getElementById('el-title-shown');
-  function showTitle() { if (titleShown) titleShown.textContent = titleInput.value; }
+  function showTitle() {
+    if (!titleShown) return;
+    titleShown.textContent = titleInput.value;
+    tipTitle();
+  }
+  /* The name in the bar ends in "…" when it is longer than its room; then pointing at it shows the whole name.
+     While it is being written there is no tip. The pointer reaches the field, or the name over it when the field
+     only reads (someone else edits), so both carry the tip. */
+  function tipTitle() {
+    if (!academyUi || !titleShown) return;
+    var cut = document.activeElement !== titleInput && titleShown.scrollWidth > titleShown.clientWidth + 1;
+    [titleInput, titleShown].forEach(function (node) {
+      if (cut) node.dataset.academyTip = titleInput.value;
+      else delete node.dataset.academyTip;
+    });
+  }
+  if (academyUi && titleShown && window.ResizeObserver) new ResizeObserver(tipTitle).observe(titleShown);
   function renderAll() {
     if (!state.exp) return;
     drawn = true;
@@ -9254,6 +9383,8 @@
       titleInput.rows = Math.max(1, Math.ceil((titleInput.scrollHeight - padding) / parseFloat(textStyle.lineHeight)));
     }
   }
+  titleInput.addEventListener('focus', tipTitle);
+  titleInput.addEventListener('blur', tipTitle);
   titleInput.addEventListener('focus', function () {
     if (!window.matchMedia('(max-width: 720px)').matches) return;
     titleWrap.classList.add('is-writing-title');
@@ -9444,6 +9575,31 @@
       (toPreview ? previewContainerEl : tab).focus({ preventScroll: true });
     });
   });
+  /* Academy: the modes are tabs. Tab reaches the chosen one; the arrow keys, Home and End move between them, and
+     Enter or Space opens one, as switching saves first. Each tab names the part of the page it shows. */
+  if (academyUi) {
+    var modeTabList = document.querySelector('.el-mode-tabs');
+    modeTabList.querySelectorAll('.el-mode-tab').forEach(function (tab) {
+      var panel = document.getElementById(tab.getAttribute('aria-controls'));
+      if (!panel) return;
+      panel.setAttribute('aria-labelledby', tab.id);
+      // The workspace for making stays the page's main landmark; the other two are the panels of their tabs.
+      if (panel.tagName !== 'MAIN') panel.setAttribute('role', 'tabpanel');
+    });
+    modeTabList.addEventListener('keydown', function (event) {
+      var tabs = Array.from(modeTabList.querySelectorAll('.el-mode-tab:not([hidden])'));
+      var at = tabs.indexOf(event.target);
+      var next = -1;
+      if (at < 0) return;
+      if (event.key === 'ArrowRight') next = (at + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (at - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      tabs[next].focus();
+    });
+  }
   var inspectorTabs = Array.from(document.querySelectorAll('.el-insp-tab'));
   inspectorTabs.forEach(function (tab, index) {
     tab.addEventListener('click', function () {
