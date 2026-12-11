@@ -83,6 +83,9 @@
     // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
     sharedPages: '',
+    // Which copy of the course the slides come from; another means a colleague edited the course.
+    courseVersion: '',
+    refetching: false,
   };
 
   var View = window.XpedSlideView;
@@ -120,6 +123,11 @@
     if (button.dataset.key) button.title = text + ' (' + button.dataset.key + ')';
   }
 
+  function stepAt(idx) {
+    var slide = idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
+    return slide ? slide.stepId : '';
+  }
+
   function currentSlide() {
     var idx = state.session ? Number(state.session.currentSlideIndex) || 0 : 0;
     return idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
@@ -140,6 +148,8 @@
       aggregates: state.aggregates,
       spotlightAnswer: state.spotlightAnswer,
       spotlightParticipantNum: state.spotlightParticipantNum,
+      // A notes screen with older slides fetches the new ones before it shows these numbers.
+      courseVersion: state.courseVersion,
     });
   }
 
@@ -245,11 +255,15 @@
     state.confirmed = null;
     state.sending = null;
     state.queued = [];
-    state.busy = state.starting = state.pollInFlight = state.restartAfterSave = false;
+    state.busy = state.starting = state.pollInFlight = state.restartAfterSave = state.refetching = false;
+    state.courseVersion = '';
+    state.waiting = null;
   }
 
   async function patchSession(patch) {
     if (!state.session) return;
+    // A slide is named by its step as well: when a colleague moved slides meanwhile, the server finds the one meant.
+    if ('currentSlideIndex' in patch) patch = Object.assign({}, patch, { currentStepId: stepAt(patch.currentSlideIndex) });
     var generation = state.generation;
     var layoutOnly = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages'; });
     var intent = 0;
@@ -321,6 +335,8 @@
       if (!state.queued.length) applyPresenterState(data, seq);
     } catch (err) {
       if (generation !== state.generation) return;
+      // The next question to the server gets a whole answer, so the screen cannot stay on a state the server never had.
+      state.etag = '';
       // Roll back dependent settings but still send deliberate moderation clicks.
       state.queued = state.queued.filter(function (item) { return 'toggleHideReflection' in item.patch; })
         .map(function (item) { return { patch: { toggleHideReflection: item.patch.toggleHideReflection }, intent: item.intent }; });
@@ -349,6 +365,15 @@
 
   function applyPresenterState(data, seq) {
     if (seq < state.appliedSeq) return;
+    // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
+    if (!data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion) {
+      state.etag = '';
+      // The newest of these answers, such as the one to a click, is shown once the slides are here.
+      if (!state.waiting || seq > state.waiting.seq) state.waiting = { data: data, seq: seq };
+      refetchSlides();
+      return;
+    }
+    if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
     state.appliedSeq = seq;
     state.session = data.session;
@@ -363,6 +388,76 @@
     broadcastNotes();
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
+  }
+
+  /* Somebody edited the course during the presentation. The server keeps the session on the step it showed, so
+     this screen only needs the new slides of this session: the same slide at another number stays as it is, with
+     its part and pages; a slide that changed is drawn again, without sliding in. */
+  function adoptSlides(data, idx) {
+    var shown = currentSlide();
+    state.slides = data.slides || [];
+    state.expedition = Object.assign({}, state.expedition, data.expedition || {});
+    state.courseVersion = data.courseVersion || '';
+    var next = idx >= 1 && idx <= state.slides.length ? state.slides[idx - 1] : null;
+    var content = function (slide) { return JSON.stringify(slide, function (key, value) { return key === 'presenterNotes' || key === 'slideIndex' ? undefined : value; }); };
+    if (shown && next && data.session.status !== 'ended' && content(shown) === content(next)) {
+      state.stageKey = stageKeyOf(idx, false);
+    } else if (shown || next) {
+      state.stageKey = '';
+      state.slideDir = 'still';
+    }
+  }
+
+  // The number of a step's slide: the one at `near` when it is there, else the copy closest to it, as the server finds it.
+  function stepNumber(slides, step, near) {
+    if (near >= 1 && near <= slides.length && slides[near - 1].stepId === step) return near;
+    var best = 0;
+    slides.forEach(function (slide, index) {
+      if (slide.stepId === step && (!best || Math.abs(index + 1 - near) < Math.abs(best - near))) best = index + 1;
+    });
+    return best;
+  }
+
+  // Fetches this session's slides with its state; one request at a time, and again at the next answer if it failed.
+  async function refetchSlides() {
+    if (state.refetching || !state.session) return;
+    state.refetching = true;
+    var generation = state.generation;
+    var seq = ++state.requestSeq;
+    var acted = state.intent;
+    try {
+      var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code) + '/presenter-state?slides=1', { cache: 'no-store' });
+      if (generation !== state.generation) return;
+      if (resp.status === 401 || resp.status === 403) return signInAgain();
+      if (!resp.ok) return;
+      var etag = resp.headers.get('ETag') || '';
+      var data = await resp.json();
+      if (generation !== state.generation || !data.slides) return;
+      state.etag = etag;
+      var waiting = state.waiting;
+      state.waiting = null;
+      if (state.intent !== acted && state.session) {
+        // The presenter clicked meanwhile: this answer is older than that click. The slide the click chose is kept,
+        // found in the new slides by its step, until the answer to the click arrives.
+        var chosen = currentSlide();
+        var near = Number(state.session.currentSlideIndex) || 0;
+        var idx = chosen ? stepNumber(data.slides, chosen.stepId, near) || Math.min(near, data.slides.length) : near;
+        adoptSlides(data, idx);
+        state.session = Object.assign({}, state.session, { currentSlideIndex: idx });
+        // Should the click fail, the screen goes back to what the server showed, in the new numbers.
+        state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
+        renderAll();
+        broadcastNotes();
+      } else {
+        // The slides and the numbers in this answer belong together, so the answer is shown even when another arrived.
+        applyPresenterState(data, Math.max(seq, state.appliedSeq));
+      }
+      if (waiting && waiting.seq > seq && waiting.data.courseVersion === state.courseVersion) applyPresenterState(waiting.data, waiting.seq);
+    } catch (_) {
+      /* The next answer of the server tells again that the course changed. */
+    } finally {
+      if (generation === state.generation) state.refetching = false;
+    }
   }
 
   async function pollState() {
@@ -634,10 +729,13 @@
   }
   function fitAgain() { fit = 0; fitDock(); }
   var dockWidth = 0;
+  var fitFrame = 0;
   new ResizeObserver(function () {
     if (dock.clientWidth === dockWidth) return;
     dockWidth = dock.clientWidth;
-    fitAgain();
+    // Fitting changes the bar it watches; in the next frame, so Safari does not report a loop of resizes.
+    cancelAnimationFrame(fitFrame);
+    fitFrame = requestAnimationFrame(fitAgain);
   }).observe(dock);
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitAgain);
 
@@ -684,8 +782,11 @@
 
   // The stage is drawn again only for another slide. Results, answers and the other
   // switches change the cards that are already there, so nothing jumps and open sources stay open.
+  function stageKeyOf(idx, isEnded) {
+    return [isEnded ? 'ended' : 'open', idx, isEnded && state.expedition && state.expedition.storesAnswers ? 1 : 0].join('|');
+  }
   function renderStage(slide, idx, isEnded) {
-    var key = [isEnded ? 'ended' : 'open', idx, isEnded && state.expedition && state.expedition.storesAnswers ? 1 : 0].join('|');
+    var key = stageKeyOf(idx, isEnded);
     if (key !== state.stageKey) {
       var announced = state.stageKey.split('|').slice(0, 2).join('|') !== key.split('|').slice(0, 2).join('|');
       state.stageKey = key;
@@ -940,6 +1041,7 @@
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
+      state.courseVersion = data.courseVersion || '';
       state.etag = '';
       state.stageKey = '';
       state.sharedParts = '';

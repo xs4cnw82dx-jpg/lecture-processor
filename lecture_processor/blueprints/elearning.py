@@ -70,7 +70,8 @@ def _guard_rate_limits():
             # A room on one venue network shares an address, so live answers get their own
             # wider bucket here and the live service also limits each phone.
             allowed, retry = limiter.check_rate_limit(
-                key='elearning:live:' + address, limit=900, window_seconds=60, runtime=runtime, local_only=True,
+                key='elearning:live:' + address, limit=elearning_live.ANSWERS_PER_NETWORK_PER_MINUTE, window_seconds=60,
+                runtime=runtime, local_only=True,
             )
         elif is_public:
             allowed, retry = _public_write_limit(runtime, address)
