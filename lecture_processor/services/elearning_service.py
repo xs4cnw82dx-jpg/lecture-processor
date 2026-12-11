@@ -605,6 +605,9 @@ def list_expeditions(runtime):
 def _insert_expedition(runtime, user, db, doc, *, source_id=None):
     if not doc.get('copying') and model.media_ids(doc):
         raise model.ElearningError('Create the expedition before attaching uploaded media.', 400)
+    if current_app.config.get('XPED_ACADEMY'):
+        # Version history counts edits from here; sharing and team changes later are no edits.
+        doc['_editedAt'] = doc['created_at']
 
     with_summary(doc)
 

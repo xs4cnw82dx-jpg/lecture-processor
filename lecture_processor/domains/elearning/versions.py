@@ -7,7 +7,7 @@ out what nobody sees, such as revision numbers, review marks, summaries and iden
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import difflib
 import html
 import json
@@ -47,6 +47,10 @@ def edit_day(ts: float) -> str:
     local = datetime.fromtimestamp(ts, ZONE)
     day = local.date() if local.hour >= DAY_STARTS_AT else local.date() - timedelta(days=1)
     return day.isoformat()
+
+
+def previous_day(day: str) -> str:
+    return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
 def content(course: dict) -> dict:

@@ -53,13 +53,29 @@ def _last_edit(course):
 DUE_FIELDS = ('_editedAt', '_versionDay', 'updated_at', 'created_at')
 
 
+def kept_day(course, ts):
+    """The day and last edit time of the version a content save at `ts` keeps, or None when it keeps none.
+
+    Every Academy course has `_editedAt` from its creation on. A course from before version history does not:
+    sharing and team changes also moved its `updated_at`, so its first content change always keeps a version,
+    dated by `updated_at` when that lies on an earlier day, else as the day before (time unknown).
+    """
+    today = versions.edit_day(ts)
+    edited = course.get('_editedAt')
+    if edited:
+        day = versions.edit_day(edited)
+        return (day, edited) if day != today and course.get('_versionDay') != day else None
+    created, updated = course.get('created_at'), course.get('updated_at') or course.get('created_at')
+    if not updated or (created and versions.edit_day(created) == today):
+        return None
+    day = versions.edit_day(updated)
+    kept = (day, updated) if day < today else (versions.previous_day(today), None)
+    return kept if course.get('_versionDay') != kept[0] else None
+
+
 def version_due(course, ts) -> bool:
-    """Whether a content save at `ts` keeps a version. Reads only `_editedAt`, `_versionDay` and `updated_at`."""
-    last = _last_edit(course)
-    if not last:
-        return False
-    day = versions.edit_day(last)
-    return day != versions.edit_day(ts) and course.get('_versionDay') != day
+    """Whether a content save at `ts` keeps a version. Reads only DUE_FIELDS."""
+    return kept_day(course, ts) is not None
 
 
 def keep(unit, expedition_id, before, after, *, changed=None):
@@ -76,9 +92,9 @@ def keep(unit, expedition_id, before, after, *, changed=None):
     if not changed:
         return
     ts = after['updated_at']
-    if version_due(before, ts):
-        last = _last_edit(before)
-        day = versions.edit_day(last)
+    due = kept_day(before, ts)
+    if due:
+        day, last = due
         blob = versions.pack(versions.content(before))
         if len(blob) <= _MAX_CONTENT_BYTES:
             unit.put(_path(expedition_id, day), {
@@ -93,20 +109,29 @@ def keep(unit, expedition_id, before, after, *, changed=None):
 
 
 def _after_commit(expedition_id, day):
-    """Prune and summarize once the save has committed. A retried transaction registers this only once."""
+    """Prune and count once the save has committed and its answer is sent, so the author does not wait.
+
+    A retried transaction registers this only once. A failure is logged; the save stands, the next
+    kept version prunes again, and the list shows the day without its count.
+    """
     if not has_request_context():
         return
     pending = g.setdefault('academy_versions_kept', set())
     if not pending:
         @after_this_request
         def finish(response):
-            for course_id, kept_day in sorted(g.get('academy_versions_kept') or ()):
-                try:
-                    finish_kept(_studio()._store(get_runtime()), course_id, kept_day)
-                except Exception:  # The save already succeeded; a later version catches up.
-                    logger.warning('Finishing the version of course %s for %s failed.', course_id, kept_day, exc_info=True)
+            db, kept = _studio()._store(get_runtime()), sorted(g.get('academy_versions_kept') or ())
+            response.call_on_close(lambda: _finish_quietly(db, kept))
             return response
     pending.add((expedition_id, day))
+
+
+def _finish_quietly(db, kept):
+    for course_id, version_day in kept:
+        try:
+            finish_kept(db, course_id, version_day)
+        except Exception:  # The save already succeeded.
+            logger.warning('Finishing the version of course %s for %s failed.', course_id, version_day, exc_info=True)
 
 
 def _days(db, expedition_id, fields=('day',)):
@@ -124,24 +149,31 @@ def finish_kept(db, expedition_id, day):
     index = next((i for i, row in enumerate(rows) if row['day'] == day), None)
     if index is None or 'summary' in rows[index]:
         return
-    kept = db.get(_path(expedition_id, day))
+    path = _path(expedition_id, day)
+    kept = db.get(path)
     if not kept:
         return
     if index == 0:
-        kept['summary'] = {'changes': 0, 'steps': 0}
+        totals = {'changes': 0, 'steps': 0}
     else:
         previous = db.get(_path(expedition_id, rows[index - 1]['day']))
         if not previous:
             return
-        kept['summary'] = versions.compare(versions.unpack(previous['content']), versions.unpack(kept['content']))['totals']
-    db.put(_path(expedition_id, day), kept)
+        totals = versions.compare(versions.unpack(previous['content']), versions.unpack(kept['content']))['totals']
+
+    def count(unit):
+        # Only the count is written, and only while the version exists: a course erased meanwhile stays erased.
+        if unit.get(path, fields=['day']) is not None:
+            unit.update_fields(path, {'summary': totals})
+
+    db.atomic(count)
 
 
 # Reading ------------------------------------------------------------------------------------------------
 
 
 def _entry(row, *, first=False):
-    return {'id': row['day'], 'day': row['day'], 'savedAt': row.get('savedAt') or 0, 'first': first,
+    return {'id': row['day'], 'day': row['day'], 'savedAt': row.get('savedAt'), 'first': first,
             **({'summary': row['summary']} if isinstance(row.get('summary'), dict) else {})}
 
 
@@ -162,10 +194,13 @@ def list_versions(runtime, expedition_id):
     items = [_entry(row, first=index == 0) for index, row in enumerate(rows)][::-1]
     if rows:
         newest = db.get(_path(expedition_id, rows[-1]['day']))
-        if newest:
-            current, _ = _current_entry(course, versions.unpack(newest['content']), studio.now())
-            if current:
-                items.insert(0, current)
+        try:
+            current, _ = _current_entry(course, versions.unpack(newest['content']), studio.now()) if newest else (None, None)
+        except Exception:  # The kept days still show; only the comparison with now is left out.
+            logger.warning('Comparing course %s with its newest version failed.', expedition_id, exc_info=True)
+            current = None
+        if current:
+            items.insert(0, current)
     return jsonify(versions=items, limit=MAX_VERSIONS)
 
 
@@ -206,16 +241,16 @@ def version_changes(runtime, expedition_id, version_id):
 # Copying ------------------------------------------------------------------------------------------------
 
 
-def copy_stamp(ts, language):
-    """'10 dec. 2026, 17:42' or '10. Dez. 2026, 17:42', in Amsterdam time."""
-    local = datetime.fromtimestamp(ts, ZONE)
+def copy_stamp(ts, language, day=None):
+    """'10 dec. 2026, 17:42' or '10. Dez. 2026, 17:42', in Amsterdam time; without a time, the day only."""
     language = 'de' if language == 'de' else 'nl'
-    day = f'{local.day}.' if language == 'de' else str(local.day)
-    return f'{day} {_MONTHS[language][local.month - 1]} {local.year}, {local:%H:%M}'
+    local = datetime.fromtimestamp(ts, ZONE) if ts else datetime.fromisoformat(day)
+    stamp = f"{local.day}{'.' if language == 'de' else ''} {_MONTHS[language][local.month - 1]} {local.year}"
+    return f'{stamp}, {local:%H:%M}' if ts else stamp
 
 
-def copy_title(title, ts, language):
-    suffix = f' ({copy_stamp(ts, language)})'
+def copy_title(title, ts, language, day=None):
+    suffix = f' ({copy_stamp(ts, language, day)})'
     return (title[:200 - len(suffix)].rstrip() + suffix).strip()
 
 
@@ -238,7 +273,7 @@ def copy_version(runtime, expedition_id, version_id):
     model.require_unique_structure(content)
     options = request.get_json(silent=True)
     language = options.get('interfaceLanguage') if isinstance(options, dict) else ''
-    content['title'] = copy_title(content['title'], kept.get('savedAt') or 0, language)
+    content['title'] = copy_title(content['title'], kept.get('savedAt'), language, kept['day'])
     content['localizedTitle'][content['defaultLanguage']] = content['title']
 
     wanted = sorted(model.media_ids(content))

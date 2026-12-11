@@ -79,3 +79,13 @@ def _add_time_travel(app, repository):
             if key in course:
                 course[key] -= days * 86400
         return jsonify(ok=True)
+
+    @app.post('/api/preview/courses/<course_id>/edited-at')
+    def place_last_edit(course_id):
+        moment = (request.get_json(silent=True) or {}).get('at')
+        course = repository.data.get('elearning_expeditions/' + course_id)
+        if course is None or type(moment) not in (int, float) or not course.get('created_at', 0) - 400 * 86400 < moment:
+            return jsonify(error='Unknown course or moment.'), 400
+        course['created_at'] = min(course.get('created_at', moment), moment)
+        course['updated_at'] = course['_editedAt'] = moment
+        return jsonify(ok=True)

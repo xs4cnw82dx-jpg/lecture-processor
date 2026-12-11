@@ -58,13 +58,23 @@ test('the course page keeps a version per edited day, shows what changed per ste
   const days = page.getByRole('tablist', { name: 'Bewaarde dagen' }).getByRole('tab');
   await expect(days).toHaveCount(3);
   await expect(days.nth(0)).toContainText('Vandaag');
+  await expect(days.nth(0)).toContainText('2 wijzigingen');
   await expect(days.nth(2)).toContainText('Oudste bewaarde versie');
   await expect(days.nth(0)).toHaveAttribute('aria-selected', 'true');
+
+  // An edit on the course page itself shows up when the tab opens again.
+  await tabs.filter({ hasText: 'Overzicht' }).click();
+  await page.locator('#xc-kind-button').click();
+  await page.getByRole('option', { name: 'E-learning én presentatie' }).click();
+  await expect(page.getByText('Soort opgeslagen.')).toBeVisible();
+  await tabs.filter({ hasText: 'Versiegeschiedenis' }).click();
+  await expect(days.nth(0)).toContainText('3 wijzigingen');
+  await expect(page.getByRole('tabpanel')).toContainText('Soort: Interactieve presentatie → E-learning én presentatie');
   const panel = page.getByRole('tabpanel');
   // Today: one step moved to the next station, named in both stations.
   await expect(panel.locator('.xc-change-step').filter({ hasText: 'Waarom denk je dat mensen pijn voelen?' }))
     .toContainText('Stap hierheen verplaatst uit station 1');
-  await expect(panel.locator('.xc-change-group').first()).toContainText('Stap verplaatst naar station 2');
+  await expect(panel.locator('.xc-change-group[data-place="station"]').first()).toContainText('Stap verplaatst naar station 2');
 
   // Arrow keys move between days; Enter shows the day.
   await days.nth(0).focus();
@@ -116,6 +126,11 @@ test('on a phone the chosen day comes into view and the changes fit the screen',
   const id = await courseWithHistory(request, academyOrigin, 'Op de telefoon');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+  // The course tabs scroll sideways here; the open one is shown, and neither the page nor focus moved for it.
+  const open = page.locator('.xc-tabs a[aria-current="page"]');
+  await expect(open).toHaveText('Versiegeschiedenis');
+  await expect(open).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
   const days = page.getByRole('tab');
   await expect(days).toHaveCount(3);
   await days.nth(1).click();
@@ -125,4 +140,36 @@ test('on a phone the chosen day comes into view and the changes fit the screen',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await days.nth(2).click();
   await expect(panel.getByRole('status')).toContainText('Dit is de oudste bewaarde versie');
+});
+
+// The Amsterdam moment of a wall-clock time, a number of days before today.
+async function amsterdamMoment(page, daysAgo, hour, minute) {
+  return page.evaluate(([back, h, m]) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(Date.now() - back * 86400000).map(part => [part.type, part.value]));
+    const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, h, m) / 1000;
+    const shown = seconds => new Intl.DateTimeFormat('en', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(seconds * 1000);
+    // Amsterdam is one or two hours ahead of UTC.
+    return [wall - 3600, wall - 7200].find(seconds => shown(seconds) === String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'));
+  }, [daysAgo, hour, minute]);
+}
+
+test('an edit after midnight counts for the evening before and shows its own date and time', async ({ academyPage: page, academyOrigin, request }) => {
+  const id = await createCourse(request, academyOrigin, 'Nachtwerk');
+  await page.goto(academyOrigin + '/expedities/' + id);
+  const moment = await amsterdamMoment(page, 2, 1, 30);
+  expect((await request.post(academyOrigin + '/api/preview/courses/' + id + '/edited-at', { data: { at: moment } })).ok()).toBe(true);
+  await save(request, academyOrigin, id, course => { step(course, 'stp_3').title.nl = 'Feit of fabel?'; });
+  await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+  const days = page.getByRole('tab');
+  await expect(days).toHaveCount(2);
+  const nightDate = await page.evaluate(seconds => new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'short', day: 'numeric', month: 'short' }).format(seconds * 1000), moment);
+  await expect(days.nth(1).locator('.xc-history-meta')).toHaveText(nightDate + ' 01:30 · Oudste bewaarde versie');
+  await days.nth(1).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Kopie maken van deze versie' }).click();
+  const longDate = await page.evaluate(seconds => new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(seconds * 1000), moment);
+  await expect(page.getByRole('dialog')).toContainText('met de stand van ' + longDate + ', 01:30.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Kopie maken' }).click();
+  const dayNumber = await page.evaluate(seconds => new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric' }).format(seconds * 1000), moment);
+  await expect(page.locator('.xc-history-copied')).toContainText(new RegExp('Nachtwerk \\(' + dayNumber + ' [a-z]{3}\\.? \\d{4}, 01:30\\)'));
 });
