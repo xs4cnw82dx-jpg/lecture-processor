@@ -1,13 +1,14 @@
 const { test, expect } = require('./helpers/academy-service');
+const Model = require('../static/js/elearning-model');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const COLLEAGUE = { Authorization: 'Bearer academy-preview-editor', 'X-Elearning-Session': 'ses_colleague_tab' };
 const AUTHOR_NOTE = 'Foto vervangen door een eigen beeld.';
 const SPEAKER_NOTE = 'Vraag de zaal eerst wat ze zelf denken.';
 
-/* A presentation shared with a co-author, who opened it in the editor first and so has the editing turn. The fourth
-   step of the first station has notes for colleagues and speaker notes. */
-async function courseInColleagueHands(request, origin) {
+/* A presentation shared with a co-author. The fourth step of the first station has notes for colleagues and speaker
+   notes. */
+async function sharedCourse(request, origin) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   Object.assign(starter.modules[0].steps[3], { authorNotes: AUTHOR_NOTE, presenterNotes: SPEAKER_NOTE });
   const created = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: starter });
@@ -16,12 +17,36 @@ async function courseInColleagueHands(request, origin) {
   expect((await request.post(origin + '/api/elearning/expeditions/' + course.id + '/sharing', {
     headers: AUTH, data: { action: 'add_member', email: 'editor@example.test', role: 'edit' },
   })).ok()).toBe(true);
+  return course;
+}
+
+// The co-author opens the course in the editor of their own and so gets the editing turn, or takes it over.
+async function colleagueTakesTurn(request, origin, course, takeover = false) {
   const turn = await (await request.post(origin + '/api/elearning/expeditions/' + course.id + '/lease', {
-    headers: COLLEAGUE, data: { action: 'acquire' },
+    headers: COLLEAGUE, data: { action: 'acquire', takeover },
   })).json();
   expect(turn.granted).toBe(true);
-  return Object.assign(course, { colleagueTurn: turn.lease_token });
+  course.colleagueTurn = turn.lease_token;
 }
+
+async function courseInColleagueHands(request, origin) {
+  const course = await sharedCourse(request, origin);
+  await colleagueTakesTurn(request, origin, course);
+  return course;
+}
+
+// The co-author saves the course with the first step renamed.
+async function colleagueRenamesFirstStep(request, origin, course, title) {
+  const saved = await stored(request, origin, course);
+  saved.modules[0].steps[0].title.nl = title;
+  const put = await request.put(origin + '/api/elearning/expeditions/' + course.id, {
+    headers: COLLEAGUE, data: { ...saved, lease_token: course.colleagueTurn, base_revision: saved.revision },
+  });
+  expect(put.ok()).toBe(true);
+}
+
+// What the editor sends besides the course itself when it saves.
+const SAVE_FIELDS = ['lease_token', 'base_revision', 'editedLanguage', 'compactReply'];
 
 async function stored(request, origin, course) {
   return (await (await request.get(origin + '/api/elearning/expeditions/' + course.id, { headers: AUTH })).json()).expedition;
@@ -43,7 +68,7 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
   const banner = page.locator('#el-lease-banner');
   await expect(banner).toContainText('editor bewerkt deze expeditie');
-  await expect(banner).toContainText('Je kunt alles bekijken, maar niets wijzigen.');
+  await expect(banner).toContainText('Je kunt alles bekijken en vertalen, maar verder niets wijzigen.');
 
   // The outline scrolls with the wheel down to the last station, whose steps can be shown.
   const outline = page.locator('#el-outline');
@@ -55,6 +80,10 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   await outline.locator('.el-step-row', { hasText: lastStep.title.nl }).click();
   await expect(page.locator('#el-canvas-card h1')).toHaveText(lastStep.title.nl);
   await expect(page.locator('#el-canvas-crumb')).toContainText('Station 4');
+  // The end cards show, and their page does not ask to click to change a text.
+  await page.locator('#el-nav-end-cards').click();
+  await expect(page.locator('#el-canvas-card .ec-intro')).toHaveText(/De antwoorden zijn voorbeelden\.$/);
+  await expect(page.locator('#el-canvas-card .ec-intro')).not.toContainText('Klik op een titel');
 
   // Step 4 of the first station shows on the canvas; its title takes no typing.
   const step = course.modules[0].steps[3];
@@ -91,6 +120,20 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   await stationName.click();
   await page.keyboard.type('xyz');
   await expect(stationName).toHaveValue(course.modules[0].title.nl);
+  // With the keyboard on it, the field keeps the look of a value that cannot be changed.
+  expect(await stationName.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgb(255, 255, 255)');
+  // The switches and choices that follow can be reached with the keyboard, say they are unavailable, and stay as set.
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-disabled'))).toBe('true');
+  const visible = inspector.getByRole('switch', { name: /Zichtbaar via de deelnemerslink/ });
+  await expect(visible).toHaveAttribute('aria-disabled', 'true');
+  const wasVisible = await visible.isChecked();
+  await visible.focus();
+  await expect(visible).toBeFocused();
+  await page.keyboard.press('Space');
+  // A click by pointer, which Playwright otherwise holds back on a control that says it is unavailable.
+  await visible.click({ force: true });
+  expect(await visible.isChecked()).toBe(wasVisible);
   await inspector.getByRole('tab', { name: 'Vormgeving' }).click();
   await expect(inspector.getByRole('button', { name: /Warm zand/ })).toHaveAttribute('aria-pressed', 'true');
   await inspector.getByRole('tab', { name: 'Talen' }).click();
@@ -117,6 +160,19 @@ test('while a co-author edits, every part of the editor opens and scrolls, and n
   expect(saved.revision).toBe(course.revision);
   expect(saved.modules[0].steps[3].title.nl).toBe(step.title.nl);
   expect(saved.modules[0].steps[3].authorNotes).toBe(AUTHOR_NOTE);
+
+  // Nothing typed while reading waits in the page either: after taking over, the first save carries only the new edit.
+  await page.getByRole('tab', { name: 'Maken' }).click();
+  await banner.getByRole('button', { name: 'Bewerking overnemen' }).click();
+  await expect(banner).toBeHidden();
+  const firstSave = page.waitForRequest(req => req.method() === 'PUT' && new URL(req.url()).pathname === '/api/elearning/expeditions/' + course.id);
+  await page.locator('#el-author-notes').fill('Nieuw');
+  const sent = JSON.parse((await firstSave).postData());
+  SAVE_FIELDS.forEach(field => delete sent[field]);
+  const expected = JSON.parse(JSON.stringify(saved));
+  expected.modules[0].steps[3].authorNotes = 'Nieuw';
+  Model.syncCheckups(expected);
+  expect(sent).toEqual(expected);
 });
 
 test('taking over the editing turn makes the editor editable again without a reload', async ({ academyPage: page, academyOrigin, request }) => {
@@ -130,6 +186,9 @@ test('taking over the editing turn makes the editor editable again without a rel
 
   await banner.getByRole('button', { name: 'Bewerking overnemen' }).click();
   await expect(banner).toBeHidden();
+  // The keyboard continues at the workspace, and a screen reader hears that the course can be changed again.
+  await expect(page.locator('#el-mode-edit')).toBeFocused();
+  await expect(page.locator('#el-outline-live')).toHaveText('Je kunt nu bewerken.');
   await expect(page.locator('#el-add-module-btn')).toBeVisible();
   const title = page.locator('#el-canvas-card h1');
   await title.click();
@@ -145,25 +204,132 @@ test('taking over the editing turn makes the editor editable again without a rel
   }).toEqual(['Pijn is echt', 'Nieuwe notitie']);
 });
 
-test('what a co-author saves appears for the reader without a reload', async ({ academyPage: page, academyOrigin, request }) => {
+test('what a co-author saves appears for the reader without a reload, and the notice speaks only when the editing turn changes', async ({ academyPage: page, academyOrigin, request }) => {
   await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 800 });
   const course = await courseInColleagueHands(request, academyOrigin);
+  const asked = [];
+  const fetched = [];
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith('/revision')) asked.push(path);
+    if (req.method() === 'GET' && path === '/api/elearning/expeditions/' + course.id) fetched.push(path);
+  });
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
-  await expect(page.locator('#el-lease-banner')).toBeVisible();
+  const banner = page.locator('#el-lease-banner');
+  await expect(banner).toContainText('editor bewerkt deze expeditie');
   const outline = page.locator('#el-outline');
   await expect(outline).toContainText(course.modules[0].steps[0].title.nl);
-
-  // The co-author renames the first step and saves.
-  const saved = await stored(request, academyOrigin, course);
-  saved.modules[0].steps[0].title.nl = 'Wat is pijn voor jou?';
-  const put = await request.put(academyOrigin + '/api/elearning/expeditions/' + course.id, {
-    headers: COLLEAGUE, data: { ...saved, lease_token: course.colleagueTurn, base_revision: saved.revision },
+  // How often the notice, a live region, is written while the course is followed.
+  await page.evaluate(() => {
+    window.noticeWrites = 0;
+    new MutationObserver(records => { window.noticeWrites += records.length; })
+      .observe(document.getElementById('el-lease-message'), { childList: true, characterData: true, subtree: true });
   });
-  expect(put.ok()).toBe(true);
+
+  // Nothing changed: the editor asks, and the notice stays as it is.
+  await page.clock.fastForward('00:21');
+  await expect.poll(() => asked.length).toBe(1);
+  await page.clock.fastForward('00:21');
+  await expect.poll(() => asked.length).toBe(2);
+  expect(await page.evaluate(() => window.noticeWrites)).toBe(0);
+
+  // The co-author saves: the renamed step appears where the reader is.
+  await colleagueRenamesFirstStep(request, academyOrigin, course, 'Wat is pijn voor jou?');
   await page.clock.fastForward('00:21');
   await expect(outline.locator('.el-step-row', { hasText: 'Wat is pijn voor jou?' })).toBeVisible();
   await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+  expect(await page.evaluate(() => window.noticeWrites)).toBe(0);
+
+  // A hidden tab does not ask.
+  await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }));
+  const whileShown = asked.length;
+  await page.clock.fastForward('01:05');
+  expect(asked.length).toBe(whileShown);
+  await page.evaluate(() => { delete document.visibilityState; });
+  await page.clock.fastForward('00:21');
+  await expect.poll(() => asked.length).toBeGreaterThan(whileShown);
+
+  // The co-author closes the editor: the notice says nobody edits now, and its button takes the turn.
+  expect((await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/lease', {
+    headers: COLLEAGUE, data: { action: 'release' },
+  })).ok()).toBe(true);
+  await page.clock.fastForward('00:21');
+  await expect(banner).toContainText('Niemand bewerkt deze expeditie nu.');
+  await expect(banner).toHaveAttribute('data-tone', 'info');
+  await banner.getByRole('button', { name: 'Bewerken', exact: true }).click();
+  await expect(banner).toBeHidden();
+  await expect(page.locator('#el-mode-edit')).not.toHaveAttribute('data-read-only', '');
+  await expect(page.locator('#el-mode-edit')).toBeFocused();
+
+  // With the editing turn the editor no longer draws a saved version; it only checks that it still has the turn.
+  const drawnBefore = fetched.length;
+  const checkedBefore = asked.length;
+  await page.clock.fastForward('00:31');
+  await expect.poll(() => asked.length).toBeGreaterThan(checkedBefore);
+  expect(fetched.length).toBe(drawnBefore);
+});
+
+test('the course is not replaced while this tab has edits of its own that are not saved', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const course = await sharedCourse(request, academyOrigin);
+  const station = course.modules[0];
+  const asked = [];
+  page.on('request', req => { if (new URL(req.url()).pathname.endsWith('/revision')) asked.push(req.url()); });
+  await page.route(url => url.pathname === '/api/elearning/expeditions/' + course.id, route => (
+    route.request().method() === 'PUT' ? route.fulfill({ status: 503, json: { error: 'Tijdelijk niet bereikbaar' } }) : route.continue()));
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + station.id + '&step=' + station.steps[3].id);
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await page.locator('#el-notes-drawer summary').click();
+  await page.locator('#el-author-notes').fill('Mijn notitie');
+  await page.clock.fastForward('00:01');
+  await expect(page.locator('#el-save-state')).toHaveText('Niet opgeslagen');
+
+  // The co-author takes over and saves; this tab learns it at its next check of the turn.
+  await colleagueTakesTurn(request, academyOrigin, course, true);
+  await colleagueRenamesFirstStep(request, academyOrigin, course, 'Wat is pijn voor jou?');
+  await page.clock.fastForward('00:41');
+  await expect(page.locator('#el-lease-banner')).toContainText('editor bewerkt deze expeditie');
+  await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+  asked.length = 0;
+  await page.clock.fastForward('01:05');
+  expect(asked).toEqual([]);
+  await expect(page.locator('#el-author-notes')).toHaveValue('Mijn notitie');
+  await expect(page.locator('#el-outline')).not.toContainText('Wat is pijn voor jou?');
+  await expect(page.getByRole('button', { name: 'Mijn concept downloaden' })).toBeVisible();
+});
+
+test('when the turn goes to a co-author, what was open to change the course closes and the editor reads', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const course = await sharedCourse(request, academyOrigin);
+  const writes = writesOf(page);
+  const station = course.modules[0];
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?module=' + station.id + '&step=' + station.steps[3].id);
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await page.getByRole('button', { name: 'Blok aan het einde toevoegen' }).click();
+  const picker = page.locator('#el-block-picker-dialog');
+  await expect(picker).toBeVisible();
+
+  await colleagueTakesTurn(request, academyOrigin, course, true);
+  await page.clock.fastForward('00:41');
+  await expect(picker).toBeHidden();
+  await expect(page.locator('#el-lease-banner')).toContainText('editor bewerkt deze expeditie');
+  await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+  await expect(page.locator('#el-canvas-card h1')).not.toHaveAttribute('contenteditable', /.+/);
+
+  // The station dialog closes as well, when it was open.
+  await page.locator('#el-lease-banner').getByRole('button', { name: 'Bewerking overnemen' }).click();
+  await expect(page.locator('#el-lease-banner')).toBeHidden();
+  await page.getByRole('button', { name: 'Station toevoegen' }).click();
+  const recipe = page.locator('#el-module-recipe-dialog');
+  await expect(recipe).toBeVisible();
+  await colleagueTakesTurn(request, academyOrigin, course, true);
+  await page.clock.fastForward('00:41');
+  await expect(recipe).toBeHidden();
+  await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+  expect(writes).toEqual([]);
 });
 
 test('when the saved version cannot be fetched during a take-over, the editor stays open to read and can try again', async ({ academyPage: page, academyOrigin, request }) => {
@@ -210,6 +376,9 @@ test('the table of balance items opens to read while a co-author edits, and scro
   await page.getByRole('button', { name: 'Items bekijken' }).click();
   const dialog = page.getByRole('dialog', { name: 'Items van de weegschaal' });
   await expect(dialog).toContainText('editor bewerkt deze expeditie');
+  // The table is read, so it does not speak of saving or filling in.
+  await expect(dialog).toContainText('Grijze tekst is wat deelnemers zien zolang er niets is ingevuld.');
+  await expect(dialog).not.toContainText('Wijzigingen worden meteen opgeslagen.');
   const first = dialog.getByRole('textbox', { name: 'Item' }).first();
   await expect(first).toHaveValue(balance.data.factors[0].label.nl);
   await first.click();
@@ -233,7 +402,7 @@ async function iconClearsText(page) {
   });
 }
 
-for (const [language, text] of [['nl', 'Je kunt alles bekijken, maar niets wijzigen.'], ['de', 'Sie können alles ansehen, aber nichts ändern.']]) {
+for (const [language, text] of [['nl', 'Je kunt alles bekijken en vertalen, maar verder niets wijzigen.'], ['de', 'Sie können alles ansehen und übersetzen, aber sonst nichts ändern.']]) {
   test(`the icon of the editing notice stands clear of its text (${language})`, async ({ academyPage: page, academyOrigin, request }) => {
     const course = await courseInColleagueHands(request, academyOrigin);
     await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);

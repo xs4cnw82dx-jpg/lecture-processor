@@ -401,18 +401,27 @@
 /* ---- Academy editor without the editing turn: the course to read (elearning-builder.js, lockForReading) ---------
    Everything opens and scrolls. Fields show their value on sand, without the frame of a field that takes typing;
    choices and switches show what is set, at full colour; buttons that only change something are left out. */
-[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(:focus) {
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly] {
   border-color: var(--theme-surface-soft);
   background: var(--theme-surface-soft);
   box-shadow: none;
+  color: var(--theme-ink);
+  cursor: default;
 }
-[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly] { color: var(--theme-ink); cursor: default; }
+/* A field that has the keyboard keeps its read-only look, with the ring that shows where the keyboard is. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:focus { border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
 [data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(input, textarea)[readonly]:not(.el-notes-drawer textarea)::placeholder { color: transparent; }
-[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(button, input, select)[data-read-only]:disabled {
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(button, input, select)[data-read-only] {
   opacity: 1;
   cursor: default;
   transform: none;
 }
+/* What is kept still does not answer the pointer either. */
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) :is(button, input)[data-read-only][aria-disabled="true"]:hover {
+  transform: none;
+  box-shadow: none;
+}
+[data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) .el-choice[data-read-only][aria-disabled="true"]:not([aria-pressed="true"]):hover { border-color: var(--theme-control-border); }
 /* A list to choose from shows its choice as a value, without the arrow that opens it. */
 [data-product="academy"] :is(#el-mode-edit[data-read-only], #ac-step-dialog-body, .el-items-dialog[data-read-only]) button[aria-haspopup][data-read-only] {
   border-color: var(--theme-surface-soft);

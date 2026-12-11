@@ -346,7 +346,9 @@
   function canEditStructure() { return state.role === 'owner' || state.role === 'edit'; }
   // In the Academy an author without the editing turn (someone else, or another tab, has it) reads the course:
   // every part opens and scrolls, nothing changes. Lecture Processor closes its workspace instead (syncEditState).
-  function readOnlyView() { return !!academyUi && canEditStructure() && !state.leaseToken; }
+  // Until the first answer about the turn arrives, the workspace waits (syncEditState) instead of showing itself read-only.
+  var turnKnown = false;
+  function readOnlyView() { return !!academyUi && canEditStructure() && turnKnown && !state.leaseToken; }
   // Whether the editor offers ways to change the course now: typing on the slide, adding, moving and deleting.
   function canChange() { return canEditStructure() && !readOnlyView(); }
 
@@ -603,6 +605,8 @@
         : res.expedition;
       acceptedCourse = clone(saved);
       state.exp.revision = saved.revision;
+      // The time of the save as well, so a later merge does not count the stale time as an edit of this tab.
+      if (academyUi) state.exp.updated_at = saved.updated_at;
       syncReviewFlags(saved);
       savedVersion = version;
       if (version === saveVersion) {
@@ -783,9 +787,20 @@
 
   /* Says in the banner who has the editing turn and when they were last active. Returns their name. */
   var editsElsewhere = false;
+  // Who the banner names: [name, same account], or 'free' when nobody has the turn. The banner is a live region,
+  // so following the course rewrites it only when this changes.
+  var whoShown = '';
+  // Nobody has the editing turn: the banner's button takes it without taking it from anyone.
+  var turnFree = false;
   function showWhoEdits(res) {
     editsElsewhere = !!res.same_account;
+    turnFree = false;
     var edName = (res.editor && res.editor.name) || uiText('A collaborator');
+    whoShown = JSON.stringify([edName, editsElsewhere]);
+    if (academyUi) {
+      leaseBanner.dataset.tone = 'warning';
+      if (!resolveConflict) document.getElementById('el-takeover-btn').textContent = uiText('Take Over Editing');
+    }
     var agoSec = (res.editor && res.editor.updated_at) ? Math.max(1, Math.round(Date.now() / 1000 - res.editor.updated_at)) : 0;
     var agoTxt = '';
     if (agoSec) {
@@ -807,53 +822,119 @@
     return edName;
   }
 
-  /* Reading only, the Academy editor follows the course as it is saved elsewhere. While the tab shows the workspace it
-     asks every 20 seconds for the revision; when that changed, it draws the saved version where the reader is. Nothing
-     is replaced while this tab has changes of its own that are not saved. */
+  /* The Academy editor watches the editing turn while the tab shows. Reading only, it asks every 20 seconds for the
+     revision and draws the saved version where the reader is when it changed; nothing is replaced while this tab has
+     changes of its own that are not saved. With the turn, it asks every 10 seconds whether it still has it, so a
+     take-over elsewhere shows within seconds and not at the next renewal. One timer does both. */
   var FOLLOW_EVERY = 20000;
+  var HOLD_EVERY = 10000;
   var followTimer = 0;
-  function followSaved() {
+  var watching = '';
+  // When the turn this tab holds runs out, as the server said at the last grant.
+  var grantExpires = 0;
+  function watchTurn() {
+    var mode = !academyUi || !state.exp || leavingAccount ? '' : readOnlyShown ? 'read' : state.leaseToken ? 'hold' : '';
+    if (mode === watching && followTimer) return;
     clearTimeout(followTimer);
-    if (!readOnlyShown) return;
+    followTimer = 0;
+    watching = mode;
+    if (!mode) return;
     followTimer = setTimeout(async function () {
-      var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
-      var calm = function () {
-        return readOnlyView() && state.mode === 'edit' && document.visibilityState === 'visible' && !mergingSaved
-          && !resolveConflict && !leavingAccount && savedVersion === saveVersion && !hasPendingTranslations();
-      };
+      followTimer = 0;
       try {
-        if (!calm()) return;
-        var now = await api(base + '/revision');
-        if (calm() && now.editor && !leaseBanner.hidden) showWhoEdits({ same_account: editsElsewhere, editor: now.editor });
-        if (!calm() || !state.exp || now.revision === state.exp.revision) return;
-        var latest = (await api(base)).expedition;
-        if (!calm()) return;
-        acceptedCourse = clone(latest);
-        state.exp = latest;
-        if (state.selectedTarget.type === 'step' && !currentModuleAndStep().step) {
-          state.selectedTarget = { type: 'startPage' };
-          state.selectedBlockId = '';
-        } else if (state.selectedBlockId && !currentBlock()) state.selectedBlockId = '';
-        state.undoStack = [];
-        state.redoStack = [];
-        // A reader who moves through the outline with the keyboard keeps their place in it.
-        var active = document.activeElement;
-        var row = active && outlineModulesEl.contains(active) && active.closest('[data-step-id], [data-toggle-mod], .el-module-title-btn');
-        var place = !row ? '' : row.dataset.stepId ? '.el-step-row[data-step-id="' + CSS.escape(row.dataset.stepId) + '"]'
-          : row.dataset.toggleMod ? '[data-toggle-mod="' + CSS.escape(row.dataset.toggleMod) + '"]'
-            : '[data-mod-id="' + CSS.escape(row.closest('[data-mod-id]').dataset.modId) + '"] .el-module-title-btn';
-        renderAll();
-        if (place && !outlineModulesEl.contains(document.activeElement)) restoreOutlineFocus(place);
+        if (mode === 'read') await followCourse();
+        else await checkTurn();
       } catch (_) {
         /* Offline for a moment: the next question follows. */
       } finally {
-        followSaved();
+        watchTurn();
       }
-    }, FOLLOW_EVERY);
+    }, mode === 'read' ? FOLLOW_EVERY : HOLD_EVERY);
   }
+  function courseUrl() { return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId); }
+  async function checkTurn() {
+    var holding = function () {
+      return !!state.leaseToken && document.visibilityState === 'visible' && !mergingSaved && !resolveConflict && !leavingAccount;
+    };
+    if (!holding()) return;
+    var now = await api(courseUrl() + '/revision');
+    // Someone took the turn, or it ran out: asking for it again says which, and shows the course to read when it is gone.
+    if (holding() && (!now.editor || now.editor.expires_at !== grantExpires)) {
+      writing = writing.then(function () { return acquireLease(false); });
+    }
+  }
+  async function followCourse() {
+    var calm = function () {
+      return readOnlyView() && state.mode === 'edit' && document.visibilityState === 'visible' && !mergingSaved
+        && !resolveConflict && !leavingAccount && savedVersion === saveVersion && !hasPendingTranslations();
+    };
+    if (!calm()) return;
+    var now = await api(courseUrl() + '/revision');
+    if (calm() && !leaseBanner.hidden) followWho(now.editor);
+    if (!calm() || !state.exp || now.revision === state.exp.revision) return;
+    var latest = (await api(courseUrl())).expedition;
+    if (!calm()) return;
+    acceptedCourse = clone(latest);
+    state.exp = latest;
+    if (state.selectedTarget.type === 'step' && !currentModuleAndStep().step) {
+      state.selectedTarget = { type: 'startPage' };
+      state.selectedBlockId = '';
+    } else if (state.selectedBlockId && !currentBlock()) state.selectedBlockId = '';
+    state.undoStack = [];
+    state.redoStack = [];
+    // A reader who moves through the outline with the keyboard keeps their place in it.
+    var active = document.activeElement;
+    var row = active && outlineModulesEl.contains(active) && active.closest('[data-step-id], [data-toggle-mod], .el-module-title-btn');
+    var place = !row ? '' : row.dataset.stepId ? '.el-step-row[data-step-id="' + CSS.escape(row.dataset.stepId) + '"]'
+      : row.dataset.toggleMod ? '[data-toggle-mod="' + CSS.escape(row.dataset.toggleMod) + '"]'
+        : '[data-mod-id="' + CSS.escape(row.closest('[data-mod-id]').dataset.modId) + '"] .el-module-title-btn';
+    renderAll();
+    if (place && !outlineModulesEl.contains(document.activeElement)) restoreOutlineFocus(place);
+  }
+
+  /* Follows who has the editing turn. The banner changes only when someone else takes it or nobody has it any more;
+     the time since they were last active is not followed, so the live region does not speak every 20 seconds. */
+  function followWho(editor) {
+    if (whoShown === 'error') return;
+    if (!editor) {
+      if (whoShown === 'free') return;
+      whoShown = 'free';
+      // Nobody edits now. The turn is not taken by itself: two readers would take it at once.
+      turnFree = true;
+      leaseBanner.dataset.tone = 'info';
+      leaseMsg.textContent = uiText('builder.leaseFree');
+      document.getElementById('el-takeover-btn').textContent = uiText('builder.takeTurn');
+      setSaveStatus(uiText('builder.leaseFreeShort'), false, false);
+      syncEditorNotices();
+      return;
+    }
+    var name = editor.name || uiText('A collaborator');
+    var same = whoShown.charAt(0) === '[' && JSON.parse(whoShown)[0] === name ? editsElsewhere : false;
+    if (JSON.stringify([name, same]) === whoShown) return;
+    showWhoEdits({ same_account: same, editor: editor });
+    setSaveStatus(same ? uiText('builder.openElsewhere') : uiText('{name} editing', { name: name }), false, false);
+    saveStateEl.className = 'el-save-chip is-warn';
+    syncEditorNotices();
+  }
+
+  /* After the turn came back while reading: the reader hears that the course can be changed again, and a keyboard that
+     was on the banner's button, which is gone now, continues at the workspace. */
+  function tellTurnTaken() {
+    announceOutline(uiText('builder.canEditNow'));
+    var active = document.activeElement;
+    var lost = !active || active === document.body || !active.isConnected || !active.getClientRects().length || leaseBanner.contains(active);
+    if (!lost || document.querySelector('dialog[open]')) return;
+    var place = state.mode === 'edit' ? workspace : document.querySelector('.el-mode-tab.is-active');
+    if (place) place.focus({ preventScroll: true });
+  }
+
+  // What the server writes in a course: when a saved version is merged in, these always come from it (Academy).
+  var SERVER_FIELDS = ['revision', 'updated_at', 'created_at', 'editor', 'role', 'share', 'members', 'owner_uid', 'owner_email',
+    'folder_id', 'grantTargetLanguage', 'deleted', 'trashedAt', 'copying'];
 
   async function acquireLease(takeover, openSaved) {
     if (!canEditStructure() || !expeditionId) return;
+    var wasReading = readOnlyShown;
     try {
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/lease', {
         method: 'POST',
@@ -869,13 +950,16 @@
           if (itemsDialog) itemsDialog.refresh();
           var refreshed = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId));
           var latest = refreshed.expedition;
-          var merged = openSaved || savedVersion === saveVersion ? { expedition: latest, conflicts: [] } : Model.mergeCourseEdits(acceptedCourse, state.exp, latest);
+          var merged = openSaved || savedVersion === saveVersion ? { expedition: latest, conflicts: [] }
+            : Model.mergeCourseEdits(acceptedCourse, state.exp, latest, academyUi ? { serverFields: SERVER_FIELDS } : undefined);
           if (merged.conflicts.length) {
             state.leaseToken = '';
             clearInterval(state.leaseTimer);
             leaseBanner.hidden = false;
             syncEditorNotices();
-            leaseMsg.textContent = uiText('Both tabs changed the same part of this expedition. Download your draft before opening the saved version.');
+            // The other side may be another tab or a colleague.
+            leaseMsg.textContent = academyUi ? uiText('builder.conflictWithOther')
+              : uiText('Both tabs changed the same part of this expedition. Download your draft before opening the saved version.');
             resolveConflict = true;
             conflictRetry = mergedOnRetry = false;
             document.getElementById('el-conflict-download').hidden = false;
@@ -905,7 +989,10 @@
           renderAll();
         }
         state.leaseToken = res.lease_token;
+        grantExpires = res.expires_at;
         renewBeforeSave = false;
+        turnFree = false;
+        whoShown = '';
         leaseBanner.hidden = true;
         syncEditorNotices();
         document.getElementById('el-conflict-download').hidden = true;
@@ -925,6 +1012,8 @@
       }
     } catch (err) {
       if (!state.leaseToken) {
+        // The banner says what went wrong until the author tries again; following the course leaves it.
+        whoShown = 'error';
         leaseMsg.textContent = err.message;
         leaseBanner.hidden = false;
         syncEditorNotices();
@@ -933,7 +1022,9 @@
     } finally {
       // Never left waiting: without the turn the Academy shows the course to read, with it the means to change it.
       mergingSaved = false;
+      turnKnown = true;
       if (syncEditState() && drawn && state.mode === 'edit') renderAll();
+      if (wasReading && !readOnlyShown && state.leaseToken) tellTurnTaken();
     }
   }
 
@@ -1756,8 +1847,8 @@
   async function answersMayGo(blocks, kind) {
     var count = await answeredCount(blocks);
     if (!count) return true;
-    if (kind === 'step') return showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'));
-    return showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'));
+    if (kind === 'step') return showConfirmDialog(uiText('builder.deleteStepAnsweredTitle'), uiText('builder.deleteStepAnswered', { count: count }), uiText('Delete Step'), null, true);
+    return showConfirmDialog(uiText('builder.deleteAnsweredTitle'), uiText('builder.deleteAnswered', { count: count }), uiText('Delete block'), null, true);
   }
 
   // After a step is deleted the keyboard continues at the step that is now chosen in the outline.
@@ -1781,10 +1872,12 @@
 
   // `choices`: an optional part with choices between the message and the buttons; the keyboard starts at
   // its checked choice. It stays while the dialog fades out and goes when the dialog asks something else.
-  function showConfirmDialog(title, message, okLabel, choices) {
+  // editing: the question comes before a change of the course, so it closes when the editing turn goes elsewhere.
+  function showConfirmDialog(title, message, okLabel, choices, editing) {
     return new Promise(function (resolve) {
       var dlg = document.getElementById('el-confirm-dialog');
       if (!dlg) { resolve(false); return; }
+      dlg.toggleAttribute('data-editing', !!editing);
       document.getElementById('el-confirm-title').textContent = title;
       var messageEl = document.getElementById('el-confirm-message');
       messageEl.textContent = message;
@@ -1982,7 +2075,8 @@
   }
 
   function updateBuilderShareFlags(patch, successMessage) {
-    if (state.role !== 'owner' || !state.exp) return Promise.resolve();
+    // These settings were made from the workspace, which waits for the editing turn while someone else edits.
+    if (state.role !== 'owner' || !state.exp || readOnlyView()) return Promise.resolve();
     var currentShare = Object.assign({}, state.exp.share || {});
     var payload = Object.assign({ action: 'update_public' }, patch);
     if ((patch.showPeerResults || patch.collectPilotFeedback || patch.allowStepComments) && !currentShare.collectResponses && patch.collectResponses !== false) {
@@ -5058,7 +5152,10 @@
       var classic = isClassic();
       table.classList.toggle('is-classic', classic);
       // The grey texts are the questions and end labels people see; the classic view has none.
-      explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
+      // While someone else edits the table is read, so it does not speak of saving or filling in.
+      var reading = shown.mode === 'lease';
+      if (reading) explain.textContent = classic ? uiText('balanceItems.introClassicRead') : uiText('balanceItems.introRead') + ' ' + uiText('balanceItems.greyHintRead');
+      else explain.textContent = classic ? uiText('balanceItems.introClassic') : uiText('balanceItems.intro') + ' ' + uiText('balanceItems.greyHint');
       postHelpText.textContent = ' · ' + (classic ? uiText('balanceItems.postHelpClassic') : uiText('balanceItems.postHelp'));
       var rows = document.createDocumentFragment();
       (d.factors || []).forEach(function (factor) { rows.appendChild(buildRow(factor, d, lang, defLang)); });
@@ -5115,6 +5212,7 @@
         shown.exp = null;
         languageButtons.forEach(function (button) { button.disabled = now === 'wait'; });
         waiting.hidden = editing;
+        delete waiting.dataset.said;
         if (!editing) showWaiting(now);
       } else if (now === 'lease') showWaiting(now);
       if (state.exp !== shown.exp || state.editLang !== shown.lang || showsPosts() !== shown.posts || isClassic() !== shown.classic) {
@@ -5126,6 +5224,13 @@
       }
     }
     function showWaiting(now) {
+      // The notice is a live region: it is written again only when what it says changes.
+      var said = now + '|' + leaseMsg.textContent + '|' + ['el-conflict-download', 'el-takeover-btn'].map(function (id) {
+        var original = document.getElementById(id);
+        return original && !original.hidden ? original.textContent.trim() : '';
+      }).join('|');
+      if (waiting.dataset.said === said) return;
+      waiting.dataset.said = said;
       var parts = [];
       waiting.dataset.tone = now === 'wait' ? 'info' : 'warning';
       waiting.setAttribute('role', 'status');
@@ -6007,14 +6112,17 @@
       liveNote.textContent = uiText('preview.liveStartPage') + ' ' + uiText('preview.ownStartPage');
       inspectorBodyEl.appendChild(liveNote);
       // The waiting screen itself is one click away, in the preview during the presentation.
-      addButton(uiText('preview.showLobby'), false, function () {
+      var showLobby = addButton(uiText('preview.showLobby'), false, function () {
         state.previewSituation = 'live';
         state.previewViewports.live = 'beamer';
         state.previewFrom = 'start';
         rememberPreviewChoice();
         updatePreviewStartButtons();
         setMode('preview');
-      }).classList.add('el-live-start-link');
+      });
+      showLobby.classList.add('el-live-start-link');
+      // It only shows something, so it stays while reading.
+      showLobby.dataset.reading = '';
     }
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
@@ -6613,7 +6721,7 @@
     group.addEventListener('change', sync);
     sync();
     var name = outlineModuleTitle(mod, state.exp.modules.indexOf(mod));
-    if (!await showConfirmDialog(uiText('builder.deleteStationTitle'), name, uiText('Delete Station'), box)) return null;
+    if (!await showConfirmDialog(uiText('builder.deleteStationTitle'), name, uiText('Delete Station'), box, true)) return null;
     return move.input.checked && select ? { mode: 'move', targetId: select.value } : { mode: 'delete' };
   }
 
@@ -8941,8 +9049,8 @@
       workspace.inert = !state.leaseToken;
       return false;
     }
-    workspace.inert = mergingSaved;
-    if (mergingSaved) return false;
+    workspace.inert = mergingSaved || !turnKnown;
+    if (mergingSaved || !turnKnown) return false;
     var reading = readOnlyView();
     workspace.toggleAttribute('data-read-only', reading);
     // Notes are read as they are; an empty one says so instead of inviting to write.
@@ -8961,13 +9069,28 @@
     }
     var changed = reading !== readOnlyShown;
     readOnlyShown = reading;
-    if (changed) followSaved();
+    watchTurn();
+    if (changed && reading) closeEditingDialogs();
     return changed;
+  }
+  /* When the editing turn goes elsewhere, what was open to change the course closes: adding a block or a station,
+     cleaning up media, a question before deleting, the drawing studio and the colour and outline menus. The step
+     settings and the table of balance items stay open to read. */
+  function closeEditingDialogs() {
+    [blockPickerDialog, moduleRecipeDialog, unusedDialog].forEach(function (dialog) { if (dialog && dialog.open) dialog.close(); });
+    var question = document.getElementById('el-confirm-dialog');
+    if (question && question.open && question.hasAttribute('data-editing')) question.close();
+    document.querySelectorAll('dialog.xd-dialog[open]').forEach(function (dialog) { dialog.close(); });
+    closeColorPopover();
+    closeOutlineMenu(false);
   }
   /* Reading only: fields show their value without taking typing, and the controls that change something stay still.
      Buttons only change something in the settings and the step dialog; elsewhere the parts are drawn without them
      (canChange). A control inside [data-reading], such as the way to the speaker notes, keeps working. */
   var TYPED_FIELD = 'textarea, input:is(:not([type]), [type="text"], [type="search"], [type="url"], [type="email"], [type="number"], [type="tel"])';
+  // A switch, a choice or a list shows what is set: it stays in reach of the keyboard, is announced as unavailable
+  // (aria-disabled) and is kept still by the guard below.
+  var SHOWS_VALUE = 'input:is([type="checkbox"], [type="radio"]), select, button:is([aria-pressed], [aria-haspopup], [role="switch"], [role="radio"])';
   function lockForReading(root, buttonsToo) {
     if (!root || !root.querySelectorAll) return;
     var nodes = Array.from(root.querySelectorAll('[contenteditable], [draggable="true"], input, textarea, select' + (buttonsToo ? ', button' : '')));
@@ -8981,11 +9104,29 @@
         node.readOnly = true;
         return;
       }
-      node.disabled = true;
       // Marked for the stylesheet: a choice or switch shows what is set, a button that only changes something goes.
       node.dataset.readOnly = '';
+      if (node.matches(SHOWS_VALUE) && !node.disabled && !node.closest('[role="listbox"], [role="menu"]')) node.setAttribute('aria-disabled', 'true');
+      else node.disabled = true;
     });
   }
+  // Clicks, keys and changes on a control kept still while reading do nothing; Tab and Escape still move on.
+  function keptStill(target) {
+    var node = target && target.closest && target.closest('[data-read-only][aria-disabled="true"]');
+    return !!node && readOnlyView();
+  }
+  ['click', 'mousedown', 'pointerdown', 'input', 'change'].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      if (!keptStill(event.target)) return;
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (!keptStill(event.target) || event.key === 'Tab' || event.key === 'Escape') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   // Parts drawn later while reading, such as a list that arrives or a section that opens, are locked as they come.
   var readingWatch = new MutationObserver(function (records) {
     if (!readOnlyView()) return;
@@ -9317,7 +9458,9 @@
       if (!proceed) return;
     }
     var openSaved = resolveConflict;
-    writing = writing.then(function () { return acquireLease(true, openSaved); });
+    // A turn nobody has is taken as such; when someone took it meanwhile the banner names them instead.
+    var fromSomeone = openSaved || !turnFree;
+    writing = writing.then(function () { return acquireLease(fromSomeone, openSaved); });
     await writing;
     // Edits made before the turn was taken over are saved now.
     if (state.leaseToken && !resolveConflict && savedVersion !== saveVersion) retryStructureSave();
@@ -10146,7 +10289,7 @@
 
   if (academyUi && !grantToken) {
     var originTab = urlParams.get('tab');
-    if (['overzicht', 'delen', 'vertalingen', 'instellingen'].includes(originTab)) backLink.hash = originTab;
+    if (['overzicht', 'delen', 'vertalingen', 'instellingen', 'versies'].includes(originTab)) backLink.hash = originTab;
   }
   // Escape closes what is open, or lets go of the chosen block. It never leaves the editor.
   var menuWasOpen = false;
@@ -10269,6 +10412,13 @@
     } catch (_) { /* signed out */ }
   }
   window.addEventListener('pagehide', function () { sendPendingNow(true); });
+  // Back online, what waited is saved without a click (Academy).
+  if (academyUi) {
+    window.addEventListener('online', function () {
+      if (!state.exp || leavingAccount || !canEditStructure() || resolveConflict || savedVersion === saveVersion) return;
+      retryStructureSave();
+    });
+  }
   // A page that comes back from the browser's cache saves what is still open; the revision check above
   // makes a save that arrived meanwhile take the turn again and merge.
   window.addEventListener('pageshow', function (event) {

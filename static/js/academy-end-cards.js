@@ -108,7 +108,8 @@
     var name = Model.courseName(options.exp, lang);
     var page = el('div', 'ec-page');
     var intro = el('div', 'ec-intro');
-    intro.append(el('h2', 'xped-step-title', uiText('endCards.title')), el('p', 'xped-caption', uiText('endCards.intro')));
+    // Without the means to change them (someone else edits), the page only says what the cards are.
+    intro.append(el('h2', 'xped-step-title', uiText('endCards.title')), el('p', 'xped-caption', options.editable ? uiText('endCards.intro') : uiText('endCards.introRead')));
     var course = el('div', 'ec-course');
     course.append(el('span', 'el-choice-label', uiText('endCards.courseName')), titleField('course', uiText('endCards.courseName'), name));
     page.append(intro, course);
