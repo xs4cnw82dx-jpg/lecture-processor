@@ -56,6 +56,9 @@
     lastRenderedKey: '',
     // Answers this phone sent, so a poll that crossed an answer cannot undo it on screen.
     localAnswers: {},
+    // The last question to the server that was on its way when each answer arrived. A reply to a later
+    // question without that answer comes from a server that lost it, for example after a restart.
+    localAt: {},
     // Answers for the closing card, by question, in slide order.
     kept: {},
     // Text typed but not sent yet, by question.
@@ -315,14 +318,18 @@
         // A tap that crossed the closing of the answers: the line keeps saying that they are closed.
         if (isClosed(blockId)) showAnswerStatus();
         else showStatus('refused', err.message);
+        // Most refusals cross a change on the beamer, such as the next slide: the phone shows it at once.
+        pollNow();
         return false;
       }
       item.failed = true;
       item.sent = false;
-      // A server that asks to wait gets its time; the answer then goes by itself.
+      // A server that asks to wait gets its time; the answer then goes by itself, so there is nothing to tap.
       if (err.wait) {
         item.retryAt = Date.now() + err.wait;
         setTimeout(sendWaiting, err.wait + Math.random() * 1000);
+        showStatus('busy', uiText('live.sending'));
+        return false;
       }
       showStatus('failed', uiText('live.retry'));
       return false;
@@ -331,6 +338,7 @@
     state.data.myAnswers = state.data.myAnswers || {};
     state.data.myAnswers[blockId] = data.value;
     state.localAnswers[blockId] = data.value;
+    state.localAt[blockId] = state.requestSeq;
     var entry = cardEntry(item.block, data.value);
     if (entry) state.kept[blockId] = entry;
     else delete state.kept[blockId];
@@ -344,7 +352,18 @@
       if (item.failed && !(item.retryAt > Date.now())) deliver(id);
     });
   }
-  window.addEventListener('online', sendWaiting);
+  // Back online: what waited goes now, and the phone asks for the slide at once instead of after its wait.
+  window.addEventListener('online', function () {
+    sendWaiting();
+    if (state.polling) {
+      state.failures = 0;
+      pollNow();
+    } else if (state.connectTimer) {
+      clearTimeout(state.connectTimer);
+      state.connectTimer = 0;
+      connect(state.connectBack, 0);
+    }
+  });
   // Milliseconds from a Retry-After header, or a few seconds when it says nothing.
   function waitAsked(resp) {
     var seconds = Number(resp.headers.get('Retry-After'));
@@ -1338,6 +1357,13 @@
     heading.focus({ preventScroll: true });
   }
 
+  /* What the slide holds, without what showing the right answer adds. A colleague who edits the course while it is
+     presented changes this, and the phone then draws the slide again, also when its number stayed the same. */
+  var ANSWER_KEYS = ['correctAnswer', 'explanation', 'isCorrect'];
+  function slideContent(slide) {
+    return slide ? JSON.stringify(slide, function (key, value) { return ANSWER_KEYS.includes(key) ? undefined : value; }) : '';
+  }
+
   function renderLiveView() {
     if (!state.data) return;
     codeBadge.hidden = false;
@@ -1356,6 +1382,7 @@
       state.data.slideIndex,
       state.data.spotlightActive ? '1' : '0',
       state.data.isSpotlightHost ? '1' : '0',
+      slideContent(state.data.currentSlide),
     ].join('|');
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
@@ -1464,9 +1491,14 @@
       state.appliedSeq = seq;
       if (state.data && data.slideIndex !== state.data.slideIndex) {
         state.localAnswers = {};
+        state.localAt = {};
         // An answer that could not be sent belongs to the slide that has passed.
         Object.keys(state.pending).forEach(function (id) { if (state.pending[id].failed) delete state.pending[id]; });
       }
+      // Asked after the server took these answers, and still without them: the server lost them, for example in a restart.
+      var lost = Object.keys(state.localAnswers).filter(function (id) {
+        return seq > (state.localAt[id] || 0) && !(data.myAnswers && id in data.myAnswers);
+      });
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
@@ -1478,6 +1510,7 @@
       remember();
       if (data.participantToken) forgetOld();
       renderLiveView();
+      sendAgain(lost);
       return 'ok';
     } catch (_) {
       // No connection, or a page instead of an answer while the server restarts.
@@ -1485,6 +1518,15 @@
     } finally {
       state.inFlight = false;
     }
+  }
+
+  // The answers go again to a server that no longer has them, while their questions are open on this phone.
+  function sendAgain(ids) {
+    var blocks = (state.data.currentSlide && state.data.currentSlide.blocks) || [];
+    ids.forEach(function (id) {
+      var blk = blocks.find(function (block) { return block.id === id; });
+      if (blk && (state.questionIds || []).includes(id) && !isClosed(id) && !state.pending[id]) answer(blk, state.localAnswers[id]);
+    });
   }
 
   // The session no longer exists, for example with its course: a phone that took part keeps its closing card.
@@ -1512,26 +1554,36 @@
     return Math.max(state.retryAt - Date.now(), 1000 + Math.random() * (most - 1000));
   }
 
+  // One question to the server; its answer decides when the next one goes.
+  async function pollOnce() {
+    var result = await fetchState(false);
+    if (!state.polling) return;
+    if (result === 'gone') return sessionGone();
+    if (result === 'invalid' || result === 'refused') {
+      stopPolling();
+      showStatus('refused', uiText('live.connectionError'));
+      return;
+    }
+    var ok = result === 'ok';
+    var back = ok && state.failures > 1;
+    state.failures = ok ? 0 : Math.min(state.failures + 1, 5);
+    if (state.failures === 2) showStatus('offline', uiText('live.offline'));
+    if (back) showAnswerStatus();
+    if (ok) sendWaiting();
+    scheduleNextPoll();
+  }
+
   function scheduleNextPoll() {
     clearTimeout(state.pollTimer);
     if (!state.polling) return;
-    state.pollTimer = setTimeout(async function () {
-      var result = await fetchState(false);
-      if (!state.polling) return;
-      if (result === 'gone') return sessionGone();
-      if (result === 'invalid' || result === 'refused') {
-        stopPolling();
-        showStatus('refused', uiText('live.connectionError'));
-        return;
-      }
-      var ok = result === 'ok';
-      var back = ok && state.failures > 1;
-      state.failures = ok ? 0 : Math.min(state.failures + 1, 5);
-      if (state.failures === 2) showStatus('offline', uiText('live.offline'));
-      if (back) showAnswerStatus();
-      if (ok) sendWaiting();
-      scheduleNextPoll();
-    }, pollDelay(state.failures));
+    state.pollTimer = setTimeout(pollOnce, pollDelay(state.failures));
+  }
+
+  // Asks at once instead of at the next turn, for example when the phone is back online or in view again.
+  function pollNow() {
+    if (!state.polling) return;
+    clearTimeout(state.pollTimer);
+    pollOnce();
   }
 
   function startPolling() {
@@ -1544,10 +1596,7 @@
   doc.addEventListener('visibilitychange', function () {
     if (doc.hidden) return;
     if (state.joined && !checkRecord()) return;
-    if (state.polling) {
-      clearTimeout(state.pollTimer);
-      fetchState(false).then(scheduleNextPoll);
-    }
+    pollNow();
     keepAwake();
   });
 
@@ -1559,6 +1608,8 @@
     connect(back, 0);
   }
   async function connect(back, attempt) {
+    state.connectTimer = 0;
+    state.connectBack = back;
     var result = await fetchState(true);
     if (result === 'ok') {
       if (!back || !state.data || state.data.status === 'ended') return;

@@ -1,6 +1,7 @@
 """Unit tests for xPED interactive presentation mode, Spotlight mode, folders, and starter courses."""
 from __future__ import annotations
 
+from collections import Counter
 import json
 import threading
 from datetime import date
@@ -1591,3 +1592,108 @@ def test_phones_on_one_ipv6_network_count_as_one_network_as_the_request_limits_d
     same_network = [seat(f'sess_v6_phone_{n}', f'2001:db8:1:2::{n + 1}') for n in range(3)]
     assert same_network[:2] == [1, 2] and same_network[2] is None
     assert seat('sess_v6_other_1', '2001:db8:1:3::1') == 3
+
+
+@pytest.mark.parametrize('change, refused', [
+    ({'votingLocked': True}, 409),
+    ({'revealCorrect': True}, 409),
+    ({'currentSlideIndex': 2}, 400),
+    ({'status': 'ended'}, 409),
+])
+def test_an_answer_that_crosses_the_presenter_counts_only_if_its_question_is_still_open(live_env, monkeypatch, change, refused):
+    client, db = live_env
+    _seed_presentation_course(db, collect=True)
+    code = _start(client)
+    sid = 'sess_crossing_tap1'
+    version = client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['collectionVersion']
+    checked = studio._learner_answer
+
+    def presenter_acts_meanwhile(block, value):
+        # The presenter's change arrives after the answer was checked and before it is recorded, from another browser.
+        done = []
+        beamer = threading.Thread(target=lambda: done.append(_patch(client.application.test_client(), code, **change).status_code))
+        beamer.start()
+        beamer.join()
+        assert done == [200]
+        return checked(block, value)
+
+    monkeypatch.setattr(studio, '_learner_answer', presenter_acts_meanwhile)
+    crossing = _answer(client, code, sid, consent=True, collectionVersion=version)
+    assert crossing.status_code == refused
+    monkeypatch.setattr(studio, '_learner_answer', checked)
+    _patch(client, code, currentSlideIndex=1, status='active', votingLocked=False, revealCorrect=False, resultsVisible=True)
+    presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
+    assert presenter['answeredCount'] == 0 and presenter['aggregates']['blk_mf']['counts'] == {}
+    # What the phone was told was refused is in the results neither.
+    assert _responses(db) == []
+    assert client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['myAnswers'] == {}
+
+
+def test_after_a_restart_phones_get_a_full_reply_and_answers_they_send_again_count_once(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    phones = ['sess_restart_aa1', 'sess_restart_bb2']
+    etags = {}
+    for sid in phones:
+        etags[sid] = client.get(f'/api/elearning/public/live/{code}?sid={sid}').headers['ETag']
+        assert _answer(client, code, sid).status_code == 200
+        # The phone's own answer changes nothing the phone downloads.
+        assert client.get(f'/api/elearning/public/live/{code}?sid={sid}', headers={'If-None-Match': etags[sid]}).status_code == 304
+    elearning_live.reset_memory()
+
+    # The course does not collect answers, so this server no longer has them, and it says so to each phone.
+    for sid in phones:
+        after = client.get(f'/api/elearning/public/live/{code}?sid={sid}', headers={'If-None-Match': etags[sid]})
+        assert after.status_code == 200 and after.json['myAnswers'] == {}
+    assert _answer(client, code, phones[0]).status_code == 200
+    assert _answer(client, code, phones[0]).status_code == 200
+    presenter = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth()).json
+    assert presenter['aggregates']['blk_mf']['counts'] == {'myth': 1}
+    assert presenter['participantCount'] == 2
+
+
+def test_presenter_screens_hear_that_the_course_was_edited_and_get_its_new_slides(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    started = client.post('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth(), json={}).json
+    code = started['session']['code']
+    state = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert state.json['courseVersion'] == started['courseVersion']
+    # An unchanged course keeps its version, also after the course was checked again.
+    elearning_live._LIVE_CACHE[code]['course']['checked'] = 0
+    again = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert again.json['courseVersion'] == started['courseVersion']
+
+    # A colleague puts a new slide before the others.
+    steps = course['modules'][0]['steps']
+    steps.insert(0, {**steps[2], 'id': 'stp_new', 'title': {'nl': 'Nieuw begin'}, 'blocks': []})
+    course.update(revision=course.get('revision', 1) + 1, updated_at=1234)
+    db.put('elearning_expeditions/pres-course', course)
+    elearning_live._LIVE_CACHE[code]['course']['checked'] = 0
+    changed = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert changed.json['courseVersion'] != started['courseVersion']
+    running = client.get('/api/elearning/expeditions/pres-course/live-sessions', headers=_auth()).json
+    assert running['courseVersion'] == changed.json['courseVersion']
+    assert [slide['stepId'] for slide in running['slides']][:2] == ['stp_new', 'stp_1']
+
+    # After a restart the copy of the course is read again, and the screens fetch the slides once more.
+    elearning_live.reset_memory()
+    restarted = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert restarted.json['courseVersion'] not in (started['courseVersion'], changed.json['courseVersion'])
+
+
+def test_a_full_room_on_one_network_answers_a_busy_slide_without_being_told_to_wait(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client, slide=2)
+    phones = [f'sess_balance_{n:04d}' for n in range(elearning_live.MAX_PARTICIPANTS_PER_ADDRESS)]
+    for sid in phones:
+        assert client.get(f'/api/elearning/public/live/{code}?sid={sid}').json['participantNum'] is not None
+    # Every phone moves a few items on the balance within the same minute, all from the school's one address.
+    statuses = Counter()
+    for turn in range(8):
+        for sid in phones:
+            value = {'f_load': turn % 4, 'f_res': 2}
+            statuses[_answer(client, code, sid, block='blk_bal', value=value).status_code] += 1
+    assert statuses == {200: 8 * len(phones)}

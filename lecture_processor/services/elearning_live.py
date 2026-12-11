@@ -75,6 +75,9 @@ _IDLE_EVICT_SECONDS = 6 * 3600.0
 _ENDED_EVICT_SECONDS = 15 * 60.0
 _SWEEP_INTERVAL_SECONDS = 30.0
 PHONE_ANSWERS_PER_MINUTE = 90
+# Answers from one network in a minute. A full room on one school network that fills in a balance sends about
+# eight answers a phone in a minute; a lower limit made phones wait most of a minute before their answer arrived.
+ANSWERS_PER_NETWORK_PER_MINUTE = 12 * MAX_PARTICIPANTS_PER_ADDRESS
 _POLL_TYPES = ('mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'balance_scale', 'profile_form')
 _INTERACTIVE_TYPES = _POLL_TYPES + ('reflection', 'mini_plan')
 # What a presenter poll or update needs to authorize and to notice a changed course.
@@ -254,6 +257,9 @@ def _new_entry(session: dict, *, hydrated: bool) -> dict:
         # Answers change what the presenter shows, never what a phone shows.
         'answerVersion': 0,
         'hydrated': hydrated,
+        # New with every copy of a session in memory, so after a restart a phone gets a full reply and hears which of
+        # its answers this server no longer has.
+        'epoch': secrets.token_hex(4),
         'course': None,
         # The course went to the trash: phones get the closing screen and nothing of the course.
         'closed': False,
@@ -828,7 +834,7 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     with _LIVE_LOCK:
         session_doc = entry['session']
     response = jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
-                       expedition=_presenter_course(course))
+                       expedition=_presenter_course(course), courseVersion=_course_version(entry, course))
     if not created:
         return response
     _clean_up_after(response, db)
@@ -1178,6 +1184,12 @@ def update_live_session(runtime, raw_code: str):
     return _build_presenter_response(course, updated, entry)
 
 
+def _course_version(entry: dict, course: dict) -> str:
+    """Which copy of the course the screens show. It changes when the course was edited, and after a restart,
+    when the copy is read again; the presenter's screens then fetch the slides again."""
+    return f"{entry['epoch']}.{course['version']}"
+
+
 def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
     participants = _active_participants(entry)
     stores = course['stores']
@@ -1205,6 +1217,7 @@ def _build_presenter_response(course: dict, session_doc: dict, entry: dict):
         aggregates=aggregates,
         spotlightAnswer=spotlight_answer,
         storesAnswers=stores,
+        courseVersion=_course_version(entry, course),
         serverNow=_now(),
     ))
     resp.headers['ETag'] = etag
@@ -1229,7 +1242,7 @@ def get_running_session(runtime, expedition_id: str):
     with _LIVE_LOCK:
         session_doc = entry['session']
     return jsonify(session=_shown_session(session_doc), slides=course['presenter_slides'],
-                   expedition=_presenter_course(course, share))
+                   expedition=_presenter_course(course, share), courseVersion=_course_version(entry, course))
 
 
 def _live_brief(code: str, session: dict) -> dict:
@@ -1382,7 +1395,7 @@ def public_get_live_state(runtime, raw_code: str):
     shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
              int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
     etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}-{status}"')
+            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}"')
     if not renew and request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)
 
@@ -1541,21 +1554,32 @@ def public_submit_live_answer(runtime, raw_code: str):
         raise model.ElearningError('Choose or enter a valid answer.', 400)
 
     with _LIVE_LOCK:
+        # The presenter may have closed the answers or moved on while this answer was checked: it counts only
+        # when its question is still open on the slide the room sees now, so the room never sees it come in late.
+        session_doc = entry['session']
+        if _status(session_doc) != 'active':
+            raise model.ElearningError('Voting is not open right now.', 409)
+        if session_doc.get('votingLocked'):
+            raise model.ElearningError('Voting is locked for this slide.', 409)
+        now_slide = _current_slide(session_doc, course['slides'])
+        if not now_slide or block_id not in {block.get('id') for block in now_slide.get('blocks') or []}:
+            raise model.ElearningError('This question is not on the current slide.', 400)
+        if block_id in _closed_questions(session_doc, now_slide):
+            raise model.ElearningError('Answers to this question are closed.', 409)
         if key not in entry['answers'].get(block_id, {}) and len(entry['answers'].get(block_id, {})) >= MAX_ANSWERS_PER_QUESTION:
             raise model.ElearningError('This question has received the most answers it can take.', 409)
-
-    stored = False
-    consent_version = str(body.get('collectionVersion') or '')
-    # The version is new each time the settings change, so another version than the course's is never stored.
-    if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
-        stored = _save_to_results(db, entry, course, code, key, session_doc,
-                                  current_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
-
-    with _LIVE_LOCK:
         answers = entry['answers'].setdefault(block_id, {})
         # The latest answer moves to the end, so the newest written answers are easy to find.
         answers.pop(key, None)
         answers[key] = clean_value
         entry['answerVersion'] += 1
+
+    stored = False
+    consent_version = str(body.get('collectionVersion') or '')
+    # The version is new each time the settings change, so another version than the course's is never stored.
+    # A failed write leaves the answer on the screen; the phone sends it again and the same row is written then.
+    if body.get('consent') is True and consent_version and course['stores'] and consent_version == course['collectionVersion']:
+        stored = _save_to_results(db, entry, course, code, key, session_doc,
+                                  now_slide['stepId'], block_id, clean_value, consent_version, body.get('language'))
 
     return jsonify(ok=True, blockId=block_id, value=clean_value, stored=stored)

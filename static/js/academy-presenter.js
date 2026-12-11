@@ -83,6 +83,9 @@
     // The division of the current slide, and of its written answers into pages, that was last sent, so each is sent once.
     sharedParts: '',
     sharedPages: '',
+    // Which copy of the course the slides come from; another means a colleague edited the course.
+    courseVersion: '',
+    refetching: false,
   };
 
   var View = window.XpedSlideView;
@@ -245,7 +248,8 @@
     state.confirmed = null;
     state.sending = null;
     state.queued = [];
-    state.busy = state.starting = state.pollInFlight = state.restartAfterSave = false;
+    state.busy = state.starting = state.pollInFlight = state.restartAfterSave = state.refetching = false;
+    state.courseVersion = '';
   }
 
   async function patchSession(patch) {
@@ -363,6 +367,44 @@
     broadcastNotes();
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
+    if (data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion) refetchSlides();
+  }
+
+  /* Somebody edited the course during the presentation. The phones get the new slides from the server, so this
+     screen fetches them too, and stays with the slide it showed: when slides were added or removed before it, the
+     session moves to that slide's new number, with what was shown on it. */
+  async function refetchSlides() {
+    if (state.refetching || !state.session) return;
+    state.refetching = true;
+    var generation = state.generation;
+    var shown = currentSlide();
+    try {
+      var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', { cache: 'no-store' });
+      var data = await resp.json().catch(function () { return {}; });
+      if (generation !== state.generation || !resp.ok || !data.session || data.session.code !== state.session.code) return;
+      state.slides = data.slides || [];
+      state.expedition = Object.assign({}, state.expedition, data.expedition || {});
+      state.courseVersion = data.courseVersion || '';
+      var now = Number(state.session.currentSlideIndex) || 0;
+      var moved = shown ? state.slides.findIndex(function (slide) { return slide.stepId === shown.stepId; }) + 1 : 0;
+      // The stage is drawn again only when the slide it shows changed; still, without sliding in.
+      if (!shown || moved !== now || JSON.stringify(shown) !== JSON.stringify(state.slides[now - 1])) {
+        state.stageKey = '';
+        state.slideDir = 'still';
+      }
+      if (moved && moved !== now && state.session.status !== 'ended') {
+        patchSession({ currentSlideIndex: moved, resultsVisible: !!state.session.resultsVisible, votingLocked: !!state.session.votingLocked,
+          revealCorrect: !!state.session.revealCorrect });
+        return;
+      }
+      renderAll();
+      broadcastNotes();
+      if (!state.busy) shareParts();
+    } catch (_) {
+      /* The next answer of the server tells again that the course changed. */
+    } finally {
+      if (generation === state.generation) state.refetching = false;
+    }
   }
 
   async function pollState() {
@@ -634,10 +676,13 @@
   }
   function fitAgain() { fit = 0; fitDock(); }
   var dockWidth = 0;
+  var fitFrame = 0;
   new ResizeObserver(function () {
     if (dock.clientWidth === dockWidth) return;
     dockWidth = dock.clientWidth;
-    fitAgain();
+    // Fitting changes the bar it watches; in the next frame, so Safari does not report a loop of resizes.
+    cancelAnimationFrame(fitFrame);
+    fitFrame = requestAnimationFrame(fitAgain);
   }).observe(dock);
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitAgain);
 
@@ -940,6 +985,7 @@
       state.session = data.session;
       state.slides = data.slides || [];
       state.expedition = data.expedition || {};
+      state.courseVersion = data.courseVersion || '';
       state.etag = '';
       state.stageKey = '';
       state.sharedParts = '';

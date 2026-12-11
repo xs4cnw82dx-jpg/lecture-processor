@@ -32,6 +32,9 @@
   let nowKey = '';
   let nowNode;
   let nextKey = '';
+  // Which copy of the course the slides come from; another means somebody edited the course meanwhile.
+  let courseVersion = '';
+  let refetching = false;
 
   const view = View.create({
     uiText,
@@ -278,6 +281,19 @@
     live = data;
     session = data.session;
     render();
+    if (data.courseVersion && courseVersion && data.courseVersion !== courseVersion) refetch();
+  }
+  // The course was edited during the presentation: this screen fetches the slides again, as the beamer does.
+  async function refetch() {
+    if (refetching) return;
+    refetching = true;
+    try {
+      if (await findSession()) render();
+    } catch (_) {
+      /* The next answer of the server tells again that the course changed. */
+    } finally {
+      refetching = false;
+    }
   }
   async function adopt(data) {
     const uid = presenterUid;
@@ -285,6 +301,7 @@
     if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
     slides = data.slides || [];
     expedition = data.expedition || {};
+    courseVersion = data.courseVersion || '';
     session = data.session;
     live = {};
     etag = nowKey = nextKey = '';
