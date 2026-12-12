@@ -259,6 +259,109 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
                 assert signature(key) == signature(value), (locale, key, value)
 
 
+# A page that loads a shared script for one part of it. The course page reads the list of pictures from the
+# model, and the drawings page uses the drawing editor of the blocks; messages of these catalog groups belong to
+# parts of those scripts that these pages never show.
+PARTS_A_PAGE_DOES_NOT_SHOW = {
+    ('workspace', 'elearning-model.js'): {'model', 'library', 'builder'},
+    ('drawings', 'elearning-model.js'): {'model', 'library', 'builder'},
+    ('drawings', 'elearning-blocks.js'): {'model', 'activity', 'builder'},
+}
+# Messages that a shared script asks for only on one page: the editor's own texts and the course templates of the
+# library. Each sits in the catalog group of that page, and the other pages that load the script do without it.
+ONLY_ON_ONE_PAGE = {
+    'builder': {
+        'elearning-blocks.js': {
+            'Drag to place freely on slide', 'Drag to resize image', 'Factor ', 'Reference ', 'builder.addPicture',
+            'builder.addPictureHint', 'builder.optionLetter', 'builder.optionNumber', 'builder.pictureDetail',
+            'builder.pictureDetailOf', 'builder.pictureNumber', 'builder.pointDetail', 'builder.pointTitle',
+            'builder.profileQuestion', 'builder.styleHeading', 'builder.styleSmallHeading', 'builder.styleText',
+            'builder.tableTitle', 'builder.writeParagraph',
+        },
+        # The sample answers of the editor's beamer preview.
+        'academy-slide-view.js': {f'builder.sampleAnswer{number}' for number in range(1, 7)},
+        # The suggestion for an animation the editor offers to copy.
+        'elearning-model.js': {
+            'Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm'
+            ' sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.',
+        },
+    },
+    'library': {
+        'elearning-model.js': {
+            'library.templateWij', 'library.templateWijSummary', 'library.templateWijO1', 'library.templateWijO2',
+            'library.templateWijO3', 'library.templateWijO4', 'library.templateBedrijven',
+            'library.templateBedrijvenSummary', 'library.templateBedrijvenO1', 'library.templateBedrijvenO2',
+            'library.templateBedrijvenO3', 'library.templateBedrijvenO4', 'library.templateBedrijvenO5',
+        },
+    },
+}
+
+
+def test_each_academy_page_has_the_messages_that_its_scripts_ask_for(studio):
+    """Each page loads one section of the catalog. A message that a script of the page asks for by name and that
+    is missing from that section would show as its key, or as the English text it stands for."""
+    import ast
+    import re
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    client, store = studio
+    root = Path(__file__).resolve().parents[1]
+    token = re.compile(r"""\b(?:uiText|roomText)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
+    asked_for = {}
+
+    def keys_of(script):
+        if script not in asked_for:
+            # The error runtime is bundled from scripts/entries and asks for no message by name.
+            source = root / 'static/js' / script
+            text = source.read_text(encoding='utf-8') if source.exists() else ''
+            asked_for[script] = {ast.literal_eval(match[1]) for match in token.finditer(text)}
+        return asked_for[script]
+
+    group_of = {key: group for group, messages in academy_language.catalog('nl').items() for key in messages}
+    for section, scripts in ONLY_ON_ONE_PAGE.items():
+        for script, keys in scripts.items():
+            assert keys <= keys_of(script), (script, sorted(keys - keys_of(script)), 'no longer asked for: remove them here')
+            assert {group_of.get(key) for key in keys} == {section}, (script, section)
+
+    token_value = 'published-preview-token'
+    course = model.build_default_expedition('Preview course', 'nl')
+    course.update(id='preview', share={'token': token_value, 'enabled': True})
+    store.put('elearning_expeditions/preview', course)
+    store.put('elearning_share_index/' + token_value, {'expedition_id': 'preview'})
+    args = {'expedition_id': 'preview', 'grant_token': 'preview-grant', 'share_token': token_value, 'code': 'XPED26', 'side': 'zelf'}
+    urls = client.application.url_map.bind('localhost')
+    pages = {urls.build(rule.endpoint, {name: args[name] for name in rule.arguments})
+             for rule in urls.map.iter_rules()
+             if not rule.rule.startswith('/api/') and rule.endpoint not in {'static', 'academy_style', 'healthz', 'academy_language.messages'}}
+
+    missing, sections, loaded = [], set(), set()
+    for path in sorted(pages):
+        response = client.get(path, follow_redirects=True)
+        assert response.status_code == 200, path
+        page = html.fromstring(response.data)
+        catalog_url, = [src for src in page.xpath('//script/@src') if urlsplit(src).path.startswith('/academy/messages/')]
+        section = urlsplit(catalog_url).path.rsplit('/', 1)[-1].removesuffix('.js')
+        sections.add(section)
+        messages = json.loads(client.get(catalog_url).text.removeprefix('window.XpedMessages=').removesuffix(';'))
+        # Scripts in the page, and scripts it loads later from an address in a data attribute.
+        sources = page.xpath('//script/@src | //@*[starts-with(name(), "data-") and contains(name(), "src")]')
+        scripts = {urlsplit(src).path.removeprefix('/static/js/').replace('.min.js', '.js') for src in sources
+                   if urlsplit(src).path.startswith('/static/js/') and urlsplit(src).path.endswith('.js') and '/vendor/' not in src}
+        for script in sorted(scripts):
+            loaded.add((section, script))
+            unshown = PARTS_A_PAGE_DOES_NOT_SHOW.get((section, script), set())
+            elsewhere = {key for other, by_script in ONLY_ON_ONE_PAGE.items() if other != section for key in by_script.get(script, ())}
+            for key in sorted(keys_of(script) - messages.keys() - elsewhere):
+                if group_of.get(key) not in unshown:
+                    missing.append(f'{path} ({section}): {script} asks for {key!r} of group {group_of.get(key)!r}')
+
+    assert missing == [], ('Add each message to a catalog group that this section loads, or, if the page never shows it, '
+                           'list it in ONLY_ON_ONE_PAGE', missing)
+    assert set(ONLY_ON_ONE_PAGE) <= sections
+    assert set(PARTS_A_PAGE_DOES_NOT_SHOW) <= loaded, sorted(set(PARTS_A_PAGE_DOES_NOT_SHOW) - loaded)
+
+
 def test_legacy_english_grants_and_writes_cannot_open_an_english_editing_workspace(studio):
     client, store = studio
     auth = {'Authorization': 'Bearer academy-preview-token'}
