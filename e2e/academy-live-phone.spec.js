@@ -49,8 +49,8 @@ for (const [language, width] of [['nl', 390], ['nl', 360], ['de', 390], ['de', 4
   test('every live screen fits a ' + width + ' px phone without codes or tiny buttons in ' + language, async ({ academyOrigin, browser, request }) => {
     test.setTimeout(120_000);
     const live = await liveCourse(request, academyOrigin);
-    const { context, page } = await phone(browser, { viewport: { width, height: 664 } });
-    await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    // The phone's own language decides, as for a participant who scans the code.
+    const { context, page } = await phone(browser, { viewport: { width, height: 664 }, locale: language === 'de' ? 'de-DE' : 'nl-NL' });
     const problems = label => page.evaluate(name => {
       const visible = node => node.offsetParent && getComputedStyle(node).visibility !== 'hidden';
       return {
@@ -178,9 +178,8 @@ test('a bilingual phone sends the language of the question it shows', async ({ a
     }
     translate(course);
   }, { collect: true });
-  const { context, page } = await phone(browser);
+  const { context, page } = await phone(browser, { locale: 'de-DE' });
   try {
-    await context.addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
     await meeting.patch({ currentSlideIndex: meeting.index('blk_9_1') });
     await page.goto(academyOrigin + '/doe-mee/' + meeting.code);
     await expect(page.locator('.xl-privacy-line')).toContainText('die Sprache der angezeigten Fragen und die Stunde, in der Sie antworten');
@@ -766,8 +765,7 @@ test('the background questions say "Deelname is anoniem" once, with the lock of 
   for (const [language, written, intro, line] of cases) {
     const live = await withIntro(language, written);
     await live.patch({ currentSlideIndex: live.index('blk_profile') });
-    const { context, page } = await phone(browser);
-    await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    const { context, page } = await phone(browser, { locale: language === 'de' ? 'de-DE' : 'nl-NL' });
     try {
       await page.goto(academyOrigin + '/doe-mee/' + live.code);
       await page.locator('.xl-welcome-card .xl-cta-btn').tap();

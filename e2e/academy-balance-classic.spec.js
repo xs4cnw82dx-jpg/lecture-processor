@@ -177,8 +177,7 @@ test.describe('on a phone in both languages', () => {
         data.factors.push({ id: 'opt_care', label: { nl: 'Mantelzorg voor een ouder', de: 'Pflege eines Elternteils', en: '' }, category: 'load', domain: 'coral' });
       });
       const { code } = await liveSession(request, academyOrigin, block, draft => { draft.enabledLanguages = ['nl', 'de']; });
-      const context = await browser.newContext({ ...PHONE, viewport: { width, height: 740 } });
-      await context.addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+      const context = await browser.newContext({ ...PHONE, viewport: { width, height: 740 }, locale: language === 'de' ? 'de-DE' : 'nl-NL' });
       const page = await context.newPage();
       try {
         await page.goto(academyOrigin + '/doe-mee/' + code);

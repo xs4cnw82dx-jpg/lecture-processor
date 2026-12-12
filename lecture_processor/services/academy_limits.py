@@ -39,13 +39,14 @@ MISS_MEMORY_SECONDS = 60
 
 _GET_BUCKETS = {
     'elearning.api_public_asset': 'media',
+    'elearning.api_public_live_asset': 'media',
     'elearning.api_public_live_state': 'live',
     'elearning.api_public_expedition': 'public',
     'elearning.api_public_aggregates': 'public',
     'elearning.public_player_page': 'public',
     'academy.player': 'public',
 }
-_LIVE_LOOKUPS = ('elearning.api_public_live_state', 'elearning.api_public_live_answer')
+_LIVE_LOOKUPS = ('elearning.api_public_live_state', 'elearning.api_public_live_answer', 'elearning.api_public_live_asset')
 # Their own guards already limit writes: the Studio and learner API and the account routes.
 _GUARDED_WRITE_BLUEPRINTS = ('elearning', 'academy_account')
 _WRITE_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
@@ -204,6 +205,22 @@ def network(remote_addr):
     return str(ipaddress.ip_network(f'{ip}/64', strict=False))
 
 
+def live_code_lookup(code, load):
+    """Look up a live code for a page, with the guard of the live API: a code that was missing a moment ago, or a
+    guess from an address that guesses too often, gets None without a database read."""
+    limits = current_app.extensions.get('academy_limits')
+    if limits is None:
+        return load()
+    if limits.live_codes.refusal(code, address())[0]:
+        return None
+    found = load()
+    if found is None:
+        limits.live_codes.missed(code, address())
+    else:
+        limits.live_codes.found(code)
+    return found
+
+
 def address():
     return network(request.remote_addr)
 
@@ -268,7 +285,8 @@ def after_request(response):
     """Learn which live codes exist: any session screen that loads one proves it."""
     if not (request.view_args or {}).get('code') or not str(request.endpoint).startswith('elearning.'):
         return response
-    if response.status_code < 400:
+    # A picture that a session does not show is missing, not the session.
+    if response.status_code < 400 or g.get('live_code_found'):
         _limits().live_codes.found(_live_code())
     elif response.status_code == 404 and request.endpoint in _LIVE_LOOKUPS and not g.get('live_lookup_refused'):
         _limits().live_codes.missed(_live_code(), address())

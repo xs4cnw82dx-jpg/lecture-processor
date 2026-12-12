@@ -25,9 +25,10 @@ def _requirements(filename):
     ('de', 'die Sprache der angezeigten Fragen und die Stunde, in der Sie antworten'),
 ])
 def test_live_privacy_pages_explain_response_language_and_hour(academy_client, language, disclosure):
+    # The Studio's page follows the Studio's choice; the participants' page follows the phone.
     academy_client.set_cookie('xped-language', language)
-    for path in ('/privacy', '/doe-mee/ABC234/privacy'):
-        page = html.fromstring(academy_client.get(path).data)
+    for path, phone in (('/privacy', 'nl'), ('/doe-mee/ABC234/privacy', language)):
+        page = html.fromstring(academy_client.get(path, headers={'Accept-Language': phone}).data)
         assert disclosure in page.find('.//main').text_content(), path
 
 
