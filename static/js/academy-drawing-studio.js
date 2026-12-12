@@ -224,6 +224,9 @@
       });
     });
     if (!waiting.length) return;
+    // What the page needs to know: the languages it asked about, and those that have a drawing to show now.
+    var change = { asked: [], found: [] };
+    waiting.forEach(function (entry) { if (change.asked.indexOf(entry.lang) === -1) change.asked.push(entry.lang); });
     Promise.all(waiting.map(function (entry) {
       return Promise.all([digest(entry.data.svgMarkup), digest(entry.data.svgMarkupMobile)]).then(function (pair) {
         entry.print = pair[0] + '.' + pair[1];
@@ -248,6 +251,7 @@
             var key = versionKey(entry.data);
             found[key] = found[key] || {};
             found[key][entry.lang] = version;
+            if (change.found.indexOf(entry.lang) === -1) change.found.push(entry.lang);
           });
         });
       }));
@@ -257,7 +261,7 @@
       return false;
     }).then(function () {
       // Once, also when none came with the Academy: a page that waited for the answer shows it.
-      if (onFound) onFound();
+      if (onFound) onFound(change);
     });
   }
 

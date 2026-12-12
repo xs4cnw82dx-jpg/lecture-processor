@@ -9672,12 +9672,14 @@
     }
     if (itemsDialog) itemsDialog.refresh();
   }
-  function drawingVersionsArrived() {
-    if (state.mode === 'edit') {
+  /* Draws again only what shows a drawing of a language that was looked up, so the slide and the settings stay as they
+     are while someone works in another language. */
+  function drawingVersionsArrived(change) {
+    if (state.mode === 'edit' && change.found.indexOf(state.editLang) !== -1) {
       renderCanvas();
       if (!inspectorBodyEl.contains(document.activeElement)) renderInspector();
-    } else if (state.mode === 'translate') refreshTranslationContent();
-    else if (state.mode === 'preview') renderPreviewMode();
+    } else if (state.mode === 'translate' && change.asked.indexOf(state.trTarget) !== -1) refreshTranslationContent();
+    else if (state.mode === 'preview' && change.found.indexOf(state.previewLang || state.editLang) !== -1) renderPreviewMode();
   }
 
   /* On smaller screens the same outline, canvas and inspector share the stage. */
