@@ -329,6 +329,8 @@ test('a balance slide stands in its final size from its first frame, also when t
     expect(Math.abs(dark[2] - stage[2])).toBeLessThanOrEqual(1);
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } });
   }
+  // A question of the beamer still on its way when the test ends is let go.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('a picture still on its way has its final room from the first frame, and a drawing slide stands still', async ({ academyPage: page, academyOrigin, request }) => {

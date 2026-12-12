@@ -13,6 +13,8 @@
   var problemEl = doc.getElementById('xp-presenter-problem');
   var retryEl = doc.getElementById('xp-presenter-retry');
   var announcer = doc.getElementById('xp-announce');
+  var liveStatusEl = doc.getElementById('xp-live-status');
+  var connectionEl = doc.getElementById('xp-connection');
   var shellEl = doc.getElementById('xp-stage-shell');
   var stageEl = doc.getElementById('xp-stage');
   var stationPillEl = doc.getElementById('xp-station-pill');
@@ -46,6 +48,7 @@
   var qrDialogBody = doc.getElementById('xp-qr-dialog-body');
   var endDialog = doc.getElementById('xp-end-dialog');
   var keysDialog = doc.getElementById('xp-keys-dialog');
+  var cardDialog = doc.getElementById('xp-card-dialog');
 
   var state = {
     client: null,
@@ -63,6 +66,11 @@
     polling: false,
     pollInFlight: false,
     pollFailures: 0,
+    // Questions to the server in a row that got no answer, and whether a click failed for want of a connection.
+    misses: 0,
+    offlineFeedback: false,
+    // How far the server's clock is ahead of this one, in seconds, once it has said.
+    clockOffset: null,
     // Every request is numbered when sent; a reply older than the last one shown is ignored.
     requestSeq: 0,
     appliedSeq: 0,
@@ -86,6 +94,10 @@
     // Which copy of the course the slides come from; another means a colleague edited the course.
     courseVersion: '',
     refetching: false,
+    // The language this screen last asked the session to be presented in.
+    askedLanguage: '',
+    // Whether the last start was "Nieuwe sessie starten", which a retry repeats.
+    startsAgain: false,
   };
 
   var View = window.XpedSlideView;
@@ -93,13 +105,34 @@
   var setMediaSource = View.mediaSource(function () { return state.client; });
   var slides = View.create({
     uiText: uiText,
-    lang: function () { return i18n.language || courseLang(); },
+    lang: presentedLanguage,
     courseLang: courseLang,
     assetUrl: assetUrl,
     setMediaSource: setMediaSource,
     onHideReflection: function (id) { patchSession({ toggleHideReflection: id }); },
+    // A written answer that is cut short on the slide is shown whole, large, over the slide.
+    onReadCard: function (card) {
+      doc.getElementById('xp-card-dialog-title').textContent = card.question || uiText('presenter.readCard');
+      doc.getElementById('xp-card-dialog-text').textContent = card.text;
+      if (!cardDialog.open) cardDialog.showModal();
+    },
   });
   function courseLang() { return (state.expedition && state.expedition.defaultLanguage) || 'nl'; }
+  /* The language of the slides and of all the room reads on them: the presenter's own when the course is
+     presented in it, else the course's own. The session keeps it, so every screen and phone of the session shows
+     the same language; this screen asks for its own when it starts and when the course gets another language. */
+  function presentable() { return (state.expedition && state.expedition.enabledLanguages) || [courseLang()]; }
+  function wantedLanguage() { return presentable().indexOf(i18n.language) >= 0 ? i18n.language : courseLang(); }
+  function presentedLanguage() {
+    var said = state.session && state.session.language;
+    return said && presentable().indexOf(said) >= 0 ? said : wantedLanguage();
+  }
+  function askLanguage() {
+    var wanted = wantedLanguage();
+    if (!state.session || state.session.status === 'ended' || wanted === state.askedLanguage) return;
+    state.askedLanguage = wanted;
+    if (state.session.language !== wanted) patchSession({ language: wanted });
+  }
 
   var channel = typeof BroadcastChannel === 'function'
     ? new BroadcastChannel('xped-presenter-' + expeditionId)
@@ -150,7 +183,14 @@
       spotlightParticipantNum: state.spotlightParticipantNum,
       // A notes screen with older slides fetches the new ones before it shows these numbers.
       courseVersion: state.courseVersion,
+      // The server's time, so the clock on the notes screen counts as the server does.
+      serverNow: state.clockOffset === null ? 0 : Date.now() / 1000 + state.clockOffset,
     });
+  }
+  /* After every answer of the server, also one that says nothing changed, the notes screen in this browser hears
+     that this beamer keeps it up to date, so it does not ask the server as well. */
+  function heartbeat() {
+    if (channel && state.session && leader) channel.postMessage({ type: 'heartbeat', code: state.session.code });
   }
 
   if (channel) {
@@ -199,6 +239,7 @@
     var of = patch.cardPageOf;
     if ('cardPage' in patch && of && of.slide === next.currentSlideIndex && of.part === (Number(next.slidePart) || 0)) next.cardPage = patch.cardPage;
     if ('cohort' in patch) next.cohort = patch.cohort;
+    if ('language' in patch) next.language = patch.language;
     return next;
   }
 
@@ -235,7 +276,20 @@
 
   function clearSaveFeedback() {
     state.retryVersion = null;
+    state.offlineFeedback = false;
     if (window.Xped.ux && window.Xped.ux.clearToasts) window.Xped.ux.clearToasts('presenter-save');
+  }
+
+  /* Whether the server answers. After two questions in a row without an answer the bar says the connection is
+     poor, as the counts on the screen may then be behind; the first answer takes that away again, and with it a
+     message about a click that failed for want of a connection. */
+  function noteConnection(answered) {
+    state.misses = answered ? 0 : state.misses + 1;
+    if (answered && state.offlineFeedback) clearSaveFeedback();
+    var poor = state.misses >= 2 && !!state.session && state.session.status !== 'ended';
+    if (poor === !connectionEl.hidden) return;
+    connectionEl.hidden = !poor;
+    sayLive(poor ? uiText('presenter.connectionTrouble') : '');
   }
 
   function resetSessionWork() {
@@ -258,6 +312,8 @@
     state.busy = state.starting = state.pollInFlight = state.restartAfterSave = state.refetching = false;
     state.courseVersion = '';
     state.waiting = null;
+    state.misses = 0;
+    connectionEl.hidden = true;
   }
 
   async function patchSession(patch) {
@@ -265,7 +321,8 @@
     // A slide is named by its step as well: when a colleague moved slides meanwhile, the server finds the one meant.
     if ('currentSlideIndex' in patch) patch = Object.assign({}, patch, { currentStepId: stepAt(patch.currentSlideIndex) });
     var generation = state.generation;
-    var layoutOnly = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages'; });
+    // How the slide is divided and the language follow from what is shown; they are not a click of the presenter.
+    var layoutOnly = Object.keys(patch).every(function (key) { return key === 'slideParts' || key === 'cardPages' || key === 'language'; });
     var intent = 0;
     if (!layoutOnly) {
       clearSaveFeedback();
@@ -318,17 +375,18 @@
     var patch = change.patch;
     var seq = ++state.requestSeq;
     try {
-      var resp = await state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code), {
+      var resp = await offlineSaid(state.client.authFetch('/api/elearning/live-sessions/' + encodeURIComponent(state.session.code), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
-      });
+      }));
       var data = {};
       try { data = await resp.json(); } catch (_) { data = {}; }
       if (generation !== state.generation) return;
       if (resp.status === 401 || resp.status === 403) return signInAgain();
       // A busy or unreachable server says so in English; this screen says it in the presenter's words.
-      if (!resp.ok) throw new Error(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
+      if (!resp.ok) throw said(data.error && resp.status < 500 && resp.status !== 429 ? uiText(data.error) : uiText('presenter.updateFailed'));
+      noteConnection(true);
       state.etag = resp.headers.get('ETag') || state.etag;
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
       // A newer click is already on screen; its own answer follows.
@@ -337,6 +395,8 @@
       if (generation !== state.generation) return;
       // The next question to the server gets a whole answer, so the screen cannot stay on a state the server never had.
       state.etag = '';
+      // The language is asked for again with the next answer of the server.
+      if ('language' in patch) state.askedLanguage = '';
       // Roll back dependent settings but still send deliberate moderation clicks.
       state.queued = state.queued.filter(function (item) { return 'toggleHideReflection' in item.patch; })
         .map(function (item) { return { patch: { toggleHideReflection: item.patch.toggleHideReflection }, intent: item.intent }; });
@@ -358,9 +418,19 @@
             if (generation === state.generation && change.intent === state.intent && state.retryVersion !== null) patchSession(patch);
           } };
         }
-        window.Xped.ux.toast(err.message, options);
+        // A browser says a lost connection in its own words ("Failed to fetch", "Load failed"); the presenter reads
+        // it in the language of this screen.
+        window.Xped.ux.toast(err && err.said ? err.message : uiText('presenter.updateFailed'), options);
+        if (err && err.offline) state.offlineFeedback = true;
       }
     }
+  }
+
+  // An error whose text the presenter may read as it is.
+  function said(text, more) { return Object.assign(new Error(text), { said: true }, more); }
+  // A request that gets no answer at all says that there is no connection.
+  function offlineSaid(request) {
+    return request.catch(function () { throw said(uiText('shared.offline'), { offline: true }); });
   }
 
   function applyPresenterState(data, seq) {
@@ -376,6 +446,7 @@
     if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
     state.appliedSeq = seq;
+    if (data.serverNow) state.clockOffset = data.serverNow - Date.now() / 1000;
     state.session = data.session;
     state.participantCount = Number(data.participantCount) || 0;
     state.participants = Array.isArray(data.participants) ? data.participants : [];
@@ -388,6 +459,8 @@
     broadcastNotes();
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
+    // The course may be presented in another language now, or the last request for it got no answer.
+    askLanguage();
   }
 
   /* Somebody edited the course during the presentation. The server keeps the session on the step it showed, so
@@ -473,7 +546,11 @@
         { headers: headers, cache: 'no-store' },
       );
       if (generation !== state.generation) return true;
-      if (resp.status === 304) return true;
+      if (resp.status === 304) {
+        noteConnection(true);
+        heartbeat();
+        return true;
+      }
       if (resp.status === 401 || resp.status === 403) {
         signInAgain();
         return true;
@@ -485,16 +562,24 @@
         broadcastNotes();
         return true;
       }
-      if (!resp.ok) return false;
+      if (!resp.ok) {
+        noteConnection(false);
+        return false;
+      }
       var nextEtag = resp.headers.get('ETag') || '';
       var data = await resp.json();
       // A click made meanwhile is newer than this answer.
-      if (generation !== state.generation || state.busy || seq < state.appliedSeq) return true;
+      if (generation !== state.generation) return true;
+      noteConnection(true);
+      if (state.busy || seq < state.appliedSeq) return true;
       state.etag = nextEtag;
       applyPresenterState(data, seq);
+      heartbeat();
       return true;
     } catch (_) {
-      return false; /* transient network blip on hall Wi-Fi */
+      /* transient network blip on hall Wi-Fi */
+      if (generation === state.generation) noteConnection(false);
+      return false;
     } finally {
       if (generation === state.generation) state.pollInFlight = false;
     }
@@ -530,13 +615,19 @@
     scheduleNextPoll();
   }
 
-  doc.addEventListener('visibilitychange', function () {
-    if (!doc.hidden && state.polling) {
-      clearTimeout(state.pollTimer);
-      var generation = state.generation;
-      pollState().then(function () { if (generation === state.generation) scheduleNextPoll(); });
-    }
-  });
+  // Back on the screen, or back online after a lost connection: the server is asked at once.
+  function pollNow() {
+    if (!state.polling) return;
+    clearTimeout(state.pollTimer);
+    var generation = state.generation;
+    pollState().then(function (ok) {
+      if (generation !== state.generation) return;
+      if (ok) state.pollFailures = 0;
+      scheduleNextPoll();
+    });
+  }
+  doc.addEventListener('visibilitychange', function () { if (!doc.hidden) pollNow(); });
+  window.addEventListener('online', pollNow);
 
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
@@ -549,6 +640,16 @@
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
+  }
+
+  /* Home goes to the first slide and End to the last, from their start. The start screen stays one press of the
+     arrow before the first slide. */
+  function jumpTo(target) {
+    if (!state.session || state.session.status === 'ended' || target < 1) return;
+    var now = Number(state.session.currentSlideIndex) || 0;
+    if (target === now && !(Number(state.session.slidePart) || 0)) return;
+    if (target !== now) state.slideDir = target < now ? 'prev' : 'next';
+    patchSession({ currentSlideIndex: target, slidePart: 0 });
   }
 
   function toggleSpotlight() {
@@ -568,8 +669,25 @@
     canvas.show(slides.renderLobby(state.expedition, state.session, state.participantCount));
   }
 
+  /* A reload of the tab that showed the end of its session shows that closing card again, for 15 minutes (the
+     server decides). A beamer opened anew, also from the course page, starts the next session at once. */
+  var ENDED_HERE = 'xped-beamer-ended-' + expeditionId;
+  function rememberEnded(ended) {
+    try {
+      if (ended) sessionStorage.setItem(ENDED_HERE, '1');
+      else sessionStorage.removeItem(ENDED_HERE);
+    } catch (_) { /* A private window keeps no memory: the beamer starts the next session. */ }
+  }
+  function reloadedAfterEnd() {
+    var opened = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    if (!opened || (opened.type !== 'reload' && opened.type !== 'back_forward')) return false;
+    try { return sessionStorage.getItem(ENDED_HERE) === '1'; } catch (_) { return false; }
+  }
+  var keepEndedOnce = reloadedAfterEnd();
+
   /* The room is thanked; the presenter starts the next session or opens what this one gave. */
   function renderEnded() {
+    rememberEnded(true);
     // Live answers reach the course results only when the course collects responses.
     var wrap = slides.renderEnded({ onRestart: startAgain, resultsUrl: state.expedition && state.expedition.storesAnswers ? resultsUrl() : '' });
     canvas.show(wrap);
@@ -591,7 +709,7 @@
       }
       return;
     }
-    initSession(false);
+    initSession(false, false, true);
   }
 
   function pollView() {
@@ -644,7 +762,7 @@
     var isEnded = state.session.status === 'ended';
 
     // After the end the header names the course, not the last slide.
-    stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : uiText('presenter.brandTitle');
+    stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : slides.roomText('presenter.brandTitle');
     stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
     // A code that appears is shown for a moment and then steps aside (see tuckCodeLater).
     var codeShown = !(idx === 0 || isEnded);
@@ -656,9 +774,10 @@
     joinCodeMiniEl.textContent = View.formatCode(state.session.code);
     // The start screen already counts the participants below the QR code.
     participantPillEl.hidden = idx === 0 || isEnded;
-    participantPillEl.textContent = uiText('presenter.participantsShort', { count: state.participantCount });
+    // The bar above the slide is read by the room as well.
+    participantPillEl.textContent = slides.roomText('presenter.participantsShort', { count: state.participantCount });
     slideCounterEl.hidden = isEnded;
-    slideCounterEl.textContent = idx === 0 ? uiText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
+    slideCounterEl.textContent = idx === 0 ? slides.roomText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
 
     btnPrev.disabled = idx <= 0 || isEnded;
     btnNext.disabled = idx >= state.slides.length || isEnded;
@@ -698,7 +817,7 @@
     btnQr.hidden = isEnded;
 
     // The notes in the language of the slides, or in the course's language until they are translated.
-    var shown = slide ? window.XpedElearningModel.notesIn(slide.presenterNotes, i18n.language || courseLang(), courseLang()) : { text: '' };
+    var shown = slide ? window.XpedElearningModel.notesIn(slide.presenterNotes, presentedLanguage(), courseLang()) : { text: '' };
     var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
     if (shown.text) notesBody.lang = shown.lang;
     else notesBody.removeAttribute('lang');
@@ -707,9 +826,15 @@
       View.showNotes(notesBody, notes);
     }
 
+    if (isEnded && !connectionEl.hidden) {
+      state.misses = 0;
+      connectionEl.hidden = true;
+    }
+
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
     renderStage(slide, idx, isEnded);
+    sayCounts();
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
@@ -752,6 +877,11 @@
     clearTimeout(tuckTimer);
     tuckTimer = setTimeout(function () { joinPillEl.classList.add('is-tucked'); }, TUCK_AFTER);
   }
+  // A long module name ends in "…"; pointing at it shows the whole name, and only then.
+  stationPillEl.addEventListener('mouseenter', function () {
+    if (stationPillEl.scrollWidth > stationPillEl.clientWidth) stationPillEl.title = stationPillEl.textContent;
+    else stationPillEl.removeAttribute('title');
+  });
   joinPillEl.addEventListener('mouseenter', function () {
     clearTimeout(tuckTimer);
     joinPillEl.classList.remove('is-tucked');
@@ -781,13 +911,13 @@
 
   function courseTitle() {
     var expedition = state.expedition || {};
-    return loc(expedition.startPage && expedition.startPage.title) || expedition.title || uiText('presenter.brandTitle');
+    return loc(expedition.startPage && expedition.startPage.title) || expedition.title || slides.roomText('presenter.brandTitle');
   }
 
   // The stage is drawn again only for another slide. Results, answers and the other
   // switches change the cards that are already there, so nothing jumps and open sources stay open.
   function stageKeyOf(idx, isEnded) {
-    return [isEnded ? 'ended' : 'open', idx, isEnded && state.expedition && state.expedition.storesAnswers ? 1 : 0].join('|');
+    return [isEnded ? 'ended' : 'open', idx, isEnded && state.expedition && state.expedition.storesAnswers ? 1 : 0, presentedLanguage()].join('|');
   }
   function renderStage(slide, idx, isEnded) {
     var key = stageKeyOf(idx, isEnded);
@@ -802,8 +932,11 @@
       else renderSlide(slide);
       if (isEnded) stopPictures();
       else preparePictures(idx);
-      if (announced) announce(isEnded ? uiText('presenter.sessionEndedTitle') : idx === 0 || !slide ? uiText('presenter.lobbyLabel')
-        : uiText('presenter.slideAnnounce', { n: idx, total: state.slides.length, title: loc(slide.title) || loc(slide.moduleTitle) }));
+      if (announced) {
+        announce(isEnded ? uiText('presenter.sessionEndedTitle') : idx === 0 || !slide ? uiText('presenter.lobbyLabel')
+          : uiText('presenter.slideAnnounce', { n: idx, total: state.slides.length, title: loc(slide.title) || loc(slide.moduleTitle) }));
+        sayCounts(true);
+      }
       return;
     }
     var node = state.slideNode;
@@ -830,8 +963,36 @@
     setTimeout(function () { announcer.textContent = text; }, 60);
   }
 
+  /* The counts change while people join and answer. A screen reader hears them in a quiet moment: at most once
+     every few seconds, and only when they changed since it last heard them. A new slide starts counting again
+     without a word, as the slide itself is read out. */
+  var SAY_COUNTS_EVERY = 5000;
+  var countsSaid = '';
+  var countsAt = 0;
+  var countsTimer = 0;
+  function sayCounts(quietly) {
+    clearTimeout(countsTimer);
+    if (!state.session || state.session.status === 'ended') return;
+    var slide = currentSlide();
+    var people = uiText('presenter.participantsShort', { count: state.participantCount });
+    var text = slide && slide.hasInteractive ? people + ', ' + uiText('presenter.answersCount', { count: state.answeredCount }) : people;
+    if (quietly) countsSaid = text;
+    if (text === countsSaid) return;
+    var wait = countsAt + SAY_COUNTS_EVERY - Date.now();
+    if (wait > 0) {
+      countsTimer = setTimeout(sayCounts, wait);
+      return;
+    }
+    countsSaid = text;
+    countsAt = Date.now();
+    sayLive(text);
+  }
+  function sayLive(text) { liveStatusEl.textContent = text; }
+
   function openQrModal() {
     if (!state.session) return;
+    // The room reads this dialog, so it speaks the language of the slides.
+    doc.getElementById('xp-qr-dialog-title').textContent = slides.roomText('presenter.scanToJoin');
     qrDialogBody.replaceChildren.apply(qrDialogBody, slides.joinParts(state.session.code));
     if (!qrDialog.open) qrDialog.showModal();
   }
@@ -964,6 +1125,8 @@
     if (event.key === ' ' && event.target && event.target.closest && event.target.closest('button, a, summary')) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); navigateSlide(1); }
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); navigateSlide(-1); }
+    else if (event.key === 'Home') { event.preventDefault(); jumpTo(1); }
+    else if (event.key === 'End') { event.preventDefault(); jumpTo(state.slides.length); }
     else if (event.key === 'r' || event.key === 'R') {
       if (!btnResults.hidden) patchSession({ resultsVisible: !state.session.resultsVisible });
     } else if (event.key === 'a' || event.key === 'A') {
@@ -1016,8 +1179,12 @@
     showProblem(uiText('presenter.signInAgain'), false);
   }
 
-  async function initSession(forceNew, accountChanged) {
+  /* Opening the beamer resumes the running session or starts the next one. Reloaded after its session ended, it
+     shows that closing card again; `again` ("Nieuwe sessie starten") starts the next session. */
+  async function initSession(forceNew, accountChanged, again) {
     if (state.starting && !accountChanged) return;
+    state.startsAgain = !!again;
+    var keepEnded = keepEndedOnce && !again;
     var ended = !accountChanged && state.session && state.session.status === 'ended' ? state.session : null;
     resetSessionWork();
     var generation = state.generation;
@@ -1031,7 +1198,7 @@
       var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceNew: !!forceNew }),
+        body: JSON.stringify({ forceNew: !!forceNew, keepEnded: keepEnded, language: i18n.language }),
       });
       // A server that is restarting answers with a page, not with JSON.
       var data = await resp.json().catch(function () { return {}; });
@@ -1052,11 +1219,17 @@
       state.sharedPages = '';
       state.slideDir = 'still';
       state.appliedSeq = ++state.requestSeq;
+      state.askedLanguage = state.session.language || '';
+      keepEndedOnce = false;
+      if (state.session.status !== 'ended') rememberEnded(false);
       loadingEl.hidden = true;
       shellEl.hidden = false;
+      // The session is on the screen: its closing card's "Nieuwe sessie starten" works from now on.
+      state.starting = false;
       renderAll();
       broadcastNotes();
       shareParts();
+      askLanguage();
       startPolling();
       await pollState();
     } catch (err) {
@@ -1069,7 +1242,7 @@
       if (generation === state.generation) state.starting = false;
     }
   }
-  retryEl.addEventListener('click', function () { initSession(false); });
+  retryEl.addEventListener('click', function () { initSession(false, false, state.startsAgain); });
 
   try {
     var auth = window.Xped.bootstrap.getAuth();

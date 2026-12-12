@@ -36,6 +36,7 @@
           <span class="xp-join-url" translate="no">xped.academy/doe-mee</span>
           <strong id="xp-join-code-mini" class="xped-code" translate="no"></strong>
         </span>
+        <span id="xp-connection" class="xp-connection-pill" hidden>{{ xped_t('presenter.connectionTrouble') }}</span>
         <span id="xp-participant-pill" class="xp-count-pill"></span>
         <span id="xp-slide-counter" class="xp-slide-counter"></span>
       </div>
@@ -43,6 +44,7 @@
 
     <main id="xp-stage" class="xp-stage" tabindex="-1"></main>
     <p id="xp-announce" class="sr-only" role="status"></p>
+    <p id="xp-live-status" class="sr-only" role="status"></p>
 
     <aside id="xp-notes-drawer" class="xp-notes-drawer" hidden aria-label="{{ xped_t('presenter.notesTitle') }}">
       <header class="xp-notes-drawer-head">
@@ -93,6 +95,16 @@
     <div id="xp-qr-dialog-body" class="el-dialog-body xp-qr-dialog-body"></div>
   </dialog>
 
+  <dialog id="xp-card-dialog" class="el-dialog xp-dialog xp-card-dialog" closedby="any" aria-labelledby="xp-card-dialog-title">
+    <header class="el-dialog-header">
+      <h2 id="xp-card-dialog-title"></h2>
+      <button type="button" class="el-icon-btn" data-close-dialog aria-label="{{ xped_t('workspace.close') }}"></button>
+    </header>
+    <div class="el-dialog-body">
+      <p id="xp-card-dialog-text" class="xp-card-dialog-text"></p>
+    </div>
+  </dialog>
+
   <dialog id="xp-group-dialog" class="el-dialog xp-dialog" closedby="any" aria-labelledby="xp-group-dialog-title">
     <header class="el-dialog-header">
       <h2 id="xp-group-dialog-title">{{ xped_t('presenter.newGroupTitle') }}</h2>
@@ -133,7 +145,9 @@
     <div class="el-dialog-body">
       <dl class="xp-keys">
         {% for keys, label in [
-          ('← →', xped_t('presenter.keysNav')), ('R', xped_t('presenter.showResults')), ('A', xped_t('presenter.revealAnswer')),
+          ('← →', xped_t('presenter.keysNav')), (xped_t('presenter.keysPageKeys'), xped_t('presenter.keysClicker')), (xped_t('presenter.keysSpaceKey'), xped_t('presenter.keysNext')),
+          (xped_t('presenter.keysEndKeys'), xped_t('presenter.keysEnds')),
+          ('R', xped_t('presenter.showResults')), ('A', xped_t('presenter.revealAnswer')),
           ('G', xped_t('presenter.balanceGroup')), ('S', xped_t('presenter.spotlightActive')), ('W', xped_t('presenter.another')), ('L', xped_t('presenter.lockVoting')), ('B', xped_t('presenter.keysSources')),
           ('Q', xped_t('presenter.showQR')), ('N', xped_t('presenter.notesTitle')), ('F', xped_t('presenter.fullscreen'))] %}
         <dt><kbd>{{ keys }}</kbd></dt><dd>{{ label }}</dd>
@@ -142,6 +156,7 @@
     </div>
   </dialog>
 
+  <script type="application/json" id="xp-room-messages">{{ xped_room_messages()|tojson }}</script>
   <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
   <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>
   {% include 'academy/runtime.html' %}
