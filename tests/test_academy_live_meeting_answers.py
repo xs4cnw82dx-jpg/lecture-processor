@@ -1,0 +1,260 @@
+"""Erasing a meeting during its presentation, and taking a live answer back by unticking every choice."""
+import threading
+
+import pytest
+
+from lecture_processor.services import elearning_live
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit
+
+academy = academy_fixture
+
+# Each scenario also runs with every transaction run twice, as Firestore does after a conflict.
+pytestmark = pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)
+
+
+@pytest.fixture(autouse=True)
+def fresh_live_memory():
+    elearning_live.reset_memory()
+    yield
+    elearning_live.reset_memory()
+
+
+def _live(client, course, slide=1):
+    code = client.post(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN, json={}).json['session']['code']
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'currentSlideIndex': slide}).status_code == 200
+    return code
+
+
+def _phone(client, code, sid):
+    state = client.get(f'/api/elearning/public/live/{code}', headers={'X-Xped-Participant': sid}).json
+
+    def answer(block, value):
+        return client.post(f'/api/elearning/public/live/{code}/answer', headers={'X-Xped-Participant': sid}, json={
+            'blockId': block, 'value': value, 'consent': True, 'collectionVersion': state['collectionVersion']})
+
+    return state, answer
+
+
+def _rows(store, course):
+    return [row for row in store.list('elearning_responses', limit=None) if row['expedition_id'] == course['id']]
+
+
+def _presenter(client, code):
+    return client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=ADMIN).json
+
+
+def _meetings(client, course):
+    return client.get(f"{LIBRARY}/{course['id']}/responses", headers=ADMIN).json['meetings']
+
+
+def _erase(client, course, meeting):
+    return client.post(f"{LIBRARY}/{course['id']}/meetings/erase", headers=ADMIN,
+                       json={'meeting': meeting['id'], 'participants': meeting['participants']})
+
+
+def test_erasing_a_meeting_during_its_presentation_clears_the_beamer_the_phones_and_the_results(academy):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    _, first = _phone(client, code, 'lrn_' + 'a' * 32)
+    _, second = _phone(client, code, 'lrn_' + 'b' * 32)
+    assert first('mf1', 'myth').json['stored'] is True
+    assert second('wc1', ['pijn']).json['stored'] is True
+    [meeting] = _meetings(client, course)
+    assert meeting['participants'] == 2 and _presenter(client, code)['answeredCount'] == 2
+
+    erased = _erase(client, course, meeting)
+    assert erased.status_code == 200 and erased.json == {'erased': 2}
+    assert _rows(store, course) == []
+    # The beamer shows that the presentation is over, without the answers.
+    shown = _presenter(client, code)
+    assert shown['session']['status'] == 'ended' and shown['answeredCount'] == 0
+    assert shown['aggregates']['mf1']['count'] == 0 and shown['aggregates']['wc1']['items'] == []
+    # The phones show the end, without their answers, and nothing they send comes in any more.
+    phone = client.get(f'/api/elearning/public/live/{code}', headers={'X-Xped-Participant': 'lrn_' + 'a' * 32}).json
+    assert phone['status'] == 'ended' and phone['myAnswers'] == {}
+    assert first('wc1', ['rust']).status_code == 409
+    assert _rows(store, course) == [] and _meetings(client, course) == []
+
+
+def test_an_erased_meeting_never_comes_back(academy):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    _, answer = _phone(client, code, 'lrn_' + 'c' * 32)
+    assert answer('mf1', 'fact').json['stored'] is True
+    assert _erase(client, course, _meetings(client, course)[0]).status_code == 200
+
+    # A screen that still sends "running" cannot open the session again.
+    reopened = client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'status': 'active', 'currentSlideIndex': 1})
+    assert reopened.status_code == 200 and reopened.json['session']['status'] == 'ended'
+    assert store.get(f'elearning_live_sessions/{code}')['status'] == 'ended'
+    assert answer('mf1', 'myth').status_code == 409
+    # Starting again gives a new session, also after a restart, which reads the session again.
+    elearning_live.reset_memory()
+    assert _presenter(client, code)['session']['status'] == 'ended'
+    assert answer('mf1', 'myth').status_code == 409
+    # The presenter's other screens find no running session, also when they look it up among all sessions.
+    assert client.get(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN).json['session'] is None
+    for pointer in [key for key in list(store.data) if key.startswith('elearning_live_running/')]:
+        store.delete(pointer)
+    elearning_live.reset_memory()
+    assert client.get(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN).json['session'] is None
+    again = client.post(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN, json={})
+    assert again.status_code == 201 and again.json['session']['code'] != code
+    assert _rows(store, course) == [] and _meetings(client, course) == []
+
+
+def test_an_answer_saved_while_its_meeting_is_erased_is_erased_too(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    _, early = _phone(client, code, 'lrn_' + 'd' * 32)
+    _, late = _phone(client, code, 'lrn_' + 'e' * 32)
+    assert early('mf1', 'myth').json['stored'] is True
+    [meeting] = _meetings(client, course)
+
+    # The late phone's answer is on its way to the results when the author erases the meeting.
+    saving, go_on = threading.Event(), threading.Event()
+    check = elearning_live._results_check
+
+    def slow_check(db, entry, course_copy):
+        if threading.current_thread().name == 'late-phone':
+            saving.set()
+            assert go_on.wait(10)
+        return check(db, entry, course_copy)
+
+    monkeypatch.setattr(elearning_live, '_results_check', slow_check)
+    sent = {}
+    phone = threading.Thread(target=lambda: sent.update(response=late('mf1', 'fact')), name='late-phone')
+    phone.start()
+    assert saving.wait(10)
+    done = {}
+    author = threading.Thread(target=lambda: done.update(response=_erase(client, course, meeting)))
+    author.start()
+    entry = elearning_live._LIVE_CACHE[code]
+    for _ in range(1000):
+        if entry['session'].get('answersErasedAt'):
+            break
+        threading.Event().wait(0.01)
+    # The session has ended; the erase waits for the answer that was already being saved.
+    assert entry['session'].get('answersErasedAt') and author.is_alive()
+    go_on.set()
+    phone.join(10)
+    author.join(10)
+    assert sent['response'].status_code == 200
+    assert done['response'].status_code == 200 and done['response'].json == {'erased': 2}
+    assert _rows(store, course) == [] and _meetings(client, course) == []
+    assert _presenter(client, code)['answeredCount'] == 0
+
+
+def test_erasing_a_meeting_that_ended_long_ago_leaves_other_sessions_running(academy):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    old = _live(client, course)
+    _, answer = _phone(client, old, 'lrn_' + 'f' * 32)
+    assert answer('mf1', 'myth').json['stored'] is True
+    assert client.patch(f'/api/elearning/live-sessions/{old}', headers=ADMIN, json={'status': 'ended'}).status_code == 200
+    running = client.post(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN, json={'forceNew': True}).json['session']['code']
+    client.patch(f'/api/elearning/live-sessions/{running}', headers=ADMIN, json={'currentSlideIndex': 1})
+    _, now = _phone(client, running, 'lrn_' + 'g' * 32)
+    assert now('mf1', 'fact').json['stored'] is True
+
+    old_meeting = next(m for m in _meetings(client, course) if m['id'].endswith(old.lower()))
+    assert _erase(client, course, old_meeting).status_code == 200
+    assert [row['liveSessionCode'] for row in _rows(store, course)] == [running]
+    assert _presenter(client, running)['session']['status'] == 'active'
+    assert _presenter(client, running)['answeredCount'] == 1
+
+
+CHOICES = [{'id': key, 'label': {'nl': key}} for key in ('o1', 'o2', 'o3')]
+QUESTIONS = [
+    {'id': 'multi', 'type': 'mcq', 'settings': {'allowMultiple': True}, 'data': {'question': {'nl': 'Wat helpt?'}, 'options': CHOICES}},
+    {'id': 'pictures', 'type': 'image_choice', 'settings': {'allowMultiple': True},
+     'data': {'question': {'nl': 'Welke plaatjes?'}, 'options': CHOICES}},
+    {'id': 'words', 'type': 'wordcloud', 'data': {'question': {'nl': 'Welke woorden?'}, 'maxWords': 3}},
+    {'id': 'mf1', 'type': 'myth_fact', 'data': {'statement': {'nl': 'Pijn is altijd schade.'}, 'correctAnswer': 'myth'}},
+]
+
+
+def _choice_course(client, store):
+    course = make_course(client, enabled=True, collectResponses=True)
+    path = 'elearning_expeditions/' + course['id']
+    stored = store.get(path)
+    stored['modules'][0]['steps'][0]['blocks'] = QUESTIONS
+    stored['revision'] = stored.get('revision', 1) + 1
+    store.put(path, stored)
+    return course
+
+
+@pytest.mark.parametrize('block, first', [('multi', ['o1', 'o2']), ('pictures', ['o3']), ('words', ['pijn'])])
+def test_unticking_every_choice_takes_a_live_answer_back(academy, block, first):
+    client, store = academy.client, academy.store
+    course = _choice_course(client, store)
+    code = _live(client, course)
+    sid = 'lrn_' + 'h' * 32
+    _, answer = _phone(client, code, sid)
+    assert answer(block, first).json['stored'] is True
+    assert _presenter(client, code)['answeredCount'] == 1
+
+    taken_back = answer(block, [])
+    assert taken_back.status_code == 200 and taken_back.json['value'] == []
+    shown = _presenter(client, code)
+    assert shown['answeredCount'] == 0 and shown['aggregates'][block]['count'] == 0
+    assert block not in client.get(f'/api/elearning/public/live/{code}', headers={'X-Xped-Participant': sid}).json['myAnswers']
+    # The only answer of this phone is gone, so the meeting has nobody who answered.
+    assert _rows(store, course) == [] and _meetings(client, course) == []
+    # Nothing chosen from the start is no answer either.
+    _, newcomer = _phone(client, code, 'lrn_' + 'i' * 32)
+    assert newcomer(block, []).status_code == 200
+    assert _presenter(client, code)['answeredCount'] == 0 and _rows(store, course) == []
+
+
+def test_taking_one_answer_back_keeps_the_other_answers_of_the_phone(academy):
+    client, store = academy.client, academy.store
+    course = _choice_course(client, store)
+    code = _live(client, course)
+    _, answer = _phone(client, code, 'lrn_' + 'j' * 32)
+    assert answer('multi', ['o1']).json['stored'] is True
+    assert answer('mf1', 'fact').json['stored'] is True
+    assert answer('multi', []).json['stored'] is True
+    [row] = _rows(store, course)
+    assert row['answers'] == {'mf1': 'fact'}
+    shown = _presenter(client, code)
+    assert shown['answeredCount'] == 1 and shown['aggregates']['multi']['count'] == 0
+    assert shown['aggregates']['mf1']['counts'] == {'fact': 1}
+    # After a restart the session reads back what its phones answered: the answer taken back stays away.
+    elearning_live.reset_memory()
+    assert _presenter(client, code)['aggregates']['multi']['count'] == 0
+
+
+@pytest.mark.parametrize('block, first', [('multi', ['o1']), ('pictures', ['o2']), ('words', ['rust'])])
+def test_unticking_every_choice_on_ones_own_takes_the_answer_back_as_well(academy, block, first):
+    client, store = academy.client, academy.store
+    course = _choice_course(client, store)
+    token = course['share']['token']
+    assert submit(client, token, sessionId='learner_alone', answers={block: first, 'mf1': 'myth'}).status_code == 200
+    assert submit(client, token, sessionId='learner_alone', answers={block: []}).status_code == 200
+    [row] = _rows(store, course)
+    assert row['answers'] == {'mf1': 'myth'}
+
+
+def test_taking_an_answer_back_leaves_the_slides_the_phone_visited_as_they_were(academy):
+    client, store = academy.client, academy.store
+    course = _choice_course(client, store)
+    code = _live(client, course)
+    _, answer = _phone(client, code, 'lrn_' + 'k' * 32)
+    assert answer('multi', ['o1']).json['stored'] is True
+    assert answer('mf1', 'fact').json['stored'] is True
+    # A colleague moves the question to the next slide during the presentation, and the room follows it.
+    path = 'elearning_expeditions/' + course['id']
+    stored = store.get(path)
+    first, second = stored['modules'][0]['steps'][:2]
+    second['blocks'] = [block for block in first['blocks'] if block['id'] == 'multi']
+    first['blocks'] = [block for block in first['blocks'] if block['id'] != 'multi']
+    stored['revision'] = stored.get('revision', 1) + 1
+    store.put(path, stored)
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'currentSlideIndex': 2}).status_code == 200
+    assert answer('multi', []).json['stored'] is True
+    [row] = _rows(store, course)
+    assert row['answers'] == {'mf1': 'fact'} and row['visitedStepIds'] == ['s1']

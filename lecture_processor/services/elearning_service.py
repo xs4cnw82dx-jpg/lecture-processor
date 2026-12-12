@@ -130,8 +130,20 @@ def _grant_serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(current_app.secret_key, salt='elearning-grant-v1')
 
 
+def request_json():
+    """What the request sent as JSON, or None when it sent nothing that can be read.
+
+    A body nested too deep to read counts as unreadable too, so its sender hears that their
+    request was wrong instead of a passing storage outage.
+    """
+    try:
+        return request.get_json(silent=True)
+    except RecursionError:
+        return None
+
+
 def payload() -> dict:
-    raw = request.get_json(silent=True)
+    raw = request_json()
     if not isinstance(raw, dict):
         raise model.ElearningError('Expected a JSON object body.', 400)
     return raw
@@ -880,7 +892,7 @@ def duplicate_expedition(runtime, expedition_id: str):
     academy = current_app.config.get('XPED_ACADEMY')
     if academy:
         model.require_unique_structure(copy_payload)
-        options = request.get_json(silent=True)
+        options = request_json()
         german = isinstance(options, dict) and options.get('interfaceLanguage') == 'de'
         copy_payload['title'] = (('Kopie von ' if german else 'Kopie van ') + copy_payload['title'])[:200]
     else:
@@ -1517,7 +1529,10 @@ def _serve_asset(db: ElearningStore, expedition_id: str, asset_id: str, *, autho
             response.content_length = meta['size']
         return _cacheable_asset(response, meta, aid, author_metadata)
     try:
-        raw = elearning_storage.serve_asset(db, meta)
+        raw = elearning_storage.serve_asset(db, meta, limited=bool(current_app.config.get('XPED_ACADEMY')))
+    except elearning_storage.MediaBusy as busy:
+        # Storage is slow: the screen asks again in a moment, while live sessions keep their request threads.
+        return jsonify(error=str(busy)), busy.status, {'Retry-After': str(elearning_storage.BUSY_RETRY_SECONDS)}
     except BookError as err:
         raise model.ElearningError(str(err), err.status) from err
     response = send_file(io.BytesIO(raw), mimetype=meta.get('content_type', 'application/octet-stream'))
@@ -1880,6 +1895,11 @@ def _learner_answer(block, value):
     return None
 
 
+def _no_answer(kind, answer):
+    """Nothing chosen or written, for example after unticking every choice: the answer is taken back."""
+    return (answer == [] and kind in ('mcq', 'image_choice')) or _empty_text_answer(kind, answer)
+
+
 def _empty_text_answer(kind, value):
     if kind == 'reflection':
         return isinstance(value, str) and not value.strip()
@@ -2009,7 +2029,7 @@ def public_submit_response(runtime, share_token: str):
                 block = blocks[bid]
                 kind = block['type']
                 answer = _learner_answer(block, value)
-                if (answer == [] and kind in ('mcq', 'image_choice')) or _empty_text_answer(kind, answer):
+                if _no_answer(kind, answer):
                     answers.pop(bid, None)
                     peer_answers.pop(bid, None)
                     continue
@@ -2625,11 +2645,25 @@ def erase_meeting(runtime, expedition_id: str):
     db, course, _, _, _ = access(runtime, expedition_id, required='owner')
     body = payload()
     meeting = str(body.get('meeting') or '')
-    rows = [row for row in db.list('elearning_responses', *reporting.response_scope(course), limit=None,
-                                   fields=['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at'])]
+    fields = ['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at']
+    rows = [row for row in db.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=fields)]
     found = [row for row in reporting.place_rows(course, rows) if meeting and row['meeting'] == meeting]
     if not found or body.get('participants') != len(found):
         raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+    codes = sorted({str(row['liveSessionCode']) for row in found if row.get('liveSessionCode')})
+    if codes:
+        from lecture_processor.services import elearning_live
+        scope_field, scope = reporting.response_scope(course)
+        known = {row['_id'] for row in found}
+        for code in codes:
+            # A session that still runs ends first, so the room stops showing the answers and adds none.
+            elearning_live.close_erased_meeting(db, expedition_id, code)
+            # Answers that arrived since the report was read belong to the meeting too.
+            late = [row for row in db.list('elearning_responses', 'liveSessionCode', code, limit=None,
+                                           fields=[*fields, scope_field])
+                    if row.get(scope_field) == scope and row['_id'] not in known]
+            found += [row for row in reporting.place_rows(course, late) if row['meeting'] == meeting]
+            known.update(row['_id'] for row in late)
     for start in range(0, len(found), RESPONSE_RESET_PAGE):
         page = found[start:start + RESPONSE_RESET_PAGE]
 

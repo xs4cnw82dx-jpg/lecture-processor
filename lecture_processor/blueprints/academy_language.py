@@ -154,7 +154,7 @@ def account_preferences():
             profile = elearning_service._store(runtime).get(profile_path) or {}
             locale = profile.get('language')
             return jsonify(language=locale if locale in LANGUAGES else None, studioAdmin=admin)
-        data = request.get_json(silent=True)
+        data = elearning_service.request_json()
         locale = data.get('language') if isinstance(data, dict) else None
         if locale not in LANGUAGES:
             return jsonify(error='Unsupported language'), 400

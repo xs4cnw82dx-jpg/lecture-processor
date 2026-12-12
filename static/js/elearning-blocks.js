@@ -16,6 +16,36 @@
   /* The Academy's learner controls (xped-theme.css): the same rows, numbers and buttons as on the live phone.
      The editor shows them too; Lecture Processor keeps its own. */
   function learnerControls() { return academyLook() || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-academy-player')); }
+  /* A picture or sound of the course itself. In the Academy, one that storage could not give yet (503) is asked for
+     again a few times, two seconds apart, instead of staying broken until the page opens again. A short question
+     without the file first tells a file that is gone or closed (404, 403) apart: that one is not asked for again.
+     Lecture Processor only sets the source. */
+  var MEDIA_TRIES = 4;
+  function defaultMediaSource(element, url) {
+    element.src = url;
+    if (!learnerControls() || String(url).indexOf('/api/elearning/') !== 0) return;
+    var shown = url;
+    var tries = 0;
+    element.addEventListener('error', function again() {
+      if (element.getAttribute('src') !== shown || tries >= MEDIA_TRIES) {
+        element.removeEventListener('error', again);
+        return;
+      }
+      tries += 1;
+      function later() {
+        setTimeout(function () {
+          if (element.getAttribute('src') !== shown) return;
+          // Another address, so the browser asks the server again instead of repeating its failed answer.
+          shown = url + (url.indexOf('?') < 0 ? '?' : '&') + 'retry=' + tries;
+          element.src = shown;
+        }, 2000);
+      }
+      fetch(url, { method: 'HEAD', credentials: 'same-origin' }).then(function (response) {
+        if (response.ok) later();
+        else element.removeEventListener('error', again);
+      }, later);
+    });
+  }
   // A ring, or a box when more can be chosen, at the end of a row to choose; CSS draws its check or cross.
   function choiceMark(multiple) {
     var mark = el('span', 'xped-option-mark' + (multiple ? ' is-box' : ''));
@@ -491,7 +521,7 @@
     var lang = ctx.lang || 'nl';
     var defLang = ctx.defaultLang || 'nl';
     var interactive = !!ctx.interactive;
-    var setMediaSource = ctx.setMediaSource || function (element, url) { element.src = url; };
+    var setMediaSource = ctx.setMediaSource || defaultMediaSource;
     var editable = !!ctx.editable;
     var answers = ctx.answers || {};
     var onAnswer = ctx.onAnswer || function () {};
@@ -2882,6 +2912,7 @@
 
   root.XpedElearningBlocks = {
     renderBlock: renderBlock,
+    setMediaSource: defaultMediaSource,
     cleanDrawing: cleanDrawing,
     drawingLength: drawingLength,
     renderStepSources: renderStepSources,

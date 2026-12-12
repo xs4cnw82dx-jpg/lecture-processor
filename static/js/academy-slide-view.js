@@ -194,6 +194,19 @@
   /* Course files need the author's sign-in, so a picture is fetched once and shown from memory. */
   function mediaSource(getClient) {
     var cache = {};
+    // Slow storage answers 503 with Retry-After: the picture is asked for again after that wait, a few times.
+    function download(client, url, triesLeft) {
+      return client.authFetch(url).then(function (resp) {
+        if (resp.status === 503 && triesLeft > 1) {
+          var wait = Math.min(10, Number(resp.headers.get('Retry-After')) || 2) * 1000;
+          return new Promise(function (resolve) { setTimeout(resolve, wait); }).then(function () {
+            return download(client, url, triesLeft - 1);
+          });
+        }
+        if (!resp.ok) throw new Error('unavailable');
+        return resp.blob();
+      });
+    }
     return function (node, url) {
       if (!url) return;
       if (!url.startsWith('/api/')) {
@@ -203,10 +216,7 @@
       var client = getClient();
       if (!client) return;
       // One download per picture, even when the stage re-renders while it is loading.
-      cache[url] = cache[url] || client.authFetch(url).then(function (resp) {
-        if (!resp.ok) throw new Error('unavailable');
-        return resp.blob();
-      }).then(function (blob) {
+      cache[url] = cache[url] || download(client, url, 5).then(function (blob) {
         return URL.createObjectURL(blob);
       }).catch(function () {
         delete cache[url];

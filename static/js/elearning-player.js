@@ -583,7 +583,7 @@
       editable: false,
       hasProgress: state.visitedStepIds.length > 0,
       completedModuleIds: state.completedModuleIds,
-      assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource,
+      assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource || Blocks.setMediaSource,
       onStart: startRoute,
       onSelectModule: function (_m, idx) {
         state.navDir = 'next';
@@ -720,7 +720,7 @@
           scheduleSync(false);
         },
         fetchAggregate: isSharing() && exp.shareOptions.showPeerResults ? fetchAggregate : null,
-        assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource,
+        assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource || Blocks.setMediaSource,
         combineSources: true,
       }));
     });
