@@ -414,6 +414,8 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
         'exp': {key: exp[key] for key in ('id', 'title', 'share', 'theme', 'deliveryMode', 'defaultLanguage') if key in exp},
         'audience': {key: audience[key] for key in ('defaultLanguage', 'enabledLanguages', 'startPage') if key in audience},
         'slides': _flatten_slides(audience),
+        # The uploaded pictures the phones may show: those of the course as participants see it.
+        'mediaIds': frozenset(model.media_ids(audience)),
         'presenter_slides': _flatten_slides(audience, _presenter_notes(exp, audience.get('enabledLanguages') or ())),
         'stores': options['collectResponses'],
         'collectionVersion': options['collectionVersion'],
@@ -558,6 +560,19 @@ def _touch_participant(runtime, entry: dict, key: str, address: str = '') -> dic
         meta = {'num': num, 'last_seen': now_ts, 'address': address}
         entry['participants'][key] = meta
         return meta
+
+
+def _no_place(entry: dict, address: str) -> str:
+    """Whether a new phone from this network finds no place: 'room' when the session is full, 'network' when its
+    network brought as many phones as one network may, else ''."""
+    with _LIVE_LOCK:
+        _prune(entry)
+        if len(entry['participants']) >= MAX_PARTICIPANTS:
+            return 'room'
+        if address and sum(1 for other in entry['participants'].values()
+                           if other.get('address') == address) >= MAX_PARTICIPANTS_PER_ADDRESS:
+            return 'network'
+        return ''
 
 
 def _poll_after(entry: dict) -> float:
@@ -1518,7 +1533,14 @@ def public_get_live_state(runtime, raw_code: str):
     sid = str(request.headers.get('X-Xped-Participant') or request.args.get('sid') or '').strip()
     key = _phone_key(code, sid)
     renew = bool(key and not sid.startswith('v1.') and request.headers.get('X-Xped-Renew-Participant') == '1')
-    participant_meta = _touch_participant(runtime, entry, key, _network()) if key else None
+    address = _network()
+    participant_meta = _touch_participant(runtime, entry, key, address) if key else None
+    # A phone that joined but found no place hears so at once, and keeps asking until a place frees up. One that
+    # did not join yet hears it as well, so joining never shows it questions first. Too many new phones from one
+    # network in a few minutes count as a full network too.
+    full = ''
+    if _running(entry['session']) and participant_meta is None:
+        full = _no_place(entry, address) or ('network' if key else '')
     try:
         course = _course(db, entry)
     except model.ElearningError:
@@ -1539,7 +1561,7 @@ def public_get_live_state(runtime, raw_code: str):
     shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
              int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
     etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}"')
+            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}{"-" + full if full else ""}"')
     if not renew and request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)
 
@@ -1575,12 +1597,51 @@ def public_get_live_state(runtime, raw_code: str):
         spotlightActive=spotlight_active,
         isSpotlightHost=is_spotlight_host,
         participantNum=participant_meta['num'] if participant_meta else None,
+        full=full,
         myAnswers=my_answers,
         storesAnswers=stores,
         collectionVersion=course['collectionVersion'] if stores else '',
         **({'participantToken': 'v1.' + _phone_signer().dumps(key)} if renew else {}),
     ))
     return _phone_headers(resp, etag, entry)
+
+
+def session_language(runtime, raw_code: str) -> str:
+    """The language a running session is presented in, for the pages of its phones; '' when the code is unknown,
+    the session is over, or it was started before sessions had a language."""
+    code = str(raw_code or '').upper()
+    if not _CODE_RE.fullmatch(code):
+        return ''
+
+    def load():
+        try:
+            return _load_session(studio._store(runtime), code)[0]
+        except model.ElearningError:
+            return None
+
+    try:
+        session = academy_limits.live_code_lookup(code, load)
+    except Exception:
+        # The page still opens, in the phone's own language, while the database cannot be reached.
+        logger.warning('Live session language unavailable: code=%s', code, exc_info=True)
+        return ''
+    language = session.get('language') if session and _running(session) else ''
+    return language if language in ('nl', 'de') else ''
+
+
+def public_get_live_asset(runtime, raw_code: str, asset_id: str):
+    """GET /api/elearning/public/live/<code>/assets/<asset_id>: a picture an author uploaded, for the phones of a
+    running session, when the course shows it to participants."""
+    code = _normalize_code(raw_code)
+    db = studio._store(runtime)
+    session_doc, entry = _load_session(db, code)
+    g.live_code_found = True
+    if entry.get('closed') or not _running(session_doc):
+        raise model.ElearningError('Asset not found.', 404)
+    course = _course(db, entry)
+    if asset_id not in course.get('mediaIds', ()):
+        raise model.ElearningError('Asset not found.', 404)
+    return studio._serve_asset(db, session_doc['expedition_id'], asset_id)
 
 
 def _results_check(db, entry: dict, course: dict) -> dict:

@@ -4,7 +4,9 @@ import re
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from lecture_processor.blueprints import elearning
+from lecture_processor.blueprints.academy_language import LANGUAGES, learner_language
 from lecture_processor.runtime.container import get_runtime
+from lecture_processor.services import elearning_live
 
 academy_pages = Blueprint('academy', __name__)
 # Six letters and digits, as a live session code is typed; the join page explains a code that cannot exist.
@@ -89,10 +91,17 @@ def presenter_notes(expedition_id):
     )
 
 
+def _live_page_language(runtime, code):
+    """A live page speaks the language the session is presented in; without one, the language the link asks for,
+    then the phone's own. The Studio's language choice is the author's, not the participant's."""
+    g.academy_player_language = (code and elearning_live.session_language(runtime, code)) or learner_language(LANGUAGES)
+
+
 @academy_pages.get('/doe-mee')
 @academy_pages.get('/doe-mee/<code>')
 def live_join(code=''):
     runtime = get_runtime()
+    _live_page_language(runtime, code)
     return render_template(
         'academy/live_join.html',
         academy_view='live_join',
@@ -108,6 +117,7 @@ def live_join(code=''):
 def live_privacy(code=''):
     """Privacy for people who take part in a live session, in the session's own look, with the way back to it."""
     code = code.upper() if _SESSION_CODE.fullmatch(code) else ''
+    _live_page_language(get_runtime(), code)
     return render_template('academy/live_privacy.html', academy_view='live_join', live_code=code)
 
 
