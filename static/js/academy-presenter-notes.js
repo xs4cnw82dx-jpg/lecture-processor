@@ -15,6 +15,9 @@
   const SIZES = ['18', '20', '22', '24', '28', '32'];
   // Without a session, this screen looks for one at most this often, unless the beamer here starts one.
   const SEARCH_EVERY = 15000;
+  // A beamer in this browser that was heard from this recently keeps this screen up to date, so it does not ask
+  // the server itself.
+  const BEAMER_HEARD = 4000;
 
   let client;
   let presenterUid = '';
@@ -36,10 +39,13 @@
   // Which copy of the course the slides come from; another means somebody edited the course meanwhile.
   let courseVersion = '';
   let refetching = false;
+  // Questions to the server in a row without an answer, and whether a click failed for want of a connection.
+  let misses = 0;
+  let offlineToast = false;
 
   const view = View.create({
     uiText,
-    lang: () => language || courseLanguage(),
+    lang: slideLanguage,
     courseLang: courseLanguage,
     assetUrl: id => courseApi + '/assets/' + encodeURIComponent(id),
     setMediaSource: View.mediaSource(() => client),
@@ -50,10 +56,13 @@
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xped-presenter-' + expeditionId) : null;
 
   function courseLanguage() { return expedition.defaultLanguage || 'nl'; }
-  // The language the slides are drawn in: the presenter's when the course offers it, else the course's own.
+  /* The language the slides are drawn in, as the room sees them: the language the session is presented in (the
+     beamer chose it), else the presenter's when the course offers it, else the course's own. */
   function slideLanguage() {
+    const shown = expedition.enabledLanguages || [courseLanguage()];
+    if (session?.language && shown.includes(session.language)) return session.language;
     const wanted = language || courseLanguage();
-    return (expedition.enabledLanguages || []).includes(wanted) ? wanted : courseLanguage();
+    return shown.includes(wanted) ? wanted : courseLanguage();
   }
   function slideAt(index) { return slides[index - 1] || null; }
   function titleOf(slide) { return view.loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex }); }
@@ -115,7 +124,7 @@
 
   function showSlides(index) {
     const starts = partsOf(index);
-    const key = [session.code, index].join('|');
+    const key = [session.code, index, slideLanguage()].join('|');
     if (key !== nowKey) {
       nowKey = key;
       const slide = slideAt(index);
@@ -139,7 +148,7 @@
     $('xpn-upcoming').hidden = !upcoming;
     const wanted = !upcoming ? '' : morePages
       ? [session.code, upcoming.slideIndex, part, 'page', page + 1, nowNode.pageStarts().join(','), JSON.stringify(live.aggregates || {})].join('|')
-      : [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : ''].join('|');
+      : [session.code, upcoming.slideIndex, more ? part + 1 : 0, more ? nowNode.partStarts().join(',') : '', slideLanguage()].join('|');
     if (wanted === nextKey) return;
     nextKey = wanted;
     if (!upcoming) return;
@@ -212,6 +221,8 @@
     $('xpn-shell').classList.toggle('is-ended', ended);
     for (const id of ['xpn-main', 'xpn-dock', 'xpn-clock', 'xpn-counts', 'xpn-size']) $(id).hidden = ended;
     if (ended) {
+      misses = 0;
+      $('xpn-connection').hidden = true;
       if ($('xpn-end-dialog').open) $('xpn-end-dialog').close();
       if (!wasEnded) {
         $('xpn-start-problem').hidden = true;
@@ -284,9 +295,20 @@
 
   async function request(url, options) {
     const uid = presenterUid;
-    const response = await client.authFetch(url, { cache: 'no-store', ...options });
+    let response;
+    try {
+      response = await client.authFetch(url, { cache: 'no-store', ...options });
+    } catch (_) {
+      // A browser says a lost connection in its own words ("Failed to fetch", "Load failed"); this screen says it
+      // in the presenter's.
+      if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
+      noteConnection(false);
+      throw Object.assign(new Error(uiText('shared.offline')), { offline: true });
+    }
     const data = response.status === 304 ? null : await response.json().catch(() => ({}));
     if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
+    // A server that answers, also with a refusal, is reachable; one that fails is not of use either.
+    noteConnection(response.status < 500);
     if (response.status === 304) return null;
     if (!response.ok) {
       // A busy or unreachable server says so in English; this screen says it in the presenter's words.
@@ -294,6 +316,16 @@
       throw Object.assign(new Error(said ? uiText(data.error) : uiText('presenter.updateFailed')), { status: response.status });
     }
     return { data, etag: response.headers.get('ETag') || '' };
+  }
+  /* After two questions in a row without an answer this screen says that the connection is poor, as its counts may
+     be behind. The first answer takes that away, and with it the message about a click that got no answer. */
+  function noteConnection(answered) {
+    misses = answered ? 0 : misses + 1;
+    if (answered && offlineToast) {
+      offlineToast = false;
+      window.Xped.ux.clearToasts('presenter-save');
+    }
+    $('xpn-connection').hidden = misses < 2;
   }
   function apply(data) {
     // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
@@ -367,6 +399,11 @@
       }
       // A session that is over does not change any more; the presenter starts the next one.
       if (session.status === 'ended') return;
+      // The beamer in this browser passes on every answer of the server; asking as well would ask twice.
+      if (channel && Date.now() - beamerAt < BEAMER_HEARD) {
+        schedule(wait);
+        return;
+      }
       const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state', { headers: etag ? { 'If-None-Match': etag } : {} });
       // The beamer in this browser is ahead of the server for a moment after every click.
       if (result && Date.now() - beamerAt > 1000) {
@@ -401,6 +438,8 @@
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
       if (msg.type === 'ack') waiting.get(msg.id)?.();
+      // The beamer here heard from the server, also when nothing changed.
+      if (msg.type === 'heartbeat' && session && msg.code === session.code) beamerAt = Date.now();
       if (msg.type !== 'state' || !client || !presenterUid) return;
       beamerAt = Date.now();
       if (!session || session.code !== msg.session.code) {
@@ -409,7 +448,7 @@
         } catch (_) { return; }
       }
       etag = '';
-      apply({ ...msg, serverNow: 0 });
+      apply({ ...msg, serverNow: msg.serverNow || 0 });
       if (msg.session.status !== 'ended' && !polling) schedule(2000);
     });
   }
@@ -441,7 +480,8 @@
     } catch (error) {
       if (error.accountChanged) return;
       if (error.status === 401 || error.status === 403) return signInAgain(error.status);
-      window.Xped.ux.toast(error.message, { type: 'error' });
+      window.Xped.ux.toast(error.message, { type: 'error', scope: 'presenter-save' });
+      if (error.offline) offlineToast = true;
     }
   }
   // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
@@ -477,7 +517,7 @@
     // Without a beamer here this screen starts it, and the beamer takes it over when it starts again.
     try {
       const { data } = await request(courseApi + '/live-sessions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language }),
       });
       await adopt(data);
       render();
@@ -515,11 +555,21 @@
   doc.querySelectorAll('[data-icon-end]').forEach(button => button.append(Icons.icon(button.dataset.iconEnd, 18)));
   doc.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => Icons.closeDialogAnimated(button.closest('dialog'))));
   Icons.wireAnimatedDialogs();
+  /* Home goes to the first slide and End to the last, from their start, as on the beamer. */
+  function jump(target) {
+    if (!session || session.status === 'ended' || target < 1) return;
+    if (target === (Number(session.currentSlideIndex) || 0) && !(Number(session.slidePart) || 0)) return;
+    change({ currentSlideIndex: target, slidePart: 0 });
+  }
+  // The keys of the beamer, also those of a clicker. Space on a button presses that button.
   doc.addEventListener('keydown', event => {
     if (!session || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || doc.querySelector('dialog[open]')) return;
-    if (event.target.closest('#xpn-notes') || doc.querySelector('.app-select-menu.visible')) return;
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') { event.preventDefault(); step(1); }
+    if (event.target.closest('#xpn-notes, input, textarea, select') || doc.querySelector('.app-select-menu.visible')) return;
+    if (event.key === ' ' && event.target.closest('button, a, summary')) return;
+    if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); step(1); }
     if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); step(-1); }
+    if (event.key === 'Home') { event.preventDefault(); jump(1); }
+    if (event.key === 'End') { event.preventDefault(); jump(slides.length); }
   });
 
   /* --- Letters of the notes: remembered in this browser --- */

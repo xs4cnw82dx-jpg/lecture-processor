@@ -10143,9 +10143,10 @@
       fitTimer = setTimeout(showFit, 150);
     }
     var writable = canChange() ? {
-      edit: function (field, node) {
+      // An empty subtitle shows the text the beamer shows in its place (academy-slide-view.js).
+      edit: function (field, node, placeholder) {
         markFallback(node, sp[field]);
-        Model.bindEditableText(node, hints[field], true, function (value) {
+        Model.bindEditableText(node, placeholder || hints[field], true, function (value) {
           value = keepWithin(value, Model.textLimit('startPage', field));
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
           lobby.refit();

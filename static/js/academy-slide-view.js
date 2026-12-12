@@ -12,6 +12,8 @@
   var WIDEST = 1480;
   var POLLS = ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'];
   var MEDIA = ['image', 'custom_visual', 'video', 'hotspot'];
+  // The sides of a biopsychosocial block, in the order of its tabs.
+  var TRIAD = ['bio', 'psycho', 'social'];
   // Text shrinks in these steps before a slide is shown in parts. The last steps are for one block that fills a slide.
   var ZOOMS = ['100', '94', '88'];
   var LAST_ZOOMS = ['80', '72', '64'];
@@ -26,6 +28,8 @@
   var LOBBY_SIZES = ['100', '88', '76', '64'];
   // The smallest height, in canvas pixels, at which the start screen still shows its picture.
   var LOBBY_ART = 160;
+  // A list of this many choices goes to two columns in the last steps, before its text gets smaller still.
+  var MANY = 7;
 
 
   /* Safari applies the zoom of a slide with much text twice to lengths in container units (cqw, cqh), so a
@@ -71,7 +75,13 @@
       now = across;
       if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
     }
-    var observer = new ResizeObserver(scale);
+    // Scaling changes the height of a host without a height of its own, which the observer watches. It scales in
+    // the next frame, so Safari does not report a loop of resizes.
+    var frame = 0;
+    var observer = new ResizeObserver(function () {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(scale);
+    });
     observer.observe(host);
     scale();
     return {
@@ -85,6 +95,7 @@
         node.refit();
       },
       destroy: function () {
+        cancelAnimationFrame(frame);
         observer.disconnect();
         doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(function (other) { return other !== sheet; });
       },
@@ -322,14 +333,63 @@
     });
   }
 
+  /* The texts that slides show the room, in every language (academy_language.room_messages), so the room reads
+     the language that is presented, whatever the presenter's own. A page without them uses its own language. */
+  var roomCatalog = null;
+  function roomTranslator(lang) {
+    if (roomCatalog === null) {
+      var node = doc.getElementById('xp-room-messages');
+      try { roomCatalog = node ? JSON.parse(node.textContent) || {} : {}; } catch (_) { roomCatalog = {}; }
+    }
+    var messages = roomCatalog[lang];
+    if (!messages) return null;
+    var locale = lang === 'de' ? 'de-DE' : 'nl-NL';
+    var cardinals = new Intl.PluralRules(locale);
+    var number = new Intl.NumberFormat(locale);
+    function fill(text, values, count) {
+      return text.replace(/#|\{(\w+)\}/g, function (field, name) {
+        if (field === '#') return count === undefined ? field : number.format(count);
+        return values && values[name] != null ? values[name] : field;
+      });
+    }
+    // The same messages as academy-locale.js reads: plain text with {fields}, or a count with its choices.
+    return function (key, values) {
+      var message = messages[key];
+      if (message === undefined) return null;
+      if (typeof message === 'string') return fill(message, values);
+      var count = values ? values[message.plural] : undefined;
+      if (!Number.isInteger(count)) return null;
+      var choices = message.choices;
+      var text = choices['=' + count] !== undefined ? choices['=' + count] : choices[cardinals.select(count)] !== undefined ? choices[cardinals.select(count)] : choices.other;
+      return fill(text, values, count);
+    };
+  }
+
   function create(options) {
     var uiText = options.uiText;
     var Model = root.XpedElearningModel;
     var Blocks = root.XpedElearningBlocks;
+    // What the room reads follows the language the slides are shown in; the presenter's buttons stay in the
+    // presenter's language.
+    var rooms = {};
+    function roomText(key, values) {
+      var lang = options.lang();
+      if (!(lang in rooms)) rooms[lang] = roomTranslator(lang);
+      var said = rooms[lang] && rooms[lang](key, values);
+      return said === null || said === undefined ? uiText(key, values) : said;
+    }
 
     function loc(value) { return Model.getLocalized(value, options.lang(), options.courseLang()); }
     function questionOf(block) {
       return loc(block.data.question || block.data.statement || block.data.prompt || block.data.title);
+    }
+    /* The language a question is shown in, and so most likely the language of its answers: long words in them
+       are broken where that language breaks them. */
+    function questionLang(block) {
+      var text = block.data.question || block.data.statement || block.data.prompt || block.data.title;
+      var wanted = options.lang();
+      if (!text || typeof text !== 'object' || String(text[wanted] || '').trim()) return wanted;
+      return String(text[options.courseLang()] || '').trim() ? options.courseLang() : wanted;
     }
 
     /* Numbers in the language of the slide, with a fixed number of decimals: "4,7" and "3,0" in Dutch and German. */
@@ -348,6 +408,8 @@
       var list = el(className === 'xp-rank-list' ? 'ol' : 'div', className);
       // More than four choices fit on one line each.
       if (entries.length > 4) list.classList.add('is-dense');
+      // Seven or more stand in two columns when the text of the slide has to get small (academy-slide.css).
+      if (entries.length >= MANY) list.classList.add('is-many');
       var rows = entries.map(function (entry) {
         var row = el(className === 'xp-rank-list' ? 'li' : 'div', 'xp-bar-row');
         row.dataset.option = entry.id;
@@ -375,8 +437,8 @@
     function choicePoll(block) {
       var entries = block.type === 'myth_fact'
         ? [
-          { id: 'myth', label: uiText('presenter.myth'), isCorrect: (block.data.correctAnswer || 'myth') === 'myth' },
-          { id: 'fact', label: uiText('presenter.fact'), isCorrect: block.data.correctAnswer === 'fact' },
+          { id: 'myth', label: roomText('presenter.myth'), isCorrect: (block.data.correctAnswer || 'myth') === 'myth' },
+          { id: 'fact', label: roomText('presenter.fact'), isCorrect: block.data.correctAnswer === 'fact' },
         ]
         : (block.data.options || []).map(function (option) {
           return { id: option.id, label: loc(option.label), isCorrect: !!option.isCorrect && block.data.graded !== false };
@@ -430,7 +492,7 @@
       body.append(grid, note, explanation);
       // A check-up names the moment of each result: "Begin: 7" and "Nu: 9".
       function moment(kind, count) {
-        return kind === 'is-start' ? uiText('presenter.checkupStartCount', { count: count }) : uiText('presenter.checkupNowCount', { count: count });
+        return kind === 'is-start' ? roomText('presenter.checkupStartCount', { count: count }) : roomText('presenter.checkupNowCount', { count: count });
       }
       return {
         node: body,
@@ -453,7 +515,7 @@
             card.classList.toggle('is-correct', !!(revealed && option && option.isCorrect));
           });
           note.textContent = !shown || !block.data.checkupOf ? '' : agg && agg.baseline
-            ? uiText('presenter.checkupCounts', { start: agg.baseline.count, now: (agg && agg.count) || 0 }) : uiText('presenter.checkupNoStart');
+            ? roomText('presenter.checkupCounts', { start: agg.baseline.count, now: (agg && agg.count) || 0 }) : roomText('presenter.checkupNoStart');
           note.hidden = !note.textContent;
           explanation.hidden = !(revealed && explanation.textContent);
         },
@@ -523,7 +585,7 @@
           var buckets = (agg && agg.buckets) || {};
           var most = Math.max.apply(null, Object.values(buckets).concat([1]));
           average.textContent = shown && agg && agg.average != null
-            ? uiText('presenter.groupAverage', { value: numberText(agg.average, 1) }) : '';
+            ? roomText('presenter.groupAverage', { value: numberText(agg.average, 1) }) : '';
           columns.forEach(function (item) {
             var n = shown ? buckets[String(item.value)] || 0 : 0;
             item.count.textContent = n ? countText(n) : '';
@@ -552,7 +614,7 @@
           bars.rows.forEach(function (item) {
             var n = scores[item.entry.id] || 0;
             var place = averagePlace(n, people, items.length);
-            bars.set(item, shown && place ? uiText('presenter.averagePlace', { place: numberText(place, 1) }) : '', n, top);
+            bars.set(item, shown && place ? roomText('presenter.averagePlace', { place: numberText(place, 1) }) : '', n, top);
           });
           body.replaceChildren(bars.node);
         },
@@ -562,8 +624,8 @@
     /* Chosen suggestions as bars; the steps people wrote themselves as cards below them. */
     function planPoll(block) {
       var bars = barRows((block.data.suggestions || []).map(function (item) { return { id: item.id, label: loc(item.label) }; }), 'xp-bars');
-      var ownTitle = el('h3', 'xp-plan-own-title', uiText('presenter.planOwnTitle'));
-      var wall = cardWall('steps');
+      var ownTitle = el('h3', 'xp-plan-own-title', roomText('presenter.planOwnTitle'));
+      var wall = cardWall('steps', block);
       var body = el('div', 'xp-poll-body xp-plan-poll');
       body.append(bars.node, ownTitle, wall.node);
       return {
@@ -648,12 +710,14 @@
         pageCount: function () { return starts.length; },
         // The children on the page shown now, counted from 1, and all children.
         range: range,
-        // "Antwoorden 7–12 van 30", or "Vraag 2 van 4" for background questions.
+        // "Antwoorden 7–12 van 30", "Woorden 1–16 van 28" for a word cloud, whose cards are the words people
+        // gave, or "Vraag 2 van 4" for background questions.
         label: function () {
           var now = range();
           var one = now.from === now.to;
-          if (kind === 'questions') return one ? uiText('presenter.questionsPageOne', { n: now.from, total: now.total }) : uiText('presenter.questionsPage', now);
-          return one ? uiText('presenter.cardsPageOne', { n: now.from, total: now.total }) : uiText('presenter.cardsPage', now);
+          if (kind === 'questions') return one ? roomText('presenter.questionsPageOne', { n: now.from, total: now.total }) : roomText('presenter.questionsPage', now);
+          if (kind === 'words') return one ? roomText('presenter.wordsPageOne', { n: now.from, total: now.total }) : roomText('presenter.wordsPage', now);
+          return one ? roomText('presenter.cardsPageOne', { n: now.from, total: now.total }) : roomText('presenter.cardsPage', now);
         },
       };
     }
@@ -661,10 +725,13 @@
     /* Written answers as cards: reflections, own mini-plan steps and the answers of a word cloud. A card stays the
        same element while new answers arrive, so a focused button keeps its focus. "Verberg" takes a card's text off
        the screen of the room until it is shown again. An answer that several people gave says how many. `kind`
-       names the layout: 'words' puts a short answer and its buttons on one row, 'steps' stands one card per row. */
-    function cardWall(kind) {
+       names the layout: 'words' puts a short answer and its buttons on one row, 'steps' stands one card per row.
+       A long answer is cut short after a few lines (academy-slide.css), so a page holds more than one row; on the
+       beamer "Lees verder" opens it whole. */
+    function cardWall(kind, block) {
       var wall = el('div', 'xp-card-wall');
       if (kind) wall.dataset.cards = kind;
+      wall.lang = questionLang(block);
       var cards = new Map();
       function card(item) {
         var known = cards.get(item.id);
@@ -676,28 +743,35 @@
           var count = el('span', 'xp-card-count');
           foot.append(count);
           note.append(text, foot);
-          var hide = null;
+          known = { node: note, text: text, foot: foot, count: count, hide: null, read: null, full: '' };
+          if (options.onReadCard) {
+            var read = known.read = el('button', 'xp-read-card', uiText('presenter.readCard'));
+            read.type = 'button';
+            read.hidden = true;
+            read.addEventListener('click', function () { options.onReadCard({ text: known.full, question: questionOf(block) }); });
+            foot.append(read);
+          }
           if (options.onHideReflection) {
-            hide = el('button', 'xp-hide-card');
+            var hide = known.hide = el('button', 'xp-hide-card');
             hide.type = 'button';
             hide.addEventListener('click', function () { options.onHideReflection(item.id); });
             foot.append(hide);
           }
-          known = { node: note, text: text, foot: foot, count: count, hide: hide };
           cards.set(item.id, known);
         }
         var many = Number(item.count) > 1 && !item.hidden;
         // A hidden answer is not on the page at all, only a neutral line, so nobody in the room can read it.
-        var shown = item.hidden ? uiText('presenter.hiddenCard') : item.text;
+        var shown = item.hidden ? roomText('presenter.hiddenCard') : item.text;
+        known.full = shown;
         known.node.classList.toggle('is-hidden', !!item.hidden);
         if (known.text.textContent !== shown) known.text.textContent = shown;
-        known.count.textContent = many ? uiText('presenter.sameAnswer', { count: item.count }) : '';
+        known.count.textContent = many ? roomText('presenter.sameAnswer', { count: item.count }) : '';
         known.count.hidden = !many;
         known.foot.hidden = !many && !known.hide;
         if (known.hide) known.hide.textContent = item.hidden ? uiText('presenter.showCard') : uiText('presenter.hideCard');
         return known.node;
       }
-      return Object.assign(pager(wall, 'cards'), {
+      return Object.assign(pager(wall, kind === 'words' ? 'words' : 'cards'), {
         show: function (items) {
           var wanted = items.map(card);
           var ids = new Set(items.map(function (item) { return item.id; }));
@@ -708,12 +782,24 @@
             if (wall.children[index] !== node) wall.insertBefore(node, wall.children[index] || null);
           });
         },
+        /* "Lees verder" on the cards in view whose answer is cut short. Measured without the button, which only
+           ever makes room for the text smaller, so a card never switches back and forth. */
+        markCut: function () {
+          if (!options.onReadCard) return;
+          var shown = [];
+          cards.forEach(function (known) {
+            known.read.hidden = true;
+            if (!known.node.hidden && known.node.isConnected) shown.push(known);
+          });
+          shown.filter(function (known) { return known.text.scrollHeight > known.text.clientHeight + 1; })
+            .forEach(function (known) { known.read.hidden = false; });
+        },
       });
     }
 
     /* A question answered in writing: the cards, or what the room is waiting for. */
-    function cardPoll(itemsOf, waiting, kind) {
-      var wall = cardWall(kind);
+    function cardPoll(block, itemsOf, waiting, kind) {
+      var wall = cardWall(kind, block);
       var empty = el('p', 'xp-live-empty');
       var body = el('div', 'xp-card-poll');
       body.append(empty, wall.node);
@@ -722,7 +808,7 @@
         wall: wall,
         update: function (view, agg) {
           var items = view.session.resultsVisible ? itemsOf(agg) : [];
-          empty.textContent = view.session.resultsVisible ? waiting() : uiText('presenter.votingOpen');
+          empty.textContent = view.session.resultsVisible ? waiting() : roomText('presenter.votingOpen');
           empty.hidden = items.length > 0;
           // Said with a class rather than read from an empty wall: Safari does not notice the first card arrive in
           // a :has(:empty) rule.
@@ -731,11 +817,11 @@
         },
       };
     }
-    function reflectionPoll() {
-      return cardPoll(function (agg) { return (agg && agg.items) || []; }, function () { return uiText('presenter.waitingForAnswers'); });
+    function reflectionPoll(block) {
+      return cardPoll(block, function (agg) { return (agg && agg.items) || []; }, function () { return roomText('presenter.waitingForAnswers'); });
     }
-    function wordPoll() {
-      return cardPoll(wordCards, function () { return uiText('presenter.waitingForWords'); }, 'words');
+    function wordPoll(block) {
+      return cardPoll(block, wordCards, function () { return roomText('presenter.waitingForWords'); }, 'words');
     }
 
     /* One scale for a chosen participant or for the whole group, with the same drawing. */
@@ -780,8 +866,8 @@
         drawing.replaceChildren(picture);
         banner.replaceChildren();
         if (shown && spotlight) banner.append(el('span', 'xp-live-dot'), doc.createTextNode(view.spotlightNum
-          ? uiText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : uiText('presenter.spotlightActive')));
-        else if (shown) banner.append(doc.createTextNode(uiText('presenter.balanceGroup')));
+          ? roomText('presenter.spotlightActiveNum', { n: view.spotlightNum }) : roomText('presenter.spotlightActive')));
+        else if (shown) banner.append(doc.createTextNode(roomText('presenter.balanceGroup')));
         banner.hidden = !shown;
         previous = { state: state, tilt: Balance.tilt(sides), places: picture.places };
       }
@@ -810,11 +896,21 @@
       var count = el('span', 'xp-vote-pill');
       // The count keeps the room of a large count (academy-slide.css), so answers that come in, or the real count
       // that follows a new slide, never move the question or change the size of the slide's text.
-      count.dataset.room = uiText('presenter.answersReceived', { count: 999 });
+      count.dataset.room = roomText('presenter.answersReceived', { count: 999 });
       head.append(count);
       var poll = RENDERERS[block.type](block);
       var status = el('p', 'xp-poll-status');
       card.append(head, poll.node, status);
+      // Closed answers are a state the room can see from the back: the lock and the words in a chip.
+      var said = '';
+      function tell(text, closed) {
+        if (said === text + closed) return;
+        said = text + closed;
+        status.replaceChildren();
+        if (closed) status.append(root.XpedElearningIcons.icon('lock', 20), el('span', '', text));
+        else status.textContent = text;
+        status.classList.toggle('is-closed', closed);
+      }
       return {
         id: block.id,
         node: card,
@@ -823,10 +919,11 @@
         update: function (view) {
           var agg = view.aggregates[block.id];
           card.classList.toggle('has-results', !!view.session.resultsVisible);
-          count.textContent = uiText('presenter.answersReceived', { count: (agg && agg.count) || 0 });
+          count.textContent = roomText('presenter.answersReceived', { count: (agg && agg.count) || 0 });
           poll.update(view, agg);
-          status.textContent = view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)) ? uiText('presenter.votingClosed')
-            : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : uiText('presenter.votingOpen');
+          var closed = !!(view.session.votingLocked || (view.session.revealCorrect && hasRightAnswer(block)));
+          tell(closed ? roomText('presenter.votingClosed')
+            : view.session.resultsVisible || block.type === 'wordcloud' || block.type === 'reflection' ? '' : roomText('presenter.votingOpen'), closed);
           // Said with a class for the layout: Safari does not update a :has(:empty) rule when the line clears.
           card.classList.toggle('has-status', !!status.textContent);
         },
@@ -847,12 +944,12 @@
       return card;
     }
 
-    function contentBlock(block) {
-      var node = Blocks.renderBlock(block, {
+    function contentBlock(block, more) {
+      var node = Blocks.renderBlock(block, Object.assign({
         lang: options.lang(), defaultLang: options.courseLang(), interactive: false, editable: false,
         assetUrl: options.assetUrl, setMediaSource: options.setMediaSource, answers: {}, onAnswer: function () {},
         combineSources: true,
-      });
+      }, more));
       // Empty optional blocks and source lists render nothing here.
       if (!node.classList) return null;
       node.classList.add('xp-stage-block');
@@ -862,25 +959,42 @@
     // "Deelname is anoniem": the lock and one green line, wherever the beamer says it.
     function anonymousLine() {
       var notice = el('p', 'xp-anonymous');
-      notice.append(root.XpedElearningIcons.icon('lock', 20), doc.createTextNode(uiText('presenter.anonymousNotice')));
+      notice.append(root.XpedElearningIcons.icon('lock', 20), doc.createTextNode(roomText('presenter.anonymousNotice')));
       return notice;
     }
 
-    /* How to join: the promise, the QR code, the address and the code. */
-    function joinParts(code) {
+    /* How to join: the promise, the QR code, the address and the code. The start screen says the address beside
+       it (joinLine) and leaves it out here, so its QR code can be larger. */
+    function joinParts(code, how) {
       var notice = anonymousLine();
       var box = el('div', 'xp-qr-box');
-      box.append(root.XpedElearningQR.createSvgElement(joinUrl(code)));
+      var qr = root.XpedElearningQR.createSvgElement(joinUrl(code));
+      // The code comes with four squares of white around it. Two are enough for a phone to read it, and the
+      // squares of the code get the room.
+      var whole = Number(String(qr.getAttribute('viewBox') || '').split(' ')[2]);
+      if (whole > 8) qr.setAttribute('viewBox', [2, 2, whole - 4, whole - 4].join(' '));
+      box.append(qr);
       // The gap after the last character is balanced in CSS, so the code sits in the middle of its box.
       var big = el('div', 'xped-code xp-qr-code-big', formatCode(code));
       big.setAttribute('role', 'img');
-      big.setAttribute('aria-label', uiText('presenter.codeSpoken', { code: String(code).split('').join(' ') }));
-      return [notice, box, el('p', 'xp-qr-url', location.host + '/doe-mee'), big];
+      big.setAttribute('aria-label', roomText('presenter.codeSpoken', { code: String(code).split('').join(' ') }));
+      if (how && how.address === false) return [notice, box, big];
+      return [notice, box, el('p', 'xp-qr-url', joinAddress()), big];
+    }
+    function joinAddress() { return location.host + '/doe-mee'; }
+    // "Of ga naar xped.academy/doe-mee en vul deze code in.", with the address in bold.
+    function joinLine() {
+      var line = el('p', 'xp-lobby-join');
+      var around = roomText('presenter.joinLine', { address: '\u0001' }).split('\u0001');
+      var address = el('strong', '', joinAddress());
+      address.translate = false;
+      line.append(around[0], address, around.slice(1).join(''));
+      return line;
     }
 
     /* The start screen: what it is about on the left, how to join on the right. The editor shows this same screen
-       as a presentation's start page: `how.edit(field, node)` makes its title and subtitle writable there, and the
-       subtitle is then shown also while it is empty. */
+       as a presentation's start page: `how.edit(field, node, placeholder)` makes its title and subtitle writable
+       there; an empty subtitle then shows what the beamer shows in its place. */
     function renderLobby(expedition, session, participantCount, how) {
       var edit = how && how.edit;
       var start = expedition.startPage || {};
@@ -889,11 +1003,13 @@
       var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
       left.append(title);
       if (edit) edit('title', title);
-      if (loc(start.subtitle) || edit) {
-        var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle));
-        left.append(subtitle);
-        if (edit) edit('subtitle', subtitle);
-      }
+      // Without a subtitle of its own the room reads how to take part; the editor offers that text where the
+      // subtitle goes, and keeps it out of the course.
+      var invite = roomText('presenter.lobbySubtitle');
+      var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle) || (edit ? '' : invite));
+      left.append(subtitle);
+      if (edit) edit('subtitle', subtitle, invite);
+      left.append(joinLine());
       var hero = start.heroMedia;
       if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
         var art = el('div', 'xp-lobby-art');
@@ -906,14 +1022,14 @@
         readyPictures(art);
       }
       var right = el('div', 'xp-lobby-qr-card');
-      right.append(el('h2', 'xp-qr-heading', uiText('presenter.scanToJoin')));
-      right.append.apply(right, joinParts(session.code));
+      right.append(el('h2', 'xp-qr-heading', roomText('presenter.scanToJoin')));
+      right.append.apply(right, joinParts(session.code, { address: false }));
       var live = el('div', 'xp-lobby-live-count');
       var count = el('span', 'xp-lobby-count-text');
       live.append(el('span', 'xp-live-dot'), count);
       right.append(live);
       wrap.append(left, right);
-      wrap.updateCount = function (n) { count.textContent = uiText('presenter.participantsJoined', { count: n }); };
+      wrap.updateCount = function (n) { count.textContent = roomText('presenter.participantsJoined', { count: n }); };
       wrap.updateCount(participantCount);
       // The canvas lays the screen out when it shows it, and again for another width: the texts take the largest of
       // the sizes that fits. data-fits says whether even the smallest does.
@@ -948,8 +1064,8 @@
        answers, opens what this one gave. The editor's beamer preview shows the same screen. */
     function renderEnded(how) {
       var wrap = el('section', 'xp-ended');
-      wrap.append(el('h1', 'xp-ended-title', uiText('presenter.sessionEndedTitle')));
-      wrap.append(el('p', 'xp-ended-sub', uiText('presenter.sessionEndedHelp')));
+      wrap.append(el('h1', 'xp-ended-title', roomText('presenter.sessionEndedTitle')));
+      wrap.append(el('p', 'xp-ended-sub', roomText('presenter.sessionEndedHelp')));
       var actions = el('div', 'xp-ended-actions');
       var restart = el('button', 'btn primary', uiText('presenter.newSession'));
       restart.type = 'button';
@@ -1024,6 +1140,18 @@
       var content = el('div', 'xp-slide-content');
       var items = [];
       blocks.forEach(function (block) {
+        // The three sides of a biopsychosocial block are three screens, one side each, so "Volgende" and a clicker
+        // go through them as through the parts of a slide. Its tabs only show which side is on the screen.
+        if (block.type === 'bps_triad') {
+          TRIAD.forEach(function (side, index) {
+            var triad = contentBlock(block, { triadDomain: side });
+            if (!triad) return;
+            triad.dataset.kind = 'text';
+            // The first side keeps the block's id; the others start a screen of their own.
+            items.push({ id: index ? block.id + '#' + side : block.id, node: triad, own: index > 0 });
+          });
+          return;
+        }
         var node;
         if (POLLS.includes(block.type)) {
           var poll = pollCard(block, block === firstPoll ? texts.question : questionOf(block));
@@ -1111,13 +1239,20 @@
       // Returns the zoom at which these blocks fit, or '' when they do not.
       function fits(shown, zooms) {
         place(shown);
-        content.dataset.zoom = zooms[0];
+        zoomTo(zooms[0]);
         if (shown.length > 1 && crowdsDrawing()) return '';
         for (var i = 0; i < zooms.length; i++) {
-          content.dataset.zoom = zooms[i];
+          zoomTo(zooms[i]);
           if (!overflows()) return zooms[i];
         }
         return '';
+      }
+      /* The size of the text. In the last steps the title gets smaller with it, so a long title does not take
+         the room that the choices need (academy-slide.css). */
+      function zoomTo(zoom) {
+        content.dataset.zoom = zoom;
+        frame.dataset.zoom = zoom;
+        return zoom;
       }
 
       var parts = [];
@@ -1126,7 +1261,7 @@
         part = Math.max(0, Math.min(parts.length - 1, index));
         var current = parts[part];
         place(current.items);
-        content.dataset.zoom = current.zoom;
+        zoomTo(current.zoom);
         frame.dataset.parts = String(parts.length);
         refit();
         showLabel();
@@ -1138,11 +1273,11 @@
         polls.forEach(function (poll) { poll.update(seen); });
         // The text size is chosen with the first card of each question, so more answers never make it smaller.
         cardWalls().forEach(function (wall) { if (wall.whole) wall.measure(); else wall.first(); });
-        content.dataset.zoom = ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { content.dataset.zoom = zoom; return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1];
+        zoomTo(ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { zoomTo(zoom); return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1]);
         // Text that fills less than half of the room, such as one callout or story in a part of its own, is
         // shown larger, as far as it fits.
         if (content.dataset.zoom === ZOOMS[0] && parts[part].items.every(function (item) { return item.node.dataset.kind === 'text'; }) && filled() < SPARSE) {
-          content.dataset.zoom = LARGER.find(function (zoom) { content.dataset.zoom = zoom; return !overflows() && filled() <= ROOMY; }) || ZOOMS[0];
+          zoomTo(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
         }
         showPages();
       }
@@ -1201,6 +1336,7 @@
           else if (wall === now.wall) wall.showPage(now.page);
           else wall.collapse();
         });
+        walls.forEach(function (wall) { if (wall.markCut) wall.markCut(); });
         showLabel();
         // A drawing shaped by its room is drawn again for the room the chosen text size and pages leave it.
         polls.forEach(function (poll) { if (poll.resize && poll.node.isConnected) poll.resize(); });
@@ -1208,7 +1344,7 @@
       function paged() { return seen.session.resultsVisible && pages.length > 1; }
       // "Deel 1 van 2" and "Antwoorden 7–12 van 30", in the corner of the title.
       function showLabel() {
-        var texts = parts.length > 1 ? [uiText('presenter.partOf', { n: part + 1, total: parts.length })] : [];
+        var texts = parts.length > 1 ? [roomText('presenter.partOf', { n: part + 1, total: parts.length })] : [];
         if (paged() && pages[page] && pages[page].wall) texts.push(pages[page].wall.label());
         partLabel.textContent = texts.join(' · ');
         partLabel.hidden = !texts.length;
@@ -1216,13 +1352,15 @@
       /* Runs once the slide is on a canvas, because it measures. */
       function layoutSlide() {
         frame.dataset.measuring = '';
-        var zoom = fits(flow, ZOOMS);
-        if (zoom || flow.length < 2) parts = [{ items: flow, zoom: zoom || fits(flow, LAST_ZOOMS) || LAST_ZOOMS[LAST_ZOOMS.length - 1] }];
+        // A block with screens of its own, such as the three sides of a biopsychosocial block, always takes them.
+        var own = flow.some(function (item) { return item.own; });
+        var zoom = own ? '' : fits(flow, ZOOMS);
+        if (!own && (zoom || flow.length < 2)) parts = [{ items: flow, zoom: zoom || fits(flow, LAST_ZOOMS) || LAST_ZOOMS[LAST_ZOOMS.length - 1] }];
         else {
           parts = [];
           var current = [];
           flow.forEach(function (item) {
-            if (current.length && !fits(current.concat(item), ZOOMS)) {
+            if (current.length && (item.own || !fits(current.concat(item), ZOOMS))) {
               parts.push(current);
               current = [];
             }
@@ -1269,7 +1407,16 @@
         sharedPages = Array.isArray(starts) ? starts : null;
         if (frame.isConnected && parts.length) showPages();
       };
-      frame.partIds = function () { return parts.map(function (entry) { return entry.items.map(function (item) { return item.id; }); }); };
+      // The blocks of each screen, for the editor's offer to divide a step that is too full. The screens a block
+      // takes of its own accord belong to the screen it starts on.
+      frame.partIds = function () {
+        return parts.reduce(function (list, entry) {
+          var ids = entry.items.filter(function (item) { return !item.own; }).map(function (item) { return item.id; });
+          if (list.length && entry.items.length && entry.items[0].own) list[list.length - 1] = list[list.length - 1].concat(ids);
+          else list.push(ids);
+          return list;
+        }, []);
+      };
       frame.partStarts = partStarts;
       frame.useParts = useParts;
       frame.currentPart = function () { return part; };
@@ -1285,7 +1432,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, loc: loc, picturesOf: picturesOf };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, loc: loc, picturesOf: picturesOf, roomText: roomText };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the

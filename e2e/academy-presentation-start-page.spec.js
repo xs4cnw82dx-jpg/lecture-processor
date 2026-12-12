@@ -71,14 +71,22 @@ test('a presentation\'s start page is its waiting screen, written on as the beam
 });
 
 test('an empty title or subtitle of the waiting screen says what goes there', async ({ academyPage: page, academyOrigin, request }) => {
-  const { expedition } = await openStartPage(page, request, academyOrigin, 'presentation', starter => {
+  const { expedition, saved } = await openStartPage(page, request, academyOrigin, 'presentation', starter => {
     starter.startPage.title = { nl: '', de: '', en: '' };
     starter.startPage.subtitle = { nl: '', de: '', en: '' };
   });
   // Without a title the beamer shows the name of the course, so the editor shows that name as the hint.
   await expect(lobby(page).locator('.xp-lobby-title')).toHaveAttribute('data-placeholder', expedition.title);
   await expect(lobby(page).locator('.xp-lobby-title')).toHaveText('');
-  await expect(lobby(page).locator('.xp-lobby-sub')).toHaveAttribute('data-placeholder', 'Korte tekst onder de titel');
+  // Without a subtitle the beamer invites the room to scan the code; the editor shows that invitation as the hint,
+  // and keeps it out of the course.
+  await expect(lobby(page).locator('.xp-lobby-sub')).toHaveAttribute('data-placeholder', 'Pak je telefoon erbij en scan de QR-code!');
+  await expect(lobby(page).locator('.xp-lobby-sub')).toHaveText('');
+  // How to join without the camera stands below it, and is not written on.
+  const join = lobby(page).locator('.xp-lobby-join');
+  await expect(join).toHaveText('Of ga naar ' + new URL(academyOrigin).host + '/doe-mee en vul deze code in.');
+  await expect(join).not.toHaveAttribute('contenteditable', /.*/);
+  expect((await saved()).startPage.subtitle.nl).toBe('');
 });
 
 test('the picture of the waiting screen is chosen in the panel', async ({ academyPage: page, academyOrigin, request }) => {
@@ -260,7 +268,7 @@ test('the waiting screen fits its texts again once the font arrives, also when t
   const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   // The title font arrives as a narrower font. Meanwhile the screen uses General Sans, the next font it names. Both come with
   // the app, so on every machine this title fits at full size once the font is there, and one step smaller before.
-  const title = 'Samen sterker worden na pijn in het dagelijks leven '.repeat(8).slice(0, 220).trim();
+  const title = 'Samen sterker worden na pijn in het dagelijks leven '.repeat(8).slice(0, 190).trim();
   const narrow = path.join(__dirname, '..', 'static', 'fonts', 'books', 'comicneue-ComicNeue-Bold.woff2');
   const titleFont = '**/xped-Nohemi-Bold.woff2*';
   const make = async () => (await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: {
