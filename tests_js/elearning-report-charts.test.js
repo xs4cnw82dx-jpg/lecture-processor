@@ -101,8 +101,7 @@ test('a figure with a definition keeps it closed behind an info button that open
 });
 
 const excerptWords = {
-  summary: (shown, total) => shown + ' of ' + total,
-  partial: ' · export for all',
+  summary: (shown, total, partial) => shown + ' of ' + total + (partial ? '. Export for all.' : ''),
   more: count => 'Show ' + count,
   fewer: 'Show fewer',
 };
@@ -112,12 +111,12 @@ test('written answers show the first eight, then all of them and fewer again, an
   const box = Charts.excerpts(samples, 20, excerptWords);
   const meta = () => elements(box, 'P')[0].textContent;
   const quotes = () => elements(box, 'BLOCKQUOTE');
-  assert.equal(meta(), '8 of 20 · export for all');
+  assert.equal(meta(), '8 of 20. Export for all.');
   assert.deepEqual(quotes().map(quote => quote.textContent), samples.slice(0, 8));
   assert.ok(quotes().every(quote => quote.attributes.translate === 'no'));
   assert.equal(box.querySelector('button').textContent, 'Show 12');
   box.querySelector('button').click();
-  assert.equal(meta(), '12 of 20 · export for all');
+  assert.equal(meta(), '12 of 20. Export for all.');
   assert.equal(quotes().length, 12);
   assert.equal(box.querySelector('button').textContent, 'Show fewer');
   assert.equal(globalThis.document.activeElement, box.querySelector('button'));

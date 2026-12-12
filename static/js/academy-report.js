@@ -1340,8 +1340,9 @@
             if (Array.isArray(agg.samples) && agg.samples.length) {
               // UX-117: Explicit count + Show all toggle instead of silent slice(0, 8)
               card.appendChild(charts.excerpts(agg.samples, agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal, {
-                summary: function (shown, count) { return uiText('report.excerptsShown', { shown: shown, count: count }); },
-                partial: ' ' + uiText('Export the CSV for all responses.'),
+                summary: function (shown, count, partial) {
+                  return partial ? uiText('report.excerptsShownPartial', { shown: shown, count: count }) : uiText('report.excerptsShown', { shown: shown, count: count });
+                },
                 more: function (count) { return uiText('report.showExcerpts', { count: count }); },
                 fewer: uiText('Show fewer'),
               }));

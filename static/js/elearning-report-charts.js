@@ -93,8 +93,8 @@
   }
 
   /* Written answers: the first eight, with a button that shows all of them or fewer again and keeps the focus.
-     `words` holds the page's own texts: summary(shown, total), partial (added when the report holds fewer answers
-     than were given), more(count) and fewer. */
+     `words` holds the page's own texts: summary(shown, total, partial), where `partial` says the report holds fewer
+     answers than were given, more(count) and fewer. */
   var EXCERPT_LIMIT = 8;
   function excerpts(samples, total, words) {
     var box = document.createElement('div');
@@ -104,7 +104,7 @@
       var shown = showingAll ? samples : samples.slice(0, EXCERPT_LIMIT);
       var meta = document.createElement('p');
       meta.className = 'el-exp-meta';
-      meta.textContent = words.summary(shown.length, total) + (total > samples.length ? words.partial : '');
+      meta.textContent = words.summary(shown.length, total, total > samples.length);
       box.appendChild(meta);
       shown.forEach(function (sample) {
         var quote = document.createElement('blockquote');
