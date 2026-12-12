@@ -342,7 +342,8 @@ test('German learners, phones and the beamer see the German drawings of a transl
   };
   await show(1);
   await expect(drawingText(page.locator('.xp-stage-block')).filter({ hasText: 'Weitergeben' }).first()).toBeVisible();
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // A German phone: the join page speaks the phone's language while the session names none.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'de-DE' });
   try {
     await phone.addCookies([{ name: 'xped-language', value: 'de', url: academyOrigin }]);
     const participant = await phone.newPage();
