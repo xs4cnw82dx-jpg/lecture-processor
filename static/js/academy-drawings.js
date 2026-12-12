@@ -291,18 +291,28 @@
     selectSection(Studio.languageOf(version));
     return open(version, null, { trigger: null, id: version.id, index: 0 });
   }
-  /* The version of a drawing in the other language: one that exists opens, otherwise a linked copy is made there
-     and opens, so the author can change its words. */
+  /* The version of a drawing in the other language, linked to it. It opens as a copy of the drawing as the author had it
+     open, to change its words, and is made when the author saves it: closing it makes nothing. */
   async function makeVersion(item, lang, fields) {
-    let made = null;
-    const copy = fields ? { title: fields.title || item.title, alt: fields.alt, svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile } : null;
-    await run(null, async () => { made = await Studio.library.makeVersion(item.id, lang, copy); });
-    if (!made) return;
-    if (!made.existing) toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));
+    let source = fields;
+    if (!source) await run(null, async () => { source = await Studio.full(item); });
+    if (!source) return;
+    const folders = data.folders.filter(folder => Studio.languageOf(folder) === lang);
+    const counterpart = item.folder ? item.folder + '-' + lang : '';
+    const saved = await Studio.openEditor({
+      heading: versionLabel(lang, false), openTexts: true, folders,
+      drawing: { title: source.title || item.title, alt: source.alt || '', svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
+        folder: folders.some(folder => folder.id === counterpart) ? counterpart : '' },
+      onSave: made => Studio.library.makeVersion(item.id, lang, made).then(result => result.drawing),
+    });
+    if (!saved) {
+      focusAfterEditor({ trigger: null, id: item.id, index: 0 });
+      return;
+    }
+    toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));
     await load();
-    const version = data.drawings.find(entry => entry.id === made.drawing.id) || made.drawing;
     selectSection(lang);
-    open(version, null, null, { texts: !made.existing });
+    focusAfterEditor({ trigger: null, id: saved.id, index: 0 }, saved.id);
   }
 
   /* When the editor closes, keyboard focus returns to where it came from: the card or button that opened it,

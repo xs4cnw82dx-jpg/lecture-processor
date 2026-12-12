@@ -449,8 +449,9 @@ def restore_drawing(drawing_id):
 
 @academy_drawings_bp.post('/drawings/<drawing_id>/versions')
 def make_version(drawing_id):
-    """A copy of a drawing in another language, linked to it. A drawing that has a version in that language gets that
-    one back, unless it is removed: then the new copy takes its place."""
+    """A drawing in another language, linked to this one: as the author made it (title, code, folder), or a copy.
+    A drawing that has a version in that language gets that one back, unless it is removed: then the new one takes its
+    place. The editor sends the version when the author saves it, so a version the author did not keep never exists."""
     runtime, user = _author()
     drawing_id = model.identifier(drawing_id, 'drawing')
     data = studio.payload()
@@ -470,6 +471,9 @@ def make_version(drawing_id):
         linked = _linked(source)
         existing = unit.get(f'{DRAWINGS}/{linked[target]}') if linked.get(target) else None
         if existing and not existing.get('deletedAt'):
+            if 'svgMarkup' in data:
+                # Someone made it in the meantime: the author's version does not replace theirs.
+                raise model.ElearningError('This drawing already has a version in that language.', 409, code='version_exists')
             result.update(drawing=_public({**existing, '_id': linked[target]}), existing=True)
             return
         if len(unit.list(DRAWINGS, limit=library.MAX_DRAWINGS + 1, fields=['title'])) >= library.MAX_DRAWINGS:
@@ -481,8 +485,9 @@ def make_version(drawing_id):
             folder = ''
         stamp = studio.now()
         if 'svgMarkup' in data:
-            # The drawing as the author has it open, also with changes not saved yet, as a copy has.
-            doc, removed = _fields(unit, {**data, 'folder': ''}, target)
+            # The version as the author made it, in the folder they chose, or the counterpart of the drawing's folder.
+            doc, removed = _fields(unit, {**data, 'folder': data.get('folder') or ''}, target)
+            folder = doc['folder'] or ('' if 'folder' in data else folder)
             result['removed'] = removed
         else:
             doc = {key: source[key] for key in ('title', 'alt', 'svgMarkup', 'svgMarkupMobile') if key in source}

@@ -251,12 +251,12 @@
           });
         });
       }));
-    }).then(function () {
-      // Also when none came with the Academy: a page that waited for the answer shows it.
-      if (onFound) onFound();
-    }).catch(function () {
+    }).then(function () { return true; }, function () {
       // The steps show their own drawings; a later render asks again.
       waiting.forEach(function (entry) { delete asked[versionKey(entry.data) + '\u0000' + entry.lang]; });
+      return false;
+    }).then(function () {
+      // Once, also when none came with the Academy: a page that waited for the answer shows it.
       if (onFound) onFound();
     });
   }
@@ -981,18 +981,34 @@
     });
   }
 
-  /* The version in `lang` of a library drawing, linked to it, opened to change its words. Resolves with the saved
-     version, or null when the author closes it without saving. A version that exists opens instead of a new one. */
+  /* The version in `lang` of a library drawing, linked to it, to change its words. It opens as a copy of the drawing
+     and is made when the author saves it; closing it makes nothing. A version that exists opens instead.
+     Resolves with the saved version, or null. */
   function makeLinkedVersion(id, lang, heading) {
-    return Promise.all([library.makeVersion(id, lang), library.list()]).then(function (answers) {
-      var made = answers[0];
-      var drawing = made.drawing;
+    return Promise.all([library.get(id), library.list()]).then(function (answers) {
+      var source = answers[0];
+      var folders = answers[1].folders.filter(function (item) { return languageOf(item) === lang; });
+      var linkedId = (source.linked || {})[lang];
+      var existing = linkedId && answers[1].drawings.find(function (item) { return item.id === linkedId; });
+      if (existing) {
+        return full(existing).then(function (drawing) {
+          return openEditor({ heading: heading, drawing: drawing, folders: folders, onSave: function (fields) {
+            return library.update(drawing.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt })).then(function (saved) { return saved.drawing; });
+          } });
+        });
+      }
+      if (languageOf(source) === lang) {
+        var same = new Error('same language');
+        same.status = 400;
+        throw same;
+      }
+      // The folder of the same name in that language, as the Academy's own folders have.
+      var counterpart = source.folder ? source.folder + '-' + lang : '';
       return openEditor({
-        heading: heading, drawing: drawing, openTexts: !made.existing,
-        folders: answers[1].folders.filter(function (item) { return languageOf(item) === lang; }),
-        onSave: function (fields) {
-          return library.update(drawing.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt })).then(function (saved) { return saved.drawing; });
-        },
+        heading: heading, openTexts: true, folders: folders,
+        drawing: { title: source.title, alt: source.alt, svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
+          folder: folders.some(function (item) { return item.id === counterpart; }) ? counterpart : '' },
+        onSave: function (fields) { return library.makeVersion(id, lang, fields).then(function (made) { return made.drawing; }); },
       });
     });
   }

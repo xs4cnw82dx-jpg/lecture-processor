@@ -70,12 +70,22 @@ test('the drawings page has a section per language, and a Dutch drawing gets a l
   await expect(german.getByRole('button', { name: /Nederlandse versie/ })).toBeVisible();
 
   await sections.filter({ hasText: 'Nederlands' }).click();
-  await page.locator('.xd-card', { has: page.locator('strong', { hasText: title }) }).locator('.xd-card-open').click();
-  await page.getByRole('dialog', { name: 'Tekening bewerken' }).getByRole('button', { name: 'Duitse versie maken' }).click();
-  // The copy opens in the German section with its words, which is what changes.
-  const editor = page.getByRole('dialog', { name: 'Tekening bewerken' });
+  const card = page.locator('.xd-card', { has: page.locator('strong', { hasText: title }) });
+  const makeGerman = async () => {
+    await card.locator('.xd-card-open').click();
+    await page.getByRole('dialog', { name: 'Tekening bewerken' }).getByRole('button', { name: 'Duitse versie maken' }).click();
+  };
+  // The German version opens as a copy with its words, which is what changes; closing it makes nothing.
+  await makeGerman();
+  const editor = page.getByRole('dialog', { name: 'Duitse versie maken' });
   await expect(editor.locator('.xd-texts')).toHaveAttribute('open', '');
-  await expect(sections.filter({ hasText: 'Deutsch' })).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(editor).toBeHidden();
+  const untouched = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
+  expect(untouched.drawings.find(item => item.id === sun.id).linked).toEqual({});
+  expect(untouched.drawings.some(item => (item.linked || {}).nl === sun.id)).toBe(false);
+
+  await makeGerman();
   await editor.getByLabel('Titel').fill('Sonne ' + title);
   const words = editor.getByLabel('Tekst 1');
   await expect(words).toHaveValue('Zon boven zee');
@@ -84,6 +94,8 @@ test('the drawings page has a section per language, and a Dutch drawing gets a l
   await expect(editor.locator('.xd-stage svg text')).toHaveText('Sonne über dem Meer');
   await editor.getByRole('button', { name: 'Opslaan' }).click();
   await expect(editor).toBeHidden();
+  // Saved, it stands in the German section.
+  await expect(sections.filter({ hasText: 'Deutsch' })).toHaveAttribute('aria-pressed', 'true');
 
   const copy = page.locator('.xd-card', { has: page.locator('strong', { hasText: 'Sonne ' + title }) });
   await expect(copy).toHaveCount(1);
@@ -216,9 +228,16 @@ test('translating names drawings with Dutch words, and a German version made the
   // The Dutch drawing stays as it was.
   expect((await blockData(request, academyOrigin, made.id, 'blk_sun')).svgMarkup).toContain('Zon boven zee');
 
-  // A drawing from the library gets a German version there, linked to it, which this step uses.
+  // A drawing from the library gets a German version there, linked to it, which this step uses. Closing it makes nothing.
   await seaItem.getByRole('button', { name: 'Duitse versie maken' }).click();
   const library = page.getByRole('dialog', { name: 'Duitse versie maken' });
+  await expect(library.getByLabel('Titel')).toHaveValue(title);
+  await library.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(library).toBeHidden();
+  await expect(seaItem).toHaveAttribute('data-state', 'missing');
+  const before = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
+  expect(before.drawings.some(item => (item.linked || {}).nl === sea.id)).toBe(false);
+  await seaItem.getByRole('button', { name: 'Duitse versie maken' }).click();
   await expect(library.getByLabel('Titel')).toHaveValue(title);
   await library.getByLabel('Titel').fill('Meer ' + title);
   await library.getByLabel('Tekst 1').fill('Meer');
