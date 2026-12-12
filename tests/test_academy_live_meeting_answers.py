@@ -88,6 +88,7 @@ def test_an_erased_meeting_never_comes_back(academy):
     # A screen that still sends "running" cannot open the session again.
     reopened = client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'status': 'active', 'currentSlideIndex': 1})
     assert reopened.status_code == 200 and reopened.json['session']['status'] == 'ended'
+    assert store.get(f'elearning_live_sessions/{code}')['status'] == 'ended'
     assert answer('mf1', 'myth').status_code == 409
     # Starting again gives a new session, also after a restart, which reads the session again.
     elearning_live.reset_memory()
