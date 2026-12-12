@@ -164,6 +164,7 @@
     removedHelp.hidden = !removedView || !list.length;
     grid.replaceChildren(...list.map(item => {
       const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
+      card.dataset.drawingId = item.id;
       if (removedView) {
         const open = card.querySelector('.xd-card-open');
         open.disabled = true;
@@ -221,8 +222,23 @@
     }
   }
 
+  /* When the editor closes, keyboard focus returns to where it came from: the card or button that opened it,
+     the same drawing's card after the list was drawn again, or the card that took a removed drawing's place. */
+  function focusAfterEditor(place, savedId) {
+    // The button of an empty folder hides once the folder has a drawing; then the new drawing's card takes focus.
+    const shown = node => node && node.isConnected && (node.checkVisibility ? node.checkVisibility() : node.getClientRects().length > 0);
+    if (shown(place.trigger)) { place.trigger.focus(); return; }
+    const cardOf = id => id && grid.querySelector('[data-drawing-id="' + CSS.escape(id) + '"] .xd-card-open');
+    const cards = grid.hidden ? [] : [...grid.querySelectorAll('.xd-card-open')];
+    const target = cardOf(savedId) || cardOf(place.id) || cards[Math.min(place.index, cards.length - 1)]
+      || (!empty.hidden && empty.querySelector('button')) || document.getElementById('xd-new');
+    target.focus();
+  }
+
   /* Opens a drawing, with its code, in the editor. The card waits while the code loads. */
-  async function open(item, trigger) {
+  async function open(item, trigger, returnTo) {
+    const card = trigger && trigger.closest('.xd-card');
+    const place = returnTo || { trigger, id: item && item.id, index: card ? [...grid.children].indexOf(card) : 0 };
     let drawing = null;
     if (item) {
       await run(trigger, async () => { drawing = await Studio.full(item); });
@@ -248,13 +264,15 @@
     if (saved && saved.reload) {
       await load();
       const latest = data && data.drawings.find(entry => entry.id === item.id);
-      if (latest) open(latest);
+      if (latest) open(latest, null, place);
+      else focusAfterEditor(place);
       return;
     }
     if (saved) {
       toast(uiText('drawing.saved'));
       await load();
     }
+    focusAfterEditor(place, saved && saved.id);
   }
 
   /* A full library keeps no new drawing, also none from a course: the page says so before it happens. */
@@ -310,7 +328,7 @@
   newDrawing.addEventListener('click', async () => {
     if (newDrawing.getAttribute('aria-busy') === 'true') return;
     if (!data) await run(newDrawing, () => loaded);
-    if (data) open(null);
+    if (data) open(null, newDrawing);
   });
   const newFolder = document.getElementById('xd-new-folder');
   newFolder.addEventListener('click', async () => {

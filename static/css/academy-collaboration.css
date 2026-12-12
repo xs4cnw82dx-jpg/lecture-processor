@@ -41,6 +41,12 @@
 .xc-main [hidden] { display: none !important; }
 .xc-page-heading, .xc-section-title, .xc-actions { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
 .xc-page-heading { margin-bottom: 24px; }
+/* A page title and its main button share one row, as on the overview; the explanation runs below both. */
+.xc-page-heading:not(.xc-course-heading) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; }
+.xc-page-heading:not(.xc-course-heading) > div { display: contents; }
+.xc-page-heading:not(.xc-course-heading) > div > h1 { grid-area: 1 / 1; }
+.xc-page-heading:not(.xc-course-heading) > div > p { grid-area: 2 / 1 / 3 / -1; }
+.xc-page-heading:not(.xc-course-heading) > .btn { grid-area: 1 / 2; }
 .xc-course-heading {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: clamp(14px,3vw,36px); align-items: center;
   margin: 0 0 18px; padding: clamp(20px,3vw,32px); background: var(--xc-hero);
@@ -161,6 +167,9 @@
   --xc-group-3: #f39591;
 }
 :root[data-theme="dark"] .xc-course-heading { color: var(--xc-ink); }
+/* The dark theme's main button is light, as everywhere in the Studio, so it stands out on the dark-green hero. */
+:root[data-theme="dark"] .xc-course-heading .btn.xc-btn-present:not(.is-secondary) { background: var(--btn-primary-start); border-color: var(--btn-primary-start); color: var(--btn-primary-ink); }
+:root[data-theme="dark"] .xc-course-heading .btn.xc-btn-present:not(.is-secondary):hover { background: var(--btn-primary-hover-start); border-color: var(--btn-primary-hover-start); color: var(--btn-primary-ink); }
 .xc-main :is(h1,h2,p,dl,ol,ul) { margin: 0; }
 .xc-main h1 { font: 700 var(--ac-type-title)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif)); overflow-wrap: anywhere; letter-spacing: var(--ac-display-tracking); }
 .xc-main h2 { font: 600 var(--ac-type-section)/1.35 var(--xped-font-body, sans-serif); }
@@ -257,7 +266,7 @@
 .xc-copy.is-inactive { opacity: .62; background: var(--xc-soft); }
 .xc-url-prefix { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .xc-url-suffix { flex:none; }
-.xc-copy > a { display:flex; min-width:0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--xc-ink); font: 13px/1.4 ui-monospace,monospace; flex: 1; text-decoration: none; }
+.xc-copy > a { display:flex; align-items:center; min-width:0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--xc-ink); font: 13px/1.4 ui-monospace,monospace; flex: 1; text-decoration: none; }
 .xc-text-action { color: var(--xc-ink); border: none; border-radius: var(--ac-radius-control); padding: 5px 8px; background: transparent; cursor: pointer; font: inherit; font-size: 13px; min-height: 30px; text-decoration: none; transition: background-color 140ms var(--ac-ease); }
 .xc-text-action:hover { background: var(--xc-soft); text-decoration: underline; }
 .xc-text-action.is-danger { color: var(--xc-danger); }
@@ -646,50 +655,75 @@
   .xc-translation-table td { display: flex; flex-direction: column; gap: 4px; border: 0; padding: 6px 0; text-align: start; }
   .xc-translation-table td::before { content: attr(data-column); color: var(--xc-muted); font-size: var(--ac-type-caption); font-weight: 600; }
   .xc-translation-action { align-items: flex-start; }
-  .xc-team-card { background: transparent; border: 0; box-shadow: none; }
-  .xc-team-table tbody,.xc-team-table tr { display: block; }
+  /* A status stays a chip, not a bar across the card. */
+  .xc-tr-pill { align-self: flex-start; }
+}
+/* The team table needs about 1100 px for its six columns on one line each. In a narrower panel (a phone, a
+   tablet, a laptop with the navigation open) every person becomes a card, so names and addresses keep their room. */
+.xc-team { container: xc-team / inline-size; }
+@container xc-team (max-width: 1099px) {
+  .xc-team-card { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  /* A block, not a table: a long address can then never make the cards wider than the panel. */
+  .xc-team-table { display: block; }
+  .xc-team-table tr { display: block; min-width: 0; }
+  /* Two cards side by side when the panel has room for them. */
+  .xc-team-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; }
+  .xc-team-table tbody tr:has(> .xc-team-empty-cell) { grid-column: 1 / -1; }
   .xc-team-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .xc-team-table tr { border: 1px solid var(--xc-line); border-radius: var(--ac-radius-surface); background: var(--xc-surface); padding: 12px 14px; margin-bottom: 10px; }
-  .xc-team-table td { display: flex; align-items: center; justify-content: space-between; border: 0; padding: 4px 0; }
+  .xc-team-table tr { border: 1px solid var(--xc-line); border-radius: var(--ac-radius-surface); background: var(--xc-surface); padding: 12px 14px; }
+  .xc-team-table td { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; }
   .xc-team-table td:first-child { margin-bottom: 6px; }
   .xc-team-table td:not(:first-child,:last-child)::before { content: attr(data-column); color: var(--xc-muted); font-size: 12px; }
+  .xc-team-table tr.is-selected { box-shadow: inset 3px 0 var(--xc-teal); }
+}
+/* An address never breaks inside a word: it keeps its line and, only where there is no room for it, ends in an
+   ellipsis. In the table the column gets at least 10rem for it and as much more as the address needs and the
+   table can spare; in a card it takes the card's width. Roles, course counts and actions stay on one line. */
+.xc-team-table .xc-identity-btn .xc-person-info { display: grid; grid-template-columns: minmax(10rem, max-content); flex: 1 1 auto; overflow-wrap: normal; }
+.xc-team-table .xc-person-info > :is(strong, small), .xc-people .xc-person-info > :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xc-people .xc-person-info { overflow-wrap: normal; }
+.xc-team-table :is(.xc-role-trigger, .xc-courses-chip, .xc-person-state) { white-space: nowrap; }
+.xc-team-table .xc-team-actions-inner { flex-wrap: nowrap; }
+@container xc-team (max-width: 1099px) {
+  .xc-team-table .xc-identity-btn .xc-person-info { grid-template-columns: minmax(0, 1fr); }
+  .xc-team-table .xc-team-actions-inner { flex-wrap: wrap; }
 }
 
 .xc-response-options { padding-inline-start:24px; }
 #xc-response-dependency { margin:8px 0; color:var(--xc-muted); font-size:var(--ac-type-label); }
 
-/* Team status filter bar, clickable identity, and inline role popover */
+/* Team status filter (the segmented switch of academy-base.css), clickable identity, and inline role popover */
 .xc-team-filters {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--ac-segment-pad);
+  padding: var(--ac-segment-pad);
   margin: 0 0 14px;
+  border-radius: var(--ac-radius-control);
+  background: var(--ac-segment-track);
 }
 .xc-filter-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 5px 12px;
-  border: 1px solid var(--theme-control-border);
-  border-radius: var(--ac-radius-round);
-  background: var(--xc-surface);
-  color: var(--xc-muted);
-  font: 500 13px/1.2 var(--xped-font-body, sans-serif);
+  gap: 8px;
+  min-height: var(--ac-segment-item-h);
+  padding: 4px 12px 4px 14px;
+  border: 0;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--ac-segment-ink);
+  font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font);
   cursor: pointer;
-  transition: border-color 140ms var(--ac-ease), background-color 140ms var(--ac-ease), color 140ms var(--ac-ease);
+  transition: background-color 140ms var(--ac-ease), color 140ms var(--ac-ease), box-shadow 140ms var(--ac-ease);
 }
-.xc-filter-pill:hover {
-  border-color: var(--btn-hover-border);
-  color: var(--xc-ink);
-}
+.xc-filter-pill:hover { color: var(--ac-segment-active-ink); }
 .xc-filter-pill.is-active {
-  border-color: var(--xc-teal);
-  background: var(--ac-selected);
-  color: var(--ac-selected-ink);
-  font-weight: 600;
+  background: var(--ac-segment-active-bg);
+  color: var(--ac-segment-active-ink);
+  box-shadow: var(--ac-segment-active-shadow);
 }
+.xc-filter-pill:focus-visible { outline-offset: -2px; }
 .xc-filter-count {
   display: inline-grid;
   place-items: center;
@@ -697,21 +731,24 @@
   height: 20px;
   padding: 0 5px;
   border-radius: var(--ac-radius-round);
-  background: var(--xc-soft);
-  color: var(--xc-muted);
+  background: var(--ac-segment-active-bg);
+  color: var(--ac-segment-ink);
   font-size: var(--ac-type-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .xc-filter-pill.is-active .xc-filter-count {
-  background: var(--xc-surface);
-  color: var(--ac-selected-ink);
+  background: var(--ac-segment-track);
+  color: var(--ac-segment-active-ink);
 }
+@media (prefers-reduced-motion: reduce) { .xc-filter-pill { transition: none; } }
 .xc-identity-btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
+  /* The hover colour reaches 6 px past the text on both sides; the width counts those 12 px back in, so the
+     name and address get all the room the table keeps for them. */
+  width: calc(100% + 12px);
   padding: 4px 6px;
   margin: -4px -6px;
   border: 0;
@@ -951,6 +988,18 @@
 }
 @media (max-width: 560px) {
   .xc-live { width: 100%; padding: 10px 12px; }
+}
+@media (max-width: 600px) {
+  /* A heading with its explanation keeps the full width; its buttons move to the next line. */
+  .xc-section-title { flex-wrap: wrap; }
+  .xc-section-title > div:first-child { flex: 1 1 100%; }
+  /* The course hero on a phone: the title, its state and the main buttons on one row; the cover becomes a
+     small picture beside its change button instead of a card of its own. */
+  .xc-course-heading { gap: 12px; padding: 16px; }
+  .xc-course-heading .xc-hero-actions { gap: 8px; margin-top: 14px; }
+  .xc-course-heading .xc-hero-actions .btn { flex: 1 1 auto; padding-inline: 10px; }
+  .xc-course-heading .xc-course-cover { flex-direction: row; justify-content: flex-start; gap: 12px; width: auto; min-height: 0; padding: 0; border: 0; background: none; }
+  .xc-course-heading .xc-course-cover img { width: 56px; height: 42px; border-radius: var(--ac-radius-control); }
 }
 .xc-metadata-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 18px; }
 .xc-kind { display: grid; gap: 6px; margin-block-start: 14px; max-width: 260px; }

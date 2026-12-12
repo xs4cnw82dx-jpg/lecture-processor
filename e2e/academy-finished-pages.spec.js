@@ -124,7 +124,7 @@ test('comparing groups loads each column once and explains when there is nothing
 
 test('the help page has contents, every topic and highlighted button names', async ({ academyPage: page, academyOrigin }) => {
   await page.goto(academyOrigin + '/hulp');
-  await expect(page.getByRole('navigation', { name: 'Onderwerpen' }).getByRole('link')).toHaveCount(8);
+  await expect(page.getByRole('navigation', { name: 'Onderwerpen' }).getByRole('link')).toHaveCount(9);
   await expect(page.locator('#presenteren')).toContainText('Presenteren');
   await expect(page.locator('#resultaten .ac-ui-name').first()).toHaveText('Resultaten');
 });
