@@ -355,7 +355,7 @@ test('after the end, Presenteren on the course page starts the next session at o
   await expect(page.locator('.xp-ended')).toHaveCount(0);
 });
 
-test('the room reads the language that is presented, while the presenter keeps their own; the session keeps it', async ({ academyPage: page, academyOrigin, request }) => {
+test('the room reads the language that is presented, while the presenter keeps their own; phones join in it', async ({ academyPage: page, academyOrigin, browser, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   // A German course, presented by a Dutch presenter, without a subtitle on its waiting screen.
   const { code } = await present(page, academyOrigin, request, course => {
@@ -380,6 +380,15 @@ test('the room reads the language that is presented, while the presenter keeps t
   // The session keeps the language it is presented in, for the phones.
   const { session } = await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: AUTH })).json();
   expect(session.language).toBe('de');
+  // A phone set to Dutch joins in the language that is presented.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, locale: 'nl-NL' });
+  await phone.route('**/*', route => new URL(route.request().url()).origin === academyOrigin ? route.continue() : route.abort());
+  try {
+    const joining = await phone.newPage();
+    await joining.goto(academyOrigin + '/doe-mee/' + code);
+    await expect(joining.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(joining.locator('.xl-welcome-card .xl-cta-btn')).toHaveText('Mitmachen');
+  } finally { await phone.close(); }
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#xp-participant-pill')).toHaveText(/^\d+ (Person|Personen)$/);
   await expect(page.locator('.xp-live-empty')).toHaveText('Teilnehmende können jetzt auf dem Smartphone antworten');
