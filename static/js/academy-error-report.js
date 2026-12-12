@@ -1,0 +1,132 @@
+/* Script errors on Studio pages go to the Studio, so problems can be found and fixed.
+   Only a signed-in author's browser sends them. A report holds a short message, the script with its line and
+   column, the first lines of the stack in the Studio's own scripts, the page's route name, the interface
+   language and the app version: never course content, names, addresses or links with their tokens.
+   One error is sent once per page, and a page sends at most ten reports.
+   Loaded first in academy/base.html, so it also sees errors in the scripts after it. */
+(function (root) {
+  'use strict';
+
+  var MAX_REPORTS = 10;
+  var MAX_FRAMES = 8;
+  var MAX_MESSAGE = 300;
+  var ENDPOINT = '/api/academy/error-reports';
+  var script = document.currentScript;
+  var route = (script && script.getAttribute('data-route')) || '';
+  var version = (script && script.getAttribute('data-version')) || '';
+  var seen = Object.create(null);
+  var reports = 0;
+  var queue = [];
+  var sending = false;
+
+  // The message on one line, without links, paths, addresses, quoted values or long identifiers.
+  function clean(text) {
+    return String(text == null ? '' : text)
+      .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+      .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi, '[url]')
+      .replace(/(^|\s)\/\S*/g, '$1[path]')
+      .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi, '[email]')
+      .replace(/"[^"]*"/g, '"…"')
+      .replace(/'[^']{41,}'/g, "'…'")
+      .replace(/\b(?=[\w-]*\d)[\w-]{12,}\b/g, '[id]')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_MESSAGE);
+  }
+
+  // The file name of one of the Studio's own scripts, or '' for anything else (an extension, another site).
+  function ownFile(url) {
+    var match = /^([a-z][a-z0-9+.-]*:\/\/[^/]+)?\/static\/js\/(?:[\w.-]+\/)*([\w.-]+\.js)(?:[?#].*)?$/i.exec(String(url || ''));
+    if (!match || (match[1] && match[1] !== root.location.origin)) return '';
+    return match[2];
+  }
+
+  // "name file.js:line:column" for each frame in the Studio's own scripts, in Chromium, Firefox and Safari formats.
+  function frames(stack) {
+    var out = [];
+    String(stack || '').split('\n').forEach(function (line) {
+      if (out.length >= MAX_FRAMES) return;
+      var match = /^\s*at (?:(.*?) \()?(.*?):(\d+):(\d+)\)?\s*$/.exec(line) || /^\s*(.*?)@(.*?):(\d+):(\d+)\s*$/.exec(line);
+      if (!match) return;
+      var file = ownFile(match[2]);
+      if (!file) return;
+      var name = String(match[1] || '').replace(/^async\s+|<anonymous>/g, '').replace(/[^\w$.]/g, '').replace(/^\.+|\.+$/g, '').slice(0, 60);
+      out.push((name ? name + ' ' : '') + file + ':' + match[3] + ':' + match[4]);
+    });
+    return out;
+  }
+
+  function signedInUser(bootstrap) {
+    var auth;
+    try { auth = bootstrap.getAuth(); } catch (_) { return Promise.resolve(null); }
+    return bootstrap.authStateReady(auth).then(function (user) { return user && user.emailVerified ? user : null; });
+  }
+
+  function send() {
+    if (sending || !queue.length) return;
+    var bootstrap = root.Xped && root.Xped.bootstrap;
+    if (!bootstrap) {
+      // The Academy client loads later on this page; without it nobody is signed in.
+      if (document.readyState === 'complete') queue = [];
+      else root.addEventListener('load', send, { once: true });
+      return;
+    }
+    sending = true;
+    signedInUser(bootstrap).then(function (user) {
+      var batch = queue.splice(0);
+      if (!user) return undefined;
+      return user.getIdToken().then(function (token) {
+        batch.forEach(function (report) {
+          fetch(ENDPOINT, {
+            method: 'POST', keepalive: true, credentials: 'omit',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify(report),
+          }).catch(function () { /* Reporting never gets in an author's way. */ });
+        });
+      });
+    }).catch(function () { queue = []; }).then(function () {
+      sending = false;
+      send();
+    });
+  }
+
+  function report(message, file, line, column, stack) {
+    try {
+      var own = frames(stack);
+      var source = ownFile(file);
+      // Errors of other sites and of browser extensions are not ours to fix.
+      if (file && !source && !own.length) return;
+      if (!file && !own.length && /^script error\.?$/i.test(String(message || '').trim())) return;
+      var text = clean(message);
+      if (!text || reports >= MAX_REPORTS) return;
+      var key = [text, source, line, column].join('|');
+      if (seen[key]) return;
+      seen[key] = true;
+      reports += 1;
+      queue.push({
+        message: text,
+        file: source,
+        line: Number(line) > 0 ? Math.floor(Number(line)) : 0,
+        column: Number(column) > 0 ? Math.floor(Number(column)) : 0,
+        stack: own,
+        route: route,
+        language: document.documentElement.lang === 'de' ? 'de' : 'nl',
+        version: version,
+      });
+      send();
+    } catch (_) { /* Reporting never gets in an author's way. */ }
+  }
+
+  root.addEventListener('error', function (event) {
+    if (!event || typeof event.message !== 'string') return;
+    var error = event.error;
+    report(event.message, event.filename, event.lineno, event.colno, error && error.stack);
+  });
+  root.addEventListener('unhandledrejection', function (event) {
+    var reason = event && event.reason;
+    var text = reason && typeof reason === 'object' && reason.message
+      ? (reason.name ? reason.name + ': ' : '') + reason.message
+      : String(reason);
+    report('Unhandled rejection: ' + text, '', 0, 0, reason && reason.stack);
+  });
+})(window);

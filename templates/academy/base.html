@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1{% endblock %}">
   <title>{% block title %}xPED Academy{% endblock %}</title>
+  {# Script errors on Studio pages go to the Studio. First, so it also sees errors in every script after it. #}
+  <script src="{{ academy_script('js/academy-error-report.js') }}" data-route="{{ request.endpoint or '' }}" data-version="{{ academy_app_version|default('dev') }}"></script>
   {# Shared parts stay cached between Studio pages; scripts add rules to the last sheet. #}
   {% for sheet in academy_stylesheets(academy_style|default('studio')) %}
   <link rel="stylesheet"{% if loop.last %} data-elearning-styles{% endif %} href="{{ sheet }}">
