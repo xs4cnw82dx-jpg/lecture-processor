@@ -1276,25 +1276,28 @@
         polls.forEach(function (poll) { poll.update(seen); });
         // The text size is chosen with the first card of each question, so more answers never make it smaller.
         cardWalls().forEach(function (wall) { if (wall.whole) wall.measure(); else wall.first(); });
-        zoomTo(ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { zoomTo(zoom); return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1]);
         // Text that fills less than half of the room, such as one callout or story in a part of its own, is
-        // shown larger, as far as it fits. The sides of a biopsychosocial block are shown as large as fits each
-        // of them, so the text keeps one size from side to side.
-        var allText = function (entry) { return entry.items.every(function (item) { return item.node.dataset.kind === 'text'; }); };
-        if (content.dataset.zoom === ZOOMS[0] && allText(parts[part])) {
-          if (parts[part].items.some(function (item) { return item.triad; })) {
-            var sides = parts.filter(function (entry) { return allText(entry) && entry.items.some(function (item) { return item.triad; }); });
-            var sizes = sides.map(function (entry) {
+        // shown larger, as far as it fits. The sides of a biopsychosocial block take one size: the largest at
+        // which every side fits, so the text keeps its size from side to side.
+        if (parts[part].items.some(function (item) { return item.triad; })) {
+          var sizes = parts.filter(function (entry) { return entry.items.some(function (item) { return item.triad; }); })
+            .map(function (entry) {
               place(entry.items);
-              return Number(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
+              return Number(textZoom(entry.items, function () { return filled() <= ROOMY; }));
             });
-            place(parts[part].items);
-            zoomTo(String(Math.min.apply(null, sizes)));
-          } else if (filled() < SPARSE) {
-            zoomTo(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
-          }
+          place(parts[part].items);
+          zoomTo(String(Math.min.apply(null, sizes)));
+        } else {
+          textZoom(parts[part].items, function () { return filled() < SPARSE; });
         }
         showPages();
+      }
+      /* The size of the text of these blocks as they stand now: the largest of the steps that fits, and for text
+         alone, when `roomy` says it leaves room, larger still as far as it fits. */
+      function textZoom(items, roomy) {
+        var zoom = zoomTo(ZOOMS.concat(LAST_ZOOMS).find(function (step) { zoomTo(step); return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1]);
+        if (zoom !== ZOOMS[0] || !items.every(function (item) { return item.node.dataset.kind === 'text'; }) || !roomy()) return zoom;
+        return zoomTo(LARGER.find(function (step) { zoomTo(step); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
       }
       // How much of the height of its columns the content of this part takes.
       function filled() {
