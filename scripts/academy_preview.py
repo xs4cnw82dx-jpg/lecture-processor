@@ -62,6 +62,7 @@ def academy_preview(credential_path, *, memory=False):
                 repository = MemoryStore()
                 isolated.enter_context(patch('lecture_processor.services.elearning_service._store', return_value=repository))
                 _add_time_travel(app, repository)
+                _add_session_language(app, repository)
             yield app
 
 
@@ -88,4 +89,26 @@ def _add_time_travel(app, repository):
             return jsonify(error='Unknown course or moment.'), 400
         course['created_at'] = min(course.get('created_at', moment), moment)
         course['updated_at'] = course['_editedAt'] = moment
+        return jsonify(ok=True)
+
+
+def _add_session_language(app, repository):
+    """Preview only: write the language the presenter presents in on a stored live session, as the presenter's
+    screen stores it, so a browser test can switch it during a session."""
+    from flask import jsonify, request
+
+    from lecture_processor.services import elearning_live
+
+    @app.post('/api/preview/live-sessions/<code>/language')
+    def present_in(code):
+        language = (request.get_json(silent=True) or {}).get('language')
+        path = f'{elearning_live.LIVE_COLLECTION}/{code}'
+        session = repository.data.get(path)
+        if session is None or language not in ('nl', 'de', ''):
+            return jsonify(error='Unknown session or language.'), 400
+        session['language'] = language
+        with elearning_live._LIVE_LOCK:
+            entry = elearning_live._LIVE_CACHE.get(code)
+            if entry is not None:
+                entry['session'] = {**entry['session'], 'language': language}
         return jsonify(ok=True)

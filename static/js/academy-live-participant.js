@@ -25,12 +25,6 @@
   var viewerHint = doc.getElementById('xl-viewer-hint');
   var initialCode = (doc.body.dataset.liveCode || '').trim().toUpperCase();
 
-  // Light or dark as the phone is set, as in the self-paced player; in the editor's preview, as its switch says.
-  var darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
-  function followScheme() { doc.body.dataset.learnerAppearance = darkScheme.matches ? 'dark' : 'light'; }
-  followScheme();
-  darkScheme.addEventListener('change', followScheme);
-
   function read(key) {
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return null; }
   }
@@ -540,6 +534,8 @@
     // A picture the author uploaded comes through this session, for as long as it runs; in the editor's phone
     // preview it comes from the editor.
     if (uploaded) {
+      // A picture that is gone, for example once the session is over, leaves no broken image behind.
+      img.onerror = function () { img.remove(); };
       var preview = window.XpedPhonePreview;
       if (preview && preview.assetUrl && preview.setMediaSource) preview.setMediaSource(img, preview.assetUrl(media.assetId));
       else img.src = '/api/elearning/public/live/' + encodeURIComponent(state.code) + '/assets/' + encodeURIComponent(media.assetId);

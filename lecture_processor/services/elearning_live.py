@@ -1517,7 +1517,8 @@ def _phone_headers(resp, etag: str, entry: dict):
 def _closed_reply(code: str):
     """What a phone gets for a session whose course went to the trash: that it is over, and nothing more."""
     resp = make_response(jsonify(code=code, status='ended', slideIndex=0, totalSlides=0, currentSlide=None,
-                                 myAnswers={}, storesAnswers=False, collectionVersion='', participantNum=None))
+                                 myAnswers={}, storesAnswers=False, collectionVersion='', participantNum=None,
+                                 full='', language=''))
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
@@ -1551,6 +1552,8 @@ def public_get_live_state(runtime, raw_code: str):
         session_doc = _anchored(entry['session'], course['slides'])
     status = _status(session_doc)
     stores = course['stores']
+    # The language the presenter presents in; a session from before sessions had one has none.
+    language = session_doc.get('language') if session_doc.get('language') in ('nl', 'de') else ''
 
     spotlight_key = str(session_doc.get('spotlightSessionId') or '')
     is_spotlight_host = bool(spotlight_key and key and spotlight_key == key)
@@ -1561,7 +1564,8 @@ def public_get_live_state(runtime, raw_code: str):
     shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
              int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
     etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}{"-" + full if full else ""}"')
+            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}{"-" + full if full else ""}'
+            f'{"-in-" + language if language else ""}"')
     if not renew and request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)
 
@@ -1598,6 +1602,7 @@ def public_get_live_state(runtime, raw_code: str):
         isSpotlightHost=is_spotlight_host,
         participantNum=participant_meta['num'] if participant_meta else None,
         full=full,
+        language=language,
         myAnswers=my_answers,
         storesAnswers=stores,
         collectionVersion=course['collectionVersion'] if stores else '',

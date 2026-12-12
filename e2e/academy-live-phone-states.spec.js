@@ -65,14 +65,19 @@ test('pictures an author uploaded for a picture question show on the phone', asy
   });
   const asked = [];
   await page.route('**/api/elearning/public/live/*/assets/*', route => {
-    asked.push(new URL(route.request().url()).pathname);
+    const where = new URL(route.request().url()).pathname;
+    asked.push(where);
+    // The last picture is gone, as after the session or once its author removed it.
+    if (where.endsWith('ast_upload_2')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     return route.fulfill({ status: 200, contentType: 'image/webp', body: PICTURE });
   });
   try {
     await join(page, academyOrigin, live.code);
     await live.patch({ currentSlideIndex: live.index('blk_beeld') });
     const pictures = page.locator('[data-block-id="blk_beeld"] .xped-picture-art img');
-    await expect(pictures).toHaveCount(3, { timeout: 8000 });
+    await expect(page.locator('[data-block-id="blk_beeld"] .xped-picture-card')).toHaveCount(3, { timeout: 8000 });
+    // Two pictures, and no broken image where the third one was.
+    await expect(pictures).toHaveCount(2);
     await expect.poll(() => pictures.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
     expect([...new Set(asked)].sort()).toEqual([0, 1, 2].map(index => '/api/elearning/public/live/' + live.code + '/assets/ast_upload_' + index));
   } finally { await context.close(); }
@@ -256,27 +261,35 @@ test('the phone shows the course in the language the presenter presents in, and 
     course.enabledLanguages = ['nl', 'de'];
     inGerman(course, {});
   });
+  // The presenter's screen stores the language on the session; the preview writes it there directly.
+  const presentIn = async language => {
+    const stored = await request.post(academyOrigin + '/api/preview/live-sessions/' + live.code + '/language', { data: { language } });
+    expect(stored.ok()).toBe(true);
+  };
   await live.patch({ currentSlideIndex: live.index('blk_9_1') });
-  // The presenter's screen stores the language on the session; here the session's answer carries it.
-  let presented = 'de';
+  await presentIn('de');
   const { context, page } = await phone(browser);
-  await page.route(url => askingForState(url), async route => {
-    const headers = { ...route.request().headers() };
-    delete headers['if-none-match'];
-    const response = await route.fetch({ headers });
-    return route.fulfill({ response, json: { ...(await response.json()), language: presented } });
-  });
   const sent = [];
   page.on('request', req => { if (req.method() === 'POST' && req.url().endsWith('/answer')) sent.push(req.postDataJSON().language); });
+  const reply = status => page.waitForResponse(response => askingForState(new URL(response.url())) && response.status() === status, { timeout: 15000 });
   try {
+    // A phone set to Dutch opens a session presented in German: the page is German too.
     await join(page, academyOrigin, live.code);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     const question = page.locator('[data-block-id="blk_9_1"]');
     await expect(question.getByRole('heading')).toHaveText(/^DE /, { timeout: 8000 });
     await question.getByRole('radio').first().click();
-    await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
+    await expect(page.locator('#xl-status-text')).toHaveText('Gesendet · Sie können noch ändern');
     expect(sent).toEqual(['de']);
-    // The presenter switches to Dutch: the next question to the server brings the question in Dutch, with the answer kept.
-    presented = 'nl';
+    // While nothing changes the phone asks with its ETag and hears that nothing changed.
+    const unchanged = await reply(304);
+    expect(unchanged.request().headers()['if-none-match']).toBeTruthy();
+    // The presenter switches to Dutch: the next question to the server brings the session anew, in Dutch, with the answer kept.
+    const changed = reply(200);
+    await presentIn('nl');
+    const fresh = await changed;
+    expect(fresh.request().headers()['if-none-match']).toBeTruthy();
+    expect((await fresh.json()).language).toBe('nl');
     await expect(question.getByRole('heading')).not.toHaveText(/^DE /, { timeout: 8000 });
     await expect(question.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
   } finally { await context.close(); }
@@ -299,11 +312,12 @@ test('a phone in dark mode shows the session dark, and one\'s own wrong choice s
   });
   for (const colorScheme of ['dark', 'light']) {
     const live = await liveCourse(request, academyOrigin);
-    const { context, page } = await phone(browser, { colorScheme });
+    // Without the short colour change of a chosen card, so its colours are measured as they end.
+    const { context, page } = await phone(browser, { colorScheme, reducedMotion: 'reduce' });
     try {
       await join(page, academyOrigin, live.code);
       await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', colorScheme);
-      expect(await contrast(page.locator('.xl-wait-card h1')), colorScheme).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(() => contrast(page.locator('.xl-wait-card h1')), { message: colorScheme }).toBeGreaterThanOrEqual(4.5);
       for (const [block, label] of [['blk_9_1', '.xped-option-label'], ['blk_check', '.xped-picture-detail']]) {
         await live.patch({ currentSlideIndex: live.index(block), revealCorrect: false, resultsVisible: false });
         const wrong = page.locator(`[data-block-id="${block}"] .xl-choice-btn`).first();
@@ -311,7 +325,13 @@ test('a phone in dark mode shows the session dark, and one\'s own wrong choice s
         await expect(page.locator('#xl-status-text')).toHaveText('Verstuurd · je kunt nog wijzigen');
         await live.patch({ revealCorrect: true, resultsVisible: true });
         await expect(wrong).toHaveClass(/is-incorrect/, { timeout: 8000 });
-        expect(await contrast(wrong.locator(label)), colorScheme + ' ' + block).toBeGreaterThanOrEqual(4.5);
+        await expect.poll(() => contrast(wrong.locator(label)), { message: colorScheme + ' ' + block }).toBeGreaterThanOrEqual(4.5);
+      }
+      // The privacy page for participants follows the phone as well.
+      await page.goto(academyOrigin + '/doe-mee/' + live.code + '/privacy');
+      await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', colorScheme);
+      for (const text of ['main h1', 'main p', 'main .btn']) {
+        await expect.poll(() => contrast(page.locator(text).first()), { message: colorScheme + ' privacy ' + text }).toBeGreaterThanOrEqual(4.5);
       }
     } finally { await context.close(); }
   }

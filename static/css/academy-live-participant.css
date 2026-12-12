@@ -40,6 +40,23 @@
   --xl-coral: var(--xped-coral);
   --xl-white: var(--learner-on-bright);
 }
+/* The privacy page is a Studio document; on a dark phone it takes the same dark palette. */
+.xl-privacy-page[data-learner-appearance="dark"] {
+  --theme-canvas: var(--xped-canvas);
+  --theme-surface: var(--xped-surface);
+  --theme-surface-soft: var(--xped-surface-soft);
+  --theme-ink: var(--xped-ink);
+  --theme-ink-soft: var(--xped-ink);
+  --theme-muted-strong: var(--xped-ink-muted);
+  --theme-muted: var(--xped-ink-muted);
+  --theme-line-soft: var(--xped-border);
+  --theme-line: var(--xped-border);
+  --theme-accent-ink: var(--ac-learner-info-ink);
+  --btn-primary-start: var(--xped-navy);
+  --btn-primary-hover-start: var(--xped-blue-hover);
+  --btn-primary-ink: var(--learner-on-bright);
+  --btn-primary-shadow: none;
+}
 
 /* The header: the course name gives way first, the code never breaks. Its padding keeps the logo and the code
    clear of the camera of a phone held sideways (viewport-fit=cover). */

@@ -107,7 +107,31 @@ def _presented_in(db, code, language):
     """The language the presenter's screen stores on the session, written here directly."""
     path = f'{elearning_live.LIVE_COLLECTION}/{code}'
     db.put(path, {**db.get(path), 'language': language})
-    elearning_live.reset_memory()
+    with elearning_live._LIVE_LOCK:
+        entry = elearning_live._LIVE_CACHE.get(code)
+        if entry is not None:
+            entry['session'] = {**entry['session'], 'language': language}
+
+
+def test_phones_hear_the_language_the_presenter_presents_in_and_every_switch(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client)
+    state = f'/api/elearning/public/live/{code}?sid=sess_language_phone'
+    # A session from before sessions had a language has none.
+    first = client.get(state)
+    assert first.json['language'] == ''
+    assert client.get(state, headers={'If-None-Match': first.headers['ETag']}).status_code == 304
+
+    for language in ('de', 'nl'):
+        before = client.get(state).headers['ETag']
+        _presented_in(db, code, language)
+        switched = client.get(state, headers={'If-None-Match': before})
+        assert switched.status_code == 200 and switched.json['language'] == language
+        assert client.get(state, headers={'If-None-Match': switched.headers['ETag']}).status_code == 304
+    # Anything else stored there is no language.
+    _presented_in(db, code, 'fr')
+    assert client.get(state).json['language'] == ''
 
 
 def test_the_live_pages_speak_the_language_the_session_is_presented_in(live_env):
