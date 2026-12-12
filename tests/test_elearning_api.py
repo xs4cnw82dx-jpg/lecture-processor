@@ -158,6 +158,19 @@ def test_crud_coediting_lease_and_revision_conflict(setup):
     assert stale.status_code == 409
 
 
+def test_lecture_processor_keeps_its_name_for_a_course_saved_without_one(setup):
+    client, _ = setup
+    exp = _create_sample(client)
+    lease = client.post(f"/api/elearning/expeditions/{exp['id']}/lease", json={'action': 'acquire'}, headers=auth_headers())
+    saved = client.put(
+        f"/api/elearning/expeditions/{exp['id']}",
+        json={**exp, 'title': '', 'lease_token': lease.json['lease_token'], 'base_revision': 1, 'editedLanguage': 'nl'},
+        headers=auth_headers(),
+    )
+    assert saved.status_code == 200
+    assert saved.json['expedition']['title'] == 'Untitled Expedition'
+
+
 def test_german_translator_grant_isolation_csv_and_review_flag(setup):
     client, _ = setup
     exp = _create_sample(client)
