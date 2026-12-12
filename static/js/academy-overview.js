@@ -36,9 +36,9 @@
     ['updatedAt', uiText('overview.column.updatedAt')],
     ['owner', uiText('overview.column.owner')],
   ];
+  // The completion rate has its own card; the figures beside it are the other three.
   const metrics = [
     ['sessions', uiText('overview.metric.sessions'), uiText('overview.metric.sessionsHelp')],
-    ['completion', uiText('overview.metric.completion'), uiText('overview.metric.completionHelp')],
     ['medianSeconds', uiText('overview.metric.medianSeconds'), uiText('overview.metric.medianSecondsHelp')],
     ['active', uiText('overview.metric.active'), uiText('overview.metric.activeHelp')],
   ];
@@ -105,19 +105,32 @@
     const {current,previous} = data;
     const completion = el('completion'), distribution = el('distribution'), kpis = el('kpis');
     const sample = uiText('overview.sample', { count: current.sessions });
-    const legend = node('div',null,'ao-split-counts');
+    const legend = node('span',null,'ao-split-counts');
     const ownPace = current.ownPaceSessions;
     const openCount = ownPace - current.completed;
     legend.append(node('span',uiText('overview.completedCount', { count: number(current.completed) })),
       node('span',uiText('overview.openCount', { count: number(openCount) })));
     completion.replaceChildren();
     if (ownPace) {
-      // Before anyone finishes, a sentence says so instead of a large dash.
+      // Before anyone finishes, a sentence says so instead of a large dash. Like the figures beside it, the rate
+      // compares with the period before and, when pressed, shows only the expeditions it counts.
       const big = current.completed > 0 && current.completion != null
-        ? node('div',percent(current.completion),'ao-metric-big') : node('p',uiText('overview.noneCompleted'),'ao-metric-note');
-      completion.append(big,
-        bar(current.completed,ownPace,uiText('overview.completion')),legend,
-        node('p',uiText('overview.ownPaceSample', {count: ownPace}),'ao-caption'));
+        ? node('span',percent(current.completion),'ao-metric-big') : node('span',uiText('overview.noneCompleted'),'ao-metric-note');
+      // Its definition is a line under the card, not a tooltip that would cover the heading.
+      const toggle = metricButton('completion');
+      toggle.setAttribute('aria-describedby', 'ao-completion-help');
+      toggle.className = 'ao-completion-toggle';
+      // The comparison stands beside the figure, so the card is no taller than before.
+      const head = node('span',null,'ao-completion-head');
+      head.append(big);
+      const change = comparison('completion');
+      if (change) head.append(change);
+      toggle.append(head, bar(current.completed,ownPace,uiText('overview.completion')), legend);
+      // A short name for the button, with the figures it shows: rate, finished and still going, and the change.
+      toggle.setAttribute('aria-label', [uiText('overview.metric.completion') + ' ' + big.textContent, [...legend.children].map(part => part.textContent).join(', '), change?.textContent].filter(Boolean).join(' · '));
+      const help = node('p',uiText('overview.metric.completionHelp'),'ao-caption ao-completion-help');
+      help.id = 'ao-completion-help';
+      completion.append(toggle, node('p',uiText('overview.ownPaceSample', {count: ownPace}),'ao-caption'), help);
     } else {
       completion.append(node('p',uiText('overview.completionUnavailable')));
     }
@@ -133,24 +146,33 @@
     if (participants.length) distribution.append(node('p',sample,'ao-caption'));
     kpis.replaceChildren();
     metrics.forEach(([key,label,description]) => {
-      const b=node('button'); b.type='button'; b.title=description; b.dataset.metric=key; b.setAttribute('aria-pressed',String(metricFilter === key));
-      const delta = !previous.sessions || current[key] == null || previous[key] == null ? null : current[key] - previous[key];
-      const change = delta == null ? null : (delta > 0 ? '+' : delta < 0 ? '−' : '') +
-        (key === 'completion' ? number(Math.abs(delta),{maximumFractionDigits:1}) + ' pp' : metricValue(key,Math.abs(delta)));
+      const b=metricButton(key,description);
       b.append(node('span',label),node('strong',metricValue(key,current[key])));
       // Without an earlier period the cards say nothing; one line below them explains it once.
-      if (change != null) {
-        const comparison = node('small',uiText('overview.comparedToPrevious', { difference: change }));
-        if (key === 'completion' && delta) comparison.dataset.direction = delta > 0 ? 'up' : 'down';
-        b.append(comparison);
-      }
-      b.addEventListener('click',() => {
-        metricFilter = metricFilter === key ? '' : key;
-        drawStats(); drawTable(); el('courses').scrollIntoView({block:'nearest'}); el('kpis').querySelector('[data-metric="' + key + '"]').focus({preventScroll:true});
-      });
+      const change = comparison(key);
+      if (change) b.append(change);
       kpis.append(b);
     });
     el('kpis-note').hidden = !!previous.sessions;
+  }
+  // Each figure is a button that shows only the expeditions it counts; pressed again, all of them.
+  function metricButton(key, description) {
+    const b=node('button'); b.type='button'; if (description) b.title=description; b.dataset.metric=key; b.setAttribute('aria-pressed',String(metricFilter === key));
+    b.addEventListener('click',() => {
+      metricFilter = metricFilter === key ? '' : key;
+      drawStats(); drawTable(); el('courses').scrollIntoView({block:'nearest'}); el('stats').querySelector('[data-metric="' + key + '"]').focus({preventScroll:true});
+    });
+    return b;
+  }
+  function comparison(key) {
+    const {current,previous} = data;
+    const delta = !previous.sessions || current[key] == null || previous[key] == null ? null : current[key] - previous[key];
+    if (delta == null) return null;
+    const change = (delta > 0 ? '+' : delta < 0 ? '−' : '') +
+      (key === 'completion' ? number(Math.abs(delta),{maximumFractionDigits:1}) + ' pp' : metricValue(key,Math.abs(delta)));
+    const line = node('small',uiText('overview.comparedToPrevious', { difference: change }));
+    if (key === 'completion' && delta) line.dataset.direction = delta > 0 ? 'up' : 'down';
+    return line;
   }
 
   function filterControls() {
@@ -309,7 +331,7 @@
       }
       if (editorial) row.append(node('td',c.metrics ? number(c.metrics.sessions) : '—'),node('td',percent(c.metrics?.completion)),
         node('td',duration(c.metrics?.medianSeconds, 'compact') + ' / ' + duration((c.estimate || 0) * 60)),
-        node('td',c.drop ? lang(c.drop.title) + ' · ' + percent(c.drop.percent) : '—'));
+        node('td',c.drop ? lang(c.drop.title) + ' · ' + percent(c.drop.percent) : '—','ao-drop'));
       row.append(node('td',c.updatedAt ? date(c.updatedAt * 1000,{dateStyle:'medium'}) : '—'));
       if (editorial && otherOwners) {
         const ownerTd = node('td');

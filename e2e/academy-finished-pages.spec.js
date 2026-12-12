@@ -97,7 +97,7 @@ test('removing a filter chip also clears the Academy select that showed it', asy
   await expect(page.locator('#el-resp-lang-button')).toContainText('Alle talen');
   await expect(page.locator('#academy-report-kind-button')).toContainText('Bijeenkomsten');
   await chips.getByRole('button', { name: /Bijeenkomsten/ }).click();
-  await expect(page.locator('#academy-report-kind-button')).toContainText('Alle deelname');
+  await expect(page.locator('#academy-report-kind-button')).toContainText('Alle soorten');
 });
 
 test('comparing groups loads each column once and explains when there is nothing to compare', async ({ academyPage: page, academyOrigin, request }) => {

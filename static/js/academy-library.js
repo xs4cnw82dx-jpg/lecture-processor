@@ -78,6 +78,20 @@
     box.append(row);
     return box;
   }
+  // A search without results is the same empty state as the other views, with the way back.
+  function noMatchState(query, clear) {
+    const box = node('div', undefined, 'ac-empty');
+    const text = node('p', uiText('library.noMatchHelp', { query }), 'ac-empty-text');
+    text.translate = false;
+    box.append(node('p', uiText('0 matching expeditions'), 'ac-empty-title'), text);
+    const row = node('div', undefined, 'ac-empty-actions');
+    const reset = node('button', uiText('Clear search'), 'btn small');
+    reset.type = 'button';
+    reset.addEventListener('click', clear);
+    row.append(reset);
+    box.append(row);
+    return box;
+  }
   // A row menu opens upwards when there is no room below; on a phone it is a sheet at the bottom.
   function placeMenu(menu) {
     const sheet = window.matchMedia('(max-width: 600px)');
@@ -133,6 +147,14 @@
         onClick: run(() => post('/archive', { archived: !course.archived }), course.archived ? uiText('library.unarchivedToast') : uiText('library.archivedToast')) });
     }
     return items;
+  }
+
+  // A request that never reached the server says so in the page's language, not in the browser's English.
+  function requestError(error) {
+    if (!(error instanceof TypeError) && error?.code !== 'auth/network-request-failed') return error;
+    const offline = new Error(uiText('shared.offline'));
+    offline.offline = true;
+    return offline;
   }
 
   function node(name, text, className) {
@@ -278,6 +300,10 @@
     function openMenu(focusLast) {
       closeStatusMenus(menu);
       menu.hidden = false;
+      // Near the bottom of the screen the menu opens upwards, as the row menu does.
+      const box = trigger.getBoundingClientRect();
+      const below = window.innerHeight - box.bottom;
+      menu.classList.toggle('is-up', below < menu.offsetHeight + 16 && box.top > below);
       trigger.setAttribute('aria-expanded', 'true');
       const list = items();
       list[focusLast ? list.length - 1 : 0]?.focus();
@@ -513,6 +539,6 @@
   });
   eraseDialog.addEventListener('close', () => { erasing = null; });
 
-  window.XpedAcademyLibrary = {filtered, emptyText, emptyState, placeMenu, otherView, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash,
+  window.XpedAcademyLibrary = {filtered, emptyText, emptyState, placeMenu, otherView, kindBadge, menuActions, sorted, table, fallbackCover, finishRow, moveToTrash, putBack, showTrash, requestError, noMatchState,
     showHelp(show) { compactOrder.hidden = !show; if (helpTrigger) helpTrigger.hidden = !show; if (!show && help?.open) help.close(); }};
 })();

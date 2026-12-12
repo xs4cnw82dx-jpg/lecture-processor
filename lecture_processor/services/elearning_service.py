@@ -91,7 +91,14 @@ _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage')
 PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
-SUMMARY_VERSION = 1
+# Academy 2: a reflection's helper note, which learners never see, is no longer counted as a text to translate.
+# Lecture Processor keeps 1: it counts that note and never refills older summaries.
+SUMMARY_VERSION = 2
+LP_SUMMARY_VERSION = 1
+
+
+def _summary_version() -> int:
+    return SUMMARY_VERSION if current_app.config.get('XPED_ACADEMY') else LP_SUMMARY_VERSION
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',
@@ -423,7 +430,7 @@ def _coverage(exp) -> dict:
 def course_summary(exp: dict) -> dict:
     """Card values derived from the whole course, stored so lists can skip its content."""
     return {
-        'v': SUMMARY_VERSION,
+        'v': _summary_version(),
         'revision': exp.get('revision', 1),
         'coverMedia': model.course_cover(exp),
         'languageCoverage': _coverage(exp),
@@ -455,7 +462,7 @@ def _remember_summary(db, expedition_id, exp):
 
 def current_summary(exp: dict):
     summary = exp.get('_summary')
-    if isinstance(summary, dict) and summary.get('v') == SUMMARY_VERSION and summary.get('revision') == exp.get('revision', 1):
+    if isinstance(summary, dict) and summary.get('v') == _summary_version() and summary.get('revision') == exp.get('revision', 1):
         return summary
     return None
 

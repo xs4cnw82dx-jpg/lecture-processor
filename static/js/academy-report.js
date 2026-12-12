@@ -52,6 +52,24 @@
   var noticeBox = document.getElementById('el-resp-notice');
   var noticeText = document.getElementById('el-resp-notice-text');
   var signinLink = document.getElementById('el-signin');
+  var coursesLink = document.getElementById('el-resp-courses');
+  var partTabs = document.getElementById('ac-report-tabs');
+  var subheading = document.querySelector('.xc-report-subheading');
+  /* Until the first answer, the hero's buttons and picture, the course tabs and the filters keep their place
+     without showing (data-reserve in the template), so nothing moves when they appear. Hiding one of them in that
+     time keeps its place; showing it ends the reservation; settle() hides whatever was not shown. */
+  var reserved = new Set(document.querySelectorAll('.xc-report-shell [data-reserve]'));
+  function show(element, visible) {
+    if (visible) {
+      reserved.delete(element);
+      element.removeAttribute('data-reserve');
+      element.hidden = false;
+    } else if (!reserved.has(element)) element.hidden = true;
+  }
+  function settle() {
+    reserved.forEach(function (element) { element.removeAttribute('data-reserve'); element.hidden = true; });
+    reserved.clear();
+  }
   var loadController = null;
   var groupTimer = 0;
   var resetOffer;
@@ -61,13 +79,26 @@
   var auth;
   try { auth = platformBootstrap.getAuth(); } catch (_) { /* SDK unavailable */ }
   if (!auth && document.querySelector('meta[name="academy-signin"]')) {
+    settle();
     noticeBox.dataset.tone = 'warning';
     noticeBox.setAttribute('role', 'status');
     document.getElementById('el-resp-notice-text').textContent = uiText('Sign-in is temporarily unavailable. Reload this page to try again.');
     noticeBox.hidden = false;
     return;
   }
-  var client = platformAuth.createAuthClient(auth);
+  var authClient = platformAuth.createAuthClient(auth);
+  // A request that never reached the server says so in the page's language, not in the browser's English.
+  // The groups dialog and the station estimates use the same client.
+  var client = Object.assign({}, authClient, {
+    authFetch: function () {
+      return authClient.authFetch.apply(authClient, arguments).catch(function (error) {
+        if (!(error instanceof TypeError) && !(error && error.code === 'auth/network-request-failed')) throw error;
+        var offline = new Error(uiText('shared.offline'));
+        offline.offline = true;
+        throw offline;
+      });
+    },
+  });
   groupField.addEventListener('change', function (event) {
     var box = event.target;
     if (box.checked) activeGroups.add(box.value); else activeGroups.delete(box.value);
@@ -87,6 +118,13 @@
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
+  // A filter panel that opens near the bottom of the screen brings itself into view, its last button included.
+  document.querySelectorAll('.ac-filter .academy-filter-menu').forEach(function (menu) {
+    menu.addEventListener('toggle', function () {
+      var panel = menu.open && menu.querySelector(':scope > :not(summary)');
+      if (panel && panel.getBoundingClientRect().bottom > window.innerHeight) panel.scrollIntoView({ block: 'nearest' });
+    });
+  });
   // The hero matches the other course tabs: status, size of the route, one main button and the picture.
   var heroCoverKey = '';
   var heroCoverURL = '';
@@ -101,6 +139,8 @@
     var box = document.getElementById('academy-report-cover');
     var image = document.getElementById('academy-report-cover-image');
     if (!cover || cover.kind === 'none') return;
+    // The box takes the picture's size at once, so the picture fills it later without moving the page.
+    box.classList.remove('is-empty');
     var source;
     if (cover.kind === 'xped' && /^\/static\/images\/xped\/[a-zA-Z0-9_.-]+$/.test(cover.staticPath || '')) {
       var sources = Model && Model.xpedImageSources ? Model.xpedImageSources(cover.staticPath, { height: 126 }) : null;
@@ -113,7 +153,8 @@
       if (key !== heroCoverKey || !blob.type.startsWith('image/')) return;
       source = heroCoverURL = URL.createObjectURL(blob);
     } else return;
-    image.onload = function () { if (key === heroCoverKey) { box.classList.remove('is-empty'); box.hidden = false; } };
+    image.onload = function () { if (key === heroCoverKey) show(box, true); };
+    image.onerror = function () { if (key === heroCoverKey) box.classList.add('is-empty'); };
     image.src = source;
   }
   /* Whether your own presentation of this course runs now. An e-learning course offers Presenteren only to continue
@@ -194,28 +235,33 @@
     heroCourse = course;
     showPresent();
     if (resumes(course) && !ownAskedAt) askOwnPresentation();
-    document.getElementById('academy-report-cover-edit').hidden = !editable;
+    show(document.getElementById('academy-report-cover-edit'), editable);
+    // Owners and co-authors may change the picture; the version history is theirs too, as on the course page.
+    document.getElementById('academy-report-versions').hidden = !editable;
     var key = JSON.stringify(course.coverMedia || null);
     if (key === heroCoverKey) return;
     clearCover();
     heroCoverKey = key;
-    document.getElementById('academy-report-cover').hidden = !editable;
-    showHeroCover(course.coverMedia, key).catch(function () { /* Keep the header usable if its image is unavailable. */ });
+    show(document.getElementById('academy-report-cover'), editable);
+    // Without its picture the box is the empty frame again; the header stays usable.
+    showHeroCover(course.coverMedia, key).then(function () {
+      if (key === heroCoverKey && !document.getElementById('academy-report-cover-image').getAttribute('src')) document.getElementById('academy-report-cover').classList.add('is-empty');
+    }, function () { if (key === heroCoverKey) document.getElementById('academy-report-cover').classList.add('is-empty'); });
   }
   function clearCover() {
     heroCoverKey = '';
     if (heroCoverURL) { URL.revokeObjectURL(heroCoverURL); heroCoverURL = ''; }
     var box = document.getElementById('academy-report-cover');
     var image = document.getElementById('academy-report-cover-image');
-    box.hidden = true;
+    show(box, false);
     box.classList.add('is-empty');
-    image.onload = null;
+    image.onload = image.onerror = null;
     image.removeAttribute('src');
     image.removeAttribute('srcset');
   }
   function clearHero() {
     clearCover();
-    document.getElementById('academy-report-cover-edit').hidden = true;
+    show(document.getElementById('academy-report-cover-edit'), false);
     document.getElementById('academy-report-status').hidden = true;
     document.getElementById('academy-report-present').hidden = true;
     document.getElementById('academy-report-count').textContent = '';
@@ -230,12 +276,23 @@
     noticeText.textContent = text;
     retry.hidden = !opts.retry;
     signinLink.hidden = !opts.signin;
+    coursesLink.hidden = !opts.courses;
     noticeBox.hidden = false;
   }
   function hideNotice() {
     noticeBox.hidden = true;
     retry.hidden = true;
     signinLink.hidden = true;
+    coursesLink.hidden = true;
+  }
+  // A course that is gone, or that this account may not open, is not a passing failure: the page keeps only the
+  // notice and the way back, as the course page does.
+  var shell = document.querySelector('.xc-report-shell');
+  function showUnavailable(text, tone) {
+    show(actions, false);
+    partTabs.hidden = subheading.hidden = true;
+    shell.classList.add('is-unavailable');
+    showNotice(text, { tone: tone, courses: true });
   }
   // A value set from code also updates the Academy select that shows it.
   function setSelect(select, value) {
@@ -1053,10 +1110,17 @@
           clearReport();
           updateReset(null);
         }
+        if (resp.status === 403 || resp.status === 404) {
+          var gone = new Error(resp.status === 404 ? noticeBox.dataset.gone : noticeBox.dataset.forbidden);
+          gone.unavailable = resp.status;
+          throw gone;
+        }
         throw new Error(serverError(data, uiText('Could not load responses.')));
       }
-      document.getElementById('academy-report-actions').hidden = false;
-      document.getElementById('academy-report-tabs').hidden = false;
+      show(document.getElementById('academy-report-actions'), true);
+      show(document.getElementById('academy-report-tabs'), true);
+      partTabs.hidden = subheading.hidden = false;
+      shell.classList.remove('is-unavailable');
       showHeroRoute(data.expedition.modules || []);
       renderHero(data.expedition);
       document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
@@ -1076,6 +1140,7 @@
       report.setAttribute('aria-busy', 'false');
       report.hidden = false;
       hasLoadedOnce = true;
+      settle();
 
       var s = data.summary || {};
       renderSummary(s);
@@ -1451,7 +1516,9 @@
       report.setAttribute('aria-busy', 'false');
       report.hidden = !hasLoadedOnce;
       status.textContent = '';
-      showNotice(hasLoadedOnce ? uiText('report.loadFailedKept', { reason: err.message }) : err.message, { retry: true });
+      settle();
+      if (err.unavailable) showUnavailable(err.message, err.unavailable === 404 ? 'warning' : 'error');
+      else showNotice(hasLoadedOnce ? uiText('report.loadFailedKept', { reason: err.message }) : err.message, { retry: true });
     }
   }
 
@@ -1603,9 +1670,10 @@
   function clearReport() {
     clearHero();
     hasLoadedOnce = false;
-    document.getElementById('academy-report-actions').hidden = true;
-    document.getElementById('academy-report-tabs').hidden = true;
+    show(document.getElementById('academy-report-actions'), false);
+    show(document.getElementById('academy-report-tabs'), false);
     document.getElementById('academy-report-settings').hidden = true;
+    document.getElementById('academy-report-versions').hidden = true;
     report.setAttribute('aria-busy', 'false');
     report.hidden = true;
     report.classList.remove('el-resp-updating');
@@ -1625,13 +1693,14 @@
     clearReport();
     closeReset();
     updateReset(null);
-    actions.hidden = !user;
+    show(actions, !!user);
     hideNotice();
     label.textContent = uiText('report.title');
     document.title = pageTitle;
     document.dispatchEvent(new CustomEvent('academy:course-title',{detail:''}));
     if (user) loadResponses();
     else {
+      settle();
       status.textContent = '';
       showNotice(uiText('Sign in to view responses.'), { tone: 'info', signin: true });
     }

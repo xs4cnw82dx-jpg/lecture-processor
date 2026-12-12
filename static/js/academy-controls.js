@@ -198,8 +198,13 @@
     row.classList.add('academy-tab-row');
     row.addEventListener('scroll', () => syncTabEdges(row), { passive: true });
     if (root.ResizeObserver) new root.ResizeObserver(() => syncTabEdges(row)).observe(row);
+    // Only the row scrolls: a tab row near the bottom of the screen never moves the page while it loads.
     const current = row.querySelector('[aria-current], [aria-selected="true"], .is-active');
-    if (current && row.scrollWidth > row.clientWidth) current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (current && row.scrollWidth > row.clientWidth) {
+      const box = row.getBoundingClientRect(), tab = current.getBoundingClientRect(), padding = 24;
+      if (tab.left < box.left + padding) row.scrollLeft -= box.left + padding - tab.left;
+      else if (tab.right > box.right - padding) row.scrollLeft += tab.right - box.right + padding;
+    }
     syncTabEdges(row);
   }
   function initTabRows(scope) {

@@ -43,7 +43,10 @@ test('dashboard filters, statistics and keyboard course links use one overview r
   await expect(page.locator('.ao-metric-big')).toHaveText('58%');
   await expect(page.locator('.ao-split-counts')).toContainText('nog bezig');
   const cards = page.locator('#ao-kpis');
-  await expect(cards.getByRole('button')).toHaveCount(4);
+  // The completion rate has its own card, so it is not repeated among the figures beside it.
+  await expect(cards.getByRole('button')).toHaveCount(3);
+  await expect(cards.locator('[data-metric="completion"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Voltooiingsgraad 58% · 7 afgerond, 5 nog bezig · 0 pp t.o.v. vorige periode' })).toHaveAttribute('aria-pressed', 'false');
   await expect(cards.getByRole('button', {name:/Gestarte sessies/})).toContainText('+4 t.o.v. vorige periode');
   await expect(cards.locator('svg,canvas,img,[role="img"]')).toHaveCount(0);
   await expect(page.getByText('De tekeningen maakten het duidelijk.')).toBeVisible();
@@ -182,4 +185,17 @@ test('completion counts self-paced sessions and includes zero completion in the 
   current = live.metrics;
   await page.reload();
   await expect(page.locator('#ao-completion')).toContainText('geen zelfstandig gestarte sessies');
+});
+
+test('a long course name in the participation chart keeps its count on the first line', async ({page,academyOrigin}) => {
+  const long = { ...course('lang', 'Rugklachten op de werkvloer en wat een team samen kan doen om weer goed te bewegen'), metrics: { ...totals, sessions: 6 } };
+  const short = { ...course('kort', 'Pijn'), metrics: { ...totals, sessions: 7 } };
+  await page.setViewportSize({ width: 1512, height: 982 });
+  await page.route('**/api/academy/overview*', route => route.fulfill({ json: overview([short, long]) }));
+  await page.goto(academyOrigin);
+  const label = page.locator('.ao-distribution-label').filter({ hasText: 'Rugklachten' });
+  const [name, count] = await label.evaluate(row => [...row.children].map(part => part.getBoundingClientRect().toJSON()));
+  expect(name.height).toBeGreaterThan(count.height * 1.5);
+  expect(Math.abs(name.top - count.top)).toBeLessThan(4);
+  expect(count.left).toBeGreaterThanOrEqual(name.right);
 });

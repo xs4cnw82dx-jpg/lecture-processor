@@ -1089,6 +1089,7 @@
     "indexes.backToCourses": "Zu den Expeditionen",
     "indexes.loadFailed": "Die Expeditionen konnten nicht geladen werden.",
     "indexes.loading": "Expeditionen werden geladen…",
+    "indexes.notVisibleYet": "Für Teilnehmende noch nicht sichtbar",
     "indexes.results": "Ergebnisse",
     "indexes.resultsEmpty": "Noch keine Ergebnisse",
     "indexes.resultsEmptyHelp": "Sobald Sie Zugriff auf die Ergebnisse einer Expedition haben, finden Sie diese hier.",
@@ -1196,6 +1197,7 @@
     "library.copying": "Wird kopiert…",
     "library.toReview": "{language} · zu prüfen",
     "library.noMatch": "Keine Expeditionen gefunden für „{query}“",
+    "library.noMatchHelp": "Kein Titel enthält „{query}“. Versuchen Sie einen anderen Suchbegriff oder löschen Sie die Suche.",
     "library.emptyFolderHelp": "Verschieben Sie eine Expedition über ⋯ › In Ordner verschieben hierher.",
     "library.showAll": "Alle Expeditionen anzeigen",
     "library.noneArchivedHelp": "Eine archivierte Expedition verschwindet aus der Liste, behält aber Link, Inhalt und Ergebnisse.",
@@ -1755,6 +1757,7 @@
     "report.thisQuarter": "Dieses Quartal"
   },
   "shared": {
+    "shared.offline": "Keine Verbindung. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
     "Clear search": "Suche zurücksetzen",
     " of ": " von ",
     " session": " Sitzung",

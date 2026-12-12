@@ -1,5 +1,6 @@
-.ac-library-table { width: 100%; border-spacing: 0; text-align: start; color: var(--theme-ink); font: 400 13px/1.4 var(--ac-font); }
-.ac-library-table th { position: sticky; inset-block-start: 0; z-index: 3; padding: 8px; border-block-end: 1px solid var(--theme-line); background: var(--theme-surface-soft); color: var(--theme-muted-strong); text-align: start; font-weight: 500; }
+.ac-library-table { width: 100%; border-spacing: 0; text-align: start; color: var(--theme-ink); font: 400 var(--ac-type-control)/1.4 var(--ac-font); }
+/* One header style for the studio's tables: 13 px semibold on the soft surface. */
+.ac-library-table th { position: sticky; inset-block-start: 0; z-index: 3; padding: 8px; border-block-end: 1px solid var(--theme-line); background: var(--theme-surface-soft); color: var(--theme-muted-strong); text-align: start; font: 600 var(--ac-type-label)/1.3 var(--ac-font); }
 .ac-library-table th:first-child, .ac-library-table td:first-child { padding-inline-start: 16px; }
 .ac-library-table th:last-child, .ac-library-table td:last-child { padding-inline-end: 16px; }
 .ac-library-table th button { padding: 4px 0; color: inherit; background: transparent; border: 0; font: inherit; text-align: inherit; cursor: pointer; }
@@ -55,6 +56,9 @@
   animation: ac-status-pop 150ms var(--ac-ease) both;
 }
 @keyframes ac-status-pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
+/* Near the bottom of the screen the status menu opens upwards. */
+.ac-status-menu.is-up { inset-block: auto calc(100% + 6px); transform-origin: bottom left; }
+@media (prefers-reduced-motion: reduce) { .ac-status-menu { animation: none; } }
 .ac-status-option {
   display: grid;
   gap: 2px;
@@ -181,11 +185,12 @@
 .ac-library-bar .el-dash-search-input { flex: 0 1 260px; min-width: 180px; }
 /* The folder choice is as wide as the folder names in it. */
 .ac-library-bar .academy-folder-bar .app-select { width: auto; max-width: min(100%, 340px); }
-[data-product="academy"] .ac-library-bar .academy-folder-bar .app-select .app-select-button { min-height: 40px; white-space: nowrap; }
+/* Every control in the bar has the height of the search field and the other selects. */
+[data-product="academy"] .ac-library-bar .academy-folder-bar .app-select .app-select-button { min-height: var(--ac-control-h-md); white-space: nowrap; }
 [data-product="academy"] .ac-library-bar .academy-folder-bar .app-select-menu { min-width: max-content; max-width: min(420px, calc(100vw - 32px)); }
 [data-product="academy"] .ac-library-bar .academy-folder-bar .app-select-item { white-space: normal; }
 .ac-library-bar .ac-folder-actions { margin: 0; }
-.ac-folder-menu .el-dd-trigger { width: 40px; height: 40px; min-height: 40px; justify-content: center; padding: 0; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
+.ac-folder-menu .el-dd-trigger { width: var(--ac-control-h-md); height: var(--ac-control-h-md); min-height: var(--ac-control-h-md); justify-content: center; padding: 0; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); }
 .ac-folder-menu .el-dd-trigger:hover { border-color: var(--btn-hover-border); background: var(--theme-surface-soft); }
 .ac-folder-menu .el-dd-menu { min-width: 220px; }
 .ac-library-bar .ac-pin { max-width: 200px; }
@@ -196,10 +201,13 @@
 .ac-library-meta .ac-library-order:not([hidden]) { margin: 0; }
 /* Pinned folders wrap and keep their full names, up to two lines. */
 .ac-library-bar .ac-folder-pins { flex-wrap: wrap; overflow: visible; }
-.ac-library-bar .ac-pin { max-width: 220px; min-height: 40px; padding-block: 4px; }
+.ac-library-bar .ac-pin { max-width: 220px; min-height: var(--ac-control-h-md); padding-block: 4px; }
 .ac-library-bar .ac-pin span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; text-overflow: clip; line-height: 1.2; }
 .ac-row-folder { margin: 2px 0 0; color: var(--theme-muted-strong); font-size: 12px; }
-.el-library-body #el-dash-grid > .ac-empty { margin-top: 8px; }
+/* An empty state stands on its own, as in the drawings library, not inside the list's card. */
+[data-product="academy"] .el-library-body #el-dash-grid:has(> .ac-empty:only-child) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.el-library-body #el-dash-grid > .ac-empty { margin-top: 0; }
+.el-library-body:has(#el-dash-grid > .ac-empty) #el-dash-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Row menus open upwards near the bottom of the screen, and as a sheet on a phone. */
 .ac-library-table .el-dd-menu.is-up { inset-block: auto calc(100% + 6px); transform-origin: bottom right; }
 @media (max-width: 600px) {
@@ -209,6 +217,9 @@
   .ac-library-bar .ac-pin { flex: 1 1 140px; max-width: none; min-height: 44px; }
   .ac-library-bar .el-dash-search-input { flex: 1 1 100%; min-width: 0; }
   [data-product="academy"] .ac-library-bar .academy-folder-bar .app-select .app-select-button, .ac-folder-menu .el-dd-trigger { min-height: 44px; }
+  .ac-folder-menu .el-dd-trigger { width: 44px; height: 44px; }
+  /* The open sheet stands above the filter bar and the rest of the page, so all its actions can be tapped. */
+  [data-product="academy"] .el-exp-row .el-exp-card-actions:has(.el-dd.is-open > .el-dd-menu.is-sheet) { z-index: var(--z-modal, 1000); }
   [data-product="academy"] .el-dd-menu.is-sheet {
     position: fixed; inset: auto 0 0 0; z-index: var(--z-modal, 1000);
     max-height: 70dvh; overflow-y: auto; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
@@ -218,7 +229,9 @@
 }
 .ac-library-order label { white-space: nowrap; }
 @media (max-width: 600px) {
-  /* The pins share their row with the folder menu, and search takes the full width. */
-  .ac-library-bar .ac-folder-pins { flex: 1 1 0; width: auto; min-width: 0; }
+  /* The folder choice and its menu share the first row; pins take the next one, and search the full width. */
+  .ac-library-bar .academy-folder-bar .app-select { flex: 1 1 0; min-width: 0; }
+  .ac-library-bar .ac-folder-actions { flex: none; width: auto; }
+  .ac-library-bar .ac-folder-pins { order: 1; flex: 1 1 100%; min-width: 0; }
   .ac-library-bar .el-dash-search-input { flex: 1 1 100%; max-width: none; }
 }

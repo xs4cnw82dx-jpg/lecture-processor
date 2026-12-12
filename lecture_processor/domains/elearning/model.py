@@ -1570,20 +1570,35 @@ def course_cover(expedition: dict) -> dict:
     return local if local['kind'] != 'none' else safe_media_ref(start.get('heroMedia'))
 
 
-def compute_language_coverage(expedition: dict, *, canonical_source=False) -> dict:
-    """Compute per-language translation counts across all non-empty translatable fields."""
+def _unshown_texts(expedition: dict) -> set:
+    """Keys of texts a learner never sees: a reflection's helper note. The Academy's translation view leaves them
+    out, so they are neither translation rows nor counted there."""
+    keys = set()
+    for mod in expedition.get('modules') or []:
+        for step in mod.get('steps') or []:
+            for blk in step.get('blocks') or []:
+                if blk.get('type') == 'reflection' and all(map(_structure_id, (mod, step, blk))):
+                    keys.add(f'mod.{_structure_id(mod)}.stp.{_structure_id(step)}.blk.{_structure_id(blk)}.helperNote')
+    return keys
+
+
+def compute_language_coverage(expedition: dict, *, canonical_source=False, extra_languages=()) -> dict:
+    """Compute per-language translation counts across all non-empty translatable fields.
+
+    extra_languages adds a language that is not switched on yet, such as one a translator already works on."""
     default_lang = normalize_lang(expedition.get('defaultLanguage', 'nl'))
-    enabled = expedition.get('enabledLanguages') or [default_lang]
+    enabled = [*(expedition.get('enabledLanguages') or [default_lang]), *extra_languages]
     coverage = {lang: {'translated': 0, 'needsReview': 0, 'total': 0} for lang in enabled if lang in SUPPORTED_LANGUAGES}
     if not coverage:
         coverage[default_lang] = {'translated': 0, 'needsReview': 0, 'total': 0}
     try:
         # Speaker notes are for the presenter; a language is complete for participants without them.
         fields = list(_walk_localized_fields(expedition, notes=False))
-    except (KeyError, TypeError):
+        unshown = _unshown_texts(expedition) if canonical_source else set()
+    except (KeyError, TypeError, AttributeError):
         return coverage
-    for _, _, loc in fields:
-        if not isinstance(loc, dict):
+    for key, _, loc in fields:
+        if not isinstance(loc, dict) or key in unshown:
             continue
         has_any = any(str(loc.get(l, '') or '').strip() for l in SUPPORTED_LANGUAGES)
         if not has_any:
@@ -1749,8 +1764,11 @@ def extract_translation_rows(expedition: dict, source_lang: str = 'nl', target_l
     src = normalize_lang(source_lang, 'nl')
     tgt = normalize_lang(target_lang, 'de')
     can_require_review = not canonical_source or tgt != expedition.get('defaultLanguage', 'nl')
+    unshown = _unshown_texts(expedition) if canonical_source else set()
     rows = []
     for key, location, loc in _walk_localized_fields(expedition):
+        if key in unshown:
+            continue
         src_text = loc.get(src, '')
         en_text = loc.get('en', '')
         nl_text = loc.get('nl', '')

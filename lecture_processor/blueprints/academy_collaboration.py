@@ -75,7 +75,9 @@ def workspace(expedition_id):
             pass  # The page asks for it by itself.
     return jsonify(
         **extra,
-        course=overview, coverage=model.compute_language_coverage(course, canonical_source=True), cover=model.course_cover(course),
+        # The translation tab counts its language also before it is switched on, as the translator view does.
+        course=overview, coverage=model.compute_language_coverage(course, canonical_source=True, extra_languages=(language,)),
+        cover=model.course_cover(course),
         target=language, dueDate=(course.get('_translationDates') or {}).get(language), translations=translations,
         # The owner role already proved the author invitation inside access().
         canCreate=bool(user and (role == 'owner' or studio._can_author(runtime, user))),

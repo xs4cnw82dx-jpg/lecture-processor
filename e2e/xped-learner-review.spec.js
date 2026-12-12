@@ -406,11 +406,15 @@ test('frame a real story illustration, reset framing and inspect it on a narrow 
   if (process.env.XPED_AUTHORING_EVIDENCE) {
     await page.screenshot({path:process.env.XPED_AUTHORING_EVIDENCE+'/scene-desktop.png',animations:'disabled'});
   }
+  // The reset is saved first: a save that lands later redraws the inspector and returns it to the top.
+  await expect(page.locator('#el-save-state')).toHaveText('Saved');
   await page.setViewportSize({width:390,height:844});
   await page.locator('.el-pane-btn[data-pane=inspector]').click();
   const choice = page.getByRole('button',{name:art.label,exact:true});
-  await choice.scrollIntoViewIfNeeded();
-  await expect(choice).toBeInViewport();
+  await expect(async () => {
+    await choice.scrollIntoViewIfNeeded();
+    await expect(choice).toBeInViewport({timeout:1000});
+  }).toPass();
   expect(await choice.locator('img').evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThan(64);
   if (process.env.XPED_AUTHORING_EVIDENCE) {
     await page.screenshot({path:process.env.XPED_AUTHORING_EVIDENCE+'/scene-phone.png',animations:'disabled'});

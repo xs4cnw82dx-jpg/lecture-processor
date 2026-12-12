@@ -118,7 +118,9 @@
     const rows = [];
     for (const course of courses) {
       const primary = course.defaultLanguage || 'nl';
-      const languages = (course.enabledLanguages || ['nl']).filter(code => ['nl', 'de'].includes(code) && code !== primary);
+      // A language a translator link works on before it is switched on is listed too, and says so.
+      const pending = course.pendingLanguages || [];
+      const languages = [...new Set([...(course.enabledLanguages || ['nl']), ...pending])].filter(code => ['nl', 'de'].includes(code) && code !== primary);
       for (const language of languages) {
         const coverage = (course.languageCoverage || {})[language] || {};
         const total = Number(coverage.total) || 0;
@@ -134,7 +136,9 @@
         const open = node('a', uiText('indexes.translate'), 'btn small');
         open.href = href;
         open.setAttribute('aria-label', uiText('indexes.translate') + ' · ' + (course.title || '') + ' · ' + languageNames[language]);
-        rows.push({ href, cells: [titleLink(course, href), node('span', languageNames[language]),
+        const languageCell = node('span', languageNames[language], 'ac-index-language');
+        if (pending.includes(language)) languageCell.append(node('small', uiText('indexes.notVisibleYet'), 'ac-index-pending'));
+        rows.push({ href, cells: [titleLink(course, href), languageCell,
           progress(ready, total, total ? uiText('indexes.readyOf', { ready: number(ready), total: number(total) }) : '—'), reviewCell, due, open] });
       }
     }
