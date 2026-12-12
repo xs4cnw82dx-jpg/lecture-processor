@@ -78,8 +78,12 @@ test('the course page shows the running presentation and stops it, also on the p
   await expect(presenter.getByRole('button', { name: 'Nieuwe sessie starten' })).toBeVisible();
   expect(presenterErrors).toEqual([]);
 
-  // From the course page a new presentation starts with a new code.
+  // Opened again soon after, the beamer shows the closing card of that session; the next one starts from its
+  // button, with a new code.
   await present.click();
+  await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nieuwe sessie starten' }).click();
+  await expect(page.locator('.xp-qr-code-big')).toBeVisible();
   await expect(page.locator('.xp-qr-code-big')).not.toHaveText(spaced(code));
 });
 

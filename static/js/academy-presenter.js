@@ -1200,6 +1200,8 @@
       state.askedLanguage = state.session.language || '';
       loadingEl.hidden = true;
       shellEl.hidden = false;
+      // The session is on the screen: its closing card's "Nieuwe sessie starten" works from now on.
+      state.starting = false;
       renderAll();
       broadcastNotes();
       shareParts();
