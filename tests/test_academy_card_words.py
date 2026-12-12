@@ -1,12 +1,12 @@
 """The balance and take-home card words reach every page that shows the cards through the Academy catalogue:
 the self-paced player, the live phone, the beamer and its notes in the page's language, and the editor's
 preview in every course language."""
-import json
 import re
 
 import pytest
 
 from lecture_processor.blueprints import academy_language
+from tests.support.academy_catalog import catalog_globals
 from tests.test_academy_server_audit import ADMIN, academy as academy_fixture, make_course
 
 academy = academy_fixture
@@ -23,11 +23,7 @@ def catalogue_of(client, page):
     """The globals that the page's catalogue script sets, by name, and the language of that catalogue."""
     html = client.get(page).get_data(as_text=True)
     [(src, language)] = re.findall(r'<script src="(/academy/messages/(\w+)/[^"]+)"', html)
-    script = client.get(src.replace('&amp;', '&')).get_data(as_text=True)
-    found, decoder = {'language': language}, json.JSONDecoder()
-    for match in re.finditer(r'window\.(\w+)=', script):
-        found[match[1]], _ = decoder.raw_decode(script, match.end())
-    return found
+    return {'language': language, **catalog_globals(client.get(src.replace('&amp;', '&')).get_data(as_text=True))}
 
 
 @pytest.mark.parametrize('language', academy_language.LANGUAGES)

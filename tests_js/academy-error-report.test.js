@@ -70,27 +70,16 @@ test('links, paths, addresses, typed values and identifiers are taken out of the
   assert.equal(page.sent[0].body.message, 'Failed at [url] for [email] in [path] with "…" and [id] next line');
 });
 
-const CLEANED = [
-  // A course title in quotes and a capitalised name go, in every kind of quotes.
-  ["Cannot open 'Pijn begrijpen' for 'Jan'", "Cannot open '…' for '…'"],
-  ['Missing "Waarom voelen mensen pijn?" and `Mijn plan`', 'Missing "…" and `…`'],
-  ["No step 'Stap2' or 'pijn begrijpen'", "No step '…' or '…'"],
-  // The name of a property or variable says where it broke and stays.
-  ["TypeError: Cannot read properties of undefined (reading 'title')", "TypeError: Cannot read properties of undefined (reading 'title')"],
-  ["Failed to execute 'querySelector' on '_root$Node'", "Failed to execute 'querySelector' on '_root$Node'"],
-  // What JSON.parse was given, in the words of Chromium, older Chromium and Safari.
-  [`SyntaxError: Unexpected token 'a', "abc def" is not valid JSON`, `SyntaxError: Unexpected token '…', "…" is not valid JSON`],
-  [`SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON`, `SyntaxError: Unexpected token '…', "…" is not valid JSON`],
-  ['SyntaxError: Unexpected token a in JSON at position 0', "SyntaxError: Unexpected token '…' in JSON at position 0"],
-  ['SyntaxError: "jansen" is not valid JSON', 'SyntaxError: "…" is not valid JSON'],
-  ['SyntaxError: JSON Parse error: Unexpected identifier "jansen"', "SyntaxError: JSON Parse error: Unexpected identifier '…'"],
-];
+// The same cases as the Studio's own check (tests/test_academy_error_reports.py).
+const CLEANED = JSON.parse(readFileSync(path.join(__dirname, '../tests/fixtures/error_report_messages.json'), 'utf8'));
 
-test('quoted values, capitalised names and the input of JSON.parse are cut; names of properties stay', async () => {
-  const page = studioPage();
-  CLEANED.forEach(([message], line) => page.fire('error', scriptError(message, { lineno: line + 1 })));
-  await page.settle();
-  assert.deepEqual(page.sent.map(report => report.body.message), CLEANED.map(([, cleaned]) => cleaned));
+test('quoted values, names, tokens, paths and the input of JSON.parse are cut; names of properties stay', async () => {
+  for (const { case: name, message, cleaned } of CLEANED) {
+    const page = studioPage();
+    page.fire('error', scriptError(message));
+    await page.settle();
+    assert.equal(page.sent[0].body.message, cleaned, name);
+  }
 });
 
 test('a page sends at most ten reports', async () => {
@@ -131,6 +120,16 @@ test('an unhandled rejection is sent with its stack in Safari and Firefox form',
     ['Unhandled rejection: TypeError: Load failed', '', ['save academy-library.min.js:1:200', 'academy-library.min.js:1:90']],
     ['Unhandled rejection: plain words', '', []],
   ]);
+});
+
+test('a rejection whose stack has lines only in other scripts is not sent', async () => {
+  const page = studioPage();
+  page.fire('unhandledrejection', { reason: { name: 'FirebaseError', message: 'Quota exceeded.',
+    stack: 'FirebaseError: Quota exceeded.\n    at https://www.gstatic.com/firebasejs/12.10.0/firebase-auth-compat.js:1:4021\n    at async Promise.all (index 0)' } });
+  page.fire('unhandledrejection', { reason: { name: 'Error', message: 'injected', stack: 'run@https://injected.example/content.js:3:9' } });
+  page.fire('unhandledrejection', { reason: { name: 'TypeError', message: 'Failed to fetch', stack: 'TypeError: Failed to fetch' } });
+  await page.settle();
+  assert.deepEqual(page.sent.map(report => report.body.message), ['Unhandled rejection: TypeError: Failed to fetch']);
 });
 
 test('an error before the Academy client has loaded is sent once it has', async () => {

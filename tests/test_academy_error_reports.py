@@ -2,6 +2,7 @@
 and what reaches the log."""
 import json
 import logging
+from pathlib import Path
 import re
 import time
 
@@ -52,26 +53,15 @@ def test_links_addresses_typed_values_and_identifiers_never_reach_the_log(academ
         assert secret not in line
 
 
-@pytest.mark.parametrize('message, cleaned', [
-    # A course title in quotes and a capitalised name go, in every kind of quotes.
-    ("Cannot open 'Pijn begrijpen' for 'Jan'", "Cannot open '…' for '…'"),
-    ('Missing "Waarom voelen mensen pijn?" and `Mijn plan`', 'Missing "…" and `…`'),
-    ("No step 'Stap2' or 'pijn begrijpen'", "No step '…' or '…'"),
-    # The name of a property or variable says where it broke and stays.
-    ("TypeError: Cannot read properties of undefined (reading 'title')",
-     "TypeError: Cannot read properties of undefined (reading 'title')"),
-    ("Failed to execute 'querySelector' on '_root$Node'", "Failed to execute 'querySelector' on '_root$Node'"),
-    # What JSON.parse was given, in the words of Chromium, older Chromium and Safari.
-    ('SyntaxError: Unexpected token \'a\', "abc def" is not valid JSON', 'SyntaxError: Unexpected token \'…\', "…" is not valid JSON'),
-    ('SyntaxError: Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON', 'SyntaxError: Unexpected token \'…\', "…" is not valid JSON'),
-    ('SyntaxError: Unexpected token a in JSON at position 0', "SyntaxError: Unexpected token '…' in JSON at position 0"),
-    ('SyntaxError: "jansen" is not valid JSON', 'SyntaxError: "…" is not valid JSON'),
-    ('SyntaxError: JSON Parse error: Unexpected identifier "jansen"', "SyntaxError: JSON Parse error: Unexpected identifier '…'"),
-])
-def test_quoted_values_names_and_the_input_of_json_never_reach_the_log(academy, log, message, cleaned):
-    assert academy.client.post(URL, json={**REPORT, 'message': message}, headers=ADMIN).status_code == 204
+# The same cases as the browser's own check (tests_js/academy-error-report.test.js).
+MESSAGES = json.loads((Path(__file__).parent / 'fixtures' / 'error_report_messages.json').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize('case', MESSAGES, ids=[case['case'] for case in MESSAGES])
+def test_quoted_values_names_tokens_paths_and_the_input_of_json_never_reach_the_log(academy, log, case):
+    assert academy.client.post(URL, json={**REPORT, 'message': case['message']}, headers=ADMIN).status_code == 204
     [line] = log()
-    assert 'message=' + json.dumps(cleaned, ensure_ascii=False) + ' stack=' in line
+    assert 'message=' + json.dumps(case['cleaned'], ensure_ascii=False) + ' stack=' in line
 
 
 @pytest.mark.parametrize('field, value', [
@@ -169,14 +159,16 @@ def test_learner_phone_and_presenter_pages_do_not_load_the_reporter(academy):
         assert 'academy-error-report' not in response.get_data(as_text=True), path
 
 
-@pytest.mark.parametrize('language, heading, start', [
-    ('nl', 'Foutmeldingen in de Studio', 'Loopt er in de Studio of de editor iets mis in je browser'),
-    ('de', 'Fehlermeldungen im Studio', 'Wenn im Studio oder im Editor in Ihrem Browser ein Fehler auftritt'),
+@pytest.mark.parametrize('language, heading, start, cleaned', [
+    ('nl', 'Foutmeldingen in de Studio', 'Loopt er in de Studio of de editor iets mis in je browser',
+     'en haalt zulke gegevens zo veel mogelijk uit de foutmelding.'),
+    ('de', 'Fehlermeldungen im Studio', 'Wenn im Studio oder im Editor in Ihrem Browser ein Fehler auftritt',
+     'und entfernt solche Angaben so weit wie möglich aus der Fehlermeldung.'),
 ])
-def test_the_studio_privacy_page_says_what_an_error_report_holds(academy, language, heading, start):
+def test_the_studio_privacy_page_says_what_an_error_report_holds(academy, language, heading, start, cleaned):
     academy.client.set_cookie('xped-language', language)
     page = academy.client.get('/privacy')
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert f'<h2>{heading}</h2>' in html
-    assert re.search(r'<p>' + re.escape(start) + r'[^<]*</p>', html)
+    assert re.search(r'<p>' + re.escape(start) + r'[^<]*' + re.escape(cleaned) + r'[^<]*</p>', html)

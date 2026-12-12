@@ -8,6 +8,7 @@ from lecture_processor.blueprints import academy_language
 from lecture_processor.domains.elearning import model
 from lecture_processor.services import elearning_service
 from scripts.academy_preview import academy_preview
+from tests.support.academy_catalog import catalog_messages
 from tests.test_elearning_api import MemoryStore
 
 
@@ -36,7 +37,7 @@ def test_signin_renders_in_the_interface_language_before_js(studio, cookie, loca
     path = f'/academy/messages/{locale}/signin.js'
     versioned, = page.xpath('//script[starts-with(@src, $prefix)]/@src', prefix=path + '?v=')
     script = client.get(path)
-    content = json.loads(script.text.removeprefix('window.XpedMessages=').removesuffix(';'))
+    content = catalog_messages(script.text)
     assert content['Create account'] in ('Account aanmaken', 'Konto erstellen')
     # The page names the catalog's content, so that URL may stay cached; the bare URL revalidates.
     cached = client.get(versioned)
@@ -410,7 +411,7 @@ def test_each_academy_page_has_the_messages_that_its_scripts_ask_for(studio):
         catalog_url, = [src for src in page.xpath('//script/@src') if urlsplit(src).path.startswith('/academy/messages/')]
         section = urlsplit(catalog_url).path.rsplit('/', 1)[-1].removesuffix('.js')
         sections.add(section)
-        messages = json.loads(client.get(catalog_url).text.removeprefix('window.XpedMessages=').removesuffix(';'))
+        messages = catalog_messages(client.get(catalog_url).text)
         # Scripts in the page, and scripts it loads later from an address in a data attribute.
         sources = page.xpath('//script/@src | //@*[starts-with(name(), "data-") and contains(name(), "src")]')
         scripts = {urlsplit(src).path.removeprefix('/static/js/').replace('.min.js', '.js') for src in sources
@@ -464,7 +465,7 @@ def test_cardinal_messages_render_before_javascript_and_keep_inserted_text_liter
         client.set_cookie('xped-language', locale)
         page = html.fromstring(client.get('/').data)
         assert page.xpath('string(//button[@data-days="7"])') == expected
-        scoped = json.loads(client.get(f'/academy/messages/{locale}/overview.js').text.removeprefix('window.XpedMessages=').removesuffix(';'))
+        scoped = catalog_messages(client.get(f'/academy/messages/{locale}/overview.js').text)
         assert scoped['overview.days']['plural'] == 'count'
         assert 'workspace.people' not in scoped
     example = '{count, plural, =0 {Nog niemand} one {{name} heeft # stap} other {{name} heeft # stappen}}'

@@ -29,18 +29,26 @@ MAX_MESSAGE = 300
 MAX_FRAMES = 8
 MAX_POSITION = 10_000_000
 
-_CONTROL = re.compile(r'[\x00-\x1f\x7f\u2028\u2029]+')
-_LINK = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s"\'<>)]+', re.IGNORECASE)
-_PATH = re.compile(r'(^|\s)/\S*')
-_EMAIL = re.compile(r'[^\s@"\'<>()]+@[^\s@"\'<>()]+\.[a-z]{2,}', re.IGNORECASE)
+# The same rules as clean() in static/js/academy-error-report.js, so a message is cleaned twice the same way.
+# \w and \b mean what they mean in JavaScript: ASCII letters, digits and _.
+_CONTROL = re.compile(r'[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+')
 # The input that JSON.parse quotes in its messages, in the forms of Chromium, Firefox and Safari.
 _JSON_TOKEN = re.compile(r'\b(unexpected (?:token|identifier)|unrecognized token)\s+'
-                         r'(?:\'[^\']*\'|"[^"]*"|`[^`]*`|[^\s,\'"`]+)', re.IGNORECASE)
+                         r'(?:\'[^\']*\'|"[^"]*"|`[^`]*`|[^\s,\'"`]+)', re.IGNORECASE | re.ASCII)
 _JSON_INPUT = re.compile(r'(?:\'[^\']*\'|"[^"]*"|`[^`]*`)(?:\.\.\.|…)?(?=\s+is not valid JSON)', re.IGNORECASE)
 _QUOTED = re.compile(r'\'([^\']*)\'|"([^"]*)"|`([^`]*)`')
 # A quoted name of a property or variable, such as (reading 'title'), says where it broke and stays.
 _CODE_NAME = re.compile(r'[a-z_$][A-Za-z0-9_$]{0,39}')
-_ID = re.compile(r'\b(?=[\w-]*\d)[\w-]{12,}\b')
+# Values that known browser messages name without quotes: "Jan de Vries is not a valid URL", "Jan is not defined",
+# "Can't find variable: Jan", "Failed to construct 'URL': ...".
+_UNQUOTED = re.compile(r'(^|[:(]\s*)[^:()\'"`]+?(?=\s+is not (?:a valid \w+|defined)\b)', re.IGNORECASE | re.ASCII)
+_NAMED_AFTER = re.compile(r"\b(can't find variable:|failed to construct\b[^:]*:|invalid url:)\s*[^.]*", re.IGNORECASE | re.ASCII)
+_LINK = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s"\'<>)]+', re.IGNORECASE | re.ASCII)
+_PATH = re.compile(r'(^|[^\w.])/\S*', re.ASCII)
+_EMAIL = re.compile(r'[^\s@"\'<>()]+@[^\s@"\'<>()]+\.[a-z]{2,}', re.IGNORECASE)
+_SHARE_TOKEN = re.compile(r'\bxped-[A-Za-z0-9]{6,}', re.ASCII)
+_ID = re.compile(r'\b(?=[\w-]*\d)[\w-]{12,}\b', re.ASCII)
+_MIXED_CASE = re.compile(r'\b(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[\w-]{16,}\b', re.ASCII)
 _SPACE = re.compile(r'\s+')
 _FILE = re.compile(r'[A-Za-z0-9._-]{1,80}\.js')
 _FRAME = re.compile(r'(?:[A-Za-z0-9_$.]{1,60} )?[A-Za-z0-9._-]{1,80}\.js:\d{1,8}:\d{1,8}')
@@ -53,16 +61,21 @@ def _quoted(match):
 
 
 def clean_message(text):
-    """The message on one line, without quoted values, the input of JSON.parse, links, paths, addresses or long
-    identifiers: what someone typed or a course holds never reaches the log."""
+    """The message on one line, cleaned of what someone typed or a course holds as far as possible: quoted values,
+    the input of JSON.parse, the values that known browser messages name without quotes, links, paths, addresses
+    and long identifiers."""
     text = _CONTROL.sub(' ', str(text))
     text = _JSON_TOKEN.sub(lambda match: match[1] + " '…'", text)
     text = _JSON_INPUT.sub('"…"', text)
     text = _QUOTED.sub(_quoted, text)
+    text = _UNQUOTED.sub(lambda match: match[1] + '…', text)
+    text = _NAMED_AFTER.sub(lambda match: match[1] + ' …', text)
     text = _LINK.sub('[url]', text)
     text = _PATH.sub(lambda match: match[1] + '[path]', text)
     text = _EMAIL.sub('[email]', text)
+    text = _SHARE_TOKEN.sub('[id]', text)
     text = _ID.sub('[id]', text)
+    text = _MIXED_CASE.sub('[id]', text)
     return _SPACE.sub(' ', text).strip()[:MAX_MESSAGE]
 
 

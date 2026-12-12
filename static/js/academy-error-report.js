@@ -26,18 +26,23 @@
     return CODE_NAME.test(value) ? all : all.charAt(0) + '…' + all.charAt(0);
   }
 
-  // The message on one line, without quoted values, the input of JSON.parse, links, paths, addresses or long
-  // identifiers: what someone typed or a course holds never leaves the browser.
+  // The message on one line, cleaned of what someone typed or a course holds as far as possible: quoted values,
+  // the input of JSON.parse, the values that known browser messages name without quotes, links, paths, addresses
+  // and long identifiers. The Studio cleans the message again with the same rules (academy_error_reports.py).
   function clean(text) {
     return String(text == null ? '' : text)
-      .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+      .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ')
       .replace(/\b(unexpected (?:token|identifier)|unrecognized token)\s+(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s,'"`]+)/gi, "$1 '…'")
       .replace(/(?:'[^']*'|"[^"]*"|`[^`]*`)(?:\.\.\.|…)?(?=\s+is not valid JSON)/gi, '"…"')
       .replace(/'([^']*)'|"([^"]*)"|`([^`]*)`/g, quoted)
+      .replace(/(^|[:(]\s*)[^:()'"`]+?(?=\s+is not (?:a valid \w+|defined)\b)/gi, '$1…')
+      .replace(/\b(can't find variable:|failed to construct\b[^:]*:|invalid url:)\s*[^.]*/gi, '$1 …')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi, '[url]')
-      .replace(/(^|\s)\/\S*/g, '$1[path]')
+      .replace(/(^|[^\w.])\/\S*/g, '$1[path]')
       .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi, '[email]')
+      .replace(/\bxped-[A-Za-z0-9]{6,}/g, '[id]')
       .replace(/\b(?=[\w-]*\d)[\w-]{12,}\b/g, '[id]')
+      .replace(/\b(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[\w-]{16,}\b/g, '[id]')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, MAX_MESSAGE);
@@ -51,12 +56,15 @@
   }
 
   // "name file.js:line:column" for each frame in the Studio's own scripts, in Chromium, Firefox and Safari formats.
+  // `frames.seen` tells whether the stack had any frames at all, also of other scripts.
   function frames(stack) {
     var out = [];
+    out.seen = false;
     String(stack || '').split('\n').forEach(function (line) {
-      if (out.length >= MAX_FRAMES) return;
       var match = /^\s*at (?:(.*?) \()?(.*?):(\d+):(\d+)\)?\s*$/.exec(line) || /^\s*(.*?)@(.*?):(\d+):(\d+)\s*$/.exec(line);
       if (!match) return;
+      out.seen = true;
+      if (out.length >= MAX_FRAMES) return;
       var file = ownFile(match[2]);
       if (!file) return;
       var name = String(match[1] || '').replace(/^async\s+|<anonymous>/g, '').replace(/[^\w$.]/g, '').replace(/^\.+|\.+$/g, '').slice(0, 60);
@@ -103,8 +111,9 @@
     try {
       var own = frames(stack);
       var source = ownFile(file);
-      // Errors of other sites and of browser extensions are not ours to fix.
-      if (file && !source && !own.length) return;
+      // Errors of other sites and of browser extensions are not ours to fix: a script of theirs, or a stack
+      // without one line in ours (the Firebase SDK, a script an extension put in the page).
+      if (!own.length && (file ? !source : own.seen)) return;
       if (!file && !own.length && /^script error\.?$/i.test(String(message || '').trim())) return;
       var text = clean(message);
       if (!text || reports >= MAX_REPORTS) return;
