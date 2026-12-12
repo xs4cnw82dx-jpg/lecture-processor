@@ -118,6 +118,13 @@
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
+  // A filter panel that opens near the bottom of the screen brings itself into view, its last button included.
+  document.querySelectorAll('.ac-filter .academy-filter-menu').forEach(function (menu) {
+    menu.addEventListener('toggle', function () {
+      var panel = menu.open && menu.querySelector(':scope > :not(summary)');
+      if (panel && panel.getBoundingClientRect().bottom > window.innerHeight) panel.scrollIntoView({ block: 'nearest' });
+    });
+  });
   // The hero matches the other course tabs: status, size of the route, one main button and the picture.
   var heroCoverKey = '';
   var heroCoverURL = '';
