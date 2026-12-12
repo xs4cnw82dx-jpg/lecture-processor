@@ -89,6 +89,17 @@ async function pageWithCaches(browser, origin, delay) {
     const auth = { currentUser: user, onAuthStateChanged(cb) { queueMicrotask(() => cb(this.currentUser)); return () => {}; } };
     window.firebase = { app() { if (!app) throw Error('Not initialized'); return app; }, initializeApp(options) { app = { options }; return app; }, auth: () => auth };
   }, { uid: 'studio-owner', email: 'studio@example.test', token: 'academy-preview-token' });
+  // The paths of the pictures that the page itself has decoded.
+  await page.addInitScript(() => {
+    window.decodedPictures = new Set();
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      return decode.call(this).then(result => {
+        window.decodedPictures.add(new URL(this.src).pathname);
+        return result;
+      });
+    };
+  });
   const asked = new Map();
   let slowed = 0;
   const cdp = await context.newCDPSession(page);
@@ -117,15 +128,9 @@ async function pageWithCaches(browser, origin, delay) {
   return { page, context, settled, asked: path => asked.get(path) || 0, total: () => [...asked.values()].reduce((sum, n) => sum + n, 0) };
 }
 
-// Until the page has received this picture and it can be drawn.
-async function untilReceived(page, picture) {
-  await expect.poll(() => page.evaluate(name => performance.getEntriesByType('resource')
-    .some(entry => entry.name.endsWith(name) && entry.responseEnd > 0), picture), { timeout: 10000 }).toBe(true);
-  await page.evaluate(async name => {
-    const image = new Image();
-    image.src = name;
-    await image.decode();
-  }, picture);
+// Until the page has received this picture and decoded it, as it does before the slide that shows it.
+async function untilDecoded(page, picture) {
+  await expect.poll(() => page.evaluate(name => window.decodedPictures.has(name), picture), { timeout: 10000 }).toBe(true);
 }
 
 // In the first frame after the step to the next slide: whether all its pictures are there.
@@ -406,7 +411,7 @@ test('a picture that was fetched before its slide is there in the first frame, w
     await editor.page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
     await editor.page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
     await expect.poll(() => editor.asked(picture)).toBeGreaterThan(0);
-    await untilReceived(editor.page, picture);
+    await untilDecoded(editor.page, picture);
     const before = editor.asked(picture);
     expect(await picturesInFirstFrame(editor.page)).toEqual({ count: 1, complete: true });
     await editor.settled();
@@ -423,7 +428,7 @@ test('a picture that was fetched before its slide is there in the first frame, w
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: order.indexOf('stp_over') + 1 } });
     await expect(presenter.page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + (order.indexOf('stp_over') + 1) + ' /'), { timeout: 8000 });
     await expect.poll(() => presenter.asked(picture)).toBeGreaterThan(0);
-    await untilReceived(presenter.page, picture);
+    await untilDecoded(presenter.page, picture);
     const before = presenter.asked(picture);
     expect(await picturesInFirstFrame(presenter.page)).toEqual({ count: 1, complete: true });
     await presenter.settled();

@@ -1804,6 +1804,8 @@ test('on the slides the join code steps aside after two seconds and comes back w
   await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
   await expect.poll(opacity).toBe(1);
   await page.clock.runFor(2500);
+  // Its fade runs on real time, so the class says whether it is on its way out.
+  expect(await pill.getAttribute('class')).not.toMatch(/\bis-tucked\b/);
   expect(await opacity()).toBe(1);
   await page.mouse.move(400, 400);
   await expect.poll(opacity, { timeout: 5000 }).toBe(0);

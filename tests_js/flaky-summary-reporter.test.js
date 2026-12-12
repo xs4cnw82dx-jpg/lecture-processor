@@ -53,7 +53,7 @@ test('a run without flaky tests says so in the summary and warns about nothing',
   const output = run([fakeTest('steady', 'expected', 1), fakeTest('broken', 'unexpected', 2)],
     { GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: root, GITHUB_STEP_SUMMARY: summary });
   assert.equal(output, '');
-  assert.equal(fs.readFileSync(summary, 'utf8'), 'No test needed a retry.\n\n');
+  assert.equal(fs.readFileSync(summary, 'utf8'), 'No test passed only on a retry.\n\n');
 });
 
 test('outside GitHub the reporter writes nothing', () => {

@@ -37,7 +37,7 @@ class FlakySummaryReporter {
       ? [`### ${flaky.length} flaky ${flaky.length === 1 ? 'test' : 'tests'}`, '',
         'Failed first and passed on a retry, so the job still passed.', '',
         ...flaky.map(test => `- \`${test.file}:${test.line}\` [${test.project}] ${test.title} (passed on try ${test.tries})`)]
-      : ['No test needed a retry.'];
+      : ['No test passed only on a retry.'];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n\n');
   }
 }

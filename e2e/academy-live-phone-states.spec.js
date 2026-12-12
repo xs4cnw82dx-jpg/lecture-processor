@@ -51,14 +51,15 @@ async function join(page, origin, code) {
   await page.locator('.xl-welcome-card .xl-cta-btn').tap();
 }
 
-test('pictures an author uploaded for a picture question show on the phone', async ({ academyOrigin, browser, request }) => {
+test('pictures an author uploaded for a picture question show on the phone', async ({ academyOrigin, browser, browserName, request }) => {
   const live = await liveCourse(request, academyOrigin);
   const { context, page } = await phone(browser);
   // The preview keeps no uploads: the session names uploaded pictures for the question, and their address serves a known file.
   await page.route(url => askingForState(url), async route => {
-    // Asked without the phone's ETag, the server always sends the session itself, which WebKit can also pass on.
-    const { 'if-none-match': _etag, ...headers } = route.request().headers();
-    const response = await route.fetch({ headers });
+    // Playwright's WebKit cannot pass on a 304 reply; there the question goes without the phone's ETag, so the
+    // server sends the session itself. Chromium passes the phone's question on as it is.
+    const { 'if-none-match': _etag, ...withoutEtag } = route.request().headers();
+    const response = await route.fetch(browserName === 'webkit' ? { headers: withoutEtag } : {});
     const data = response.status() === 200 ? await response.json() : null;
     const question = data?.currentSlide?.blocks.find(block => block.id === 'blk_beeld');
     if (!question) return route.fulfill({ response });
@@ -299,10 +300,11 @@ test('the phone shows the course in the language the presenter presents in, and 
     const unchanged = await page.waitForResponse(askedWithEtag, { timeout: 15000 });
     if (browserName !== 'webkit') expect(unchanged.status()).toBe(304);
     // The presenter switches to Dutch: the next question to the server brings the session anew, in Dutch, with the answer kept.
+    // In Chromium the first reply after the switch is the fresh one; in WebKit the 304 replies also look like 200s.
     const changed = page.waitForResponse(async response => askedWithEtag(response) && response.status() === 200
-      && (await response.json()).language === 'nl', { timeout: 15000 });
+      && (browserName !== 'webkit' || (await response.json()).language === 'nl'), { timeout: 15000 });
     await presentIn('nl');
-    await changed;
+    expect((await (await changed).json()).language).toBe('nl');
     await expect(question.getByRole('heading')).not.toHaveText(/^DE /, { timeout: 8000 });
     await expect(question.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
   } finally { await context.close(); }

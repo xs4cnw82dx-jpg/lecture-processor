@@ -186,7 +186,8 @@ jobs:
 
   playwright-e2e:
     name: Playwright E2E Smoke
-    # Also after a failed shard, but not in a run that a newer push cancelled.
+    # Also after a failed shard, but not in a run that a newer push cancelled. In a run that is cancelled, by a
+    # newer push or by hand, this check shows as skipped.
     if: ${{ !cancelled() }}
     needs: [playwright-shards, academy-playwright-shards, academy-webkit]
     runs-on: ubuntu-24.04
