@@ -717,6 +717,18 @@
       conflictActions.append(button(uiText('drawing.openLatest'), 'small', function () { options.onReload(); }));
       conflict.append(conflictActions);
     }
+    // Someone made the version in this language while the author was making it: theirs stays, and the author can open it.
+    var exists = el('div', 'ac-notice xd-exists');
+    exists.dataset.tone = 'warning';
+    exists.setAttribute('role', 'alert');
+    exists.hidden = true;
+    if (options.onExisting) {
+      var german = options.versionLanguage !== 'nl';
+      exists.append(el('p', 'ac-notice-text', german ? uiText('drawing.versionExists.de') : uiText('drawing.versionExists.nl')));
+      var existsActions = el('div', 'ac-notice-actions');
+      existsActions.append(button(german ? uiText('drawing.openVersion.de') : uiText('drawing.openVersion.nl'), 'small', function () { options.onExisting(); }));
+      exists.append(existsActions);
+    }
     var actions = el('div', 'el-dash-actions xd-actions');
     var save = button(block ? uiText('drawing.apply') : uiText('drawing.save'), 'primary');
     save.type = 'submit';
@@ -726,7 +738,7 @@
       actions.append(button(options.version.label, 'xd-version', function () { options.onVersion(fields(), JSON.stringify(fields()) !== opened); }));
     }
     actions.append(error, button(uiText('drawing.cancel'), '', function () { if (options.onCancel) options.onCancel(); }), save);
-    form.append(columns, conflict, actions);
+    form.append(columns, conflict, exists, actions);
 
     // A drawing that is too long cannot be kept: saving stays off, with the reason next to it, until it is shorter.
     function showLength() {
@@ -758,12 +770,16 @@
       }
       save.disabled = true;
       conflict.hidden = true;
+      exists.hidden = true;
       try {
         await options.onSave(fields());
       } catch (failure) {
         if (failure && failure.code === 'drawing_changed') {
           conflict.hidden = false;
           conflict.querySelector('button')?.focus();
+        } else if (failure && failure.code === 'version_exists' && options.onExisting) {
+          exists.hidden = false;
+          exists.querySelector('button').focus();
         } else if (failure && failure.code === 'library_full') {
           error.textContent = uiText('drawing.fullSave');
           error.hidden = false;
@@ -818,7 +834,29 @@
     return { box: box, body: body };
   }
 
-  /* Opens the editor in a dialog. Resolves with what onSave returned, or null when closed. */
+  /* A question with two answers, over the dialog that asks it. Resolves true when confirmed. */
+  function ask(heading, text, yes) {
+    return new Promise(function (resolve) {
+      var view = dialog(heading, false);
+      view.box.classList.add('xd-confirm');
+      var message = el('p', '', text);
+      message.id = view.box.getAttribute('aria-labelledby') + '-text';
+      view.box.setAttribute('aria-describedby', message.id);
+      var answer = false;
+      var no = button(uiText('drawing.cancel'), '', function () { view.box.close(); });
+      var ok = button(yes, 'primary', function () { answer = true; view.box.close(); });
+      var actions = el('div', 'el-dash-actions');
+      actions.append(no, ok);
+      view.body.append(message, actions);
+      view.box.addEventListener('close', function () { resolve(answer); });
+      view.box.showModal();
+      no.focus();
+    });
+  }
+
+  /* Opens the editor in a dialog. Resolves with what onSave returned, or null when closed.
+     options.onExisting (with versionLanguage): a new version in that language whose save finds one made in the
+     meantime offers to open that one; the editor then resolves with { existing: true }. */
   function openEditor(options) {
     return new Promise(function (resolve) {
       var view = dialog(options.heading || uiText('drawing.edit'), true);
@@ -836,6 +874,13 @@
         } : null,
         // Closes the editor; the page opens the newest version of the drawing.
         onReload: options.reloadable ? function () { done = { reload: true }; view.box.close(); } : null,
+        // The version made in the meantime opens instead; what the author made here is lost, so they agree first.
+        onExisting: options.onExisting ? async function () {
+          var label = options.versionLanguage === 'nl' ? uiText('drawing.openVersion.nl') : uiText('drawing.openVersion.de');
+          if (!await ask(uiText('drawing.unsavedTitle'), uiText('drawing.unsavedOpenVersion'), label)) return;
+          done = { existing: true };
+          view.box.close();
+        } : null,
       }));
       view.body.append(made.node);
       view.box.addEventListener('close', function () { made.destroy(); resolve(done); });
@@ -1005,10 +1050,13 @@
       // The folder of the same name in that language, as the Academy's own folders have.
       var counterpart = source.folder ? source.folder + '-' + lang : '';
       return openEditor({
-        heading: heading, openTexts: true, folders: folders,
+        heading: heading, openTexts: true, folders: folders, versionLanguage: lang, onExisting: true,
         drawing: { title: source.title, alt: source.alt, svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
           folder: folders.some(function (item) { return item.id === counterpart; }) ? counterpart : '' },
         onSave: function (fields) { return library.makeVersion(id, lang, fields).then(function (made) { return made.drawing; }); },
+      }).then(function (saved) {
+        // Someone made it in the meantime: that version opens.
+        return saved && saved.existing ? makeLinkedVersion(id, lang, heading) : saved;
       });
     });
   }
