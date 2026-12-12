@@ -55,6 +55,14 @@ def _learner_palettes():
     return light, dark
 
 
+def test_the_learner_error_page_turns_dark_with_the_players_palette():
+    """The page of a /start link that no longer opens has no script, so it carries its own copy of the dark palette."""
+    player = _block(BASE, '.xped-surface-scope[data-xped-theme][data-learner-appearance="dark"]')
+    error_page = _block(CSS / 'academy-learner-error.css', '.academy-learner-error-page')
+    assert player
+    assert error_page == player
+
+
 def test_academy_text_tokens_stay_readable_on_every_surface_in_both_themes():
     for values in _palettes():
         surfaces = [values[name] for name in ('--theme-canvas', '--theme-surface', '--theme-surface-soft', '--theme-accent-soft')]
