@@ -6,6 +6,16 @@
   var POINTS = 3;
 
   var el = root.Xped.dom.el;
+  /* The preview shows a card in the language of its texts, also when the editor speaks another language. Lines that
+     stand in for texts not written yet follow that language; the editor page carries them in both languages
+     (templates/academy/builder.html). */
+  function samples(lang, uiText) {
+    var all = {};
+    try { all = JSON.parse(document.body.dataset.endCardSamples || '{}'); } catch (_error) { /* The editor's own words follow. */ }
+    var own = all[lang] || {};
+    var pick = function (key) { return own[key] || uiText(key); };
+    return { point: pick('endCards.pointPlaceholder'), help: pick('endCards.helpPlaceholder'), question: pick('endCards.exampleQuestion'), answer: pick('endCards.exampleAnswer') };
+  }
 
   /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */
   function render(host, options) {
@@ -18,6 +28,7 @@
     if (!data.titles) data.titles = {};
     var loc = function (value) { return Model.getLocalized(value, lang, options.exp.defaultLanguage); };
     var words = root.XpedSummaryCard.words(lang);
+    var sample = samples(lang, uiText);
     var one = false;
     var timer = 0;
     var round = 0;
@@ -154,7 +165,7 @@
         balance: { sides: root.XpedBalance.sidesOf(balance.data, value, loc), colors: balance.data.colors, otherColor: balance.data.otherColor, style: root.XpedBalance.styleOf(balance.data),
           tips: root.XpedBalance.tips(balance, value, loc, lang), titles: { load: loc(balance.data.loadLabel) || balanceWords.load, resource: loc(balance.data.resourceLabel) || balanceWords.resource } },
         plan: { items: plan.data.suggestions.slice(0, one ? 1 : 2).map(function (item) { return loc(item.label); }).filter(Boolean) },
-        answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || uiText('endCards.exampleQuestion'), items: [uiText('endCards.exampleAnswer')] }],
+        answers: [{ heading: (question && loc(question.data.prompt || question.data.question)) || sample.question, items: [sample.answer] }],
       });
     }
     function refresh() {
@@ -162,8 +173,8 @@
       timer = setTimeout(async function () {
         var mine = ++round;
         var content = example();
-        if (!content.points.length) content.points = [uiText('endCards.pointPlaceholder')];
-        if (!content.help.length && !content.note) content.help = [{ name: uiText('endCards.helpPlaceholder'), detail: '', contact: '' }];
+        if (!content.points.length) content.points = [sample.point];
+        if (!content.help.length && !content.note) content.help = [{ name: sample.help, detail: '', contact: '' }];
         var cards = await root.XpedSummaryCard.makeCards(content).catch(function () { return []; });
         if (mine !== round || !page.isConnected) return;
         Object.keys(pictures).forEach(function (kind) {

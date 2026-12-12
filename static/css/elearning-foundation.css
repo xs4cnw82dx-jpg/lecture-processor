@@ -1400,6 +1400,11 @@
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     margin-block: 6px;
     transform: none;
+    /* Safari stretches an anchored box over its whole area; the menu stays as tall as its colours. */
+    height: max-content;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    align-content: start;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
