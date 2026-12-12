@@ -4733,12 +4733,21 @@ function renderLoadedPack(data, alreadySyncingHighlights) {
   discoverPackEditDrafts();
 }
 
+// Opening a pack calls into study-highlights.js, which loads after this script.
+// On a slow connection the pack named in the link can be ready first: it waits
+// until every script of the page has run.
+var studyScriptsHaveRun = new Promise(function (resolve) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { resolve(); }, { once: true });
+  else resolve();
+});
 function openPack(packId) {
   var seq = ++openPackSeq;
   var rendering = false;
   stopCodingRunPolling();
   var previousPack = selectedPack;
   return flushInlineAutosave({ allowDiscard: true }).then(function (saved) {
+    return studyScriptsHaveRun.then(function () { return saved; });
+  }).then(function (saved) {
     if (!saved || seq !== openPackSeq) {
       if (seq === openPackSeq) resumeCodingRunPolling();
       return null;
