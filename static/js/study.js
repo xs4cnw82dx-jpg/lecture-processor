@@ -126,6 +126,13 @@ const urlParams = new URLSearchParams(window.location.search);
 const learnPackFromUrl = urlParams.get('pack_id') || '';
 const openLearnFromUrl = urlParams.get('mode') === 'learn';
 const plannerSessionFromUrl = String(urlParams.get('plan_item_id') || '').trim();
+// Opening a pack or a folder and starting a session call into study-highlights.js,
+// which loads after this script. On a slow connection a pack or session named in
+// the link can be ready first: these wait until every script of the page has run.
+const studyScriptsHaveRun = new Promise(function (resolve) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { resolve(); }, { once: true });
+  else resolve();
+});
 let dueReviewOnly = urlParams.get('review') === 'due';
 let plannedPickerActive = false;
 let plannedSessionController = null;
@@ -3143,6 +3150,7 @@ async function startSelectedStudyMode(mode) {
   var status = document.getElementById('setup-session-context');
   saveLearningCheckpoint();
   try {
+    await studyScriptsHaveRun;
     if (!await flushInlineAutosave({ allowDiscard: true })) throw new Error('Save your changes before starting a session.');
     if (cacheEpoch !== studyCacheEpoch) return;
     flushHighlightSync();
@@ -3624,6 +3632,7 @@ function renderFolders() {
     );
     var activateFolder = async function () {
       var seq = ++openPackSeq;
+      await studyScriptsHaveRun;
       if (!await flushInlineAutosave({ allowDiscard: true }) || seq !== openPackSeq) return;
       flushHighlightSync();
       // Cancel a pending pack load while retaining the last displayed editor.
@@ -4733,13 +4742,6 @@ function renderLoadedPack(data, alreadySyncingHighlights) {
   discoverPackEditDrafts();
 }
 
-// Opening a pack calls into study-highlights.js, which loads after this script.
-// On a slow connection the pack named in the link can be ready first: it waits
-// until every script of the page has run.
-var studyScriptsHaveRun = new Promise(function (resolve) {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { resolve(); }, { once: true });
-  else resolve();
-});
 function openPack(packId) {
   var seq = ++openPackSeq;
   var rendering = false;

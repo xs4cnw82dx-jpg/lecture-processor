@@ -267,7 +267,10 @@ test('refreshing the results keeps the highlighted course until the question cha
     for (let i = 0; i < 3; i += 1) await query.press('ArrowDown');
     await expect(selected).toHaveText('Leermodule 2');
     await refresh();
+    const before = await selected.elementHandle();
     release();
+    // The answer redraws the list: read the highlight from the new list, not from the one before it.
+    await expect.poll(() => before.evaluate(node => node.isConnected)).toBe(false);
     await expect(selected).toHaveText('Leermodule 2');
     await expect(query).toHaveAttribute('aria-activedescendant', await selected.getAttribute('id'));
 

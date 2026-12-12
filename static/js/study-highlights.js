@@ -1,8 +1,10 @@
 // Study Library note highlighting: selection marks, undo/redo, cache and
 // server sync, legacy migration, and the annotated notes download.
 // Loaded right after study.js as a classic script: it shares study.js's
-// top-level names (state, DOM refs, helpers), and study.js calls the
-// functions defined here only after both scripts have loaded.
+// top-level names (state, DOM refs, helpers). study.js opens a pack or a
+// folder and starts a session only after this script has run (it waits for
+// DOMContentLoaded); its other calls into this file come from an opened pack,
+// from later clicks and keys, or from leaving the page.
 // Shared with study.js.
 /* global HIGHLIGHT_SYNC_DELAY_MS, LEGACY_NOTES_HIGHLIGHT_CACHE_PREFIX, NOTES_HIGHLIGHT_CACHE_PREFIX,
    activeModalOverlay, auth, authenticatedFetch, builderOverlay, downloadStudyPackNotes, downloadUtils,

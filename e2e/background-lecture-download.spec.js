@@ -303,8 +303,10 @@ test('Dutch polling shows verification guidance after a fresh token still needs 
   const state = await fixture(page, { poll: route => verified ? route.fulfill({ json: completeJob }) : route.fulfill({
     status: 403, json: { error: 'Email not verified', error_code: 'email_not_verified' }
   }) });
+  // A Dutch account: the page takes the language from the saved settings when they arrive,
+  // so a language set from outside before then would be undone.
+  await page.route('**/api/user-preferences', route => route.fulfill({ json: { preferences: { interface_language: 'nl', theme: 'light' } } }));
   await page.goto('/lecture-downloader');
-  await page.evaluate(() => window.LectureI18n.setLanguage('nl'));
   await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
   await page.locator('#lecture-downloader-url').fill(sourceUrl);
   await page.locator('#lecture-downloader-run-btn').click();

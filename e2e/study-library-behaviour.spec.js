@@ -273,3 +273,23 @@ test('a pack named in the link opens when the last script of the page arrives af
   await expect(page.locator('#notes-view')).toContainText('Notes for b');
   expect(errors).toEqual([]);
 });
+
+test('a folder chosen before the last script of the page has arrived opens once it has', async ({ page }) => {
+  await installLibrary(page, { packs: [pack('a', { folder_id: 'anatomy' }), pack('b')] });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(url => url.pathname.startsWith('/static/js/study-highlights'), async route => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/study', { waitUntil: 'commit' });
+  await expect(page.locator('#pack-list .pack-list-item')).toHaveCount(2);
+  const folder = page.locator('#folder-list [data-folder-activate]').filter({ hasText: 'Anatomy and physiology' });
+  await folder.click();
+  release();
+  await expect(folder).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#pack-list .pack-list-item')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
