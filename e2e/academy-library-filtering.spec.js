@@ -47,7 +47,7 @@ test('the expanded trash below active courses filters on the same search', async
   await expect(trash.locator('tbody tr')).toHaveCount(1, { timeout: 3000 });
   await expect(trash.locator('summary')).toContainText('Prullenbak (1 van 2)');
   await expect(trash.locator('tbody')).toHaveText(/Tweede archiefstuk/);
-  await page.locator('.el-dash-empty').getByRole('button', { name: 'Zoekopdracht wissen' }).click();
+  await page.locator('#el-dash-grid > .ac-empty').getByRole('button', { name: 'Zoekopdracht wissen' }).click();
   await expect(search).toHaveValue('');
   await expect(search).toBeFocused();
   await expect(trash.locator('summary')).toContainText('Prullenbak (2)', { timeout: 2000 });

@@ -91,7 +91,8 @@ _public_lock = Lock()
 PUBLIC_STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt', '_statisticsReset',
                        'defaultLanguage')
 PEER_STAMP_FIELDS = (*PUBLIC_STAMP_FIELDS, '_peerWithdrawalVersion')
-SUMMARY_VERSION = 1
+# 2: a reflection's helper note, which learners never see, is no longer counted as a text to translate.
+SUMMARY_VERSION = 2
 SUMMARY_BACKFILLS = 5
 # The library, navigation and dashboard read these fields instead of whole courses.
 LIBRARY_FIELDS = ('id', 'owner_uid', 'owner_email', 'members', 'copying', 'deleted', 'trashedAt', 'title', 'defaultLanguage',

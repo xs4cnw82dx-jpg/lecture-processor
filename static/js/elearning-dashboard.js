@@ -152,7 +152,9 @@
   }
 
   async function api(url, options) {
-    var response = await client.authFetch(url, options, { ensureJsonContentType: true });
+    var response;
+    try { response = await client.authFetch(url, options, { ensureJsonContentType: true }); }
+    catch (err) { throw library ? library.requestError(err) : err; }
     // A gateway can answer with an HTML page; only a JSON body is read.
     var data = null;
     try { data = await response.json(); } catch (_) { /* The fallback message below applies. */ }
@@ -293,6 +295,14 @@
     }
     if (!visible.length) {
       statusEl.textContent = uiText('0 matching expeditions');
+      if (library) {
+        grid.appendChild(library.noMatchState(searchInput.value.trim(), function () {
+          searchInput.value = '';
+          searchInput.dispatchEvent(new Event('input'));
+          searchInput.focus();
+        }));
+        return;
+      }
       var noMatch = document.createElement('div');
       noMatch.className = 'el-dash-empty';
       var nh = document.createElement('h2');

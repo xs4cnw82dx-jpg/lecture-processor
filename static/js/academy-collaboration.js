@@ -85,9 +85,20 @@
     return result && typeof result.error === 'string' && result.error ? uiText(result.error) : uiText('workspace.retryPrompt');
   }
 
+  // A request that never reached the server says so in the page's language, not in the browser's English.
+  async function request(url, options) {
+    try { return await client.authFetch(url, options); }
+    catch (error) {
+      if (!(error instanceof TypeError) && error?.code !== 'auth/network-request-failed') throw error;
+      const offline = new Error(uiText('shared.offline'));
+      offline.offline = true;
+      throw offline;
+    }
+  }
+
   async function api(url, body, version = epoch, method = 'POST') {
     if (!isCurrent(version)) throw new Error(uiText('workspace.signInAgain'));
-    const response = await client.authFetch(url, body === undefined ? {} : {
+    const response = await request(url, body === undefined ? {} : {
       method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     const result = await readJson(response);
@@ -449,7 +460,7 @@
           if (file.type && !fileInput.accept.split(',').includes(file.type)) throw new Error(instructions);
           const fd = new FormData();
           fd.append('file', file);
-          const response = await client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', { method: 'POST', body: fd });
+          const response = await request('/api/elearning/expeditions/' + encodeURIComponent(courseId) + '/assets', { method: 'POST', body: fd });
           const data = await readJson(response);
           if (!isCurrent(version)) return;
           if (!response.ok || data?.asset?.kind !== 'image') throw new Error(serverError(data));
@@ -586,8 +597,14 @@
     $('translation-heading').textContent = uiText('workspace.translationInto', { language: workspace.target.toUpperCase() });
     // Speaker notes are translated too, but participants never see them: they have a count of their own.
     const notes = workspace.translations.filter(row => row.notes);
-    const coverage = workspace.coverage[workspace.target] || { translated: 0, total: workspace.translations.length - notes.length };
-    $('coverage').textContent = uiText('count.translated', { count: coverage.total, ready: number(coverage.translated) })
+    const texts = workspace.translations.filter(row => !row.notes);
+    // The same count as the translator view and the translations overview: texts done, without those to check again.
+    const coverage = workspace.coverage[workspace.target] || {
+      total: texts.length,
+      translated: texts.filter(row => row.status !== 'untranslated').length,
+      needsReview: texts.filter(row => row.status === 'needs_review').length,
+    };
+    $('coverage').textContent = uiText('count.translated', { count: coverage.total, ready: number(coverage.translated - (coverage.needsReview || 0)) })
       + (notes.length ? ' · ' + uiText('count.notesTranslated', { ready: number(notes.filter(row => row.status === 'translated').length), total: number(notes.length) }) : '');
     const deadline = $('deadline');
     if (deadline) {

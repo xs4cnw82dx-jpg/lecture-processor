@@ -226,17 +226,40 @@ def _translation_date(course):
 
 
 def translations(runtime):
-    _, _, _, courses = studio.accessible_expeditions(runtime)
-    items = []
+    _, db, _, courses = studio.accessible_expeditions(runtime)
+    items, waiting = [], {}
     for eid, course, role in courses:
         if course.get('deleted') or course.get('archivedAt'):
             continue
         summary = studio.current_summary(course)
-        items.append(dict(id=eid, title=course.get('title', ''), role=role,
-                          defaultLanguage=course.get('defaultLanguage', 'nl'), enabledLanguages=course.get('enabledLanguages') or ['nl'],
-                          languageCoverage=summary['languageCoverage'] if summary else studio._coverage(course),
-                          dueDate=_translation_date(course)))
+        item = dict(id=eid, title=course.get('title', ''), role=role,
+                    defaultLanguage=course.get('defaultLanguage', 'nl'), enabledLanguages=course.get('enabledLanguages') or ['nl'],
+                    languageCoverage=summary['languageCoverage'] if summary else studio._coverage(course),
+                    dueDate=_translation_date(course))
+        items.append(item)
+        target = 'nl' if item['defaultLanguage'] == 'de' else 'de'
+        if role != 'translate' and target not in item['enabledLanguages']:
+            waiting[eid] = item, target
+    _translator_links(db, waiting)
     return dict(courses=items)
+
+
+def _translator_links(db, waiting):
+    """A translator link can be at work before its language is switched on. Such a course is listed with that
+    language, marked as not yet visible to participants, and counted the way the translator view counts it."""
+    ids = list(waiting)
+    for start in range(0, len(ids), 30):
+        for grant in db.list('elearning_grants', 'expedition_id', ids[start:start + 30], 'in', limit=None,
+                             fields=['expedition_id', 'target_language', 'revoked']):
+            eid = grant.get('expedition_id')
+            item, target = waiting.get(eid, (None, None))
+            if item is None or grant.get('revoked') or grant.get('target_language') != target or item.get('pendingLanguages'):
+                continue
+            course = db.get(studio._exp_path(eid))
+            if not course:
+                continue
+            item['pendingLanguages'] = [target]
+            item['languageCoverage'] = model.compute_language_coverage(course, canonical_source=True, extra_languages=(target,))
 
 
 def dashboard(runtime, args):

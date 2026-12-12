@@ -67,18 +67,29 @@
 .ao-card { padding:var(--ac-space-5); min-width:0; }
 .ao-card h2 { margin-bottom:17px; }
 .ao-completion { background:var(--ac-selected); }
-.ao-metric-big { font:600 var(--ac-type-figure)/1.2 var(--ac-font); font-variant-numeric:tabular-nums; color:var(--ac-selected-ink); }
-.ao-metric-note { margin:0 0 10px!important; font:600 var(--ac-type-section)/1.3 var(--ac-font); color:var(--ac-selected-ink); }
+.ao-metric-big { display:block; font:600 var(--ac-type-figure)/1.2 var(--ac-font); font-variant-numeric:tabular-nums; color:var(--ac-selected-ink); }
+.ao-metric-note { display:block; margin:0 0 10px; font:600 var(--ac-type-section)/1.3 var(--ac-font); color:var(--ac-selected-ink); }
+/* The completion card's figure filters the table, as the figures beside it do. */
+.ao .ao-completion-toggle { display:grid; gap:0; width:calc(100% + 20px); margin:-10px -10px 0; padding:10px; border:1px solid transparent; border-radius:var(--ac-radius-control); background:transparent; color:inherit; text-align:start; transition:background-color var(--ac-motion-fast) ease, border-color var(--ac-motion-fast) ease; }
+.ao .ao-completion-toggle:hover { background:color-mix(in srgb, var(--ac-selected-ink) 6%, transparent); }
+.ao .ao-completion-toggle[aria-pressed=true] { border-color:var(--ac-pine); background:color-mix(in srgb, var(--ac-selected-ink) 8%, transparent); }
+.ao-completion-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; }
+.ao-completion-toggle small { color:var(--theme-muted-strong); line-height:1.35; }
+.ao-completion-toggle small[data-direction="up"] { color:var(--theme-success-ink); }
+.ao-completion-toggle small[data-direction="down"] { color:var(--theme-warning-ink); }
 .ao-kpis-note { margin-top:8px!important; }
 .ao-track { display:block; width:100%; height:9px; border:0; border-radius:var(--ac-radius-surface); overflow:hidden; appearance:none; background:var(--ac-coast); }
 .ao-track::-webkit-progress-bar { background:var(--ac-coast); border-radius:var(--ac-radius-surface); }
 .ao-track::-webkit-progress-value { background:var(--ac-pine); border-radius:var(--ac-radius-surface); }
 .ao-track::-moz-progress-bar { background:var(--ac-pine); border-radius:var(--ac-radius-surface); }
 .ao-split-counts,.ao-distribution-label { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; font-size:14px; }
-.ao-split-counts { margin:6px 0 14px; }
-.ao-distribution-label { margin:11px 0 3px; }
+.ao-split-counts { margin:6px 0 8px; }
+/* A long name wraps beside its count; the counts stay in one column. */
+.ao-distribution-label { flex-wrap:nowrap; align-items:baseline; margin:11px 0 3px; }
+.ao-distribution-label > span { min-width:0; overflow-wrap:anywhere; }
+.ao-distribution-label > strong { flex:none; font-variant-numeric:tabular-nums; }
 .ao-caption { margin-top:14px!important; }
-.ao-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:var(--ac-coast); margin-top:16px; overflow:hidden; }
+.ao-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--ac-coast); margin-top:16px; overflow:hidden; }
 .ao-kpis button { display:grid; text-align:start; gap:4px; align-content:start; background:var(--theme-surface); color:inherit; padding:var(--ac-space-4); border:0; transition:background-color var(--ac-motion-fast) ease; }
 .ao-kpis button:hover { background:var(--ac-paper-detail); }
 .ao-kpis button[aria-pressed=true] { background:var(--ac-selected); }
@@ -94,12 +105,21 @@
   background:
     linear-gradient(to right, var(--theme-surface) 30%, transparent) left center / 40px 100% no-repeat local,
     linear-gradient(to left, var(--theme-surface) 30%, transparent) right center / 40px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgb(6 41 64 / 16%), transparent) left center / 14px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgb(6 41 64 / 16%), transparent) right center / 14px 100% no-repeat scroll;
+    radial-gradient(farthest-side at 0 50%, var(--ao-edge-shadow), transparent) left center / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--ao-edge-shadow), transparent) right center / 14px 100% no-repeat scroll;
+  /* The ink colour of the theme, so the edge also shows on a dark surface. */
+  --ao-edge-shadow:color-mix(in srgb, var(--theme-ink) 20%, transparent);
 }
+:root[data-theme="dark"] .ao-table-wrap { --ao-edge-shadow:color-mix(in srgb, var(--theme-ink) 34%, transparent); }
 .ao table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
 .ao th, .ao td { height:var(--ac-row-height); padding:var(--ac-space-1) var(--ac-space-3); text-align:start; border-bottom:1px solid var(--theme-line); white-space:nowrap; }
-.ao th { color:var(--theme-muted-strong); background:var(--ac-paper-detail); font-weight:500; }
+/* One header style for the studio's tables: 13 px semibold on the soft surface. */
+.ao th { color:var(--theme-muted-strong); background:var(--theme-surface-soft); font:600 var(--ac-type-label)/1.3 var(--ac-font); }
+/* The largest drop names a step; a long name wraps instead of pushing the table past the card. */
+.ao td.ao-drop { min-width:20ch; max-width:30ch; white-space:normal; line-height:1.35; }
+/* A long title wraps too, so the last columns stay on screen on a laptop. */
+.ao td:has(> .ao-course-link) { min-width:240px; white-space:normal; }
+.ao-course-link > span:last-child { line-height:1.35; }
 .ao th button { font:inherit; color:inherit; padding:0; border:0; background:none; }
 .ao tbody tr:where(:hover,:focus-within) { background:var(--ac-paper-detail); }
 .ao-course-link { display:flex; align-items:center; gap:9px; color:var(--theme-ink); font-weight:600; text-decoration:none; }
@@ -124,6 +144,7 @@
   .ao-templates { gap:10px; }
   .ao-template { padding:15px; }
   .ao-kpis { grid-template-columns:1fr 1fr; }
+  .ao-kpis button:last-child:nth-child(odd) { grid-column:1 / -1; }
 }
 @media(max-width:620px) {
   .ao { padding-top:var(--ac-space-6); }
@@ -156,8 +177,10 @@
     gap: var(--ac-space-4);
   }
   .ao-filters { grid-column: 1/-1; margin: 0; }
-  .ao-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; }
-  .ao-kpis button { padding: var(--ac-space-3); }
+  /* Beside the two charts the three figures stand in one column: name and figure on one line, the comparison below. */
+  .ao-kpis { grid-template-columns: minmax(0,1fr); margin: 0; }
+  .ao-kpis button { grid-template-columns: minmax(0,1fr) auto; align-items: baseline; column-gap: var(--ac-space-3); padding: var(--ac-space-3) var(--ac-space-4); }
+  .ao-kpis button > small { grid-column: 1 / -1; margin-top: 0; }
   #ao-distribution:has(> progress) {
     display: grid;
     grid-template-columns: minmax(10ch,1fr) minmax(3ch,.4fr);
@@ -179,10 +202,11 @@
 .ac-index-toolbar .ac-index-kinds { margin: 0; }
 .ac-index-period { margin: 0; color: var(--theme-muted-strong); font-size: 13px; }
 .ac-index-surface > .ac-notice, .ac-index-surface > .ac-empty { margin: var(--ac-space-5); }
-.ac-index-table-wrap { overflow-x: auto; padding: var(--ac-space-2) var(--ac-space-5) var(--ac-space-4); }
+/* The wrapper is the containing block of the hidden column label, so the page itself never scrolls sideways. */
+.ac-index-table-wrap { position: relative; overflow-x: auto; padding: var(--ac-space-2) var(--ac-space-5) var(--ac-space-4); }
 .ac-index-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .ac-index-table :is(th, td) { height: var(--ac-row-height); padding: var(--ac-space-1) var(--ac-space-2); border-bottom: 1px solid var(--theme-line); text-align: start; white-space: nowrap; }
-.ac-index-table thead th { color: var(--theme-muted-strong); background: var(--ac-paper-detail); font-weight: 500; }
+.ac-index-table thead th { color: var(--theme-muted-strong); background: var(--theme-surface-soft); font: 600 var(--ac-type-label)/1.3 var(--ac-font); }
 .ac-index-table tbody th { font-weight: 600; white-space: normal; min-width: 180px; }
 .ac-index-table tbody tr { cursor: pointer; }
 .ac-index-table tbody tr:where(:hover, :focus-within) { background: var(--ac-paper-detail); }
@@ -191,8 +215,30 @@
 .ac-index-course { color: var(--theme-ink); text-decoration: none; overflow-wrap: anywhere; }
 .ac-index-course:hover { text-decoration: underline; }
 .ac-index-progress { display: inline-flex; align-items: center; gap: 8px; }
+/* A language a translator works on before it is switched on. */
+.ac-index-language { display: inline-grid; gap: 2px; }
+.ac-index-pending { color: var(--theme-muted-strong); font-size: var(--ac-type-caption); line-height: 1.35; white-space: normal; }
 .ac-index-progress progress { width: 56px; height: 6px; color: var(--ac-pine); }
+.ac-index-table .ac-kind-badge { white-space: normal; }
 .ac-index-table .ac-review-flag { display: inline-flex; padding: 1px 8px; border-radius: var(--ac-radius-round); background: var(--theme-warning-soft); color: var(--theme-warning-ink); font-size: 12px; font-weight: 600; }
+/* Between a phone and a wide screen the table does not fit beside the menu: each course becomes a row of
+   labelled figures under its title, with its button at the end, so no column hides behind a scrollbar. */
+.ac-index-surface { container: ac-index / inline-size; }
+@container ac-index (max-width: 980px) {
+  @media (min-width: 761px) {
+    .ac-index-table, .ac-index-table tbody { display: block; width: 100%; }
+    .ac-index-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .ac-index-table tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--theme-line); }
+    [data-index-kind="results"] .ac-index-table tbody tr { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); }
+    .ac-index-table .ao-status-pill { white-space: nowrap; }
+    .ac-index-table tbody tr:where(:hover, :focus-within) { background: none; }
+    .ac-index-table tbody tr:last-child { border-bottom: 0; }
+    .ac-index-table tbody :is(th, td) { display: grid; gap: 4px; align-content: start; justify-items: start; height: auto; padding: 0; border: 0; white-space: normal; }
+    .ac-index-table tbody th { grid-column: 1 / -2; min-width: 0; font-size: 16px; }
+    .ac-index-table tbody td:last-child { grid-column: -2 / -1; grid-row: 1; justify-items: end; align-self: center; }
+    .ac-index-table tbody td:not(:last-child)::before { content: attr(data-label); color: var(--theme-muted-strong); font-size: 13px; font-weight: 500; }
+  }
+}
 @media (max-width: 760px) {
   .ac-index-table-wrap { padding-inline: var(--ac-space-4); }
   .ac-index-table, .ac-index-table tbody, .ac-index-table tr { display: block; width: 100%; }
@@ -205,6 +251,7 @@
   .ac-index-table tbody td:last-child { display: block; padding-top: 8px; }
   .ac-index-table tbody td:last-child::before { content: none; }
   .ac-index-table tbody td:last-child .btn { display: flex; width: 100%; min-height: 44px; justify-content: center; }
+  .ac-index-table tbody td .ac-index-language { justify-items: end; text-align: end; }
 }
 
 /* ---- Hulp: contents, then one card per topic ---- */

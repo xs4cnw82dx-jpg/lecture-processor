@@ -1,6 +1,18 @@
 .xc-report-shell { max-width: 1240px; }
 /* The results hero is the course hero (academy-collaboration.css), with the same title size. */
 .xc-report-hero { margin-bottom: 18px; }
+/* Until the first answer arrives, the parts the answer fills keep their place without showing (see report.html). */
+.xc-report-shell [data-reserve] { visibility: hidden; }
+.xc-report-hero .xc-route-summary { min-height: 1.75rem; }
+.xc-report-hero .xc-course-cover[data-reserve] img { display: block; }
+/* A course that is gone keeps its title and the notice with the way back, nothing else. */
+.xc-report-shell.is-unavailable :is(.xc-route-summary, .ac-report-top) { display: none; }
+/* On a phone the route strip takes the second line of the summary. */
+@media (max-width: 760px) {
+  .xc-report-hero .xc-route-summary { min-height: 3rem; }
+  /* Most course titles take two lines on a phone; the placeholder title keeps that room until the real one arrives. */
+  .xc-report-hero:has(#academy-report-actions[data-reserve]) #el-resp-title { min-height: 2.24em; }
+}
 .xc-report-hero h1 { font: 700 var(--ac-type-title)/1.12 var(--ac-font-display, var(--xped-font-display, sans-serif)); margin: 0; letter-spacing: var(--ac-display-tracking); }
 .xc-report-toolbar-row { align-items: center; margin-bottom: 14px; gap: 12px; }
 .xc-report-subheading { margin: 0; font: 600 var(--ac-type-section)/1.3 var(--xped-font-body, sans-serif); color: var(--theme-ink); }
@@ -180,8 +192,15 @@
 .academy-step-details::backdrop { background: rgb(5 26 38 / 42%); }
 .academy-step-details > header,.academy-step-details > footer { display: flex; align-items: center; justify-content: space-between; gap: .7rem; flex-wrap: wrap; }
 .academy-step-details > footer { margin-block-start: 1.5rem; }
-.academy-step-details dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .55rem 1rem; }
-.academy-step-details dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.academy-step-details dl { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, max-content); gap: .55rem 1rem; }
+.academy-step-details dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; }
+/* Phones: each label stands above its value, so neither is squeezed. */
+@media (max-width: 480px) {
+  .academy-step-details dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .academy-step-details dt { padding-block-start: .65rem; border-block-start: 1px solid var(--theme-line); color: var(--theme-muted-strong); font-size: var(--ac-type-label); }
+  .academy-step-details dt:first-of-type { padding-block-start: 0; border-block-start: 0; }
+  .academy-step-details dd { padding-block: .15rem .65rem; }
+}
 .academy-step-details [data-detail-body] > :is(div,article) { margin-block: .75rem; }
 .academy-step-details blockquote { margin-inline: 0; border-inline-start: 3px solid var(--theme-accent-line); padding-inline-start: .85rem; }
 #el-resp-trend figure { margin: .75rem 0; }
@@ -469,10 +488,12 @@
   align-items: center;
   gap: 8px;
 }
-.ac-group-bar {
+.ac-group-completion .ac-group-bar {
+  flex: none;
   width: 68px;
   height: 7px;
 }
+.ac-group-completion > span { white-space: nowrap; }
 .ac-group-filter-btn.is-active { border-color: var(--ac-pine); background: var(--ac-selected); color: var(--ac-selected-ink); }
 @media print { .ac-reset-zone, #academy-report-reset { display: none; } }
 
@@ -488,7 +509,7 @@
 .ac-filter { position: relative; display: grid; gap: 6px; min-width: 0; align-content: start; }
 .ac-filter > span:first-child { color: var(--theme-muted-strong); font: 600 13px/1.3 var(--ac-font); }
 .ac-filter :is(.academy-filter-menu > summary, .app-select, .app-select-button) { box-sizing: border-box; width: 100%; max-width: none; }
-[data-product="academy"] :is(.ac-filter, .ac-group-tools, .ac-compare-head, #ac-report-meetings) .app-select-button { min-height: var(--ac-control-h-lg, 40px); font: 500 var(--ac-type-control, 14px)/1.2 var(--ac-font); }
+[data-product="academy"] :is(.ac-filter, .ac-compare-head, #ac-report-meetings) .app-select-button { min-height: var(--ac-control-h-lg, 40px); font: 500 var(--ac-type-control, 14px)/1.2 var(--ac-font); }
 [data-product="academy"] .ac-filter .academy-filter-menu > summary { justify-content: space-between; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ac-own-period { position: absolute; inset: auto 0 0; }
 .ac-own-period > summary { position: absolute; width: 1px; height: 1px; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden; clip-path: inset(50%); }
@@ -518,10 +539,12 @@
 #el-response-report > .el-exp-card { padding: 22px 24px; }
 #el-response-report .el-exp-card > h2, #el-response-report .ac-groups-head h2 { margin: 0 0 14px; font: 600 var(--ac-type-section)/1.3 var(--ac-font); }
 .ac-groups-table { font: 400 var(--ac-type-control)/1.4 var(--ac-font); }
-.ac-groups-table thead th { padding: 0 12px 8px; background: none; color: var(--theme-muted-strong); font: 600 13px/1.3 var(--ac-font); }
+/* One header style for the studio's tables: 13 px semibold on the soft surface. */
+.ac-groups-table thead th { padding: 10px 12px; background: var(--theme-surface-soft); color: var(--theme-muted-strong); font: 600 var(--ac-type-label)/1.3 var(--ac-font); }
 .ac-groups-table tbody :is(th, td) { padding: 12px; }
-.ac-groups-table :is(th, td):first-child { padding-inline-start: 0; }
-#ac-report-meetings :is(select, .app-select), .ac-group-tools select, .ac-compare-head select { min-height: 40px; max-width: 100%; }
+@media (min-width: 601px) { .ac-groups-table tbody :is(th, td):first-child { padding-inline-start: 12px; } }
+#ac-report-meetings :is(select, .app-select), .ac-compare-head select { min-height: 40px; max-width: 100%; }
+.ac-group-tools select { min-height: var(--ac-control-h-md); max-width: 100%; }
 
 /* Questions */
 #el-response-report #el-resp-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -583,7 +606,9 @@
 /* Managing groups */
 [data-product="academy"] dialog.el-dialog.ac-groups-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; }
 .ac-groups-dialog .el-dialog-body > p:first-child { margin: 0 0 18px; color: var(--theme-muted-strong); line-height: 1.5; }
-.ac-groups-dialog input[type=text] { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: 500 16px/1.3 var(--ac-font); }
+/* The same field and button sizes as the other studio dialogs; touch screens get 44 px through the size tokens. */
+.ac-groups-dialog input[type=text] { box-sizing: border-box; width: 100%; min-height: var(--ac-control-h-md); padding: 7px 11px; border: 1px solid var(--theme-control-border); border-radius: var(--ac-radius-control); background: var(--theme-surface); color: var(--theme-ink); font: 400 var(--ac-type-control)/1.4 var(--ac-font); }
+@media (pointer: coarse) { .ac-groups-dialog input[type=text] { font-size: 16px; } }
 .ac-groups-dialog input[type=text]:focus-visible { outline: 0; border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
 .ac-groups-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
 .ac-groups-new label { grid-column: 1 / -1; font: 600 14px/1.3 var(--ac-font); }
@@ -592,7 +617,7 @@
 .ac-group-row.is-archived input[type=text] { color: var(--theme-muted); background: var(--theme-surface-soft); }
 .ac-group-row small { grid-column: 1 / -1; color: var(--theme-muted-strong); font: 400 14px/1.4 var(--ac-font); }
 .ac-group-tools { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: end; gap: 8px; }
-.ac-group-tools .btn, [data-product="academy"] .ac-group-tools .app-select .app-select-button { min-height: 44px; font-size: 14px; }
+.ac-group-tools .btn, [data-product="academy"] .ac-group-tools .app-select .app-select-button { min-height: var(--ac-control-h-md); font-size: var(--ac-type-control); }
 
 /* Wiping is rare: it stays quiet at the end of the overview. */
 .ac-reset-zone { border-color: var(--theme-line); background: none; }
@@ -607,6 +632,15 @@
 @media (max-width: 640px) {
   .ac-report-top > h2, .ac-report-actions { grid-area: auto; justify-self: start; }
   .ac-filter-bar { padding: 12px; gap: 10px; }
+}
+/* Phones: one filter per row, its name beside the control, so a long choice ("Gesamter Zeitraum") fits. */
+@media (max-width: 480px) {
+  .ac-filter-bar { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ac-filter { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; column-gap: 10px; }
+  /* A filter's panel opens under the whole row, not under the narrower control. */
+  .ac-filter > .academy-filter-menu:not(.ac-own-period) { position: static; }
+}
+@media (max-width: 640px) {
   .ac-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ac-tiles .el-split-figure { padding: 14px; }
   #el-response-report > .el-exp-card, #el-response-report .ac-question, .ac-compare-card { padding: 18px 16px; }

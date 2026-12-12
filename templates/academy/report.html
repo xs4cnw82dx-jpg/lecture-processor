@@ -9,30 +9,32 @@
   {% set shell_title = 'Responses & Pilot Analytics' %}
   {% include '_academy_header.html' %}
     <main class="app-shell-page el-dash xc-report-shell" id="main-content" tabindex="-1">
-      {# The same hero as the other course tabs, so the tab row stays where it is. #}
+      {# The same hero as the other course tabs, so the tab row stays where it is. Until the first answer, the parts
+         marked data-reserve keep their place without showing, so nothing moves when the page fills in. #}
       <header class="xc-page-heading xc-course-heading xc-report-hero">
         <div class="xc-course-intro">
           <h1 id="el-resp-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
           <div class="xc-route-summary"><span id="academy-report-status" class="xc-status" hidden></span><span id="academy-report-count"></span><span id="academy-report-strip"></span></div>
-          <div class="xc-hero-actions" id="academy-report-actions" hidden>
+          <div class="xc-hero-actions" id="academy-report-actions" data-reserve>
             <a id="academy-report-editor" href="{{ url_for('academy.builder', expedition_id=expedition_id, **{'from': 'responses'}) }}" class="btn xc-btn-edit">{{ xped_t('workspace.edit') }}</a>
             <a id="academy-report-present" href="{{ url_for('academy.presenter', expedition_id=expedition_id) }}" class="btn xc-btn-present is-secondary" hidden>{{ xped_t('workspace.present') }}</a>
             <a id="academy-report-preview" href="{{ url_for('academy.builder', expedition_id=expedition_id, modus='voorbeeld', **{'from': 'responses'}) }}" class="btn xc-btn-preview">{{ xped_t('workspace.preview') }}</a>
           </div>
         </div>
-        <div id="academy-report-cover" class="xc-course-cover is-empty" hidden><img id="academy-report-cover-image" alt="" decoding="async">
-          <a class="btn small xc-cover-edit-btn" id="academy-report-cover-edit" href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht" hidden>{{ xped_t('workspace.coverChange') }}</a></div>
+        <div id="academy-report-cover" class="xc-course-cover is-empty" data-reserve><img id="academy-report-cover-image" alt="" decoding="async">
+          <a class="btn small xc-cover-edit-btn" id="academy-report-cover-edit" href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht" data-reserve>{{ xped_t('workspace.coverChange') }}</a></div>
       </header>
-      <nav class="xc-tabs" id="academy-report-tabs" hidden aria-label="{{ xped_t('workspace.coursePages') }}">
+      <nav class="xc-tabs academy-tab-row" id="academy-report-tabs" data-reserve aria-label="{{ xped_t('workspace.coursePages') }}">
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#overzicht">{{ xped_t('workspace.overview') }}</a>
         <a href="{{ url_for('academy.report', expedition_id=expedition_id) }}" aria-current="page">{{ xped_t('workspace.results') }}</a>
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#delen">{{ xped_t('workspace.sharing') }}</a>
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) }}#vertalingen">{{ xped_t('workspace.translations') }}</a>
+        <a id="academy-report-versions" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#versies">{{ xped_t('workspace.history.tab') }}</a>
         <a id="academy-report-settings" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
       </nav>
       <div class="ac-report-top">
         <h2 class="xc-report-subheading">{{ tr('report.title') }}</h2>
-        <div id="el-response-actions" hidden>
+        <div id="el-response-actions" data-reserve>
           <div class="ac-report-actions">
             <button type="button" class="btn" id="ac-groups-open" aria-haspopup="dialog">{{ xped_t('report.manageGroups') }}</button>
             <details class="academy-report-exports"><summary>{{ tr('report.export') }}</summary>
@@ -79,7 +81,7 @@
       </div>
 
       <div class="academy-filter-chips" id="academy-filter-chips" hidden></div>
-      <div class="ac-segments ac-report-tabs" id="ac-report-tabs" role="tablist" aria-label="{{ xped_t('report.parts') }}">
+      <div class="ac-segments ac-report-tabs academy-tab-row" id="ac-report-tabs" role="tablist" aria-label="{{ xped_t('report.parts') }}">
         <button type="button" role="tab" data-tab="overview" aria-controls="el-response-report">{{ xped_t('report.tabOverview') }}</button>
         <button type="button" role="tab" data-tab="questions" aria-controls="el-response-report">{{ xped_t('report.tabQuestions') }}</button>
         <button type="button" role="tab" data-tab="compare" aria-controls="el-response-report">{{ xped_t('report.compare') }}</button>
@@ -88,11 +90,13 @@
       </div>
       <div class="ac-report-progress" aria-hidden="true"></div>
       <div id="el-resp-status" role="status"></div>
-      <div class="ac-notice" id="el-resp-notice" data-tone="error" role="alert" hidden>
+      <div class="ac-notice" id="el-resp-notice" data-tone="error" role="alert" hidden
+           data-gone="{{ xped_t('workspace.courseGone') }}" data-forbidden="{{ xped_t('workspace.forbidden') }}">
         <p class="ac-notice-text" id="el-resp-notice-text"></p>
         <div class="ac-notice-actions">
           <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
           <a class="btn small primary" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
+          <a class="btn small" id="el-resp-courses" href="{{ url_for('academy.library') }}" hidden>{{ xped_t('workspace.toCourses') }}</a>
         </div>
       </div>
       <div class="xc-report-stack">
