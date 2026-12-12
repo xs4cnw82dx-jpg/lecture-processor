@@ -51,11 +51,15 @@ test('an emptied course name comes back when the author leaves the field', async
   expect((await stored(request, academyOrigin, course)).title).toBe('Pijn in teams');
 });
 
-/* Cmd/Ctrl+Z until `text` shows again, at most twice: one press takes back what was typed, and a page still settling
-   just after it opened may split the typing once. Letter by letter would take a press per letter. */
-async function undoTo(page, field, text) {
+/* The step has settled after it opened: the note below it says whether it fits the beamer. Typing starts after that,
+   so nothing the page still finishes splits what is typed. */
+async function settled(page) {
+  await expect(page.locator('#el-readability-bar .el-beamer-fit')).toHaveText('Past op de beamer');
+}
+
+// One Cmd/Ctrl+Z takes back all that was typed; letter by letter would take a press per letter.
+async function undoOnce(page, field, text) {
   await page.keyboard.press('ControlOrMeta+z');
-  if ((await field.textContent()) !== text) await page.keyboard.press('ControlOrMeta+z');
   await expect(field).toHaveText(text);
 }
 
@@ -115,6 +119,7 @@ test('Cmd/Ctrl+Z in a slide text takes back what was typed, not one letter', asy
   const course = await createCourse(request, academyOrigin, 'Typen');
   await openStep(page, academyOrigin, course);
   const title = page.locator('#el-canvas-card .xped-step-title');
+  await settled(page);
   await title.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' hallo wereld');
@@ -122,7 +127,7 @@ test('Cmd/Ctrl+Z in a slide text takes back what was typed, not one letter', asy
   // The outline and the save state follow once the typing pauses.
   await expect(page.locator('.el-step-row').first()).toContainText('Stap 1 hallo wereld');
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
-  await undoTo(page, title, 'Stap 1');
+  await undoOnce(page, title, 'Stap 1');
   await expect.poll(async () => (await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).toBe('Stap 1');
 });
 
@@ -134,11 +139,12 @@ test('Cmd/Ctrl+Z in the name of a point on a picture takes back what was typed, 
   const name = page.locator('#el-canvas-card .xped-pin-title');
   const button = page.locator('#el-canvas-card .xped-pin-label').first();
   await expect(name).toHaveText('Punt 1');
+  await settled(page);
   await name.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' links');
   await expect(button).toHaveText('Punt 1 links');
-  await undoTo(page, name, 'Punt 1');
+  await undoOnce(page, name, 'Punt 1');
   await expect(button).toHaveText('Punt 1');
 });
 
