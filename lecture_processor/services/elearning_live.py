@@ -95,6 +95,8 @@ MAX_TARGET_MINUTES = 720
 ENDED_SHOWN_SECONDS = 15 * 60
 # The languages a session can be presented in; the phones follow it.
 _SESSION_LANGUAGES = ('nl', 'de')
+# The sides of a biopsychosocial block that start a screen of their own on the beamer, after its first.
+_TRIAD_SIDES = ('psycho', 'social')
 # A slide shows at most this many parts; a higher number means its last part.
 _MAX_SLIDE_PART = 99
 # Written answers are shown a page of whole cards at a time; a page holds at least one card. The cards of all
@@ -1168,11 +1170,22 @@ def _slide_parts(value, slides: list) -> dict | None:
     starts = value.get('starts')
     if not isinstance(starts, list) or len(starts) > _MAX_SLIDE_PART or not all(isinstance(item, str) for item in starts):
         raise model.ElearningError('Choose a valid slide number.', 400)
-    blocks = [block.get('id') for block in slides[index - 1].get('blocks') or []] if index <= len(slides) else []
-    places = [blocks.index(item) if item in blocks else -1 for item in starts]
+    shown = (slides[index - 1].get('blocks') or []) if index <= len(slides) else []
+    blocks = [block.get('id') for block in shown]
+    # The beamer shows the three sides of a biopsychosocial block on screens of their own: the first starts at
+    # the block, the others at "<block>#psycho" and "<block>#social", in that order.
+    triads = {block.get('id') for block in shown if block.get('type') == 'bps_triad'}
+
+    def place(item):
+        block, _, side = item.partition('#')
+        if block not in blocks or (side and (block not in triads or side not in _TRIAD_SIDES)):
+            return None
+        return blocks.index(block), _TRIAD_SIDES.index(side) + 1 if side else 0
+
+    places = [place(item) for item in starts]
     if len(starts) != count and not (count == 1 and not starts):
         return None
-    if any(place < 0 for place in places) or places != sorted(set(places)):
+    if any(found is None for found in places) or places != sorted(set(places)):
         return None
     return {'slide': index, 'count': count, 'starts': list(starts)}
 
