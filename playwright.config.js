@@ -14,6 +14,8 @@ const pythonCommand = existsSync('.venv/bin/python')
 
 // xPED Academy specs run as their own project so CI can shard them separately.
 const academySpecs = /(?:^|[\\/])(?:academy|xped)-[^\\/]*\.spec\.js$/;
+// Academy specs that guard behaviour Safari has handled differently also run in WebKit.
+const academyWebkitSpecs = /(?:^|[\\/])academy-(?:safari-parity|beamer-media|beamer-room|learner-phone-details|live-phone|live-phone-states|presenter-notes|editor-flow)\.spec\.js$/;
 
 process.env.PHYSIO_COMPANION_URL = `${physioBaseUrl}/physio`;
 process.env.PHYSIO_COMPANION_OWNER_TOKEN = physioOwnerToken;
@@ -21,8 +23,9 @@ process.env.PHYSIO_COMPANION_OWNER_TOKEN = physioOwnerToken;
 module.exports = defineConfig({
   testDir: './e2e',
   timeout: 30_000,
+  // One retry keeps a rare hiccup from failing a run; the flaky summary lists every test that needed it.
   retries: 1,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [['list'], ['html', { open: 'never' }], ['./e2e/reporters/flaky-summary.js']],
   use: {
     baseURL: baseUrl,
     trace: 'on-first-retry',
@@ -30,7 +33,8 @@ module.exports = defineConfig({
   },
   projects: [
     { name: 'lectureprocessor', testIgnore: academySpecs },
-    { name: 'academy', testMatch: academySpecs }
+    { name: 'academy', testMatch: academySpecs },
+    { name: 'academy-webkit', testMatch: academyWebkitSpecs, use: { browserName: 'webkit' } }
   ],
   webServer: [
     {
