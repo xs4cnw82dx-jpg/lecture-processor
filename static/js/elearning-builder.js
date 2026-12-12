@@ -391,6 +391,18 @@
     return '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/assets/' + encodeURIComponent(assetId);
   }
 
+  // In the Academy, storage that is slow for a moment answers 503 with Retry-After: the file is asked for again.
+  var MEDIA_RETRIES = 4;
+  function mediaResponse(url, pending, triesLeft) {
+    return Promise.resolve(pending).then(function (response) {
+      if (response.status !== 503 || triesLeft < 1) return response;
+      var wait = Math.min(10, Number(response.headers.get('Retry-After')) || 2) * 1000;
+      return new Promise(function (resolve) { setTimeout(resolve, wait); }).then(function () {
+        return mediaResponse(url, request(url), triesLeft - 1);
+      });
+    });
+  }
+
   // A quiet source is a picture fetched ahead for another step: it says nothing when it fails, the step that shows
   // it later does.
   function setMediaSource(element, url, quiet) {
@@ -399,7 +411,7 @@
       return;
     }
     if (!privateMedia.has(url)) {
-      var resource = request(url).then(function (response) {
+      var resource = mediaResponse(url, request(url), academyUi ? MEDIA_RETRIES : 0).then(function (response) {
         if (!response.ok) throw new Error(uiText('Could not load media.'));
         return response.blob();
       }).then(function (blob) {

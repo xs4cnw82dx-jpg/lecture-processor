@@ -700,7 +700,8 @@ def _presenter_course(course: dict, share: dict | None = None) -> dict:
 
 def end_course_sessions(db, expedition_id: str) -> None:
     """End every running session of a course, so the phones show their closing card."""
-    for row in db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None, fields=['code', 'status', 'updatedAt']):
+    for row in db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
+                       fields=['code', 'status', 'updatedAt', 'answersErasedAt']):
         if _status(row) not in ('lobby', 'active'):
             continue
         code = row.get('code') or row['_id']
@@ -805,7 +806,7 @@ def _listed_running_code(db, expedition_id: str, uid: str) -> str:
     pointers were kept. `db` may be a transaction.
     """
     sessions = db.list(LIVE_COLLECTION, 'expedition_id', expedition_id, limit=None,
-                       fields=['code', 'ownerUid', 'status', 'updatedAt'])
+                       fields=['code', 'ownerUid', 'status', 'updatedAt', 'answersErasedAt'])
     running = [s for s in sessions if s.get('ownerUid') == uid and _running(s)]
     running.sort(key=lambda s: float(s.get('updatedAt') or 0), reverse=True)
     return (running[0].get('code') or running[0]['_id']) if running else ''
@@ -961,7 +962,7 @@ def remove_ended_sessions(db, *, limit: int = _CLEANUP_BATCH) -> int:
 
         def remove(unit, code=code):
             path = f'{LIVE_COLLECTION}/{code}'
-            session = unit.get(path, fields=['status', 'updatedAt', 'expedition_id', 'ownerUid'])
+            session = unit.get(path, fields=['status', 'updatedAt', 'expedition_id', 'ownerUid', 'answersErasedAt'])
             # Ended by hand, or after 12 hours without a change: both count as ended.
             if not session or _status(session) != 'ended' or float(session.get('updatedAt') or 0) >= cutoff:
                 return False
@@ -1158,7 +1159,8 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         st = str(body['status'] or '').strip()
         if st not in ('lobby', 'active', 'ended'):
             raise model.ElearningError('Choose a valid live session status.', 400)
-        updated['status'] = st
+        # A session whose answers were erased stays over: nothing sets it running again.
+        updated['status'] = 'ended' if current.get('answersErasedAt') else st
 
     slide_changed = False
     if 'currentSlideIndex' in body:
@@ -1637,6 +1639,7 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
         old = tx.get(path) or {}
         shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
+        visited = list(old.get('visitedStepIds') or [])
         if value is None:
             # Taken back: the answer leaves the results, and so does a row that has no answer left.
             if answers.pop(block_id, _UNREAD) is _UNREAD:
@@ -1646,9 +1649,8 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
                 return True
         else:
             answers[block_id] = value
-        visited = list(old.get('visitedStepIds') or [])
-        if step_id not in visited:
-            visited.append(step_id)
+            if step_id not in visited:
+                visited.append(step_id)
         tx.put(path, {'id': doc_id, 'expedition_id': exp_id, field: scope, 'session_id': session_id,
                       'liveParticipant': key, 'cohort': cohort, 'meeting': meeting,
                       'language': shown_language if shown_language in available else audience.get('defaultLanguage', 'nl'),

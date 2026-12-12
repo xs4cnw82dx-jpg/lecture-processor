@@ -105,3 +105,61 @@ test('unticking every choice on a phone takes its answer back, on the phone and 
     await expect(choice).toHaveAttribute('aria-checked', 'false');
   } finally { await context.close(); }
 });
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM1sAAAAASUVORK5CYII=', 'base64');
+
+test('a picture that storage could not give yet appears once the learner page asks for it again', async ({ academyOrigin, request, page }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const picture = starter.modules.flatMap(module => module.steps).find(step => step.id === 'stp_2').blocks.find(block => block.type === 'image');
+  const draft = { ...starter, title: 'Een plaatje', modules: [{ ...starter.modules[0], steps: [{ ...starter.modules[0].steps[0], blocks: [picture] }] }] };
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } })).json();
+  // The learner gets the course with an uploaded picture, which storage is too slow to give the first two times.
+  await page.route(url => url.pathname === '/start/' + share.token, async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const embedded = /(<script type="application\/json" id="academy-initial-course">)([\s\S]*?)(<\/script>)/;
+    const [, open, json, close] = html.match(embedded);
+    const course = JSON.parse(json);
+    course.modules[0].steps[0].blocks[0].data.media = { kind: 'asset', assetId: 'ast_later' };
+    await route.fulfill({ response, body: html.replace(embedded, () => open + JSON.stringify(course).replace(/</g, '\\u003c') + close) });
+  });
+  let asked = 0;
+  await page.route(url => url.pathname.endsWith('/assets/ast_later'), route => (++asked <= 2
+    ? route.fulfill({ status: 503, headers: { 'Retry-After': '2' }, json: { error: 'Media storage is temporarily unavailable.' } })
+    : route.fulfill({ contentType: 'image/png', body: PNG })));
+  await page.goto(academyOrigin + '/start/' + share.token);
+  await page.getByRole('button', { name: 'Start de bijeenkomst' }).click();
+  const shown = page.locator('img[src*="/assets/ast_later"]');
+  await expect.poll(() => shown.evaluate(img => img.complete && img.naturalWidth), { timeout: 15_000 }).toBe(1);
+  expect(asked).toBe(3);
+});
+
+test('a picture that storage could not give yet appears in the editor once it asks for it again', async ({ academyPage: page, academyOrigin, request }) => {
+  const { expedition: starter } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
+  const picture = starter.modules.flatMap(module => module.steps).find(step => step.id === 'stp_2').blocks.find(block => block.type === 'image');
+  const draft = { ...starter, title: 'Een plaatje', modules: [{ ...starter.modules[0], steps: [{ ...starter.modules[0].steps[0], blocks: [picture] }] }] };
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const course = '/api/elearning/expeditions/' + expedition.id;
+  // The editor gets the course with an uploaded picture, which storage is too slow to give the first two times.
+  await page.route(url => url.pathname === course, async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    body.expedition.modules[0].steps[0].blocks[0].data.media = { kind: 'asset', assetId: 'ast_later' };
+    return route.fulfill({ response, json: body });
+  });
+  let asked = 0;
+  await page.route(url => url.pathname === course + '/assets/ast_later', route => {
+    if (route.request().method() === 'HEAD') return route.fulfill({ headers: { 'Content-Type': 'image/png', 'Content-Length': String(PNG.length) } });
+    return ++asked <= 2
+      ? route.fulfill({ status: 503, headers: { 'Retry-After': '2' }, json: { error: 'Media storage is temporarily unavailable.' } })
+      : route.fulfill({ contentType: 'image/png', body: PNG });
+  });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await page.getByText('Waar denk jij aan bij het woord pijn?', { exact: false }).first().click();
+  await expect.poll(() => asked, { timeout: 15_000 }).toBe(3);
+  await expect.poll(() => page.evaluate(() => Array.from(document.images).some(img => img.src.startsWith('blob:') && img.complete && img.naturalWidth === 1)), { timeout: 10_000 }).toBe(true);
+  await expect(page.getByText('Kon media niet laden.')).toHaveCount(0);
+});

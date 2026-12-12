@@ -1,5 +1,6 @@
 """Slow media storage holds only a few request threads, so live sessions and the Studio keep answering."""
 import threading
+import time
 
 import pytest
 
@@ -23,8 +24,8 @@ def _pictures(store, storage, course_id, count):
 class SlowStorage:
     """Storage whose reads wait until the test lets them through, and that remembers what it was asked."""
 
-    def __init__(self, data, *, open_at_once=False):
-        self.data, self.reads, self.timeouts = data, [], []
+    def __init__(self, data, *, open_at_once=False, seconds=0):
+        self.data, self.reads, self.timeouts, self.seconds = data, [], [], seconds
         self.open = threading.Event()
         if open_at_once:
             self.open.set()
@@ -42,6 +43,8 @@ class SlowStorage:
             self.most_at_once = max(self.most_at_once, self.reading)
             self.changed.notify_all()
         try:
+            if self.seconds:
+                time.sleep(self.seconds)
             assert self.open.wait(10)
             return self.data[path]
         finally:
@@ -70,21 +73,37 @@ def _get_in_background(client, url, results):
     return thread
 
 
-def test_slow_storage_holds_two_requests_and_the_others_hear_when_to_ask_again(academy, slow, monkeypatch):
+def _wait_for(condition):
+    for _ in range(1000):
+        if condition():
+            return
+        time.sleep(0.01)
+    raise AssertionError('never happened')
+
+
+def test_slow_storage_holds_two_reads_and_four_waiting_requests_and_the_others_hear_when_to_ask_again(academy, slow, monkeypatch):
     # Storage counts as slow once a read has taken a fifth of a second; it never answers before the test lets it.
-    monkeypatch.setattr(elearning_storage, 'storage_reads', elearning_storage.StorageReads(slow_after=0.2))
+    reads = elearning_storage.StorageReads(slow_after=0.2)
+    monkeypatch.setattr(elearning_storage, 'storage_reads', reads)
     client = academy.client
     course = make_course(client)
     first, second, third = (f"{LIBRARY}/{course['id']}/assets/{aid}" for aid in _pictures(academy.store, slow.data, course['id'], 3))
-    results = {}
-    waiting = [_get_in_background(client, url, results) for url in (first, second)]
+    results, waiting = {}, []
+    waiting += [_get_in_background(client, url, results) for url in (first, second)]
     slow.wait_for_reads(2)
+    time.sleep(0.3)  # Both reads have run longer than storage may take.
 
-    # A third picture, and the same picture again, do not wait for storage: they hear when to ask again.
-    for url in (third, first):
-        refused = client.get(url, headers=ADMIN)
-        assert refused.status_code == 503 and refused.headers['Retry-After'] == '2'
-        assert refused.json == {'error': 'Media storage is temporarily unavailable.'}
+    # Another picture does not wait for slow storage: it hears when to ask again.
+    refused = client.get(third, headers=ADMIN)
+    assert refused.status_code == 503 and refused.headers['Retry-After'] == '2'
+    assert refused.json == {'error': 'Media storage is temporarily unavailable.'}
+    # Four requests for a picture that is being read wait for that read; a fifth hears when to ask again.
+    same = {}
+    for n in range(4):
+        waiting.append(threading.Thread(target=lambda n=n: same.update({n: client.get(first, headers=ADMIN)})))
+        waiting[-1].start()
+    _wait_for(lambda: reads._waiting == 4)
+    assert client.get(first, headers=ADMIN).status_code == 503
     assert slow.most_at_once == 2
     # Everything else is answered meanwhile.
     assert client.get(LIBRARY, headers=ADMIN).status_code == 200
@@ -93,17 +112,51 @@ def test_slow_storage_holds_two_requests_and_the_others_hear_when_to_ask_again(a
     for thread in waiting:
         thread.join(10)
     assert [results[url].status_code for url in (first, second)] == [200, 200]
-    # Asked again, the third is read now and the first comes from memory.
+    assert {n: (response.status_code, response.data) for n, response in same.items()} == {n: (200, b'low0') for n in range(4)}
+    # Asked again, the third is read now; the first was read once for all who asked.
     assert client.get(third, headers=ADMIN).data == b'low2'
-    assert client.get(first, headers=ADMIN).data == b'low0'
     assert sorted(slow.reads) == sorted(f'media/{aid}.webp' for aid in ('ast_slow0', 'ast_slow1', 'ast_slow2'))
     # A read gives up after ten seconds instead of the thirty an upload may take.
     assert set(slow.timeouts) == {elearning_storage.MEDIA_READ_TIMEOUT_SECONDS} == {10}
 
 
+def test_a_class_that_opens_the_same_picture_at_once_gets_it_from_one_read(academy, monkeypatch):
+    storage = SlowStorage(academy.storage.data, open_at_once=True, seconds=1.5)
+    monkeypatch.setattr(elearning_storage.book_storage, 'request', storage.request)
+    elearning_storage.media_cache.clear()
+    client = academy.client
+    course = make_course(client)
+    [picture] = (f"{LIBRARY}/{course['id']}/assets/{aid}" for aid in _pictures(academy.store, storage.data, course['id'], 1))
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(client.get(picture, headers=ADMIN))) for _ in range(5)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert [(response.status_code, response.data) for response in answers] == [(200, b'low0')] * 5
+    assert len(storage.reads) == 1
+
+
+def test_a_picture_waits_for_a_free_read_while_storage_answers_in_a_few_seconds(academy, monkeypatch):
+    storage = SlowStorage(academy.storage.data, open_at_once=True, seconds=2)
+    monkeypatch.setattr(elearning_storage.book_storage, 'request', storage.request)
+    elearning_storage.media_cache.clear()
+    client = academy.client
+    course = make_course(client)
+    first, second, third = (f"{LIBRARY}/{course['id']}/assets/{aid}" for aid in _pictures(academy.store, storage.data, course['id'], 3))
+    results = {}
+    threads = [_get_in_background(client, url, results) for url in (first, second)]
+    storage.wait_for_reads(2)
+    assert client.get(third, headers=ADMIN).data == b'low2'
+    for thread in threads:
+        thread.join(10)
+    assert [results[url].status_code for url in (first, second)] == [200, 200]
+    assert storage.most_at_once == 2
+
+
 def test_storage_that_answers_quickly_serves_every_picture_two_reads_at_a_time(academy, slow, monkeypatch):
     # However long this machine takes, storage never counts as slow here.
-    monkeypatch.setattr(elearning_storage, 'storage_reads', elearning_storage.StorageReads(slow_after=60, longest_wait=60))
+    monkeypatch.setattr(elearning_storage, 'storage_reads', elearning_storage.StorageReads(slow_after=60, waiters=10))
     slow.open.set()
     client = academy.client
     course = make_course(client, enabled=True)

@@ -4,6 +4,8 @@ import threading
 
 import pytest
 
+from lecture_processor.domains.books.model import BookError
+from lecture_processor.repositories.elearning_repo import ElearningStore
 from lecture_processor.services import academy_trash, elearning_live
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, submit, who
 
@@ -11,6 +13,10 @@ academy = academy_fixture
 
 AUTHOR = who('author')
 DAY = 86400
+
+
+def service_now():
+    return academy_trash.studio.now()
 
 
 @pytest.fixture(autouse=True)
@@ -186,3 +192,57 @@ def test_tests_and_the_isolated_preview_never_look_by_themselves(academy, clock)
     _an_hour_later(clock)
     _request_and_send(client)
     assert _left(academy, eid)['course'] is True
+
+
+def test_the_look_never_changes_a_response_when_the_database_cannot_be_reached(sweeping, monkeypatch, clock, caplog):
+    client = sweeping.client
+    # As when Firebase could not start: making the store fails.
+    monkeypatch.setattr(academy_trash.studio, '_store', lambda runtime: ElearningStore(None))
+    _an_hour_later(clock)
+    with caplog.at_level(logging.WARNING):
+        assert _request_and_send(client).status_code == 200
+    assert [record for record in caplog.records if 'time in the trash' in record.getMessage()]
+    # Even when starting the look itself fails, the response stays as it was.
+    monkeypatch.setattr(academy_trash, 'get_runtime', lambda: 1 / 0)
+    _an_hour_later(clock)
+    assert _request_and_send(client).status_code == 200
+
+
+def test_a_look_while_this_process_erases_already_is_tried_by_the_next_response(sweeping, monkeypatch):
+    client = sweeping.client
+    looks = []
+    monkeypatch.setattr(academy_trash, 'erase_overdue', lambda db, **_kw: looks.append(1) or 0)
+    assert academy_trash._erasing.acquire(timeout=5)  # Another erase of this process is running.
+    try:
+        _request_and_send(client)
+    finally:
+        academy_trash._erasing.release()
+    assert looks == []
+    # Within the same hour, the next response looks after all.
+    _request_and_send(client)
+    assert looks == [1]
+
+
+def test_courses_that_keep_failing_never_hold_up_the_others(sweeping, clock, monkeypatch):
+    client, store, storage = sweeping.client, sweeping.store, sweeping.storage
+    stuck = []
+    for n in range(academy_trash.SWEEP_BATCH + 1):
+        course = make_course(client)
+        store.put(f'elearning_assets/ast_stuck{n}', {'id': f'ast_stuck{n}', 'expedition_id': course['id'],
+                                                    'path': f'media/stuck{n}.webp', 'size': 1, 'content_type': 'image/webp'})
+        stuck.append(course['id'])
+    good = make_course(client)['id']
+    for n, eid in enumerate([*stuck, good]):
+        assert client.post(f'/api/academy/courses/{eid}/trash', headers=ADMIN, json={}).status_code == 200
+        store.update_fields('elearning_expeditions/' + eid, {'trashedAt': service_now() - (60 - n) * DAY})
+    working = storage.request
+
+    def stuck_files(method, path, data=None, _mime=None):
+        if method == 'DELETE' and path.startswith('media/stuck'):
+            raise BookError('Image storage could not be reached.', 503)
+        return working(method, path, data)
+    monkeypatch.setattr(storage, 'request', stuck_files)
+    _an_hour_later(clock)
+    _request_and_send(client)
+    assert store.get('elearning_expeditions/' + good) is None
+    assert all(store.get('elearning_expeditions/' + eid) for eid in stuck)

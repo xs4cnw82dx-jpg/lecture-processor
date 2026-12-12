@@ -23,38 +23,69 @@ _MEDIA_WAIT_SECONDS = 35
 STORAGE_READS = 2
 # Each read gives up after this long; uploads keep the longer time of book_storage.
 MEDIA_READ_TIMEOUT_SECONDS = 10
-# A request that finds the reads busy, or its file being read, waits while storage answers quickly. Once a read has
-# taken this long, storage is slow: the request gets 503 with Retry-After at once instead of holding its thread.
-_SLOW_READ_SECONDS = 1.0
-_MAX_READ_WAIT_SECONDS = 3.0
+# Requests that wait for storage at once: for a free read, or for another request's read of the same file. With the
+# Academy's 8 request threads, two reads and four waiting requests leave two threads for live sessions and the Studio.
+MEDIA_WAITERS = 4
+# A request waits at most this long for a free read. A read that has run this long means storage is slow: a request
+# that would have to wait for a free read then gets 503 with Retry-After at once.
+_SLOW_READ_SECONDS = 5.0
 BUSY_RETRY_SECONDS = 2
 
 
 class MediaBusy(ElearningError):
-    """Storage is slow and its reads are busy: ask again after BUSY_RETRY_SECONDS."""
+    """Storage is slow or enough requests wait for it already: ask again after BUSY_RETRY_SECONDS."""
 
     def __init__(self):
         super().__init__('Media storage is temporarily unavailable.', 503)
 
 
 class StorageReads:
-    """At most `size` storage reads at once; a request waits for one only while storage answers quickly."""
+    """At most `size` storage reads at once, and at most `waiters` requests that wait for storage.
 
-    def __init__(self, size=STORAGE_READS, *, slow_after=_SLOW_READ_SECONDS, longest_wait=_MAX_READ_WAIT_SECONDS):
-        self.size, self.slow_after, self.longest_wait = size, slow_after, longest_wait
+    A request waits for a free read up to `slow_after` seconds, unless a running read has taken that long already.
+    A request for a file that another request is reading waits for that read, up to the time it may take.
+    """
+
+    def __init__(self, size=STORAGE_READS, *, waiters=MEDIA_WAITERS, slow_after=_SLOW_READ_SECONDS,
+                 read_timeout=MEDIA_READ_TIMEOUT_SECONDS):
+        self.size, self.waiters, self.slow_after = size, waiters, slow_after
+        # The read a request waits for may first wait for a free read itself.
+        self.same_file_wait = slow_after + read_timeout
         self._started = []
+        self._waiting = 0
         self._changed = threading.Condition()
 
     @contextmanager
-    def _slot(self):
-        give_up = time.monotonic() + self.longest_wait
+    def waiting(self):
+        """Count a request that waits for storage; MediaBusy when enough requests wait already."""
         with self._changed:
-            while len(self._started) >= self.size:
+            if self._waiting >= self.waiters:
+                raise MediaBusy()
+            self._waiting += 1
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._waiting -= 1
+
+    @contextmanager
+    def _slot(self):
+        with self._changed:
+            if len(self._started) >= self.size:
                 now = time.monotonic()
-                until = min(give_up, min(self._started, default=now) + self.slow_after)
-                if now >= until:
+                if self._waiting >= self.waiters or now - min(self._started, default=now) >= self.slow_after:
                     raise MediaBusy()
-                self._changed.wait(until - now)
+                self._waiting += 1
+                try:
+                    give_up = now + self.slow_after
+                    while len(self._started) >= self.size:
+                        now = time.monotonic()
+                        until = min(give_up, min(self._started, default=now) + self.slow_after)
+                        if now >= until:
+                            raise MediaBusy()
+                        self._changed.wait(until - now)
+                finally:
+                    self._waiting -= 1
             started = time.monotonic()
             self._started.append(started)
         try:
@@ -90,8 +121,8 @@ class MediaCache:
         return data
 
     def get_or_load(self, key, load, *, reads=None):
-        """The bytes of `key`, from memory or from `load`. With `reads`, storage reads go through that bound,
-        and a request waits for another request's read of the same file only while storage answers quickly."""
+        """The bytes of `key`, from memory or from `load`. With `reads`, storage reads and the requests that wait
+        for them go through that bound."""
         with self._lock:
             data = self._hit(key)
             if data is not None:
@@ -102,7 +133,11 @@ class MediaCache:
                 ready = self._loading[key] = threading.Event()
         read = load if reads is None else lambda: reads.run(load)
         if not loader:
-            done = ready.wait(_MEDIA_WAIT_SECONDS if reads is None else reads.slow_after)
+            if reads is None:
+                done = ready.wait(_MEDIA_WAIT_SECONDS)
+            else:
+                with reads.waiting():
+                    done = ready.wait(reads.same_file_wait)
             with self._lock:
                 data = self._hit(key)
             if data is None and not done and reads is not None:

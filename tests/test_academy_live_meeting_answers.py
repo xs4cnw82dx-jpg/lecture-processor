@@ -93,6 +93,12 @@ def test_an_erased_meeting_never_comes_back(academy):
     elearning_live.reset_memory()
     assert _presenter(client, code)['session']['status'] == 'ended'
     assert answer('mf1', 'myth').status_code == 409
+    # The presenter's other screens find no running session, also when they look it up among all sessions.
+    assert client.get(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN).json['session'] is None
+    for pointer in [key for key in list(store.data) if key.startswith('elearning_live_running/')]:
+        store.delete(pointer)
+    elearning_live.reset_memory()
+    assert client.get(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN).json['session'] is None
     again = client.post(f"{LIBRARY}/{course['id']}/live-sessions", headers=ADMIN, json={})
     assert again.status_code == 201 and again.json['session']['code'] != code
     assert _rows(store, course) == [] and _meetings(client, course) == []
@@ -230,3 +236,24 @@ def test_unticking_every_choice_on_ones_own_takes_the_answer_back_as_well(academ
     assert submit(client, token, sessionId='learner_alone', answers={block: []}).status_code == 200
     [row] = _rows(store, course)
     assert row['answers'] == {'mf1': 'myth'}
+
+
+def test_taking_an_answer_back_leaves_the_slides_the_phone_visited_as_they_were(academy):
+    client, store = academy.client, academy.store
+    course = _choice_course(client, store)
+    code = _live(client, course)
+    _, answer = _phone(client, code, 'lrn_' + 'k' * 32)
+    assert answer('multi', ['o1']).json['stored'] is True
+    assert answer('mf1', 'fact').json['stored'] is True
+    # A colleague moves the question to the next slide during the presentation, and the room follows it.
+    path = 'elearning_expeditions/' + course['id']
+    stored = store.get(path)
+    first, second = stored['modules'][0]['steps'][:2]
+    second['blocks'] = [block for block in first['blocks'] if block['id'] == 'multi']
+    first['blocks'] = [block for block in first['blocks'] if block['id'] != 'multi']
+    stored['revision'] = stored.get('revision', 1) + 1
+    store.put(path, stored)
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'currentSlideIndex': 2}).status_code == 200
+    assert answer('multi', []).json['stored'] is True
+    [row] = _rows(store, course)
+    assert row['answers'] == {'mf1': 'fact'} and row['visitedStepIds'] == ['s1']

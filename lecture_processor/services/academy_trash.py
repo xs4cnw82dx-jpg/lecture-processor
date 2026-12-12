@@ -91,7 +91,9 @@ _worker = None
 # Besides the owner's visit to the library, any response of the Academy looks for courses whose 30 days in
 # the trash are over, at most once an hour per process, so they also go when their owner never comes back.
 SWEEP_SECONDS = 3600.0
+# Courses erased in one look, out of the oldest courses that are due: one that keeps failing never holds up the others.
 SWEEP_BATCH = 5
+SWEEP_QUERY = 20
 _last_sweep = [None]
 _sweep_lock = threading.Lock()
 
@@ -130,14 +132,14 @@ def _in_background(work):
         finally:
             _erasing.release()
 
-    worker = threading.Thread(target=run, name='academy-trash-erase', daemon=True)
+    worker = _worker = threading.Thread(target=run, name='academy-trash-erase', daemon=True)
     try:
         worker.start()
     except RuntimeError:
+        _worker = None
         _erasing.release()
         logger.warning('Erasing from the trash could not start; a later request tries again.', exc_info=True)
         return False
-    _worker = worker
     return True
 
 
@@ -161,17 +163,19 @@ def erase_expired(db, uid, courses):
     _in_background(erase)
 
 
-def erase_overdue(db, *, limit=SWEEP_BATCH):
+def erase_overdue(db, *, limit=SWEEP_BATCH, looked_at=SWEEP_QUERY):
     """Erase at most `limit` courses whose 30 days in the trash are over, whoever owns them. Returns how many went.
 
-    A query on the single field `trashedAt` finds them, the oldest first. Each erase checks its course again in a
-    transaction, so a course restored meanwhile stays. The removal is the resumable one of erasing by hand, so two
-    servers that erase the same course at the same moment both end without harm, and a run that stops halfway is
-    continued by the next.
+    A query on the single field `trashedAt` finds the oldest `looked_at` of them; one that fails is passed by.
+    Each erase checks its course again in a transaction, so a course restored meanwhile stays. The removal is the
+    resumable one of erasing by hand, so two servers that erase the same course at the same moment both end
+    without harm, and a run that stops halfway is continued by the next.
     """
     cutoff = studio.now() - TRASH_DAYS * 86400
     erased = 0
-    for row in db.list('elearning_expeditions', 'trashedAt', cutoff, '<', limit=limit, fields=['owner_uid', 'trashedAt']):
+    for row in db.list('elearning_expeditions', 'trashedAt', cutoff, '<', limit=looked_at, fields=['owner_uid', 'trashedAt']):
+        if erased >= limit:
+            break
         try:
             erased += bool(_erase(db, row['_id'], row.get('owner_uid'), row['trashedAt']))
         except model.ElearningError as error:
@@ -184,9 +188,9 @@ def erase_overdue(db, *, limit=SWEEP_BATCH):
     return erased
 
 
-def _sweep(db):
+def _sweep(runtime):
     try:
-        erased = erase_overdue(db)
+        erased = erase_overdue(studio._store(runtime))
     except Exception:
         logger.warning('Looking for courses whose time in the trash is over did not finish; the next look retries.',
                        exc_info=True)
@@ -198,20 +202,30 @@ def _sweep(db):
 def sweep_after(response):
     """After a response of the Academy, at most once an hour: erase the courses whose time in the trash is over.
 
-    The look starts once the response is sent, in the thread that erases, so no request waits for it. Tests and
+    The look starts once the response is sent, in the thread that erases, so no request waits for it. When this
+    process is erasing already, the next response tries again. Nothing here ever changes the response. Tests and
     the isolated preview leave it out, unless they set ACADEMY_TRASH_SWEEP.
     """
-    app = current_app
-    if not app.config.get('ACADEMY_TRASH_SWEEP', not app.testing):
-        return response
-    now_ts = _clock()
-    with _sweep_lock:
-        if _last_sweep[0] is not None and now_ts - _last_sweep[0] < SWEEP_SECONDS:
+    try:
+        app = current_app
+        if not app.config.get('ACADEMY_TRASH_SWEEP', not app.testing):
             return response
-        _last_sweep[0] = now_ts
-    db = studio._store(get_runtime())
-    response.call_on_close(lambda: _in_background(lambda: _sweep(db)))
+        now_ts = _clock()
+        with _sweep_lock:
+            if _last_sweep[0] is not None and now_ts - _last_sweep[0] < SWEEP_SECONDS:
+                return response
+            _last_sweep[0] = now_ts
+        runtime = get_runtime()
+        response.call_on_close(lambda: _look(runtime))
+    except Exception:
+        logger.warning('The look for courses whose time in the trash is over could not start.', exc_info=True)
     return response
+
+
+def _look(runtime):
+    if not _in_background(lambda: _sweep(runtime)):
+        with _sweep_lock:
+            _last_sweep[0] = None
 
 
 def wait_for_erasing(timeout=10.0):
