@@ -189,3 +189,12 @@ def test_studio_component_corners_use_the_shared_shape_scale():
         for value in re.findall(r'(?<![\w-])border-radius\s*:\s*([^;}]+)', _css(path)):
             for part in value.strip().split():
                 assert part in allowed or part.endswith('%'), (path.name, value)
+
+
+def test_the_live_phone_keeps_the_studio_palette_it_copies():
+    """The join page and its privacy page skip the foundation sheet and carry the few Studio tokens they use in
+    their own sheet. Each must keep the foundation's light value, so the two never drift apart."""
+    copied = _block(CSS / 'academy-live-participant.css', ':root[data-product="academy"]')
+    light, _ = _palettes()
+    assert len(copied) > 20
+    assert {name: light.get(name) for name in copied} == copied

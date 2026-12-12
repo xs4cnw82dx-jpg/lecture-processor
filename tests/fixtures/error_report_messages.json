@@ -1,0 +1,102 @@
+[
+ {
+  "case": "a course title and a capitalised name in single quotes",
+  "message": "Cannot open 'Pijn begrijpen' for 'Jan'",
+  "cleaned": "Cannot open '…' for '…'"
+ },
+ {
+  "case": "a title in double quotes and a plan in backticks",
+  "message": "Missing \"Waarom voelen mensen pijn?\" and `Mijn plan`",
+  "cleaned": "Missing \"…\" and `…`"
+ },
+ {
+  "case": "a word with a digit and words with a space",
+  "message": "No step 'Stap2' or 'pijn begrijpen'",
+  "cleaned": "No step '…' or '…'"
+ },
+ {
+  "case": "the name of a property stays",
+  "message": "TypeError: Cannot read properties of undefined (reading 'title')",
+  "cleaned": "TypeError: Cannot read properties of undefined (reading 'title')"
+ },
+ {
+  "case": "names of a method and an identifier stay",
+  "message": "Failed to execute 'querySelector' on '_root$Node'",
+  "cleaned": "Failed to execute 'querySelector' on '_root$Node'"
+ },
+ {
+  "case": "JSON.parse in Chromium",
+  "message": "SyntaxError: Unexpected token 'a', \"abc def\" is not valid JSON",
+  "cleaned": "SyntaxError: Unexpected token '…', \"…\" is not valid JSON"
+ },
+ {
+  "case": "JSON.parse given a web page, cut short",
+  "message": "SyntaxError: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
+  "cleaned": "SyntaxError: Unexpected token '…', \"…\" is not valid JSON"
+ },
+ {
+  "case": "JSON.parse in older Chromium",
+  "message": "SyntaxError: Unexpected token a in JSON at position 0",
+  "cleaned": "SyntaxError: Unexpected token '…' in JSON at position 0"
+ },
+ {
+  "case": "JSON.parse given a lowercase word",
+  "message": "SyntaxError: \"jansen\" is not valid JSON",
+  "cleaned": "SyntaxError: \"…\" is not valid JSON"
+ },
+ {
+  "case": "JSON.parse in Safari",
+  "message": "SyntaxError: JSON Parse error: Unexpected identifier \"jansen\"",
+  "cleaned": "SyntaxError: JSON Parse error: Unexpected identifier '…'"
+ },
+ {
+  "case": "paths after a bracket and a colon",
+  "message": "Load failed (/vertalen/AbcDefGhiJkl) and at:/start/abc",
+  "cleaned": "Load failed ([path] and at:[path]"
+ },
+ {
+  "case": "a learner link token without digits",
+  "message": "No course xped-AbcDefGhiJklMn here",
+  "cleaned": "No course [id] here"
+ },
+ {
+  "case": "a long token of upper and lower case",
+  "message": "Token AbcDefGhiJklMnOpQr expired",
+  "cleaned": "Token [id] expired"
+ },
+ {
+  "case": "Firefox names the address without quotes",
+  "message": "TypeError: URL constructor: Jan de Vries is not a valid URL.",
+  "cleaned": "TypeError: URL constructor: … is not a valid URL."
+ },
+ {
+  "case": "Chromium names what failed",
+  "message": "TypeError: Failed to construct 'URL': Invalid URL",
+  "cleaned": "TypeError: Failed to construct '…': …"
+ },
+ {
+  "case": "a name that is not defined",
+  "message": "ReferenceError: Jansen is not defined",
+  "cleaned": "ReferenceError: … is not defined"
+ },
+ {
+  "case": "Safari names a missing variable",
+  "message": "ReferenceError: Can't find variable: Jansen",
+  "cleaned": "ReferenceError: Can't find variable: …"
+ },
+ {
+  "case": "an address after Invalid URL",
+  "message": "TypeError: Invalid URL: mijn praktijk",
+  "cleaned": "TypeError: Invalid URL: …"
+ },
+ {
+  "case": "invisible and direction characters",
+  "message": "Hidden\u200bmark\u202eer\u2066 here",
+  "cleaned": "Hidden mark er here"
+ },
+ {
+  "case": "a method that is not a function stays",
+  "message": "TypeError: outline.render is not a function",
+  "cleaned": "TypeError: outline.render is not a function"
+ }
+]

@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 
 from lecture_processor.blueprints.academy_collaboration import collaboration
 from lecture_processor.blueprints.academy_drawings import academy_drawings_bp
+from lecture_processor.blueprints.academy_error_reports import academy_error_reports_bp
 from lecture_processor.blueprints.academy_folders import academy_folders_bp
 from lecture_processor.blueprints.academy_language import academy_language_bp
 from lecture_processor.blueprints.academy_pages import academy_pages
@@ -185,6 +186,8 @@ def create_app():
         'authDomain': auth_domain,
     }
     db, firebase_app = _firebase_clients(project_id, credential_file)
+    # The release a page was served from, named in the script errors that authors' browsers send.
+    app_version = os.environ.get('RENDER_GIT_COMMIT', '').strip()[:12] or 'dev'
     app = Flask(__name__, root_path=str(_ROOT), template_folder='templates', static_folder='static')
     app.config.update(XPED_ACADEMY=True, SECRET_KEY=os.environ['FLASK_SECRET_KEY'], MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES)
     app.extensions['lecture_processor'] = {'runtime': AcademyRuntime(db, firebase_app)}
@@ -201,6 +204,7 @@ def create_app():
     app.register_blueprint(academy_pages)
     app.register_blueprint(academy_reports)
     app.register_blueprint(academy_versions_bp)
+    app.register_blueprint(academy_error_reports_bp)
     static_root = Path(app.static_folder)
     public_assets = {
         file.relative_to(static_root).as_posix()
@@ -259,6 +263,7 @@ def create_app():
             'academy_firebase_config': public_config,
             'legal_contact_email': os.environ.get('LEGAL_CONTACT_EMAIL', '').strip(),
             'csp_nonce': getattr(g, 'csp_nonce', ''),
+            'academy_app_version': app_version,
         }
 
     @app.after_request

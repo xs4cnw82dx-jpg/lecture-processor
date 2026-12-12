@@ -28,48 +28,17 @@
     return ((balance && balance.tips) || []).filter(function (tip) { return tip && POST.test(String(tip.post || '')); });
   }
 
-  var WORDS = {
-    nl: {
-      points: 'Om te onthouden', balance: 'Mijn balans', plan: 'Mijn stap', plans: 'Mijn stappen', help: 'Waar vind ik hulp?', answers: 'Mijn antwoorden', sources: 'Bronnen',
-      save: 'Bewaar in je foto’s', download: 'Download de afbeeldingen', pdf: 'Bewaar als PDF', making: 'Je kaarten worden gemaakt…', pick: 'Kies minstens één kaart.',
-      failed: 'De afbeeldingen konden niet worden gemaakt. Bewaar de PDF of kopieer de tekst.', saved: 'Klaar. Kijk in je foto’s.', downloaded: 'Gedownload.',
-      cardOf: 'Kaart {n} van {total}', keep: 'Bewaar kaart {n}', swipe: 'Veeg om alle kaarten te zien.',
-      how: 'Zo werkt het op je iPhone', steps: ['Tik op “Bewaar in je foto’s”.', 'Kies “Bewaar afbeelding” (of “Bewaar {n} afbeeldingen”).', 'Je vindt hem terug in de app Foto’s.'],
-      hold: 'Werkt het niet? Houd een kaart ingedrukt en kies “Voeg toe aan Foto’s”.',
-      inApp: 'Je kijkt nu in een andere app. Houd een kaart ingedrukt om hem te bewaren, of open deze pagina in Safari.',
-      pdfHow: 'Tik in het printscherm op de deelknop en kies “Bewaar in Bestanden”.',
-    },
-    en: {
-      points: 'To remember', balance: 'My balance', plan: 'My step', plans: 'My steps', help: 'Where can I find help?', answers: 'My answers', sources: 'Sources',
-      save: 'Save to your photos', download: 'Download the pictures', pdf: 'Save as PDF', making: 'Your cards are being made…', pick: 'Choose at least one card.',
-      failed: 'The pictures could not be made. Save the PDF or copy the text.', saved: 'Done. Look in your photos.', downloaded: 'Downloaded.',
-      cardOf: 'Card {n} of {total}', keep: 'Keep card {n}', swipe: 'Swipe to see all cards.',
-      how: 'How it works on your iPhone', steps: ['Tap “Save to your photos”.', 'Choose “Save Image” (or “Save {n} Images”).', 'You will find it in the Photos app.'],
-      hold: 'Not working? Press and hold a card and choose “Add to Photos”.',
-      inApp: 'You are looking inside another app. Press and hold a card to keep it, or open this page in Safari.',
-      pdfHow: 'In the print screen, tap the share button and choose “Save to Files”.',
-    },
-    de: {
-      points: 'Zum Merken', balance: 'Meine Balance', plan: 'Mein Schritt', plans: 'Meine Schritte', help: 'Wo finde ich Hilfe?', answers: 'Meine Antworten', sources: 'Quellen',
-      save: 'In Ihren Fotos sichern', download: 'Bilder herunterladen', pdf: 'Als PDF sichern', making: 'Ihre Karten werden erstellt…', pick: 'Wählen Sie mindestens eine Karte.',
-      failed: 'Die Bilder konnten nicht erstellt werden. Sichern Sie die PDF oder kopieren Sie den Text.', saved: 'Fertig. Schauen Sie in Ihre Fotos.', downloaded: 'Heruntergeladen.',
-      cardOf: 'Karte {n} von {total}', keep: 'Karte {n} behalten', swipe: 'Wischen Sie, um alle Karten zu sehen.',
-      how: 'So geht es auf Ihrem iPhone', steps: ['Tippen Sie auf „In Ihren Fotos sichern“.', 'Wählen Sie „Bild sichern“ (oder „{n} Bilder sichern“).', 'Sie finden es in der App Fotos.'],
-      hold: 'Klappt es nicht? Halten Sie eine Karte gedrückt und wählen Sie „Zu Fotos hinzufügen“.',
-      inApp: 'Sie sind gerade in einer anderen App. Halten Sie eine Karte gedrückt, um sie zu sichern, oder öffnen Sie diese Seite in Safari.',
-      pdfHow: 'Tippen Sie im Druckfenster auf die Teilen-Taste und wählen Sie „In Dateien sichern“.',
-    },
-  };
-  var catalogue;
-  // The Academy's catalogue holds these words for the page's own language (the player and the live phone);
-  // the built-in words cover another language, such as the editor's preview.
-  function catalogueWords() {
-    if (catalogue !== undefined) return catalogue;
-    var i18n = root.Xped && root.Xped.i18n;
-    catalogue = null;
-    if (!i18n || i18n.t('takeHome.points') === 'takeHome.points') return catalogue;
-    var uiText = i18n.t;
-    catalogue = { lang: i18n.language, words: {
+  var catalogue = {};
+  // The words come from the Academy's catalogue (locales/academy, "takeHome."): in the page's language on the
+  // player and the live phone, and in every course language in the editor's preview.
+  function words(lang) {
+    var i18n = root.Xped.i18n;
+    var wanted = String(lang || 'nl').slice(0, 2);
+    // A language the page has no words for shows the page's own.
+    var code = i18n.has('takeHome.points', wanted) ? wanted : i18n.language;
+    if (catalogue[code]) return catalogue[code];
+    var uiText = function (key) { return i18n.tIn(code, key); };
+    catalogue[code] = {
       points: uiText('takeHome.points'), balance: uiText('takeHome.balance'), plan: uiText('takeHome.plan'), plans: uiText('takeHome.plans'),
       help: uiText('takeHome.help'), answers: uiText('takeHome.answers'), sources: uiText('takeHome.sources'),
       save: uiText('takeHome.save'), download: uiText('takeHome.download'), pdf: uiText('takeHome.pdf'), making: uiText('takeHome.making'),
@@ -77,14 +46,8 @@
       cardOf: uiText('takeHome.cardOf'), keep: uiText('takeHome.keep'), swipe: uiText('takeHome.swipe'), how: uiText('takeHome.how'),
       steps: [uiText('takeHome.step1'), uiText('takeHome.step2'), uiText('takeHome.step3')],
       hold: uiText('takeHome.hold'), inApp: uiText('takeHome.inApp'), pdfHow: uiText('takeHome.pdfHow'),
-    } };
-    return catalogue;
-  }
-  function words(lang) {
-    var code = String(lang || 'nl').slice(0, 2);
-    var own = catalogueWords();
-    if (own && own.lang === code) return own.words;
-    return WORDS[code] || WORDS.nl;
+    };
+    return catalogue[code];
   }
   function fill(text, values) { return text.replace(/\{(\w+)\}/g, function (_, key) { return values[key]; }); }
   // The author's own title for a card, or the standard one.

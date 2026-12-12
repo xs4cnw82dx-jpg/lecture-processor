@@ -30,7 +30,8 @@ _STYLES = {
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience'),
     'learner_error': ('xped-theme', 'elearning-player', 'academy-base', 'academy-learner-error'),
     'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-slide', 'academy-presenter'),
-    'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-live-participant'),
+    # The phone pages have the player's look and their own sheet, which also holds the few Studio rules they use.
+    'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'academy-live-participant'),
 }
 # Parts shared by the Studio pages, which all render through academy/base.html.
 _SHARED_PARTS = {'core': _BASE, 'authoring': ('elearning-studio',), 'foundation': _FOUNDATION}

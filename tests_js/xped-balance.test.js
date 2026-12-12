@@ -146,19 +146,32 @@ test('the group Overige takes the colour the author chose, coral when there is n
   assert.equal(Balance.toneOf('other'), 'coral');
 });
 
-test('the balance words come from the Academy catalogue in the page language, and from the built-in list otherwise', () => {
+test('the balance words come from the Academy catalogue in every language it has, and from the built-in list otherwise', () => {
   const vm = require('node:vm');
-  const messages = { 'balance.load': 'Belasting (catalogus)', 'balance.tileScore': '{item}, {n} van 5' };
-  const context = { Xped: { i18n: { language: 'nl', t: key => messages[key] ?? key } } };
+  const messages = {
+    nl: { 'balance.load': 'Belasting (catalogus)', 'balance.tileScore': '{item}, {n} van 5' },
+    de: { 'balance.load': 'Belastung (Katalog)', 'balance.other': 'Sonstiges (Katalog)' },
+  };
+  const tIn = (lang, key) => messages[lang]?.[key] ?? key;
+  const i18n = { language: 'nl', t: key => tIn('nl', key), tIn, has: (key, lang = 'nl') => key in (messages[lang] || {}) };
+  const context = { Xped: { i18n } };
   context.window = context;
   vm.runInNewContext(readFileSync(new URL('../static/js/xped-balance.js', import.meta.url), 'utf8'), context);
   const words = context.XpedBalance.words;
   assert.equal(words('nl').load, 'Belasting (catalogus)');
   assert.equal(context.XpedBalance.fill(words('nl').tileScore, { item: 'Werkdruk', n: 4 }), 'Werkdruk, 4 van 5');
-  // Another content language, such as a German preview in a Dutch Studio, keeps its own words.
-  assert.equal(words('de').load, 'Belastung');
-  assert.match(words('de').addName, /Sie/);
-  assert.equal(words('de').other, 'Sonstiges');
+  // Another content language, such as a German preview in a Dutch editor, comes from the catalogue too.
+  assert.equal(words('de').load, 'Belastung (Katalog)');
+  assert.equal(words('de').other, 'Sonstiges (Katalog)');
+  // A language the page has no words for shows the page's own.
+  assert.equal(words('en').load, 'Belasting (catalogus)');
+  // Without the Academy catalogue (Lecture Processor) the built-in words stay.
+  const plain = {};
+  plain.window = plain;
+  vm.runInNewContext(readFileSync(new URL('../static/js/xped-balance.js', import.meta.url), 'utf8'), plain);
+  assert.equal(plain.XpedBalance.words('de').load, 'Belastung');
+  assert.match(plain.XpedBalance.words('de').addName, /Sie/);
+  assert.equal(plain.XpedBalance.words('de').other, 'Sonstiges');
 });
 
 test('the names and dishes of a scale have the colours of the take-home card, also where an older default was stored', () => {

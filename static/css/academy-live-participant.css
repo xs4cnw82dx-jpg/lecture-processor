@@ -1,6 +1,92 @@
 /* The live phone (/doe-mee). Its questions use the learner controls of the self-paced player
    (xped-theme.css: rows, picture cards, pills, numbers, fields, chips and pill buttons), so both look
    the same. This sheet holds the page itself: the header, the cards, the status line and the end. */
+/* The Studio's palette, type and focus ring, as far as the phone and its privacy page use them. Studio pages
+   take these from elearning-foundation.css; these pages skip that sheet, which is mostly Studio chrome. */
+:root[data-product="academy"] {
+  color-scheme: light;
+  --focus-ring: #0070b8;
+  --theme-canvas: #f6f5f2;
+  --theme-surface: #ffffff;
+  --theme-surface-soft: #f1efeb;
+  --theme-ink: #0d2232;
+  --theme-ink-soft: #273845;
+  --theme-muted-strong: #475560;
+  --theme-muted: #58656f;
+  --theme-line: #e4e1db;
+  --theme-control-border: #8f897d;
+  --theme-accent-ink: #00669f;
+  --theme-accent-soft: #e9f3fa;
+  --theme-accent-line: #c4dcee;
+  --theme-success-ink: #086649;
+  --theme-success-soft: #e5f5ee;
+  --theme-success-line: #b2dfca;
+  --theme-warning-ink: #765100;
+  --theme-warning-soft: #fff4cc;
+  --theme-warning-line: #ebd07a;
+  --theme-danger-ink: #a3241b;
+  --theme-danger-soft: #fcecea;
+  --theme-danger-line: #efc2bc;
+  --ac-checkbox-on: #0070b8;
+  --ac-navy: #062940;
+  --ac-navy-hover: #0e3d5c;
+  --ac-coast: #d8e2d9;
+  --ac-pine: #185e4e;
+  --ac-selected: #e2f3e8;
+  --ac-selected-ink: #124c3f;
+  --ac-radius-control: 6px;
+  --ac-radius-surface: 10px;
+  --ac-radius-round: 999px;
+  --ac-shadow-raised: 0 1px 2px rgb(13 34 50 / 5%);
+  --ac-shadow-popover: 0 1px 2px rgb(13 34 50 / 6%), 0 12px 32px -8px rgb(13 34 50 / 18%);
+  --ac-ring: 0 0 0 3px rgb(0 112 184 / 18%);
+  --ac-ease: cubic-bezier(.2, .8, .2, 1);
+  --ac-display-tracking: -.01em;
+  --ac-font: "General Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ac-font-display: "Nohemi", "General Sans", system-ui, sans-serif;
+  --btn-border: #c3beb4;
+  --btn-hover-border: #8f897d;
+  --ac-field-hover-border: #6b665c;
+  --btn-primary-start: var(--ac-navy);
+  --btn-primary-hover-start: var(--ac-navy-hover);
+  --btn-primary-ink: #ffffff;
+  --btn-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 2px rgb(6 41 64 / 24%);
+  --xped-font-body: var(--ac-font);
+}
+[data-product="academy"] body {
+  font-family: var(--ac-font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+[data-product="academy"] :is(h1, h2, h3, h4) { text-wrap: balance; }
+[data-product="academy"] ::selection { background: rgb(0 112 184 / 18%); }
+[data-product="academy"] .btn { letter-spacing: 0; white-space: nowrap; }
+[data-product="academy"] .el-icon-btn { border-radius: var(--ac-radius-control); color: var(--theme-ink-soft); }
+[data-product="academy"] .el-icon-btn:hover:not([disabled]) { background: var(--theme-surface-soft); color: var(--theme-ink); }
+[data-product="academy"] .academy-document {
+  border-color: var(--theme-line);
+  border-radius: var(--ac-radius-surface);
+  box-shadow: var(--ac-shadow-raised);
+  font-size: 15px;
+}
+[data-product="academy"] .academy-document h1 {
+  margin: 0 0 8px;
+  font-family: var(--ac-font-display);
+  font-size: var(--ac-type-title);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--ac-display-tracking);
+  color: var(--theme-ink);
+}
+[data-product="academy"] .academy-document h2 { font-size: 16px; font-weight: var(--xped-weight-semibold); }
+[data-product="academy"] :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: var(--ac-focus-width) solid var(--focus-ring);
+  outline-offset: var(--ac-focus-offset);
+}
+
 .xl-live-body {
   --xl-sand: #faf8f4;
   --xl-surface: #ffffff;

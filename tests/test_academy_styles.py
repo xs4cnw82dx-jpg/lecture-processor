@@ -113,3 +113,20 @@ def test_every_academy_bundle_starts_with_the_shared_base():
     """academy-base.css holds the notice, empty-state and control recipes every page relies on."""
     for surface, layers in _STYLES.items():
         assert 'academy-base' in layers, surface
+
+
+def test_the_live_phone_sheet_leaves_out_the_studio_chrome(tmp_path):
+    """A whole room opens the join page at once on one venue network: its one stylesheet stays small."""
+    import gzip
+    from scripts.academy_preview import academy_preview
+
+    with academy_preview(tmp_path / 'synthetic-academy.json') as app:
+        client = app.test_client()
+        sheets = {}
+        for page in ('/doe-mee', '/doe-mee/privacy'):
+            html = client.get(page).get_data(as_text=True)
+            [href] = re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
+            sheets[page] = client.get(href.replace('&amp;', '&')).data
+    assert sheets['/doe-mee'] == sheets['/doe-mee/privacy']
+    # 43 KB compressed while it held the Studio's whole foundation layer.
+    assert len(gzip.compress(sheets["/doe-mee"])) < 38_000

@@ -45,6 +45,7 @@ export const minifiedTargets = [
   { entry: 'static/js/elearning-responses.js', out: 'static/js/elearning-responses.min.js' },
   // The Academy's own page scripts.
   { entry: 'static/js/academy-locale.js', out: 'static/js/academy-locale.min.js' },
+  { entry: 'static/js/academy-error-report.js', out: 'static/js/academy-error-report.min.js' },
   { entry: 'static/js/academy-account.js', out: 'static/js/academy-account.min.js' },
   { entry: 'static/js/academy-folders.js', out: 'static/js/academy-folders.min.js' },
   { entry: 'static/js/academy-collaboration.js', out: 'static/js/academy-collaboration.min.js' },
