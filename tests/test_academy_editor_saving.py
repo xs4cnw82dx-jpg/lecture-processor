@@ -95,7 +95,7 @@ def test_the_drawings_library_refuses_code_that_is_too_long_once_it_is_cleaned(l
 
 NODE = shutil.which('node')
 ROOT = Path(__file__).resolve().parents[1]
-PLAIN = {'value', 'speakerName', 'agentBrief', 'sourceUrl', 'url', 'heroVideoUrl', 'contact', 'authorNotes', 'presenterNotes', 'cell'}
+PLAIN = {'value', 'speakerName', 'agentBrief', 'sourceUrl', 'url', 'heroVideoUrl', 'contact', 'authorNotes', 'cell'}
 # A video link of the full length is no video link, so only the refusal above the limit is checked.
 VIDEO = {'url', 'heroVideoUrl'}
 

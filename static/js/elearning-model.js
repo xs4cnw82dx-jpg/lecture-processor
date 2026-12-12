@@ -1248,6 +1248,16 @@
     return '';
   }
 
+  /* Speaker notes to show in `lang`: its own notes, else those of `fallbackLang` (the course's language), else any.
+     Older courses keep one plain text, in `fallbackLang`. Says which language is shown and whether its notes are to be
+     checked because the notes they were translated from changed. */
+  function notesIn(notes, lang, fallbackLang) {
+    var source = fallbackLang || 'nl';
+    var map = typeof notes === 'string' ? setLocalized(null, source, notes) : (notes || {});
+    var shown = [lang, source].concat(SUPPORTED_LANGS).find(function (code) { return String(map[code] || '').trim(); });
+    return { text: shown ? map[shown] : '', lang: shown || lang, review: !!(shown && map._review && map._review[shown]) };
+  }
+
   function bindEditableText(node, placeholder, editable, onInput) {
     if (!editable) return node;
     node.contentEditable = 'plaintext-only';
@@ -1788,7 +1798,7 @@
     var canRequireReview = !root.Xped || tgt !== (exp.defaultLanguage || 'nl');
     var altLang = SUPPORTED_LANGS.find(function (lang) { return lang !== src && lang !== tgt; });
     var rows = [];
-    function pushField(key, location, locObj, blockId) {
+    function pushField(key, location, locObj, blockId, notes) {
       if (!locObj || typeof locObj !== 'object') return;
       var srcVal = String(locObj[src] || '');
       var altVal = altLang !== tgt ? String(locObj[altLang] || '') : '';
@@ -1807,6 +1817,8 @@
         status: status,
         locObj: locObj,
         blockId: blockId || '',
+        // Speaker notes are translated like other texts, but participants never see them.
+        notes: !!notes,
       });
     }
     if (exp && exp.startPage) {
@@ -1869,6 +1881,7 @@
             }
           });
         });
+        pushField(sKey + '.presenterNotes', sLab + ' · Speaker notes', step.presenterNotes, '', true);
       });
     });
     return rows;
@@ -2036,15 +2049,20 @@
     };
   }
 
+  // What participants read decides the progress; speaker notes are counted on their own.
   function getTranslationStats(rows) {
-    var total = rows.length;
-    var translated = 0;
-    var review = 0;
-    rows.forEach(function (r) {
-      if (r.status === 'translated') translated += 1;
-      else if (r.status === 'needs_review') review += 1;
-    });
-    return { total: total, translated: translated, review: review, untranslated: total - translated - review };
+    function count(list) {
+      var translated = 0;
+      var review = 0;
+      list.forEach(function (r) {
+        if (r.status === 'translated') translated += 1;
+        else if (r.status === 'needs_review') review += 1;
+      });
+      return { total: list.length, translated: translated, review: review, untranslated: list.length - translated - review };
+    }
+    var stats = count(rows.filter(function (r) { return !r.notes; }));
+    stats.notes = count(rows.filter(function (r) { return r.notes; }));
+    return stats;
   }
 
   // Modern Web Guidance: Safari light-dismiss fallback for <dialog closedby="any">
@@ -2200,6 +2218,7 @@
     loc: loc,
     getLocalized: getLocalized,
     setLocalized: setLocalized,
+    notesIn: notesIn,
     bindEditableText: bindEditableText,
     ui: ui,
     detectBrowserLanguage: detectBrowserLanguage,

@@ -75,9 +75,13 @@
         </details>
         {% if academy_mode %}
         <details class="el-notes-drawer" id="el-presenter-notes-drawer">
-          <summary><span>{{ xped_t('presenter.notesTitle') }}</span></summary>
+          <summary><span>{{ xped_t('presenter.notesTitle') }}</span><span class="el-tr-status is-missing" id="el-presenter-notes-status" hidden></span></summary>
           <div class="el-notes-drawer-body">
             <label for="el-presenter-notes">{{ xped_t('presenter.notesHelp') }}</label>
+            <div class="el-notes-source" id="el-presenter-notes-source" hidden>
+              <p class="el-notes-source-label">{{ xped_t('builder.notesNotTranslated') }}</p>
+              <p class="el-notes-source-text" id="el-presenter-notes-source-text" translate="no"></p>
+            </div>
             <textarea id="el-presenter-notes" class="xped-textarea" rows="3" placeholder="{{ xped_t('presenter.notesPlaceholder') }}"></textarea>
           </div>
         </details>

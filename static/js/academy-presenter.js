@@ -697,7 +697,11 @@
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
-    var notes = slide ? (slide.presenterNotes || uiText('presenter.noNotesForSlide')) : uiText('presenter.lobbyNotes');
+    // The notes in the language of the slides, or in the course's language until they are translated.
+    var shown = slide ? window.XpedElearningModel.notesIn(slide.presenterNotes, i18n.language || courseLang(), courseLang()) : { text: '' };
+    var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
+    if (shown.text) notesBody.lang = shown.lang;
+    else notesBody.removeAttribute('lang');
     if (notesBody.dataset.notes !== notes) {
       notesBody.dataset.notes = notes;
       View.showNotes(notesBody, notes);

@@ -352,6 +352,21 @@
   font-style: italic;
   font-size: 13px;
 }
+/* Speaker notes are long; the list shows their start and the editor shows them whole. */
+.xc-tr-kind {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--xc-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.xc-translation-row.is-notes p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
 .xc-tr-pill {
   display: inline-flex;
   align-items: center;

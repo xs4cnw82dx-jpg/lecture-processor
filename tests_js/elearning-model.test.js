@@ -59,6 +59,37 @@ test('extractTranslationRows and stats report untranslated, translated, and need
   assert.ok(stats.untranslated >= 1);
 });
 
+test('speaker notes are translation rows of their own and are counted apart from what participants read', () => {
+  const exp = Model.createExpeditionPreset('blank', 'Notities', 'nl');
+  const step = exp.modules[0].steps[0];
+  step.title = Model.loc('Welkom', '', 'Willkommen');
+  step.presenterNotes = { nl: 'Vertel het verhaal.', en: '', de: '', _review: {} };
+  const before = Model.getTranslationStats(Model.extractTranslationRows(exp, 'nl', 'de'));
+  const notes = Model.extractTranslationRows(exp, 'nl', 'de').find((row) => row.notes);
+  assert.equal(notes.key, 'mod.' + exp.modules[0].id + '.stp.' + step.id + '.presenterNotes');
+  assert.ok(notes.location.endsWith('Speaker notes'));
+  assert.equal(notes.status, 'untranslated');
+  assert.deepEqual(before.notes, { total: 1, translated: 0, review: 0, untranslated: 1 });
+
+  notes.locObj.de = 'Erzählen Sie die Geschichte.';
+  const after = Model.getTranslationStats(Model.extractTranslationRows(exp, 'nl', 'de'));
+  assert.deepEqual(after.notes, { total: 1, translated: 1, review: 0, untranslated: 0 });
+  // What participants read is counted as before.
+  assert.deepEqual({ ...after, notes: null }, { ...before, notes: null });
+  assert.equal(step.presenterNotes.nl, 'Vertel het verhaal.');
+});
+
+test('speaker notes show in the language asked for, else in the course language, and say which and whether to check', () => {
+  const notes = { nl: 'Vertel.', en: '', de: 'Erzählen.', _review: { de: true } };
+  assert.deepEqual(Model.notesIn(notes, 'de', 'nl'), { text: 'Erzählen.', lang: 'de', review: true });
+  assert.deepEqual(Model.notesIn(notes, 'nl', 'nl'), { text: 'Vertel.', lang: 'nl', review: false });
+  assert.deepEqual(Model.notesIn({ nl: 'Vertel.', de: '  ' }, 'de', 'nl'), { text: 'Vertel.', lang: 'nl', review: false });
+  // Older courses keep one plain text, in the course's language.
+  assert.deepEqual(Model.notesIn('Oude notitie.', 'de', 'nl'), { text: 'Oude notitie.', lang: 'nl', review: false });
+  assert.deepEqual(Model.notesIn({ de: 'Nur Deutsch.' }, 'nl', 'nl'), { text: 'Nur Deutsch.', lang: 'de', review: false });
+  assert.deepEqual(Model.notesIn(undefined, 'de', 'nl'), { text: '', lang: 'de', review: false });
+});
+
 
 test('balance items offer their question and end labels for translation, never the title of their post', () => {
   const exp = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');

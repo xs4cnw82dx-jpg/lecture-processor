@@ -197,6 +197,8 @@ class _Comparison:
     def __init__(self, before, after):
         self.source = after.get('defaultLanguage') if after.get('defaultLanguage') in LANGUAGES else 'nl'
         self.others = [lang for lang in LANGUAGES if lang != self.source]
+        # Older versions keep speaker notes as one plain text, in the course's language of that day.
+        self.notes_languages = (before.get('defaultLanguage') or 'nl', after.get('defaultLanguage') or 'nl')
 
     # Text ------------------------------------------------------------------------------------------
 
@@ -455,8 +457,10 @@ class _Comparison:
         places, counter, rows = self._places, Counter(), []
         rows += self.text_change(old.get('title') or {}, new.get('title') or {}, {'field': 'title'}, counter)
         rows += self.text_change(old.get('phoneText') or {}, new.get('phoneText') or {}, {'field': 'phoneText'}, counter)
-        for key in ('presenterNotes', 'authorNotes'):
-            rows += self.text_change(old.get(key) or '', new.get(key) or '', {'field': key}, counter)
+        notes = [{lang: step['presenterNotes']} if isinstance(step.get('presenterNotes'), str) else step.get('presenterNotes') or {}
+                 for step, lang in zip((old, new), self.notes_languages)]
+        rows += self.text_change(*notes, {'field': 'presenterNotes'}, counter)
+        rows += self.text_change(old.get('authorNotes') or '', new.get('authorNotes') or '', {'field': 'authorNotes'}, counter)
         if any(old.get(key) != new.get(key) for key in _SLIDE_FIELDS):
             rows.append({'type': 'settings', 'field': 'slide'})
         if (old.get('branching') or []) != (new.get('branching') or []):

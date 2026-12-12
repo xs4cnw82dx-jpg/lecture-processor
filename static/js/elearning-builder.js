@@ -2906,7 +2906,7 @@
     if (beamerSlides) section(uiText('builder.beamerSettings')).appendChild(buildBeamerSettings(pair.step));
     // Speaker notes have one place: below the slide. The dialog leads there.
     var notesDrawer = document.getElementById('el-presenter-notes-drawer');
-    var notes = section(notesDrawer.querySelector('summary').textContent.trim());
+    var notes = section(notesDrawer.querySelector('summary > span').textContent.trim());
     var notesHelp = document.createElement('p');
     notesHelp.className = 'xped-caption';
     notesHelp.textContent = uiText('builder.notesBelowSlide');
@@ -3394,7 +3394,7 @@
     document.getElementById('el-notes-drawer').hidden = false;
     authorNotesEl.value = pair.step.authorNotes || '';
     if (presenterNotesEl) {
-      presenterNotesEl.value = pair.step.presenterNotes || '';
+      showPresenterNotes(pair.step);
       // Speaker notes are for presenting; a course followed only on its own keeps them, out of sight.
       document.getElementById('el-presenter-notes-drawer').hidden = !courseHas('live');
     }
@@ -7518,7 +7518,9 @@
 
   function updateTranslationProgress(rows) {
     var stats = Model.getTranslationStats(rows);
-    translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '');
+    translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '')
+      // Speaker notes have a count of their own: participants never see them.
+      + (stats.notes.total ? ' · ' + uiText('Speaker notes') + ': ' + stats.notes.translated + ' / ' + stats.notes.total : '');
   }
 
   /* The status of one field. In the Academy a tag: missing in yellow, to review in blue and done in green, as on the
@@ -9277,6 +9279,43 @@
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();
   });
+  /* Speaker notes are kept per language; older courses keep one plain text in the course's language. */
+  function notesByLanguage(notes) {
+    if (typeof notes !== 'string') return notes || Model.loc('', '', '');
+    return Model.setLocalized(null, state.exp.defaultLanguage || 'nl', notes);
+  }
+  /* The field holds the notes of the language being edited, and typing writes only that language. In a language
+     other than the course's own, notes not written yet show above the field as the presenter sees them until then,
+     and the panel, also closed, says that they are missing or to be checked. */
+  function showPresenterNotes(step) {
+    var notes = notesByLanguage(step.presenterNotes);
+    var source = state.exp.defaultLanguage || 'nl';
+    var own = String(notes[state.editLang] || '');
+    presenterNotesEl.value = own;
+    presenterNotesEl.lang = state.editLang;
+    // Notes to be checked come with the notes they were translated from, as they are now.
+    var review = !!(own.trim() && notes._review && notes._review[state.editLang]);
+    var shown = state.editLang === source ? null : !own.trim() ? Model.notesIn(notes, state.editLang, source)
+      : review ? { text: String(notes[source] || ''), lang: source } : null;
+    var box = document.getElementById('el-presenter-notes-source');
+    box.hidden = !(shown && shown.text);
+    box.lang = shown ? shown.lang : state.editLang;
+    box.querySelector('.el-notes-source-label').textContent = own.trim()
+      ? uiText('builder.notesSource', { language: box.lang.toUpperCase() }) : uiText('builder.notesNotTranslated');
+    document.getElementById('el-presenter-notes-source-text').textContent = shown ? shown.text : '';
+    showNotesStatus(notes, false);
+  }
+  // Typed text settles a check, so the tag for it goes as soon as the author writes.
+  function showNotesStatus(notes, typed) {
+    var tag = document.getElementById('el-presenter-notes-status');
+    var own = String(notes[state.editLang] || '').trim();
+    var elsewhere = Model.SUPPORTED_LANGS.some(function (lang) { return lang !== state.editLang && String(notes[lang] || '').trim(); });
+    var status = state.editLang === (state.exp.defaultLanguage || 'nl') ? ''
+      : !own ? (elsewhere ? 'missing' : '') : (!typed && notes._review && notes._review[state.editLang] ? 'review' : '');
+    tag.hidden = !status;
+    tag.className = 'el-tr-status ' + (status === 'review' ? 'is-review' : 'is-missing');
+    tag.textContent = status === 'review' ? uiText('notes.toCheck') : status ? uiText('Missing') : '';
+  }
   authorNotesEl.maxLength = Model.LIMITS.step.authorNotes;
   if (presenterNotesEl) presenterNotesEl.maxLength = Model.LIMITS.step.presenterNotes;
   authorNotesEl.addEventListener('input', function () {
@@ -9286,7 +9325,15 @@
   if (presenterNotesEl) {
     presenterNotesEl.addEventListener('input', function () {
       var pair = currentModuleAndStep();
-      if (pair.step) mutate(function () { pair.step.presenterNotes = presenterNotesEl.value; }, { recordUndo: false, rerender: false });
+      if (!pair.step) return;
+      mutate(function () {
+        pair.step.presenterNotes = Model.setLocalized(notesByLanguage(pair.step.presenterNotes), state.editLang, presenterNotesEl.value);
+      }, { recordUndo: false, rerender: false });
+      // The notes above the field stay while typing, now as the text being translated.
+      var box = document.getElementById('el-presenter-notes-source');
+      box.querySelector('.el-notes-source-label').textContent = presenterNotesEl.value.trim()
+        ? uiText('builder.notesSource', { language: box.lang.toUpperCase() }) : uiText('builder.notesNotTranslated');
+      showNotesStatus(notesByLanguage(pair.step.presenterNotes), true);
     });
   }
   var endCardsBtn = document.getElementById('el-nav-end-cards');

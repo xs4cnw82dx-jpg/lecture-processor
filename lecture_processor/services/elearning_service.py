@@ -366,7 +366,7 @@ def access(runtime, expedition_id: str, required: str = 'translate', unit=None, 
 def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
     view = {
         k: v
-        for k, v in exp.items()
+        for k, v in model.with_localized_notes(exp).items()
         if k not in ('lease', 'member_emails', '_id') and not k.startswith('_')
     }
     if role != 'owner':
@@ -380,8 +380,8 @@ def _public_studio_view(exp: dict, role: str, grant_lang: str = '') -> dict:
             view['modules'] = deepcopy(view.get('modules', []))
             for module in view['modules']:
                 for step in module.get('steps', []):
+                    # Translators translate the speaker notes; the notes for colleagues stay with the authors.
                     step.pop('authorNotes', None)
-                    step.pop('presenterNotes', None)
                     for block in step.get('blocks', []):
                         if block.get('type') == 'custom_visual':
                             block['data'].pop('agentBrief', None)

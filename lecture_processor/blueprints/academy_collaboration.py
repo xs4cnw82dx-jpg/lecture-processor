@@ -65,7 +65,7 @@ def workspace(expedition_id):
         overview['share'] = {'enabled': bool(share.get('enabled')), 'collectResponses': model.collects_responses(share)}
         overview['hasPublished'] = bool(share.get('enabled') or course.get('publicRevisionWeeks'))
     translations = [{'key': row['key'], 'source': row['source'] or row['nl'], 'target': row['target'],
-                     'status': row['status']} for row in rows]
+                     'status': row['status'], **({'notes': True} if row.get('notes') else {})} for row in rows]
     extra = {}
     if role in ('owner', 'edit'):
         # The hero shows a running presentation in its first paint, so no button moves after it.

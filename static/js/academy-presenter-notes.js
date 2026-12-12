@@ -8,6 +8,7 @@
   const $ = id => doc.getElementById(id);
   const { language, t: uiText } = window.Xped.i18n;
   const View = window.XpedSlideView;
+  const Model = window.XpedElearningModel;
   const Icons = window.XpedElearningIcons;
   const expeditionId = doc.body.dataset.expeditionId;
   const courseApi = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
@@ -49,6 +50,11 @@
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xped-presenter-' + expeditionId) : null;
 
   function courseLanguage() { return expedition.defaultLanguage || 'nl'; }
+  // The language the slides are drawn in: the presenter's when the course offers it, else the course's own.
+  function slideLanguage() {
+    const wanted = language || courseLanguage();
+    return (expedition.enabledLanguages || []).includes(wanted) ? wanted : courseLanguage();
+  }
   function slideAt(index) { return slides[index - 1] || null; }
   function titleOf(slide) { return view.loc(slide.title) || uiText('presenter.slideFallback', { n: slide.slideIndex }); }
   function courseTitle() { return view.loc(expedition.startPage?.title) || expedition.title || uiText('presenter.brandTitle'); }
@@ -220,7 +226,20 @@
     restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
-    const notes = slide ? slide.presenterNotes || uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes');
+    // The notes in the language of the slides. Until they are translated they are in the course's language, and a tag
+    // above them says so; it also says when they are to be checked after the notes they come from changed. Slides in
+    // the course's own language wait for no translation, whatever language their notes are in.
+    const slideLang = slideLanguage();
+    const shown = slide ? Model.notesIn(slide.presenterNotes, slideLang, courseLanguage()) : { text: '' };
+    const notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
+    const state = !shown.text || slideLang === courseLanguage() ? '' : shown.lang !== slideLang ? 'missing' : shown.review ? 'review' : '';
+    const stateTag = $('xpn-notes-state');
+    stateTag.hidden = !state;
+    stateTag.dataset.tone = state;
+    stateTag.textContent = state === 'missing' ? uiText('notes.notTranslated', { language: shown.lang.toUpperCase() })
+      : state === 'review' ? (courseLanguage() === 'de' ? uiText('notes.sourceChanged.de') : uiText('notes.sourceChanged.nl')) : '';
+    if (shown.text) $('xpn-notes').lang = shown.lang;
+    else $('xpn-notes').removeAttribute('lang');
     if ($('xpn-notes').dataset.notes !== notes) {
       $('xpn-notes').dataset.notes = notes;
       View.showNotes($('xpn-notes'), notes);

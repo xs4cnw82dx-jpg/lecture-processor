@@ -31,7 +31,7 @@ test('the settings of a step are one click away, and the beamer layout is saved'
   await page.locator('#el-presenter-notes').fill('Eerst even stil zijn.');
   await expect.poll(async () => {
     const step = await savedStep();
-    return [step.titleAlign, step.presenterNotes, step.phoneText?.nl];
+    return [step.titleAlign, step.presenterNotes?.nl, step.phoneText?.nl];
   }).toEqual(['center', 'Eerst even stil zijn.', 'Luister even mee.']);
 });
 
