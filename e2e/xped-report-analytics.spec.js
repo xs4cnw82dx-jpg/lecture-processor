@@ -305,6 +305,39 @@ test('report figures carry their definitions, steps summarise on hover and focus
   await expect(page.locator('#el-resp-blocks > [data-step] h2').first()).toHaveText('Often misunderstood');
 });
 
+// The note under written answers is one sentence pair from the catalogue; the toggle keeps the focus on itself.
+const excerptWords = {
+  nl: { tab: 'Vragen', note: shown => shown + ' van 20 reflecties zichtbaar. Download de CSV voor alle antwoorden.',
+    more: 'Alle 12 reflecties tonen', fewer: 'Minder tonen' },
+  de: { tab: 'Fragen', note: shown => shown + ' von 20 Reflexionen sichtbar. Laden Sie die CSV-Datei für alle Antworten herunter.',
+    more: 'Alle 12 Reflexionen anzeigen', fewer: 'Weniger anzeigen' },
+};
+for (const [language, words] of Object.entries(excerptWords)) {
+  test('written answers say how many are shown and switch between some and all in ' + language, async ({academyPage: page, academyOrigin}) => {
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    const data = reportData();
+    data.expedition.modules[1].steps[0].blocks.push({ id: 'learned', type: 'reflection', settings: {}, data: { prompt: loc('What did you learn?') } });
+    data.blockStats.learned = { type: 'reflection', count: 20, sampleTotal: 20, samples: Array.from({ length: 12 }, (_, i) => 'Answer ' + (i + 1)) };
+    await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: data }));
+    await page.goto(academyOrigin + '/expedities/visual/resultaten');
+    await page.getByRole('tab', { name: words.tab }).click();
+    const card = page.locator('#el-resp-blocks > [data-block="learned"]');
+    const note = card.locator('.el-exp-meta');
+    const answers = card.locator('blockquote');
+    await expect(note).toHaveText(words.note(8));
+    await expect(answers).toHaveCount(8);
+    await card.getByRole('button', { name: words.more }).click();
+    const fewer = card.getByRole('button', { name: words.fewer });
+    await expect(fewer).toBeFocused();
+    await expect(note).toHaveText(words.note(12));
+    await expect(answers).toHaveCount(12);
+    await fewer.press('Enter');
+    await expect(card.getByRole('button', { name: words.more })).toBeFocused();
+    await expect(note).toHaveText(words.note(8));
+    await expect(answers).toHaveCount(8);
+  });
+}
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

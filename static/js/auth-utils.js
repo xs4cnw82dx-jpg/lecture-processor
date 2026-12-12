@@ -17,6 +17,18 @@
     return error;
   }
 
+  // A proxy or gateway can answer with an HTML page: only a JSON body is read, anything else is null.
+  async function readJson(response) {
+    try { return await response.json(); } catch (_) { return null; }
+  }
+
+  // The server's own message, in the page's words through `translate`, or the page's fallback when it sent none.
+  function serverError(data, fallback, translate) {
+    var message = data && typeof data.error === 'string' && data.error;
+    if (!message) return fallback;
+    return (typeof translate === 'function' ? translate(message) : message) || fallback;
+  }
+
   function createAuthClient(auth, options) {
     var opts = options || {};
     var cachedToken = null;
@@ -249,6 +261,8 @@
 
   var auth = {
     createAuthClient: createAuthClient,
+    readJson: readJson,
+    serverError: serverError,
     verificationError: verificationError,
     buildSignInUrl: buildSignInUrl,
     getCurrentReturnPath: getCurrentReturnPath,
