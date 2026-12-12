@@ -1,6 +1,5 @@
 """Drawings in more than one language: a section per language in the library, linked versions, the German drawings that
 come with the Academy, and the drawing a step shows to learners of each language."""
-import json
 from pathlib import Path
 
 from lecture_processor.domains.elearning import model
