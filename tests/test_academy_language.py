@@ -259,6 +259,178 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
                 assert signature(key) == signature(value), (locale, key, value)
 
 
+# The model's own texts: course kinds, block names and the like. The course page reads only the list of pictures from
+# the model, and the drawings page only its drawings, so neither page shows these.
+_MODEL_TEXTS_NOT_SHOWN = frozenset({
+    'Action chip selector compiled into printable summary.', 'Advanced', 'Agreement (0–10)', 'Ask a question',
+    'Audio Exercise', 'Authentic quote card with optional portrait.', 'Balance Scale (Waage)', 'Balanced guidance',
+    'Bio / Psycho / Social / Tip highlight card.', 'Biological explanation', 'Biological heading',
+    'Biopsychosocial 3-Station Skeleton (Bio · Psycho · Social)', 'Biopsychosocial Triad', 'Body text',
+    'Breathing, pacing, or spoken explanation player.', 'Clean Blank Canvas (1 empty station)',
+    'Clean readable explanation or story section.', 'Collapsible academic references drawer.', 'Confidence (0–10)',
+    'Confidence Slider', 'Coral Red', 'Custom SVG / Animation Slot', 'Daily impact (0–10)', 'Deep Navy',
+    'Description', 'Designer brief', 'Detail', 'Emerald Mint', 'Explain & illustrate', 'Explanation', 'Factor',
+    'Feedback', 'Heading', 'Heading & Text', 'Helper note', 'High end label', 'Image & Visual',
+    'Image description (alt text)', 'Indigo', 'Input placeholder', 'Instruction',
+    'Interactive Bio · Psycho · Sociaal explorer.', 'Interactive diagram hotspots with text fallback.',
+    'Interactive scale of load and resources.', 'Item', 'Key Takeaway',
+    'Large visual percentage or number with bar and source.', 'Load side label', 'Low end label',
+    'Mentimeter-style 0–10 belief or readiness scale.', 'model.dataTable', 'model.dataTableHelp', 'model.imageCards',
+    'model.imageCardsHelp', 'model.imageChoice', 'model.imageChoiceHelp', 'model.profileForm',
+    'model.profileFormHelp', 'Modern accessible Feit of Fabel reveal card.', 'Multiple Choice / Poll',
+    'Myth vs. Fact', 'Open Reflection', 'Option', 'Order personal values, activities, or coping tips.',
+    'Overload guidance', 'Pain education tools', 'Patient / Expert Story', 'Personal Mini-Plan', 'Pin',
+    'Pin on Image', 'Priority Ranking', 'Privacy-friendly embed with optional start/end timestamps.', 'Prompt',
+    'Psychological explanation', 'Psychological heading', 'Question',
+    'Quick 1–3 word associations with optional peer cloud.', 'Quote', 'Readiness to try (0–10)',
+    'Ready-to-preview pilot with a filled Myth vs. Fact, explainer step, balance scale, and mini-plan.', 'Reference',
+    'Reserve a stage for a coding agent SVG/animation or pick a built-in pain animation.', 'Resources side label',
+    'Scientific Sources', 'Side panel heading', 'Side panel text',
+    'Single or multi-select with optional peer stats & feedback.', 'Social explanation', 'Social heading',
+    'Source label', 'Speaker role', 'Start from scratch with one neutral station and one blank step.',
+    'Stat & Bar Highlight', 'Statement', 'Station 1 (Bio) · Opening question, video & reflection',
+    'Station 1 · Blank starter step', 'Station 1 · Myth vs. Fact, video & reflection',
+    'Station 2 (Psycho) · BPS overview, slider & sources', 'Station 2 · Balance scale & personal mini-plan',
+    'Station 3 (Social) · Balance scale & mini-plan', 'Subtitle', 'Suggestion',
+    'Three pre-structured BPS stations with opening question, video, triad, balance scale, and mini-plan.',
+    'Transcript', 'Upload photo or pick an official xPED illustration.', 'Warm Amber', 'Word Cloud',
+    'Written response that course authors can read.', 'xPED Blue',
+    'xPED Showcase Example (2 stations with sample blocks)', 'YouTube / Vimeo Video',
+})
+# The texts of questions and slides in the blocks; the drawings page uses only the drawing editor of the blocks.
+_BLOCK_TEXTS_NOT_SHOWN = frozenset({
+    '+ Add option', 'Add a scientific reference…', 'Add a YouTube or Vimeo Video',
+    'Add an explanation in properties.', 'Agent brief text to copy', 'Alarm sensitivity dial',
+    'Audio exercise title…', 'Average: ', 'Balance feedback', 'Biopsychosocial heading…', 'Body', 'Bold text',
+    'Brief copied', 'Bronvermelding…', 'Bullet list (toggle selected lines)',
+    'Click to write a common pain belief statement…', 'Click to write your question…',
+    'Click to write your ranking prompt…', 'Click to write your reflection prompt…',
+    'Click to write your scale prompt…', 'Click to write your word cloud question…',
+    'Clipboard blocked — copy manually below', 'Column title', 'Copy Agent Brief', 'Custom SVG / Animation Slot · #',
+    'Describe the SVG or animation for a coding agent…',
+    'Describe the SVG or animation you want a coding agent to create here later…',
+    'Drop an audio clip here or click to upload', 'Drop an image here or click to upload', 'Educational video',
+    'Embed Video', 'Enter a valid https:// URL or DOI.', 'Explain this point…', 'Factor name',
+    'Guided calm breathing circle', 'Heading…', 'Insert link', 'Interactive visual title…',
+    'Kernboodschap bij dit cijfer…', 'Key takeaway title…', 'Korte toelichting…', 'Link text',
+    'Link text (e.g. Read guideline)', 'Link URL', 'Mini-plan heading…', 'MP3, M4A or OGG (up to 15 MB)', 'Naam',
+    'Name this point…', 'Numbered list (toggle selected lines)', 'Optional balance scale subtitle…',
+    'Optional caption…', 'Optional helper subtitle…', 'Optional image caption…', 'Optional section heading…',
+    'Optional video title…', 'Optional visual caption…', 'Paragraph (clear heading/list)', 'Paragraph text',
+    'Paste any video link below (timestamps like ?t=1m20s are detected automatically).',
+    'Pick a built-in animation preset or paste finished SVG code in Settings →',
+    'PNG, JPG or WebP — or pick an official xPED illustration on the right', 'Point', 'Reveals after learner answers',
+    'Role (e.g. Ervaringsverhaal)', 'Section heading', 'Short friendly instruction…',
+    'Short instruction for the learner…', 'Speaker', 'Subheading', 'Supporting explanation beside this visual…',
+    'Text formatting', 'Text style', 'Tip: click the image to add a pin, or drag any pin to reposition it.',
+    'Video URL', 'Visual / animation title…', 'Write a concise takeaway message…',
+    'Write a patient or clinician quote…',
+})
+# Pages that load a shared script for one part of it, and the messages of the other parts, which they never show.
+TEXTS_A_PAGE_DOES_NOT_SHOW = {
+    ('workspace', 'elearning-model.js'): _MODEL_TEXTS_NOT_SHOWN,
+    ('drawings', 'elearning-model.js'): _MODEL_TEXTS_NOT_SHOWN,
+    ('drawings', 'elearning-blocks.js'): _BLOCK_TEXTS_NOT_SHOWN,
+}
+# Messages that a shared script asks for only on one page: the editor's own texts and the course templates of the
+# library. Each sits in the catalog group of that page, and the other pages that load the script do without it.
+ONLY_ON_ONE_PAGE = {
+    'builder': {
+        'elearning-blocks.js': {
+            'Drag to place freely on slide', 'Drag to resize image', 'Factor ', 'Reference ', 'builder.addPicture',
+            'builder.addPictureHint', 'builder.optionLetter', 'builder.optionNumber', 'builder.pictureDetail',
+            'builder.pictureDetailOf', 'builder.pictureNumber', 'builder.pointDetail', 'builder.pointTitle',
+            'builder.profileQuestion', 'builder.styleHeading', 'builder.styleSmallHeading', 'builder.styleText',
+            'builder.tableTitle', 'builder.writeParagraph',
+        },
+        # The sample answers of the editor's beamer preview.
+        'academy-slide-view.js': {f'builder.sampleAnswer{number}' for number in range(1, 7)},
+        # The suggestion for an animation the editor offers to copy.
+        'elearning-model.js': {
+            'Create a calm, accessible animated SVG in xPED navy (#062940), blue (#007ACC), mint (#1FE4A9), and warm'
+            ' sand (#F6F1E9) showing how the nervous system alarm dial calms down step by step.',
+        },
+    },
+    'library': {
+        'elearning-model.js': {
+            'library.templateWij', 'library.templateWijSummary', 'library.templateWijO1', 'library.templateWijO2',
+            'library.templateWijO3', 'library.templateWijO4', 'library.templateBedrijven',
+            'library.templateBedrijvenSummary', 'library.templateBedrijvenO1', 'library.templateBedrijvenO2',
+            'library.templateBedrijvenO3', 'library.templateBedrijvenO4', 'library.templateBedrijvenO5',
+        },
+    },
+}
+
+
+def test_each_academy_page_has_the_messages_that_its_scripts_ask_for(studio):
+    """Each page loads one section of the catalog. A message that a script of the page asks for by name and that
+    is missing from that section would show as its key, or as the English text it stands for."""
+    import ast
+    import re
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    client, store = studio
+    root = Path(__file__).resolve().parents[1]
+    token = re.compile(r"""\b(?:uiText|roomText)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
+    asked_for = {}
+
+    def keys_of(script):
+        if script not in asked_for:
+            # The error runtime is bundled from scripts/entries and asks for no message by name.
+            source = root / 'static/js' / script
+            text = source.read_text(encoding='utf-8') if source.exists() else ''
+            asked_for[script] = {ast.literal_eval(match[1]) for match in token.finditer(text)}
+        return asked_for[script]
+
+    group_of = {key: group for group, messages in academy_language.catalog('nl').items() for key in messages}
+    for section, scripts in ONLY_ON_ONE_PAGE.items():
+        for script, keys in scripts.items():
+            assert keys <= keys_of(script), (script, sorted(keys - keys_of(script)), 'no longer asked for: remove them here')
+            assert {group_of.get(key) for key in keys} == {section}, (script, section)
+    for (section, script), keys in TEXTS_A_PAGE_DOES_NOT_SHOW.items():
+        assert keys <= keys_of(script), (script, sorted(keys - keys_of(script)), 'no longer asked for: remove them here')
+
+    token_value = 'published-preview-token'
+    course = model.build_default_expedition('Preview course', 'nl')
+    course.update(id='preview', share={'token': token_value, 'enabled': True})
+    store.put('elearning_expeditions/preview', course)
+    store.put('elearning_share_index/' + token_value, {'expedition_id': 'preview'})
+    args = {'expedition_id': 'preview', 'grant_token': 'preview-grant', 'share_token': token_value, 'code': 'XPED26', 'side': 'zelf'}
+    urls = client.application.url_map.bind('localhost')
+    pages = {urls.build(rule.endpoint, {name: args[name] for name in rule.arguments})
+             for rule in urls.map.iter_rules()
+             if not rule.rule.startswith('/api/') and rule.endpoint not in {'static', 'academy_style', 'healthz', 'academy_language.messages'}}
+
+    missing, sections, lacking = [], set(), {}
+    for path in sorted(pages):
+        response = client.get(path, follow_redirects=True)
+        assert response.status_code == 200, path
+        page = html.fromstring(response.data)
+        catalog_url, = [src for src in page.xpath('//script/@src') if urlsplit(src).path.startswith('/academy/messages/')]
+        section = urlsplit(catalog_url).path.rsplit('/', 1)[-1].removesuffix('.js')
+        sections.add(section)
+        messages = json.loads(client.get(catalog_url).text.removeprefix('window.XpedMessages=').removesuffix(';'))
+        # Scripts in the page, and scripts it loads later from an address in a data attribute.
+        sources = page.xpath('//script/@src | //@*[starts-with(name(), "data-") and contains(name(), "src")]')
+        scripts = {urlsplit(src).path.removeprefix('/static/js/').replace('.min.js', '.js') for src in sources
+                   if urlsplit(src).path.startswith('/static/js/') and urlsplit(src).path.endswith('.js') and '/vendor/' not in src}
+        for script in sorted(scripts):
+            lacking.setdefault((section, script), set()).update(keys_of(script) - messages.keys())
+            unshown = TEXTS_A_PAGE_DOES_NOT_SHOW.get((section, script), frozenset())
+            elsewhere = {key for other, by_script in ONLY_ON_ONE_PAGE.items() if other != section for key in by_script.get(script, ())}
+            for key in sorted(keys_of(script) - messages.keys() - elsewhere - unshown):
+                missing.append(f'{path} ({section}): {script} asks for {key!r} of group {group_of.get(key)!r}')
+
+    assert missing == [], ('Add each message to a catalog group that this section loads, or, if the page never shows it, '
+                           'list it in ONLY_ON_ONE_PAGE or TEXTS_A_PAGE_DOES_NOT_SHOW', missing)
+    assert set(ONLY_ON_ONE_PAGE) <= sections
+    # A listed text that the page has after all, or a script the page no longer loads, leaves the list.
+    for place, keys in TEXTS_A_PAGE_DOES_NOT_SHOW.items():
+        assert place in lacking, (place, 'the page no longer loads this script')
+        assert keys <= lacking[place], (place, sorted(keys - lacking[place]), 'the page has these now: remove them here')
+
+
 def test_legacy_english_grants_and_writes_cannot_open_an_english_editing_workspace(studio):
     client, store = studio
     auth = {'Authorization': 'Bearer academy-preview-token'}

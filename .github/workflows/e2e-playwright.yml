@@ -4,6 +4,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels the run for its previous commit. A run on main has a
+# group of its own, so it is never cancelled or replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   playwright-shards:
     name: Playwright shard (${{ matrix.shard }}/4)
@@ -41,7 +47,7 @@ jobs:
 
       - name: Install Playwright browser
         timeout-minutes: 15
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/install_playwright_browsers.sh chromium
 
       - name: Run Playwright tests
         run: npx playwright test --project=lectureprocessor --shard=${{ matrix.shard }}/4
@@ -86,6 +92,9 @@ jobs:
     env:
       SENTRY_DSN_BACKEND: ""
       SENTRY_DSN_FRONTEND: ""
+      # The Academy pages load the minified scripts that production serves. They are built from the
+      # sources, and the frontend check keeps the two in step; local runs keep the sources.
+      USE_MINIFIED_JS_ASSETS: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -111,7 +120,7 @@ jobs:
 
       - name: Install Playwright browser
         timeout-minutes: 15
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/install_playwright_browsers.sh chromium
 
       - name: Run Academy Playwright tests
         run: npx playwright test --project=academy --shard=${{ matrix.shard }}/4
@@ -126,18 +135,70 @@ jobs:
             test-results
           if-no-files-found: ignore
 
+  academy-webkit:
+    name: Academy Playwright (Safari engine)
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    env:
+      SENTRY_DSN_BACKEND: ""
+      SENTRY_DSN_FRONTEND: ""
+      USE_MINIFIED_JS_ASSETS: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14.3"
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -c requirements.constraints.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install E2E dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        timeout-minutes: 15
+        run: bash scripts/install_playwright_browsers.sh webkit
+
+      # The Academy specs that guard behaviour Safari has handled differently (see playwright.config.js).
+      - name: Run Academy Playwright tests in WebKit
+        run: npx playwright test --project=academy-webkit
+
+      - name: Upload WebKit Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: academy-webkit-playwright-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+
   playwright-e2e:
     name: Playwright E2E Smoke
-    if: always()
-    needs: [playwright-shards, academy-playwright-shards]
+    # Also after a failed shard, but not in a run that a newer push cancelled. In a run that is cancelled, by a
+    # newer push or by hand, this check shows as skipped.
+    if: ${{ !cancelled() }}
+    needs: [playwright-shards, academy-playwright-shards, academy-webkit]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every shard to pass
         env:
           SHARDS_RESULT: ${{ needs.playwright-shards.result }}
           ACADEMY_SHARDS_RESULT: ${{ needs.academy-playwright-shards.result }}
+          ACADEMY_WEBKIT_RESULT: ${{ needs.academy-webkit.result }}
         run: |
-          if [ "$SHARDS_RESULT" != "success" ] || [ "$ACADEMY_SHARDS_RESULT" != "success" ]; then
-            echo "Playwright shards did not all succeed: $SHARDS_RESULT / Academy: $ACADEMY_SHARDS_RESULT" >&2
+          if [ "$SHARDS_RESULT" != "success" ] || [ "$ACADEMY_SHARDS_RESULT" != "success" ] || [ "$ACADEMY_WEBKIT_RESULT" != "success" ]; then
+            echo "Playwright shards did not all succeed: $SHARDS_RESULT / Academy: $ACADEMY_SHARDS_RESULT / Academy in WebKit: $ACADEMY_WEBKIT_RESULT" >&2
             exit 1
           fi

@@ -64,7 +64,7 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     });
     if (size.width === 390) {
       // The report must render when its controls arrive after the page finishes parsing.
-      await page.route('**/static/js/academy-controls.js*', async route => {
+      await page.route('**/static/js/academy-controls{,.min}.js*', async route => {
         const source = await route.fetch();
         await page.waitForFunction(() => document.readyState === 'interactive' && document.getElementById('el-resp-funnel'));
         await route.fulfill({ response: source });

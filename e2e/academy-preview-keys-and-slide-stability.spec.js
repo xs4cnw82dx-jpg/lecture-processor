@@ -89,28 +89,48 @@ async function pageWithCaches(browser, origin, delay) {
     const auth = { currentUser: user, onAuthStateChanged(cb) { queueMicrotask(() => cb(this.currentUser)); return () => {}; } };
     window.firebase = { app() { if (!app) throw Error('Not initialized'); return app; }, initializeApp(options) { app = { options }; return app; }, auth: () => auth };
   }, { uid: 'studio-owner', email: 'studio@example.test', token: 'academy-preview-token' });
+  // The paths of the pictures that the page itself has decoded.
+  await page.addInitScript(() => {
+    window.decodedPictures = new Set();
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      return decode.call(this).then(result => {
+        window.decodedPictures.add(new URL(this.src).pathname);
+        return result;
+      });
+    };
+  });
   const asked = new Map();
+  let slowed = 0;
   const cdp = await context.newCDPSession(page);
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
     const url = new URL(request.url);
+    const picture = url.origin === origin && url.pathname.startsWith('/static/images/xped/') && request.method === 'GET';
+    if (picture) {
+      asked.set(url.pathname, (asked.get(url.pathname) || 0) + 1);
+      slowed++;
+    }
     try {
       if (url.origin !== origin) return await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
-      if (url.pathname.startsWith('/static/images/xped/') && request.method === 'GET') {
-        asked.set(url.pathname, (asked.get(url.pathname) || 0) + 1);
-        await new Promise(resolve => setTimeout(resolve, delay));
-      }
+      if (picture) await new Promise(resolve => setTimeout(resolve, delay));
       await cdp.send('Fetch.continueRequest', { requestId });
-    } catch (_) { /* The page closed meanwhile. */ }
+    } catch (_) { /* The page closed meanwhile. */ } finally {
+      if (picture) slowed--;
+    }
   });
-  return { page, context, asked: path => asked.get(path) || 0, total: () => [...asked.values()].reduce((sum, n) => sum + n, 0) };
+  // Every picture the page asked for has been let through, and a question the page sends now goes after all of
+  // the page's earlier ones, so a picture asked for before it has been counted.
+  const settled = async () => {
+    await expect.poll(() => slowed).toBe(0);
+    expect(await page.evaluate(async () => (await fetch('/healthz')).ok)).toBe(true);
+  };
+  return { page, context, settled, asked: path => asked.get(path) || 0, total: () => [...asked.values()].reduce((sum, n) => sum + n, 0) };
 }
 
-// Until the page has received this picture, then a moment to decode it.
-async function untilReceived(page, picture) {
-  await expect.poll(() => page.evaluate(name => performance.getEntriesByType('resource')
-    .some(entry => entry.name.endsWith(name) && entry.responseEnd > 0), picture), { timeout: 10000 }).toBe(true);
-  await page.waitForTimeout(300);
+// Until the page has received this picture and decoded it, as it does before the slide that shows it.
+async function untilDecoded(page, picture) {
+  await expect.poll(() => page.evaluate(name => window.decodedPictures.has(name), picture), { timeout: 10000 }).toBe(true);
 }
 
 // In the first frame after the step to the next slide: whether all its pictures are there.
@@ -391,10 +411,10 @@ test('a picture that was fetched before its slide is there in the first frame, w
     await editor.page.getByRole('tab', { name: 'Voorbeeld', exact: true }).click();
     await editor.page.getByRole('radio', { name: 'Beamer (16:9)' }).click();
     await expect.poll(() => editor.asked(picture)).toBeGreaterThan(0);
-    await untilReceived(editor.page, picture);
+    await untilDecoded(editor.page, picture);
     const before = editor.asked(picture);
     expect(await picturesInFirstFrame(editor.page)).toEqual({ count: 1, complete: true });
-    await editor.page.waitForTimeout(300);
+    await editor.settled();
     expect(editor.asked(picture)).toBe(before);
   } finally {
     await editor.context.close();
@@ -408,10 +428,10 @@ test('a picture that was fetched before its slide is there in the first frame, w
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: order.indexOf('stp_over') + 1 } });
     await expect(presenter.page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + (order.indexOf('stp_over') + 1) + ' /'), { timeout: 8000 });
     await expect.poll(() => presenter.asked(picture)).toBeGreaterThan(0);
-    await untilReceived(presenter.page, picture);
+    await untilDecoded(presenter.page, picture);
     const before = presenter.asked(picture);
     expect(await picturesInFirstFrame(presenter.page)).toEqual({ count: 1, complete: true });
-    await presenter.page.waitForTimeout(300);
+    await presenter.settled();
     expect(presenter.asked(picture)).toBe(before);
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } });
   } finally {
@@ -424,6 +444,7 @@ test('the presenter fetches no pictures for later once the session has ended', a
   // Slow pictures, so the rest of the course is still being fetched when the session ends.
   const presenter = await pageWithCaches(browser, academyOrigin, 1000);
   try {
+    await presenter.page.clock.install();
     await presenter.page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
     await expect(presenter.page.locator('.xp-qr-code-big')).toBeVisible();
     await expect.poll(() => presenter.asked('/static/images/xped/xped-arts.webp'), { timeout: 10000 }).toBeGreaterThan(0);
@@ -431,7 +452,12 @@ test('the presenter fetches no pictures for later once the session has ended', a
     await presenter.page.locator('#xp-end-confirm').click();
     await expect(presenter.page.locator('.xp-ended-title')).toBeVisible();
     const asked = presenter.total();
-    await presenter.page.waitForTimeout(4000);
+    // Pictures asked for before the end still arrive. After each, the page has its quiet moments and timers again.
+    for (let round = 0; round < 3; round++) {
+      await presenter.settled();
+      await presenter.page.clock.runFor(10_000);
+    }
+    await presenter.settled();
     expect(presenter.total()).toBe(asked);
   } finally {
     await presenter.context.close();

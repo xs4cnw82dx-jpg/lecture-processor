@@ -507,10 +507,15 @@ test('a click on a tile that is partly under the scale at the top opens its pane
     const node = document.querySelector('[aria-label="Bang om te bewegen, nog geen score"]').getBoundingClientRect();
     window.scrollTo({ top: window.scrollY + node.top - (head.bottom - node.height / 3), behavior: 'instant' });
   });
-  for (let step = 0; step < 3; step++) {
+  // The scale may change its height as the page goes down; place again until placing moves nothing.
+  let placed = '';
+  await expect.poll(async () => {
     await place();
-    await page.waitForTimeout(150);
-  }
+    const now = JSON.stringify(await Promise.all([tile.boundingBox(), page.locator('.xb-head').boundingBox()]));
+    const still = now === placed;
+    placed = now;
+    return still;
+  }).toBe(true);
   const [box, head] = await Promise.all([tile.boundingBox(), page.locator('.xb-head').boundingBox()]);
   expect(box.y).toBeLessThan(head.y + head.height);
   expect(box.y + box.height / 2).toBeGreaterThan(head.y + head.height);
