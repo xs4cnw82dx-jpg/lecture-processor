@@ -52,9 +52,10 @@
   }
 
   /* One figure of a figure list (<dl>): the label and the value. Options: `good` marks a good share, `own` keeps the
-     browser from translating a label the page wrote itself, `valueClass` lets a page style the value, and
-     `definition` adds an explanation behind an info button, which `about` names in the page's own words. The value
-     is then described by that explanation. */
+     browser from translating a label the page wrote itself, and `definition` adds an explanation behind an info
+     button, which `about` names in the page's own words. The value is then described by that explanation.
+     `valueClass`, `definitionClass` and `infoClass` let a page style the value, the explanation and the button;
+     the explanation's id is its class (or el-figure-definition) followed by a number. */
   var definitionCount = 0;
   function figure(label, value, options) {
     var opts = options || {};
@@ -69,14 +70,14 @@
     item.append(term, amount);
     if (!opts.definition) return item;
     var text = document.createElement('dd');
-    text.className = 'academy-metric-definition';
-    text.id = 'academy-metric-definition-' + (++definitionCount);
+    if (opts.definitionClass) text.className = opts.definitionClass;
+    text.id = (opts.definitionClass || 'el-figure-definition') + '-' + (++definitionCount);
     text.setAttribute('translate', 'no');
     text.hidden = true;
     text.textContent = opts.definition;
     var info = document.createElement('button');
     info.type = 'button';
-    info.className = 'academy-metric-info';
+    if (opts.infoClass) info.className = opts.infoClass;
     info.textContent = 'i';
     info.setAttribute('translate', 'no');
     info.setAttribute('aria-label', opts.about || label);

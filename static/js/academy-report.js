@@ -434,7 +434,9 @@
   })();
 
   // A gateway can answer with an HTML page; only JSON bodies are read.
-  var readJson = platformAuth.readJson;
+  function readJson(response) {
+    return platformAuth.readJson(response);
+  }
   function serverError(data, fallback) {
     return platformAuth.serverError(data, fallback, uiText);
   }
@@ -659,10 +661,11 @@
     return row;
   }
 
-  // A figure with its definition behind an info button, named in the catalogue's words.
+  // A figure with its definition behind an info button, named in the catalogue's words and styled by the Academy.
   function splitFigure(label, value, good, own, definition) {
     return charts.figure(label, value, {
-      good: good, own: own, valueClass: 'academy-metric-value', definition: definition, about: uiText('About {name}', { name: label }),
+      good: good, own: own, definition: definition, about: uiText('About {name}', { name: label }),
+      valueClass: 'academy-metric-value', definitionClass: 'academy-metric-definition', infoClass: 'academy-metric-info',
     });
   }
 

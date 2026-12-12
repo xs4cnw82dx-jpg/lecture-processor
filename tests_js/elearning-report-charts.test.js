@@ -80,8 +80,9 @@ test('a figure shows its label and value; a good share and a label the page wrot
 });
 
 test('a figure with a definition keeps it closed behind an info button that opens and closes it', () => {
-  const first = Charts.figure('Deelnemers', '40', { definition: 'Gedeelde sessies binnen je filters.', about: 'Uitleg bij Deelnemers', valueClass: 'academy-metric-value' });
-  const second = Charts.figure('Voltooid', '55%', { definition: 'Sessies die het einde bereikten.', about: 'Uitleg bij Voltooid' });
+  const classes = { valueClass: 'academy-metric-value', definitionClass: 'academy-metric-definition', infoClass: 'academy-metric-info' };
+  const first = Charts.figure('Deelnemers', '40', { definition: 'Gedeelde sessies binnen je filters.', about: 'Uitleg bij Deelnemers', ...classes });
+  const second = Charts.figure('Voltooid', '55%', { definition: 'Sessies die het einde bereikten.', about: 'Uitleg bij Voltooid', ...classes });
   assert.equal(first.className, 'el-split-figure has-definition');
   const [term, amount, definition] = first.children;
   const info = term.querySelector('button');
@@ -90,14 +91,18 @@ test('a figure with a definition keeps it closed behind an info button that open
   assert.deepEqual([definition.tagName, definition.textContent, definition.hidden], ['DD', 'Gedeelde sessies binnen je filters.', true]);
   assert.equal(info.attributes['aria-controls'], definition.id);
   assert.equal(amount.attributes['aria-describedby'], definition.id);
-  assert.equal(amount.className, 'academy-metric-value');
+  assert.deepEqual([amount.className, definition.className, info.className], ['academy-metric-value', 'academy-metric-definition', 'academy-metric-info']);
+  assert.match(definition.id, /^academy-metric-definition-\d+$/);
   assert.notEqual(second.children[2].id, definition.id);
   info.click();
   assert.deepEqual([definition.hidden, info.attributes['aria-expanded']], [false, 'true']);
   info.click();
   assert.deepEqual([definition.hidden, info.attributes['aria-expanded']], [true, 'false']);
-  // Without its own name the button is named after the figure.
-  assert.equal(Charts.figure('Clarity', '4', { definition: 'Average score.' }).children[0].querySelector('button').attributes['aria-label'], 'Clarity');
+  // Without its own name the button is named after the figure; without classes the explanation gets a neutral id.
+  const plain = Charts.figure('Clarity', '4', { definition: 'Average score.' });
+  assert.equal(plain.children[0].querySelector('button').attributes['aria-label'], 'Clarity');
+  assert.deepEqual([plain.children[1].className, plain.children[2].className, plain.children[0].querySelector('button').className], ['', '', '']);
+  assert.match(plain.children[2].id, /^el-figure-definition-\d+$/);
 });
 
 const excerptWords = {
