@@ -154,6 +154,8 @@ test('the top bar keeps one height, and saving again is one short button', async
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?step=stp_b');
   await expect(page.locator('#el-exp-title')).toBeEnabled();
+  // The step is drawn once the course has opened; a name typed before that would be drawn over.
+  await expect(page.locator('#el-canvas-card .xped-step-title[contenteditable]')).toBeVisible();
   await page.route('**/api/elearning/expeditions/' + course.id, route => route.request().method() === 'PUT'
     ? route.fulfill({ status: 503, json: { error: 'Unavailable' } }) : route.continue());
   await page.locator('#el-exp-title').fill('Een andere naam');
