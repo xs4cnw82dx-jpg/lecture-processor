@@ -39,36 +39,33 @@ def _seed_bilingual_course(db, eid='two-languages'):
     return course
 
 
-def _phone(client, code, etag=None):
-    headers = {'X-Xped-Participant': 'sess_language_phone_1'}
-    if etag:
-        headers['If-None-Match'] = etag
-    return client.get(f'/api/elearning/public/live/{code}', headers=headers)
+def _stored(db, code):
+    return db.get(f'elearning_live_sessions/{code}').get('language')
 
 
-def test_phones_follow_the_language_the_beamer_presents_in(live_env):  # noqa: F811
+def test_the_session_keeps_the_language_the_beamer_presents_in(live_env):  # noqa: F811
     client, db = live_env
     _seed_bilingual_course(db)
     started = client.post(START.format('two-languages'), headers=_auth(), json={'language': 'de'})
     assert started.status_code == 201
     code = started.json['session']['code']
     assert started.json['session']['language'] == 'de'
-    assert db.get(f'elearning_live_sessions/{code}')['language'] == 'de'
+    assert _stored(db, code) == 'de'
 
-    first = _phone(client, code)
-    assert first.status_code == 200 and first.json['language'] == 'de'
-    # The presenter presents in Dutch now: a phone that asks with its old tag hears it, not "nothing changed".
+    # The presenter presents in Dutch now; every screen of the session hears it.
     changed = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'language': 'nl'})
     assert changed.status_code == 200 and changed.json['session']['language'] == 'nl'
-    again = _phone(client, code, first.headers['ETag'])
-    assert again.status_code == 200 and again.json['language'] == 'nl'
-    assert _phone(client, code, again.headers['ETag']).status_code == 304
+    assert _stored(db, code) == 'nl'
+    state = client.get(f'/api/elearning/live-sessions/{code}/presenter-state', headers=_auth())
+    assert state.json['session']['language'] == 'nl'
 
     # Opening the beamer again in German resumes the session in German.
     resumed = client.post(START.format('two-languages'), headers=_auth(), json={'language': 'de'})
     assert resumed.status_code == 200 and resumed.json['session']['code'] == code
     assert resumed.json['session']['language'] == 'de'
-    assert _phone(client, code).json['language'] == 'de'
+    assert _stored(db, code) == 'de'
+    # A screen that does not say its language leaves the session's as it is.
+    assert client.post(START.format('two-languages'), headers=_auth(), json={}).json['session']['language'] == 'de'
 
 
 def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):  # noqa: F811
@@ -80,9 +77,10 @@ def test_a_language_the_course_is_not_presented_in_becomes_its_own(live_env):  #
     for wanted in ('de', 'en', 42, None):
         changed = client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'language': wanted})
         assert changed.status_code == 200 and changed.json['session']['language'] == 'nl'
-    # A session from before the language was kept tells phones nothing, so they choose themselves.
+    assert _stored(db, code) == 'nl'
+    # A screen of an earlier version does not say its language; its session has none, and phones choose themselves.
     plain = client.post(START.format('pres-course'), headers=_auth(), json={'forceNew': True}).json['session']['code']
-    assert _phone(client, plain).json['language'] == ''
+    assert not _stored(db, plain)
 
 
 def test_a_beamer_opened_again_shows_the_closing_card_of_the_session_that_just_ended(live_env, monkeypatch):  # noqa: F811
