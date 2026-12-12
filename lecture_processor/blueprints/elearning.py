@@ -25,7 +25,7 @@ _VIDEO_FRAME_SOURCES = (
     'https://player.vimeo.com',
 )
 # Media bytes behind an asset id never change, so their responses may stay in the browser cache.
-_CACHEABLE_ASSET_ENDPOINTS = ('elearning.api_public_asset', 'elearning.api_expedition_asset')
+_CACHEABLE_ASSET_ENDPOINTS = ('elearning.api_public_asset', 'elearning.api_expedition_asset', 'elearning.api_public_live_asset')
 PUBLIC_WRITES_PER_LEARNER = 60
 PUBLIC_WRITES_PER_ADDRESS = 600
 
@@ -430,6 +430,11 @@ def api_live_session_presenter_state(code: str):
 @elearning_bp.route('/api/elearning/public/live/<code>', methods=['GET'])
 def api_public_live_state(code: str):
     return elearning_live.public_get_live_state(get_runtime(), code)
+
+
+@elearning_bp.route('/api/elearning/public/live/<code>/assets/<asset_id>', methods=['GET'])
+def api_public_live_asset(code: str, asset_id: str):
+    return elearning_live.public_get_live_asset(get_runtime(), code, asset_id)
 
 
 @elearning_bp.route('/api/elearning/public/live/<code>/answer', methods=['POST'])

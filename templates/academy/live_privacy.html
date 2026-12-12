@@ -7,14 +7,14 @@
   {% include 'academy/_favicons.html' %}
   {% include '_academy_locale_head.html' %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>{{ tr('Privacy') }} · xPEDitie Pijn</title>
+  <title>{{ tr('Privacy') }} · {{ xped_t('presenter.brandTitle') }}</title>
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
-<body class="xl-live-body xped-surface-scope" data-xped-theme="xped-warm-sand">
+<body class="xl-live-body xl-privacy-page xped-surface-scope" data-xped-theme="xped-warm-sand">
   <header class="xl-live-header">
     <div class="xl-live-brand">
       <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">
-      <strong>xPEDitie Pijn</strong>
+      <strong>{{ xped_t('presenter.brandTitle') }}</strong>
     </div>
     {% if live_code %}<span class="xl-code-badge" translate="no">{{ live_code[:3] }} {{ live_code[3:] }}</span>{% endif %}
   </header>
@@ -33,5 +33,6 @@
     {% if legal_contact_email %}<p>{{ xped_t('privacy.liveContact') }} <a href="mailto:{{ legal_contact_email }}">{{ legal_contact_email }}</a>.</p>{% endif %}
     <a class="btn primary" href="{{ back }}">{{ xped_t('live.backToSession') }}</a>
   </main>
+  <script defer src="{{ academy_script('js/academy-live-appearance.js') }}"></script>
 </body>
 </html>

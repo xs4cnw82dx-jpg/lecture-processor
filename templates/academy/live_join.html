@@ -6,7 +6,7 @@
   {% include 'academy/_favicons.html' %}
   {% include '_academy_locale_head.html' %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>{{ xped_t('live.pageTitle') }} · xPEDitie Pijn</title>
+  <title>{{ xped_t('live.pageTitle') }} · {{ xped_t('presenter.brandTitle') }}</title>
   <link rel="stylesheet" href="{{ academy_stylesheet('live_join') }}">
 </head>
 <body class="xl-live-body xped-surface-scope" data-live-code="{{ live_code }}" data-xped-theme="xped-warm-sand"
@@ -15,7 +15,7 @@
   <header class="xl-live-header">
     <div class="xl-live-brand">
       <img src="{{ url_for('static', filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="" class="xl-live-logo">
-      <strong>xPEDitie Pijn</strong>
+      <strong>{{ xped_t('presenter.brandTitle') }}</strong>
     </div>
     <span id="xl-code-badge" class="xl-code-badge" hidden translate="no"></span>
   </header>
@@ -30,7 +30,11 @@
   <p id="xl-announce" class="sr-only" role="status"></p>
 
   <dialog id="xl-viewer" class="xl-viewer" aria-label="{{ xped_t('live.showDrawing') }}">
-    <button type="button" id="xl-viewer-close" class="xl-secondary-btn">{{ xped_t('live.closeDrawing') }}</button>
+    <div class="xl-viewer-bar">
+      {# Only for a drawing wider than the screen, which slides sideways or fits once the phone is turned. #}
+      <p id="xl-viewer-hint" class="xl-viewer-hint" hidden>{{ xped_t('live.drawingWide') }}</p>
+      <button type="button" id="xl-viewer-close" class="xl-secondary-btn">{{ xped_t('live.closeDrawing') }}</button>
+    </div>
     <div id="xl-viewer-body" class="xl-viewer-body" tabindex="0"></div>
   </dialog>
 
@@ -41,6 +45,7 @@
 
   {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
   {# The shared icons, so the lock next to "Deelname is anoniem" is the one the beamer shows. #}
+  <script defer src="{{ academy_script('js/academy-live-appearance.js') }}"></script>
   <script defer src="{{ academy_script('js/elearning-icons.js') }}"></script>
   <script defer src="{{ academy_script('js/xped-balance.js') }}"></script>
   <script defer src="{{ academy_script('js/academy-live-participant.js') }}"></script>

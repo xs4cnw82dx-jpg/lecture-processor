@@ -22,6 +22,7 @@
   var announcer = doc.getElementById('xl-announce');
   var viewer = doc.getElementById('xl-viewer');
   var viewerBody = doc.getElementById('xl-viewer-body');
+  var viewerHint = doc.getElementById('xl-viewer-hint');
   var initialCode = (doc.body.dataset.liveCode || '').trim().toUpperCase();
 
   function read(key) {
@@ -94,9 +95,14 @@
     }
     return '';
   }
+  // The language the presenter presents in, when the course has it; else the page's own (a session from before
+  // sessions had a language).
   function displayLanguage() {
     var course = state.course;
-    return (course.enabledLanguages || []).includes(i18n.language) ? i18n.language : course.defaultLanguage || 'nl';
+    var enabled = course.enabledLanguages || [];
+    var presented = state.data && state.data.language;
+    if (presented && enabled.includes(presented)) return presented;
+    return enabled.includes(i18n.language) ? i18n.language : course.defaultLanguage || 'nl';
   }
 
   /* ---- What this phone remembers ---- */
@@ -513,11 +519,52 @@
     focusHeading();
   }
 
+  // The picture for the language this phone shows, when the author chose another one for it, as on the big screen.
+  function mediaFor(media, overrides) {
+    var own = overrides && overrides[displayLanguage()];
+    return own && own.kind && own.kind !== 'none' ? own : media;
+  }
+
+  /* A picture the author uploaded. One that storage could not give yet is asked for again a few times, two seconds
+     apart, as in the player; a short question without the picture first tells one that is gone (the session is
+     over, or the author removed it) apart, and that one leaves no broken image behind. */
+  var PICTURE_TRIES = 4;
+  function uploadedSource(img, url) {
+    var tries = 0;
+    function later() {
+      setTimeout(function () {
+        // Another address, so the browser asks the server again instead of repeating its failed answer.
+        if (img.isConnected) img.src = url + '?retry=' + tries;
+      }, 2000);
+    }
+    img.onerror = function () {
+      if (tries >= PICTURE_TRIES) {
+        img.remove();
+        return;
+      }
+      tries += 1;
+      fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (response) {
+        if (response.ok) later();
+        else img.remove();
+      }, later);
+    };
+    img.src = url;
+  }
+
   function picture(media, className) {
-    if (!media || media.kind !== 'xped' || !media.staticPath) return null;
+    var uploaded = !!(media && media.kind === 'asset' && media.assetId);
+    if (!uploaded && (!media || media.kind !== 'xped' || !media.staticPath)) return null;
     var img = el('img', className);
     img.decoding = 'async';
     img.alt = '';
+    // A picture the author uploaded comes through this session, for as long as it runs; in the editor's phone
+    // preview it comes from the editor.
+    if (uploaded) {
+      var preview = window.XpedPhonePreview;
+      if (preview && preview.assetUrl && preview.setMediaSource) preview.setMediaSource(img, preview.assetUrl(media.assetId));
+      else uploadedSource(img, '/api/elearning/public/live/' + encodeURIComponent(state.code) + '/assets/' + encodeURIComponent(media.assetId));
+      return img;
+    }
     // A room full of phones loads the light WebP; the original is only a fallback.
     img.onerror = function () {
       img.onerror = null;
@@ -537,7 +584,8 @@
 
   function renderWelcomeCard() {
     var card = el('section', 'xl-card xl-welcome-card');
-    var art = picture(state.data.startPage && state.data.startPage.heroMedia, 'xl-welcome-art');
+    var start = state.data.startPage || {};
+    var art = picture(mediaFor(start.heroMedia, start.heroMediaOverrides), 'xl-welcome-art');
     if (art) {
       art.width = 150;
       art.height = 150;
@@ -820,6 +868,12 @@
     add.type = 'submit';
     var chips = el('div', 'xl-word-chips xped-word-tags');
     var left = el('p', 'xl-hint xped-limit-meta');
+    // As the big screen counts words: one per person, whatever the capitals or spaces.
+    function same(word) { return word.replace(/\s+/g, ' ').trim().toUpperCase().toLowerCase(); }
+    function count() {
+      left.classList.remove('is-warn');
+      left.textContent = uiText('live.wordsUsed', { count: words.length, max: most });
+    }
     function draw() {
       chips.replaceChildren.apply(chips, words.map(function (word, index) {
         var chip = el('span', 'xl-word-chip xped-word-chip');
@@ -830,7 +884,7 @@
         return chip;
       }));
       form.hidden = words.length >= most;
-      left.textContent = uiText('live.wordsUsed', { count: words.length, max: most });
+      count();
     }
     async function change(next) {
       var before = words;
@@ -847,11 +901,20 @@
       event.preventDefault();
       var word = input.value.trim();
       if (!word) return;
+      // A word that is there already would only take a place: the field keeps it, and the line under it says so.
+      if (words.some(function (given) { return same(given) === same(word); })) {
+        left.textContent = uiText('live.wordTwice');
+        left.classList.add('is-warn');
+        announce(uiText('live.wordTwice'));
+        input.select();
+        return;
+      }
       input.value = '';
       dropDraft(blk);
       if (!await change(words.concat(word)) && !state.pending[blk.id]) input.value = word;
       if (!form.hidden) input.focus({ preventScroll: true });
     });
+    input.addEventListener('input', function () { if (left.classList.contains('is-warn')) count(); });
     form.append(input, add);
     draw();
     // As in the player: the field, how many words are left, then the words.
@@ -1084,11 +1147,26 @@
   function openDrawing(source, alt) {
     var img = el('img', 'xl-viewer-image');
     img.alt = alt || '';
+    img.addEventListener('load', viewerEdges);
     img.src = source;
     viewerBody.replaceChildren(img);
     viewer.showModal();
     viewerBody.scrollLeft = 0;
+    viewerEdges();
   }
+  /* A drawing wider than the screen says so above it, and fades at each side where more of it is, since a phone
+     shows no scroll bar. Turned sideways the phone shows it whole. */
+  function viewerEdges() {
+    if (!viewer.open) return;
+    var hidden = viewerBody.scrollWidth - viewerBody.clientWidth;
+    var at = Math.abs(viewerBody.scrollLeft);
+    viewerBody.dataset.more = [at > 1 ? 'start' : '', hidden - at > 1 ? 'end' : ''].join(' ').trim();
+    viewerHint.hidden = hidden <= 1;
+    if (hidden > 1) viewer.setAttribute('aria-describedby', viewerHint.id);
+    else viewer.removeAttribute('aria-describedby');
+  }
+  viewerBody.addEventListener('scroll', viewerEdges, { passive: true });
+  window.addEventListener('resize', viewerEdges);
   doc.getElementById('xl-viewer-close').classList.add('xped-btn', 'xped-btn-secondary');
   doc.getElementById('xl-viewer-close').addEventListener('click', function () { viewer.close(); });
 
@@ -1118,7 +1196,7 @@
     }
     blocks.forEach(function (blk) {
       if (blk.type === 'image') {
-        var img = picture(blk.data.media, 'xl-info-image');
+        var img = picture(mediaFor(blk.data.media, blk.data.mediaOverrides), 'xl-info-image');
         if (!img) return;
         img.alt = loc(blk.data.alt);
         // White parts of a framed picture need the same colour behind them as on the big screen.
@@ -1146,6 +1224,9 @@
         });
       }
       if (blk.type === 'data_table') {
+        // What the numbers stand for, as the big screen says above its table.
+        var heading = loc(blk.data.title);
+        if (heading && heading !== loc(slide.title) && heading !== text) card.append(el('h2', 'xl-table-title', heading));
         (blk.data.rows || []).forEach(function (line) {
           var row = el('div', 'xl-table-row');
           row.append(el('strong', '', loc(line.label)));
@@ -1156,6 +1237,7 @@
           });
           card.append(row);
         });
+        caption(blk);
       }
       if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkup) {
         var source = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkup);
@@ -1418,8 +1500,10 @@
       slideId(state.data),
       state.data.spotlightActive ? '1' : '0',
       state.data.isSpotlightHost ? '1' : '0',
+      state.data.full || '',
     ].join('|');
-    var key = head + '\n' + slideContent(state.data.currentSlide);
+    // The presenter may switch the language: the same slide is drawn again in it, and whoever was typing stays in place.
+    var key = head + '\n' + displayLanguage() + '\n' + slideContent(state.data.currentSlide);
     if (key === state.lastRenderedKey) {
       // Only switches changed: the question stays as it is, with its focus and its text.
       closeQuestions();
@@ -1434,6 +1518,8 @@
     var scrolled = window.scrollY;
     state.lastRenderedKey = key;
     state.lastRenderedHead = head;
+    var chosen = !!state.data.isSpotlightHost && !state.wasSpotlightHost;
+    state.wasSpotlightHost = !!state.data.isSpotlightHost;
     state.questionIds = [];
     if (!sameSlide) showStatus('', '');
 
@@ -1441,6 +1527,20 @@
       stopPolling();
       letSleep();
       renderEndedView();
+      return;
+    }
+
+    /* The session has no place for this phone: the room is full, or its network brought as many phones as one
+       network may. The phone keeps asking and joins as soon as a place frees up. */
+    if (state.data.full) {
+      var fullCard = el('section', 'xl-card xl-wait-card');
+      fullCard.append(
+        el('h1', 'xl-title', uiText('live.fullTitle')),
+        el('p', 'xl-sub', state.data.full === 'room' ? uiText('live.fullRoomHelp') : uiText('live.fullHelp')),
+      );
+      show(fullCard);
+      focusHeading();
+      announce(uiText('live.fullTitle'));
       return;
     }
 
@@ -1479,7 +1579,9 @@
       showReveal();
       showAnswerStatus();
       var first = questions[0];
-      if (!sameSlide) announce(uiText('live.newQuestion', { question: loc(first.data.question || first.data.statement || first.data.prompt || first.data.title) || loc(slide.title) }));
+      // Chosen for the big screen: that is the news, also on a question this phone already shows.
+      if (chosen) announce(uiText('live.youAreOnScreen'));
+      else if (!sameSlide) announce(uiText('live.newQuestion', { question: loc(first.data.question || first.data.statement || first.data.prompt || first.data.title) || loc(slide.title) }));
     } else {
       show(renderInfoSlide(slide));
       if (!sameSlide) announce(loc(slide.title) || uiText('live.lookAtScreenTitle'));
