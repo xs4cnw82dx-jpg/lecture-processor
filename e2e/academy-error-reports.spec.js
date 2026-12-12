@@ -7,7 +7,7 @@ const FIELDS = ['column', 'file', 'language', 'line', 'message', 'route', 'stack
 /* A script of the Studio's own that fails as it runs, served from the script folder. Each name fails with its own
    message, so a test can tell two errors apart. */
 async function serveFailingScripts(page) {
-  await page.route('**/static/js/test-failure-*.js', route => {
+  await page.route(/\/static\/js\/test-failure-[a-z]+\.js(\?.*)?$/, route => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
     const message = name.includes('second') ? 'Second failure'
       : 'Kapot bij https://xped.academy/vertalen/geheim-token-42 voor jan@example.test';
@@ -60,7 +60,7 @@ for (const [route, path, ready] of [
     await runScript(page, 'test-failure-first.js');
     expect((await answered).status()).toBe(204);
     // The same error again sends nothing; a different one does, after it.
-    await runScript(page, 'test-failure-first.js');
+    await runScript(page, 'test-failure-first.js?again');
     const second = page.waitForResponse(response => new URL(response.url()).pathname === ENDPOINT);
     await runScript(page, 'test-failure-second.js');
     await second;
