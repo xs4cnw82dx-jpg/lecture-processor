@@ -259,7 +259,8 @@ def _audience_course(exp: dict) -> dict:
         keep = public.get('defaultLanguage') or 'nl'
         _strip_languages(public, (set(model.SUPPORTED_LANGUAGES) - {keep}) | {'_review'})
         public['enabledLanguages'] = [keep]
-        return public
+        from lecture_processor.services import academy_drawing_library
+        return academy_drawing_library.localize(public, [keep])
 
 
 def _flatten_slides(public_exp: dict, notes_by_step: dict | None = None) -> list[dict]:

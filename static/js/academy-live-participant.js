@@ -84,6 +84,11 @@
     return node;
   }
 
+  /* The drawing of a step in the language shown: its own drawing for that language, or its drawing. */
+  function drawingOf(data) {
+    var own = data.drawingOverrides && data.drawingOverrides[displayLanguage()];
+    return own && own.svgMarkup ? own : data;
+  }
   function loc(val) {
     var courseLang = state.course.defaultLanguage || 'nl';
     if (typeof val === 'string') return val;
@@ -1126,10 +1131,10 @@
         card.append(img);
         caption(blk);
       }
-      if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkupMobile) {
+      if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && drawingOf(blk.data).svgMarkupMobile) {
         var upright = el('img', 'xl-info-drawing');
         upright.alt = loc(blk.data.alt);
-        upright.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkupMobile);
+        upright.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawingOf(blk.data).svgMarkupMobile);
         card.append(upright);
         caption(blk);
         return;
@@ -1158,7 +1163,7 @@
         });
       }
       if (blk.type === 'custom_visual' && blk.data.preset === 'custom-svg' && blk.data.svgMarkup) {
-        var source = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(blk.data.svgMarkup);
+        var source = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawingOf(blk.data).svgMarkup);
         card.append(button('xped-btn xped-btn-secondary xl-secondary-btn', uiText('live.showDrawing'), function () { openDrawing(source, loc(blk.data.alt)); }));
       }
     });

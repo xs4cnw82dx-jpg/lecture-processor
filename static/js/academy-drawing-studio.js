@@ -76,11 +76,15 @@
     get: function (id) { return request('drawings/' + encodeURIComponent(id)).then(function (data) { return data.drawing; }); },
     codes: function (ids) { return request('drawings?ids=' + ids.map(encodeURIComponent).join(',')).then(function (data) { return data.drawings; }); },
     create: function (fields) { return request('drawings', 'POST', fields); },
+    // A linked copy in another language. Resolves with { drawing, existing }: a version that exists comes back.
+    makeVersion: function (id, lang, fields) {
+      return request('drawings/' + encodeURIComponent(id) + '/versions', 'POST', Object.assign({}, fields || {}, { language: lang }));
+    },
     update: function (id, fields) { return request('drawings/' + encodeURIComponent(id), 'PUT', fields); },
     remove: function (id) { return request('drawings/' + encodeURIComponent(id), 'DELETE'); },
     purge: function (id, version) { return request('drawings/' + encodeURIComponent(id) + '/purge', 'DELETE', { trashVersion: version }); },
     restore: function (id) { return request('drawings/' + encodeURIComponent(id) + '/restore', 'POST'); },
-    createFolder: function (name) { return request('drawing-folders', 'POST', { name: name }); },
+    createFolder: function (name, lang) { return request('drawing-folders', 'POST', { name: name, language: lang || 'nl' }); },
     renameFolder: function (id, name) { return request('drawing-folders/' + encodeURIComponent(id), 'PATCH', { name: name }); },
     removeFolder: function (id) { return request('drawing-folders/' + encodeURIComponent(id), 'DELETE'); },
   };
@@ -159,6 +163,96 @@
     }
     art.xdItem = item;
     watcher.observe(art);
+  }
+
+  /* ---- Languages ----
+     The library has a section per language, named in its own language as in the editor's language menu. */
+  var LANGUAGES = ['nl', 'de'];
+  var SECTION_NAMES = { nl: 'Nederlands', de: 'Deutsch' };
+  function languageOf(item) { return item && LANGUAGES.indexOf(item.language) !== -1 ? item.language : 'nl'; }
+  /* The languages in the order a page shows them: `first` leads. */
+  function sections(first) {
+    var lead = LANGUAGES.indexOf(first) !== -1 ? first : 'nl';
+    return [lead].concat(LANGUAGES.filter(function (lang) { return lang !== lead; }));
+  }
+
+  /* ---- Versions in other languages of the drawings that come with the Academy ----
+     A step with such a drawing shows its version in each language by itself. The editor asks the server for those
+     versions by the fingerprint of the step's code, and the model shows them where a step has no drawing of its own. */
+  var found = {};
+  var asked = {};
+  var prints = {};
+  function versionKey(data) { return (data.svgMarkup || '') + '\u0000' + (data.svgMarkupMobile || ''); }
+  function digest(markup) {
+    if (!markup) return Promise.resolve('');
+    if (prints[markup]) return prints[markup];
+    prints[markup] = root.crypto.subtle.digest('SHA-256', new TextEncoder().encode(markup)).then(function (buffer) {
+      return Array.from(new Uint8Array(buffer)).map(function (byte) { return byte.toString(16).padStart(2, '0'); }).join('').slice(0, 32);
+    });
+    return prints[markup];
+  }
+  function lookupVersion(data, lang) {
+    var versions = found[versionKey(data)];
+    return versions && versions[lang] || null;
+  }
+  /* Looks up the versions for the drawing steps of `course` that were not looked up yet. Calls onFound when some
+     arrived. Without a secure page the steps show their own drawings. */
+  function watchVersions(course, onFound) {
+    var model = root.XpedElearningModel;
+    if (!course || !model || !root.crypto || !root.crypto.subtle || typeof TextEncoder !== 'function') return;
+    model.setDrawingVersions(lookupVersion);
+    var langs = (course.enabledLanguages || []).filter(function (lang) { return LANGUAGES.indexOf(lang) !== -1; });
+    var waiting = [];
+    (course.modules || []).forEach(function (mod) {
+      (mod.steps || []).forEach(function (step) {
+        (step.blocks || []).forEach(function (blk) {
+          var data = blk.data || {};
+          if (blk.type !== 'custom_visual' || data.preset !== 'custom-svg' || !data.svgMarkup) return;
+          langs.forEach(function (lang) {
+            var key = versionKey(data) + '\u0000' + lang;
+            if (asked[key]) return;
+            asked[key] = true;
+            waiting.push({ data: { svgMarkup: data.svgMarkup, svgMarkupMobile: data.svgMarkupMobile || '' }, lang: lang });
+          });
+        });
+      });
+    });
+    if (!waiting.length) return;
+    Promise.all(waiting.map(function (entry) {
+      return Promise.all([digest(entry.data.svgMarkup), digest(entry.data.svgMarkupMobile)]).then(function (pair) {
+        entry.print = pair[0] + '.' + pair[1];
+      });
+    })).then(function () {
+      var byLanguage = {};
+      waiting.forEach(function (entry) { (byLanguage[entry.lang] = byLanguage[entry.lang] || []).push(entry); });
+      return Promise.all(Object.keys(byLanguage).map(function (lang) {
+        var entries = byLanguage[lang];
+        var unique = Array.from(new Set(entries.map(function (entry) { return entry.print; })));
+        var pages = [];
+        for (var start = 0; start < unique.length; start += 40) pages.push(unique.slice(start, start + 40));
+        return Promise.all(pages.map(function (page) {
+          return fetch('/api/academy/drawing-versions?language=' + lang + '&prints=' + page.join(','), { credentials: 'same-origin' })
+            .then(function (response) { return response.ok ? response.json() : { versions: {} }; });
+        })).then(function (answers) {
+          var versions = Object.assign.apply(null, [{}].concat(answers.map(function (answer) { return answer.versions || {}; })));
+          var any = false;
+          entries.forEach(function (entry) {
+            var version = versions[entry.print];
+            if (!version) return;
+            var key = versionKey(entry.data);
+            found[key] = found[key] || {};
+            found[key][entry.lang] = version;
+            any = true;
+          });
+          return any;
+        });
+      }));
+    }).then(function (results) {
+      if (results.some(Boolean) && onFound) onFound();
+    }).catch(function () {
+      // The steps show their own drawings; a later render asks again.
+      waiting.forEach(function (entry) { delete asked[versionKey(entry.data) + '\u0000' + entry.lang]; });
+    });
   }
 
   function blocks() { return root.XpedElearningBlocks; }
@@ -456,6 +550,8 @@
     var picked = el('section', 'xd-picked');
     picked.hidden = true;
     var texts = el('details', 'xd-texts');
+    // A new version in another language opens with its words, which are what changes.
+    texts.open = !!options.openTexts;
     right.append(previewTabs, stage, noteList, palette, picked, texts);
     columns.append(left, right);
 
@@ -620,6 +716,7 @@
     save.type = 'submit';
     if (options.onRemove) actions.append(button(uiText('drawing.remove'), 'danger xd-remove', options.onRemove));
     if (options.onCopy) actions.append(button(uiText('drawing.copy'), '', function () { options.onCopy(fields()); }));
+    if (options.onVersion) actions.append(button(options.version.label, 'xd-version', function () { options.onVersion(fields()); }));
     actions.append(error, button(uiText('drawing.cancel'), '', function () { if (options.onCancel) options.onCancel(); }), save);
     form.append(columns, conflict, actions);
 
@@ -721,6 +818,7 @@
         onCancel: function () { view.box.close(); },
         onRemove: options.onRemove ? async function () { if (await options.onRemove()) view.box.close(); } : null,
         onCopy: options.onCopy ? async function (fields) { done = await options.onCopy(fields); view.box.close(); } : null,
+        onVersion: options.version ? function (fields) { done = options.version.run(fields); view.box.close(); } : null,
         // Closes the editor; the page opens the newest version of the drawing.
         onReload: options.reloadable ? function () { done = { reload: true }; view.box.close(); } : null,
       }));
@@ -731,7 +829,7 @@
     });
   }
 
-  function card(drawing, folderName, onOpen) {
+  function card(drawing, folderName, onOpen, note) {
     var item = el('li', 'xd-card');
     var open = el('button', 'xd-card-open');
     open.type = 'button';
@@ -747,14 +845,20 @@
       source.title = drawing.fromCourse.title;
       text.append(source);
     }
+    // For example: the German version of the drawing on this step.
+    if (note) text.append(el('small', 'xd-card-note', note));
     open.append(art, text);
     open.addEventListener('click', function () { onOpen(drawing); });
     item.append(open);
     return item;
   }
 
-  /* Choosing a drawing from the library for a slide. Resolves with the drawing, or null. */
+  /* Choosing a drawing from the library for a slide. Resolves with the drawing, or null.
+     options.language: the section shown first, the course's language or the language a step gets a drawing for.
+     options.linkedTo: the library drawing on the step; its version in that language comes first.
+     options.withVersions: the chosen drawing also carries the code of its versions in other languages (`versions`). */
   function pick(options) {
+    options = options || {};
     return new Promise(function (resolve) {
       var view = dialog(uiText('drawing.pickTitle'), true);
       var chosen = null;
@@ -766,40 +870,45 @@
       search.setAttribute('aria-label', uiText('drawing.search'));
       var searchBox = el('span', 'xd-search xd-pick-search');
       searchBox.append(search);
+      var order = sections(options.language);
+      var languageTabs = el('div', 'ac-segments xd-language-tabs');
+      languageTabs.setAttribute('role', 'group');
+      languageTabs.setAttribute('aria-label', uiText('drawing.languages'));
       var folders = el('div', 'ac-segments xd-folder-tabs');
       folders.setAttribute('role', 'group');
       folders.setAttribute('aria-label', uiText('drawing.fieldFolder'));
       var grid = el('ul', 'xd-grid');
-      view.body.append(searchBox, folders, status, grid);
+      var head = el('div', 'xd-pick-head');
+      head.append(languageTabs, searchBox);
+      view.body.append(head, folders, status, grid);
       view.box.addEventListener('close', function () { resolve(chosen); });
       view.box.showModal();
       var data = null;
+      var section = order[0];
       var folder = '*';
-      function show() {
-        var words = search.value.trim().toLowerCase();
-        var names = {};
-        data.folders.forEach(function (item) { names[item.id] = item.name; });
-        var list = data.drawings.filter(function (item) {
-          return (folder === '*' || item.folder === folder || (folder === '' && !names[item.folder])) && (!words || item.title.toLowerCase().indexOf(words) !== -1);
+      function choose(picked) {
+        grid.setAttribute('aria-busy', 'true');
+        var linked = picked.linked || {};
+        var others = options.withVersions ? Object.keys(linked).filter(function (lang) {
+          return lang !== languageOf(picked) && data.drawings.some(function (item) { return item.id === linked[lang]; });
+        }) : [];
+        Promise.all([full(picked)].concat(others.map(function (lang) {
+          var item = data.drawings.find(function (entry) { return entry.id === linked[lang]; });
+          return full(item).then(function (drawing) { return [lang, drawing]; });
+        }))).then(function (list) {
+          chosen = Object.assign({}, list[0], { versions: {} });
+          list.slice(1).forEach(function (pair) { chosen.versions[pair[0]] = pair[1]; });
+          view.box.close();
+        }, function () {
+          grid.removeAttribute('aria-busy');
+          status.hidden = false;
+          status.textContent = uiText('drawing.loadFailed');
         });
-        grid.replaceChildren.apply(grid, list.map(function (item) {
-          return card(item, names[item.folder], function (picked) {
-            grid.setAttribute('aria-busy', 'true');
-            full(picked).then(function (drawing) { chosen = drawing; view.box.close(); }, function () {
-              grid.removeAttribute('aria-busy');
-              status.hidden = false;
-              status.textContent = uiText('drawing.loadFailed');
-            });
-          });
-        }));
-        status.hidden = Boolean(list.length);
-        status.textContent = uiText('drawing.emptySearch');
       }
-      search.addEventListener('input', show);
-      library.list().then(function (result) {
-        data = result;
-        var entries = [['*', uiText('drawing.all')]].concat(result.folders.map(function (item) { return [item.id, item.name]; }));
-        entries.forEach(function (entry) {
+      function drawFolders() {
+        var entries = [['*', uiText('drawing.all')]].concat(data.folders.filter(function (item) { return languageOf(item) === section; })
+          .map(function (item) { return [item.id, item.name]; }));
+        folders.replaceChildren.apply(folders, entries.map(function (entry) {
           var tab = el('button', '', entry[1]);
           tab.type = 'button';
           tab.setAttribute('aria-pressed', String(entry[0] === folder));
@@ -808,25 +917,69 @@
             folders.querySelectorAll('button').forEach(function (other) { other.setAttribute('aria-pressed', String(other === tab)); });
             show();
           });
-          folders.append(tab);
+          return tab;
+        }));
+      }
+      function show() {
+        var words = search.value.trim().toLowerCase();
+        var names = {};
+        data.folders.forEach(function (item) { names[item.id] = item.name; });
+        var linked = data.drawings.find(function (item) { return item.id === options.linkedTo; });
+        var version = linked && (linked.linked || {})[section];
+        var list = data.drawings.filter(function (item) {
+          return languageOf(item) === section && (folder === '*' || item.folder === folder || (folder === '' && !names[item.folder]))
+            && (!words || item.title.toLowerCase().indexOf(words) !== -1);
         });
+        // The version of the step's own drawing in this language leads.
+        list.sort(function (a, b) { return (b.id === version) - (a.id === version); });
+        grid.replaceChildren.apply(grid, list.map(function (item) {
+          return card(item, names[item.folder], choose, item.id === version ? uiText('drawing.versionOfStep') : '');
+        }));
+        status.hidden = Boolean(list.length);
+        status.textContent = uiText('drawing.emptySearch');
+      }
+      search.addEventListener('input', show);
+      library.list().then(function (result) {
+        data = result;
+        order.forEach(function (lang) {
+          var count = data.drawings.filter(function (item) { return languageOf(item) === lang; }).length;
+          var tab = el('button', '');
+          tab.type = 'button';
+          tab.lang = lang;
+          tab.dataset.language = lang;
+          tab.setAttribute('aria-pressed', String(lang === section));
+          tab.append(el('span', '', SECTION_NAMES[lang]), el('span', 'xd-tab-count', xped.i18n ? xped.i18n.number(count) : String(count)));
+          tab.addEventListener('click', function () {
+            section = lang;
+            folder = '*';
+            languageTabs.querySelectorAll('button').forEach(function (other) { other.setAttribute('aria-pressed', String(other === tab)); });
+            drawFolders();
+            show();
+          });
+          languageTabs.append(tab);
+        });
+        drawFolders();
         show();
         search.focus();
       }, function () { status.textContent = uiText('drawing.loadFailed'); });
-      if (options && options.signal) options.signal.addEventListener('abort', function () { view.box.close(); });
+      if (options.signal) options.signal.addEventListener('abort', function () { view.box.close(); });
     });
   }
 
   /* Keeping the drawing of a slide in the library. Resolves with the saved drawing, or null.
      origin ({ course, block }) names the slide, so the entry its drawing already got by itself becomes this one. */
-  function keep(drawing, origin) {
+  function keep(drawing, origin, lang) {
+    var language = LANGUAGES.indexOf(lang) !== -1 ? lang : 'nl';
     return library.list().then(function (result) {
-      return openEditor({ heading: uiText('drawing.keepTitle'), drawing: drawing, folders: result.folders, onSave: function (fields) {
-        return library.create(origin ? Object.assign({}, fields, { fromSlide: origin }) : fields).then(function (saved) { return saved.drawing; });
+      var folders = result.folders.filter(function (item) { return languageOf(item) === language; });
+      return openEditor({ heading: uiText('drawing.keepTitle'), drawing: drawing, folders: folders, onSave: function (fields) {
+        var sent = Object.assign({}, fields, { language: language }, origin ? { fromSlide: origin } : {});
+        return library.create(sent).then(function (saved) { return saved.drawing; });
       } });
     });
   }
 
   root.XpedDrawingStudio = { editor: editor, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
-    closePopover: closePopover, library: library, full: full, colourName: colourName, render: render };
+    closePopover: closePopover, library: library, full: full, colourName: colourName, render: render,
+    LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions };
 })(window);

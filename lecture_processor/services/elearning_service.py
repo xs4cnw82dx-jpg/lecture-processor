@@ -1311,6 +1311,8 @@ def exchange_grant(runtime):
 
 
 def save_translations(runtime, expedition_id: str):
+    before = []
+
     def txn(unit):
         _, current, role, _, grant_lang = access(runtime, expedition_id, 'translate', unit=unit)
         body = payload()
@@ -1332,6 +1334,7 @@ def save_translations(runtime, expedition_id: str):
         patched = model.apply_translation_patch(
             current, target_lang, text_updates, media_updates, canonical_source=current_app.config.get('XPED_ACADEMY'),
         )
+        before.append(current)
         if current_app.config.get('XPED_ACADEMY') and patched == current:
             return current, role, grant_lang, None, True
         elearning_storage.attach_new_media(unit, current, patched)
@@ -1344,6 +1347,9 @@ def save_translations(runtime, expedition_id: str):
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
+    if not conflicts and not unchanged and media_updates_of(payload()):
+        # A drawing chosen for a language also goes to the shared library.
+        _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
         details = {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}
         if payload().get('originals') is None:
@@ -1352,6 +1358,10 @@ def save_translations(runtime, expedition_id: str):
             return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
         return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409
     return jsonify(expedition=_public_studio_view(saved, role, grant_lang), **({'unchanged': True} if unchanged else {}))
+
+
+def media_updates_of(body):
+    return body.get('mediaUpdates') if isinstance(body, dict) and isinstance(body.get('mediaUpdates'), dict) else {}
 
 
 def export_translations_csv(runtime, expedition_id: str):
@@ -1728,6 +1738,9 @@ def _public_course(exp):
     public['enabledLanguages'] = available
     if public['defaultLanguage'] not in available:
         public['defaultLanguage'] = available[0]
+    # A drawing that comes with the Academy shows its version in each offered language.
+    from lecture_processor.services import academy_drawing_library
+    academy_drawing_library.localize(public, available)
 
     # The public copy also omits unoffered text and language-specific media.
     # The stored expedition and its author export preserve the full historical document.

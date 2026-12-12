@@ -1273,11 +1273,13 @@
       cvStage.appendChild(svgB);
     } else if (preset === 'custom-svg' && data.svgMarkup) {
       var altText = Model.getLocalized(data.alt, lang, defLang) || cvt || '';
-      var inlineArt = renderSafeInlineSvg(data.svgMarkup, altText);
+      // A step can show another drawing in this language, for example one with German words.
+      var art = Model.drawingFor ? Model.drawingFor(data, lang) : data;
+      var inlineArt = renderSafeInlineSvg(art.svgMarkup, altText);
       if (inlineArt) {
         cvStage.appendChild(inlineArt);
         // The upright version takes over on a phone. Only the visible one is announced.
-        var uprightArt = !editable && data.svgMarkupMobile && renderSafeInlineSvg(data.svgMarkupMobile, altText);
+        var uprightArt = !editable && art.svgMarkupMobile && renderSafeInlineSvg(art.svgMarkupMobile, altText);
         if (uprightArt) {
           inlineArt.classList.add('is-wide');
           uprightArt.classList.add('is-upright');
@@ -1286,12 +1288,12 @@
         if (interactive && !editable && !uprightArt) {
           var enlarge = el('button', 'xped-enlarge', Model.ui(lang, 'enlargeDrawing'));
           enlarge.type = 'button';
-          enlarge.addEventListener('click', function () { openDrawing(data.svgMarkup, altText, lang, enlarge); });
+          enlarge.addEventListener('click', function () { openDrawing(art.svgMarkup, altText, lang, enlarge); });
         }
       } else {
         var illustration = el('img', 'xped-custom-svg-art');
         illustration.alt = altText;
-        illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svgMarkup);
+        illustration.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art.svgMarkup);
         cvStage.appendChild(illustration);
       }
     } else {

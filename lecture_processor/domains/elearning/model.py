@@ -262,6 +262,9 @@ def drawing_markups(course: object) -> frozenset:
                 data = block.get('data') if isinstance(block.get('data'), dict) else {}
                 codes = [data.get('svgMarkup'), data.get('svgMarkupMobile')]
                 codes += [option.get('svgMarkup') for option in items(data, 'options')]
+                own = data.get('drawingOverrides') if isinstance(data.get('drawingOverrides'), dict) else {}
+                codes += [code for version in own.values() if isinstance(version, dict)
+                          for code in (version.get('svgMarkup'), version.get('svgMarkupMobile'))]
                 found.update(code for code in codes if isinstance(code, str) and code)
     return frozenset(found)
 
@@ -691,6 +694,31 @@ def _normalize_media_overrides(raw: object, kind: str = 'image') -> dict:
             if ref['kind'] != 'none':
                 overrides[lang] = ref
     return overrides
+
+
+def _library_id(value: object) -> str:
+    library_id = str(value or '').strip()
+    return library_id if _ID_RE.fullmatch(library_id) else ''
+
+
+def normalize_drawing_version(raw: object) -> dict:
+    """A slide's drawing for one language: its wide code, an upright code and the library drawing it came from."""
+    if not isinstance(raw, dict):
+        return {}
+    wide = sanitize_svg_markup(raw.get('svgMarkup', ''))
+    if not wide:
+        return {}
+    version = {'svgMarkup': wide, 'svgMarkupMobile': sanitize_svg_markup(raw.get('svgMarkupMobile', ''))}
+    if library_id := _library_id(raw.get('libraryId')):
+        version['libraryId'] = library_id
+    return version
+
+
+def _normalize_drawing_overrides(raw: object) -> dict:
+    """The drawings a slide shows in particular languages instead of its own drawing. Older slides have none."""
+    if not isinstance(raw, dict):
+        return {}
+    return {lang: version for lang in SUPPORTED_LANGUAGES if (version := normalize_drawing_version(raw.get(lang)))}
 
 
 def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_OPTIONS) -> list[dict]:
@@ -1173,6 +1201,9 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         library_id = str(data.get('libraryId') or '').strip()
         if _ID_RE.fullmatch(library_id):
             norm_data['libraryId'] = library_id
+        # A drawing of its own for a language, for example one with German words for German learners.
+        if overrides := _normalize_drawing_overrides(data.get('drawingOverrides')):
+            norm_data['drawingOverrides'] = overrides
         if preset_anim == 'percentage':
             try:
                 percentage = float(data.get('percentage', 50))
@@ -1533,6 +1564,9 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True):
                     # A check-up's choices are translated with the question it repeats.
                     if key == 'options' and data.get('checkupOf'):
                         continue
+                    # Drawings per language are chosen, not typed.
+                    if key == 'drawingOverrides':
+                        continue
                     f_label = FIELD_LOCATION_LABELS.get(key, key)
                     if isinstance(value, dict) and all(lang in value for lang in SUPPORTED_LANGUAGES):
                         yield (f'{b_prefix}.{key}', f'{b_label} · {f_label}', value)
@@ -1831,11 +1865,17 @@ def translation_conflicts(course, target, texts, media, originals):
                         if block['id'] in assets:
                             raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
                         data = block['data']
+                        if block['type'] == 'custom_visual':
+                            # The drawing chosen last for a language counts.
+                            assets[block['id']] = None
+                            continue
                         assets[block['id']] = (block['type'], data.get('url') if block['type'] == 'video' else data.get('media'),
                                               data.get('mediaOverrides') or {})
         for key, value in media.items():
             if key not in assets:
                 conflicts['media'].append(key)
+                continue
+            if assets[key] is None:
                 continue
             kind, original, overrides = assets[key]
             saved = overrides.get(target)
@@ -1908,6 +1948,9 @@ def apply_translation_patch(
                 updated['startPage']['heroMediaOverrides'] = overrides
                 continue
             blk = block_index.get(target_id)
+            if blk and blk['type'] == 'custom_visual':
+                _translate_drawing(blk['data'], tgt, raw_media)
+                continue
             if not blk or blk['type'] not in ('video', 'image', 'audio'):
                 raise ElearningError(f'Unknown media override target: {target_id}', 400)
             overrides = dict(blk['data'].get('mediaOverrides') or {})
@@ -1930,6 +1973,24 @@ def apply_translation_patch(
             blk['data']['mediaOverrides'] = overrides
 
     return updated
+
+
+def _translate_drawing(data: dict, lang: str, raw: object) -> None:
+    """Sets or removes a drawing step's own drawing for one language. Without one, the step shows its source drawing."""
+    if isinstance(raw, dict) and isinstance(raw.get('svgMarkup'), str) and len(raw['svgMarkup'].strip()) > 2 * MAX_SVG_CHARS:
+        raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
+    version = normalize_drawing_version(raw) if raw else {}
+    if raw and not version:
+        raise ElearningError('This code is not a drawing. Choose another drawing.', 400)
+    if any(len(code) > MAX_SVG_CHARS for code in version.values()):
+        raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
+    overrides = {key: value for key, value in (data.get('drawingOverrides') or {}).items() if key != lang}
+    if version:
+        overrides[lang] = version
+    if overrides:
+        data['drawingOverrides'] = overrides
+    else:
+        data.pop('drawingOverrides', None)
 
 
 def csv_field_version(text: str) -> str:
