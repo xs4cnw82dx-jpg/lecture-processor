@@ -206,6 +206,9 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
                 if ((name == 'tr' and len(call.args) == 1 or name == 'xped_t' and call.args)
                         and isinstance(call.args[0], nodes.Const)):
                     expected.add(call.args[0].value)
+                # xped_t_all gives the page the named messages in every language.
+                if name == 'xped_t_all':
+                    expected.update(arg.value for arg in call.args if isinstance(arg, nodes.Const))
 
     # The API returns stable English messages shared with LP. Only the Academy UI
     # translates these known messages. An old tab can also receive localized recovery copy directly.

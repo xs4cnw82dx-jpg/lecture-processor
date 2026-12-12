@@ -481,6 +481,19 @@
 @media (max-width: 920px) {
   [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active) .el-rail-move { display: none; }
 }
+/* A touch screen beside the canvas shows the move buttons, a finger wide, only on the chosen step and its station,
+   so the other names keep the row. The others stay for screen readers, out of sight. */
+@media (min-width: 921px) and (hover: none) {
+  [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active) > .el-rail-move,
+  [data-product="academy"] .el-outline-rail .el-module-group:not(:has(.el-step-line.is-active)) > .el-module-head > .el-rail-move {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  /* On the chosen step and its station they take a line of their own under the name. */
+  [data-product="academy"] .el-outline-rail .el-step-line.is-active,
+  [data-product="academy"] .el-outline-rail .el-module-group:has(.el-step-line.is-active) > .el-module-head { flex-wrap: wrap; }
+  [data-product="academy"] .el-outline-rail .el-step-line.is-active > .el-rail-move,
+  [data-product="academy"] .el-outline-rail .el-module-group:has(.el-step-line.is-active) > .el-module-head > .el-rail-move { flex-basis: 100%; justify-content: flex-end; }
+}
 
 /* The labels of the settings tabs start at the panel's gutter, in line with the headings below (14px, as
    #el-inspector-body). A tab reaches 4px past its label on each side, so the line under the chosen tab and the

@@ -428,3 +428,25 @@ test.describe('on a phone', () => {
     }
   });
 });
+
+test.describe('on a touch tablet beside the canvas', () => {
+  test.use({ viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true });
+
+  test('only the chosen step and its station show their move buttons, so every name keeps its row', async ({ academyPage: page, academyOrigin, request }) => {
+    const course = await makeCourse(request, academyOrigin);
+    await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?step=stp_b');
+    await expect(page.locator('.el-step-row[data-step-id="stp_b"]')).toHaveAttribute('aria-current', 'step');
+    const widths = await page.locator('.el-outline-rail').evaluate(rail => ({
+      steps: [...rail.querySelectorAll('.el-step-title')].map(node => node.getBoundingClientRect().width),
+      stations: [...rail.querySelectorAll('.el-module-title-btn')].map(node => node.getBoundingClientRect().width),
+    }));
+    for (const width of [...widths.steps, ...widths.stations]) expect(width).toBeGreaterThan(80);
+    // The chosen step's buttons are a finger wide; the others stay in reach of a screen reader.
+    const chosen = page.getByRole('button', { name: 'Stap Pijn is een alarm, geen schademeter omlaag verplaatsen' });
+    await expect(chosen).toBeVisible();
+    expect((await chosen.boundingBox()).width).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole('button', { name: 'Stap Anatomie-lesje omlaag verplaatsen' })).toHaveCount(1);
+    await chosen.tap();
+    await expect.poll(async () => (await readCourse(request, academyOrigin, course.id)).modules[0].steps.map(step => step.id)).toEqual(['stp_a', 'stp_c', 'stp_b']);
+  });
+});
