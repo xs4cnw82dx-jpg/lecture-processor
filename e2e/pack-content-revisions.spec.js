@@ -6,10 +6,17 @@ const { createServer } = require('node:net');
 const { resolve } = require('node:path');
 const { installAccountFixture } = require('./helpers/batch-fixture');
 test.describe.configure({ mode: 'parallel' });
-// The Study Library scrolls smoothly and slides an opened pack in. When a click target is still
-// moving, Playwright scrolls it into view and tries again, and during a smooth scroll that click
-// can land beside it and do nothing. Without motion the page holds still for every click.
+// The Study Library scrolls smoothly and slides an opened pack, a disclosure or the Builder in.
+// When a click target is still moving, Playwright scrolls it into view and tries again, and during
+// a smooth scroll that click can land beside it and do nothing. Most tests here are about saving,
+// so they run without motion; the rendered recovery tests keep it and wait until the page settles.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+// Waits until no animation or transition with an end is still running.
+async function settle(page) {
+  await expect.poll(() => page.evaluate(() => document.getAnimations()
+    .filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBe(0);
+}
 
 async function realPlannedResponse() {
   const port = await new Promise(resolve => {
@@ -157,9 +164,12 @@ async function openPack(page) {
   await page.goto('/study?pack_id=a');
   await expect(page.locator('#pack-title')).toHaveValue('Revision pack');
   await expect(page.locator('#notes-view')).toContainText('Shared synthetic notes');
+  await settle(page);
 }
 
 async function openCards(page) {
+  await expect(page.locator('#editor-tab-flashcards')).toBeVisible();
+  await settle(page);
   await page.locator('#editor-tab-flashcards').click();
   // Library card rows start closed; Edit opens the first one for editing.
   if (!await page.locator('#editor-card-back-0').isVisible()) await page.locator('#flashcard-editor-list [data-row-index="0"] > summary').click();
@@ -390,8 +400,14 @@ test('a rejected pagehide card draft remains recoverable after reloading the pac
 });
 
 const draftRecords = page => page.evaluate(() => window.LectureProcessorStudyCache.listPending('a', 'pack-edit', { packId: 'a' }).records);
-const recoverDraft = page => page.locator('#pack-edit-notice [data-edit-action="recover"]').click();
-const reviewDraft = page => page.locator('#pack-edit-notice [data-edit-action="review"]').click();
+const noticeAction = async (page, action) => {
+  const button = page.locator(`#pack-edit-notice [data-edit-action="${action}"]`);
+  await expect(button).toBeVisible();
+  await settle(page);
+  await button.click();
+};
+const recoverDraft = page => noticeAction(page, 'recover');
+const reviewDraft = page => noticeAction(page, 'review');
 
 for (const editor of ['inline cards', 'Builder notes']) {
   test(`planned session response remains an editable baseline for ${editor}`, async ({ page }) => {
@@ -891,6 +907,9 @@ test('sign-out during create entry cannot reopen a Builder without an account', 
   expect(state.errors).toEqual([]);
 });
 
+test.describe('with motion', () => {
+// These tests check the animations and the look of the recovery screens, so they keep the motion.
+test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 for (const language of ['en', 'nl']) for (const width of [1440, 375]) for (const theme of ['light', 'dark']) {
   test(`rendered recovery ${language} ${width} ${theme}`, async ({ page }, testInfo) => {
     const state = makeState(); state.rejectContent = true;
@@ -955,7 +974,10 @@ for (const language of ['en', 'nl']) for (const width of [1440, 375]) for (const
     await recoverDraft(page); await reviewDraft(page);
     await page.locator('#pack-edit-review-save').click(); // Explicitly keep the saved version.
     await expect(notice).toBeHidden();
-    await page.locator('#open-builder-btn').click(); await page.locator('#builder-tab-flashcards').click();
+    await page.locator('#open-builder-btn').click();
+    await expect(page.locator('#builder-tab-flashcards')).toBeVisible();
+    await settle(page);
+    await page.locator('#builder-tab-flashcards').click();
     await page.locator('#builder-fc-back-0').fill('Builder changes for comparison');
     await expect(page.locator('#builder-edit-notice')).toBeVisible();
     await expectBuilderNoticeToFit(page);
@@ -975,3 +997,4 @@ for (const language of ['en', 'nl']) for (const width of [1440, 375]) for (const
     await expectStudyAssets(state);
   });
 }
+});
