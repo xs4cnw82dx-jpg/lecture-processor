@@ -4,7 +4,8 @@ for (const language of ['nl', 'de']) {
   test('drawing empty states explain the current folder and recover from search in ' + language, async ({ academyPage: page, academyOrigin, request }, info) => {
     const headers = { Authorization: 'Bearer academy-preview-token' };
     const name = 'Audit ' + language;
-    await request.post(academyOrigin + '/api/academy/drawing-folders', { headers, data: { name } });
+    // The section of the interface's language opens first; the folder stands in that section.
+    await request.post(academyOrigin + '/api/academy/drawing-folders', { headers, data: { name, language } });
     await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(academyOrigin + '/tekeningen');

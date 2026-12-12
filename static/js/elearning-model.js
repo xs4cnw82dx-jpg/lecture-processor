@@ -1861,6 +1861,8 @@
           Object.keys(data).forEach(function (k) {
             if (blk.type === 'reflection' && k === 'helperNote') return;
             if (k === 'options' && data.checkupOf) return;
+            // Drawings per language are chosen, not typed.
+            if (k === 'drawingOverrides') return;
             var fLab = FIELD_LABELS[k] || k.replace(/([a-z])([A-Z])/g, '$1 $2');
             var val = data[k];
             if (val && typeof val === 'object' && !Array.isArray(val) && ('nl' in val && 'en' in val && 'de' in val)) {
@@ -1911,6 +1913,43 @@
       });
     });
     return items;
+  }
+
+  /* The drawing a step shows in one language: its own drawing for that language, a version that comes with the
+     Academy (a page may register where to find those), or the step's drawing. Has svgMarkup and svgMarkupMobile. */
+  var drawingVersions = null;
+  function setDrawingVersions(find) { drawingVersions = typeof find === 'function' ? find : null; }
+  function drawingFor(data, lang) {
+    var source = data || {};
+    var own = source.drawingOverrides && source.drawingOverrides[lang];
+    if (own && own.svgMarkup) return own;
+    var found = drawingVersions && source.svgMarkup ? drawingVersions(source, lang) : null;
+    return found && found.svgMarkup ? found : source;
+  }
+  /* True when the words of a drawing are words: two letters in a row in one of its texts. Titles do not count. */
+  function drawingHasWords(markup) {
+    var texts = String(markup || '').match(/<text\b[^>]*>[\s\S]*?<\/text>/g) || [];
+    return texts.some(function (text) { return /\p{L}{2}/u.test(text.replace(/<[^>]*>/g, ' ')); });
+  }
+  /* The drawing steps of a course for translating into `targetLang`: whether a step's drawing has words, and the
+     drawing of its own for that language. */
+  function extractDrawingTranslationRows(exp, targetLang) {
+    var rows = [];
+    ((exp && exp.modules) || []).forEach(function (mod, mIdx) {
+      (mod.steps || []).forEach(function (step, sIdx) {
+        (step.blocks || []).forEach(function (blk) {
+          var data = blk.data || {};
+          if (blk.type !== 'custom_visual' || data.preset !== 'custom-svg' || !data.svgMarkup) return;
+          var own = data.drawingOverrides && data.drawingOverrides[targetLang];
+          rows.push({
+            blockId: blk.id, block: blk, moduleIndex: mIdx, stepIndex: sIdx, step: step,
+            hasWords: drawingHasWords(data.svgMarkup) || drawingHasWords(data.svgMarkupMobile),
+            own: own && own.svgMarkup ? own : null,
+          });
+        });
+      });
+    });
+    return rows;
   }
 
   function analyzeStepReadability(step, lang, defaultLang) {
@@ -2236,6 +2275,10 @@
     createExpeditionPreset: createExpeditionPreset,
     extractTranslationRows: extractTranslationRows,
     extractMediaTranslationRows: extractMediaTranslationRows,
+    extractDrawingTranslationRows: extractDrawingTranslationRows,
+    drawingFor: drawingFor,
+    drawingHasWords: drawingHasWords,
+    setDrawingVersions: setDrawingVersions,
     analyzeStepReadability: analyzeStepReadability,
     getTranslationStats: getTranslationStats,
     enableDialogLightDismissFallback: enableDialogLightDismissFallback,
