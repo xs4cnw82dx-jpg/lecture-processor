@@ -1568,9 +1568,8 @@ def public_get_live_state(runtime, raw_code: str):
     # a slide change nothing on a phone, so they cost a room of phones no new download.
     shown = (int(session_doc.get('currentSlideIndex') or 0), int(bool(session_doc.get('votingLocked'))),
              int(bool(session_doc.get('resultsVisible'))), int(bool(session_doc.get('revealCorrect'))))
-    language = session_doc.get('language') or ''
     etag = (f'"{shown[0]}.{"".join(map(str, shown[1:]))}-{course["version"]}-{int(is_spotlight_host)}'
-            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}-{language}"')
+            f'-{int(spotlight_active)}-{int(stores)}-{status}-{entry["epoch"]}"')
     if not renew and request.headers.get('If-None-Match') == etag:
         return _phone_headers(make_response('', 304), etag, entry)
 
@@ -1594,8 +1593,6 @@ def public_get_live_state(runtime, raw_code: str):
         title=course['exp'].get('title', ''),
         defaultLanguage=audience.get('defaultLanguage', 'nl'),
         enabledLanguages=audience.get('enabledLanguages') or [audience.get('defaultLanguage', 'nl')],
-        # The language the presenter presents in; '' for a session of an earlier version.
-        language=language,
         startPage=audience.get('startPage') or {},
         slideIndex=int(session_doc.get('currentSlideIndex') or 0),
         totalSlides=len(course['slides']),

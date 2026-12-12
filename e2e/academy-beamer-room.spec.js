@@ -300,7 +300,7 @@ test('opened again after the end, the beamer shows the closing card; the next se
   await expect(page.locator('.xp-lobby .xp-qr-code-big')).not.toHaveText(code.slice(0, 3) + ' ' + code.slice(3));
 });
 
-test('the room reads the language that is presented, while the presenter keeps their own; phones are told which', async ({ academyPage: page, academyOrigin, request }) => {
+test('the room reads the language that is presented, while the presenter keeps their own; the session keeps it', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   // A German course, presented by a Dutch presenter, without a subtitle on its waiting screen.
   const { code } = await present(page, academyOrigin, request, course => {
@@ -322,8 +322,9 @@ test('the room reads the language that is presented, while the presenter keeps t
   await expect(lobby.locator('.xp-lobby-join')).toHaveText('Oder gehen Sie zu ' + host + '/doe-mee und geben Sie diesen Code ein.');
   await expect(page.locator('#xp-slide-counter')).toHaveText('Wartebildschirm');
   await expect(page.locator('#xp-btn-next .xp-dock-label')).toHaveText('Volgende');
-  const phone = await (await request.get(academyOrigin + '/api/elearning/public/live/' + code + '?sid=lrn_lang_phone_1')).json();
-  expect(phone.language).toBe('de');
+  // The session keeps the language it is presented in, for the phones.
+  const { session } = await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: AUTH })).json();
+  expect(session.language).toBe('de');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#xp-participant-pill')).toHaveText(/^\d+ (Person|Personen)$/);
   await expect(page.locator('.xp-live-empty')).toHaveText('Teilnehmende können jetzt auf dem Smartphone antworten');
