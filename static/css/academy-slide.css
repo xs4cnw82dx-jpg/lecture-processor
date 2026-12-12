@@ -29,6 +29,61 @@
   /* The bars of the answers that were not right, once the right one is shown. */
   --xp-quiet: #cdc5b6;
 }
+/* The beamer is light in every theme. A laptop in dark mode, or the Studio set to dark, leaves the room what it
+   always sees: the dialogs shown over the slide and the buttons on it keep the light palette of
+   elearning-foundation.css. */
+@media screen {
+  :root[data-theme="dark"] :is(.xp-presenter-body, .xp-room, .xp-canvas) {
+    color-scheme: light;
+    --focus-ring: #0070b8;
+    --theme-canvas: #f6f5f2;
+    --theme-surface: #ffffff;
+    --theme-surface-soft: #f1efeb;
+    --theme-ink: #0d2232;
+    --theme-ink-soft: #273845;
+    --theme-muted-strong: #475560;
+    --theme-muted: #58656f;
+    --theme-line-soft: #eeece7;
+    --theme-line: #e4e1db;
+    --theme-control-border: #8f897d;
+    --control-border: #8f897d;
+    --theme-accent-ink: #00669f;
+    --theme-accent-strong: #004d78;
+    --theme-accent-soft: #e9f3fa;
+    --theme-accent-line: #c4dcee;
+    --theme-accent-line-strong: #6aa7d3;
+    --theme-success-ink: #086649;
+    --theme-success-soft: #e5f5ee;
+    --theme-success-line: #b2dfca;
+    --theme-warning-ink: #765100;
+    --theme-warning-soft: #fff4cc;
+    --theme-warning-line: #ebd07a;
+    --theme-danger-ink: #a3241b;
+    --theme-danger-soft: #fcecea;
+    --theme-danger-line: #efc2bc;
+    --ac-checkbox-on: #0070b8;
+    --ac-coast: #d8e2d9;
+    --ac-pine: #185e4e;
+    --ac-selected: #e2f3e8;
+    --ac-selected-ink: #124c3f;
+    --ac-danger-solid: #b83a2f;
+    --ac-danger-solid-hover: #9c2d24;
+    --ac-shadow-raised: 0 1px 2px rgb(13 34 50 / 5%);
+    --ac-shadow-popover: 0 1px 2px rgb(13 34 50 / 6%), 0 12px 32px -8px rgb(13 34 50 / 18%);
+    --ac-shadow-dialog: 0 1px 3px rgb(13 34 50 / 6%), 0 24px 64px -16px rgb(13 34 50 / 28%);
+    --ac-scrim: rgb(6 41 64 / 38%);
+    --ac-ring: 0 0 0 3px rgb(0 112 184 / 18%);
+    --btn-border: #c3beb4;
+    --btn-hover-border: #8f897d;
+    --ac-field-hover-border: #6b665c;
+    --btn-primary-start: var(--ac-navy);
+    --btn-primary-end: var(--ac-navy);
+    --btn-primary-hover-start: var(--ac-navy-hover);
+    --btn-primary-hover-end: var(--ac-navy-hover);
+    --btn-primary-ink: #ffffff;
+    --btn-primary-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 2px rgb(6 41 64 / 24%);
+  }
+}
 
 .xp-canvas-box {
   position: relative;
@@ -130,11 +185,28 @@
 .xp-count-pill, .xp-slide-counter { font-size: clamp(14px, calc(var(--bar) * 2.1), 26px); font-weight: var(--xped-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .xp-count-pill { color: var(--xp-ink); }
 .xp-slide-counter { color: var(--xp-muted); }
+/* "Verbinding hapert": the counts on the screen may be behind while the server does not answer. */
+.xp-connection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  padding: .2em .75em;
+  border: 1px solid var(--xp-sun-deep);
+  border-radius: var(--ac-radius-round);
+  background: var(--xp-amber-soft);
+  color: var(--xp-navy);
+  font-size: clamp(13px, calc(var(--bar, 1vh) * 1.9), 22px);
+  font-weight: var(--xped-weight-semibold);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.xp-connection-pill::before { content: ""; flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--xp-amber); }
+.xp-connection-pill[hidden] { display: none; }
 
 /* Start screen and closing screen. The picture takes the height that the texts leave. */
 .xp-lobby {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 420px;
+  grid-template-columns: minmax(0, 1fr) 432px;
   gap: 56px;
   align-items: center;
   box-sizing: border-box;
@@ -151,6 +223,10 @@
 .xp-lobby-title { font-size: calc(56px * var(--lobby-text)); line-height: 1.08; letter-spacing: var(--ac-display-tracking); overflow-wrap: anywhere; }
 /* The author's line breaks stay where they were written. */
 .xp-lobby-sub { max-width: 30em; font-size: calc(24px * var(--lobby-text)); white-space: pre-line; overflow-wrap: anywhere; }
+/* How to join without the camera, smaller than the subtitle above it. It is the way in for whoever cannot scan,
+   so it stays readable when long texts make the rest smaller. */
+.xp-lobby-join { max-width: 34em; color: var(--xp-ink); font-size: max(18px, calc(20px * var(--lobby-text))); line-height: 1.4; overflow-wrap: anywhere; }
+.xp-lobby-join strong { color: var(--xp-navy); font-weight: 700; white-space: nowrap; }
 .xp-lobby-copy > .xp-lobby-art { flex: 0 1 400px; min-height: 0; }
 .xp-lobby[data-art="left-out"] .xp-lobby-art { display: none; }
 .xp-lobby-art img { display: block; width: auto; max-width: 100%; height: 100%; object-fit: contain; object-position: left center; }
@@ -158,8 +234,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 28px 24px;
+  gap: 10px;
+  padding: 20px;
   background: var(--xp-surface);
   border: 2px solid var(--xp-line);
   border-radius: var(--ac-radius-surface);
@@ -171,12 +247,16 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-qr-box {
   box-sizing: border-box;
   width: 320px;
-  padding: 10px;
+  padding: 4px;
   background: var(--xp-surface);
   border: 1px solid var(--xp-line);
   border-radius: var(--ac-radius-surface);
 }
 .xp-qr-box svg { display: block; width: 100%; height: auto; }
+/* On the start screen the QR code takes the width of its card, and the code below it the same width, so the
+   two read as one. */
+.xp-lobby-qr-card > .xp-qr-box { width: 100%; }
+.xp-lobby-qr-card > .xp-qr-code-big { align-self: stretch; padding-block: .5em; }
 .xp-qr-url { margin: 0; font-size: 20px; font-weight: var(--xped-weight-semibold); color: var(--xp-ink); }
 .xp-qr-code-big {
   margin: 0;
@@ -205,7 +285,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-ended-sub { max-width: 32em; color: var(--xp-ink); }
 /* The two ways on after a session: large enough to hit on a beamer laptop from beside the lectern. */
 .xp-ended-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 16px; }
-.xp-ended-actions .btn { min-height: 60px; padding-inline: 32px; font-size: 21px; }
+.xp-ended-actions .btn { min-height: 60px; padding-inline: 32px; font-size: 19px; font-weight: 700; }
 
 /* Slide frame: the title always starts at the same place */
 .xp-slide {
@@ -247,6 +327,11 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-slide[data-align="center"] .xp-slide-title { text-align: center; }
 .xp-slide[data-align="center"] .xp-slide-header::after { inset-inline: 0; margin-inline: auto; }
 .xp-slide-part { flex: none; color: var(--xp-muted); font-size: 18px; font-weight: var(--xped-weight-semibold); }
+/* When even the smaller text steps are needed, the title gets smaller with the text, so a long title leaves the
+   room to the question and its choices. */
+.xp-slide[data-zoom="80"] .xp-slide-title { zoom: .8; }
+.xp-slide[data-zoom="72"] .xp-slide-title { zoom: .72; }
+.xp-slide[data-zoom="64"] .xp-slide-title { zoom: .64; }
 
 .xp-slide-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; min-height: 0; }
 .xp-slide-content[data-columns="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -323,7 +408,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xped-hotspot-pin text { font-size: 22px; }
 .xp-canvas .xped-block-hotspot .xped-hotspot-fallback { margin-top: 0; justify-content: center; }
 /* The buttons of the points have the colours of the slide, as the beamer is always light. */
-.xp-canvas .xped-hotspot-fallback .xped-btn { border-color: var(--xp-line); background: var(--xp-surface); color: var(--xp-navy); }
+.xp-canvas .xped-hotspot-fallback .xped-btn { min-height: 48px; border-color: var(--xp-line); background: var(--xp-surface); color: var(--xp-navy); font-size: 20px; }
 .xp-canvas .xped-hotspot-fallback .xped-btn:hover:not([disabled]) { border-color: var(--xp-navy); background: var(--xp-soft); }
 .xp-canvas .xped-hotspot-fallback .xped-btn[aria-pressed="true"] { border-color: var(--xp-blue); background: var(--xp-blue-soft); }
 /* The room reads the author's instruction above the picture; the prompt to choose a point is for a phone. */
@@ -437,6 +522,23 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-vote-pill::before { content: attr(data-room); display: block; height: 0; visibility: hidden; }
 .xp-slide[data-align="center"] .xp-live-chart-head:has(> .xp-live-question) > .xp-vote-pill { text-align: center; }
 .xp-poll-status { min-height: 26px; color: var(--xp-muted); font-size: 18px; text-align: center; }
+/* Closed answers are a state, not a remark: the lock and the words in a chip. Its colour reaches past its line,
+   so closing the answers moves nothing on the slide. */
+.xp-poll-status.is-closed {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: 8px;
+  padding: 0 16px 0 12px;
+  border-radius: var(--ac-radius-round);
+  background: var(--xp-soft);
+  box-shadow: 0 0 0 4px var(--xp-soft);
+  color: var(--xp-navy);
+  font-weight: 700;
+  line-height: 26px;
+}
+.xp-poll-status.is-closed > .el-icon { flex: none; }
 /* Safe: a body taller than its row grows downwards, where the slide view measures it, and never over the question. */
 .xp-poll-body { display: grid; align-content: safe center; gap: 18px; min-height: 0; }
 :is(.xp-bars, .xp-rank-list) { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -509,7 +611,11 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-card-wall.is-collapsed { display: none; }
 .xp-live-chart-card:has(.xp-card-wall.is-collapsed) { flex-shrink: 0; }
 .xp-card-wall:empty { display: none; }
-.xp-answer-card { display: flex; flex: 0 0 calc((100% - 24px) / 3); flex-direction: column; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 3px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; }
+.xp-answer-card { display: flex; flex: 0 0 calc((100% - 24px) / 3); flex-direction: column; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 3px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-sand); font-size: 22px; line-height: 1.4; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; hyphenate-limit-chars: 10 5 5; -webkit-hyphenate-limit-before: 5; -webkit-hyphenate-limit-after: 5; }
+/* A long answer stops after four lines with "…", so one long answer no longer takes a page of its own; on the
+   beamer "Lees verder" shows it whole. Only long words break, with a hyphen where their language breaks them
+   (lang on the wall); ordinary words stay whole. */
+.xp-answer-card > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 /* Each card has one of the colours of the logo, chosen by the card and not by who wrote it. */
 .xp-answer-card[data-outline="blue"] { border-color: var(--xp-blue); }
 .xp-answer-card[data-outline="yellow"] { border-color: var(--xp-sun-deep); }
@@ -524,7 +630,10 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-card-wall[data-cards="words"] > .xp-answer-card { flex-basis: calc((100% - 36px) / 4); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 12px; }
 .xp-card-wall[data-cards="words"] > .xp-answer-card > p { flex: 1 1 auto; min-width: 0; }
 .xp-card-wall[data-cards="words"] .xp-card-foot { margin-inline-start: auto; }
-.xp-hide-card { margin-inline-start: auto; min-height: 32px; padding: 4px 12px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-surface); color: var(--xp-ink); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); cursor: pointer; }
+:is(.xp-hide-card, .xp-read-card) { margin-inline-start: auto; min-height: 32px; padding: 4px 12px; border: 1px solid var(--xp-line); border-radius: var(--ac-radius-control); background: var(--xp-surface); color: var(--xp-ink); font: var(--xped-weight-semibold) 16px/1.2 var(--xped-font-body, sans-serif); white-space: nowrap; cursor: pointer; }
+:is(.xp-hide-card, .xp-read-card):hover { border-color: var(--xp-navy); background: var(--xp-soft); }
+.xp-read-card[hidden] { display: none; }
+.xp-read-card:not([hidden]) + .xp-hide-card { margin-inline-start: 0; }
 
 /* Mini-plan: the chosen suggestions, and beside them what people wrote themselves. The own steps stand one under
    the other in their own column and scroll inside it, so new answers never split the slide or shrink the
@@ -710,7 +819,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 
 /* Written answers and own steps */
 .xp-slide[data-arrange="focus"] .xp-answer-card { font-size: 24px; }
-.xp-slide[data-arrange="focus"] .xp-hide-card { font-size: 17px; }
+.xp-slide[data-arrange="focus"] :is(.xp-hide-card, .xp-read-card) { font-size: 17px; }
 .xp-slide[data-arrange="focus"] .xp-card-count { font-size: 20px; }
 .xp-slide[data-arrange="focus"] .xp-plan-own-title { font-size: 28px; }
 
@@ -726,3 +835,27 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars.is-dense .xp-bar-label { grid-area: 1 / 1; }
 .xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars.is-dense .xp-bar-val { grid-area: 1 / 2; }
 .xp-canvas .xp-slide .xp-plan-poll.has-goals > .xp-bars .xp-bar-progress { grid-area: 2 / 1 / 3 / 3; height: 10px; }
+
+/* Seven or more choices, when the text has to get smaller than 88 %: two columns, the first half on the left. Each
+   choice has its number beside it and its bar below, so a column stays readable. Last in this file, so it wins
+   over the rows of "Vraag groot". */
+.xp-canvas .xp-slide .xp-slide-content:is([data-zoom="80"], [data-zoom="72"], [data-zoom="64"]) .xp-poll-body:not(.has-goals) > .is-many { display: block; columns: 2; column-gap: 18px; }
+.xp-canvas .xp-slide .xp-slide-content:is([data-zoom="80"], [data-zoom="72"], [data-zoom="64"]) .xp-poll-body:not(.has-goals) > .is-many > .xp-bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; margin-block-end: 8px; padding: 6px 16px 8px; break-inside: avoid; }
+.xp-canvas .xp-slide .xp-slide-content:is([data-zoom="80"], [data-zoom="72"], [data-zoom="64"]) .xp-poll-body:not(.has-goals) > .is-many .xp-bar-label { grid-area: 1 / 1; }
+.xp-canvas .xp-slide .xp-slide-content:is([data-zoom="80"], [data-zoom="72"], [data-zoom="64"]) .xp-poll-body:not(.has-goals) > .is-many .xp-bar-val { grid-area: 1 / 2; }
+.xp-canvas .xp-slide .xp-slide-content:is([data-zoom="80"], [data-zoom="72"], [data-zoom="64"]) .xp-poll-body:not(.has-goals) > .is-many .xp-bar-progress { grid-area: 2 / 1 / 3 / 3; height: 12px; }
+
+/* The three sides of a biopsychosocial block, one per screen: the tabs name them for the back of the room and
+   show which side is on the screen. They are not buttons here; "Volgende" goes to the next side. */
+.xp-canvas .xped-bps-tabs { gap: 12px; margin-top: 16px; }
+.xp-canvas .xped-bps-tab { display: grid; place-items: center; min-height: 56px; padding: 10px 16px; font-size: 20px; line-height: 1.25; text-align: center; cursor: default; }
+/* The sides that are not on the screen are names, not buttons: flat, on the sand of the slide. */
+.xp-canvas .xped-bps-tab:not(.is-active) { border-color: transparent; background: var(--xp-soft); color: var(--xp-muted); }
+.xp-canvas .xped-bps-panel { margin-top: 16px; padding: 24px 28px; }
+
+/* A written answer opened whole over the slide, as large as the room needs it. */
+.xp-card-dialog { width: min(920px, calc(100vw - 48px)); }
+.xp-card-dialog .el-dialog-header h2 { color: var(--xp-muted); }
+.xp-card-dialog .el-dialog-body > .xp-card-dialog-text { color: var(--xp-ink); font-size: clamp(22px, 2.5vw, 38px); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
+/* In the dialog the code below the QR code is as wide as the QR code too. */
+.xp-qr-dialog .xp-qr-code-big { box-sizing: border-box; width: min(400px, 74vw, 50dvh); }

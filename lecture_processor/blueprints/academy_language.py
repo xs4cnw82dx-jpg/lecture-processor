@@ -114,12 +114,19 @@ def messages_url(section, language_code=None):
     return url_for('academy_language.messages', language_code=language_code, section=section, v=version)
 
 
+@lru_cache(maxsize=1)
+def room_messages():
+    """The texts that slides show the room, in every language. A beamer shows them in the language it presents
+    in, which need not be the presenter's own."""
+    return {code: {key: compile_message(value) for key, value in catalog(code).get('slide', {}).items()} for code in LANGUAGES}
+
+
 @academy_language_bp.app_context_processor
 def locale_context():
     locale = language()
     return dict(academy_locale=locale, xped_t=translate,
                 xped_copy=lambda nl, de: de if locale == 'de' else nl,
-                xped_messages_url=messages_url, xped_t_all=translations)
+                xped_messages_url=messages_url, xped_t_all=translations, xped_room_messages=room_messages)
 
 
 def translations(*keys):

@@ -193,7 +193,8 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
 
     root = Path(__file__).resolve().parents[1]
     expected = set()
-    token = re.compile(r"""\buiText\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
+    # roomText is uiText in the language a beamer presents in (academy-slide-view.js).
+    token = re.compile(r"""\b(?:uiText|roomText)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""")
     for path in (root / 'static/js').glob('*.js'):
         if path.name.startswith(('elearning-', 'academy-', 'xped-')) and not path.name.endswith('.min.js'):
             expected.update(ast.literal_eval(match[1]) for match in token.finditer(path.read_text()))

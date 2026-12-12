@@ -89,8 +89,14 @@ _STAMP_FIELDS = ('id', 'revision', 'updated_at', 'share')
 _CHECK_FIELDS = ['id', 'revision', 'updated_at', 'share', 'deleted', 'copying', 'trashedAt']
 _PRESENTER_FIELDS = ('status', 'currentSlideIndex', 'currentStepId', 'currentStepAt', 'resultsVisible', 'votingLocked', 'revealCorrect',
                      'spotlightSessionId', 'hiddenReflections', 'stateVersion', 'updatedAt', 'cohort', 'slidePart',
-                     'slideParts', 'cardPage', 'cardPages', 'timer')
+                     'slideParts', 'cardPage', 'cardPages', 'timer', 'language')
 MAX_TARGET_MINUTES = 720
+# A beamer opened again this soon after its session ended shows that session's closing card, not a new session.
+ENDED_SHOWN_SECONDS = 15 * 60
+# The languages a session can be presented in; the phones follow it.
+_SESSION_LANGUAGES = ('nl', 'de')
+# The sides of a biopsychosocial block that start a screen of their own on the beamer, after its first.
+_TRIAD_SIDES = ('psycho', 'social')
 # A slide shows at most this many parts; a higher number means its last part.
 _MAX_SLIDE_PART = 99
 # Written answers are shown a page of whole cards at a time; a page holds at least one card. The cards of all
@@ -872,7 +878,14 @@ def _free_code(unit) -> str:
     raise model.ElearningError('Could not generate a live session code. Please try again.', 503)
 
 
-def _start_session(runtime, db, new_session: dict, *, force_new: bool) -> tuple[dict, bool]:
+def _session_language(value, audience: dict) -> str:
+    """The language a session is presented in: one the course is presented in, else the course's own language."""
+    default = audience.get('defaultLanguage') or 'nl'
+    shown = audience.get('enabledLanguages') or [default]
+    return value if isinstance(value, str) and value in _SESSION_LANGUAGES and value in shown else default
+
+
+def _start_session(runtime, db, new_session: dict, *, force_new: bool, keep_ended: bool = False) -> tuple[dict, bool]:
     """The presenter's running session for the course, or a new one: (session, True when it is new).
 
     One transaction reads the presenter's pointer and the session it names, and writes a new
@@ -880,6 +893,9 @@ def _start_session(runtime, db, new_session: dict, *, force_new: bool) -> tuple[
     transaction of one of them meets the other's pointer, runs again and resumes that session.
     `forceNew` always starts another session; the pointer then names the newest.
     A running session found without a pointer gets one, so later starts and checks read only that.
+    A resumed session takes the language of the new one, when it has one: the screen that resumes it presents.
+    With `keep_ended`, a session the presenter ended at most ENDED_SHOWN_SECONDS ago is returned as it ended,
+    so a beamer that is opened again shows its closing card; a new session starts only when asked again.
     """
     expedition_id, uid = new_session['expedition_id'], new_session['ownerUid']
     pointer_path = _running_path(expedition_id, uid)
@@ -890,10 +906,19 @@ def _start_session(runtime, db, new_session: dict, *, force_new: bool) -> tuple[
         if not force_new:
             code = str(pointer.get('code') or '') if pointer is not None else _listed_running_code(unit, expedition_id, uid)
             session = unit.get(f'{LIVE_COLLECTION}/{code}') if code else None
+            own = bool(session) and session.get('ownerUid') == uid and session.get('expedition_id') == expedition_id
             # An ended session, or one nobody steered for 12 hours, is never resumed.
-            if _running(session) and session.get('ownerUid') == uid and session.get('expedition_id') == expedition_id:
+            if own and _running(session):
                 if pointer is None:
                     unit.put(pointer_path, _pointer(expedition_id, uid, code, new_session['createdAt']))
+                language = new_session.get('language')
+                if language and session.get('language') != language:
+                    session = {**session, 'language': language, 'updatedAt': new_session['createdAt'],
+                               'stateVersion': int(session.get('stateVersion') or 1) + 1}
+                    unit.update_fields(f'{LIVE_COLLECTION}/{code}', {key: session[key] for key in ('language', 'updatedAt', 'stateVersion')})
+                return {**session, 'code': code}, False
+            if (keep_ended and own and session.get('status') == 'ended'
+                    and new_session['createdAt'] - float(session.get('updatedAt') or 0) <= ENDED_SHOWN_SECONDS):
                 return {**session, 'code': code}, False
         code = _free_code(unit)
         doc = {**new_session, 'code': code}
@@ -924,6 +949,8 @@ def create_or_resume_live_session(runtime, expedition_id: str):
     db, exp, _role, who, _ = studio.access(runtime, expedition_id, required='edit')
     body = studio.payload() if request.data else {}
     requested_cohort = str(body.get('cohort') or '').strip()
+    # The language the beamer presents in, as far as the course is presented in it; the phones follow it.
+    language = _session_language(body['language'], _audience_course(exp)) if body.get('language') else ''
 
     # Two clicks, or two screens that start at the same moment, get one session.
     with _START_LOCKS[hash((expedition_id, who['id'])) % len(_START_LOCKS)]:
@@ -944,9 +971,10 @@ def create_or_resume_live_session(runtime, expedition_id: str):
             'stateVersion': 1,
             'createdAt': now_ts,
             'updatedAt': now_ts,
-        }, force_new=bool(body.get('forceNew')))
+            'language': language,
+        }, force_new=bool(body.get('forceNew')), keep_ended=bool(body.get('keepEnded')))
         entry = _cached_entry(session_doc, created)
-        _remember_running(expedition_id, who['id'], session_doc['code'])
+        _remember_running(expedition_id, who['id'], session_doc['code'] if _running(session_doc) else '')
     course = _course(db, entry, exp)
     with _LIVE_LOCK:
         session_doc = _anchored(entry['session'], course['presenter_slides'])
@@ -1142,11 +1170,22 @@ def _slide_parts(value, slides: list) -> dict | None:
     starts = value.get('starts')
     if not isinstance(starts, list) or len(starts) > _MAX_SLIDE_PART or not all(isinstance(item, str) for item in starts):
         raise model.ElearningError('Choose a valid slide number.', 400)
-    blocks = [block.get('id') for block in slides[index - 1].get('blocks') or []] if index <= len(slides) else []
-    places = [blocks.index(item) if item in blocks else -1 for item in starts]
+    shown = (slides[index - 1].get('blocks') or []) if index <= len(slides) else []
+    blocks = [block.get('id') for block in shown]
+    # The beamer shows the three sides of a biopsychosocial block on screens of their own: the first starts at
+    # the block, the others at "<block>#psycho" and "<block>#social", in that order.
+    triads = {block.get('id') for block in shown if block.get('type') == 'bps_triad'}
+
+    def place(item):
+        block, _, side = item.partition('#')
+        if block not in blocks or (side and (block not in triads or side not in _TRIAD_SIDES)):
+            return None
+        return blocks.index(block), _TRIAD_SIDES.index(side) + 1 if side else 0
+
+    places = [place(item) for item in starts]
     if len(starts) != count and not (count == 1 and not starts):
         return None
-    if any(place < 0 for place in places) or places != sorted(set(places)):
+    if any(found is None for found in places) or places != sorted(set(places)):
         return None
     return {'slide': index, 'count': count, 'starts': list(starts)}
 
@@ -1223,6 +1262,8 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
 
     if 'cohort' in body:
         updated['cohort'] = body['cohort']
+    if 'language' in body:
+        updated['language'] = body['language']
 
     updated['timer'] = _apply_timer(body, current, updated)
 
@@ -1305,6 +1346,8 @@ def update_live_session(runtime, raw_code: str):
         course = _course(db, entry, stamp=_stamp(stub))
         if 'cohort' in body:
             body = {**body, 'cohort': _live_group(stub, str(body['cohort'] or ''))}
+        if 'language' in body:
+            body = {**body, 'language': _session_language(body['language'], course['audience'])}
         # Changes start from where the room is now; the number of its slide may have moved with an edit.
         updated = _apply_update(body, _anchored(current, course['slides']), entry, course['slides'])
         tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
