@@ -27,6 +27,7 @@
   var FONT = 'General Sans, Arial, sans-serif';
   var serial = 0;
 
+  // Lecture Processor's words. The Academy reads its own from its catalogue (locales/academy, "balance."), below.
   var WORDS = {
     nl: {
       load: 'Belasting', resource: 'Belastbaarheid', heavier: 'Meer belasting', even: 'In balans', lighter: 'Sterke belastbaarheid',
@@ -77,16 +78,19 @@
       tipFallback: 'Mehr zu {item}', qrFooter: 'Scannen Sie den Code oder suchen Sie @xpeditie.pijn auf Instagram.', qrFallback: 'Siehe instagram.com/p/{code}',
     },
   };
-  var catalogue;
-  // The Academy's catalogue holds these words for the page's own language: always on learner pages
-  // and on the beamer. The built-in words cover another language, such as the editor's preview.
-  function catalogueWords() {
-    if (catalogue !== undefined) return catalogue;
-    var i18n = root.Xped && root.Xped.i18n;
-    catalogue = null;
-    if (!i18n || i18n.t('balance.load') === 'balance.load') return catalogue;
-    var uiText = i18n.t;
-    catalogue = { lang: i18n.language, words: {
+  var catalogue = {};
+  // The Academy's catalogue holds these words in the page's language (learner pages, the live phone, the beamer)
+  // and, in the editor, in every language a course can be previewed in.
+  function academyWords() { return root.Xped && root.Xped.i18n && root.Xped.i18n.has ? root.Xped.i18n : null; }
+  function catalogueWords(lang) {
+    var i18n = academyWords();
+    if (!i18n) return null;
+    // A language the page has no words for shows the page's own.
+    var code = i18n.has('balance.load', lang) ? lang : i18n.has('balance.load') ? i18n.language : null;
+    if (!code) return null;
+    if (catalogue[code]) return catalogue[code];
+    var uiText = function (key) { return i18n.tIn(code, key); };
+    catalogue[code] = {
       load: uiText('balance.load'), resource: uiText('balance.resource'), heavier: uiText('balance.heavier'),
       even: uiText('balance.even'), lighter: uiText('balance.lighter'), empty: uiText('balance.empty'),
       groupEmpty: uiText('balance.groupEmpty'), bio: uiText('balance.bio'), psycho: uiText('balance.psycho'),
@@ -101,15 +105,18 @@
       tipsTitle: uiText('balance.tipsTitle'), tipLine: uiText('balance.tipLine'), tipLink: uiText('balance.tipLink'),
       tipsCount: uiText('balance.tipsCount'),
       tipFallback: uiText('balance.tipFallback'), qrFooter: uiText('balance.qrFooter'), qrFallback: uiText('balance.qrFallback'),
-    } };
-    return catalogue;
+      // The words that only the classic view uses.
+      hint: uiText('balance.classicHint'),
+      levels: [uiText('balance.classicLevel0'), uiText('balance.classicLevel1'), uiText('balance.classicLevel2'), uiText('balance.classicLevel3')],
+      add: uiText('balance.classicAdd'), addLoad: uiText('balance.classicAddLoad'), addResource: uiText('balance.classicAddResource'),
+      area: uiText('balance.classicArea'), removeOwn: uiText('balance.classicRemove'),
+    };
+    return catalogue[code];
   }
   function words(lang) {
-    var own = catalogueWords();
-    if (own && own.lang === (lang || 'nl')) return own.words;
-    return WORDS[lang] || WORDS.nl;
+    return catalogueWords(lang || 'nl') || WORDS[lang] || WORDS.nl;
   }
-  // The words that only the classic view uses, on top of the words above.
+  // Lecture Processor's words that only the classic view uses, on top of the words above.
   var CLASSIC = {
     nl: {
       hint: 'Tik om te kiezen. Tik nog eens om het meer te laten meetellen.', levels: ['niet gekozen', 'een beetje', 'gemiddeld', 'veel'],
@@ -124,31 +131,8 @@
       add: 'Etwas Eigenes hinzufügen', addLoad: 'Was möchten Sie bei {side} hinzufügen?', addResource: 'Was möchten Sie bei {side} hinzufügen?', area: 'Zu welcher Kategorie passt es?', removeOwn: 'Entfernen: {name}',
     },
   };
-  // The Academy names adding something of one's own as its scores view does, also in its built-in words
-  // (the editor's preview in another language). Lecture Processor keeps the words above.
-  var ACADEMY_ADD = { nl: '+ Zelf toevoegen', en: '+ Add your own', de: '+ Selbst hinzufügen' };
-  function academyPage() {
-    var html = root.document && root.document.documentElement;
-    return !!html && (html.getAttribute('data-product') === 'academy' || html.hasAttribute('data-academy-player'));
-  }
-  var classicCatalogue;
   function classicWords(lang) {
-    var own = catalogueWords();
-    if (!own || own.lang !== (lang || 'nl')) {
-      var built = Object.assign({}, words(lang), CLASSIC[lang] || CLASSIC.nl);
-      if (academyPage()) built.add = ACADEMY_ADD[lang] || ACADEMY_ADD.nl;
-      return built;
-    }
-    if (!classicCatalogue) {
-      var uiText = root.Xped.i18n.t;
-      classicCatalogue = Object.assign({}, own.words, {
-        hint: uiText('balance.classicHint'),
-        levels: [uiText('balance.classicLevel0'), uiText('balance.classicLevel1'), uiText('balance.classicLevel2'), uiText('balance.classicLevel3')],
-        add: uiText('balance.classicAdd'), addLoad: uiText('balance.classicAddLoad'), addResource: uiText('balance.classicAddResource'),
-        area: uiText('balance.classicArea'), removeOwn: uiText('balance.classicRemove'),
-      });
-    }
-    return classicCatalogue;
+    return catalogueWords(lang || 'nl') || Object.assign({}, WORDS[lang] || WORDS.nl, CLASSIC[lang] || CLASSIC.nl);
   }
   // Puts values in a text such as '{item}, {n} van 5'; a name with braces of its own stays as it is.
   function fill(text, values) {

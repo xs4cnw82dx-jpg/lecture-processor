@@ -84,6 +84,9 @@ def translate(key, **values):
 
 SECTIONS = ('account', 'signin', 'library', 'builder', 'report', 'player',
             'shared', 'overview', 'workspace', 'indexes', 'presenter', 'live', 'drawings')
+# The words on a course's balance and take-home cards. Learner pages and the beamer show them in the page's own
+# language; the editor previews a course in each of its languages, so its catalog holds them in every one.
+_CARD_WORDS = ('balance.', 'takeHome.')
 
 
 @lru_cache(maxsize=len(LANGUAGES) * len(SECTIONS))
@@ -104,6 +107,11 @@ def _catalog_script(language_code, section):
     selected.update(groups.get(section, {}))
     selected = {key: compile_message(value) for key, value in selected.items()}
     body = 'window.XpedMessages=' + json.dumps(selected, ensure_ascii=False, separators=(',', ':')) + ';'
+    if section == 'builder':
+        others = {code: {key: compile_message(value) for key, value in catalog(code)['activity'].items()
+                         if key.startswith(_CARD_WORDS)}
+                  for code in LANGUAGES if code != language_code}
+        body += 'window.XpedMessagesIn=' + json.dumps(others, ensure_ascii=False, separators=(',', ':')) + ';'
     return body, hashlib.sha256(body.encode('utf-8')).hexdigest()[:16]
 
 

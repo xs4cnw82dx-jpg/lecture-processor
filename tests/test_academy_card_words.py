@@ -1,0 +1,64 @@
+"""The balance and take-home card words reach every page that shows the cards through the Academy catalogue:
+the self-paced player, the live phone, the beamer and its notes in the page's language, and the editor's
+preview in every course language."""
+import json
+import re
+
+import pytest
+
+from lecture_processor.blueprints import academy_language
+from tests.test_academy_server_audit import ADMIN, academy as academy_fixture, make_course
+
+academy = academy_fixture
+OTHER = {'nl': 'de', 'de': 'nl'}
+
+
+def card_words(language):
+    return {key: academy_language.compile_message(value)
+            for key, value in academy_language.catalog(language)['activity'].items()
+            if key.startswith(('balance.', 'takeHome.'))}
+
+
+def catalogue_of(client, page):
+    """The globals that the page's catalogue script sets, by name, and the language of that catalogue."""
+    html = client.get(page).get_data(as_text=True)
+    [(src, language)] = re.findall(r'<script src="(/academy/messages/(\w+)/[^"]+)"', html)
+    script = client.get(src.replace('&amp;', '&')).get_data(as_text=True)
+    found, decoder = {'language': language}, json.JSONDecoder()
+    for match in re.finditer(r'window\.(\w+)=', script):
+        found[match[1]], _ = decoder.raw_decode(script, match.end())
+    return found
+
+
+@pytest.mark.parametrize('language', academy_language.LANGUAGES)
+def test_every_page_with_cards_has_their_words_in_its_language(academy, language):
+    client = academy.client
+    course = make_course(client, enabled=True)
+    code = client.post(f"/api/elearning/expeditions/{course['id']}/live-sessions", headers=ADMIN, json={}).json['session']['code']
+    client.set_cookie('xped-language', language)
+    pages = {
+        'player': f"/start/{course['share']['token']}",
+        'live phone': '/doe-mee/' + code,
+        'beamer': f"/expedities/{course['id']}/presenteren",
+        'beamer notes': f"/expedities/{course['id']}/presentator",
+        'editor': f"/expedities/{course['id']}/bewerken",
+        'editor phone preview': '/telefoonvoorbeeld/presentatie?lang=' + language,
+    }
+    for name, page in pages.items():
+        catalogue = catalogue_of(client, page)
+        # The player speaks the course's language: this course has only Dutch texts.
+        assert catalogue['language'] == ('nl' if name == 'player' else language), name
+        expected = card_words(catalogue['language'])
+        assert {key: catalogue['XpedMessages'].get(key) for key in expected} == expected, name
+
+
+@pytest.mark.parametrize('language', academy_language.LANGUAGES)
+def test_the_editor_also_has_the_card_words_of_the_other_language_and_other_pages_do_not(academy, language):
+    client = academy.client
+    course = make_course(client, enabled=True)
+    client.set_cookie('xped-language', language)
+    other = OTHER[language]
+    editor = catalogue_of(client, f"/expedities/{course['id']}/bewerken")
+    assert editor['XpedMessagesIn'] == {other: card_words(other)}
+    assert 'XpedMessagesIn' not in catalogue_of(client, f"/start/{course['share']['token']}")
+    assert 'XpedMessagesIn' not in catalogue_of(client, f"/expedities/{course['id']}/presenteren")

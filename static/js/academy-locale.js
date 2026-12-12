@@ -3,6 +3,8 @@
   const language = document.documentElement.lang === 'de' ? 'de' : 'nl';
   const locale = language === 'de' ? 'de-DE' : 'nl-NL';
   const messages = root.XpedMessages || {};
+  // The words of a course's own cards in its other languages, for a page that shows them (the editor's preview).
+  const otherMessages = root.XpedMessagesIn || {};
   const cardinals = new Intl.PluralRules(locale);
   const storageKey = 'xped-preferences';
 
@@ -24,8 +26,12 @@
   }
 
   function copy(nl, de) { return language === 'de' ? de : nl; }
-  function t(key, values) {
-    const message = messages[key] ?? key;
+  function t(key, values) { return format(messages[key] ?? key, values); }
+  function messageIn(lang, key) { return lang === language ? messages[key] : otherMessages[lang]?.[key]; }
+  // A message in the page's language or, where the page has it, in another one.
+  function tIn(lang, key, values) { return format(messageIn(lang, key) ?? key, values); }
+  function has(key, lang = language) { return messageIn(lang, key) !== undefined; }
+  function format(message, values) {
     if (typeof message === 'string') {
       return values ? message.replace(/\{(\w+)\}/g, (field, name) => values[name] ?? field) : message;
     }
@@ -146,6 +152,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, courseStatus, number, date, relative, percent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
   root.Xped.dom = Object.freeze({ el });
 })(window);
