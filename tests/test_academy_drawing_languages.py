@@ -66,10 +66,9 @@ def test_a_new_library_has_a_german_section_whose_drawings_link_to_the_dutch_one
     assert straat['title'] == 'Derselbe Schlag auf der Straße' and straat['folder'] == 'map_context-de'
 
 
-def test_a_library_from_before_gets_the_german_drawings_once_linked_to_its_dutch_ones(library_client):
-    client, db = library_client
-    listing(client)
-    # A library seeded before there were German drawings: only the Dutch drawings and folders, without languages.
+def seeded_before_german(db, **versions):
+    """A library seeded before there were German drawings: only the Dutch drawings and folders, without languages.
+    `versions` names drawings seeded at an earlier version, which the next visit brings up to date."""
     for row in db.list('academy_drawings', limit=None):
         if row.get('language') == 'de':
             db.delete('academy_drawings/' + row['_id'])
@@ -80,7 +79,14 @@ def test_a_library_from_before_gets_the_german_drawings_once_linked_to_its_dutch
             db.delete('academy_drawing_folders/' + row['_id'])
     marker = db.get(SEEDED)
     db.put(SEEDED, {**marker, 'keys': [key for key in marker['keys'] if not key.endswith('-de')],
-                    'folders': [key for key in marker['folders'] if not key.endswith('-de')]})
+                    'folders': [key for key in marker['folders'] if not key.endswith('-de')],
+                    'versions': {**marker['versions'], **versions}})
+
+
+def test_a_library_from_before_gets_the_german_drawings_once_linked_to_its_dutch_ones(library_client):
+    client, db = library_client
+    listing(client)
+    seeded_before_german(db)
     # An author changed a Dutch drawing and removed another one for good.
     assert client.put(API + '/tek_klap-in-de-ring', json={'title': 'Mijn ring', 'svgMarkup': WIDE}, headers=headers()).status_code == 200
     db.delete('academy_drawings/tek_knie-schade')
@@ -99,6 +105,27 @@ def test_a_library_from_before_gets_the_german_drawings_once_linked_to_its_dutch
     db.atomic = lambda operation: writes.append(operation) or real(operation)
     listing(client)
     assert writes == []
+
+
+def test_an_improved_drawing_brought_up_to_date_keeps_its_new_link_and_an_authors_german_version_stays_linked(library_client):
+    client, db = library_client
+    listing(client)
+    # Seeded before the German drawings, and before doorbijten-of-doseren was improved.
+    seeded_before_german(db, **{'doorbijten-of-doseren': 1})
+    # An author made a German version of one Dutch drawing in the meantime.
+    mine = client.post(API + '/tek_klap-in-de-ring/versions', json={'language': 'de'}, headers=headers())
+    assert mine.status_code == 201
+    mine = mine.json['drawing']['id']
+
+    listing(client)
+    improved = db.get('academy_drawings/tek_doorbijten-of-doseren')
+    assert improved['svgMarkup'] == code(entry('doorbijten-of-doseren')['wide'])
+    assert improved['linked'] == {'de': 'tek_doorbijten-of-doseren-de'}
+    assert db.get('academy_drawings/tek_doorbijten-of-doseren-de')['linked'] == {'nl': 'tek_doorbijten-of-doseren'}
+    # The author's version stays the one the Dutch drawing links to; the German drawing of the Academy stands alone.
+    assert db.get('academy_drawings/tek_klap-in-de-ring')['linked'] == {'de': mine}
+    assert not db.get('academy_drawings/tek_klap-in-de-ring-de').get('linked')
+    assert db.get(SEEDED)['versions']['doorbijten-of-doseren'] == 2
 
 
 # ---- Sections, folders and linked versions in the library ----
@@ -215,10 +242,16 @@ def test_a_step_keeps_its_drawings_per_language_and_older_steps_stay_valid():
     # The drawing per language is no text to translate, and a stored one counts as a drawing of the course.
     course = {'modules': [{'steps': [{'blocks': [{'type': 'custom_visual', 'data': data}]}]}]}
     assert model.sanitize_svg_markup(GERMAN) in model.drawing_markups(course)
-    every = model.normalize_expedition_payload({'title': 'Zon', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'], 'modules': [{
-        'id': 'mod_a', 'title': {'nl': 'A'}, 'steps': [{'id': 's1', 'title': {'nl': 'B'}, 'blocks': [{**raw, 'data': {
-            **raw['data'], 'drawingOverrides': {lang: {'svgMarkup': GERMAN} for lang in ('nl', 'en', 'de')}}}]}]}]})
+    # In a course, only for the languages it is translated into: never for its own language.
+    def normalized(languages):
+        course = model.normalize_expedition_payload({'title': 'Zon', 'defaultLanguage': 'nl', 'enabledLanguages': languages, 'modules': [{
+            'id': 'mod_a', 'title': {'nl': 'A'}, 'steps': [{'id': 's1', 'title': {'nl': 'B'}, 'blocks': [{**raw, 'data': {
+                **raw['data'], 'drawingOverrides': {lang: {'svgMarkup': GERMAN} for lang in ('nl', 'en', 'de')}}}]}]}]})
+        return course, course['modules'][0]['steps'][0]['blocks'][0]['data'].get('drawingOverrides', {})
+    every, overrides = normalized(['nl', 'de'])
+    assert set(overrides) == {'de'}
     assert not [key for key, _, _ in model._walk_localized_fields(every) if 'drawingOverrides' in key]
+    assert normalized(['nl'])[1] == {}
 
 
 def published(client, blocks, languages=('nl', 'de')):
@@ -312,6 +345,46 @@ def test_a_drawing_chosen_while_translating_is_kept_for_that_language_only(acade
     back = client.post(url, headers=ADMIN, json={'targetLanguage': 'de', 'originals': {'text': {}, 'media': {}},
                                                  'mediaUpdates': {'blk_zon': None}})
     assert back.status_code == 200 and 'drawingOverrides' not in shown(back.json['expedition'])['blk_zon']
+    # The course's own language shows the step's drawing: no drawing for it.
+    own = client.post(url, headers=ADMIN, json={'targetLanguage': 'nl', 'originals': {'text': {}, 'media': {}},
+                                                'mediaUpdates': {'blk_zon': {'svgMarkup': GERMAN}}})
+    assert own.status_code == 400
+
+
+def test_a_drawing_from_a_translator_link_is_not_kept_in_the_authors_library(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course, _ = published(client, [drawing_block('blk_zon', WIDE)])
+    sharing = f"{LIBRARY}/{course['id']}/sharing"
+    grant = client.post(sharing, headers=ADMIN, json={'action': 'create_grant', 'role': 'translate', 'targetLanguage': 'de'}).json['grant']
+    token = store.get('elearning_grants/' + grant['id'])['token']
+    session = client.post('/api/elearning/grant-session', json={'token': token}).json
+    link = {'X-Elearning-Access': session['accessToken']}
+    saved = client.post(f"{LIBRARY}/{course['id']}/translations", headers=link, json={
+        'targetLanguage': 'de', 'originals': {'text': {}, 'media': {}}, 'mediaUpdates': {'blk_zon': {'svgMarkup': GERMAN}}})
+    assert saved.status_code == 200, saved.json
+    assert shown(saved.json['expedition'])['blk_zon']['drawingOverrides']['de']['svgMarkup'] == model.sanitize_svg_markup(GERMAN)
+    assert not [row for row in from_courses(store).values() if row.get('language') == 'de']
+
+
+def test_keeping_a_slide_drawing_in_another_languages_section_gives_it_an_entry_of_its_own(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = create(client, [drawing_block('blk_zon', WIDE)])
+    listing_answer = client.get('/api/academy/drawings', headers=ADMIN)
+    assert listing_answer.status_code == 200
+    automatic = library.auto_id(f"{course['id']}:blk_zon")
+    assert store.get('academy_drawings/' + automatic)['autoKey'] == f"{course['id']}:blk_zon"
+    origin = {'course': course['id'], 'block': 'blk_zon'}
+    # Asked for the German section: a German entry of its own, in a German folder; the Dutch entry stays as it was.
+    german = client.post('/api/academy/drawings', headers=ADMIN, json={
+        'title': 'Sonne', 'svgMarkup': WIDE, 'folder': 'map_context-de', 'language': 'de', 'fromSlide': origin})
+    assert german.status_code == 201, german.json
+    assert german.json['drawing']['id'] != automatic and german.json['drawing']['language'] == 'de'
+    assert store.get('academy_drawings/' + automatic).get('autoKey') and library.language_of(store.get('academy_drawings/' + automatic)) == 'nl'
+    # In its own section the entry it got by itself becomes the author's.
+    dutch = client.post('/api/academy/drawings', headers=ADMIN, json={
+        'title': 'Zon', 'svgMarkup': WIDE, 'folder': 'map_context', 'fromSlide': origin})
+    assert dutch.status_code == 201 and dutch.json['drawing']['id'] == automatic
+    assert 'autoKey' not in store.get('academy_drawings/' + automatic)
 
 
 def test_a_german_course_keeps_its_drawings_in_the_german_section(academy):  # noqa: F811
@@ -336,3 +409,17 @@ def test_a_drawing_for_a_language_shows_as_a_changed_drawing_in_the_course_histo
         return _course(_module('m1', 'Begin', _stepdoc('s1', 'De zon', block)))
     rows = _rows(versions.compare(course(), course(drawingOverrides={'de': {'svgMarkup': GERMAN}})))
     assert [(place, row['type']) for place, row in rows] == [('De zon', 'drawing')]
+    # A German drawing replaced by another one is a changed drawing too, not replaced media.
+    other = GERMAN.replace('Sonne', 'Die Sonne')
+    rows = _rows(versions.compare(course(drawingOverrides={'de': {'svgMarkup': GERMAN}}), course(drawingOverrides={'de': {'svgMarkup': other}})))
+    assert [(place, row['type']) for place, row in rows] == [('De zon', 'drawing')]
+
+
+def test_an_earlier_version_named_by_its_wide_drawing_matches_on_that_drawing_alone():
+    older = next(item for item in MANIFEST['drawings'] if item.get('previous'))
+    earlier = code(older['previous'][0])
+    # Whatever upright drawing the step has, the earlier wide drawing is the Academy's.
+    assert library.built_in_version(earlier, WIDE, 'de')['svgMarkup'] == code(entry(older['key'] + '-de')['wide'])
+    current = code(entry('klap-op-straat')['wide'])
+    # Today's drawings keep checking their upright drawing.
+    assert library.built_in_version(current, WIDE, 'de') is None

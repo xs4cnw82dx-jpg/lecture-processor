@@ -71,10 +71,6 @@ button[aria-pressed="true"] > .xd-tab-count { color: inherit; }
 /* The version of a drawing in the other language. */
 .xd-card-text .xd-card-note { color: var(--theme-accent-ink); font-weight: 600; }
 .xd-version-link { display: inline-flex; align-items: center; gap: 8px; }
-.xd-version-code {
-  padding: 1px 6px; border-radius: var(--ac-radius-round); background: var(--theme-surface-soft); color: var(--theme-muted-strong);
-  font: 700 11px/1.5 var(--ac-font); letter-spacing: 0.04em;
-}
 .xd-toast { position: fixed; z-index: var(--z-toast); right: 24px; bottom: 24px; margin: 0; padding: 12px 18px; border-radius: var(--ac-radius-control); background: var(--theme-ink); color: var(--theme-surface); font-weight: 600; box-shadow: var(--ac-shadow-popover); }
 
 /* ---- Editor ---- */
@@ -169,6 +165,8 @@ details.xd-step:not([open]) { gap: 0; }
   border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface);
 }
 .el-tr-drawing[data-state="missing"] { border-color: var(--theme-warning-line); }
+/* While the editor asks whether a drawing comes with the Academy in this language: neither done nor missing. */
+[data-product="academy"] .el-tr-status.is-checking { --el-tr-status-soft: var(--theme-surface-soft); --el-tr-status-line: var(--theme-line); --el-tr-status-ink: var(--theme-muted-strong); }
 .el-tr-drawing-art {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 6px; overflow: hidden;
   border-radius: var(--ac-radius-control); background: var(--theme-surface-soft);

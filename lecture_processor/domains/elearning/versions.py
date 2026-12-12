@@ -245,6 +245,9 @@ class _Comparison:
                 continue
             if _is_localized(old) or _is_localized(new):
                 rows += self.text_change(old or {}, new or {}, {**scope, 'field': key}, counter)
+            elif key in _DRAWINGS:
+                # Before the media checks: a drawing per language looks like a map of media by language.
+                rows.append({**scope, 'type': 'drawing'})
             elif _is_media(old) or _is_media(new):
                 was, now = _has_media(old), _has_media(new)
                 if was or now:
@@ -252,8 +255,6 @@ class _Comparison:
                                  'action': 'changed' if was and now else 'added' if now else 'removed'})
             elif key.endswith(('MediaOverrides', 'mediaOverrides')) or _is_media_map(old) and _is_media_map(new):
                 rows.append({**scope, 'type': 'media', 'field': key, 'action': 'changed'})
-            elif key in _DRAWINGS:
-                rows.append({**scope, 'type': 'drawing'})
             elif key in _ANSWERS:
                 rows.append({**scope, 'type': 'answer'})
             elif key in _TEXT_STRINGS or key == 'values':
