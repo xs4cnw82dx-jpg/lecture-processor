@@ -1,4 +1,5 @@
-/* The Drawings page: every drawing of the Academy team, in folders, to make, change, remove and put back. */
+/* The Drawings page: every drawing of the Academy team, in folders, to make, change, remove and put back.
+   Each language has its own section with its own folders; a drawing can have a linked version in the other language. */
 (function () {
   'use strict';
 
@@ -21,11 +22,14 @@
   const retry = document.getElementById('xd-retry');
   const capacity = document.getElementById('xd-capacity');
   const folderRecovery = document.getElementById('xd-folder-recovery');
+  const sectionTabs = document.getElementById('xd-sections');
   const ALL = '*';
   const LOOSE = '';
   const REMOVED = '-';
   let data = null;
   let view = ALL;
+  // The section of the interface's language opens first.
+  let section = Studio.sections(xped.i18n.language)[0];
   let auth;
   try { auth = xped.bootstrap.getAuth(); } catch (_) {
     status.textContent = uiText('drawing.loadFailed');
@@ -33,6 +37,11 @@
   }
 
   const folderName = id => (data.folders.find(folder => folder.id === id) || {}).name || '';
+  const inSection = item => Studio.languageOf(item) === section;
+  const sectionFolders = () => data.folders.filter(inSection);
+  const sectionDrawings = () => data.drawings.filter(inSection);
+  // A drawing without a folder of its own section stands under "Zonder map".
+  const ownFolder = item => sectionFolders().some(folder => folder.id === item.folder);
 
   /* A dialog in the Academy look: a heading with a close button, then the content and the buttons. */
   function frame(heading) {
@@ -118,20 +127,49 @@
     try {
       await action();
     } catch (failure) {
-      toast(failure && failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.actionFailed'), 'error');
+      toast(failure && failure.status === 403 ? uiText('drawing.authorsOnly')
+        : failure && failure.code === 'library_full' ? uiText('drawing.fullSave') : uiText('drawing.actionFailed'), 'error');
     } finally {
       if (controls && button) controls.busy(button, false);
       else if (button) button.disabled = false;
     }
   }
 
+  /* The language sections, each with the number of its drawings. */
+  function drawSections() {
+    sectionTabs.replaceChildren(...Studio.sections(xped.i18n.language).map(lang => {
+      const tab = el('button', '');
+      tab.type = 'button';
+      tab.lang = lang;
+      tab.dataset.language = lang;
+      tab.setAttribute('aria-pressed', String(lang === section));
+      const count = data.drawings.filter(item => Studio.languageOf(item) === lang).length;
+      tab.append(el('span', '', Studio.SECTION_NAMES[lang]), el('span', 'xd-tab-count', xped.i18n.number(count)));
+      tab.addEventListener('click', () => {
+        if (lang === section) return;
+        selectSection(lang);
+        sectionTabs.querySelector('[aria-pressed="true"]').focus();
+      });
+      return tab;
+    }));
+  }
+  function selectSection(lang) {
+    section = lang;
+    view = ALL;
+    search.value = '';
+    drawSections();
+    drawFolders();
+    drawShelf();
+  }
+
   function drawFolders() {
-    const kept = data.drawings;
-    const loose = kept.filter(item => !folderName(item.folder)).length;
+    const kept = sectionDrawings();
+    const loose = kept.filter(item => !ownFolder(item)).length;
+    const removed = data.removed.filter(inSection);
     const entries = [[ALL, uiText('drawing.all'), kept.length]]
-      .concat(data.folders.map(folder => [folder.id, folder.name, folder.count]))
+      .concat(sectionFolders().map(folder => [folder.id, folder.name, folder.count]))
       .concat(loose ? [[LOOSE, uiText('drawing.noFolder'), loose]] : [])
-      .concat([[REMOVED, uiText('drawing.removedView'), data.removed.length]]);
+      .concat([[REMOVED, uiText('drawing.removedView'), removed.length]]);
     folderList.replaceChildren(...entries.map(([id, name, count]) => {
       const row = el('li');
       const choice = el('button', 'xd-folder' + (id === REMOVED ? ' is-removed' : ''));
@@ -158,13 +196,14 @@
     shelfTitle.textContent = removedView ? uiText('drawing.removedView') : view === ALL ? uiText('drawing.all') : view === LOOSE ? uiText('drawing.noFolder') : folderName(view);
     rename.hidden = removeFolder.hidden = !own;
     const words = search.value.trim().toLowerCase();
-    const source = removedView ? data.removed : data.drawings;
-    const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !folderName(item.folder) : item.folder === view))
+    const source = (removedView ? data.removed : data.drawings).filter(inSection);
+    const list = source.filter(item => (removedView || view === ALL || (view === LOOSE ? !ownFolder(item) : item.folder === view))
       && (!words || item.title.toLowerCase().includes(words)));
     removedHelp.hidden = !removedView || !list.length;
     grid.replaceChildren(...list.map(item => {
-      const card = Studio.card(item, folderName(item.folder), removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
+      const card = Studio.card(item, ownFolder(item) ? folderName(item.folder) : '', removedView ? () => {} : chosen => open(chosen, card.querySelector('.xd-card-open')));
       card.dataset.drawingId = item.id;
+      if (!removedView) linkVersions(card, item);
       if (removedView) {
         const open = card.querySelector('.xd-card-open');
         open.disabled = true;
@@ -222,6 +261,51 @@
     }
   }
 
+  /* The versions of a drawing in the other languages, each a link that opens it in its own section. */
+  function liveVersions(item) {
+    const linked = item.linked || {};
+    return Object.keys(linked).filter(lang => lang !== Studio.languageOf(item))
+      .map(lang => data.drawings.find(entry => entry.id === linked[lang])).filter(Boolean);
+  }
+  function linkVersions(card, item) {
+    const versions = liveVersions(item);
+    if (!versions.length) return;
+    const row = el('div', 'xd-card-actions xd-card-versions');
+    versions.forEach(version => {
+      const lang = Studio.languageOf(version);
+      const link = el('button', 'btn small xd-version-link');
+      link.type = 'button';
+      link.dataset.language = lang;
+      link.append(el('span', '', lang === 'de' ? uiText('drawing.versionLink.de') : uiText('drawing.versionLink.nl')),
+        el('span', 'xd-version-code', lang.toUpperCase()));
+      link.addEventListener('click', () => openVersion(version));
+      row.append(link);
+    });
+    card.append(row);
+  }
+  function versionLabel(lang, exists) {
+    if (lang === 'de') return exists ? uiText('drawing.openVersion.de') : uiText('drawing.makeVersion.de');
+    return exists ? uiText('drawing.openVersion.nl') : uiText('drawing.makeVersion.nl');
+  }
+  /* Shows a version in its own section and opens it. Closing it puts the keyboard on its card there. */
+  function openVersion(version) {
+    selectSection(Studio.languageOf(version));
+    return open(version, null, { trigger: null, id: version.id, index: 0 });
+  }
+  /* The version of a drawing in the other language: one that exists opens, otherwise a linked copy is made there
+     and opens, so the author can change its words. */
+  async function makeVersion(item, lang, fields) {
+    let made = null;
+    const copy = fields ? { title: fields.title || item.title, alt: fields.alt, svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile } : null;
+    await run(null, async () => { made = await Studio.library.makeVersion(item.id, lang, copy); });
+    if (!made) return;
+    if (!made.existing) toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));
+    await load();
+    const version = data.drawings.find(entry => entry.id === made.drawing.id) || made.drawing;
+    selectSection(lang);
+    open(version, null, null, { texts: !made.existing });
+  }
+
   /* When the editor closes, keyboard focus returns to where it came from: the card or button that opened it,
      the same drawing's card after the list was drawn again, or the card that took a removed drawing's place. */
   function focusAfterEditor(place, savedId) {
@@ -235,8 +319,9 @@
     target.focus();
   }
 
-  /* Opens a drawing, with its code, in the editor. The card waits while the code loads. */
-  async function open(item, trigger, returnTo) {
+  /* Opens a drawing, with its code, in the editor. The card waits while the code loads.
+     extra.texts: the texts in the drawing show open, for a new version whose words change. */
+  async function open(item, trigger, returnTo, extra) {
     const card = trigger && trigger.closest('.xd-card');
     const place = returnTo || { trigger, id: item && item.id, index: card ? [...grid.children].indexOf(card) : 0 };
     let drawing = null;
@@ -244,15 +329,21 @@
       await run(trigger, async () => { drawing = await Studio.full(item); });
       if (!drawing) return;
     }
+    const lang = item ? Studio.languageOf(item) : section;
+    const other = Studio.LANGUAGES.find(code => code !== lang);
+    const version = item && liveVersions(item).find(entry => Studio.languageOf(entry) === other);
     const saved = await Studio.openEditor({
       heading: item ? uiText('drawing.edit') : uiText('drawing.new'),
       drawing: drawing || { folder: view !== ALL && view !== LOOSE && view !== REMOVED ? view : '' },
-      folders: data.folders,
+      folders: data.folders.filter(folder => Studio.languageOf(folder) === lang),
+      openTexts: !!(extra && extra.texts),
       // The version the author started from: a change by someone else in the meantime is not overwritten.
       onSave: fields => (item ? Studio.library.update(item.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt }))
-        : Studio.library.create(fields)).then(result => result.drawing),
-      onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
+        : Studio.library.create(Object.assign({}, fields, { language: lang }))).then(result => result.drawing),
+      onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { language: lang, title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
         .then(result => result.drawing) : null,
+      // "Duitse versie maken", or opening the version that exists.
+      version: item ? { label: versionLabel(other, !!version), run: fields => ({ version: other, fields }) } : null,
       onRemove: item ? async () => {
         if (!await confirmChoice(uiText('drawing.removeTitle'), uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
         let removed = false;
@@ -266,6 +357,11 @@
       const latest = data && data.drawings.find(entry => entry.id === item.id);
       if (latest) open(latest, null, place);
       else focusAfterEditor(place);
+      return;
+    }
+    if (saved && saved.version) {
+      if (version) openVersion(version);
+      else makeVersion(item, saved.version, saved.fields);
       return;
     }
     if (saved) {
@@ -315,10 +411,11 @@
       if (data) throw failure;
       return;
     }
-    if (view === LOOSE && !data.drawings.some(item => !folderName(item.folder))) view = ALL;
-    else if (view !== ALL && view !== LOOSE && view !== REMOVED && !folderName(view)) view = ALL;
+    if (view === LOOSE && !sectionDrawings().some(item => !ownFolder(item))) view = ALL;
+    else if (view !== ALL && view !== LOOSE && view !== REMOVED && !sectionFolders().some(folder => folder.id === view)) view = ALL;
     showFolderRecovery(data.closingFolders || []);
     showCapacity(data.capacity);
+    drawSections();
     drawFolders();
     drawShelf();
     markLoaded();
@@ -335,7 +432,7 @@
     const name = await askName(uiText('drawing.newFolder'));
     if (!name) return;
     await run(newFolder, async () => {
-      const made = await Studio.library.createFolder(name);
+      const made = await Studio.library.createFolder(name, section);
       view = made.folder.id;
       await load();
     });

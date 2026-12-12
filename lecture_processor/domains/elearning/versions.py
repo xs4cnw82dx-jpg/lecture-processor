@@ -34,7 +34,7 @@ _IGNORED = frozenset({'id', '_review', 'provider', 'videoId', 'embedUrl', 'heroV
 # Plain strings that people read, so they are compared as text.
 _TEXT_STRINGS = frozenset({'speakerName', 'value', 'url', 'sourceUrl', 'heroVideoUrl', 'contact', 'authorNotes',
                            'presenterNotes'})
-_DRAWINGS = frozenset({'svgMarkup', 'svgMarkupMobile'})
+_DRAWINGS = frozenset({'svgMarkup', 'svgMarkupMobile', 'drawingOverrides'})
 _ANSWERS = frozenset({'correctAnswer', 'isCorrect'})
 _SLIDE_FIELDS = ('layout', 'slideLayout', 'slideRatio', 'titleAlign', 'domain')
 # The text that best names a block or a list item in a short preview, in order of preference.

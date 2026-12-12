@@ -2,6 +2,9 @@
 
 A slide gets a copy of a drawing. Changing or removing a drawing here never changes a course that uses it.
 Every drawing in a course also gets an entry here by itself (`academy_drawing_library`).
+
+Drawings and folders belong to a language: the page shows a section per language. A drawing can have a linked
+version in another language (`linked`, by language), which a slide shows to learners of that language.
 """
 import logging
 
@@ -13,7 +16,7 @@ from lecture_processor.domains.elearning import model
 from lecture_processor.runtime.container import get_runtime
 from lecture_processor.services import academy_drawing_library as library, elearning_service as studio
 from lecture_processor.services.academy_drawing_library import (
-    DRAWINGS, ERASED, FOLDERS, GENERATIONS, auto_id, hashes, hashes_of,
+    DRAWINGS, ERASED, FOLDERS, GENERATIONS, LANGUAGES, SOURCE, auto_id, hashes, hashes_of, language_of,
     starter_markup as _starter_markup, starters as _starters,
 )
 
@@ -69,24 +72,43 @@ def _seed(db, user):
         if not missing and not newer:
             return
         needed = {entry['folder'] for entry in missing}
-        folders = {entry['key']: entry['name'] for entry in manifest['folders']}
+        folders = {entry['key']: entry for entry in manifest['folders']}
         existing = {key: unit.get(f'{FOLDERS}/map_{key}') for key in needed}
         current = {entry['key']: unit.get(f"{DRAWINGS}/tek_{entry['key']}") for entry in newer}
+        # A drawing in another language is linked to the Dutch one it translates, while that one is in the library
+        # or is added now.
+        adding = {entry['key']: entry for entry in missing}
+        originals = {entry['original']: unit.get(f"{DRAWINGS}/tek_{entry['original']}")
+                     for entry in missing if entry.get('original') and entry['original'] not in adding}
+        links = {}
+        for entry in missing:
+            if entry.get('original') in adding or originals.get(entry.get('original')):
+                links.setdefault(entry['original'], {})[language_of(entry.get('language'))] = f"tek_{entry['key']}"
         stamp = studio.now()
         previous_folders = set(marker.get('folders') or [])
         available = {key for key, row in existing.items() if row and not row.get('deleting')}
         for key in needed:
             if not existing[key] and key not in previous_folders:
-                unit.put(f'{FOLDERS}/map_{key}', {'name': folders[key], 'createdAt': stamp})
+                unit.put(f'{FOLDERS}/map_{key}', {'name': folders[key]['name'], **_language_field(folders[key].get('language')),
+                                                  'createdAt': stamp})
                 available.add(key)
         for entry in missing:
             wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
+            original = entry.get('original')
+            linked = dict(links.get(entry['key']) or {})
+            if original in links and links[original].get(language_of(entry.get('language'))) == f"tek_{entry['key']}":
+                source = adding.get(original) or originals[original]
+                linked[language_of(source.get('language'))] = f'tek_{original}'
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {
                 'title': entry['title'], 'folder': f"map_{entry['folder']}" if entry['folder'] in available else '',
                 'alt': entry['alt'][:400],
                 'svgMarkup': wide, 'svgMarkupMobile': upright, **hashes(wide, upright),
+                **_language_field(entry.get('language')), **({'linked': linked} if linked else {}),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
+        for key, row in originals.items():
+            if row and links.get(key):
+                unit.update_fields(f'{DRAWINGS}/tek_{key}', {'linked': {**_linked(row), **links[key]}})
         for entry in newer:
             row = current[entry['key']]
             # Only the Academy's own copy changes; one an author edited, or that is gone, stays as it is.
@@ -103,6 +125,12 @@ def _seed(db, user):
     db.atomic(add)
 
 
+def _language_field(lang):
+    """Dutch is the language of an entry without one, as before there were languages."""
+    lang = language_of(lang)
+    return {} if lang == SOURCE else {'language': lang}
+
+
 def _trash_version(row):
     # Older trash entries have only a timestamp. A new trash cycle always gets a fresh ID.
     # Course saves can update the artwork while it is in the trash.
@@ -115,10 +143,18 @@ def _summary(row):
         'id': row['_id'], 'title': row.get('title', ''), 'folder': row.get('folder', ''), 'alt': row.get('alt', ''),
         # Who changed a drawing stays on the server: the library never shows one author's address to the others.
         'updatedAt': row.get('updatedAt'), 'builtIn': bool(row.get('builtIn')),
+        'language': language_of(row), 'linked': _linked(row),
+        # The code of a drawing that comes with the Academy: a slide shows its versions in other languages by itself.
+        'builtInCode': row.get('markupHash') in library.built_in_prints(),
         **({'deletedAt': row['deletedAt'], 'trashVersion': _trash_version(row)} if row.get('deletedAt') else {}),
         # The course a drawing came from by itself, so the library can say so.
         **({'fromCourse': _source(row['fromCourse'])} if isinstance(row.get('fromCourse'), dict) else {}),
     }
+
+
+def _linked(row):
+    linked = row.get('linked') if isinstance(row.get('linked'), dict) else {}
+    return {lang: drawing_id for lang, drawing_id in linked.items() if lang in LANGUAGES and isinstance(drawing_id, str)}
 
 
 def _source(course):
@@ -129,7 +165,8 @@ def _public(row):
     return {**_summary(row), 'svgMarkup': row.get('svgMarkup', ''), 'svgMarkupMobile': row.get('svgMarkupMobile', '')}
 
 
-SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse']
+SUMMARY_FIELDS = ['title', 'folder', 'alt', 'updatedAt', 'builtIn', 'deletedAt', 'trashId', 'fromCourse', 'language', 'linked',
+                  'markupHash']
 MAX_CODES = 40
 
 
@@ -157,7 +194,7 @@ def list_drawings():
     folders, closing = [], []
     for row in sorted(db.list(FOLDERS, limit=None), key=lambda row: (_folder_label(row).casefold(), row['_id'])):
         target = closing if row.get('deleting') else folders
-        target.append({'id': row['_id'], 'name': _folder_label(row)})
+        target.append({'id': row['_id'], 'name': _folder_label(row), **({} if row.get('deleting') else {'language': language_of(row)})})
     kept = [row for row in rows if not row.get('deletedAt')]
     for folder in folders:
         folder['count'] = sum(1 for row in kept if row.get('folder') == folder['id'])
@@ -205,7 +242,14 @@ def _svg(data, key, required):
     return clean, model.svg_removals(raw) if raw else []
 
 
-def _fields(unit, data):
+def _language(data):
+    lang = data.get('language') or SOURCE
+    if lang not in LANGUAGES:
+        raise model.ElearningError('Choose the language of this drawing.', 400)
+    return lang
+
+
+def _fields(unit, data, lang):
     title = data.get('title')
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 80:
         raise model.ElearningError('Give the drawing a title of 1 to 80 characters.', 400)
@@ -213,7 +257,8 @@ def _fields(unit, data):
     if folder:
         folder = model.identifier(folder, 'folder')
         selected = unit.get(f'{FOLDERS}/{folder}')
-        if not selected or selected.get('deleting'):
+        # A folder holds the drawings of one language.
+        if not selected or selected.get('deleting') or language_of(selected) != lang:
             raise model.ElearningError('This folder is unavailable.', 404)
     alt = data.get('alt') or ''
     if not isinstance(alt, str) or len(alt) > 400:
@@ -233,6 +278,9 @@ def _slide_entry(unit, data, fields):
         key = f"{model.identifier(origin.get('course'), 'course')}:{model.identifier(origin.get('block'), 'block')}"
     except model.ElearningError:
         return None, None
+    if origin.get('language') in LANGUAGES:
+        # The slide's own drawing for one language.
+        key += f"@{origin['language']}"
     for generation in range(1, GENERATIONS + 1):
         drawing_id = auto_id(key, generation)
         row = unit.get(f'{DRAWINGS}/{drawing_id}')
@@ -252,9 +300,11 @@ def create_drawing():
     drawing_id = model.new_id('tek')
     result = {}
 
+    lang = _language(data)
+
     def create(unit):
         studio._require_author(runtime, user, unit)
-        fields, removed = _fields(unit, data)
+        fields, removed = _fields(unit, data, lang)
         stamp = studio.now()
         adopted, current = _slide_entry(unit, data, fields)
         if adopted:
@@ -267,7 +317,8 @@ def create_drawing():
             return
         if len(unit.list(DRAWINGS, limit=library.MAX_DRAWINGS + 1, fields=['title'])) >= library.MAX_DRAWINGS:
             raise model.ElearningError(f'The library holds at most {library.MAX_DRAWINGS} drawings.', 409, code='library_full')
-        doc = {**fields, 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': studio._verified_member_email(user)}
+        doc = {**fields, **_language_field(lang), 'createdAt': stamp, 'updatedAt': stamp,
+               'updatedBy': studio._verified_member_email(user)}
         unit.put(f'{DRAWINGS}/{drawing_id}', doc)
         result.update(drawing=_public({**doc, '_id': drawing_id}), removed=removed)
 
@@ -301,7 +352,7 @@ def change_drawing(drawing_id):
             # Someone saved this drawing after the author opened it: keep their version.
             result.update(changed=True, drawing=_summary({**current, '_id': drawing_id}))
             return
-        fields, removed = _fields(unit, data)
+        fields, removed = _fields(unit, data, language_of(current))
         doc = {**current, **fields, 'updatedAt': studio.now(), 'updatedBy': studio._verified_member_email(user)}
         doc.pop('_id', None)
         if hashes_of(current) != hashes_of(fields):
@@ -335,6 +386,12 @@ def purge_drawing(drawing_id):
             raise model.ElearningError('This drawing is unavailable.', 404)
         if not current.get('deletedAt') or _trash_version(current) != version:
             raise model.ElearningError('The drawing changed after you opened the trash.', 409, code='drawing_trash_changed')
+        # Its versions in other languages stay, without the link to this one.
+        own = language_of(current)
+        versions = {other: unit.get(f'{DRAWINGS}/{other}') for other in _linked(current).values() if other != drawing_id}
+        for other, row in versions.items():
+            if row and _linked(row).get(own) == drawing_id:
+                unit.update_fields(f'{DRAWINGS}/{other}', {'linked': {lang: value for lang, value in _linked(row).items() if lang != own}})
         unit.delete(path)
         unit.put(erased, {**hashes_of(current), 'erasedAt': studio.now(), 'trashVersion': version})
 
@@ -376,6 +433,67 @@ def restore_drawing(drawing_id):
     return jsonify(result)
 
 
+@academy_drawings_bp.post('/drawings/<drawing_id>/versions')
+def make_version(drawing_id):
+    """A copy of a drawing in another language, linked to it. A drawing that has a version in that language gets that
+    one back, unless it is removed: then the new copy takes its place."""
+    runtime, user = _author()
+    drawing_id = model.identifier(drawing_id, 'drawing')
+    data = studio.payload()
+    target = _language(data)
+    db = studio._store(runtime)
+    new_id = model.new_id('tek')
+    result = {}
+
+    def make(unit):
+        studio._require_author(runtime, user, unit)
+        source = unit.get(f'{DRAWINGS}/{drawing_id}')
+        if not source or source.get('deletedAt'):
+            raise model.ElearningError('This drawing is unavailable.', 404)
+        own = language_of(source)
+        if own == target:
+            raise model.ElearningError('This drawing is already in that language.', 400)
+        linked = _linked(source)
+        existing = unit.get(f'{DRAWINGS}/{linked[target]}') if linked.get(target) else None
+        if existing and not existing.get('deletedAt'):
+            result.update(drawing=_public({**existing, '_id': linked[target]}), existing=True)
+            return
+        if len(unit.list(DRAWINGS, limit=library.MAX_DRAWINGS + 1, fields=['title'])) >= library.MAX_DRAWINGS:
+            raise model.ElearningError(f'The library holds at most {library.MAX_DRAWINGS} drawings.', 409, code='library_full')
+        # The folder of the same name in the other language, as the Academy's own folders have.
+        folder = f"{source.get('folder')}-{target}" if source.get('folder') else ''
+        counterpart = unit.get(f'{FOLDERS}/{folder}') if folder else None
+        if not counterpart or counterpart.get('deleting') or language_of(counterpart) != target:
+            folder = ''
+        stamp = studio.now()
+        if 'svgMarkup' in data:
+            # The drawing as the author has it open, also with changes not saved yet, as a copy has.
+            doc, removed = _fields(unit, {**data, 'folder': ''}, target)
+            result['removed'] = removed
+        else:
+            doc = {key: source[key] for key in ('title', 'alt', 'svgMarkup', 'svgMarkupMobile') if key in source}
+        doc.update({**hashes(doc.get('svgMarkup', ''), doc.get('svgMarkupMobile', '')), 'folder': folder,
+                    **_language_field(target), 'linked': {own: drawing_id}, 'createdAt': stamp, 'updatedAt': stamp,
+                    'updatedBy': studio._verified_member_email(user)})
+        unit.put(f'{DRAWINGS}/{new_id}', doc)
+        unit.update_fields(f'{DRAWINGS}/{drawing_id}', {'linked': {**linked, target: new_id}})
+        result.update(drawing=_public({**doc, '_id': new_id}))
+
+    db.atomic(make)
+    return jsonify(result), 200 if result.get('existing') else 201
+
+
+@academy_drawings_bp.get('/drawing-versions')
+def built_in_versions():
+    """The versions in one language of drawings that come with the Academy, by the fingerprints of a slide's codes.
+    The editor shows them as learners of that language see them. Only drawings that ship with the Academy."""
+    lang = request.args.get('language') or ''
+    if lang not in LANGUAGES:
+        raise model.ElearningError('Choose a language.', 400)
+    prints = [value for value in (request.args.get('prints') or '').split(',') if value][:MAX_CODES]
+    return jsonify(versions=library.versions_for(prints, lang))
+
+
 def _folder_name():
     name = studio.payload().get('name')
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 60:
@@ -387,6 +505,7 @@ def _folder_name():
 def create_folder():
     runtime, _ = _author()
     name = _folder_name()
+    lang = _language(studio.payload())
     db = studio._store(runtime)
     folder_id = model.new_id('map')
 
@@ -394,10 +513,10 @@ def create_folder():
         folders = unit.list(FOLDERS, limit=None, fields=['deleting'])
         if sum(not row.get('deleting') for row in folders) >= MAX_FOLDERS:
             raise model.ElearningError(f'There can be at most {MAX_FOLDERS} folders.', 409)
-        unit.put(f'{FOLDERS}/{folder_id}', {'name': name, 'createdAt': studio.now()})
+        unit.put(f'{FOLDERS}/{folder_id}', {'name': name, **_language_field(lang), 'createdAt': studio.now()})
 
     db.atomic(create)
-    return jsonify(folder={'id': folder_id, 'name': name, 'count': 0}), 201
+    return jsonify(folder={'id': folder_id, 'name': name, 'count': 0, 'language': lang}), 201
 
 
 @academy_drawings_bp.route('/drawing-folders/<folder_id>', methods=['PATCH', 'DELETE'])
@@ -424,7 +543,7 @@ def change_folder(folder_id):
     if not db.atomic(claim):
         return jsonify(ok=True)
     if name is not None:
-        return jsonify(folder={'id': folder_id, 'name': name})
+        return jsonify(folder={'id': folder_id, 'name': name, 'language': language_of(db.get(path) or {})})
     # Each drawing may have moved again after the query. A failed cleanup resumes on the next DELETE.
     def unfile(unit, drawing_path):
         current = unit.get(drawing_path, fields=['folder'])

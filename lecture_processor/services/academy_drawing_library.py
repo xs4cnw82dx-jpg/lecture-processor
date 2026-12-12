@@ -1,7 +1,8 @@
 """Every drawing in an Academy course also stands in the shared library at /tekeningen.
 
-A slide holds its own copy of a drawing. When a course is saved, made or erased, each of its drawings that the
-library does not hold yet gets an entry there, in the folder "Uit cursussen". The entry belongs to its slide: a
+A slide holds its own copy of a drawing, and may hold one per language. When a course is saved, made or erased, each
+of its drawings that the library does not hold yet gets an entry there, in the folder "Uit cursussen" of the drawing's
+language: the course's language, or the language a slide's own drawing is for. The entry belongs to its slide: a
 later version of that drawing replaces the entry's code, until an author changes the drawing itself in the library.
 From then on the entry is the library's own, and the slide's next version gets an entry of its own. A drawing that
 an author removed for good never comes back. Entries name no author: an automatic change is signed "xPED".
@@ -34,6 +35,10 @@ COURSES = 'elearning_expeditions'
 MAX_DRAWINGS = 500
 FOLDER = 'map_uit-cursussen'
 FOLDER_NAMES = {'nl': 'Uit cursussen', 'de': 'Aus Kursen'}
+# The languages the library sorts drawings and folders into. An entry without a language is Dutch: the library held
+# only Dutch drawings before. A new language needs only its code here and its section on the page.
+LANGUAGES = ('nl', 'de')
+SOURCE = 'nl'
 # The library page warns this many drawings before the limit.
 NEARLY_FULL = 20
 # Automatic changes name no author.
@@ -66,6 +71,21 @@ def starters(root):
 @lru_cache(maxsize=256)
 def starter_markup(folder, name):
     return model.sanitize_svg_markup((folder / name).read_text(encoding='utf-8')) if name else ''
+
+
+def language_of(row):
+    """The language of a drawing or folder of the library."""
+    value = row.get('language') if isinstance(row, dict) else row
+    return value if value in LANGUAGES else SOURCE
+
+
+def auto_folder(lang):
+    """The folder "Uit cursussen" of one language. The Dutch one keeps the id it had before there were languages."""
+    return FOLDER if lang == SOURCE else f'{FOLDER}-{lang}'
+
+
+def _folder_made(lang):
+    return 'folderMade' if lang == SOURCE else f'folderMade_{lang}'
 
 
 def fingerprint(markup):
@@ -113,6 +133,76 @@ def _built_in():
     return found
 
 
+def built_in_prints():
+    """The fingerprints of the wide code of the drawings that come with the Academy, in every language and version."""
+    return _built_in()
+
+
+@lru_cache(maxsize=1)
+def _built_in_versions():
+    """The drawings that come with the Academy in each language, and their wide code by fingerprint, also of earlier
+    versions: the group of language versions the code belongs to, its language and the fingerprint of its upright code."""
+    folder, manifest = starters(str(_ROOT))
+    groups, found = {}, {}
+    for entry in manifest['drawings']:
+        group, lang = entry.get('original') or entry['key'], language_of(entry.get('language'))
+        wide, upright = starter_markup(folder, entry['wide']), starter_markup(folder, entry['phone'])
+        groups.setdefault(group, {})[lang] = (wide, upright)
+        prints = hashes(wide, upright)
+        found[prints['markupHash']] = (group, lang, prints['mobileHash'])
+        for name in entry.get('previous') or []:
+            found.setdefault(fingerprint(starter_markup(folder, name)), (group, lang, prints['mobileHash']))
+    return groups, found
+
+
+def built_in_version(wide, upright, lang):
+    """The version in `lang` of a drawing that comes with the Academy, as a slide holds it, or None.
+
+    A slide whose upright drawing is not the Academy's own keeps its drawings; one without an upright drawing gets none."""
+    groups, found = _built_in_versions()
+    match = found.get(fingerprint(wide)) if isinstance(wide, str) and wide else None
+    if not match:
+        return None
+    group, own, upright_print = match
+    if own == lang or (upright and fingerprint(upright) != upright_print):
+        return None
+    version = groups[group].get(lang)
+    return {'svgMarkup': version[0], 'svgMarkupMobile': version[1] if upright else ''} if version else None
+
+
+def localize(course, languages=None):
+    """The copy of a course that learners, phones and the beamer get: a drawing that comes with the Academy shows its
+    version in each language of the course, unless the slide holds a drawing of its own for that language."""
+    languages = [lang for lang in (languages or course.get('enabledLanguages') or []) if lang in LANGUAGES]
+    for module in _entries(course, 'modules'):
+        for step in _entries(module, 'steps'):
+            for block in _entries(step, 'blocks'):
+                data = block.get('data') if isinstance(block.get('data'), dict) else {}
+                if block.get('type') != 'custom_visual' or data.get('preset') != 'custom-svg' or not _code(data.get('svgMarkup')):
+                    continue
+                own = data.get('drawingOverrides') if isinstance(data.get('drawingOverrides'), dict) else {}
+                added = {lang: version for lang in languages if lang not in own
+                         and (version := built_in_version(data['svgMarkup'], _code(data.get('svgMarkupMobile')), lang))}
+                if added:
+                    data['drawingOverrides'] = {**own, **added}
+    return course
+
+
+def versions_for(prints, lang):
+    """The built-in versions in `lang` of the drawings with these fingerprints ('<wide>.<upright>'), for the editor."""
+    groups, found = _built_in_versions()
+    result = {}
+    for key in prints:
+        wide, _, upright = str(key).partition('.')
+        match = found.get(wide)
+        if not match or match[1] == lang or (upright and upright != match[2]):
+            continue
+        version = groups[match[0]].get(lang)
+        if version:
+            result[key] = {'svgMarkup': version[0], 'svgMarkupMobile': version[1] if upright else ''}
+    return result
+
+
 @dataclass(frozen=True)
 class Drawing:
     """One drawing in a course: on a slide, or as the picture of a choice."""
@@ -122,6 +212,7 @@ class Drawing:
     library_id: str
     title: str
     alt: str
+    language: str = SOURCE
 
     @cached_property
     def prints(self):
@@ -170,6 +261,7 @@ def course_drawings(course):
         return []
     course_id = _course_id(course)
     lang = course.get('defaultLanguage') or 'nl'
+    course_language = language_of(lang)
     course_title = _text(course.get('title'), lang)
     found = []
     for module in _entries(course, 'modules'):
@@ -184,7 +276,15 @@ def course_drawings(course):
                     alt = _text(data.get('alt'), lang)
                     title = _text(data.get('title'), lang) or step_title or alt or course_title
                     found.append(Drawing(f'{course_id}:{block_id}', data['svgMarkup'], _code(data.get('svgMarkupMobile')),
-                                         _library_id(data.get('libraryId')), title, alt))
+                                         _library_id(data.get('libraryId')), title, alt, course_language))
+                    # The slide's own drawing for another language goes to that language's section.
+                    own = data.get('drawingOverrides') if isinstance(data.get('drawingOverrides'), dict) else {}
+                    for other in LANGUAGES:
+                        version = own.get(other) if isinstance(own.get(other), dict) else {}
+                        if _code(version.get('svgMarkup')):
+                            found.append(Drawing(f'{course_id}:{block_id}@{other}', version['svgMarkup'],
+                                                 _code(version.get('svgMarkupMobile')), _library_id(version.get('libraryId')),
+                                                 _text(data.get('title'), other) or title, _text(data.get('alt'), other) or alt, other))
                 # The pictures of a picture question can be drawings too.
                 for option in _entries(data, 'options'):
                     media = option.get('media') if isinstance(option.get('media'), dict) else {}
@@ -330,17 +430,23 @@ def _write(db, view, plans, course):
     def write(unit):
         current = unit.get_many(paths)
         gone = unit.get_many(removed)
-        adding = any(current[path] is None and gone[erased] is None for path, erased in zip(paths, removed))
-        folder = unit.get(f'{FOLDERS}/{FOLDER}') if adding else None
-        marker = (unit.get(MARKER) or {}) if adding and not folder else None
-        outcomes, docs = {}, {}
-        folder_id = '' if folder and folder.get('deleting') else FOLDER
-        if marker is not None and marker.get('folderMade'):
-            # An author removed the folder: new entries stand without one.
-            folder_id = ''
-        elif marker is not None:
-            docs[f'{FOLDERS}/{FOLDER}'] = {'name': FOLDER_NAMES['nl'], 'names': dict(FOLDER_NAMES), 'createdAt': stamp}
-            docs[MARKER] = {**marker, 'folderMade': True}
+        adding = sorted({drawing.language for (drawing, _drawing_id), path, erased in zip(plans, paths, removed)
+                         if current[path] is None and gone[erased] is None})
+        folders = {lang: unit.get(f'{FOLDERS}/{auto_folder(lang)}') for lang in adding}
+        marker = (unit.get(MARKER) or {}) if any(not row for row in folders.values()) else None
+        outcomes, docs, folder_ids = {}, {}, {}
+        for lang, folder in folders.items():
+            if folder:
+                folder_ids[lang] = '' if folder.get('deleting') else auto_folder(lang)
+            elif marker.get(_folder_made(lang)):
+                # An author removed the folder: new entries stand without one.
+                folder_ids[lang] = ''
+            else:
+                docs[f'{FOLDERS}/{auto_folder(lang)}'] = {'name': FOLDER_NAMES['nl'], 'names': dict(FOLDER_NAMES),
+                                                          **({'language': lang} if lang != SOURCE else {}), 'createdAt': stamp}
+                marker = {**marker, _folder_made(lang): True}
+                docs[MARKER] = marker
+                folder_ids[lang] = auto_folder(lang)
         for (drawing, drawing_id), path, erased in zip(plans, paths, removed):
             row = current[path]
             code = {'svgMarkup': drawing.wide, 'svgMarkupMobile': drawing.upright, **drawing.prints,
@@ -349,8 +455,9 @@ def _write(db, view, plans, course):
                 if gone[erased] is not None:
                     outcomes[drawing_id] = 'removed'
                     continue
-                docs[path] = {'title': (drawing.title or source['title'] or 'Tekening')[:80], 'folder': folder_id,
-                              'alt': drawing.alt[:400], **code, 'autoKey': drawing.key, 'createdAt': stamp}
+                docs[path] = {'title': (drawing.title or source['title'] or 'Tekening')[:80], 'folder': folder_ids[drawing.language],
+                              'alt': drawing.alt[:400], **code, 'autoKey': drawing.key, 'createdAt': stamp,
+                              **({'language': drawing.language} if drawing.language != SOURCE else {})}
                 outcomes[drawing_id] = 'added'
             elif row.get('autoKey') != drawing.key:
                 outcomes[drawing_id] = 'taken'
