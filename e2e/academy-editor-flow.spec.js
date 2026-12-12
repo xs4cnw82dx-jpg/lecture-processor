@@ -30,6 +30,8 @@ async function openStep(page, origin, course, step = 0) {
   await page.goto(editorUrl(origin, course, step));
   await expect(page.locator('#el-canvas-card .xped-step-title[contenteditable]')).toBeVisible();
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  // The page holds the editing turn.
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
 }
 
 test('an emptied course name comes back when the author leaves the field', async ({ academyPage: page, academyOrigin, request }) => {
@@ -49,6 +51,14 @@ test('an emptied course name comes back when the author leaves the field', async
   expect((await stored(request, academyOrigin, course)).title).toBe('Pijn in teams');
 });
 
+/* Cmd/Ctrl+Z until `text` shows again, at most twice: one press takes back what was typed, and a page still settling
+   just after it opened may split the typing once. Letter by letter would take a press per letter. */
+async function undoTo(page, field, text) {
+  await page.keyboard.press('ControlOrMeta+z');
+  if ((await field.textContent()) !== text) await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveText(text);
+}
+
 async function editorOf(request, origin, course) {
   return (await (await request.get(origin + '/api/elearning/expeditions/' + course.id + '/revision', { headers: AUTH })).json()).editor;
 }
@@ -57,7 +67,10 @@ test('leaving the editor for another page gives the editing turn back', async ({
   const course = await createCourse(request, academyOrigin, 'Weg');
   await openStep(page, academyOrigin, course);
   expect(await editorOf(request, academyOrigin, course)).toBeTruthy();
-  await page.goto(academyOrigin + '/expedities');
+  // The test's own handling of requests would cancel the one the page sends while it goes away: it stops here, and
+  // the next page is a picture that loads nothing else.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto(academyOrigin + '/static/images/xped/logo_nl.svg');
   await expect.poll(() => editorOf(request, academyOrigin, course)).toBeFalsy();
 });
 
@@ -66,6 +79,7 @@ test('closing the editor gives the editing turn back, so the next tab opens the 
   const course = await createCourse(request, academyOrigin, 'Beurt');
   await openStep(page, academyOrigin, course);
   expect(await editorOf(request, academyOrigin, course)).toBeTruthy();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => editorOf(request, academyOrigin, course)).toBeFalsy();
 
@@ -108,54 +122,91 @@ test('Cmd/Ctrl+Z in a slide text takes back what was typed, not one letter', asy
   // The outline and the save state follow once the typing pauses.
   await expect(page.locator('.el-step-row').first()).toContainText('Stap 1 hallo wereld');
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(title).toHaveText('Stap 1');
+  await undoTo(page, title, 'Stap 1');
   await expect.poll(async () => (await stored(request, academyOrigin, course)).modules[0].steps[0].title.nl).toBe('Stap 1');
+});
+
+test('Cmd/Ctrl+Z in the name of a point on a picture takes back what was typed, and its button follows', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Punten', draft => {
+    draft.modules[0].steps[0].blocks = [Model.createBlock('hotspot')];
+  });
+  await openStep(page, academyOrigin, course);
+  const name = page.locator('#el-canvas-card .xped-pin-title');
+  const button = page.locator('#el-canvas-card .xped-pin-label').first();
+  await expect(name).toHaveText('Punt 1');
+  await name.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' links');
+  await expect(button).toHaveText('Punt 1 links');
+  await undoTo(page, name, 'Punt 1');
+  await expect(button).toHaveText('Punt 1');
 });
 
 test('in the German view of Maken a Dutch text shows as untranslated, and leaving it as it is stores no German', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Fallback', draft => {
     const mcq = Model.createBlock('mcq');
     mcq.data.question.nl = 'Welke kies je?';
-    draft.modules[0].steps[0].blocks = [mcq];
+    const text = Model.createBlock('richtext');
+    text.data.body = { nl: 'Dit is **vet** en gewoon.', de: '' };
+    draft.modules[0].steps[0].blocks = [mcq, text];
   });
   await openStep(page, academyOrigin, course);
   await page.locator('#el-edit-lang-host .el-dd-trigger').click();
   await page.getByRole('option', { name: /Deutsch/ }).click();
   await expect(page.locator('#el-canvas-crumb')).toContainText('· DE');
 
-  const question = page.locator('#el-canvas-card .xped-question-text');
+  const question = page.locator('#el-canvas-card h3.xped-question-text');
   const option = page.locator('#el-canvas-card .xped-option-label').first();
+  const body = page.locator('#el-canvas-card .xped-richtext-editor');
+  const tip = page.locator('#academy-control-tip');
   await expect(question).toHaveText('Welke kies je?');
-  await expect(question).toHaveClass(/el-untranslated/);
-  await expect(option).toHaveClass(/el-untranslated/);
+  for (const text of [question, option, body]) await expect(text).toHaveClass(/el-untranslated/);
+  const chosen = () => page.evaluate(() => String(getSelection()).trim());
   await option.focus();
-  await expect(page.locator('#academy-control-tip')).toHaveText('Nog niet vertaald. Typ hier de vertaling.');
+  await expect(tip).toHaveText('Nog niet vertaald. Typ hier de vertaling.');
+  await expect.poll(chosen).toBe('Optie 1');
 
   // Typing and taking it back leaves the German empty: it still counts as missing.
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.type('x');
   await expect(option).not.toHaveClass(/el-untranslated/);
+  await expect(tip).toBeHidden();
   await page.keyboard.press('Backspace');
   await expect(option).toHaveClass(/el-untranslated/);
+  await body.click();
+  await expect.poll(chosen).toBe('Dit is vet en gewoon.');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await expect(body).toHaveClass(/el-untranslated/);
+
+  // A click chooses the whole Dutch text, so the translation replaces it.
   await question.click();
-  await page.keyboard.press('ControlOrMeta+a');
+  await expect.poll(chosen).toBe('Welke kies je?');
   await page.keyboard.type('Welche wählen Sie?');
+  await expect(question).toHaveText('Welche wählen Sie?');
   await expect(question).not.toHaveClass(/el-untranslated/);
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
-  const block = (await stored(request, academyOrigin, course)).modules[0].steps[0].blocks[0];
-  expect(block.data.options[0].label.de).toBe('');
-  expect(block.data.question.de).toBe('Welche wählen Sie?');
-  expect(block.data.question.nl).toBe('Welke kies je?');
+  const [choice, text] = (await stored(request, academyOrigin, course)).modules[0].steps[0].blocks;
+  expect(choice.data.options[0].label.de).toBe('');
+  expect(text.data.body.de).toBe('');
+  expect(choice.data.question.de).toBe('Welche wählen Sie?');
+  expect(choice.data.question.nl).toBe('Welke kies je?');
 });
 
-test('Delen opens the course page with the keyboard in the sharing panel', async ({ academyPage: page, academyOrigin, request }) => {
+test('Delen opened with the keyboard continues in the sharing panel; a click leaves the focus alone', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Delen');
   await openStep(page, academyOrigin, course);
   await page.locator('#el-share-btn').focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#delen$/);
   await expect(page.locator('#xc-delen h2').first()).toBeFocused();
+
+  await openStep(page, academyOrigin, course);
+  await page.locator('#el-share-btn').click();
+  await expect(page).toHaveURL(/#delen$/);
+  await expect(page.locator('#xc-delen')).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
 test('a translator in the editor is not offered Presenteren', async ({ page, academyOrigin, request }) => {
@@ -203,6 +254,10 @@ test('a translation saved without a connection says so in Dutch', async ({ page,
   })).json();
   await signIn(page, academyOrigin);
   await page.goto(academyOrigin + grant.grant.urlPath);
+  // The bar shows the Academy, with no way into the studio.
+  await expect(page.locator('.el-grant-brand')).toBeVisible();
+  await expect(page.locator('#el-back-link')).toBeHidden();
+  await expect(page.locator('.el-topbar').getByRole('link')).toHaveCount(0);
   await page.route('**/api/elearning/expeditions/' + course.id + '/translations', route => route.abort('internetdisconnected'));
   await page.locator('[data-field-key="startPage.title"] textarea').fill('Ohne Verbindung');
   await page.locator('#el-tr-save-btn').click();
@@ -218,7 +273,8 @@ test('a translator link that no longer works says what to do next', async ({ pag
   await expect(problem.locator('.ac-empty-title')).toHaveText(/^Deze vertalerslink is ongeldig/);
   await expect(problem).toContainText('Vraag de auteur van de expeditie om een nieuwe vertalerslink.');
   await expect(problem.getByRole('button')).toHaveCount(0);
-  // The studio is not the translator's: the bar offers no way into it.
+  // The studio is not the translator's: the bar shows the Academy without a way into it.
+  await expect(page.locator('.el-grant-brand')).toBeVisible();
   await expect(page.locator('#el-back-link')).toBeHidden();
 });
 

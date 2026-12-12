@@ -693,6 +693,9 @@
       editor.setAttribute('aria-label', uiText('Paragraph text'));
       editor.setAttribute('aria-multiline', 'true');
       editor.setAttribute('data-placeholder', academyLook() ? uiText('builder.writeParagraph') : 'Write a paragraph…');
+      // A text shown from the course's other language is marked as such and stays untranslated until it changes.
+      field(editor, data.body);
+      var shownBody = richTextMarkdown(editor);
       var selectionRange;
       function rememberSelection() {
         var selection = window.getSelection();
@@ -712,7 +715,7 @@
         selection.addRange(selectionRange);
       }
       function persistBody() {
-        onEdit(block, 'body', richTextMarkdown(editor));
+        onEdit(block, 'body', Model.typedTranslation(editor, richTextMarkdown(editor), shownBody));
         rememberSelection();
       }
       function format(command, value) {
@@ -2108,10 +2111,18 @@
       var lblTxt = Model.getLocalized(pin.label, lang, defLang);
       var pinTitle = field(el('strong', 'xped-pin-title', lblTxt), pin.label);
       var pinBody = field(el('p', 'xped-pin-detail', Model.getLocalized(pin.detail, lang, defLang)), pin.detail);
+      // The point's button carries its name. The editor may update it when the typing pauses (ctx.afterTyping), so that
+      // undo takes back what was typed; a name still shown from the other language stays on the button.
+      var chipName = '';
+      var showChipName = function () {
+        var chipLabel = fbBar.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] .xped-pin-label');
+        if (chipLabel) chipLabel.textContent = chipName;
+      };
       makeEditable(pinTitle, uiText('Name this point…'), editable, function (v) {
         onEdit(block, 'pinLabel:' + pin.id, v);
-        var chipLabel = fbBar.querySelector('[data-pin-id="' + CSS.escape(pin.id) + '"] .xped-pin-label');
-        if (chipLabel) chipLabel.textContent = v;
+        chipName = v || (pinTitle.classList.contains('el-untranslated') ? pinTitle.textContent : v);
+        if (ctx.afterTyping) ctx.afterTyping(showChipName);
+        else showChipName();
       }, notifyFocus);
       makeEditable(pinBody, uiText('Explain this point…'), editable, function (v) { onEdit(block, 'pinDetail:' + pin.id, v); }, notifyFocus);
       if (editable) {

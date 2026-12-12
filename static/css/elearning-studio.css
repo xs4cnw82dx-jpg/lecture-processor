@@ -131,6 +131,14 @@
   text-underline-offset: 0.24em;
   text-decoration-skip-ink: none;
 }
+/* A translator's link: the Academy's logo where authors have the way back into the studio. */
+[data-product="academy"] .el-grant-brand { display: inline-flex; flex: none; align-items: center; min-height: 36px; margin-inline-end: 12px; }
+[data-product="academy"] .el-grant-brand .ac-brand-full { width: 132px; }
+@media (max-width: 720px) {
+  [data-product="academy"] .el-grant-brand .ac-brand-full { width: 96px; }
+}
+/* Why the editor did not open: a card with room at the sides on a phone. */
+[data-product="academy"] .el-editor-unavailable { box-sizing: border-box; max-width: calc(100% - 32px); }
 
 /* ==========================================================================
    Full-Viewport Studio Shell (elearning_builder.html)

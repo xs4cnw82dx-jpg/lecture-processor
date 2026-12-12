@@ -142,6 +142,25 @@
   // Hydrate crisp SVG chrome icons
   var backLink = document.getElementById('el-back-link');
   backLink.prepend(Icons.icon('arrowLeft', 16));
+  // Academy: a translator's link opens this translation only. The bar shows the Academy's logo, without a way into the
+  // studio, which is not the translator's.
+  if (grantToken && window.Xped && window.Xped.i18n) {
+    document.querySelector('.ac-editor-crumbs').hidden = true;
+    document.querySelector('.el-mobile-expeditions').hidden = true;
+    var grantBrand = document.createElement('span');
+    grantBrand.className = 'el-grant-brand';
+    var logoName = window.Xped.i18n.language === 'de' ? 'logo_de' : 'logo_nl';
+    [['_light', 'ac-brand-on-light'], ['', 'ac-brand-on-dark']].forEach(function (look) {
+      var logo = document.createElement('img');
+      logo.className = 'ac-brand-full ' + look[1];
+      logo.src = '/static/images/xped/' + logoName + look[0] + '.svg';
+      logo.width = 353;
+      logo.height = 46;
+      logo.alt = '';
+      grantBrand.appendChild(logo);
+    });
+    document.querySelector('.el-topbar-left').prepend(grantBrand);
+  }
   document.getElementById('el-undo-btn').appendChild(Icons.icon('undo', 17));
   document.getElementById('el-redo-btn').appendChild(Icons.icon('redo', 17));
   document.getElementById('el-nav-start-icon').appendChild(Icons.icon('compass', 16));
@@ -3465,6 +3484,7 @@
       onFocusBlock: function (bid) { syncBlockSelectionInDom(pair, bid); },
       onEdit: handleBlockInlineEdit,
       onLocalizedField: markFallback,
+      afterTyping: afterTyping,
       onUploadFile: uploadFileForBlock,
       assetUrl: assetUrl,
       setMediaSource: setMediaSource,
@@ -9064,9 +9084,10 @@
     },
   }) : null;
 
-  function openShareDialog() {
+  function openShareDialog(event) {
     if (academyUi) {
-      leaveTo(Model.coursePaths(expeditionId).overview + '#delen', 'delen');
+      // Opened with the keyboard (a click without a pointer), the keyboard continues in the sharing panel.
+      leaveTo(Model.coursePaths(expeditionId).overview + '#delen', event && event.detail === 0 ? 'delen' : '');
       return;
     }
     if (!expeditionId || !lpSharing) return;
@@ -9498,10 +9519,17 @@
   // The name of the expedition when the author started to change it. An empty name is not kept: leaving the field
   // empty puts this name back (Academy).
   var titleBefore = '';
+  var writingTitle = false;
   titleInput.addEventListener('focus', function () {
-    if (state.exp) titleBefore = state.exp.title || '';
+    // Coming back from another window, the name being written stays the one to put back.
+    if (writingTitle || !state.exp) return;
+    titleBefore = state.exp.title || '';
+    writingTitle = true;
   });
   titleInput.addEventListener('blur', function () {
+    // Another window took the focus; the field still has it here.
+    if (!document.hasFocus()) return;
+    writingTitle = false;
     if (!academyUi || !state.exp || titleInput.value.trim()) return;
     var previous = titleBefore.trim() ? titleBefore : state.exp.title || '';
     titleInput.value = previous;
@@ -10497,10 +10525,8 @@
       document.querySelector('.el-topbar-center'), document.querySelector('.el-topbar-right'), titleInput];
     var signIn = auth && !grantToken && !activeUser;
     if (academyUi) {
-      // The message stands once, in the page, with the way on; the bar above stays quiet. A translator's link
-      // leads nowhere in the studio, so the page shows no bar with a way back to it.
+      // The message stands once, in the page, with the way on; the bar above stays quiet.
       hide.push(saveStateEl, leaseBanner);
-      if (grantToken) hide.push(document.querySelector('.el-topbar'));
       hide.filter(Boolean).forEach(function (node) {
         if (!node.hidden && !hiddenForError.includes(node)) hiddenForError.push(node);
         node.hidden = true;
