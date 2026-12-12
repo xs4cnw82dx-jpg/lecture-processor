@@ -184,8 +184,10 @@ _size_policy = ContextVar('elearning_size_policy', default='read')
 
 # Drawing code the stored course already holds: it was cleaned when it was saved.
 _stored_drawings = ContextVar('elearning_stored_drawings', default=frozenset())
-# The languages a course is translated into, while it is normalised: the only languages a step can have a drawing for.
-_drawing_languages = ContextVar('elearning_drawing_languages', default=None)
+# While a course is normalised, where the drawing of a step goes when its own language changes: first the language
+# the stored course had, then the course's other languages.
+_previous_language = ContextVar('elearning_previous_language', default='')
+_other_languages = ContextVar('elearning_other_languages', default=())
 
 
 class CourseSizeLimit(ElearningError):
@@ -325,6 +327,7 @@ def require_unique_structure(course: dict, stored=None) -> None:
 def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is."""
     token = _stored_drawings.set(drawing_markups(stored))
+    previous = _previous_language.set(normalize_lang(stored.get('defaultLanguage')) if isinstance(stored, dict) else '')
     try:
         # Older authoring clients send only the plain course title when editing a step.
         if isinstance(raw, dict) and isinstance(stored, dict) and isinstance(raw.get('title'), str):
@@ -339,6 +342,7 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             require_unique_structure(course, stored)
         return course
     finally:
+        _previous_language.reset(previous)
         _stored_drawings.reset(token)
 
 
@@ -716,15 +720,44 @@ def normalize_drawing_version(raw: object) -> dict:
     return version
 
 
+# English course text is archived: no drawings for it.
+_DRAWING_LANGUAGES = tuple(lang for lang in SUPPORTED_LANGUAGES if lang != 'en')
+
+
 def _normalize_drawing_overrides(raw: object, default_lang: str) -> dict:
     """The drawings a slide shows in particular languages instead of its own drawing. Older slides have none.
 
-    Only for the languages the course is translated into: the course's own language always shows the slide's drawing."""
+    Also for a language the course does not offer now: it comes back when the language is offered again, as its texts
+    do, and learners never get a language that is not offered. The course's own language shows the slide's drawing."""
     if not isinstance(raw, dict):
         return {}
-    allowed = _drawing_languages.get()
-    return {lang: version for lang in SUPPORTED_LANGUAGES
-            if lang != default_lang and (allowed is None or lang in allowed) and (version := normalize_drawing_version(raw.get(lang)))}
+    return {lang: version for lang in _DRAWING_LANGUAGES if lang != default_lang and (version := normalize_drawing_version(raw.get(lang)))}
+
+
+def _drawing_language_before(default_lang: str) -> str:
+    """The language of a slide's drawing before the course's own language changed."""
+    candidates = (_previous_language.get(), *_other_languages.get(), *_DRAWING_LANGUAGES)
+    return next(lang for lang in candidates if lang in _DRAWING_LANGUAGES and lang != default_lang)
+
+
+def _switch_drawing_language(norm_data: dict, raw: object, default_lang: str) -> None:
+    """A slide with a drawing for the course's own language, after that language changed: that drawing becomes the
+    slide's drawing, and the drawing before stays as the one for its own language. Nothing is lost, and saving the
+    same course again changes nothing more."""
+    own = normalize_drawing_version(raw.get(default_lang)) if isinstance(raw, dict) else {}
+    if not own:
+        return
+    overrides = norm_data.setdefault('drawingOverrides', {})
+    before = _drawing_language_before(default_lang)
+    if norm_data['svgMarkup'] and before not in overrides:
+        overrides[before] = {'svgMarkup': norm_data['svgMarkup'], 'svgMarkupMobile': norm_data['svgMarkupMobile'],
+                             **({'libraryId': norm_data['libraryId']} if norm_data.get('libraryId') else {})}
+    norm_data.update(svgMarkup=own['svgMarkup'], svgMarkupMobile=own['svgMarkupMobile'])
+    norm_data.pop('libraryId', None)
+    if own.get('libraryId'):
+        norm_data['libraryId'] = own['libraryId']
+    if not overrides:
+        norm_data.pop('drawingOverrides')
 
 
 def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_OPTIONS) -> list[dict]:
@@ -1210,6 +1243,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         # A drawing of its own for a language, for example one with German words for German learners.
         if overrides := _normalize_drawing_overrides(data.get('drawingOverrides'), default_lang):
             norm_data['drawingOverrides'] = overrides
+        _switch_drawing_language(norm_data, data.get('drawingOverrides'), default_lang)
         if preset_anim == 'percentage':
             try:
                 percentage = float(data.get('percentage', 50))
@@ -1380,12 +1414,12 @@ def normalize_expedition_payload(raw: object) -> dict:
     raw_modules = raw.get('modules') if isinstance(raw.get('modules'), list) else []
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
-    token = _drawing_languages.set(frozenset(enabled) - {default_lang})
+    token = _other_languages.set(tuple(lang for lang in enabled if lang != default_lang))
     try:
         modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
                    for index, m in enumerate(raw_modules)]
     finally:
-        _drawing_languages.reset(token)
+        _other_languages.reset(token)
     sync_checkups(modules)
 
     title_raw = raw.get('title')

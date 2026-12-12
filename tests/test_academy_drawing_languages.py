@@ -1,5 +1,6 @@
 """Drawings in more than one language: a section per language in the library, linked versions, the German drawings that
 come with the Academy, and the drawing a step shows to learners of each language."""
+import json
 from pathlib import Path
 
 from lecture_processor.domains.elearning import model
@@ -249,9 +250,11 @@ def test_a_step_keeps_its_drawings_per_language_and_older_steps_stay_valid():
                 **raw['data'], 'drawingOverrides': {lang: {'svgMarkup': GERMAN} for lang in ('nl', 'en', 'de')}}}]}]}]})
         return course, course['modules'][0]['steps'][0]['blocks'][0]['data'].get('drawingOverrides', {})
     every, overrides = normalized(['nl', 'de'])
+    # Not for the course's own language, nor for English, whose course text is archived.
     assert set(overrides) == {'de'}
     assert not [key for key, _, _ in model._walk_localized_fields(every) if 'drawingOverrides' in key]
-    assert normalized(['nl'])[1] == {}
+    # A language that is not offered now keeps its drawing, as it keeps its texts.
+    assert set(normalized(['nl'])[1]) == {'de'}
 
 
 def published(client, blocks, languages=('nl', 'de')):
@@ -349,6 +352,64 @@ def test_a_drawing_chosen_while_translating_is_kept_for_that_language_only(acade
     own = client.post(url, headers=ADMIN, json={'targetLanguage': 'nl', 'originals': {'text': {}, 'media': {}},
                                                 'mediaUpdates': {'blk_zon': {'svgMarkup': GERMAN}}})
     assert own.status_code == 400
+
+
+def test_switching_german_off_and_on_again_keeps_its_drawings_and_learners_only_get_offered_languages(academy):  # noqa: F811
+    client = academy.client
+    course, token = published(client, [drawing_block('blk_zon', WIDE, drawingOverrides={'de': {'svgMarkup': GERMAN}})])
+    german = model.sanitize_svg_markup(GERMAN)
+
+    def languages(*codes):
+        return edit(client, course['id'], lambda draft: draft.update(enabledLanguages=list(codes)))
+    off = languages('nl')
+    assert shown(off)['blk_zon']['drawingOverrides']['de']['svgMarkup'] == german
+    public = client.get('/api/elearning/public/' + token).json['expedition']
+    assert public['enabledLanguages'] == ['nl'] and not shown(public)['blk_zon'].get('drawingOverrides')
+    on = languages('nl', 'de')
+    assert shown(on)['blk_zon']['drawingOverrides']['de']['svgMarkup'] == german
+    public = client.get('/api/elearning/public/' + token).json['expedition']
+    assert shown(public)['blk_zon']['drawingOverrides']['de']['svgMarkup'] == german
+
+
+def test_a_course_whose_own_language_changes_keeps_each_drawing_for_its_language(academy):  # noqa: F811
+    client = academy.client
+    course, _ = published(client, [drawing_block('blk_zon', WIDE, libraryId='tek_zon',
+                                                 drawingOverrides={'de': {'svgMarkup': GERMAN, 'libraryId': 'tek_sonne'}})])
+    stale = None
+
+    def to_german(draft):
+        nonlocal stale
+        draft['defaultLanguage'] = 'de'
+        stale = json.loads(json.dumps(draft))
+    switched = shown(edit(client, course['id'], to_german))['blk_zon']
+    # German learners keep the German drawing, now the step's own; Dutch learners keep the Dutch one.
+    assert switched['svgMarkup'] == model.sanitize_svg_markup(GERMAN) and switched['libraryId'] == 'tek_sonne'
+    assert switched['drawingOverrides'] == {'nl': {'svgMarkup': model.sanitize_svg_markup(WIDE), 'svgMarkupMobile': '', 'libraryId': 'tek_zon'}}
+    # An editor that still has the course as it was before saves it again: the same result, nothing lost.
+    again = shown(edit(client, course['id'], lambda draft: draft.update(
+        modules=stale['modules'], defaultLanguage='de')))['blk_zon']
+    assert again == switched
+
+
+def test_a_version_made_on_saving_goes_to_the_folder_the_author_chose(library_client):
+    client, _ = library_client
+    listing(client)
+    source = client.post(API, json={'title': 'Ring', 'svgMarkup': WIDE, 'folder': 'map_context'}, headers=headers()).json['drawing']
+    url = f"{API}/{source['id']}/versions"
+    made = client.post(url, headers=headers(), json={'language': 'de', 'title': 'Ring', 'svgMarkup': GERMAN, 'folder': ''})
+    # Without a folder, as chosen.
+    assert made.status_code == 201 and made.json['drawing']['folder'] == ''
+    # Once there is a version, another one made at the same time does not replace it.
+    again = client.post(url, headers=headers(), json={'language': 'de', 'title': 'Ring 2', 'svgMarkup': GERMAN, 'folder': 'map_alarm-de'})
+    assert again.status_code == 409 and again.json['code'] == 'version_exists'
+    other = client.post(API, json={'title': 'Zee', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
+    chosen = client.post(f"{API}/{other['id']}/versions", headers=headers(),
+                         json={'language': 'de', 'title': 'Meer', 'svgMarkup': GERMAN, 'folder': 'map_alarm-de'})
+    assert chosen.status_code == 201 and chosen.json['drawing']['folder'] == 'map_alarm-de'
+    # A Dutch folder is no place for a German drawing.
+    third = client.post(API, json={'title': 'Wolk', 'svgMarkup': WIDE}, headers=headers()).json['drawing']
+    assert client.post(f"{API}/{third['id']}/versions", headers=headers(),
+                       json={'language': 'de', 'title': 'Wolke', 'svgMarkup': GERMAN, 'folder': 'map_alarm'}).status_code == 404
 
 
 def test_a_drawing_from_a_translator_link_is_not_kept_in_the_authors_library(academy):  # noqa: F811
