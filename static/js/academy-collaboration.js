@@ -1293,12 +1293,14 @@
     for (const member of sharing.members) {
       const row = node('li'), info = node('span', null, 'xc-person-info');
       info.append(userText('strong', member.email), node('small', roles[member.role]));
+      info.title = member.email;
       row.append(info, action(uiText('workspace.changeRole'), () => memberDialog(member), 'xc-text-action'));
       const remove = action(uiText('workspace.remove'), () => confirmInline(remove, uiText('workspace.confirmRemoveAccess'), () => revoke('member', member)), 'xc-text-action is-danger');
       row.append(remove); members.append(row);
     }
     for (const grant of sharing.grants) {
       const row = node('li'), info = node('span', null, 'xc-person-info');
+      info.title = grant.label || uiText('workspace.translatorLink');
       info.append(userText('strong', grant.label || uiText('workspace.translatorLink')), node('small', grant.targetLanguage.toUpperCase() + ' · ' + uiText('workspace.createdAt', { date: date(grant.createdAt) }) + ' · ' + (grant.lastOpenedAt ? uiText('workspace.openedAt', { date: date(grant.lastOpenedAt) }) : uiText('workspace.neverOpened'))));
       row.append(info, copyField(grant.urlPath, uiText('workspace.translatorLink')));
       const remove = action(uiText('workspace.revoke'), () => confirmInline(remove, uiText('workspace.confirmRevokeLink'), () => revoke('grant', grant)), 'xc-text-action is-danger');
@@ -1692,14 +1694,14 @@
       const row = tbody.insertRow(), first = row.insertCell();
       if (focusPerson && [person.email, person.name].some(value => value && value.trim().toLowerCase() === focusPerson)) { row.classList.add('is-selected'); row.tabIndex = -1; }
       const idBtn = action('', () => editTeamMemberDialog(person), 'xc-identity-btn');
-      idBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name || person.email));
+      // The name says whom the button edits; the address is part of it, as a long one can end in an ellipsis.
+      idBtn.setAttribute('aria-label', uiText('workspace.edit') + ' · ' + (person.name ? person.name + ', ' + person.email : person.email));
+      idBtn.title = person.email;
       const avatarText = person.avatarInitials || defaultInitials(person.name, person.email);
       const avatar = node('span', avatarText, 'xc-avatar');
       avatar.dataset.avatarTone = AVATAR_TONES.includes(person.avatarTone) ? person.avatarTone : 'mint';
       avatar.setAttribute('aria-hidden','true'); const info = node('span', null, 'xc-person-info');
       if (person.name) info.append(userText('strong', person.name), userText('small', person.email)); else info.append(userText('strong', person.email));
-      // A very long address ends in an ellipsis in the table; the pointer shows it in full.
-      info.title = person.email;
       idBtn.append(avatar, info); first.append(idBtn);
 
       const roleCell = row.insertCell();

@@ -225,7 +225,9 @@
   /* When the editor closes, keyboard focus returns to where it came from: the card or button that opened it,
      the same drawing's card after the list was drawn again, or the card that took a removed drawing's place. */
   function focusAfterEditor(place, savedId) {
-    if (place.trigger && place.trigger.isConnected) { place.trigger.focus(); return; }
+    // The button of an empty folder hides once the folder has a drawing; then the new drawing's card takes focus.
+    const shown = node => node && node.isConnected && (node.checkVisibility ? node.checkVisibility() : node.getClientRects().length > 0);
+    if (shown(place.trigger)) { place.trigger.focus(); return; }
     const cardOf = id => id && grid.querySelector('[data-drawing-id="' + CSS.escape(id) + '"] .xd-card-open');
     const cards = grid.hidden ? [] : [...grid.querySelectorAll('.xd-card-open')];
     const target = cardOf(savedId) || cardOf(place.id) || cards[Math.min(place.index, cards.length - 1)]

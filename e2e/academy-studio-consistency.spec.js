@@ -1,6 +1,7 @@
 const { test, expect } = require('./helpers/academy-service');
 
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
+const LONG_ADDRESS = 'jacqueline.vandermeulen@fysiotherapie-noord.nl';
 
 async function createCourse(request, origin, title) {
   const { expedition: starter } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
@@ -19,7 +20,7 @@ async function sharedCourse(request, origin) {
   expect(sharing.ok()).toBe(true);
   const { share } = await sharing.json();
   const invite = await request.post(origin + '/api/academy/team/invitations', { headers: AUTH,
-    data: { email: 'collega.met.een.lang.adres@example.test', role: 'edit', courses: [id] } });
+    data: { email: LONG_ADDRESS, role: 'edit', courses: [id] } });
   expect(invite.ok()).toBe(true);
   const { expedition } = await (await request.get(origin + '/api/elearning/public/' + share.token)).json();
   const steps = expedition.modules.flatMap(module => module.steps);
@@ -41,6 +42,29 @@ const luminance = colour => {
 
 test.describe('a laptop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the first drawing of an empty folder takes the focus once it is saved', async ({ academyPage: page, academyOrigin }) => {
+    await page.goto(academyOrigin + '/tekeningen');
+    await page.getByRole('button', { name: 'Nieuwe map' }).click();
+    await page.getByLabel('Naam van de map').fill('Lege map ' + Date.now());
+    await page.getByRole('button', { name: 'Opslaan' }).click();
+    const first = page.getByRole('button', { name: 'Tekening in deze map maken' });
+    await first.focus();
+    await page.keyboard.press('Enter');
+    const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
+    await expect(editor).toBeVisible();
+    await editor.locator('.xd-code').evaluate(field => {
+      field.value = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500"><title>Eerste tekening</title>'
+        + '<rect width="1120" height="500" fill="#FAF8F4"/><circle cx="560" cy="250" r="120" fill="#FFD617"/></svg>';
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+    });
+    await expect(editor.getByLabel('Titel')).toHaveValue('Eerste tekening');
+    await editor.getByRole('button', { name: 'Opslaan' }).click();
+    await expect(editor).toBeHidden();
+    // The button that opened the editor went away with the empty folder; the new drawing's card has the focus.
+    await expect(first).toBeHidden();
+    await expect(page.locator('#xd-grid .xd-card', { hasText: 'Eerste tekening' }).locator('.xd-card-open')).toBeFocused();
+  });
 
   test('closing a drawing puts keyboard focus back on the card or button that opened it', async ({ academyPage: page, academyOrigin }) => {
     await page.goto(academyOrigin + '/tekeningen');
@@ -83,23 +107,28 @@ test.describe('a laptop', () => {
   test('team addresses never break inside a word, in the table or in the cards of a narrower window', async ({ academyPage: page, academyOrigin, request }) => {
     await sharedCourse(request, academyOrigin);
     await request.post(academyOrigin + '/api/academy/team/invitations', { headers: AUTH, data: { email: 'auteur@example.test', role: 'author' } });
+    await page.setViewportSize({ width: 1512, height: 982 });
     await page.goto(academyOrigin + '/team');
     const addresses = page.locator('.xc-team-table .xc-person-info > *');
-    await expect(page.locator('.xc-team-table .xc-person-info', { hasText: 'auteur@example.test' })).toBeVisible();
+    await expect(page.locator('.xc-team-table .xc-person-info', { hasText: LONG_ADDRESS }).first()).toBeVisible();
+    // The address is part of the button's name, so it can be heard even where it ends in an ellipsis.
+    await expect(page.getByRole('button', { name: 'Bewerken · ' + LONG_ADDRESS, exact: true }).first()).toHaveAttribute('title', LONG_ADDRESS);
     const shown = () => addresses.evaluateAll(items => items.map(item => ({ text: item.textContent,
       lines: Math.round(item.getBoundingClientRect().height / parseFloat(getComputedStyle(item).lineHeight)),
-      whole: item.scrollWidth <= item.clientWidth, full: item.closest('[title]')?.title || '' })));
+      whole: item.scrollWidth <= item.clientWidth })));
     const row = page.locator('.xc-team-table tbody tr').first();
     await expect(row).toHaveCSS('display', 'table-row');
     for (const address of await shown()) {
       expect(address.lines, address.text).toBe(1);
-      // An everyday address fits; a very long one ends in an ellipsis and shows in full under the pointer.
       if (address.text.length < 25) expect(address.whole, address.text).toBe(true);
-      else expect(address.full).toContain(address.text);
     }
+    // Roles, course counts and actions keep one line in the table.
+    const tall = await page.locator('.xc-team-table :is(.xc-role-trigger, .xc-courses-chip, .xc-team-actions-inner)')
+      .evaluateAll(nodes => nodes.filter(node => node.offsetHeight > 48).length);
+    expect(tall).toBe(0);
 
-    // With less room every person becomes a card.
-    await page.setViewportSize({ width: 1100, height: 800 });
+    // With less room every person becomes a card, and every address fits in it.
+    await page.setViewportSize({ width: 1280, height: 800 });
     await expect(row).toHaveCSS('display', 'block');
     for (const address of await shown()) expect(address, address.text).toEqual({ ...address, lines: 1, whole: true });
   });
@@ -192,6 +221,16 @@ test.describe('the dark theme', () => {
 
 test.describe('a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('a long address keeps every team card on the screen', async ({ academyPage: page, academyOrigin, request }) => {
+    await sharedCourse(request, academyOrigin);
+    await page.goto(academyOrigin + '/team');
+    await expect(page.locator('.xc-team-table .xc-person-info', { hasText: LONG_ADDRESS }).first()).toBeVisible();
+    const panel = await page.locator('.xc-team').boundingBox();
+    const edges = await page.locator('.xc-team-table, .xc-team-table tbody tr, .xc-team-table td > *').evaluateAll(nodes =>
+      nodes.filter(node => node.offsetWidth).map(node => node.getBoundingClientRect().right));
+    for (const edge of edges) expect(edge).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+  });
 
   test('sharing, team and report controls are big enough to tap', async ({ academyPage: page, academyOrigin, request }) => {
     const id = await sharedCourse(request, academyOrigin);
