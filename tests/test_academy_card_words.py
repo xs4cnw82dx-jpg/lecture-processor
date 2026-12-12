@@ -38,7 +38,8 @@ def test_every_page_with_cards_has_their_words_in_its_language(academy, language
     client.set_cookie('xped-language', language)
     pages = {
         'player': f"/start/{course['share']['token']}",
-        'live phone': '/doe-mee/' + code,
+        # A session that has no presented language yet speaks the language its link asks for.
+        'live phone': f'/doe-mee/{code}?lang={language}',
         'beamer': f"/expedities/{course['id']}/presenteren",
         'beamer notes': f"/expedities/{course['id']}/presentator",
         'editor': f"/expedities/{course['id']}/bewerken",
