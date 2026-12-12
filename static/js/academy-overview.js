@@ -116,7 +116,9 @@
       // compares with the period before and, when pressed, shows only the expeditions it counts.
       const big = current.completed > 0 && current.completion != null
         ? node('span',percent(current.completion),'ao-metric-big') : node('span',uiText('overview.noneCompleted'),'ao-metric-note');
-      const toggle = metricButton('completion', uiText('overview.metric.completionHelp'));
+      // Its definition is a line under the card, not a tooltip that would cover the heading.
+      const toggle = metricButton('completion');
+      toggle.setAttribute('aria-describedby', 'ao-completion-help');
       toggle.className = 'ao-completion-toggle';
       // The comparison stands beside the figure, so the card is no taller than before.
       const head = node('span',null,'ao-completion-head');
@@ -126,7 +128,9 @@
       toggle.append(head, bar(current.completed,ownPace,uiText('overview.completion')), legend);
       // A short name for the button, with the figures it shows: rate, finished and still going, and the change.
       toggle.setAttribute('aria-label', [uiText('overview.metric.completion') + ' ' + big.textContent, [...legend.children].map(part => part.textContent).join(', '), change?.textContent].filter(Boolean).join(' · '));
-      completion.append(toggle, node('p',uiText('overview.ownPaceSample', {count: ownPace}),'ao-caption'));
+      const help = node('p',uiText('overview.metric.completionHelp'),'ao-caption ao-completion-help');
+      help.id = 'ao-completion-help';
+      completion.append(toggle, node('p',uiText('overview.ownPaceSample', {count: ownPace}),'ao-caption'), help);
     } else {
       completion.append(node('p',uiText('overview.completionUnavailable')));
     }
@@ -153,7 +157,7 @@
   }
   // Each figure is a button that shows only the expeditions it counts; pressed again, all of them.
   function metricButton(key, description) {
-    const b=node('button'); b.type='button'; b.title=description; b.dataset.metric=key; b.setAttribute('aria-pressed',String(metricFilter === key));
+    const b=node('button'); b.type='button'; if (description) b.title=description; b.dataset.metric=key; b.setAttribute('aria-pressed',String(metricFilter === key));
     b.addEventListener('click',() => {
       metricFilter = metricFilter === key ? '' : key;
       drawStats(); drawTable(); el('courses').scrollIntoView({block:'nearest'}); el('stats').querySelector('[data-metric="' + key + '"]').focus({preventScroll:true});

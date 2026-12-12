@@ -1,6 +1,9 @@
 """Translation progress is the same number on the course page, the translations overview and the translator view."""
+from flask import Flask
+
 from lecture_processor.domains.elearning import model
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture
+from lecture_processor.services import elearning_service as studio
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, who
 
 academy = academy_fixture
 
@@ -75,3 +78,24 @@ def test_the_editor_and_the_server_leave_out_the_same_unshown_text():
     assert any(row['key'].endswith('.helperNote') for row in model.extract_translation_rows(course, 'nl', 'de'))
     assert model.compute_language_coverage(course)['de']['total'] == len(academy_rows) + 1
     assert model.compute_language_coverage(course, canonical_source=True)['de']['total'] == len(academy_rows)
+
+
+def test_a_translator_added_by_email_sees_the_language_before_it_is_switched_on(academy):
+    client = academy.client
+    eid = _course(client, ['nl'])
+    assert client.post(f'{LIBRARY}/{eid}/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'vertaler@example.test', 'role': 'translate'}).status_code == 200
+    listed = {course['id']: course for course in client.get('/api/academy/translations', headers=who('vertaler')).json['courses']}
+    assert listed[eid]['pendingLanguages'] == ['de']
+    assert listed[eid]['languageCoverage']['de'] == {'translated': 3, 'needsReview': 0, 'total': 5}
+
+
+def test_lecture_processor_keeps_the_course_summaries_it_already_stored():
+    stored = {'revision': 4, '_summary': {'v': 1, 'revision': 4, 'languageCoverage': {}, 'outline': [], 'coverMedia': {}}}
+    for academy, version in ((False, 1), (True, 2)):
+        app = Flask('summaries')
+        app.config['XPED_ACADEMY'] = academy
+        with app.app_context():
+            # Lecture Processor never refills older summaries, so its first version stays the current one.
+            assert (studio.current_summary(stored) is not None) is (not academy)
+            assert studio.course_summary({'revision': 1, 'defaultLanguage': 'nl', 'modules': []})['v'] == version
