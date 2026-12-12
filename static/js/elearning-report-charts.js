@@ -1,5 +1,5 @@
-/* Bars, labelled rows and notes of a course report. The Academy report and the Lecture Processor
-   responses page draw their charts with these, each with its own way of writing a percentage. */
+/* Bars, labelled rows, notes, figures and written answers of a course report. The Academy report and the Lecture
+   Processor responses page draw them with these, each with its own words and its own way of writing a percentage. */
 (function (root) {
   'use strict';
 
@@ -51,6 +51,84 @@
     return value === null || value === undefined ? '—' : new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
   }
 
-  root.XpedReportCharts = { bar: bar, barValue: barValue, row: row, note: note, score: score };
+  /* One figure of a figure list (<dl>): the label and the value. Options: `good` marks a good share, `own` keeps the
+     browser from translating a label the page wrote itself, `valueClass` lets a page style the value, and
+     `definition` adds an explanation behind an info button, which `about` names in the page's own words. The value
+     is then described by that explanation. */
+  var definitionCount = 0;
+  function figure(label, value, options) {
+    var opts = options || {};
+    var item = document.createElement('div');
+    item.className = 'el-split-figure' + (opts.good ? ' is-good' : '') + (opts.definition ? ' has-definition' : '');
+    var term = document.createElement('dt');
+    term.textContent = label;
+    if (opts.own) term.setAttribute('translate', 'no');
+    var amount = document.createElement('dd');
+    if (opts.valueClass) amount.className = opts.valueClass;
+    amount.textContent = value;
+    item.append(term, amount);
+    if (!opts.definition) return item;
+    var text = document.createElement('dd');
+    text.className = 'academy-metric-definition';
+    text.id = 'academy-metric-definition-' + (++definitionCount);
+    text.setAttribute('translate', 'no');
+    text.hidden = true;
+    text.textContent = opts.definition;
+    var info = document.createElement('button');
+    info.type = 'button';
+    info.className = 'academy-metric-info';
+    info.textContent = 'i';
+    info.setAttribute('translate', 'no');
+    info.setAttribute('aria-label', opts.about || label);
+    info.setAttribute('aria-expanded', 'false');
+    info.setAttribute('aria-controls', text.id);
+    info.addEventListener('click', function () {
+      text.hidden = !text.hidden;
+      info.setAttribute('aria-expanded', String(!text.hidden));
+    });
+    term.append(' ', info);
+    amount.setAttribute('aria-describedby', text.id);
+    item.appendChild(text);
+    return item;
+  }
+
+  /* Written answers: the first eight, with a button that shows all of them or fewer again and keeps the focus.
+     `words` holds the page's own texts: summary(shown, total), partial (added when the report holds fewer answers
+     than were given), more(count) and fewer. */
+  var EXCERPT_LIMIT = 8;
+  function excerpts(samples, total, words) {
+    var box = document.createElement('div');
+    var showingAll = false;
+    function draw() {
+      box.textContent = '';
+      var shown = showingAll ? samples : samples.slice(0, EXCERPT_LIMIT);
+      var meta = document.createElement('p');
+      meta.className = 'el-exp-meta';
+      meta.textContent = words.summary(shown.length, total) + (total > samples.length ? words.partial : '');
+      box.appendChild(meta);
+      shown.forEach(function (sample) {
+        var quote = document.createElement('blockquote');
+        quote.className = 'el-translate-source';
+        quote.setAttribute('translate', 'no');
+        quote.textContent = sample;
+        box.appendChild(quote);
+      });
+      if (samples.length <= EXCERPT_LIMIT) return;
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'btn small';
+      toggle.textContent = showingAll ? words.fewer : words.more(samples.length);
+      toggle.addEventListener('click', function () {
+        showingAll = !showingAll;
+        draw();
+        box.querySelector('button').focus();
+      });
+      box.appendChild(toggle);
+    }
+    draw();
+    return box;
+  }
+
+  root.XpedReportCharts = { bar: bar, barValue: barValue, row: row, note: note, score: score, figure: figure, excerpts: excerpts };
   if (typeof module === 'object' && module.exports) module.exports = root.XpedReportCharts;
 })(typeof window === 'undefined' ? globalThis : window);

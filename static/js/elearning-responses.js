@@ -88,18 +88,6 @@
     return charts.row(name, count, percent, good, formatPercent);
   }
 
-  function splitFigure(label, value, good, own) {
-    var item = document.createElement('div');
-    item.className = 'el-split-figure' + (good ? ' is-good' : '');
-    var term = document.createElement('dt');
-    term.textContent = label;
-    if (own) term.setAttribute('translate', 'no');
-    var amount = document.createElement('dd');
-    amount.textContent = value;
-    item.append(term, amount);
-    return item;
-  }
-
   // Completion as two shares of one bar, with the supporting figures beneath.
   var lastSummary = null;
   function renderSummary(summary) {
@@ -114,8 +102,8 @@
     var shares = document.createElement('dl');
     shares.className = 'el-split-figures';
     shares.append(
-      splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', true),
-      splitFigure(NOT_COMPLETED[uiLanguage()], total ? formatPercent(100 - rate) : '—', false, true)
+      charts.figure(uiText('Completed'), total ? formatPercent(rate) : '—', { good: true }),
+      charts.figure(NOT_COMPLETED[uiLanguage()], total ? formatPercent(100 - rate) : '—', { own: true })
     );
     var bar = chartBar(total ? rate : 0, 'el-split-bar' + (total ? '' : ' is-empty'));
     var counts = document.createElement('div');
@@ -130,11 +118,11 @@
     figures.className = 'el-split-stats';
     var seconds = Number(summary.medianSeconds) || 0;
     figures.append(
-      splitFigure(uiText('Testers'), String(total)),
-      splitFigure(uiText('Median Time'), seconds && seconds < 60 ? '<1 min' : Math.round(seconds / 60) + ' min')
+      charts.figure(uiText('Testers'), String(total)),
+      charts.figure(uiText('Median Time'), seconds && seconds < 60 ? '<1 min' : Math.round(seconds / 60) + ' min')
     );
     if (summary.avgClarity !== null && summary.avgClarity !== undefined || summary.avgEngagement !== null && summary.avgEngagement !== undefined) {
-      figures.append(splitFigure(uiText('Clarity / Engagement'), formatScore(summary.avgClarity) + ' / ' + formatScore(summary.avgEngagement)));
+      figures.append(charts.figure(uiText('Clarity / Engagement'), formatScore(summary.avgClarity) + ' / ' + formatScore(summary.avgEngagement)));
     }
     kpisEl.replaceChildren(title, shares, bar, counts, figures);
   }
@@ -162,10 +150,10 @@
       var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses';
       var resp = await client.authFetch(base + (qs.size ? '?' + qs : ''));
       // A gateway can answer with an HTML page; only a JSON body is read.
-      var data = await resp.json().catch(function () { return null; });
+      var data = await platformAuth.readJson(resp);
       if (sequence !== requestId) return;
       if (!resp.ok || !data) {
-        throw new Error((data && typeof data.error === 'string' && data.error && uiText(data.error)) || uiText('Could not load responses.'));
+        throw new Error(platformAuth.serverError(data, uiText('Could not load responses.'), uiText));
       }
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || document.documentElement.lang || courseLang;
@@ -299,40 +287,12 @@
             }
             if (Array.isArray(agg.samples) && agg.samples.length) {
               // UX-117: Explicit count + Show all toggle instead of silent slice(0, 8)
-              var samplesWrap = document.createElement('div');
-              var showLimit = 8;
-              var showingAll = false;
-              function drawSamples() {
-                samplesWrap.textContent = '';
-                var shown = showingAll ? agg.samples : agg.samples.slice(0, showLimit);
-                var cntMeta = document.createElement('p');
-                cntMeta.className = 'el-exp-meta';
-                var total = agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal;
-                cntMeta.textContent = uiText('Showing ') + shown.length + uiText(' of ') + total + uiText(' reflection excerpts');
-                if (total > agg.samples.length) cntMeta.textContent += '. Export the CSV for all responses.';
-                samplesWrap.appendChild(cntMeta);
-                shown.forEach(function (txt) {
-                  var q = document.createElement('blockquote');
-                  q.className = 'el-translate-source';
-                  q.setAttribute('translate', 'no');
-                  q.textContent = txt;
-                  samplesWrap.appendChild(q);
-                });
-                if (agg.samples.length > showLimit) {
-                  var moreBtn = document.createElement('button');
-                  moreBtn.type = 'button';
-                  moreBtn.className = 'btn small';
-                  moreBtn.textContent = showingAll ? uiText('Show fewer') : (uiText('Show ') + agg.samples.length + uiText(' excerpts'));
-                  moreBtn.addEventListener('click', function () {
-                    showingAll = !showingAll;
-                    drawSamples();
-                    samplesWrap.querySelector('button').focus();
-                  });
-                  samplesWrap.appendChild(moreBtn);
-                }
-              }
-              drawSamples();
-              card.appendChild(samplesWrap);
+              card.appendChild(charts.excerpts(agg.samples, agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal, {
+                summary: function (shown, count) { return uiText('Showing ') + shown + uiText(' of ') + count + uiText(' reflection excerpts'); },
+                partial: '. Export the CSV for all responses.',
+                more: function (count) { return uiText('Show ') + count + uiText(' excerpts'); },
+                fewer: uiText('Show fewer'),
+              }));
             }
             card.appendChild(sub);
             blocksEl.appendChild(card);

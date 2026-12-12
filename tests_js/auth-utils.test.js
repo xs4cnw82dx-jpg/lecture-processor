@@ -230,3 +230,21 @@ test('changing account while a typed denial is read prevents refreshing either u
   await assert.rejects(request, { code: 'auth/session-changed' });
   assert.equal(h.requests.length, 1);
 });
+
+test('a server answer is read only when it is JSON, and its message falls back to the page’s own', async () => {
+  const context = { window: {} };
+  vm.runInNewContext(source, context);
+  const auth = context.window.LectureProcessorAuth;
+  assert.deepEqual(await auth.readJson(new Response('{"error":"Not found."}', { status: 404 })), { error: 'Not found.' });
+  assert.equal(await auth.readJson(new Response('<html>Bad gateway</html>', { status: 502 })), null);
+  assert.equal(await auth.readJson(new Response('', { status: 503 })), null);
+  assert.equal(await auth.readJson({ json: () => { throw new Error('Session changed'); } }), null);
+  const translate = message => 'NL ' + message;
+  assert.equal(auth.serverError({ error: 'Not found.' }, 'Could not load.', translate), 'NL Not found.');
+  assert.equal(auth.serverError({ error: 'Not found.' }, 'Could not load.'), 'Not found.');
+  assert.equal(auth.serverError({ error: '' }, 'Could not load.', translate), 'Could not load.');
+  assert.equal(auth.serverError({ error: { code: 'busy' } }, 'Could not load.', translate), 'Could not load.');
+  assert.equal(auth.serverError({ ok: false }, 'Could not load.', translate), 'Could not load.');
+  assert.equal(auth.serverError(null, 'Could not load.', translate), 'Could not load.');
+  assert.equal(auth.serverError({ error: 'Not found.' }, 'Could not load.', () => ''), 'Could not load.');
+});
