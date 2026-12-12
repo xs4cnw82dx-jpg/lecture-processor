@@ -155,6 +155,32 @@ test('a clicker goes through the three sides of a biopsychosocial block, whose n
   await expect(shown).toHaveText(names[2]);
 });
 
+test('a story before the three sides keeps them at one size, also when the first side needs smaller text', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const quote = 'Ik dacht dat ik moest wachten tot de pijn weg was. Mijn fysiotherapeut liet zien dat bewegen veilig is, ook als het nog een beetje pijn doet. Nu wandel ik elke dag een rondje, en de dagen dat het minder gaat horen er ook bij. Op mijn werk vroeg ik eerst nergens om, omdat ik bang was dat ze me dan niet meer zouden inroosteren. Nu zeg ik het als een dienst te zwaar wordt, en mijn teamleider denkt mee over een rustiger begin van de week. Thuis plannen we samen de boodschappen, zodat ik niet alles in één keer hoef te tillen. Het gaat niet elke dag goed, maar ik weet nu dat een slechte dag geen terugval is en dat ik de volgende ochtend gewoon weer een klein stukje verder kan.';
+  const { goTo, slides } = await present(page, academyOrigin, request, course => firstStep(course, {
+    id: 'stp_story_sides', title: text('Wat speelt er mee?'),
+    blocks: [
+      { id: 'blk_story', type: 'story', data: { quote: text(quote), speakerName: 'Esther', speakerRole: text('Werkt in de zorg') } },
+      { id: 'blk_sides', type: 'bps_triad', data: { title: text('Drie kanten'), intro: text('Bekijk de drie kanten die samen bepalen hoe vol jouw emmer zit.'),
+        bioBody: text('Spieren en gewrichten die moe zijn na een lange dienst.'),
+        psychoBody: text('Zorgen over de pijn en over wat de dag nog vraagt.'),
+        socialBody: text('Collega’s die meedenken, en thuis tijd om bij te komen.') } },
+    ],
+  }));
+  await goTo(1);
+  const zooms = [];
+  for (let side = 0; side < 3; side++) {
+    await expect(page.locator('.xp-slide-part')).toHaveText('Deel ' + (side + 1) + ' van 3');
+    zooms.push(await page.locator('.xp-slide-content').getAttribute('data-zoom'));
+    // Every side stands whole on the slide.
+    expect(await page.locator('.xp-slide-column').evaluate(column => column.scrollHeight <= column.clientHeight + 1)).toBe(true);
+    await page.keyboard.press('ArrowRight');
+  }
+  await expect(page.locator('#xp-slide-counter')).toHaveText('2 / ' + slides.length);
+  expect(new Set(zooms).size, zooms.join(', ')).toBe(1);
+});
+
 test('a lost connection is said in the presenter\'s words, the bar says the counts may be behind, and both go when it is back', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const { goTo } = await present(page, academyOrigin, request);
