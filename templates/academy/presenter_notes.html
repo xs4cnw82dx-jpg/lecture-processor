@@ -59,6 +59,7 @@
         </div>
       </div>
       <div class="xpn-end">
+        <span id="xpn-connection" class="xp-connection-pill" role="status" hidden>{{ xped_t('presenter.connectionTrouble') }}</span>
         <p id="xpn-counts" class="xpn-counts"></p>
         <div class="xpn-size" id="xpn-size" role="group" aria-label="{{ xped_t('presenter.textSize') }}">
           <button type="button" class="xp-dock-btn" id="xpn-smaller" aria-label="{{ xped_t('presenter.textSmaller') }}">A−</button>
@@ -140,6 +141,7 @@
     </div>
   </dialog>
 
+  <script type="application/json" id="xp-room-messages">{{ xped_room_messages()|tojson }}</script>
   <script type="application/json" id="academy-firebase-config">{{ academy_firebase_config|tojson }}</script>
   <script src="{{ url_for('static', filename='js/academy-runtime.min.js') }}"></script>
   {% include 'academy/runtime.html' %}

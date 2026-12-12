@@ -2326,8 +2326,10 @@
     makeEditable(bpt, uiText('Biopsychosocial heading…'), editable, function (v) { onEdit(block, 'title', v); });
     if (editable || bpt.textContent.trim()) wrap.appendChild(bpt);
     appendCopy(wrap, 'intro', 'xped-caption', uiText('Short friendly instruction…'));
+    // The Academy beamer shows one side per screen; its tabs then only say which side that is.
+    var shown = scope.ctx.triadDomain || '';
     var tabs = el('div', 'xped-bps-tabs');
-    tabs.setAttribute('role', 'tablist');
+    if (!shown) tabs.setAttribute('role', 'tablist');
     var panel = el('div', 'xped-bps-panel');
     var activeKey = 'bio';
     var defs = [
@@ -2340,23 +2342,26 @@
       Array.prototype.forEach.call(tabs.children, function (btn, i) {
         var on = defs[i].key === activeKey;
         btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (!shown) btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        else if (on) btn.setAttribute('aria-current', 'true');
       });
       var item = defs.find(function (d) { return d.key === activeKey; });
       field(panel, data[key + uiText('Body')]);
       panel.textContent = (item && item.body) || (editable ? uiText('Add an explanation in properties.') : '');
     }
     defs.forEach(function (d) {
-      var tb = field(el('button', 'xped-bps-tab', d.title), data[d.key + uiText('Title')]);
-      tb.type = 'button';
-      tb.setAttribute('role', 'tab');
+      var tb = field(el(shown ? 'span' : 'button', 'xped-bps-tab', d.title), data[d.key + uiText('Title')]);
       tb.setAttribute('data-bps', d.key);
-      tb.addEventListener('click', function () { showTab(d.key); });
+      if (!shown) {
+        tb.type = 'button';
+        tb.setAttribute('role', 'tab');
+        tb.addEventListener('click', function () { showTab(d.key); });
+      }
       tabs.appendChild(tb);
     });
     wrap.appendChild(tabs);
     wrap.appendChild(panel);
-    showTab('bio');
+    showTab(shown || 'bio');
     return wrap;
   }
 
