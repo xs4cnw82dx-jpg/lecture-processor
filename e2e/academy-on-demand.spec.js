@@ -67,6 +67,8 @@ test('the saved language is checked once per browser session', async ({ academyP
   });
   await page.goto(academyOrigin + '/instellingen');
   await expect.poll(() => checks).toBe(1);
+  // The page notes the check for this session once the answer is in; leaving before that would rightly check again.
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('xped-language-checked:')).map(key => sessionStorage.getItem(key)))).toEqual(['nl']);
   for (const path of ['/team', '/expedities', '/']) {
     await page.goto(academyOrigin + path);
     await page.waitForLoadState('networkidle');

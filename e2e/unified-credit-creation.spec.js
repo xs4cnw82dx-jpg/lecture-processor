@@ -717,6 +717,10 @@ test('a chosen recording can be downloaded again from the lecture page and a bat
 
 test('upload areas with a chosen file hold their file buttons without nesting them in a button', async ({ page }) => {
   await install(page, { balance: 8 });
+  // One listener for the whole test: Playwright catches file pickers only while someone listens,
+  // and a wait started just before a key press can switch that on too late.
+  const choosers = [];
+  page.on('filechooser', chooser => choosers.push(chooser));
   await page.goto('/lecture-notes');
   const zone = page.locator('#audio-zone');
   await expect(zone).toHaveAttribute('role', 'button');
@@ -733,9 +737,8 @@ test('upload areas with a chosen file hold their file buttons without nesting th
   await page.keyboard.press('Enter');
   await expect(zone).toHaveAttribute('role', 'button');
   await expect(zone).toBeFocused();
-  const chooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Enter');
-  await chooser;
+  await expect.poll(() => choosers.length, { message: 'Enter on the emptied zone opens the file picker' }).toBe(1);
   // Clearing a file from code while focus is elsewhere leaves focus alone.
   await page.locator('#pdf-input').setInputFiles({ name: 'slides.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 synthetic') });
   await page.locator('#study-pack-title-input').focus();

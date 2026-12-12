@@ -208,7 +208,8 @@ for (const layout of [
     const folderTrigger = page.locator('#academy-folder-filter-button');
     const choose = async (trigger, name) => {
       await trigger.click();
-      await page.getByRole('option', { name, exact: true }).click();
+      // The option in the list this button opens: a list closed a moment ago can still be fading out with the same names.
+      await page.locator('#' + await trigger.getAttribute('aria-controls')).getByRole('option', { name, exact: true }).click();
     };
     const dialog = page.getByRole('dialog');
     await choose(folderTrigger, 'Te beoordelen');
@@ -597,6 +598,9 @@ test('Dutch is the first Studio language and a signed-in German choice survives 
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.getByRole('heading', { name: 'Expeditionen', exact: true })).toBeVisible();
   expect(saved).toBe('de');
+  // The German page notes the saved language for this session once its check is answered;
+  // leaving before that would leave the Dutch note of the first page behind.
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('xped-language-checked:')).map(key => sessionStorage.getItem(key)))).toEqual(['de']);
   await context.clearCookies();
   await page.goto(academy + '/instellingen');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');

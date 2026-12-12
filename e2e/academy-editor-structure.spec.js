@@ -61,9 +61,9 @@ test('the bar above the canvas deletes the step, says why the only step stays, a
   const remove = page.locator('#ac-step-tools').getByRole('button', { name: 'Stap verwijderen' });
   await expect(remove).toBeVisible();
   await expect(remove).not.toHaveAttribute('aria-disabled', 'true');
-  // It sits in the same bar as the step settings.
+  // It sits in the same bar as the step settings, once the bar has settled.
   const settings = page.locator('#ac-step-settings');
-  expect(Math.abs((await remove.boundingBox()).y - (await settings.boundingBox()).y)).toBeLessThan(4);
+  await expect.poll(async () => Math.abs((await remove.boundingBox()).y - (await settings.boundingBox()).y)).toBeLessThan(4);
 
   await remove.click();
   await expect(page.locator('.ac-toast').filter({ hasText: 'Stap verwijderd.' })).toBeVisible();
