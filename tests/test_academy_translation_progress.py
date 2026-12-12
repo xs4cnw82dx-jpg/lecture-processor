@@ -40,9 +40,11 @@ def test_a_translator_link_lists_a_language_that_is_not_switched_on_yet_with_the
     eid = _course(client, ['nl'])
     workspace = client.get(f'/api/academy/courses/{eid}/workspace', headers=ADMIN).json
     # The helper note of a reflection is never shown to a participant, so it is no text to translate.
-    keys = [row['key'] for row in workspace['translations']]
+    # Speaker notes have a count of their own; the progress counts the texts participants read.
+    texts = [row for row in workspace['translations'] if not row.get('notes')]
+    keys = [row['key'] for row in texts]
     assert not any(key.endswith('.helperNote') for key in keys)
-    done = sum(row['status'] == 'translated' for row in workspace['translations'])
+    done = sum(row['status'] == 'translated' for row in texts)
     assert workspace['coverage']['de'] == {'translated': done, 'needsReview': 0, 'total': len(keys)}
     assert (done, len(keys)) == (3, 5)
     # Without a translator link the course waits on the course page only.
