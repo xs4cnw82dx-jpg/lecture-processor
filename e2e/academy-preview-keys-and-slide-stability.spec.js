@@ -313,9 +313,11 @@ test('a balance slide stands in its final size from its first frame, also when t
     await new Promise(resolve => setTimeout(resolve, 150));
     await route.fulfill({ response, json });
   });
-  for (const size of [{ width: 1512, height: 982 }, { width: 1920, height: 1080 }, { width: 1280, height: 720 }]) {
+  for (const [index, size] of [{ width: 1512, height: 982 }, { width: 1920, height: 1080 }, { width: 1280, height: 720 }].entries()) {
     await page.setViewportSize(size);
     await page.goto(academyOrigin + '/expedities/' + expedition.id + '/presenteren');
+    // After the session of the screen before ended, the beamer shows its closing card; the next one starts there.
+    if (index) await page.getByRole('button', { name: 'Nieuwe sessie starten' }).click();
     await expect(page.locator('.xp-qr-code-big, .xp-slide').first()).toBeVisible();
     const code = (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/live-sessions', { headers: AUTH })).json()).session.code;
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { currentSlideIndex: order.indexOf('stp_10') + 1 } });
@@ -329,6 +331,8 @@ test('a balance slide stands in its final size from its first frame, also when t
     expect(Math.abs(dark[2] - stage[2])).toBeLessThanOrEqual(1);
     await request.patch(academyOrigin + '/api/elearning/live-sessions/' + code, { headers: AUTH, data: { status: 'ended' } });
   }
+  // A question of the beamer still on its way when the test ends is let go.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('a picture still on its way has its final room from the first frame, and a drawing slide stands still', async ({ academyPage: page, academyOrigin, request }) => {

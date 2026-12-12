@@ -75,10 +75,13 @@
       now = across;
       if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
     }
-    // Scaling changes the height of a host without a height of its own, which the observer watches. It scales in
-    // the next frame, so Safari does not report a loop of resizes.
+    // A host whose height follows the canvas (data-canvas-width) changes size when it scales, inside the observer
+    // that watches it; it scales in the next frame, so Safari does not report a loop of resizes. A host with a
+    // height of its own, such as the beamer's stage, scales at once.
+    var follows = host.hasAttribute('data-canvas-width');
     var frame = 0;
     var observer = new ResizeObserver(function () {
+      if (!follows) return scale();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(scale);
     });
