@@ -6,6 +6,10 @@ const { createServer } = require('node:net');
 const { resolve } = require('node:path');
 const { installAccountFixture } = require('./helpers/batch-fixture');
 test.describe.configure({ mode: 'parallel' });
+// The Study Library scrolls smoothly and slides an opened pack in. When a click target is still
+// moving, Playwright scrolls it into view and tries again, and during a smooth scroll that click
+// can land beside it and do nothing. Without motion the page holds still for every click.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function realPlannedResponse() {
   const port = await new Promise(resolve => {
@@ -585,6 +589,8 @@ test('explicit section review preserves remote notes and can conflict again', as
   expect(state.pack.notes_markdown).toBe('Another remote note change during review');
   expect(state.patches[2].payload.notes_markdown).toBeUndefined();
   await expect(page.locator('#pack-edit-notice')).toBeHidden();
+  // The notice goes as soon as the reviewed choice applies; the device drafts go once the page has the server's answer.
+  await expect(page.locator('#pack-save-status')).toHaveText('Saved');
   expect(await draftRecords(page)).toEqual([]);
 });
 

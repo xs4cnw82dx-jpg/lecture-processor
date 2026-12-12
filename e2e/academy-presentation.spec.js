@@ -510,7 +510,8 @@ test('the beamer, the presenter screen and the phones agree that the right answe
     await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 8000 });
     await expect(button).toContainText('Open antwoorden');
   }
-  expect(await phone()).toBe(true);
+  // Both screens show the presenter's click at once; the phones follow once the server has it.
+  await expect.poll(phone).toBe(true);
   // "Open antwoorden" opens them for real, and takes the right answer away.
   await lock.click();
   await expect(status).toHaveText('Deelnemers kunnen nu antwoorden op hun telefoon');

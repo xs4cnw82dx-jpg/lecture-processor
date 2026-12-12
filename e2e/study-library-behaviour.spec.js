@@ -235,17 +235,41 @@ test('collapsed pack details stay out of keyboard reach until opened', async ({ 
 
 test('the CSV drop area opens the file picker from the keyboard', async ({ page }) => {
   await installLibrary(page, { packs: [pack('a')] });
+  // One listener for the whole test: Playwright catches file pickers only while someone listens,
+  // and a fresh wait per key press can switch that on too late for a picker that opens at once.
+  const choosers = [];
+  page.on('filechooser', chooser => choosers.push(chooser));
   await page.goto('/study');
   await expect(page.locator('#pack-list .pack-list-item')).toHaveCount(1);
-  const firstChooser = page.waitForEvent('filechooser');
   await page.locator('#import-pack-csv-btn').click();
-  await (await firstChooser).setFiles([]);
+  await expect.poll(() => choosers.length).toBe(1);
+  await choosers[0].setFiles([]);
   const drop = page.locator('#builder-csv-drop');
   await expect(drop).toBeVisible();
   await drop.focus();
-  for (const key of ['Enter', ' ']) {
-    const chooser = page.waitForEvent('filechooser');
-    await page.keyboard.press(key === ' ' ? 'Space' : key);
-    expect((await chooser).isMultiple()).toBe(true);
+  for (const key of ['Enter', 'Space']) {
+    const opened = choosers.length;
+    await page.keyboard.press(key);
+    await expect.poll(() => choosers.length, { message: key + ' opens the file picker' }).toBe(opened + 1);
+    expect(choosers[opened].isMultiple()).toBe(true);
   }
+});
+
+test('a pack named in the link opens when the last script of the page arrives after the library', async ({ page }) => {
+  await installLibrary(page, { packs: [pack('a'), pack('b')] });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(url => url.pathname.startsWith('/static/js/study-highlights'), async route => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/study?pack_id=b', { waitUntil: 'commit' });
+  // The library list stands while the highlighting script is still on its way.
+  await expect(page.locator('#pack-list .pack-list-item')).toHaveCount(2);
+  release();
+  await expect(page.locator('#pack-title')).toHaveValue('Pack b');
+  await expect(page.locator('#notes-view')).toContainText('Notes for b');
+  expect(errors).toEqual([]);
 });
