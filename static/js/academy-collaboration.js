@@ -78,11 +78,11 @@
   function isCurrent(version) { return version === epoch && identity && auth.currentUser?.uid === identity.uid; }
 
   // A gateway can answer with an HTML page; only a JSON body is read.
-  async function readJson(response) {
-    try { return await response.json(); } catch (_) { return null; }
+  function readJson(response) {
+    return window.Xped.auth.readJson(response);
   }
   function serverError(result) {
-    return result && typeof result.error === 'string' && result.error ? uiText(result.error) : uiText('workspace.retryPrompt');
+    return window.Xped.auth.serverError(result, uiText('workspace.retryPrompt'), uiText);
   }
 
   // A request that never reached the server says so in the page's language, not in the browser's English.

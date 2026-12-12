@@ -434,11 +434,11 @@
   })();
 
   // A gateway can answer with an HTML page; only JSON bodies are read.
-  async function readJson(response) {
-    try { return await response.json(); } catch (_) { return null; }
+  function readJson(response) {
+    return platformAuth.readJson(response);
   }
   function serverError(data, fallback) {
-    return data && typeof data.error === 'string' && data.error ? uiText(data.error) : fallback;
+    return platformAuth.serverError(data, fallback, uiText);
   }
 
   function groupName(value) {
@@ -661,42 +661,12 @@
     return row;
   }
 
-  // A figure with an optional definition: an info button shows it, and the value is described by it.
-  var definitionCount = 0;
+  // A figure with its definition behind an info button, named in the catalogue's words and styled by the Academy.
   function splitFigure(label, value, good, own, definition) {
-    var item = document.createElement('div');
-    item.className = 'el-split-figure' + (good ? ' is-good' : '') + (definition ? ' has-definition' : '');
-    var term = document.createElement('dt');
-    term.textContent = label;
-    if (own) term.setAttribute('translate', 'no');
-    var amount = document.createElement('dd');
-    amount.className = 'academy-metric-value';
-    amount.textContent = value;
-    item.append(term, amount);
-    if (definition) {
-      var text = document.createElement('dd');
-      text.className = 'academy-metric-definition';
-      text.id = 'academy-metric-definition-' + (++definitionCount);
-      text.setAttribute('translate', 'no');
-      text.hidden = true;
-      text.textContent = definition;
-      var info = document.createElement('button');
-      info.type = 'button';
-      info.className = 'academy-metric-info';
-      info.textContent = 'i';
-      info.setAttribute('translate', 'no');
-      info.setAttribute('aria-label', uiText('About {name}', { name: label }));
-      info.setAttribute('aria-expanded', 'false');
-      info.setAttribute('aria-controls', text.id);
-      info.addEventListener('click', function () {
-        text.hidden = !text.hidden;
-        info.setAttribute('aria-expanded', String(!text.hidden));
-      });
-      term.append(' ', info);
-      amount.setAttribute('aria-describedby', text.id);
-      item.appendChild(text);
-    }
-    return item;
+    return charts.figure(label, value, {
+      good: good, own: own, definition: definition, about: uiText('About {name}', { name: label }),
+      valueClass: 'academy-metric-value', definitionClass: 'academy-metric-definition', infoClass: 'academy-metric-info',
+    });
   }
 
   // A station's time is compared with its estimate only from this many timed sessions.
@@ -1372,40 +1342,13 @@
             }
             if (Array.isArray(agg.samples) && agg.samples.length) {
               // UX-117: Explicit count + Show all toggle instead of silent slice(0, 8)
-              var samplesWrap = document.createElement('div');
-              var showLimit = 8;
-              var showingAll = false;
-              function drawSamples() {
-                samplesWrap.textContent = '';
-                var shown = showingAll ? agg.samples : agg.samples.slice(0, showLimit);
-                var cntMeta = document.createElement('p');
-                cntMeta.className = 'el-exp-meta';
-                var total = agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal;
-                cntMeta.textContent = uiText('report.excerptsShown', { shown: shown.length, count: total });
-                if (total > agg.samples.length) cntMeta.textContent += ' ' + uiText('Export the CSV for all responses.');
-                samplesWrap.appendChild(cntMeta);
-                shown.forEach(function (txt) {
-                  var q = document.createElement('blockquote');
-                  q.className = 'el-translate-source';
-                  q.setAttribute('translate', 'no');
-                  q.textContent = txt;
-                  samplesWrap.appendChild(q);
-                });
-                if (agg.samples.length > showLimit) {
-                  var moreBtn = document.createElement('button');
-                  moreBtn.type = 'button';
-                  moreBtn.className = 'btn small';
-                  moreBtn.textContent = showingAll ? uiText('Show fewer') : uiText('report.showExcerpts', { count: agg.samples.length });
-                  moreBtn.addEventListener('click', function () {
-                    showingAll = !showingAll;
-                    drawSamples();
-                    samplesWrap.querySelector('button').focus();
-                  });
-                  samplesWrap.appendChild(moreBtn);
-                }
-              }
-              drawSamples();
-              card.appendChild(samplesWrap);
+              card.appendChild(charts.excerpts(agg.samples, agg.sampleTotal === undefined ? agg.samples.length : agg.sampleTotal, {
+                summary: function (shown, count, partial) {
+                  return partial ? uiText('report.excerptsShownPartial', { shown: shown, count: count }) : uiText('report.excerptsShown', { shown: shown, count: count });
+                },
+                more: function (count) { return uiText('report.showExcerpts', { count: count }); },
+                fewer: uiText('Show fewer'),
+              }));
             }
             card.appendChild(sub);
             blocksEl.appendChild(card);

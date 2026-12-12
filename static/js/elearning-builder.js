@@ -420,12 +420,12 @@
 
   // A proxy or gateway can answer with an HTML page. Read the body as JSON only when it is
   // JSON, so the author sees a translated message instead of a parser error.
-  async function readJson(resp) {
-    try { return await resp.json(); } catch (_) { return null; }
+  function readJson(resp) {
+    return platformAuth.readJson(resp);
   }
 
   function serverError(data, fallback) {
-    return data && typeof data.error === 'string' && data.error ? uiText(data.error) : fallback;
+    return platformAuth.serverError(data, fallback, uiText);
   }
 
   async function api(url, opts) {

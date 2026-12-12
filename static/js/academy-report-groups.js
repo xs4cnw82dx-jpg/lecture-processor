@@ -120,8 +120,8 @@
     var response = await options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/groups', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
     });
-    var body = await response.json().catch(function () { return null; });
-    if (!response.ok || !body) throw new Error(body && body.error ? uiText(body.error) : uiText('report.groupsFailed'));
+    var body = await Xped.auth.readJson(response);
+    if (!response.ok || !body) throw new Error(Xped.auth.serverError(body, uiText('report.groupsFailed'), uiText));
     await options.reload();
   }
   function table(headings, rows) {
@@ -253,8 +253,8 @@
       var response = await options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/meetings/erase', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meeting: eraseTarget.id, participants: eraseTarget.participants }),
       });
-      var body = await response.json().catch(function () { return null; });
-      if (!response.ok) throw new Error(body && body.error ? uiText(body.error) : uiText('report.groupsFailed'));
+      var body = await Xped.auth.readJson(response);
+      if (!response.ok) throw new Error(Xped.auth.serverError(body, uiText('report.groupsFailed'), uiText));
       eraseDialog.close();
       Xped.ux.toast(uiText('report.meetingErased'), { type: 'success' });
       await options.reload();
