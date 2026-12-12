@@ -23,6 +23,36 @@
     {
       "key": "eerder",
       "name": "Eerdere tekeningen"
+    },
+    {
+      "key": "context-de",
+      "name": "Situation und Kontext",
+      "language": "de"
+    },
+    {
+      "key": "alarm-de",
+      "name": "Das Alarmsystem",
+      "language": "de"
+    },
+    {
+      "key": "bewegen-de",
+      "name": "Körper und Bewegung",
+      "language": "de"
+    },
+    {
+      "key": "plaatje-de",
+      "name": "Das ganze Bild",
+      "language": "de"
+    },
+    {
+      "key": "plaatjesvraag-de",
+      "name": "Bilderfrage",
+      "language": "de"
+    },
+    {
+      "key": "eerder-de",
+      "name": "Frühere Zeichnungen",
+      "language": "de"
     }
   ],
   "drawings": [
@@ -201,6 +231,206 @@
       "previous": [
         "eerder/vorige/doorbijten-of-doseren-1.svg"
       ]
+    },
+    {
+      "key": "klap-op-straat-de",
+      "language": "de",
+      "original": "klap-op-straat",
+      "title": "Derselbe Schlag auf der Straße",
+      "folder": "context-de",
+      "alt": "Eine Person bekommt auf der Straße unerwartet einen Schlag. Das Gehirn ist rot und der Alarm ist hoch.",
+      "wide": "de/klap-op-straat.svg",
+      "phone": "de/klap-op-straat-telefoon.svg"
+    },
+    {
+      "key": "klap-in-de-ring-de",
+      "language": "de",
+      "original": "klap-in-de-ring",
+      "title": "Derselbe Schlag im Ring",
+      "folder": "context-de",
+      "alt": "Ein Kickboxer mit Handschuh im Ring. Das Gehirn ist grün und der Alarm ist niedrig.",
+      "wide": "de/klap-in-de-ring.svg",
+      "phone": "de/klap-in-de-ring-telefoon.svg"
+    },
+    {
+      "key": "prikkel-naar-pijn-de",
+      "language": "de",
+      "original": "prikkel-naar-pijn",
+      "title": "Vom Reiz zum Schmerz",
+      "folder": "alarm-de",
+      "alt": "Schritt 1: Ihr Körper bemerkt Wärme. Schritt 2: Ein Nerv gibt die Nachricht weiter. Schritt 3: Ihr Gehirn betrachtet das ganze Bild.",
+      "wide": "de/prikkel-naar-pijn.svg",
+      "phone": "de/prikkel-naar-pijn-telefoon.svg"
+    },
+    {
+      "key": "twee-soorten-pijn-de",
+      "language": "de",
+      "original": "twee-soorten-pijn",
+      "title": "Zwei Arten von Schmerz",
+      "folder": "alarm-de",
+      "alt": "Links ein Knöchel mit einem Alarm im Gewebe. Rechts ein geschädigter Nerv.",
+      "wide": "de/twee-soorten-pijn.svg",
+      "phone": "de/twee-soorten-pijn-telefoon.svg"
+    },
+    {
+      "key": "inbraaksensor-de",
+      "language": "de",
+      "original": "inbraaksensor",
+      "title": "Ein Einbruchmelder, der zu empfindlich eingestellt ist",
+      "folder": "alarm-de",
+      "alt": "Dreimal dasselbe Haus am Abend. Der Sensor über der Tür schlägt bei einem Dieb an, bei einer Katze und bei einem Blatt. Der Regler für die Empfindlichkeit steht auf hoch.",
+      "wide": "de/inbraaksensor.svg",
+      "phone": "de/inbraaksensor-telefoon.svg"
+    },
+    {
+      "key": "alarm-leert-bij-de",
+      "language": "de",
+      "original": "alarm-leert-bij",
+      "title": "Ein kluges Alarmsystem lernt dazu",
+      "folder": "alarm-de",
+      "alt": "Viermal dieselbe Katze am selben Haus. Es passiert nichts, der Alarm reagiert immer weniger und am Ende schläft die Katze vor dem Haus. Im Notizbuch steht: Katze sicher, Blatt sicher.",
+      "wide": "de/alarm-leert-bij.svg",
+      "phone": "de/alarm-leert-bij-telefoon.svg"
+    },
+    {
+      "key": "gewricht-en-autoband-de",
+      "language": "de",
+      "original": "gewricht-en-autoband",
+      "title": "Ein Gelenk ist kein Autoreifen",
+      "folder": "bewegen-de",
+      "alt": "Links ein Autoreifen, der nur dünner wird. Rechts ein lebendes Gelenk mit Knorpel, Muskeln und Bändern.",
+      "wide": "de/gewricht-en-autoband.svg",
+      "phone": "de/gewricht-en-autoband-telefoon.svg"
+    },
+    {
+      "key": "kleine-stappen-de",
+      "language": "de",
+      "original": "kleine-stappen",
+      "title": "In kleinen Schritten bewegen",
+      "folder": "bewegen-de",
+      "alt": "Ein Weg mit vier Schritten. Bei jedem Schritt reagiert der Alarm weniger.",
+      "wide": "de/kleine-stappen.svg",
+      "phone": "de/kleine-stappen-telefoon.svg"
+    },
+    {
+      "key": "alles-weegt-mee-de",
+      "language": "de",
+      "original": "alles-weegt-mee",
+      "title": "Schmerz entsteht durch das ganze Bild",
+      "folder": "plaatje-de",
+      "alt": "Ein Kopf mit einem Alarm in der Mitte von drei Flächen, die sich berühren: Körper, Kopf und Gefühl sowie Umgebung. Alle drei können für mehr oder weniger erlebte Gefahr sorgen.",
+      "wide": "de/alles-weegt-mee.svg",
+      "phone": "de/alles-weegt-mee-telefoon.svg"
+    },
+    {
+      "key": "knie-schade-de",
+      "language": "de",
+      "original": "knie-schade",
+      "title": "Es gibt einen Schaden",
+      "folder": "plaatjesvraag-de",
+      "alt": "Zwei Beine. Auf einem Knie sind ein Pflaster und eine Schürfwunde.",
+      "wide": "de/knie-schade.svg",
+      "phone": ""
+    },
+    {
+      "key": "knie-geen-schade-de",
+      "language": "de",
+      "original": "knie-geen-schade",
+      "title": "Es gibt keinen Schaden",
+      "folder": "plaatjesvraag-de",
+      "alt": "Zwei Beine ohne Wunde. An einem Knie geht trotzdem ein Alarm los.",
+      "wide": "de/knie-geen-schade.svg",
+      "phone": ""
+    },
+    {
+      "key": "knie-allebei-de",
+      "language": "de",
+      "original": "knie-allebei",
+      "title": "Beides ist möglich",
+      "folder": "plaatjesvraag-de",
+      "alt": "Zwei Beine. Ein Knie hat ein Pflaster, das andere ist unverletzt. Bei beiden geht ein Alarm los.",
+      "wide": "de/knie-allebei.svg",
+      "phone": ""
+    },
+    {
+      "key": "rico-klap-straat-en-ring-de",
+      "language": "de",
+      "original": "rico-klap-straat-en-ring",
+      "title": "Schlag auf der Straße und im Ring (alt)",
+      "folder": "eerder-de",
+      "alt": "Vergleich zwischen einem unerwarteten Schlag auf der Straße mit viel Schmerz und demselben Schlag im Ring bei Rico Verhoeven mit kaum Schmerz.",
+      "wide": "de/eerder/rico-klap-straat-en-ring.svg",
+      "phone": ""
+    },
+    {
+      "key": "autoband-en-gewricht-oud-de",
+      "language": "de",
+      "original": "autoband-en-gewricht-oud",
+      "title": "Autoreifen und Gelenk (alt)",
+      "folder": "eerder-de",
+      "alt": "Diagramm, das einen sich abnutzenden Autoreifen mit einem lebenden Gelenk mit Knorpel, Muskeln, Kapseln und Bändern vergleicht.",
+      "wide": "de/eerder/autoband-en-gewricht-oud.svg",
+      "phone": ""
+    },
+    {
+      "key": "vijf-stappen-poortwachter-de",
+      "language": "de",
+      "original": "vijf-stappen-poortwachter",
+      "title": "Fünf Schritte mit Torwächter (alt)",
+      "folder": "eerder-de",
+      "alt": "Animiertes Diagramm der 5 Schritte der Schmerzverarbeitung: Aufnehmen mit Schwelle, Weiterleiten, Überspringen, Torwächter und Gesamtbild.",
+      "wide": "de/eerder/vijf-stappen-poortwachter.svg",
+      "phone": ""
+    },
+    {
+      "key": "drie-soorten-pijn-oud-de",
+      "language": "de",
+      "original": "drie-soorten-pijn-oud",
+      "title": "Drei Arten von Schmerz (alt)",
+      "folder": "eerder-de",
+      "alt": "Drei Karten, die Gewebe-Alarm, Kabelstörung und einen überempfindlichen Alarm mit Beispielen erklären.",
+      "wide": "de/eerder/drie-soorten-pijn-oud.svg",
+      "phone": ""
+    },
+    {
+      "key": "gevaar-veiligheid-medicijnkastje-de",
+      "language": "de",
+      "original": "gevaar-veiligheid-medicijnkastje",
+      "title": "Gefahr, Sicherheit und Hausapotheke (alt)",
+      "folder": "eerder-de",
+      "alt": "Schema mit DIM (Gefahr in mir) links, der Hausapotheke im Gehirn in der Mitte und SIM (Sicherheit in mir) rechts.",
+      "wide": "de/eerder/gevaar-veiligheid-medicijnkastje.svg",
+      "phone": ""
+    },
+    {
+      "key": "sterke-rug-de",
+      "language": "de",
+      "original": "sterke-rug",
+      "title": "Starker Rücken: Wirbel und Muskeln",
+      "folder": "eerder-de",
+      "alt": "Diagramm der fünf Lendenwirbel mit dem aktiven Muskelsystem und einem Balkenvergleich der Kräfte in Newton.",
+      "wide": "de/eerder/sterke-rug.svg",
+      "phone": ""
+    },
+    {
+      "key": "poortwachter-ruggenmerg-de",
+      "language": "de",
+      "original": "poortwachter-ruggenmerg",
+      "title": "Torwächter im Rückenmark (alt)",
+      "folder": "eerder-de",
+      "alt": "Schema des Torwächters im Rückenmark (Gate-Control-Theorie) mit aufsteigenden Reizen, einem beweglichen Tor, absteigenden Bahnen aus dem Gehirn und Hemmung durch Bewegung.",
+      "wide": "de/eerder/poortwachter-ruggenmerg.svg",
+      "phone": ""
+    },
+    {
+      "key": "doorbijten-of-doseren-de",
+      "language": "de",
+      "original": "doorbijten-of-doseren",
+      "title": "Durchbeißen oder dosieren",
+      "folder": "eerder-de",
+      "alt": "Grafik mit zwei Linien: eine unruhige rote Sägezahnlinie für Durchbeißen und Zusammenbrechen und eine gleichmäßig steigende blaue Linie für zeitkontingentes Aufbauen.",
+      "wide": "de/eerder/doorbijten-of-doseren.svg",
+      "phone": ""
     }
   ]
 }

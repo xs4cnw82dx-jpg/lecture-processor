@@ -1,0 +1,106 @@
+<svg viewBox="0 0 960 440" xmlns="http://www.w3.org/2000/svg" font-family="General Sans, sans-serif">
+  <rect width="960" height="440" rx="16" fill="#FAF7F2"/>
+  <text x="480" y="42" text-anchor="middle" font-family="Nohemi, General Sans, sans-serif" font-size="23" font-weight="700" fill="#062940">Derselbe Schlag, eine ganz andere Reaktion Ihres Gehirns</text>
+  <line x1="480" y1="68" x2="480" y2="352" stroke="#DDD5C8" stroke-width="1.5" stroke-dasharray="4 5"/>
+
+  <g>
+    <text x="240" y="84" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1.2" fill="#C25238">UNERWARTET AUF DER STRASSE</text>
+    <text x="240" y="106" text-anchor="middle" font-size="17" font-weight="700" fill="#062940">Gefahr wirkt groß · Alarm scharf gestellt</text>
+
+    <g transform="translate(54, 124)">
+      <path d="M54 158 C54 128 74 114 96 112 L96 98 L128 98 L128 112 C150 114 170 128 170 158 Z" fill="#F4EFE6" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M96 112 Q112 122 128 112" fill="none" stroke="#062940" stroke-width="1.6"/>
+      <path d="M78 66 C76 34 92 18 114 18 C138 18 152 34 150 62 L156 72 C158 76 154 79 150 79 L148 92 C146 99 138 102 126 102 L96 102 C84 102 78 90 78 66 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+      <g transform="translate(83, 24) scale(0.41)">
+      <path d="M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z" fill="#FCECE7" stroke="#062940" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114" fill="#DCEFFA" stroke="#062940" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M93 108 L109 108 M95 113 L107 113" stroke="#E06B50" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58" fill="none" stroke="#E06B50" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36" fill="none" stroke="#E06B50" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44" fill="none" stroke="#E06B50" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80" fill="none" stroke="#E06B50" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64" fill="none" stroke="#E06B50" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+      <path d="M62 36 C50 48 50 72 62 84" fill="none" stroke="#E06B50" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M48 26 C32 44 32 76 48 94" fill="none" stroke="#FFD617" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M164 36 C176 48 176 72 164 84" fill="none" stroke="#E06B50" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M178 26 C194 44 194 76 178 94" fill="none" stroke="#FFD617" stroke-width="2.4" stroke-linecap="round"/>
+
+      <path d="M14 120 L40 120" stroke="#E06B50" stroke-width="4" stroke-linecap="round"/>
+      <polygon points="44,120 33,113 33,127" fill="#E06B50"/>
+      <circle cx="56" cy="120" r="13" fill="#FFD617" fill-opacity="0.38"/>
+      <circle cx="56" cy="120" r="5.5" fill="#E06B50"/>
+
+      <path d="M226 154 L226 42" stroke="#E06B50" stroke-width="5" stroke-linecap="round"/>
+      <polygon points="226,28 217,45 235,45" fill="#E06B50"/>
+      <text x="244" y="62" font-size="13.5" font-weight="700" fill="#062940">Signal aufwärts</text>
+      <text x="244" y="80" font-size="12" fill="#526778">Kommt ungebremst an</text>
+      <line x1="244" y1="98" x2="390" y2="98" stroke="#DDD5C8" stroke-width="1.2"/>
+      <text x="244" y="118" font-size="13" font-weight="700" fill="#C25238">Keine Bremse von oben</text>
+      <text x="244" y="136" font-size="12" fill="#526778">Gehirn öffnet das Tor weit</text>
+    </g>
+
+    <text x="240" y="318" text-anchor="middle" font-size="14" font-weight="700" fill="#062940">Folge: sofort viel Schmerz, um Sie zu schützen</text>
+    <text x="240" y="338" text-anchor="middle" font-size="12.5" fill="#526778">Sie sehen es nicht kommen; Gefahr steht im Vordergrund</text>
+  </g>
+
+  <g>
+    <text x="720" y="84" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1.2" fill="#007ACC">IM RING BEI RICO VERHOEVEN</text>
+    <text x="720" y="106" text-anchor="middle" font-size="17" font-weight="700" fill="#062940">Erwartet · starke Bremse aus Ihrem Gehirn</text>
+
+    <g transform="translate(502, 124)">
+      <line x1="8" y1="68" x2="54" y2="68" stroke="#DDD5C8" stroke-width="2" stroke-linecap="round"/>
+      <line x1="8" y1="92" x2="54" y2="92" stroke="#DDD5C8" stroke-width="2" stroke-linecap="round"/>
+      <line x1="8" y1="116" x2="48" y2="116" stroke="#DDD5C8" stroke-width="2" stroke-linecap="round"/>
+      <line x1="12" y1="48" x2="12" y2="146" stroke="#526778" stroke-width="3" stroke-linecap="round"/>
+
+      <path d="M46 158 C46 128 66 114 88 112 L88 98 L120 98 L120 112 C142 114 162 128 162 158 Z" fill="#DCEFFA" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M88 112 Q104 122 120 112" fill="none" stroke="#062940" stroke-width="1.6"/>
+      <path d="M70 66 C68 34 84 18 106 18 C130 18 144 34 142 62 L148 72 C150 76 146 79 142 79 L140 92 C138 99 130 102 118 102 L88 102 C76 102 70 90 70 66 Z" fill="#FFFFFF" stroke="#062940" stroke-width="2" stroke-linejoin="round"/>
+      <g transform="translate(75, 24) scale(0.41)">
+      <path d="M52 106 C42 108 32 102 32 92 C20 90 12 78 14 64 C8 54 12 38 24 32 C26 18 42 8 60 12 C72 4 94 6 108 18 C124 20 136 34 136 52 C142 64 136 80 124 88 C120 96 112 102 100 100 C94 110 80 116 68 112 C62 112 56 109 52 106 Z" fill="#DDFBF1" stroke="#062940" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M98 98 C108 98 118 104 114 114 C108 122 92 122 86 114" fill="#DCEFFA" stroke="#062940" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M93 108 L109 108 M95 113 L107 113" stroke="#007ACC" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M28 52 C40 44 56 46 68 56 C78 64 92 64 106 58" fill="none" stroke="#007ACC" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M48 24 C56 30 62 38 62 48 M62 34 C70 28 80 28 86 36" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M78 16 C82 26 88 34 98 38 M96 24 C106 26 114 34 116 44" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M26 70 C36 66 48 68 56 76 C62 82 72 84 82 80" fill="none" stroke="#007ACC" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M40 86 C48 82 58 84 62 92 M96 74 C108 72 118 76 122 68 M112 50 C120 50 126 56 124 64" fill="none" stroke="#007ACC" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+      <g transform="translate(138, 78)">
+        <path d="M6 16 C6 4 20 2 30 6 C40 10 42 22 36 32 L12 32 C6 28 6 22 6 16 Z" fill="#007ACC" stroke="#062940" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M4 18 C0 18 0 28 8 28 L14 28" fill="#299AE0" stroke="#062940" stroke-width="1.7" stroke-linejoin="round"/>
+        <rect x="10" y="31" width="24" height="11" rx="3" fill="#FFFFFF" stroke="#062940" stroke-width="1.8"/>
+        <line x1="16" y1="36.5" x2="28" y2="36.5" stroke="#007ACC" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M13 11 C19 8 27 9 32 14" fill="none" stroke="#DCEFFA" stroke-width="1.8" stroke-linecap="round"/>
+      </g>
+
+      <path d="M202 152 L202 104" stroke="#E06B50" stroke-width="3.6" stroke-linecap="round"/>
+      <polygon points="202,94 196,106 208,106" fill="#E06B50"/>
+
+      <path d="M222 34 L222 138" stroke="#007ACC" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M232 34 L232 138" stroke="#007ACC" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M242 34 L242 138" stroke="#5AC0F2" stroke-width="2.6" stroke-linecap="round"/>
+      <polygon points="222,146 217,135 227,135" fill="#007ACC"/>
+      <polygon points="232,146 227,135 237,135" fill="#007ACC"/>
+      <polygon points="242,146 237,135 247,135" fill="#5AC0F2"/>
+
+      <text x="258" y="62" font-size="13.5" font-weight="700" fill="#007ACC">Hunderte Bahnen abwärts</text>
+      <text x="258" y="80" font-size="12" fill="#526778">Gehirn dämpft das Signal</text>
+      <line x1="258" y1="98" x2="416" y2="98" stroke="#DDD5C8" stroke-width="1.2"/>
+      <text x="258" y="118" font-size="13" font-weight="700" fill="#062940">1 Bahn aufwärts</text>
+      <text x="258" y="136" font-size="12" fill="#526778">Wird sofort gebremst</text>
+    </g>
+
+    <text x="720" y="318" text-anchor="middle" font-size="14" font-weight="700" fill="#062940">Folge: kaum Schmerz während des Kampfes</text>
+    <text x="720" y="338" text-anchor="middle" font-size="12.5" fill="#526778">Der Schlag gehört zum Wettkampf; das Gehirn bremst</text>
+  </g>
+
+  <line x1="48" y1="370" x2="912" y2="370" stroke="#DDD5C8" stroke-width="1.5"/>
+  <rect x="48" y="387" width="4" height="28" rx="2" fill="#007ACC"/>
+  <text x="64" y="400" font-size="13.5" font-weight="700" fill="#062940">Nicht nur Adrenalin: Vor allem die Situation bestimmt, wie laut der Alarm klingt.</text>
+  <text x="64" y="418" font-size="12.5" fill="#526778">Nur 1 Bahn führt nach oben, aber Ihr Gehirn schickt Hunderte Bahnen zurück, um Signale zu dämpfen oder zu verstärken.</text>
+  <g transform="translate(888, 16) scale(0.39)" opacity="0.95"><path fill="#FFD617" d="m 83.73,36.67 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 L 70.52,28.04 c -0.29,0 -0.53,0.24 -0.53,0.53 l -0.03,44.44 c 0,0.29 0.24,0.53 0.53,0.53 h 21.86 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.52,-0.24 -0.52,-0.53 v -8.63 c 0,-0.29 0.23,-0.52 0.52,-0.52 h 8.61 c 0.5,0 0.9,-0.4 0.9,-0.9 v -6.8 c 0,-0.5 -0.4,-0.9 -0.9,-0.9 h -8.61 c -0.29,0 -0.53,-0.25 -0.53,-0.54 V 37.2 c 0,-0.29 0.23,-0.53 0.52,-0.53 z"/><path fill="#1FE4A9" d="m 111.29,65.8 c -0.17,0.02 -0.34,0.03 -0.5,0.03 m -1.54,-0.2 c -0.05,0 -0.01,0.12 -0.02,0.18 0,0.01 0,0.02 0.02,0.02 h 1.49 c -0.44,0 -0.89,-0.07 -1.28,-0.1 l -0.2,-0.1 z m 22.76,-33.25 c -0.13,-0.1 -0.27,-0.2 -0.41,-0.27 -0.11,-0.08 -0.23,-0.16 -0.35,-0.23 -0.61,0.13 -1.42,0.45 -2.07,1.19 -0.23,0.27 -0.99,1.14 -0.89,2.18 0.15,1.58 2.12,1.66 3.95,3.85 0.52,0.62 1.95,2.52 1.98,5.04 0,0.42 0.02,2.71 -1.48,4.45 -3.33,3.84 -12.7,3.4 -13.54,3.36 -0.65,-0.03 -2.37,-0.14 -2.96,0.79 -0.27,0.44 -0.31,1.09 0,1.48 0.51,0.65 1.78,0.32 2.96,0.2 2.75,-0.29 5.08,0.54 5.83,0.89 2.71,1.25 4.14,4.96 4.15,7.81 0.01,3.68 -2.34,7.23 -6.07,9.27 -0.02,0.01 0,0.04 0.01,0.03 3.55,-0.97 6.6,-2.4 9.04,-4.31 4.66,-3.74 8.04,-9.76 8.04,-18.51 0,-8.06 -3.16,-13.68 -8.18,-17.21 z M 111.29,65.8 c 1.91,-0.45 2.57,-1.04 3,-1.65 0.57,-0.81 1.05,-2.17 0.59,-3.26 -0.33,-0.78 -1.03,-1.17 -2.37,-1.78 -4.31,-1.95 -4.82,-1.7 -6.32,-2.77 -1.29,-0.92 -1.91,-2.96 -1.48,-4.65 0.41,-1.64 1.78,-2.63 2.67,-3.06 2.35,-1.16 3.81,-1.09 8.7,-1.58 2.72,-0.27 5.7,-0.71 8.99,-2.08 2.2,-0.91 3.03,-1.61 3.17,-2.47 0.2,-1.35 -1.41,-2.72 -2.27,-3.46 -1.45,-1.23 -2.21,-1.15 -3.85,-2.67 -1.38,-1.27 -1.17,-2 -1.19,-2.27 -0.06,-1.22 1.35,-2.16 1.78,-2.37 1.39,-0.69 1.68,-0.99 2.97,-1.38 0.42,-0.13 0.92,-0.31 1.48,-0.55 0.02,0 0.02,-0.03 0,-0.03 -3.88,-1.53 -8.66,-1.76 -14.94,-1.76 -5.1,0 -10.21,0.09 -14.4,0.07 -0.56,0 -0.39,0.89 -0.39,1.56 v 36.99 c 0,0 0,0.02 0.02,0.02 1.16,0.01 2.71,0.02 4.51,-0.02 4.26,-0.09 7,-0.34 8.79,-0.7 0.16,-0.03 0.3,-0.06 0.44,-0.1"/><path fill="#007ACC" d="m 59.45,31.9 c -3.95,-3.17 -8.13,-3.87 -16.39,-3.87 -8.26,0 -13.47,0.06 -17.95,0.06 -0.27,0 -0.45,0.12 -0.45,0.39 l -0.03,44.45 c 0,0.14 0.04,0.5 0.19,0.67 0.18,0.19 0.49,0.18 0.65,0.18 h 12.16 c 0.31,0 0.48,-0.13 0.48,-0.43 l 0.1,-7.51 c 1.23,0.18 2.81,0.27 4.57,0.27 7.91,0 12.99,-2.13 17.56,-6.44 3.51,-3.34 5.45,-8.26 5.45,-14.05 0,-5.79 -2.55,-10.72 -6.32,-13.7 z m -6.26,24.25 h -5.32 c -0.17,0 -0.33,-0.09 -0.43,-0.24 l -3.68,-5.75 c -0.2,-0.32 -0.49,0.06 -0.49,0.06 l -3.14,5.68 c -0.09,0.15 -0.25,0.24 -0.43,0.24 h -5.5 c -0.4,0 -0.64,-0.45 -0.42,-0.78 l 5.74,-9.1 c 0.11,-0.17 0.11,-0.39 0,-0.56 l -5.7,-8.67 c -0.22,-0.34 0.02,-0.78 0.42,-0.78 h 5.79 c 0.18,0 0.34,0.09 0.43,0.24 l 2.99,5.39 c 0.2,0.32 0.47,0.32 0.67,0 l 3.02,-5.3 c 0.09,-0.15 0.25,-0.34 0.43,-0.34 h 5.5 c 0.4,0 0.64,0.45 0.42,0.79 l -5.47,8.67 c -0.11,0.17 -0.11,0.39 0,0.56 l 5.58,9.1 c 0.22,0.33 -0.02,0.78 -0.42,0.78 z"/></g>
+</svg>

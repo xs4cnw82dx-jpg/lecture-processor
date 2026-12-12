@@ -28,6 +28,13 @@
 .xd-folder-count { flex: none; min-width: 24px; color: var(--theme-muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
 .xd-folder[aria-current="true"] .xd-folder-count { color: inherit; }
 
+/* A section per language, above the folders of that section. */
+.xd-sections { display: flex; width: 100%; margin-bottom: var(--ac-space-3); }
+.xd-sections button, .xd-language-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.xd-sections button { flex: 1 1 0; min-height: var(--ac-control-h-md); }
+.xd-tab-count { color: var(--theme-muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+button[aria-pressed="true"] > .xd-tab-count { color: inherit; }
+
 .xd-shelf { min-width: 0; }
 .xd-shelf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ac-space-3); margin-bottom: var(--ac-space-4); }
 .xd-shelf-head h2 { margin: 0; font: 600 20px/1.3 var(--ac-font); }
@@ -39,6 +46,8 @@
 .xd-search:focus-within { border-color: var(--focus-ring); box-shadow: var(--ac-ring); }
 .xd-shelf .ac-index-status { margin: var(--ac-space-6) 0; }
 #xd-empty [role="status"] { display: grid; justify-items: center; gap: var(--ac-space-2); overflow-wrap: anywhere; min-width: 0; }
+.xd-pick-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ac-space-3); margin-bottom: var(--ac-space-3); }
+.xd-pick-head .xd-pick-search { flex: 1 1 240px; margin-bottom: 0; }
 .xd-pick-search { display: flex; margin-bottom: var(--ac-space-3); }
 .xd-pick-search input { flex: 1; width: auto; }
 .xd-folder-tabs { margin-bottom: var(--ac-space-4); overflow-x: auto; max-width: 100%; }
@@ -46,7 +55,9 @@
 
 .xd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--ac-space-4); margin: 0; padding: 0; list-style: none; }
 .xd-card { display: grid; min-width: 0; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface); box-shadow: var(--ac-shadow-raised); overflow: hidden; }
-.xd-card-open { display: grid; gap: 0; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.xd-card-open { display: grid; align-content: start; gap: 0; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* The link to a drawing's other version stands at the foot of its card, level with its neighbours'. */
+.xd-card:has(> .xd-card-versions) { grid-template-rows: 1fr auto; }
 .xd-card-open:disabled { cursor: default; }
 .xd-card-art { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 10px; background: var(--theme-surface-soft); border-bottom: 1px solid var(--theme-line-soft); }
 .xd-card-art svg { display: block; width: 100%; height: 100%; }
@@ -57,6 +68,9 @@
 .xd-card-open:not(:disabled):hover .xd-card-text strong { color: var(--theme-accent-ink); }
 .xd-card:has(.xd-card-open:not(:disabled):hover) { border-color: var(--theme-accent-ink); }
 .xd-card-actions { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); padding: 0 14px 14px; }
+/* The version of a drawing in the other language. */
+.xd-card-text .xd-card-note { color: var(--theme-accent-ink); font-weight: 600; }
+.xd-version-link { display: inline-flex; align-items: center; gap: 8px; }
 .xd-toast { position: fixed; z-index: var(--z-toast); right: 24px; bottom: 24px; margin: 0; padding: 12px 18px; border-radius: var(--ac-radius-control); background: var(--theme-ink); color: var(--theme-surface); font-weight: 600; box-shadow: var(--ac-shadow-popover); }
 
 /* ---- Editor ---- */
@@ -140,6 +154,30 @@ details.xd-step:not([open]) { gap: 0; }
 [data-product="academy"] .el-balance-colours .el-insp-section-title { margin: 0; }
 [data-product="academy"] .el-colour-warning { margin: 0 0 4px; }
 [data-product="academy"] .el-inspector .xd-popover { position: absolute; }
+[data-product="academy"] .el-drawing-language { margin: 0 0 var(--ac-space-3); }
+
+/* ---- Translating: drawings with words ---- */
+.el-tr-drawings h3 { margin: 0; color: var(--theme-ink); font: 600 16px/1.35 var(--ac-font); }
+.el-tr-drawings > .xped-caption { margin: 0; }
+.el-tr-drawing-list { display: grid; gap: var(--ac-space-3); margin: 0; padding: 0; list-style: none; }
+.el-tr-drawing {
+  display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--ac-space-4); align-items: start; padding: var(--ac-space-3);
+  border: 1px solid var(--theme-line); border-radius: var(--ac-radius-surface); background: var(--theme-surface);
+}
+.el-tr-drawing[data-state="missing"] { border-color: var(--theme-warning-line); }
+/* While the editor asks whether a drawing comes with the Academy in this language: neither done nor missing. */
+[data-product="academy"] .el-tr-status.is-checking { --el-tr-status-soft: var(--theme-surface-soft); --el-tr-status-line: var(--theme-line); --el-tr-status-ink: var(--theme-muted-strong); }
+.el-tr-drawing-art {
+  display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 6px; overflow: hidden;
+  border-radius: var(--ac-radius-control); background: var(--theme-surface-soft);
+}
+.el-tr-drawing-art svg { display: block; width: 100%; height: 100%; }
+.el-tr-drawing-body { display: grid; gap: 6px; min-width: 0; }
+.el-tr-drawing-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.el-tr-drawing-head strong { min-width: 0; color: var(--theme-ink); font: 600 15px/1.35 var(--ac-font); overflow-wrap: anywhere; }
+.el-tr-drawing-note { margin: 0; color: var(--theme-muted-strong); font-size: 14px; line-height: 1.5; }
+.el-tr-drawing-note.is-warning { color: var(--theme-warning-ink); font-weight: 600; }
+.el-tr-drawing .el-btn-row { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); margin-top: 2px; }
 
 /* ---- Help ---- */
 .ac-help-steps { display: grid; gap: 8px; margin: 12px 0 16px; padding-left: 1.4em; line-height: 1.55; }
@@ -161,6 +199,8 @@ details.xd-step:not([open]) { gap: 0; }
 }
 @media (max-width: 520px) {
   .xd-grid { grid-template-columns: minmax(0, 1fr); }
+  .el-tr-drawing { grid-template-columns: minmax(0, 1fr); }
+  .el-tr-drawing-art { max-width: 280px; }
   .xd-popover { width: min(296px, calc(100vw - 48px)); }
   .xd-palette { grid-template-columns: repeat(6, 1fr); }
 }
