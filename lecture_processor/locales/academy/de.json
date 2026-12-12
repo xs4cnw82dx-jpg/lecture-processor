@@ -3005,6 +3005,9 @@
     "drawing.sameForLanguage": "Diese Sprache zeigt dieselbe Zeichnung wie die Ausgangssprache.",
     "drawing.needsVersion.de": "Diese Zeichnung enthält niederländische Wörter. Wählen oder erstellen Sie eine deutsche Version.",
     "drawing.needsVersion.nl": "Diese Zeichnung enthält deutsche Wörter. Wählen oder erstellen Sie eine niederländische Version.",
+    "drawing.checking": "Wird geprüft…",
+    "drawing.unsavedTitle": "Änderungen nicht gespeichert",
+    "drawing.unsavedOpenVersion": "Ihre Änderungen an dieser Zeichnung sind noch nicht gespeichert. Wenn Sie die andere Version öffnen, gehen sie verloren.",
     "drawing.codeCut": "Die Antwort endet, bevor die Zeichnung fertig ist: </svg> fehlt am Ende. Bitten Sie das KI-Modell um die ganze Antwort oder um eine einfachere Zeichnung.",
     "drawing.codeBroken": "Der Code hat einen Fehler in Zeile {line}. Bitten Sie das KI-Modell: „Dein SVG hat einen Fehler in Zeile {line}, gib bitte den ganzen Code noch einmal.“"
   }

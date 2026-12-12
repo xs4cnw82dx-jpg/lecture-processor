@@ -92,8 +92,15 @@ test('the drawings page has a section per language, and a Dutch drawing gets a l
   await expect(sections.filter({ hasText: 'Nederlands' })).toHaveAttribute('aria-pressed', 'true');
   const original = page.getByRole('dialog', { name: 'Tekening bewerken' });
   await expect(original.getByLabel('Titel')).toHaveValue(title);
+  // A change not saved yet is not lost without asking.
+  await original.getByLabel('Titel').fill(title + ' gewijzigd');
+  await original.getByRole('button', { name: 'Duitse versie openen' }).click();
+  const question = page.getByRole('dialog', { name: 'Wijzigingen niet opgeslagen' });
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(original.getByLabel('Titel')).toHaveValue(title + ' gewijzigd');
   await original.getByRole('button', { name: 'Annuleren' }).click();
-  await expect(page.locator('.xd-card', { has: page.locator('strong', { hasText: title }) }).first().getByRole('button', { name: /Duitse versie/ })).toBeVisible();
+  await expect(page.locator('.xd-card', { has: page.locator('strong', { hasText: title }) }).first().getByRole('button', { name: 'Duitse versie', exact: true })).toBeVisible();
 
   const library = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
   const version = library.drawings.find(item => item.title === 'Sonne ' + title);
@@ -161,23 +168,39 @@ test('the picker shows the drawings of the course\'s own language first, and a l
 test('translating names drawings with Dutch words, and a German version made there is what German learners get', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const prikkel = await builtIn(request, academyOrigin, 'tek_prikkel-naar-pijn');
+  const title = 'Zee ' + Date.now();
+  const sea = await drawing(request, academyOrigin, { title, svgMarkup: SUN.replace('Zon boven zee', 'Zee') });
   const made = await course(request, academyOrigin, [
     visual('blk_builtin', { svgMarkup: prikkel.svgMarkup, svgMarkupMobile: prikkel.svgMarkupMobile }),
     visual('blk_sun', { svgMarkup: SUN }),
+    visual('blk_sea', { svgMarkup: sea.svgMarkup, libraryId: sea.id }),
   ], { languages: ['nl', 'de'], translated: true });
+  // The answer whether a drawing comes with the Academy waits until the test lets it through.
+  let answer;
+  const answered = new Promise(resolve => { answer = resolve; });
+  await page.route('**/api/academy/drawing-versions**', async route => { await answered; await route.continue(); });
   await page.goto(academyOrigin + '/expedities/' + made.id + '/bewerken?modus=vertalen&taal=de&filter=alle');
   const drawings = page.locator('.el-tr-drawings');
   const builtInItem = drawings.locator('.el-tr-drawing[data-block-id="blk_builtin"]');
   const sunItem = drawings.locator('.el-tr-drawing[data-block-id="blk_sun"]');
+  const seaItem = drawings.locator('.el-tr-drawing[data-block-id="blk_sea"]');
+  const progress = page.locator('#el-tr-progress');
+  // Until the answer is in, the drawing is neither missing nor done, and the progress leaves it out.
+  await expect(builtInItem).toHaveAttribute('data-state', 'checking');
+  await expect(builtInItem.locator('.el-tr-status')).toHaveText('Controleren…');
+  await expect(sunItem).toHaveAttribute('data-state', 'checking');
+  const waiting = (await progress.textContent()).match(/(\d+) \/ (\d+)/).slice(1).map(Number);
+  answer();
   // The drawing that comes with the Academy has its German version; the other one says what to do.
   await expect(builtInItem).toHaveAttribute('data-state', 'builtIn');
+  // All three drawings were being checked.
+  await expect(progress).toContainText(' / ' + (waiting[1] + 3));
   await expect(builtInItem.locator('svg text').filter({ hasText: 'Weitergeben' })).toHaveCount(1);
   await expect(sunItem).toHaveAttribute('data-state', 'missing');
   await expect(sunItem).toContainText('Deze tekening bevat Nederlandse woorden. Kies of maak een Duitse versie.');
-  const progress = page.locator('#el-tr-progress');
   await expect(progress).toContainText(/DE: (\d+) \/ (\d+)/);
   const [done, total] = (await progress.textContent()).match(/(\d+) \/ (\d+)/).slice(1).map(Number);
-  expect(done).toBe(total - 1);
+  expect(done).toBe(total - 2);
 
   await sunItem.getByRole('button', { name: 'Duitse versie maken' }).click();
   const editor = page.getByRole('dialog', { name: 'Duitse versie maken' });
@@ -187,10 +210,50 @@ test('translating names drawings with Dutch words, and a German version made the
   await editor.getByRole('button', { name: 'Op de dia zetten' }).click();
   expect(Object.keys((await saved).postDataJSON().mediaUpdates)).toEqual(['blk_sun']);
   await expect(sunItem).toHaveAttribute('data-state', 'own');
-  await expect(progress).toContainText(total + ' / ' + total);
+  await expect(progress).toContainText((total - 1) + ' / ' + total);
   await expect.poll(async () => ((await blockData(request, academyOrigin, made.id, 'blk_sun')).drawingOverrides || {}).de?.svgMarkup || '')
     .toContain('Sonne über dem Meer');
   // The Dutch drawing stays as it was.
+  expect((await blockData(request, academyOrigin, made.id, 'blk_sun')).svgMarkup).toContain('Zon boven zee');
+
+  // A drawing from the library gets a German version there, linked to it, which this step uses.
+  await seaItem.getByRole('button', { name: 'Duitse versie maken' }).click();
+  const library = page.getByRole('dialog', { name: 'Duitse versie maken' });
+  await expect(library.getByLabel('Titel')).toHaveValue(title);
+  await library.getByLabel('Titel').fill('Meer ' + title);
+  await library.getByLabel('Tekst 1').fill('Meer');
+  await library.getByLabel('Tekst 1').press('Tab');
+  await library.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(seaItem).toHaveAttribute('data-state', 'own');
+  await expect(progress).toContainText(total + ' / ' + total);
+  const listed = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
+  const version = listed.drawings.find(item => item.title === 'Meer ' + title);
+  expect(version).toMatchObject({ language: 'de', linked: { nl: sea.id } });
+  await expect.poll(async () => ((await blockData(request, academyOrigin, made.id, 'blk_sea')).drawingOverrides || {}).de?.libraryId || '').toBe(version.id);
+});
+
+test('in the German view of Maken, "Duitse versie maken" makes the German version of a library drawing for the step', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const title = 'Zon ' + Date.now();
+  const sun = await drawing(request, academyOrigin, { title, svgMarkup: SUN });
+  const made = await course(request, academyOrigin, [visual('blk_sun', { svgMarkup: SUN, libraryId: sun.id })], { languages: ['nl', 'de'] });
+  await page.goto(academyOrigin + '/expedities/' + made.id + '/bewerken');
+  await page.locator('.el-step-row[data-step-id="stp_blk_sun"]').click();
+  await page.locator('#el-edit-lang-host .el-dd-trigger').click();
+  await page.getByRole('option', { name: /Deutsch/ }).click();
+  await expect(page.locator('.el-drawing-language')).toHaveText('Deze tekening bevat Nederlandse woorden. Kies of maak een Duitse versie.');
+  await page.locator('.el-drawing-tools').getByRole('button', { name: 'Duitse versie maken' }).click();
+  const editor = page.getByRole('dialog', { name: 'Duitse versie maken' });
+  await editor.getByLabel('Tekst 1').fill('Sonne über dem Meer');
+  await editor.getByLabel('Tekst 1').press('Tab');
+  await editor.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('#el-canvas-card svg text').filter({ hasText: 'Sonne über dem Meer' }).first()).toBeVisible();
+  await expect(page.locator('.el-drawing-language')).toHaveText('Deze stap heeft een eigen tekening voor deze taal.');
+  const listed = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
+  const version = listed.drawings.find(item => item.linked && item.linked.nl === sun.id);
+  expect(version.language).toBe('de');
+  await expect.poll(async () => ((await blockData(request, academyOrigin, made.id, 'blk_sun')).drawingOverrides || {}).de?.libraryId || '').toBe(version.id);
+  // The Dutch view keeps the Dutch drawing.
   expect((await blockData(request, academyOrigin, made.id, 'blk_sun')).svgMarkup).toContain('Zon boven zee');
 });
 

@@ -80,10 +80,16 @@ def _seed(db, user):
         adding = {entry['key']: entry for entry in missing}
         originals = {entry['original']: unit.get(f"{DRAWINGS}/tek_{entry['original']}")
                      for entry in missing if entry.get('original') and entry['original'] not in adding}
+        # A version that an author already made in that language stays the one the original links to.
+        made = {drawing_id: unit.get(f'{DRAWINGS}/{drawing_id}') for row in originals.values() if row
+                for drawing_id in _linked(row).values()}
         links = {}
         for entry in missing:
-            if entry.get('original') in adding or originals.get(entry.get('original')):
-                links.setdefault(entry['original'], {})[language_of(entry.get('language'))] = f"tek_{entry['key']}"
+            original, lang = entry.get('original'), language_of(entry.get('language'))
+            row = originals.get(original)
+            other = made.get(_linked(row).get(lang)) if row else None
+            if original in adding or (row and not (other and not other.get('deletedAt'))):
+                links.setdefault(original, {})[lang] = f"tek_{entry['key']}"
         stamp = studio.now()
         previous_folders = set(marker.get('folders') or [])
         available = {key for key, row in existing.items() if row and not row.get('deleting')}
@@ -106,9 +112,7 @@ def _seed(db, user):
                 **_language_field(entry.get('language')), **({'linked': linked} if linked else {}),
                 'builtIn': entry['key'], 'createdAt': stamp, 'updatedAt': stamp, 'updatedBy': 'xPED',
             })
-        for key, row in originals.items():
-            if row and links.get(key):
-                unit.update_fields(f'{DRAWINGS}/tek_{key}', {'linked': {**_linked(row), **links[key]}})
+        linked_now = set()
         for entry in newer:
             row = current[entry['key']]
             # Only the Academy's own copy changes; one an author edited, or that is gone, stays as it is.
@@ -116,8 +120,15 @@ def _seed(db, user):
                 continue
             wide, upright = _starter_markup(folder, entry['wide']), _starter_markup(folder, entry['phone'])
             kept = {name: value for name, value in row.items() if name != '_id'}
+            if links.get(entry['key']) and originals.get(entry['key']):
+                # Written whole: the links that are added now go into the same write.
+                kept['linked'] = {**_linked(row), **links[entry['key']]}
+                linked_now.add(entry['key'])
             unit.put(f"{DRAWINGS}/tek_{entry['key']}", {**kept, 'svgMarkup': wide, 'svgMarkupMobile': upright,
                                                        **hashes(wide, upright), 'updatedAt': stamp})
+        for key, row in originals.items():
+            if row and links.get(key) and key not in linked_now:
+                unit.update_fields(f'{DRAWINGS}/tek_{key}', {'linked': {**_linked(row), **links[key]}})
         versions.update({entry['key']: _version(entry) for entry in missing + newer})
         unit.put(SEEDED, {'keys': sorted(done | {entry['key'] for entry in missing}),
                           'folders': sorted(previous_folders | needed), 'versions': versions})
@@ -307,6 +318,9 @@ def create_drawing():
         fields, removed = _fields(unit, data, lang)
         stamp = studio.now()
         adopted, current = _slide_entry(unit, data, fields)
+        if adopted and language_of(current) != lang:
+            # The entry stands in another language's section: the author's drawing gets an entry of its own.
+            adopted = None
         if adopted:
             # Kept by hand after it was kept by itself: one entry, now with the name and folder the author chose,
             # that a later version of the slide no longer replaces.

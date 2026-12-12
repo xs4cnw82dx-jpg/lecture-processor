@@ -181,6 +181,7 @@
      versions by the fingerprint of the step's code, and the model shows them where a step has no drawing of its own. */
   var found = {};
   var asked = {};
+  var answered = {};
   var prints = {};
   function versionKey(data) { return (data.svgMarkup || '') + '\u0000' + (data.svgMarkupMobile || ''); }
   function digest(markup) {
@@ -194,6 +195,11 @@
   function lookupVersion(data, lang) {
     var versions = found[versionKey(data)];
     return versions && versions[lang] || null;
+  }
+  /* True while the server is asked whether a step's drawing comes with the Academy in this language. */
+  function versionPending(data, lang) {
+    var key = versionKey(data) + '\u0000' + lang;
+    return !!asked[key] && !answered[key];
   }
   /* Looks up the versions for the drawing steps of `course` that were not looked up yet. Calls onFound when some
      arrived. Without a secure page the steps show their own drawings. */
@@ -235,23 +241,23 @@
             .then(function (response) { return response.ok ? response.json() : { versions: {} }; });
         })).then(function (answers) {
           var versions = Object.assign.apply(null, [{}].concat(answers.map(function (answer) { return answer.versions || {}; })));
-          var any = false;
           entries.forEach(function (entry) {
+            answered[versionKey(entry.data) + '\u0000' + entry.lang] = true;
             var version = versions[entry.print];
             if (!version) return;
             var key = versionKey(entry.data);
             found[key] = found[key] || {};
             found[key][entry.lang] = version;
-            any = true;
           });
-          return any;
         });
       }));
-    }).then(function (results) {
-      if (results.some(Boolean) && onFound) onFound();
+    }).then(function () {
+      // Also when none came with the Academy: a page that waited for the answer shows it.
+      if (onFound) onFound();
     }).catch(function () {
       // The steps show their own drawings; a later render asks again.
       waiting.forEach(function (entry) { delete asked[versionKey(entry.data) + '\u0000' + entry.lang]; });
+      if (onFound) onFound();
     });
   }
 
@@ -716,7 +722,9 @@
     save.type = 'submit';
     if (options.onRemove) actions.append(button(uiText('drawing.remove'), 'danger xd-remove', options.onRemove));
     if (options.onCopy) actions.append(button(uiText('drawing.copy'), '', function () { options.onCopy(fields()); }));
-    if (options.onVersion) actions.append(button(options.version.label, 'xd-version', function () { options.onVersion(fields()); }));
+    if (options.onVersion) {
+      actions.append(button(options.version.label, 'xd-version', function () { options.onVersion(fields(), JSON.stringify(fields()) !== opened); }));
+    }
     actions.append(error, button(uiText('drawing.cancel'), '', function () { if (options.onCancel) options.onCancel(); }), save);
     form.append(columns, conflict, actions);
 
@@ -770,6 +778,8 @@
     });
     draw();
     showStatus();
+    // The drawing as it opened: a change since then is not saved yet.
+    var opened = JSON.stringify(fields());
     return {
       node: form,
       // A new drawing starts with its code; one that exists starts with its name, or with the step that holds its code.
@@ -818,7 +828,12 @@
         onCancel: function () { view.box.close(); },
         onRemove: options.onRemove ? async function () { if (await options.onRemove()) view.box.close(); } : null,
         onCopy: options.onCopy ? async function (fields) { done = await options.onCopy(fields); view.box.close(); } : null,
-        onVersion: options.version ? function (fields) { done = options.version.run(fields); view.box.close(); } : null,
+        onVersion: options.version ? async function (fields, changed) {
+          // Opening another drawing closes this one: changes that are not saved yet go only after the author agrees.
+          if (changed && options.version.confirm && !await options.version.confirm()) return;
+          done = options.version.run(fields);
+          view.box.close();
+        } : null,
         // Closes the editor; the page opens the newest version of the drawing.
         onReload: options.reloadable ? function () { done = { reload: true }; view.box.close(); } : null,
       }));
@@ -966,6 +981,22 @@
     });
   }
 
+  /* The version in `lang` of a library drawing, linked to it, opened to change its words. Resolves with the saved
+     version, or null when the author closes it without saving. A version that exists opens instead of a new one. */
+  function makeLinkedVersion(id, lang, heading) {
+    return Promise.all([library.makeVersion(id, lang), library.list()]).then(function (answers) {
+      var made = answers[0];
+      var drawing = made.drawing;
+      return openEditor({
+        heading: heading, drawing: drawing, openTexts: !made.existing,
+        folders: answers[1].folders.filter(function (item) { return languageOf(item) === lang; }),
+        onSave: function (fields) {
+          return library.update(drawing.id, Object.assign({}, fields, { baseUpdatedAt: drawing.updatedAt })).then(function (saved) { return saved.drawing; });
+        },
+      });
+    });
+  }
+
   /* Keeping the drawing of a slide in the library. Resolves with the saved drawing, or null.
      origin ({ course, block }) names the slide, so the entry its drawing already got by itself becomes this one. */
   function keep(drawing, origin, lang) {
@@ -981,5 +1012,6 @@
 
   root.XpedDrawingStudio = { editor: editor, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
     closePopover: closePopover, library: library, full: full, colourName: colourName, render: render,
-    LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions };
+    LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions,
+    versionPending: versionPending, makeLinkedVersion: makeLinkedVersion };
 })(window);

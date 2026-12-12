@@ -1347,8 +1347,9 @@ def save_translations(runtime, expedition_id: str):
         return patched, role, grant_lang, None, False
 
     saved, role, grant_lang, conflicts, unchanged = _store(runtime).atomic(txn)
-    if not conflicts and not unchanged and media_updates_of(payload()):
-        # A drawing chosen for a language also goes to the shared library.
+    if not conflicts and not unchanged and not grant_lang and media_updates_of(payload()):
+        # A drawing an author chose for a language also goes to the shared library. Someone with a translator link
+        # is no author: the authors keep such a drawing themselves.
         _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
         details = {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}

@@ -141,7 +141,8 @@ def built_in_prints():
 @lru_cache(maxsize=1)
 def _built_in_versions():
     """The drawings that come with the Academy in each language, and their wide code by fingerprint, also of earlier
-    versions: the group of language versions the code belongs to, its language and the fingerprint of its upright code."""
+    versions: the group of language versions the code belongs to, its language and the fingerprint of the upright code
+    that came with it. An earlier version named by its wide file alone matches on its wide code (None)."""
     folder, manifest = starters(str(_ROOT))
     groups, found = {}, {}
     for entry in manifest['drawings']:
@@ -150,8 +151,12 @@ def _built_in_versions():
         groups.setdefault(group, {})[lang] = (wide, upright)
         prints = hashes(wide, upright)
         found[prints['markupHash']] = (group, lang, prints['mobileHash'])
-        for name in entry.get('previous') or []:
-            found.setdefault(fingerprint(starter_markup(folder, name)), (group, lang, prints['mobileHash']))
+        for earlier in entry.get('previous') or []:
+            if isinstance(earlier, dict):
+                before = hashes(starter_markup(folder, earlier.get('wide', '')), starter_markup(folder, earlier.get('phone', '')))
+                found.setdefault(before['markupHash'], (group, lang, before['mobileHash']))
+            else:
+                found.setdefault(fingerprint(starter_markup(folder, earlier)), (group, lang, None))
     return groups, found
 
 
@@ -164,7 +169,7 @@ def built_in_version(wide, upright, lang):
     if not match:
         return None
     group, own, upright_print = match
-    if own == lang or (upright and fingerprint(upright) != upright_print):
+    if own == lang or (upright and upright_print is not None and fingerprint(upright) != upright_print):
         return None
     version = groups[group].get(lang)
     return {'svgMarkup': version[0], 'svgMarkupMobile': version[1] if upright else ''} if version else None
@@ -195,7 +200,7 @@ def versions_for(prints, lang):
     for key in prints:
         wide, _, upright = str(key).partition('.')
         match = found.get(wide)
-        if not match or match[1] == lang or (upright and upright != match[2]):
+        if not match or match[1] == lang or (upright and match[2] is not None and upright != match[2]):
             continue
         version = groups[match[0]].get(lang)
         if version:

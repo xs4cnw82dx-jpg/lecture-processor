@@ -278,7 +278,7 @@
       "original": "inbraaksensor",
       "title": "Ein Einbruchmelder, der zu empfindlich eingestellt ist",
       "folder": "alarm-de",
-      "alt": "Dreimal dasselbe Haus am Abend. Der Sensor über der Tür schlägt bei einem Einbrecher an, bei einer Katze und bei einem Blatt. Der Regler für die Empfindlichkeit steht auf hoch.",
+      "alt": "Dreimal dasselbe Haus am Abend. Der Sensor über der Tür schlägt bei einem Dieb an, bei einer Katze und bei einem Blatt. Der Regler für die Empfindlichkeit steht auf hoch.",
       "wide": "de/inbraaksensor.svg",
       "phone": "de/inbraaksensor-telefoon.svg"
     },

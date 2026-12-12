@@ -184,6 +184,8 @@ _size_policy = ContextVar('elearning_size_policy', default='read')
 
 # Drawing code the stored course already holds: it was cleaned when it was saved.
 _stored_drawings = ContextVar('elearning_stored_drawings', default=frozenset())
+# The languages a course is translated into, while it is normalised: the only languages a step can have a drawing for.
+_drawing_languages = ContextVar('elearning_drawing_languages', default=None)
 
 
 class CourseSizeLimit(ElearningError):
@@ -714,11 +716,15 @@ def normalize_drawing_version(raw: object) -> dict:
     return version
 
 
-def _normalize_drawing_overrides(raw: object) -> dict:
-    """The drawings a slide shows in particular languages instead of its own drawing. Older slides have none."""
+def _normalize_drawing_overrides(raw: object, default_lang: str) -> dict:
+    """The drawings a slide shows in particular languages instead of its own drawing. Older slides have none.
+
+    Only for the languages the course is translated into: the course's own language always shows the slide's drawing."""
     if not isinstance(raw, dict):
         return {}
-    return {lang: version for lang in SUPPORTED_LANGUAGES if (version := normalize_drawing_version(raw.get(lang)))}
+    allowed = _drawing_languages.get()
+    return {lang: version for lang in SUPPORTED_LANGUAGES
+            if lang != default_lang and (allowed is None or lang in allowed) and (version := normalize_drawing_version(raw.get(lang)))}
 
 
 def _normalize_option_list(raw: object, default_lang: str, max_items: int = MAX_OPTIONS) -> list[dict]:
@@ -1202,7 +1208,7 @@ def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
         if _ID_RE.fullmatch(library_id):
             norm_data['libraryId'] = library_id
         # A drawing of its own for a language, for example one with German words for German learners.
-        if overrides := _normalize_drawing_overrides(data.get('drawingOverrides')):
+        if overrides := _normalize_drawing_overrides(data.get('drawingOverrides'), default_lang):
             norm_data['drawingOverrides'] = overrides
         if preset_anim == 'percentage':
             try:
@@ -1374,8 +1380,12 @@ def normalize_expedition_payload(raw: object) -> dict:
     raw_modules = raw.get('modules') if isinstance(raw.get('modules'), list) else []
     _apply_size_limit(raw_modules, MAX_MODULES, f'An expedition can contain at most {MAX_MODULES} modules.',
                       truncate_on_read=False)
-    modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
-               for index, m in enumerate(raw_modules)]
+    token = _drawing_languages.set(frozenset(enabled) - {default_lang})
+    try:
+        modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
+                   for index, m in enumerate(raw_modules)]
+    finally:
+        _drawing_languages.reset(token)
     sync_checkups(modules)
 
     title_raw = raw.get('title')
@@ -1948,7 +1958,8 @@ def apply_translation_patch(
                 updated['startPage']['heroMediaOverrides'] = overrides
                 continue
             blk = block_index.get(target_id)
-            if blk and blk['type'] == 'custom_visual':
+            # A drawing per language is for the languages a course is translated into, not for its own language.
+            if blk and blk['type'] == 'custom_visual' and tgt != updated.get('defaultLanguage', 'nl'):
                 _translate_drawing(blk['data'], tgt, raw_media)
                 continue
             if not blk or blk['type'] not in ('video', 'image', 'audio'):

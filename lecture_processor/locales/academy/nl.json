@@ -3005,6 +3005,9 @@
     "drawing.sameForLanguage": "Deze taal toont dezelfde tekening als de brontaal.",
     "drawing.needsVersion.de": "Deze tekening bevat Nederlandse woorden. Kies of maak een Duitse versie.",
     "drawing.needsVersion.nl": "Deze tekening bevat Duitse woorden. Kies of maak een Nederlandse versie.",
+    "drawing.checking": "Controleren…",
+    "drawing.unsavedTitle": "Wijzigingen niet opgeslagen",
+    "drawing.unsavedOpenVersion": "Je wijzigingen aan deze tekening zijn nog niet opgeslagen. Als je de andere versie opent, gaan ze verloren.",
     "drawing.codeCut": "Het antwoord stopt voordat de tekening af is: </svg> ontbreekt aan het eind. Vraag het AI-model om het hele antwoord, of om een eenvoudigere tekening.",
     "drawing.codeBroken": "De code heeft een fout op regel {line}. Vraag het AI-model: \"Je SVG heeft een fout op regel {line}, geef de hele code opnieuw.\""
   }

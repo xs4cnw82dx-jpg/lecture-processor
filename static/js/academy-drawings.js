@@ -276,8 +276,7 @@
       const link = el('button', 'btn small xd-version-link');
       link.type = 'button';
       link.dataset.language = lang;
-      link.append(el('span', '', lang === 'de' ? uiText('drawing.versionLink.de') : uiText('drawing.versionLink.nl')),
-        el('span', 'xd-version-code', lang.toUpperCase()));
+      link.textContent = lang === 'de' ? uiText('drawing.versionLink.de') : uiText('drawing.versionLink.nl');
       link.addEventListener('click', () => openVersion(version));
       row.append(link);
     });
@@ -343,7 +342,11 @@
       onCopy: item ? fields => Studio.library.create(Object.assign({}, fields, { language: lang, title: uiText('drawing.copyName', { title: fields.title || item.title }).slice(0, 80) }))
         .then(result => result.drawing) : null,
       // "Duitse versie maken", or opening the version that exists.
-      version: item ? { label: versionLabel(other, !!version), run: fields => ({ version: other, fields }) } : null,
+      version: item ? {
+        label: versionLabel(other, !!version), run: fields => ({ version: other, fields }),
+        // Opening the other version leaves this one: unsaved changes go only when the author agrees.
+        confirm: version ? () => confirmChoice(uiText('drawing.unsavedTitle'), uiText('drawing.unsavedOpenVersion'), versionLabel(other, true)) : null,
+      } : null,
       onRemove: item ? async () => {
         if (!await confirmChoice(uiText('drawing.removeTitle'), uiText('drawing.removeConfirm'), uiText('drawing.remove'), true)) return false;
         let removed = false;

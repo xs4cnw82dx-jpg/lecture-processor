@@ -1301,7 +1301,7 @@
     var keep = tool(uiText('drawing.keep'), false, function () {
       Studio.keep({ svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile, alt: Model.getLocalized(d.alt, lang, defLang) },
         expeditionId ? Object.assign({ course: expeditionId, block: blockId }, own ? { language: lang } : {}) : null,
-        forLanguage ? lang : defLang).then(function (saved) {
+        own ? lang : defLang).then(function (saved) {
         if (!saved) return;
         var live = liveData();
         if (live && mutate(function () {
@@ -1311,6 +1311,13 @@
       }).catch(function () { showToast(uiText('drawing.keepFailed'), 'error'); });
     });
     adjust.disabled = keep.disabled = !(d.preset === 'custom-svg' && d.svgMarkup);
+    if (forLanguage && !own && shown === d) {
+      tool(makeDrawingVersion(lang), false, function () {
+        makeLanguageVersion(d, shown, lang, function (made) {
+          place({ id: made.libraryId, svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, alt: made.alt });
+        });
+      });
+    }
     if (own) {
       tool(uiText('drawing.useSource'), false, function () {
         var live = liveData();
@@ -7684,7 +7691,33 @@
     return Model.extractDrawingTranslationRows(state.exp, state.trTarget).filter(function (row) { return row.hasWords || row.own; });
   }
   function drawingState(row) {
-    return row.own ? 'own' : Model.drawingFor(row.block.data, state.trTarget) !== row.block.data ? 'builtIn' : 'missing';
+    if (row.own) return 'own';
+    if (Model.drawingFor(row.block.data, state.trTarget) !== row.block.data) return 'builtIn';
+    var Studio = window.XpedDrawingStudio;
+    return Studio && Studio.versionPending(row.block.data, state.trTarget) ? 'checking' : 'missing';
+  }
+  /* "Duitse versie maken": for a drawing from the library, a linked version there, which other courses can use too;
+     otherwise a copy of the drawing on this step. `done` gets the drawing for the language. */
+  function makeLanguageVersion(source, shown, lang, done) {
+    var Studio = window.XpedDrawingStudio;
+    var heading = makeDrawingVersion(lang);
+    function copyHere() {
+      Studio.openEditor({ mode: 'block', heading: heading, openTexts: true, drawing: {
+        svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile || '', alt: '',
+      }, onSave: function (fields) {
+        done({ svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile || '' });
+        return Promise.resolve(true);
+      } });
+    }
+    // The library is for the Academy's authors; someone with a translator link makes the copy on the step.
+    if (!source.libraryId || grantToken) { copyHere(); return; }
+    Studio.makeLinkedVersion(source.libraryId, lang, heading).then(function (drawing) {
+      if (drawing) done({ svgMarkup: drawing.svgMarkup, svgMarkupMobile: drawing.svgMarkupMobile || '', libraryId: drawing.id, alt: drawing.alt });
+    }, function (failure) {
+      // The library drawing is gone or of another language: the copy is made on the step.
+      if (failure && (failure.status === 404 || failure.status === 400)) copyHere();
+      else showToast(uiText('drawing.actionFailed'), 'error');
+    });
   }
   function setTranslatedDrawing(blockId, version) {
     var row = Model.extractDrawingTranslationRows(state.exp, state.trTarget).find(function (entry) { return entry.blockId === blockId; });
@@ -7741,7 +7774,10 @@
       var name = document.createElement('strong');
       name.textContent = Model.getLocalized(row.step.title, source, source) || translationLocation('Station ' + (row.moduleIndex + 1) + ' · Step ' + (row.stepIndex + 1));
       var badge = document.createElement('span');
-      updateTranslationBadge(item, badge, kind === 'missing' ? 'untranslated' : 'translated');
+      if (kind === 'checking') {
+        badge.className = 'el-tr-status is-checking';
+        badge.textContent = uiText('drawing.checking');
+      } else updateTranslationBadge(item, badge, kind === 'missing' ? 'untranslated' : 'translated');
       item.dataset.state = kind;
       head.append(name, badge);
       var where = document.createElement('span');
@@ -7750,7 +7786,8 @@
       var message = document.createElement('p');
       message.className = 'el-tr-drawing-note' + (kind === 'missing' ? ' is-warning' : '');
       message.textContent = kind === 'own' ? uiText('drawing.ownForLanguage') : kind === 'builtIn' ? uiText('drawing.builtInForLanguage')
-        : needsDrawingVersion(target);
+        : kind === 'checking' ? '' : needsDrawingVersion(target);
+      message.hidden = !message.textContent;
       var actions = document.createElement('div');
       actions.className = 'el-btn-row';
       function action(text, primary, onClick) {
@@ -7772,16 +7809,24 @@
           });
         });
       }
-      action(kind === 'missing' ? makeDrawingVersion(target) : uiText('drawing.adjust'), false, function () {
-        Studio.openEditor({ mode: 'block', heading: makeDrawingVersion(target), openTexts: true, drawing: {
-          svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile || '', alt: Model.getLocalized(data.alt, target, source),
-        }, onSave: function (fields) {
-          var made = { svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile || '' };
-          if (row.own && row.own.libraryId) made.libraryId = row.own.libraryId;
-          setTranslatedDrawing(row.blockId, made);
-          return Promise.resolve(true);
-        } });
-      });
+      if (kind === 'missing') {
+        action(makeDrawingVersion(target), false, function () {
+          makeLanguageVersion(data, shown, target, function (made) {
+            setTranslatedDrawing(row.blockId, { svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, libraryId: made.libraryId });
+          });
+        });
+      } else if (kind !== 'checking') {
+        action(uiText('drawing.adjust'), false, function () {
+          Studio.openEditor({ mode: 'block', heading: uiText('drawing.adjust'), openTexts: true, drawing: {
+            svgMarkup: shown.svgMarkup, svgMarkupMobile: shown.svgMarkupMobile || '', alt: Model.getLocalized(data.alt, target, source),
+          }, onSave: function (fields) {
+            var made = { svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile || '' };
+            if (row.own && row.own.libraryId) made.libraryId = row.own.libraryId;
+            setTranslatedDrawing(row.blockId, made);
+            return Promise.resolve(true);
+          } });
+        });
+      }
       if (kind === 'own') action(uiText('drawing.useSource'), false, function () { setTranslatedDrawing(row.blockId, null); });
       body.append(head, where, message, actions);
       item.append(art, body);
@@ -7830,7 +7875,9 @@
 
   function updateTranslationProgress(rows) {
     // A drawing with words counts once: done when it has a drawing for this language.
-    var drawings = translationDrawings().map(function (row) { return { status: drawingState(row) === 'missing' ? 'untranslated' : 'translated' }; });
+    // One still being checked counts once the answer is in.
+    var drawings = translationDrawings().map(drawingState).filter(function (kind) { return kind !== 'checking'; })
+      .map(function (kind) { return { status: kind === 'missing' ? 'untranslated' : 'translated' }; });
     var stats = Model.getTranslationStats(rows.concat(drawings));
     translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '')
       // Speaker notes have a count of their own: participants never see them.
@@ -9496,6 +9543,9 @@
   function renderAll() {
     if (!state.exp) return;
     drawn = true;
+    // Drawings that come with the Academy show their version in the language on screen, once the editor knows it.
+    // Asked before drawing, so Vertalen shows that it is still checking instead of a missing drawing.
+    if (academyUi && window.XpedDrawingStudio) window.XpedDrawingStudio.watchVersions(state.exp, drawingVersionsArrived);
     titleInput.value = state.exp.title || '';
     showTitle();
     syncEditState();
@@ -9532,8 +9582,6 @@
       renderPreviewMode();
     }
     if (itemsDialog) itemsDialog.refresh();
-    // Drawings that come with the Academy show their version in the language on screen, once the editor knows it.
-    if (academyUi && window.XpedDrawingStudio) window.XpedDrawingStudio.watchVersions(state.exp, drawingVersionsArrived);
   }
   function drawingVersionsArrived() {
     if (state.mode === 'edit') {
