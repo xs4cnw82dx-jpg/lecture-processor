@@ -58,6 +58,8 @@
     "privacy.livePhone": "Je telefoon bewaart je antwoorden 7 dagen vanaf het moment dat je meedoet. Open je de bijeenkomst opnieuw, dan blijft de einddatum gelijk. Na die datum ruimt de deelnamepagina je gegevens op zodra deze open is. Je kunt ze eerder wissen: kies aan het einde van de bijeenkomst op het slotscherm ‘Wis deze bijeenkomst van dit apparaat’.",
     "privacy.liveQuestions": "Voor vragen over de bijeenkomst of je antwoorden kun je terecht bij de spreker.",
     "privacy.liveContact": "Voor andere privacyverzoeken mail je naar",
+    "privacy.errorsTitle": "Foutmeldingen in de Studio",
+    "privacy.errorsText": "Loopt er in de Studio of de editor iets mis in je browser, dan stuurt de pagina een korte technische melding naar onze eigen server: de foutmelding, de plek in de code, de pagina, de taal en de versie van de Studio. Namen, e-mailadressen en de inhoud van je expedities gaan niet mee. De meldingen staan alleen in de logboeken van de server en worden niet in de database bewaard. We gebruiken ze om fouten te herstellen.",
     "help.drawings": "Tekeningen maken met AI",
     "help.drawingsHelp": "Een AI-model maakt de tekening van een korte beschrijving. De Academy laat hem zien, bewaart hem in [Tekeningen] en jij zet hem op de dia's van elke expeditie.",
     "help.drawingsStep1": "Open [Tekeningen] in de linkerbalk en kies [Nieuwe tekening].",

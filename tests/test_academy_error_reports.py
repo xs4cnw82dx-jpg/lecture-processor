@@ -1,6 +1,7 @@
 """Script errors that authors' browsers send from Studio pages: who may send them, how many, how large,
 and what reaches the log."""
 import logging
+import re
 import time
 
 import pytest
@@ -143,3 +144,16 @@ def test_learner_phone_and_presenter_pages_do_not_load_the_reporter(academy):
         response = client.get(path)
         assert response.status_code == 200, path
         assert 'academy-error-report' not in response.get_data(as_text=True), path
+
+
+@pytest.mark.parametrize('language, heading, start', [
+    ('nl', 'Foutmeldingen in de Studio', 'Loopt er in de Studio of de editor iets mis in je browser'),
+    ('de', 'Fehlermeldungen im Studio', 'Wenn im Studio oder im Editor in Ihrem Browser ein Fehler auftritt'),
+])
+def test_the_studio_privacy_page_says_what_an_error_report_holds(academy, language, heading, start):
+    academy.client.set_cookie('xped-language', language)
+    page = academy.client.get('/privacy')
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert f'<h2>{heading}</h2>' in html
+    assert re.search(r'<p>' + re.escape(start) + r'[^<]*</p>', html)

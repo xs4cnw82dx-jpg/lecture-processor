@@ -58,6 +58,8 @@
     "privacy.livePhone": "Ihr Handy speichert Ihre Antworten 7 Tage ab Beginn Ihrer Teilnahme. Beim erneuten Öffnen ändert sich das Ablaufdatum nicht. Danach entfernt die Teilnahmeseite Ihre Daten, sobald sie geöffnet ist. Sie können sie auch früher löschen: Wählen Sie am Ende der Veranstaltung auf dem Abschlussbildschirm „Diese Veranstaltung vom Gerät löschen“.",
     "privacy.liveQuestions": "Bei Fragen zur Veranstaltung oder zu Ihren Antworten wenden Sie sich an die vortragende Person.",
     "privacy.liveContact": "Für andere Datenschutzanfragen schreiben Sie an",
+    "privacy.errorsTitle": "Fehlermeldungen im Studio",
+    "privacy.errorsText": "Wenn im Studio oder im Editor in Ihrem Browser ein Fehler auftritt, sendet die Seite eine kurze technische Meldung an unseren eigenen Server: die Fehlermeldung, die Stelle im Code, die Seite, die Sprache und die Version des Studios. Namen, E-Mail-Adressen und die Inhalte Ihrer Expeditionen werden nicht übertragen. Die Meldungen stehen nur in den Protokollen des Servers und werden nicht in der Datenbank gespeichert. Wir nutzen sie, um Fehler zu beheben.",
     "help.drawings": "Zeichnungen mit KI erstellen",
     "help.drawingsHelp": "Ein KI-Modell erstellt die Zeichnung aus einer kurzen Beschreibung. Die Academy zeigt sie, speichert sie unter [Zeichnungen], und Sie setzen sie auf die Folien jeder Expedition.",
     "help.drawingsStep1": "Öffnen Sie [Zeichnungen] in der linken Leiste und wählen Sie [Neue Zeichnung].",
