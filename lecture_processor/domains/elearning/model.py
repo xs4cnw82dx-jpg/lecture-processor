@@ -327,12 +327,37 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             if isinstance(raw.get('localizedTitle'), dict):
                 titles.update(raw['localizedTitle'])
             raw = {**raw, 'localizedTitle': titles}
+        if isinstance(raw, dict) and isinstance(stored, dict):
+            raw = _with_stored_notes(raw, stored)
         course = _normalize_with_size_policy(raw, 'write')
         if unique_ids:
             require_unique_structure(course, stored)
         return course
     finally:
         _stored_drawings.reset(token)
+
+
+def _with_stored_notes(raw: dict, stored: dict) -> dict:
+    """Editor tabs opened before speaker notes had languages send them as one plain text in the course's language.
+    The stored notes in the other languages stay."""
+    stored_notes = {step['id']: step['presenterNotes']
+                    for module in _structure_children(stored, 'modules') if isinstance(module, dict)
+                    for step in _structure_children(module, 'steps')
+                    if isinstance(step, dict) and isinstance(step.get('id'), str) and isinstance(step.get('presenterNotes'), dict)}
+    if not stored_notes or not isinstance(raw.get('modules'), list):
+        return raw
+    lang = normalize_lang(raw.get('defaultLanguage') or stored.get('defaultLanguage'))
+
+    def step_copy(step):
+        if (isinstance(step, dict) and isinstance(step.get('presenterNotes'), str) and isinstance(step.get('id'), str)
+                and step['id'] in stored_notes):
+            return {**step, 'presenterNotes': {**stored_notes[step['id']], lang: step['presenterNotes']}}
+        return step
+
+    return {**raw, 'modules': [
+        {**module, 'steps': [step_copy(step) for step in module['steps']]}
+        if isinstance(module, dict) and isinstance(module.get('steps'), list) else module
+        for module in raw['modules']]}
 
 
 def normalize_stored_for_export(raw: object) -> dict:

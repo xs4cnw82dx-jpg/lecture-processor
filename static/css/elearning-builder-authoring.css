@@ -113,7 +113,7 @@
 #el-notes-drawer label { color: var(--xped-ink-muted); font-size: .85rem; }
 /* Speaker notes not written in the language being edited: the notes the presenter sees until then. */
 [data-product="academy"] .el-notes-source { display: grid; gap: 4px; margin-block: 6px 2px; padding: 10px 12px; border-inline-start: 3px solid var(--xped-yellow); border-radius: var(--xped-radius-sm); background: color-mix(in srgb, var(--xped-yellow) 9%, var(--xped-surface)); }
-[data-product="academy"] .el-notes-source[hidden] { display: none; }
+[data-product="academy"] :is(.el-notes-source, #el-presenter-notes-status)[hidden] { display: none; }
 [data-product="academy"] .el-notes-source-label { margin: 0; color: var(--xped-ink-muted); font-size: .85rem; font-weight: 600; }
 [data-product="academy"] .el-notes-source-text { margin: 0; color: var(--xped-ink); font-size: .9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .el-asset-library .el-asset-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); }

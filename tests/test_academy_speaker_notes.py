@@ -156,21 +156,43 @@ def test_the_history_shows_no_change_when_plain_notes_get_languages_and_counts_t
     assert changes == [{'type': 'translation', 'language': 'de', 'count': 1}]
 
 
-def test_the_presenter_gets_the_notes_of_every_language_and_older_plain_notes_as_they_are(live_env):
+@pytest.mark.parametrize('german_offered', [True, False])
+def test_the_presenter_gets_the_notes_in_the_languages_the_slides_are_shown_in(live_env, german_offered):
     client, db = live_env
-    course = model.normalize_expedition_payload({**draft(), 'modules': [{'id': 'station', 'title': {'nl': 'Een'}, 'steps': [
-        {'id': 'one', 'title': {'nl': 'Een'}, 'presenterNotes': {'nl': 'Vertel.', 'de': 'Erzählen.', '_review': {'de': True}}},
-        {'id': 'two', 'title': {'nl': 'Twee'}, 'presenterNotes': 'Oude notitie.'},
-        {'id': 'three', 'title': {'nl': 'Drie'}, 'authorNotes': 'Alleen deze notitie.'}]}]})
+    title = both('Een', 'Eins') if german_offered else {'nl': 'Een'}
+    course = model.normalize_expedition_payload({**draft(), 'modules': [{'id': 'station', 'title': both('Een', 'Eins'), 'steps': [
+        {'id': 'one', 'title': title, 'presenterNotes': {'nl': 'Vertel.', 'de': 'Erzählen.', '_review': {'de': True}}},
+        {'id': 'two', 'title': both('Twee', 'Zwei'), 'presenterNotes': 'Oude notitie.'},
+        {'id': 'three', 'title': both('Drie', 'Drei'), 'authorNotes': 'Alleen deze notitie.'}]}]})
     course['modules'][0]['steps'][1]['presenterNotes'] = 'Oude notitie.'
     course.update(id='talk', owner_uid='owner', members={}, member_emails=[])
     db.put('elearning_expeditions/talk', course)
     created = client.post('/api/elearning/expeditions/talk/live-sessions', headers=_auth(), json={})
     assert created.status_code == 201, created.json
-    assert [slide['presenterNotes'] for slide in created.json['slides']] == [
-        {'nl': 'Vertel.', 'en': '', 'de': 'Erzählen.'}, 'Oude notitie.', 'Alleen deze notitie.']
+    assert created.json['expedition']['enabledLanguages'] == (['nl', 'de'] if german_offered else ['nl'])
+    # German notes come with German slides only, with the mark that they are to be checked.
+    first = {'nl': 'Vertel.', 'en': '', 'de': 'Erzählen.', '_review': {'de': True}} if german_offered else {'nl': 'Vertel.', 'en': '', 'de': ''}
+    assert [slide['presenterNotes'] for slide in created.json['slides']] == [first, 'Oude notitie.', 'Alleen deze notitie.']
     code = created.json['session']['code']
     client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json={'currentSlideIndex': 1})
     phone = client.get(f'/api/elearning/public/live/{code}?sid=sess_participant_a1').json
     assert 'presenterNotes' not in str(phone) and 'Erzählen' not in str(phone)
     elearning_live.reset_memory()
+
+
+def test_an_editor_tab_opened_before_notes_had_languages_keeps_the_other_languages(academy):
+    client = academy.client
+    url, course = create(client)
+    lease = client.post(url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    course['modules'][0]['steps'][0]['presenterNotes'] = {'nl': DUTCH, 'de': 'ZIEL: Erklärung.'}
+    course = client.put(url, headers=ADMIN, json={**course, 'lease_token': lease, 'base_revision': course['revision'],
+                                                   'editedLanguage': 'de'}).json['expedition']
+    # Such a tab sends the notes as one plain text in the course's language.
+    older = deepcopy(course)
+    older['modules'][0]['steps'][0]['presenterNotes'] = 'DOEL: Uitleg met een voorbeeld.'
+    saved = client.put(url, headers=ADMIN, json={**older, 'lease_token': lease, 'base_revision': course['revision']})
+    assert saved.status_code == 200, saved.json
+    notes = stored_step(academy, course)['presenterNotes']
+    assert notes['nl'] == 'DOEL: Uitleg met een voorbeeld.' and notes['de'] == 'ZIEL: Erklärung.'
+    # The German notes were written for the earlier Dutch notes.
+    assert notes['_review'] == {'de': True}

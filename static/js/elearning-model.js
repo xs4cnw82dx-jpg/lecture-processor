@@ -1248,6 +1248,16 @@
     return '';
   }
 
+  /* Speaker notes to show in `lang`: its own notes, else those of `fallbackLang` (the course's language), else any.
+     Older courses keep one plain text, in `fallbackLang`. Says which language is shown and whether its notes are to be
+     checked because the notes they were translated from changed. */
+  function notesIn(notes, lang, fallbackLang) {
+    var source = fallbackLang || 'nl';
+    var map = typeof notes === 'string' ? setLocalized(null, source, notes) : (notes || {});
+    var shown = [lang, source].concat(SUPPORTED_LANGS).find(function (code) { return String(map[code] || '').trim(); });
+    return { text: shown ? map[shown] : '', lang: shown || lang, review: !!(shown && map._review && map._review[shown]) };
+  }
+
   function bindEditableText(node, placeholder, editable, onInput) {
     if (!editable) return node;
     node.contentEditable = 'plaintext-only';
@@ -2208,6 +2218,7 @@
     loc: loc,
     getLocalized: getLocalized,
     setLocalized: setLocalized,
+    notesIn: notesIn,
     bindEditableText: bindEditableText,
     ui: ui,
     detectBrowserLanguage: detectBrowserLanguage,

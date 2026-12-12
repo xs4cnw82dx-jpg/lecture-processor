@@ -79,6 +79,17 @@ test('speaker notes are translation rows of their own and are counted apart from
   assert.equal(step.presenterNotes.nl, 'Vertel het verhaal.');
 });
 
+test('speaker notes show in the language asked for, else in the course language, and say which and whether to check', () => {
+  const notes = { nl: 'Vertel.', en: '', de: 'Erzählen.', _review: { de: true } };
+  assert.deepEqual(Model.notesIn(notes, 'de', 'nl'), { text: 'Erzählen.', lang: 'de', review: true });
+  assert.deepEqual(Model.notesIn(notes, 'nl', 'nl'), { text: 'Vertel.', lang: 'nl', review: false });
+  assert.deepEqual(Model.notesIn({ nl: 'Vertel.', de: '  ' }, 'de', 'nl'), { text: 'Vertel.', lang: 'nl', review: false });
+  // Older courses keep one plain text, in the course's language.
+  assert.deepEqual(Model.notesIn('Oude notitie.', 'de', 'nl'), { text: 'Oude notitie.', lang: 'nl', review: false });
+  assert.deepEqual(Model.notesIn({ de: 'Nur Deutsch.' }, 'nl', 'nl'), { text: 'Nur Deutsch.', lang: 'de', review: false });
+  assert.deepEqual(Model.notesIn(undefined, 'de', 'nl'), { text: '', lang: 'de', review: false });
+});
+
 
 test('balance items offer their question and end labels for translation, never the title of their post', () => {
   const exp = Model.createExpeditionPreset('blank', 'Weegschaal', 'nl');

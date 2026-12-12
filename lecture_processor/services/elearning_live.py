@@ -297,14 +297,18 @@ def participant_view(runtime, expedition_id: str):
     return jsonify(expedition=course, slides=_flatten_slides(course))
 
 
-def _presenter_notes(exp: dict) -> dict:
-    """Each step's speaker notes: per language, or one plain text as older courses store it."""
+def _presenter_notes(exp: dict, languages=()) -> dict:
+    """Each step's speaker notes in the languages the slides are shown in and the course's own language, with the
+    languages whose notes are to be checked. Older courses keep one plain text, in the course's language."""
+    shown = {*languages, model.normalize_lang(exp.get('defaultLanguage'))}
+
     def notes(step):
         value = step.get('presenterNotes')
         if isinstance(value, dict):
-            texts = {lang: value.get(lang) or '' for lang in model.SUPPORTED_LANGUAGES}
+            texts = {lang: (value.get(lang) or '') if lang in shown else '' for lang in model.SUPPORTED_LANGUAGES}
             if any(text.strip() for text in texts.values()):
-                return texts
+                review = {lang: True for lang, flag in (value.get('_review') or {}).items() if flag and texts.get(lang, '').strip()}
+                return {**texts, **({'_review': review} if review else {})}
             value = ''
         return value or step.get('authorNotes', '')
     return {step['id']: notes(step) for mod in exp.get('modules') or [] for step in mod.get('steps') or []}
@@ -410,7 +414,7 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
         'exp': {key: exp[key] for key in ('id', 'title', 'share', 'theme', 'deliveryMode', 'defaultLanguage') if key in exp},
         'audience': {key: audience[key] for key in ('defaultLanguage', 'enabledLanguages', 'startPage') if key in audience},
         'slides': _flatten_slides(audience),
-        'presenter_slides': _flatten_slides(audience, _presenter_notes(exp)),
+        'presenter_slides': _flatten_slides(audience, _presenter_notes(exp, audience.get('enabledLanguages') or ())),
         'stores': options['collectResponses'],
         'collectionVersion': options['collectionVersion'],
         'stamp': stamp,
