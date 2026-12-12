@@ -2998,6 +2998,8 @@
     "drawing.openVersion.nl": "Niederländische Version öffnen",
     "drawing.versionMade.de": "Deutsche Version gespeichert.",
     "drawing.versionMade.nl": "Niederländische Version gespeichert.",
+    "drawing.versionExists.de": "Jemand hat gerade eine deutsche Version erstellt.",
+    "drawing.versionExists.nl": "Jemand hat gerade eine niederländische Version erstellt.",
     "drawing.versionOfStep": "Version der Zeichnung in diesem Schritt",
     "drawing.useSource": "Zeichnung der Ausgangssprache verwenden",
     "drawing.ownForLanguage": "Dieser Schritt hat eine eigene Zeichnung für diese Sprache.",

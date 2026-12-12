@@ -2998,6 +2998,8 @@
     "drawing.openVersion.nl": "Nederlandse versie openen",
     "drawing.versionMade.de": "Duitse versie opgeslagen.",
     "drawing.versionMade.nl": "Nederlandse versie opgeslagen.",
+    "drawing.versionExists.de": "Iemand heeft net een Duitse versie gemaakt.",
+    "drawing.versionExists.nl": "Iemand heeft net een Nederlandse versie gemaakt.",
     "drawing.versionOfStep": "Versie van de tekening op deze stap",
     "drawing.useSource": "Tekening uit de brontaal gebruiken",
     "drawing.ownForLanguage": "Deze stap heeft een eigen tekening voor deze taal.",

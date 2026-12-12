@@ -300,13 +300,22 @@
     const folders = data.folders.filter(folder => Studio.languageOf(folder) === lang);
     const counterpart = item.folder ? item.folder + '-' + lang : '';
     const saved = await Studio.openEditor({
-      heading: versionLabel(lang, false), openTexts: true, folders,
+      heading: versionLabel(lang, false), openTexts: true, folders, versionLanguage: lang, onExisting: true,
       drawing: { title: source.title || item.title, alt: source.alt || '', svgMarkup: source.svgMarkup, svgMarkupMobile: source.svgMarkupMobile || '',
         folder: folders.some(folder => folder.id === counterpart) ? counterpart : '' },
       onSave: made => Studio.library.makeVersion(item.id, lang, made).then(result => result.drawing),
     });
     if (!saved) {
       focusAfterEditor({ trigger: null, id: item.id, index: 0 });
+      return;
+    }
+    if (saved.existing) {
+      // Someone made the version in the meantime: that one opens in its section.
+      await load();
+      const fresh = data.drawings.find(entry => entry.id === item.id);
+      const version = fresh && liveVersions(fresh).find(entry => Studio.languageOf(entry) === lang);
+      if (version) openVersion(version);
+      else focusAfterEditor({ trigger: null, id: item.id, index: 0 });
       return;
     }
     toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));

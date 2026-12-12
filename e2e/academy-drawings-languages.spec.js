@@ -123,6 +123,40 @@ test('the drawings page has a section per language, and a Dutch drawing gets a l
   expect(code).toContain('Sonne über dem Meer');
 });
 
+test('a German version someone made while the author was making one opens instead, once the author agrees', async ({ academyPage: page, academyOrigin, request }) => {
+  const title = 'Wolk ' + Date.now();
+  const cloud = await drawing(request, academyOrigin, { title, svgMarkup: SUN.replace('Zon boven zee', 'Wolk') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(academyOrigin + '/tekeningen');
+  await page.locator('.xd-card', { has: page.locator('strong', { hasText: title }) }).locator('.xd-card-open').click();
+  await page.getByRole('dialog', { name: 'Tekening bewerken' }).getByRole('button', { name: 'Duitse versie maken' }).click();
+  const editor = page.getByRole('dialog', { name: 'Duitse versie maken' });
+  await editor.getByLabel('Titel').fill('Wolke von mir');
+  // A colleague saves a German version first.
+  const theirs = await request.post(academyOrigin + '/api/academy/drawings/' + cloud.id + '/versions', { headers: AUTH,
+    data: { language: 'de', title: 'Wolke von Kollegin', svgMarkup: SUN.replace('Zon boven zee', 'Wolke') } });
+  expect(theirs.status()).toBe(201);
+  await editor.getByRole('button', { name: 'Opslaan' }).click();
+  const notice = editor.locator('.xd-exists');
+  await expect(notice).toContainText('Iemand heeft net een Duitse versie gemaakt.');
+  const open = notice.getByRole('button', { name: 'Duitse versie openen' });
+  await expect(open).toBeFocused();
+  // Opening theirs drops what the author made here: asked first.
+  await open.click();
+  const question = page.getByRole('dialog', { name: 'Wijzigingen niet opgeslagen' });
+  await question.getByRole('button', { name: 'Annuleren' }).click();
+  await expect(editor.getByLabel('Titel')).toHaveValue('Wolke von mir');
+  await open.click();
+  await question.getByRole('button', { name: 'Duitse versie openen' }).click();
+  await expect(editor).toBeHidden();
+  const version = page.getByRole('dialog', { name: 'Tekening bewerken' });
+  await expect(version.getByLabel('Titel')).toHaveValue('Wolke von Kollegin');
+  await expect(page.locator('#xd-sections button', { hasText: 'Deutsch' })).toHaveAttribute('aria-pressed', 'true');
+  // Only their version exists.
+  const listed = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
+  expect(listed.drawings.filter(item => (item.linked || {}).nl === cloud.id).map(item => item.title)).toEqual(['Wolke von Kollegin']);
+});
+
 test('the picker shows the drawings of the course\'s own language first, and a linked version comes along', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const title = 'Zon ' + Date.now();
