@@ -19,15 +19,24 @@
   var queue = [];
   var sending = false;
 
-  // The message on one line, without links, paths, addresses, quoted values or long identifiers.
+  // A quoted name of a property or variable, such as (reading 'title'), says where it broke and stays.
+  var CODE_NAME = /^[a-z_$][A-Za-z0-9_$]{0,39}$/;
+  function quoted(all, single, double, back) {
+    var value = single != null ? single : double != null ? double : back;
+    return CODE_NAME.test(value) ? all : all.charAt(0) + '…' + all.charAt(0);
+  }
+
+  // The message on one line, without quoted values, the input of JSON.parse, links, paths, addresses or long
+  // identifiers: what someone typed or a course holds never leaves the browser.
   function clean(text) {
     return String(text == null ? '' : text)
       .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+      .replace(/\b(unexpected (?:token|identifier)|unrecognized token)\s+(?:'[^']*'|"[^"]*"|`[^`]*`|[^\s,'"`]+)/gi, "$1 '…'")
+      .replace(/(?:'[^']*'|"[^"]*"|`[^`]*`)(?:\.\.\.|…)?(?=\s+is not valid JSON)/gi, '"…"')
+      .replace(/'([^']*)'|"([^"]*)"|`([^`]*)`/g, quoted)
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)]+/gi, '[url]')
       .replace(/(^|\s)\/\S*/g, '$1[path]')
       .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi, '[email]')
-      .replace(/"[^"]*"/g, '"…"')
-      .replace(/'[^']{41,}'/g, "'…'")
       .replace(/\b(?=[\w-]*\d)[\w-]{12,}\b/g, '[id]')
       .replace(/\s+/g, ' ')
       .trim()

@@ -1,5 +1,6 @@
 """Script errors that authors' browsers send from Studio pages: who may send them, how many, how large,
 and what reaches the log."""
+import json
 import logging
 import re
 import time
@@ -49,6 +50,28 @@ def test_links_addresses_typed_values_and_identifiers_never_reach_the_log(academ
     assert 'message="Load failed at [url] for [email] in [path] with \\"…\\" and [id] second line"' in line
     for secret in ('geheim', 'jan@', 'abcDEF', 'Mijn eigen', 'i7uN8', '\n'):
         assert secret not in line
+
+
+@pytest.mark.parametrize('message, cleaned', [
+    # A course title in quotes and a capitalised name go, in every kind of quotes.
+    ("Cannot open 'Pijn begrijpen' for 'Jan'", "Cannot open '…' for '…'"),
+    ('Missing "Waarom voelen mensen pijn?" and `Mijn plan`', 'Missing "…" and `…`'),
+    ("No step 'Stap2' or 'pijn begrijpen'", "No step '…' or '…'"),
+    # The name of a property or variable says where it broke and stays.
+    ("TypeError: Cannot read properties of undefined (reading 'title')",
+     "TypeError: Cannot read properties of undefined (reading 'title')"),
+    ("Failed to execute 'querySelector' on '_root$Node'", "Failed to execute 'querySelector' on '_root$Node'"),
+    # What JSON.parse was given, in the words of Chromium, older Chromium and Safari.
+    ('SyntaxError: Unexpected token \'a\', "abc def" is not valid JSON', 'SyntaxError: Unexpected token \'…\', "…" is not valid JSON'),
+    ('SyntaxError: Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON', 'SyntaxError: Unexpected token \'…\', "…" is not valid JSON'),
+    ('SyntaxError: Unexpected token a in JSON at position 0', "SyntaxError: Unexpected token '…' in JSON at position 0"),
+    ('SyntaxError: "jansen" is not valid JSON', 'SyntaxError: "…" is not valid JSON'),
+    ('SyntaxError: JSON Parse error: Unexpected identifier "jansen"', "SyntaxError: JSON Parse error: Unexpected identifier '…'"),
+])
+def test_quoted_values_names_and_the_input_of_json_never_reach_the_log(academy, log, message, cleaned):
+    assert academy.client.post(URL, json={**REPORT, 'message': message}, headers=ADMIN).status_code == 204
+    [line] = log()
+    assert 'message=' + json.dumps(cleaned, ensure_ascii=False) + ' stack=' in line
 
 
 @pytest.mark.parametrize('field, value', [

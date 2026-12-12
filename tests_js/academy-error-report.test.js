@@ -70,6 +70,29 @@ test('links, paths, addresses, typed values and identifiers are taken out of the
   assert.equal(page.sent[0].body.message, 'Failed at [url] for [email] in [path] with "…" and [id] next line');
 });
 
+const CLEANED = [
+  // A course title in quotes and a capitalised name go, in every kind of quotes.
+  ["Cannot open 'Pijn begrijpen' for 'Jan'", "Cannot open '…' for '…'"],
+  ['Missing "Waarom voelen mensen pijn?" and `Mijn plan`', 'Missing "…" and `…`'],
+  ["No step 'Stap2' or 'pijn begrijpen'", "No step '…' or '…'"],
+  // The name of a property or variable says where it broke and stays.
+  ["TypeError: Cannot read properties of undefined (reading 'title')", "TypeError: Cannot read properties of undefined (reading 'title')"],
+  ["Failed to execute 'querySelector' on '_root$Node'", "Failed to execute 'querySelector' on '_root$Node'"],
+  // What JSON.parse was given, in the words of Chromium, older Chromium and Safari.
+  [`SyntaxError: Unexpected token 'a', "abc def" is not valid JSON`, `SyntaxError: Unexpected token '…', "…" is not valid JSON`],
+  [`SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON`, `SyntaxError: Unexpected token '…', "…" is not valid JSON`],
+  ['SyntaxError: Unexpected token a in JSON at position 0', "SyntaxError: Unexpected token '…' in JSON at position 0"],
+  ['SyntaxError: "jansen" is not valid JSON', 'SyntaxError: "…" is not valid JSON'],
+  ['SyntaxError: JSON Parse error: Unexpected identifier "jansen"', "SyntaxError: JSON Parse error: Unexpected identifier '…'"],
+];
+
+test('quoted values, capitalised names and the input of JSON.parse are cut; names of properties stay', async () => {
+  const page = studioPage();
+  CLEANED.forEach(([message], line) => page.fire('error', scriptError(message, { lineno: line + 1 })));
+  await page.settle();
+  assert.deepEqual(page.sent.map(report => report.body.message), CLEANED.map(([, cleaned]) => cleaned));
+});
+
 test('a page sends at most ten reports', async () => {
   const page = studioPage();
   for (let n = 0; n < 14; n++) page.fire('error', scriptError('Uncaught Error: step ' + n, { lineno: n + 1 }));

@@ -33,8 +33,13 @@ _CONTROL = re.compile(r'[\x00-\x1f\x7f\u2028\u2029]+')
 _LINK = re.compile(r'\b[a-z][a-z0-9+.-]*://[^\s"\'<>)]+', re.IGNORECASE)
 _PATH = re.compile(r'(^|\s)/\S*')
 _EMAIL = re.compile(r'[^\s@"\'<>()]+@[^\s@"\'<>()]+\.[a-z]{2,}', re.IGNORECASE)
-_QUOTED = re.compile(r'"[^"]*"')
-_LONG_QUOTED = re.compile(r"'[^']{41,}'")
+# The input that JSON.parse quotes in its messages, in the forms of Chromium, Firefox and Safari.
+_JSON_TOKEN = re.compile(r'\b(unexpected (?:token|identifier)|unrecognized token)\s+'
+                         r'(?:\'[^\']*\'|"[^"]*"|`[^`]*`|[^\s,\'"`]+)', re.IGNORECASE)
+_JSON_INPUT = re.compile(r'(?:\'[^\']*\'|"[^"]*"|`[^`]*`)(?:\.\.\.|…)?(?=\s+is not valid JSON)', re.IGNORECASE)
+_QUOTED = re.compile(r'\'([^\']*)\'|"([^"]*)"|`([^`]*)`')
+# A quoted name of a property or variable, such as (reading 'title'), says where it broke and stays.
+_CODE_NAME = re.compile(r'[a-z_$][A-Za-z0-9_$]{0,39}')
 _ID = re.compile(r'\b(?=[\w-]*\d)[\w-]{12,}\b')
 _SPACE = re.compile(r'\s+')
 _FILE = re.compile(r'[A-Za-z0-9._-]{1,80}\.js')
@@ -42,14 +47,21 @@ _FRAME = re.compile(r'(?:[A-Za-z0-9_$.]{1,60} )?[A-Za-z0-9._-]{1,80}\.js:\d{1,8}
 _VERSION = re.compile(r'[A-Za-z0-9._-]{1,40}')
 
 
+def _quoted(match):
+    value = next(group for group in match.groups() if group is not None)
+    return match[0] if _CODE_NAME.fullmatch(value) else match[0][0] + '…' + match[0][0]
+
+
 def clean_message(text):
-    """The message without links, paths, addresses, quoted values or long identifiers, on one line."""
+    """The message on one line, without quoted values, the input of JSON.parse, links, paths, addresses or long
+    identifiers: what someone typed or a course holds never reaches the log."""
     text = _CONTROL.sub(' ', str(text))
+    text = _JSON_TOKEN.sub(lambda match: match[1] + " '…'", text)
+    text = _JSON_INPUT.sub('"…"', text)
+    text = _QUOTED.sub(_quoted, text)
     text = _LINK.sub('[url]', text)
     text = _PATH.sub(lambda match: match[1] + '[path]', text)
     text = _EMAIL.sub('[email]', text)
-    text = _QUOTED.sub('"…"', text)
-    text = _LONG_QUOTED.sub("'…'", text)
     text = _ID.sub('[id]', text)
     return _SPACE.sub(' ', text).strip()[:MAX_MESSAGE]
 
