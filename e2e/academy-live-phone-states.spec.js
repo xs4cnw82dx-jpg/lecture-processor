@@ -87,7 +87,11 @@ test('pictures an author uploaded for a picture question show on the phone', asy
     // Asked, asked about without the picture, and asked again.
     expect(asked.filter(where => where.endsWith('ast_upload_1')).length).toBeGreaterThanOrEqual(3);
     expect([...new Set(asked)].sort()).toEqual([0, 1, 2].map(index => '/api/elearning/public/live/' + live.code + '/assets/ast_upload_' + index));
-  } finally { await context.close(); }
+  } finally {
+    // A question to the server that is still on its way when the test ends is left alone.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  }
 });
 
 test('a phone that finds the session full says so before any question, sends nothing, and keeps asking', async ({ academyOrigin, browser, request }) => {
