@@ -28,7 +28,7 @@ _STYLES = {
     'builder': _BASE + ('elearning-studio', 'elearning-builder-authoring', 'academy-report', 'academy-slide', 'academy-drawings') + _FOUNDATION,
     'report': _BASE + ('elearning-studio', 'academy-collaboration', 'academy-report') + _FOUNDATION,
     'player': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience'),
-    'learner_error': ('xped-theme', 'elearning-player', 'academy-base'),
+    'learner_error': ('xped-theme', 'elearning-player', 'academy-base', 'academy-learner-error'),
     'presenter': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-slide', 'academy-presenter'),
     'live_join': ('academy-base', 'xped-theme', 'elearning-player', 'academy', 'elearning-academy-experience', 'elearning-foundation', 'academy-live-participant'),
 }

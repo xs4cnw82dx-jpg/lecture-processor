@@ -1,0 +1,64 @@
+/* The page a learner gets when a /start link does not open (removed, paused, unknown course).
+   No script runs here, so the page follows the device's dark mode on its own, with the dark
+   course palette the player switches to. Keep these values equal to the player's
+   (academy-base.css, .xped-surface-scope[data-learner-appearance="dark"]);
+   tests/test_academy_design_tokens.py compares them. */
+@media (prefers-color-scheme: dark) {
+  .academy-learner-error-page {
+    color-scheme: dark;
+    --xped-canvas: #0a161e;
+    --xped-surface: #132630;
+    --xped-surface-soft: #1d333e;
+    --xped-border: #496270;
+    --xped-border-strong: #748f9c;
+    --xped-navy: #dfedf2;
+    --xped-ink: #eff5f5;
+    --xped-ink-muted: #b1c7cf;
+    --xped-blue: #72c5f6;
+    --xped-blue-hover: #a9e2ff;
+    --xped-blue-soft: #193b50;
+    --xped-yellow-soft: #443c20;
+    --xped-mint: #66d8aa;
+    --xped-mint-soft: #173d36;
+    --xped-coral: #ffa89d;
+    --xped-coral-soft: #492e30;
+    --learner-on-bright: #0b2330;
+    --journey-ink: var(--xped-ink);
+    --journey-meadow: #214638;
+    --journey-dim: var(--xped-surface-soft);
+    --journey-leaf: var(--xped-mint);
+    --journey-water: var(--xped-blue);
+    --journey-outline: var(--xped-border-strong);
+    --journey-edge: var(--xped-border);
+    --journey-danger: var(--xped-coral);
+    --xped-paper: var(--xped-surface);
+    --xped-on-navy: var(--learner-on-bright);
+    --xped-on-fill: var(--learner-on-bright);
+    --xped-link: var(--xped-blue);
+    --xped-warning-ink: #f1c84a;
+    --xped-mint-ink: var(--xped-mint);
+    --xped-amber: #e0995a;
+    --xped-amber-soft: #3a2a1c;
+    --xped-amber-mark: #5a3d22;
+    --xped-amber-ink: #ffcfa3;
+    --xped-amber-lead: #ffcfa3;
+    --xped-balance-bio-soft: var(--xped-mint-soft);
+    --xped-balance-psycho-soft: var(--xped-blue-soft);
+    --xped-balance-social-soft: var(--xped-yellow-soft);
+    --ac-learner-info-ink: var(--xped-blue);
+    --ac-learner-info-soft: var(--xped-blue-soft);
+    --ac-learner-info-line: #2d5f7d;
+    --ac-learner-success-ink: var(--xped-mint);
+    --ac-learner-success-soft: var(--xped-mint-soft);
+    --ac-learner-success-line: #2b6656;
+    --ac-learner-warning-ink: #f1c84a;
+    --ac-learner-warning-soft: var(--xped-yellow-soft);
+    --ac-learner-warning-line: #6b5a24;
+    --ac-learner-danger-ink: var(--xped-coral);
+    --ac-learner-danger-soft: var(--xped-coral-soft);
+    --ac-learner-danger-line: #7a4644;
+  }
+  .academy-learner-error-page .academy-learner-error { color: var(--xped-ink); }
+  .academy-learner-error-page .academy-error-brand .el-mark-on-light { display: none; }
+  .academy-learner-error-page .academy-error-brand .el-mark-on-dark { display: block; }
+}

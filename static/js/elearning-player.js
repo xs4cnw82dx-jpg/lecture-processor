@@ -973,10 +973,15 @@
     if (nextMod) {
       var nextPrev = document.createElement('div');
       nextPrev.className = 'el-milestone-next';
-      nextPrev.textContent = Model.ui(lang, 'milestoneNextPreview', {
+      var nextLine = Model.ui(lang, 'milestoneNextPreview', {
         title: Model.getLocalized(nextMod.title, lang, defLang) || ('Station ' + (nextIdx + 1)),
         min: nextMod.estimatedMinutes || 5,
       });
+      // In the Academy the time at the end, "(~4 min)", is never split over two lines.
+      if (academyPlayer) {
+        nextLine = nextLine.replace(/\([^()]*\)\s*$/, function (time) { return time.replace(/ /g, '\u00a0'); });
+      }
+      nextPrev.textContent = nextLine;
       card.appendChild(nextPrev);
     }
 

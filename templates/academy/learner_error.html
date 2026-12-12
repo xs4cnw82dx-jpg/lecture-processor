@@ -5,6 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   {% include 'academy/_favicons.html' %}
 
   {% set paused = academy_player_error.code in ('link_paused', 'author_message') %}
@@ -25,7 +26,7 @@
   <link rel="stylesheet" data-elearning-styles href="{{ academy_stylesheet('learner_error') }}">
   {% include 'academy/_fonts.html' %}
 </head>
-<body class="el-player-body xped-surface-scope">
+<body class="el-player-body xped-surface-scope academy-learner-error-page">
   <main class="academy-error academy-learner-error" id="main-content">
     <div class="academy-error-copy">
       <span class="academy-error-brand">{% include 'academy/_error_wordmark.html' %}</span>
