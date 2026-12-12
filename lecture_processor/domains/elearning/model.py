@@ -339,18 +339,23 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
 
 def _with_stored_notes(raw: dict, stored: dict) -> dict:
     """Editor tabs opened before speaker notes had languages send them as one plain text in the course's language.
-    The stored notes in the other languages stay."""
-    stored_notes = {step['id']: step['presenterNotes']
-                    for module in _structure_children(stored, 'modules') if isinstance(module, dict)
-                    for step in _structure_children(module, 'steps')
-                    if isinstance(step, dict) and isinstance(step.get('id'), str) and isinstance(step.get('presenterNotes'), dict)}
-    if not stored_notes or not isinstance(raw.get('modules'), list):
+    The stored notes in the other languages stay. A step ID used more than once names no single step, so its notes
+    are left as sent."""
+    def steps(course):
+        modules = course.get('modules') if isinstance(course.get('modules'), list) else []
+        return [step for module in modules if isinstance(module, dict) for step in _structure_children(module, 'steps')
+                if isinstance(step, dict) and isinstance(step.get('id'), str)]
+
+    stored_ids, sent_ids = Counter(step['id'] for step in steps(stored)), Counter(step['id'] for step in steps(raw))
+    stored_notes = {step['id']: step['presenterNotes'] for step in steps(stored)
+                    if isinstance(step.get('presenterNotes'), dict) and stored_ids[step['id']] == sent_ids[step['id']] == 1}
+    if not stored_notes:
         return raw
     lang = normalize_lang(raw.get('defaultLanguage') or stored.get('defaultLanguage'))
 
     def step_copy(step):
-        if (isinstance(step, dict) and isinstance(step.get('presenterNotes'), str) and isinstance(step.get('id'), str)
-                and step['id'] in stored_notes):
+        if isinstance(step, dict) and isinstance(step.get('presenterNotes'), str) and isinstance(step.get('id'), str) \
+                and step['id'] in stored_notes:
             return {**step, 'presenterNotes': {**stored_notes[step['id']], lang: step['presenterNotes']}}
         return step
 

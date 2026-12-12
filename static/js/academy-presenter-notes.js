@@ -226,14 +226,18 @@
     restarting = 0;
     $('xpn-slide-number').textContent = slide ? uiText('presenter.slideNumber', { n: index, total: slides.length }) : uiText('presenter.lobbyLabel');
     $('xpn-slide-title').textContent = slide ? titleOf(slide) : courseTitle();
-    // The notes in the language of the slides. Until they are translated they are in the course's language, and the
-    // line above them says so; it also says when they are to be checked after the notes they come from changed.
-    const shown = slide ? Model.notesIn(slide.presenterNotes, slideLanguage(), courseLanguage()) : { text: '' };
+    // The notes in the language of the slides. Until they are translated they are in the course's language, and a tag
+    // above them says so; it also says when they are to be checked after the notes they come from changed. Slides in
+    // the course's own language wait for no translation, whatever language their notes are in.
+    const slideLang = slideLanguage();
+    const shown = slide ? Model.notesIn(slide.presenterNotes, slideLang, courseLanguage()) : { text: '' };
     const notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
-    const state = !shown.text ? '' : shown.lang !== slideLanguage()
-      ? uiText('notes.notTranslated', { language: shown.lang.toUpperCase() }) : shown.review ? uiText('notes.toCheck') : '';
-    $('xpn-notes-state').textContent = state;
-    $('xpn-notes-state').hidden = !state;
+    const state = !shown.text || slideLang === courseLanguage() ? '' : shown.lang !== slideLang ? 'missing' : shown.review ? 'review' : '';
+    const stateTag = $('xpn-notes-state');
+    stateTag.hidden = !state;
+    stateTag.dataset.tone = state;
+    stateTag.textContent = state === 'missing' ? uiText('notes.notTranslated', { language: shown.lang.toUpperCase() })
+      : state === 'review' ? (courseLanguage() === 'de' ? uiText('notes.sourceChanged.de') : uiText('notes.sourceChanged.nl')) : '';
     if (shown.text) $('xpn-notes').lang = shown.lang;
     else $('xpn-notes').removeAttribute('lang');
     if ($('xpn-notes').dataset.notes !== notes) {

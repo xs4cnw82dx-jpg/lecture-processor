@@ -9293,11 +9293,15 @@
     var own = String(notes[state.editLang] || '');
     presenterNotesEl.value = own;
     presenterNotesEl.lang = state.editLang;
-    var shown = state.editLang === source || own.trim() ? null : Model.notesIn(notes, state.editLang, source);
+    // Notes to be checked come with the notes they were translated from, as they are now.
+    var review = !!(own.trim() && notes._review && notes._review[state.editLang]);
+    var shown = state.editLang === source ? null : !own.trim() ? Model.notesIn(notes, state.editLang, source)
+      : review ? { text: String(notes[source] || ''), lang: source } : null;
     var box = document.getElementById('el-presenter-notes-source');
     box.hidden = !(shown && shown.text);
     box.lang = shown ? shown.lang : state.editLang;
-    box.querySelector('.el-notes-source-label').textContent = uiText('builder.notesNotTranslated');
+    box.querySelector('.el-notes-source-label').textContent = own.trim()
+      ? uiText('builder.notesSource', { language: box.lang.toUpperCase() }) : uiText('builder.notesNotTranslated');
     document.getElementById('el-presenter-notes-source-text').textContent = shown ? shown.text : '';
     showNotesStatus(notes, false);
   }

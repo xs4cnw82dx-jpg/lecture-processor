@@ -1930,6 +1930,8 @@
     "count.notesTranslated": "Sprechernotizen: {ready} von {total} übersetzt",
     "notes.notTranslated": "Noch nicht übersetzt · {language}",
     "notes.toCheck": "Zu prüfen",
+    "notes.sourceChanged.nl": "Zu prüfen: Die niederländischen Notizen wurden geändert",
+    "notes.sourceChanged.de": "Zu prüfen: Die deutschen Notizen wurden geändert",
     "finder.actions": "Aktionen",
     "finder.courseResults": "Ergebnisse von {title}",
     "finder.courses": "Expeditionen",

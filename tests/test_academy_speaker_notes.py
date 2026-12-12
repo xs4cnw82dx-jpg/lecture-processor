@@ -196,3 +196,23 @@ def test_an_editor_tab_opened_before_notes_had_languages_keeps_the_other_languag
     assert notes['nl'] == 'DOEL: Uitleg met een voorbeeld.' and notes['de'] == 'ZIEL: Erklärung.'
     # The German notes were written for the earlier Dutch notes.
     assert notes['_review'] == {'de': True}
+
+
+def test_an_older_tab_never_gives_a_step_the_notes_of_another_step_with_the_same_id():
+    stored = model.normalize_expedition_payload(draft())
+    steps = stored['modules'][0]['steps']
+    steps[0]['presenterNotes'] = {'nl': DUTCH, 'en': '', 'de': ''}
+    # A second step with the same ID, from before every step had one of its own, and a step of its own.
+    steps.append({**deepcopy(steps[0]), 'title': both('Twee', 'Zwei'),
+                  'presenterNotes': {'nl': 'Andere stap.', 'en': '', 'de': 'Anderer Schritt.'}})
+    steps.append({**deepcopy(steps[0]), 'id': 'own', 'title': both('Drie', 'Drei'),
+                  'presenterNotes': {'nl': 'Eigen stap.', 'en': '', 'de': 'Eigener Schritt.'}})
+    sent = deepcopy(stored)
+    for step, text in zip(sent['modules'][0]['steps'], ('DOEL: Nieuw.', 'Andere stap.', 'Eigen stap, nieuw.')):
+        step['presenterNotes'] = text
+    saved = model.validate_authored_expedition(sent, stored)['modules'][0]['steps']
+    assert [step['presenterNotes'] for step in saved] == [
+        {'nl': 'DOEL: Nieuw.', 'en': '', 'de': ''},
+        {'nl': 'Andere stap.', 'en': '', 'de': ''},
+        {'nl': 'Eigen stap, nieuw.', 'en': '', 'de': 'Eigener Schritt.'},
+    ]

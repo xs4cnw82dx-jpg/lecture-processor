@@ -294,6 +294,10 @@
 .xpn-notes { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--xp-surface); border: 1px solid var(--xp-line); border-radius: var(--ac-radius-surface); overflow: hidden; }
 .xpn-notes header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--xp-line); }
 .xpn-notes header p { margin: 4px 0 0; color: var(--xp-muted); font-size: 15px; font-weight: var(--xped-weight-medium); }
+/* What the notes are, as the editor tags it: not translated yet (yellow) or to be checked (blue). */
+.xpn-notes header p.xpn-notes-state { display: flex; align-items: center; width: fit-content; max-width: 100%; box-sizing: border-box; min-height: 26px; margin-top: 10px; padding: 2px 10px; border: 1px solid var(--theme-warning-line); border-radius: var(--ac-radius-round); background: var(--theme-warning-soft); color: var(--theme-warning-ink); font-size: 13px; font-weight: 700; line-height: 1.3; }
+.xpn-notes header p.xpn-notes-state[data-tone="review"] { border-color: var(--theme-accent-line); background: var(--theme-accent-soft); color: var(--theme-accent-ink); }
+.xpn-notes header p.xpn-notes-state[hidden] { display: none; }
 .xpn-notes h2 { margin: 0; color: var(--xp-navy); font: 700 26px/1.25 var(--ac-font-display, var(--xped-font-display, sans-serif)); letter-spacing: var(--ac-heading-tracking); overflow-wrap: anywhere; }
 .xpn-text { padding: 20px 24px 28px; overflow-y: auto; color: var(--xp-ink); font-size: 20px; line-height: 1.6; overflow-wrap: anywhere; }
 .xpn-text:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }

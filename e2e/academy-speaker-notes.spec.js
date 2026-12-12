@@ -87,10 +87,13 @@ test('in the German view of Maken the speaker notes field writes German and show
   await expect(shown).toBeHidden();
   await expect(status).toBeHidden();
 
-  // German notes changed in Dutch since are to be checked.
+  // German notes whose Dutch notes changed since are to be checked, with the Dutch notes as they are now beside them.
   await page.locator('.el-step-row').nth(1).click();
   await expect(field).toHaveValue('ZIEL: Abschluss.');
   await expect(status).toHaveText('Te controleren');
+  await expect(shown).toBeVisible();
+  await expect(shown.locator('.el-notes-source-label')).toHaveText('Brontekst · NL');
+  await expect(page.locator('#el-presenter-notes-source-text')).toHaveText('DOEL: Afsluiten.');
 
   // In the course's own language, notes in another language only are no translation to wait for.
   await chooseOption(page, '#el-edit-lang-host', /NL/);
@@ -178,13 +181,15 @@ test('the presenter screen and the beamer show the notes in the language of the 
   await page.getByRole('button', { name: 'Vorherige Folie' }).click();
   await expect(page.locator('#xpn-slide-title')).toHaveText('Zweiter Schritt');
   await expect(notes).toHaveText('ZIEL: Abschluss.');
-  await expect(state).toHaveText('Zu prüfen');
+  await expect(state).toHaveText('Zu prüfen: Die niederländischen Notizen wurden geändert');
+  await expect(state).toHaveAttribute('data-tone', 'review');
   await page.getByRole('button', { name: 'Vorherige Folie' }).click();
   await expect(page.locator('#xpn-slide-title')).toHaveText('Erster Schritt');
   // Not translated yet: the Dutch notes, in their parts, and a line that says so.
   await expect(notes.locator('.xp-note')).toHaveText(['DOEL: Uitleg.', 'WAT JE ZEGT: "Welkom allemaal."']);
   await expect(notes).toHaveAttribute('lang', 'nl');
   await expect(state).toHaveText('Noch nicht übersetzt · NL');
+  await expect(state).toHaveAttribute('data-tone', 'missing');
   await expect(notes).not.toContainText(TEAM_NOTE);
 
   // A Dutch presenter of the same session reads the Dutch notes.
@@ -198,12 +203,17 @@ test('the presenter screen and the beamer show the notes in the language of the 
   await other.getByRole('button', { name: 'Volgende dia' }).click();
   await expect(other.locator('#xpn-notes')).toHaveText('DOEL: Afsluiten.');
   await expect(other.locator('#xpn-notes-state')).toBeHidden();
+  // Slides in the course's own language wait for no translation, also when only German notes were written.
+  await other.getByRole('button', { name: 'Volgende dia' }).click();
+  await expect(other.locator('#xpn-notes')).toHaveText('ZIEL: Nur Deutsch.');
+  await expect(other.locator('#xpn-notes')).toHaveAttribute('lang', 'de');
+  await expect(other.locator('#xpn-notes-state')).toBeHidden();
   await dutch.close();
 
   // The beamer's own notes follow the same language.
   await page.goto(academyOrigin + '/expedities/' + course.id + '/presenteren');
-  await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 3');
+  await expect(page.locator('#xp-slide-counter')).toHaveText('3 / 3');
   await page.locator('#xp-btn-notes').click();
-  await expect(page.locator('#xp-notes-body')).toHaveText('ZIEL: Abschluss.');
+  await expect(page.locator('#xp-notes-body')).toHaveText('ZIEL: Nur Deutsch.');
   await expect(page.locator('#xp-notes-body')).toHaveAttribute('lang', 'de');
 });
