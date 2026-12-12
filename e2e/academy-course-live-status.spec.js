@@ -18,6 +18,21 @@ function statusQuestions(page) {
   page.on('request', req => { if (req.url().includes('/live-status')) asked.push(req); });
   return asked;
 }
+// The page's next question about the presentation, held back until the test lets it go. The page asks again only
+// after it has dealt with the answer before, so what it shows then is what that answer left.
+async function nextStatusQuestion(page) {
+  let held = null;
+  await page.route('**/live-status', route => { held = route; }, { times: 1 });
+  await expect.poll(async () => {
+    if (!held) await page.clock.fastForward(31_000);
+    return held !== null;
+  }).toBe(true);
+  return held;
+}
+// A question the page sends now reaches the server after every question the page sent before.
+async function afterEarlierQuestions(page) {
+  expect(await page.evaluate(async () => (await fetch('/healthz')).ok)).toBe(true);
+}
 // A session started elsewhere, such as on the presenter's laptop in the room.
 async function startElsewhere(request, origin, course) {
   const started = await request.post(origin + '/api/elearning/expeditions/' + course.id + '/live-sessions', { headers: AUTH, data: {} });
@@ -37,6 +52,7 @@ test('the course page shows the running presentation and stops it, also on the p
   const course = await presentationCourse(request, academyOrigin);
   const presenter = await page.context().newPage();
   await signIn(presenter, academyOrigin);
+  await presenter.clock.install();
   const presenterErrors = [];
   presenter.on('pageerror', error => presenterErrors.push(error.message));
   await presenter.goto(academyOrigin + '/expedities/' + course.id + '/presenteren');
@@ -73,7 +89,9 @@ test('the course page shows the running presentation and stops it, also on the p
   await expect(presenter.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeVisible({ timeout: 15_000 });
   const polls = [];
   presenter.on('request', req => { if (req.url().includes('/presenter-state')) polls.push(req.url()); });
-  await presenter.waitForTimeout(4000);
+  // Longer than the longest wait between two questions.
+  await presenter.clock.runFor(20_000);
+  await afterEarlierQuestions(presenter);
   expect(polls).toEqual([]);
   await expect(presenter.getByRole('button', { name: 'Nieuwe sessie starten' })).toBeVisible();
   expect(presenterErrors).toEqual([]);
@@ -146,9 +164,10 @@ test('an answer asked before the stop does not bring the stopped presentation ba
   const finished = page.waitForEvent('requestfinished', req => req === held);
   release();
   await finished;
-  await page.waitForTimeout(500);
+  const next = await nextStatusQuestion(page);
   expect(await live.count()).toBe(0);
   await expect(page.locator('.xc-hero-actions > *').first()).toHaveText('Presenteren');
+  await next.continue();
 });
 
 test('a stop asked for one presentation never ends another one that started meanwhile', async ({ academyPage: page, academyOrigin, request }) => {
@@ -229,8 +248,9 @@ test('on an e-learning course a running presentation is in the first paint and n
   const before = await places();
   await page.clock.fastForward(31_000);
   await expect.poll(() => asked.length).toBe(1);
-  await page.waitForTimeout(300);
+  const next = await nextStatusQuestion(page);
   expect(await places()).toEqual(before);
+  await next.continue();
 
   // After the stop editing is the main action again, and an e-learning course offers no presenting.
   await live.getByRole('button', { name: 'Presentatie stoppen' }).click();

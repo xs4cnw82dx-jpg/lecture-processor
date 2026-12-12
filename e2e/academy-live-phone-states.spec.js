@@ -51,12 +51,15 @@ async function join(page, origin, code) {
   await page.locator('.xl-welcome-card .xl-cta-btn').tap();
 }
 
-test('pictures an author uploaded for a picture question show on the phone', async ({ academyOrigin, browser, request }) => {
+test('pictures an author uploaded for a picture question show on the phone', async ({ academyOrigin, browser, browserName, request }) => {
   const live = await liveCourse(request, academyOrigin);
   const { context, page } = await phone(browser);
   // The preview keeps no uploads: the session names uploaded pictures for the question, and their address serves a known file.
   await page.route(url => askingForState(url), async route => {
-    const response = await route.fetch();
+    // Playwright's WebKit cannot pass on a 304 reply; there the question goes without the phone's ETag, so the
+    // server sends the session itself. Chromium passes the phone's question on as it is.
+    const { 'if-none-match': _etag, ...withoutEtag } = route.request().headers();
+    const response = await route.fetch(browserName === 'webkit' ? { headers: withoutEtag } : {});
     const data = response.status() === 200 ? await response.json() : null;
     const question = data?.currentSlide?.blocks.find(block => block.id === 'blk_beeld');
     if (!question) return route.fulfill({ response });
@@ -267,7 +270,7 @@ test('held sideways, the header, the answers line and the drawing stay clear of 
   } finally { await context.close(); }
 });
 
-test('the phone shows the course in the language the presenter presents in, and follows a switch', async ({ academyOrigin, browser, request }) => {
+test('the phone shows the course in the language the presenter presents in, and follows a switch', async ({ academyOrigin, browser, browserName, request }) => {
   const live = await liveCourse(request, academyOrigin, course => {
     course.enabledLanguages = ['nl', 'de'];
     inGerman(course, {});
@@ -282,7 +285,8 @@ test('the phone shows the course in the language the presenter presents in, and 
   const { context, page } = await phone(browser);
   const sent = [];
   page.on('request', req => { if (req.method() === 'POST' && req.url().endsWith('/answer')) sent.push(req.postDataJSON().language); });
-  const reply = status => page.waitForResponse(response => askingForState(new URL(response.url())) && response.status() === status, { timeout: 15000 });
+  // A question with the phone's ETag; Playwright's WebKit reports its 304 reply as 200 with the body the phone already has.
+  const askedWithEtag = response => askingForState(new URL(response.url())) && !!response.request().headers()['if-none-match'];
   try {
     // A phone set to Dutch opens a session presented in German: the page is German too.
     await join(page, academyOrigin, live.code);
@@ -293,14 +297,14 @@ test('the phone shows the course in the language the presenter presents in, and 
     await expect(page.locator('#xl-status-text')).toHaveText('Gesendet · Sie können noch ändern');
     expect(sent).toEqual(['de']);
     // While nothing changes the phone asks with its ETag and hears that nothing changed.
-    const unchanged = await reply(304);
-    expect(unchanged.request().headers()['if-none-match']).toBeTruthy();
+    const unchanged = await page.waitForResponse(askedWithEtag, { timeout: 15000 });
+    if (browserName !== 'webkit') expect(unchanged.status()).toBe(304);
     // The presenter switches to Dutch: the next question to the server brings the session anew, in Dutch, with the answer kept.
-    const changed = reply(200);
+    // In Chromium the first reply after the switch is the fresh one; in WebKit the 304 replies also look like 200s.
+    const changed = page.waitForResponse(async response => askedWithEtag(response) && response.status() === 200
+      && (browserName !== 'webkit' || (await response.json()).language === 'nl'), { timeout: 15000 });
     await presentIn('nl');
-    const fresh = await changed;
-    expect(fresh.request().headers()['if-none-match']).toBeTruthy();
-    expect((await fresh.json()).language).toBe('nl');
+    expect((await (await changed).json()).language).toBe('nl');
     await expect(question.getByRole('heading')).not.toHaveText(/^DE /, { timeout: 8000 });
     await expect(question.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
   } finally { await context.close(); }

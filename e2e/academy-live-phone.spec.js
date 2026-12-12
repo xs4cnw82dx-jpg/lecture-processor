@@ -812,7 +812,8 @@ test('the right answer closes only its own question: a written answer on the sam
   } finally { await context.close(); }
 });
 
-test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores and the ends of a scale, and says so when copying fails', async ({ academyOrigin, browser, request }) => {
+test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores and the ends of a scale, and says so when copying fails', async ({ academyOrigin, browser, browserName, request }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium lets a test grant the page access to the clipboard, which this test reads back.');
   const live = await liveCourse(request, academyOrigin);
   const { context, page } = await phone(browser);
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: academyOrigin });
