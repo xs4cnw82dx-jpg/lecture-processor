@@ -264,6 +264,11 @@ async function startSession(page, origin, request, starterId = 'wij-teams-live',
     slideWith: type => indexOf(slide => slide.blocks.some(block => block.type === type)) };
 }
 
+// Two frames later the page has drawn a change, and what its resize observers do with it is done.
+function twoFrames(page) {
+  return page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 test('the start screen centres the code and counts participants once', async ({ academyPage: page, academyOrigin, request }) => {
   await startSession(page, academyOrigin, request);
   await expect(page.locator('#xp-participant-pill')).toBeHidden();
@@ -1036,7 +1041,7 @@ test('own mini-plan steps are cards beside the chosen steps, a page at a time, a
   const before = {};
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(300);
+    await twoFrames(page);
     before[width] = await page.locator('.xp-slide-content').getAttribute('data-zoom');
   }
   const steps = ['Elke avond stretchen', 'Vaker de trap nemen'].concat(Array.from({ length: 18 }, (_, i) => 'Mijn eigen stap nummer ' + (i + 1) + ' voor deze week'));
@@ -1504,15 +1509,19 @@ test('quick presses past the last page with a slow connection never skip the ans
   expect(pages).toBeGreaterThan(2);
 
   // Every change of the beamer reaches the server late, so the last page turn and the next slide go together.
+  const unanswered = new Set();
+  page.on('request', req => { if (req.method() === 'PATCH') unanswered.add(req); });
+  page.on('requestfinished', req => unanswered.delete(req));
+  page.on('requestfailed', req => unanswered.delete(req));
   await page.route('**/api/elearning/live-sessions/*', async route => {
     if (route.request().method() === 'PATCH') await new Promise(resolve => setTimeout(resolve, 1500));
     await route.continue();
   });
   for (let press = 0; press < pages; press++) await page.keyboard.press('ArrowRight');
   await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^2 / ' + slides.length));
-  // Wait until the server has answered every change.
+  // Wait until the server has answered every change, and the beamer has every answer.
   await expect.poll(async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: auth })).json()).session.currentSlideIndex, { timeout: 10000 }).toBe(2);
-  await page.waitForTimeout(3500);
+  await expect.poll(() => unanswered.size, { timeout: 10000 }).toBe(0);
   await page.unroute('**/api/elearning/live-sessions/*');
   await many('blk_slow_b', 'tweede');
 
@@ -1682,10 +1691,13 @@ test('background questions: what is asked first, then the results one page of wh
   expect(await smallest()).toBeGreaterThanOrEqual(20);
   // "Volgende" shows the other questions before the next slide.
   const seen = new Set();
+  const shown = () => page.evaluate(() => ['#xp-slide-counter', '.xp-slide-part'].map(selector => document.querySelector(selector)?.textContent).join(' | '));
   for (let press = 0; press < 4 && await page.locator('#xp-slide-counter').textContent() === index + ' / ' + slides.length; press++) {
     for (const name of await page.locator('.xp-profile-question:not([hidden]) h3').allTextContents()) seen.add(name);
+    const before = await shown();
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
+    // The next questions, or the next slide.
+    await expect.poll(shown).not.toBe(before);
   }
   expect([...seen]).toEqual(profile.questions.map(question => question.label.nl));
 });
@@ -1769,6 +1781,7 @@ test('with reduced motion the buttons in full screen appear and go without movin
 });
 
 test('on the slides the join code steps aside after two seconds and comes back while the pointer is on its place', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.clock.install();
   const { goTo } = await startSession(page, academyOrigin, request);
   await page.setViewportSize({ width: 1280, height: 720 });
   const pill = page.locator('#xp-live-join-pill');
@@ -1784,12 +1797,13 @@ test('on the slides the join code steps aside after two seconds and comes back w
   await expect(page.locator('#xp-slide-counter')).toHaveText(/^1 \//);
   // A new slide leaves it away.
   await goTo(2);
-  await page.waitForTimeout(400);
+  await twoFrames(page);
+  expect(await pill.getAttribute('class')).toMatch(/\bis-tucked\b/);
   expect(await opacity()).toBe(0);
   // Pointing at its place shows it until two seconds after the pointer leaves.
   await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
   await expect.poll(opacity).toBe(1);
-  await page.waitForTimeout(2500);
+  await page.clock.runFor(2500);
   expect(await opacity()).toBe(1);
   await page.mouse.move(400, 400);
   await expect.poll(opacity, { timeout: 5000 }).toBe(0);

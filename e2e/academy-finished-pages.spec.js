@@ -111,13 +111,14 @@ test('comparing groups loads each column once and explains when there is nothing
   // Switching to months needs one request per month column, and ticking one more month asks only for that month.
   await compare.locator('#ac-compare-by-button').click();
   await page.getByRole('option', { name: 'Maanden', exact: true }).click();
-  await expect(compare.locator('.ac-compare-results')).not.toContainText('Bijwerken');
+  await expect(compare.locator('.ac-compare-results')).not.toContainText('De resultaten worden bijgewerkt');
   const before = asked.length;
   await compare.locator('.ac-compare-picks input').nth(2).check();
   await expect.poll(() => asked.length).toBe(before + 1);
   await compare.locator('.ac-compare-picks input').nth(2).uncheck();
   await compare.locator('.ac-compare-picks input').nth(2).check();
-  await page.waitForTimeout(300);
+  // The columns are drawn once every month has its numbers, so any question for them has been sent.
+  await expect(compare.locator('.ac-compare-results')).not.toContainText('De resultaten worden bijgewerkt');
   expect(asked.length).toBe(before + 1);
   await expect(page).toHaveURL(/compare=month/);
 });
