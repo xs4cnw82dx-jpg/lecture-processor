@@ -168,9 +168,13 @@
   }
 
   var academyUi = window.Xped && window.Xped.i18n;
-  // Below this width the Academy's top bar names its buttons by icon only, so the name and the mode tabs keep their room.
-  var COMPACT_BAR = '(min-width: 721px) and (max-width: 1279.98px)';
-  // Presenting starts from the top bar; in a narrow bar it keeps only its icon, with its name as the tip.
+  /* The Academy's top bar gives the name of the expedition room as the window narrows, one label at a time
+     (elearning-builder-authoring.css): below 1600px the content language drops "Inhoudstaal:", below 1440px its
+     percentage too. Presenteren keeps its name from 1024px and on touch screens; narrower, with a mouse, its icon
+     with the name as the tip. */
+  var ROOMY_LANG = '(min-width: 1600px)';
+  var COMPACT_LANG = '(min-width: 721px) and (max-width: 1439.98px)';
+  var PRESENT_ICON = '(min-width: 721px) and (max-width: 1023.98px) and (hover: hover)';
   var presentLink = academyUi && document.getElementById('el-present-btn');
   if (presentLink) {
     var presentName = document.createElement('span');
@@ -178,11 +182,11 @@
     presentName.textContent = presentLink.textContent.trim();
     presentLink.replaceChildren(Icons.icon('play', 15), presentName);
     var tipPresent = function () {
-      if (window.matchMedia(COMPACT_BAR).matches) presentLink.dataset.academyTip = presentName.textContent;
+      if (window.matchMedia(PRESENT_ICON).matches) presentLink.dataset.academyTip = presentName.textContent;
       else delete presentLink.dataset.academyTip;
     };
     tipPresent();
-    window.matchMedia(COMPACT_BAR).addEventListener('change', tipPresent);
+    window.matchMedia(PRESENT_ICON).addEventListener('change', tipPresent);
   }
   // How wide a drawing is shown on the beamer and on a phone, and the letter size each needs.
   var drawingShapes = (window.XpedDrawingColors && window.XpedDrawingColors.SHAPES) || { wide: { width: 1168, needed: 20 }, upright: { width: 358, needed: 19 } };
@@ -225,8 +229,8 @@
     if (editLangDD.trigger.getAttribute('aria-expanded') === 'true') return;
     // The name of the expedition and the save state need the room on a tablet: there the button names only the language.
     var contentLabel = uiText('builder.contentLanguage');
-    var roomy = window.matchMedia('(min-width: 1440px)').matches;
-    var compact = window.matchMedia(COMPACT_BAR).matches;
+    var roomy = window.matchMedia(ROOMY_LANG).matches;
+    var compact = window.matchMedia(COMPACT_LANG).matches;
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
@@ -241,8 +245,8 @@
     else delete editLangDD.trigger.dataset.academyTip;
   }
   if (academyUi) {
-    window.matchMedia('(min-width: 1440px)').addEventListener('change', refreshEditLanguages);
-    window.matchMedia(COMPACT_BAR).addEventListener('change', refreshEditLanguages);
+    window.matchMedia(ROOMY_LANG).addEventListener('change', refreshEditLanguages);
+    window.matchMedia(COMPACT_LANG).addEventListener('change', refreshEditLanguages);
     editLangDD.trigger.addEventListener('click', refreshEditLanguages, true);
     editLangDD.trigger.addEventListener('keydown', function (event) {
       if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) refreshEditLanguages();
@@ -1811,7 +1815,8 @@
     if (state.mode === 'preview' && nextMode !== 'preview' && phoneView) phoneView.hide();
     state.mode = nextMode;
     updateEditorHeading();
-    if (academyUi && nextMode === 'edit') refreshEditLanguages();
+    // Academy: the content language keeps its label in every mode, so its room stays the same (showMakingTool).
+    if (academyUi) refreshEditLanguages();
     document.querySelectorAll('.el-mode-tab').forEach(function (tab) {
       var active = tab.getAttribute('data-mode') === nextMode;
       tab.classList.toggle('is-active', active);
@@ -1831,9 +1836,8 @@
     void activeSec.offsetWidth;
     activeSec.classList.add('el-mode-entering');
 
-    document.getElementById('el-edit-lang-host').hidden = nextMode !== 'edit';
-    var topSep = document.querySelector('.el-topbar-sep');
-    if (topSep) topSep.hidden = nextMode !== 'edit';
+    showMakingTool(document.getElementById('el-edit-lang-host'), nextMode === 'edit');
+    showMakingTool(document.querySelector('.el-topbar-sep'), nextMode === 'edit');
     // UX-090: Hide topbar save chip in Translate mode so only one live save status is shown
     saveStateEl.hidden = nextMode === 'translate';
     if (saveRetryBtn && nextMode === 'translate') saveRetryBtn.hidden = true;
@@ -1842,6 +1846,17 @@
       syncPreviewStartPosition();
     }
     renderAll();
+  }
+
+  /* The tools of Maken in the top bar: the content language, undo and redo. In the Academy they keep their room
+     outside Maken, unseen and out of reach of the keyboard and screen readers, so the mode tabs stay in place when
+     switching. Someone who cannot make (a translator) has no Maken; there they take no room. */
+  function showMakingTool(node, shown) {
+    if (!node) return;
+    var keepRoom = !shown && !!academyUi && canEditStructure();
+    node.hidden = !shown && !keepRoom;
+    node.inert = keepRoom;
+    node.classList.toggle('is-out-of-mode', keepRoom);
   }
 
   function syncPreviewStartPosition() {
@@ -9317,8 +9332,8 @@
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');
     if (editTab) editTab.hidden = !canEditStructure();
     utilitiesButton.hidden = !canEditStructure();
-    document.getElementById('el-undo-btn').hidden = !canEditStructure() || state.mode !== 'edit';
-    document.getElementById('el-redo-btn').hidden = !canEditStructure() || state.mode !== 'edit';
+    showMakingTool(document.getElementById('el-undo-btn'), canEditStructure() && state.mode === 'edit');
+    showMakingTool(document.getElementById('el-redo-btn'), canEditStructure() && state.mode === 'edit');
     refreshMoreMenu();
 
     if (state.mode === 'edit') {

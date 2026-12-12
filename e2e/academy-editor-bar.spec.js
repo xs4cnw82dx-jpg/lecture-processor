@@ -63,7 +63,8 @@ for (const [width, language] of [[1024, 'nl'], [1024, 'de'], [1280, 'de'], [1512
       expect(one.x, one.selector).toBeGreaterThanOrEqual(0);
       expect(one.right, one.selector).toBeLessThanOrEqual(width);
       for (const other of boxes.slice(index + 1)) {
-        expect(one.right <= other.x + 1 || other.right <= one.x + 1, one.selector + ' and ' + other.selector).toBe(true);
+        const apart = one.right <= other.x + 1 || other.right <= one.x + 1 || one.bottom <= other.top + 1 || other.bottom <= one.top + 1;
+        expect(apart, one.selector + ' and ' + other.selector).toBe(true);
       }
     }
 
@@ -78,10 +79,56 @@ for (const [width, language] of [[1024, 'nl'], [1024, 'de'], [1280, 'de'], [1512
     await expect(shown).toHaveCSS('visibility', 'hidden');
     await expect(page.locator('#academy-control-tip')).toBeHidden();
 
-    // Presenting keeps its name for a screen reader, also when the bar shows only its icon.
-    await expect(page.getByRole('link', { name: language === 'de' ? 'Präsentieren' : 'Presenteren' })).toBeVisible();
+    // Presenting shows its name, which says what it does next to Voorbeeld.
+    const present = page.getByRole('link', { name: language === 'de' ? 'Präsentieren' : 'Presenteren' });
+    await expect(present).toBeVisible();
+    expect(await present.locator('.el-present-name').evaluate(node => node.getBoundingClientRect().width > 40 && node.scrollWidth <= node.clientWidth)).toBe(true);
+
+    // Switching modes leaves the mode tabs where they are.
+    const tabsAt = () => page.locator('.el-mode-tabs').evaluate(node => Math.round(node.getBoundingClientRect().x));
+    const where = [await tabsAt()];
+    for (const mode of ['translate', 'preview', 'edit']) {
+      await page.locator('.el-mode-tab[data-mode="' + mode + '"]').click();
+      await expect(page.locator('.el-mode-tab[data-mode="' + mode + '"]')).toHaveAttribute('aria-selected', 'true');
+      where.push(await tabsAt());
+    }
+    expect(new Set(where).size, where.join()).toBe(1);
+    // Outside Maken its tools keep their room unseen, out of reach of the keyboard.
+    await page.locator('.el-mode-tab[data-mode="translate"]').click();
+    await expect(page.locator('#el-undo-btn')).toBeHidden();
+    expect(await page.locator('#el-undo-btn').evaluate(node => node.inert)).toBe(true);
   });
 }
+
+test('at 1024px in German a long save state stands under the name and leaves the name its room', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await makeCourse(request, academyOrigin);
+  await speak(page, academyOrigin, 'de');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
+  await expect(page.locator('#el-save-state')).toHaveText('Gespeichert');
+  const second = await page.context().newPage();
+  await signIn(second, academyOrigin);
+  await second.setViewportSize({ width: 1024, height: 768 });
+  await second.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
+  await expect(second.locator('#el-save-state')).toHaveText('Anderswo geöffnet');
+  const boxes = await second.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    return { name: box('el-title-shown'), state: box('el-save-state'), tabs: document.querySelector('.el-mode-tabs').getBoundingClientRect() };
+  });
+  expect(boxes.name.width).toBeGreaterThan(120);
+  expect(boxes.state.top).toBeGreaterThanOrEqual(boxes.name.bottom - 2);
+  expect(boxes.state.right).toBeLessThanOrEqual(boxes.tabs.left);
+  expect(boxes.name.right).toBeLessThanOrEqual(boxes.tabs.left);
+});
+
+test('with forced colours the name in the bar is drawn once, by its field', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await makeCourse(request, academyOrigin);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken');
+  await expect(page.locator('#el-title-shown')).toHaveCSS('visibility', 'hidden');
+  expect(await page.locator('#el-exp-title').evaluate(node => getComputedStyle(node).color)).not.toMatch(/rgba\(.*, 0\)$/);
+});
 
 test('the dot between the visibility and the save state stays outside a save state in colour', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await makeCourse(request, academyOrigin);
@@ -102,7 +149,8 @@ test('the dot between the visibility and the save state stays outside a save sta
       tinted: getComputedStyle(status).backgroundColor !== 'rgba(0, 0, 0, 0)',
     };
   });
-  expect(parts).toEqual({ dot: '"·"', inside: 'none', tinted: true });
+  expect(parts.dot).toMatch(/^"·"/);
+  expect(parts).toMatchObject({ inside: 'none', tinted: true });
   // In Vertalen the bar has no save state of its own, and no dot either.
   await second.getByRole('tab', { name: 'Vertalen' }).click();
   await expect(chip).toBeHidden();
@@ -226,6 +274,19 @@ test('step names use the whole row: the move buttons come up over the end of the
   await expect(moves).toHaveCSS('opacity', '0');
   await page.locator('.el-step-row[data-step-id="stp_a"]').hover();
   await expect(moves).toHaveCSS('opacity', '1');
+  // They stop before the icons at the end of the row, such as the status.
+  const ends = await page.locator('.el-step-line[data-line-step-id="stp_a"]').evaluate(line => ({
+    moves: line.querySelector(':scope > .el-rail-move').getBoundingClientRect().right,
+    status: line.querySelector('.el-status-dot').getBoundingClientRect().left,
+  }));
+  expect(ends.moves).toBeLessThanOrEqual(ends.status);
+  // On the chosen step they come up when the keyboard reaches them, not while it is on the name.
+  const chosen = page.locator('.el-step-line[data-line-step-id="stp_b"] > .el-rail-move');
+  await page.mouse.move(700, 500);
+  await page.locator('.el-step-row[data-step-id="stp_b"]').focus();
+  await expect(chosen).toHaveCSS('opacity', '0');
+  await page.locator('[data-move-step="stp_b"][data-dir="up"]').focus();
+  await expect(chosen).toHaveCSS('opacity', '1');
   await page.locator('[data-move-step="stp_a"][data-dir="down"]').click();
   await expect.poll(async () => (await readCourse(request, academyOrigin, course.id)).modules[0].steps.map(step => step.id)).toEqual(['stp_b', 'stp_a', 'stp_c']);
 });

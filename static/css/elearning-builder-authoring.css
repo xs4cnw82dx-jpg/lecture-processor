@@ -153,9 +153,6 @@
 @media (prefers-reduced-motion: reduce) {
   [data-product="academy"] #el-save-state.is-saving::before, [data-product="academy"] #el-save-state.is-live { animation: none; }
 }
-@media (max-width: 1439.98px) {
-  .ac-editor-library, .ac-editor-crumbs > svg { display: none; }
-}
 @media (min-width: 1024px) {
   html[data-product="academy"] body.el-studio-body:has(> .ac-rail) { padding-inline-start: 64px; }
   html[data-product="academy"] .el-studio-body .ac-rail { width: 64px; display: flex; }
@@ -455,21 +452,28 @@
 }
 [data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
 /* The buttons that move a step or a station take no room of their own: with a mouse they come up over the end of
-   the row under the pointer, or of the chosen step while the keyboard is in it, so names keep the whole row. They
-   can only be under the pointer while their row is, so they take the click there. A touch screen keeps them in
-   the row, where a finger reaches them. */
+   the name under the pointer, or when the keyboard reaches them, so names keep the whole row. They stop before the
+   icons at the end of a step (note, jump without destination, status), and stand beside the first line of a
+   station's name. They can only be under the pointer while their row is, so they take the click there. A touch
+   screen keeps them in the row, where a finger reaches them. */
 @media (min-width: 921px) and (hover: hover) {
   [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) { position: relative; }
   [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) > .el-rail-move {
     --rail-move-bg: var(--theme-surface-soft);
-    position: absolute; inset-inline-end: 4px; top: 50%; z-index: 1; translate: 0 -50%;
+    position: absolute; inset-inline-end: 4px; top: 3px; z-index: 1;
     padding: 2px; border-radius: var(--ac-radius-control); background: var(--rail-move-bg);
     box-shadow: -10px 0 8px -2px var(--rail-move-bg);
     opacity: 0;
   }
+  /* The end of a step's row: the status dot (6px), and a note (13px) or a missing jump (14px), 8px apart. */
+  [data-product="academy"] .el-outline-rail .el-step-line { --trail-note: 0px; --trail-jump: 0px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > .el-note-icon) { --trail-note: 21px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > svg[role="img"]) { --trail-jump: 22px; }
+  [data-product="academy"] .el-outline-rail .el-step-line > .el-rail-move {
+    inset-inline-end: calc(22px + var(--trail-note) + var(--trail-jump)); top: 50%; translate: 0 -50%;
+  }
   [data-product="academy"] .el-outline-rail .el-step-line.is-active > .el-rail-move { --rail-move-bg: var(--ac-selected); }
   [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head):hover > .el-rail-move,
-  [data-product="academy"] .el-outline-rail .el-step-line.is-active:focus-within > .el-rail-move,
   [data-product="academy"] .el-outline-rail .el-rail-move:focus-within { opacity: 1; }
   [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active):hover > .el-step-row { background: var(--theme-surface-soft); }
 }
@@ -516,7 +520,7 @@
 .ac-editor-status { display: contents; }
 /* The visibility of the course and its save state read as one line: Privé · Opgeslagen. The dot belongs to the
    visibility, so a save state in colour (Elders geopend) keeps its own box. */
-[data-product="academy"] #el-share-visibility:not([hidden]):has(+ .el-save-chip:not([hidden], :empty))::after { content: "·"; margin-inline-start: 6px; color: var(--theme-muted); }
+[data-product="academy"] #el-share-visibility:not([hidden]):has(+ .el-save-chip:not([hidden], :empty))::after { content: "·"; content: "·" / ""; margin-inline-start: 6px; color: var(--theme-muted); }
 [data-product="academy"] .el-save-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- The top bar from 721px: the name, the mode tabs and the tools never cover each other ---- */
@@ -549,21 +553,46 @@
   /* A name that only reads (someone else edits) takes the pointer itself, for its tip. */
   [data-product="academy"] .el-topbar .el-title-wrap .el-title-input:disabled + .el-title-shown { pointer-events: auto; }
 }
-/* A narrow bar names the way back and presenting by their icons; their names are their tips and stay for screen readers.
-   The content language shows only its code (elearning-builder.js, COMPACT_BAR). */
-@media (min-width: 721px) and (max-width: 1279.98px) {
-  [data-product="academy"] .el-topbar :is(.ac-editor-crumbs #el-back-link, #el-present-btn) { width: var(--ac-control-h-md, 36px); padding-inline: 0; justify-content: center; }
-  [data-product="academy"] .el-topbar :is(#el-back-link > span, .el-present-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* With forced colours the field shows the name itself; the shown name only keeps the room, so it is not drawn twice. */
+@media (min-width: 721px) and (forced-colors: active) {
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input { color: CanvasText; }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-shown { visibility: hidden; }
+}
+/* As the window narrows the bar gives the name of the expedition room one label at a time, so its room shrinks
+   gradually (the content language follows in elearning-builder.js: "Inhoudstaal:" goes below 1600px, the percentage
+   below 1440px). Labels that go keep their names as tips and for screen readers. */
+@media (max-width: 1519.98px) {
+  .ac-editor-library, .ac-editor-crumbs > svg { display: none; }
+}
+/* A translator's bar has no tools of Maken and keeps the name of its way back. */
+@media (min-width: 721px) and (max-width: 1359.98px) {
+  [data-product="academy"] .el-topbar:has(.el-mode-tab[data-mode="edit"]:not([hidden])) .ac-editor-crumbs #el-back-link { width: var(--ac-control-h-md, 36px); padding-inline: 0; justify-content: center; }
+  [data-product="academy"] .el-topbar:has(.el-mode-tab[data-mode="edit"]:not([hidden])) #el-back-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Below 1280px the save state stands under the name, so a long state (Anderswo geöffnet) does not take the name's
+   room; whether the expedition is private is on the course page and under Delen. */
+@media (min-width: 921px) and (max-width: 1279.98px) {
+  [data-product="academy"] .el-topbar .el-title-wrap { grid-auto-flow: row; row-gap: 1px; align-content: center; }
+  [data-product="academy"] .el-topbar .el-title-wrap :is(.el-title-input, .el-title-shown) { padding-block: 2px; }
+  [data-product="academy"] .el-topbar .ac-editor-status { display: flex; grid-row: 2; align-items: center; gap: 6px; min-width: 0; padding-inline: 9px; }
+  [data-product="academy"] .el-topbar #el-share-visibility { display: none; }
   [data-product="academy"] .el-topbar .el-mode-tab { padding-inline: 10px; }
+}
+/* Presenteren keeps its name from 1024px and on a touch screen. Narrower, with a mouse, it shows its icon; its name is
+   its tip and stays for screen readers. */
+@media (min-width: 721px) and (max-width: 1023.98px) and (hover: hover) {
+  [data-product="academy"] .el-topbar #el-present-btn { width: var(--ac-control-h-md, 36px); padding-inline: 0; justify-content: center; }
+  [data-product="academy"] .el-topbar .el-present-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* With the mode tabs on a row of their own, the name and the tools keep some air between them. */
 @media (min-width: 721px) and (max-width: 920px) {
   [data-product="academy"] .el-topbar { column-gap: 12px; }
 }
-/* Between a tablet and a laptop the bar has the mode tabs in its middle and no room to spare; whether the expedition
-   is private is on the course page and under Delen. */
-@media (min-width: 921px) and (max-width: 1023.98px) {
-  [data-product="academy"] .el-topbar #el-share-visibility { display: none; }
+/* Outside Maken its tools (content language, undo, redo) keep their room unseen, so the mode tabs stay in place
+   (elearning-builder.js, showMakingTool). With the mode tabs on their own row nothing moves, and the tools go. */
+[data-product="academy"] .el-topbar .is-out-of-mode { visibility: hidden; }
+@media (max-width: 920px) {
+  [data-product="academy"] .el-topbar .is-out-of-mode { display: none; }
 }
 
 @media (min-width: 721px) {

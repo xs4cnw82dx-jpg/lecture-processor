@@ -7,18 +7,14 @@
 
   var el = root.Xped.dom.el;
   /* The preview shows a card in the language of its texts, also when the editor speaks another language. Lines that
-     stand in for texts not written yet follow that language: the catalogue's own words when it is the editor's language,
-     these words otherwise. */
-  var SAMPLES = {
-    nl: { point: 'Hier komt je eerste kernpunt.', help: 'Hier komt de eerste hulpregel.', question: 'Een vraag uit deze expeditie', answer: 'Voorbeeldantwoord' },
-    de: { point: 'Hier kommt Ihr erster Kernpunkt.', help: 'Hier kommt die erste Hilfezeile.', question: 'Eine Frage aus dieser Expedition', answer: 'Beispielantwort' },
-  };
+     stand in for texts not written yet follow that language; the editor page carries them in both languages
+     (templates/academy/builder.html). */
   function samples(lang, uiText) {
-    var i18n = root.Xped && root.Xped.i18n;
-    if (i18n && i18n.language === lang) {
-      return { point: uiText('endCards.pointPlaceholder'), help: uiText('endCards.helpPlaceholder'), question: uiText('endCards.exampleQuestion'), answer: uiText('endCards.exampleAnswer') };
-    }
-    return SAMPLES[lang] || SAMPLES.nl;
+    var all = {};
+    try { all = JSON.parse(document.body.dataset.endCardSamples || '{}'); } catch (_error) { /* The editor's own words follow. */ }
+    var own = all[lang] || {};
+    var pick = function (key) { return own[key] || uiText(key); };
+    return { point: pick('endCards.pointPlaceholder'), help: pick('endCards.helpPlaceholder'), question: pick('endCards.exampleQuestion'), answer: pick('endCards.exampleAnswer') };
   }
 
   /* options: exp, lang, editable, uiText, textField(label, value, onInput, multiline, key, limit), change(edit, label) */

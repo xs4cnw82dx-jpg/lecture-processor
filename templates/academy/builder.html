@@ -8,6 +8,7 @@
   data-grant-token="{{ grant_token }}"
   data-initial-mode="{{ initial_mode }}"
   data-instagram-posts="{{ url_for('static', filename='data/xped-instagram-posts.json') }}"
+  data-end-card-samples='{{ xped_t_all("endCards.pointPlaceholder", "endCards.helpPlaceholder", "endCards.exampleQuestion", "endCards.exampleAnswer")|tojson }}'
 {% endblock %}
 {% block title %}{% if initial_mode == 'translate' %}{{ 'Übersetzen' if academy_locale == 'de' else 'Vertalen' }}{% else %}{{ 'Expedition bearbeiten' if academy_locale == 'de' else 'Expeditie bewerken' }}{% endif %} · xPED Academy{% endblock %}
 {% block body %}
