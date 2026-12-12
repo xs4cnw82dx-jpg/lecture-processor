@@ -395,6 +395,8 @@
       if (generation !== state.generation) return;
       // The next question to the server gets a whole answer, so the screen cannot stay on a state the server never had.
       state.etag = '';
+      // The language is asked for again with the next answer of the server.
+      if ('language' in patch) state.askedLanguage = '';
       // Roll back dependent settings but still send deliberate moderation clicks.
       state.queued = state.queued.filter(function (item) { return 'toggleHideReflection' in item.patch; })
         .map(function (item) { return { patch: { toggleHideReflection: item.patch.toggleHideReflection }, intent: item.intent }; });
@@ -441,8 +443,7 @@
       refetchSlides();
       return;
     }
-    var newCourse = !!data.slides;
-    if (newCourse) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
+    if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
     state.appliedSeq = seq;
     if (data.serverNow) state.clockOffset = data.serverNow - Date.now() / 1000;
@@ -458,8 +459,8 @@
     broadcastNotes();
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
-    // The course may be presented in another language now.
-    if (newCourse) askLanguage();
+    // The course may be presented in another language now, or the last request for it got no answer.
+    askLanguage();
   }
 
   /* Somebody edited the course during the presentation. The server keeps the session on the step it showed, so
@@ -762,8 +763,6 @@
 
     // After the end the header names the course, not the last slide.
     stationPillEl.textContent = isEnded ? courseTitle() : slide ? (loc(slide.moduleTitle) || state.expedition.title) : slides.roomText('presenter.brandTitle');
-    // A long name ends in "…"; pointing at it shows the whole name.
-    stationPillEl.title = stationPillEl.textContent;
     stationPillEl.dataset.domain = slide && !isEnded ? (slide.domain || 'general') : 'general';
     // A code that appears is shown for a moment and then steps aside (see tuckCodeLater).
     var codeShown = !(idx === 0 || isEnded);
@@ -878,6 +877,11 @@
     clearTimeout(tuckTimer);
     tuckTimer = setTimeout(function () { joinPillEl.classList.add('is-tucked'); }, TUCK_AFTER);
   }
+  // A long module name ends in "…"; pointing at it shows the whole name, and only then.
+  stationPillEl.addEventListener('mouseenter', function () {
+    if (stationPillEl.scrollWidth > stationPillEl.clientWidth) stationPillEl.title = stationPillEl.textContent;
+    else stationPillEl.removeAttribute('title');
+  });
   joinPillEl.addEventListener('mouseenter', function () {
     clearTimeout(tuckTimer);
     joinPillEl.classList.remove('is-tucked');

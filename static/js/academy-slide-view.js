@@ -1151,7 +1151,7 @@
             if (!triad) return;
             triad.dataset.kind = 'text';
             // The first side keeps the block's id; the others start a screen of their own.
-            items.push({ id: index ? block.id + '#' + side : block.id, node: triad, own: index > 0 });
+            items.push({ id: index ? block.id + '#' + side : block.id, node: triad, own: index > 0, triad: true });
           });
           return;
         }
@@ -1278,9 +1278,21 @@
         cardWalls().forEach(function (wall) { if (wall.whole) wall.measure(); else wall.first(); });
         zoomTo(ZOOMS.concat(LAST_ZOOMS).find(function (zoom) { zoomTo(zoom); return !overflows(); }) || LAST_ZOOMS[LAST_ZOOMS.length - 1]);
         // Text that fills less than half of the room, such as one callout or story in a part of its own, is
-        // shown larger, as far as it fits.
-        if (content.dataset.zoom === ZOOMS[0] && parts[part].items.every(function (item) { return item.node.dataset.kind === 'text'; }) && filled() < SPARSE) {
-          zoomTo(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
+        // shown larger, as far as it fits. The sides of a biopsychosocial block are shown as large as fits each
+        // of them, so the text keeps one size from side to side.
+        var allText = function (entry) { return entry.items.every(function (item) { return item.node.dataset.kind === 'text'; }); };
+        if (content.dataset.zoom === ZOOMS[0] && allText(parts[part])) {
+          if (parts[part].items.some(function (item) { return item.triad; })) {
+            var sides = parts.filter(function (entry) { return allText(entry) && entry.items.some(function (item) { return item.triad; }); });
+            var sizes = sides.map(function (entry) {
+              place(entry.items);
+              return Number(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
+            });
+            place(parts[part].items);
+            zoomTo(String(Math.min.apply(null, sizes)));
+          } else if (filled() < SPARSE) {
+            zoomTo(LARGER.find(function (zoom) { zoomTo(zoom); return !overflows() && filled() <= ROOMY; }) || ZOOMS[0]);
+          }
         }
         showPages();
       }

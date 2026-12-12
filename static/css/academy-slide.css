@@ -223,8 +223,9 @@
 .xp-lobby-title { font-size: calc(56px * var(--lobby-text)); line-height: 1.08; letter-spacing: var(--ac-display-tracking); overflow-wrap: anywhere; }
 /* The author's line breaks stay where they were written. */
 .xp-lobby-sub { max-width: 30em; font-size: calc(24px * var(--lobby-text)); white-space: pre-line; overflow-wrap: anywhere; }
-/* How to join without the camera, smaller than the subtitle above it. */
-.xp-lobby-join { max-width: 34em; color: var(--xp-ink); font-size: calc(20px * var(--lobby-text)); line-height: 1.4; overflow-wrap: anywhere; }
+/* How to join without the camera, smaller than the subtitle above it. It is the way in for whoever cannot scan,
+   so it stays readable when long texts make the rest smaller. */
+.xp-lobby-join { max-width: 34em; color: var(--xp-ink); font-size: max(18px, calc(20px * var(--lobby-text))); line-height: 1.4; overflow-wrap: anywhere; }
 .xp-lobby-join strong { color: var(--xp-navy); font-weight: 700; white-space: nowrap; }
 .xp-lobby-copy > .xp-lobby-art { flex: 0 1 400px; min-height: 0; }
 .xp-lobby[data-art="left-out"] .xp-lobby-art { display: none; }
@@ -848,6 +849,8 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
    show which side is on the screen. They are not buttons here; "Volgende" goes to the next side. */
 .xp-canvas .xped-bps-tabs { gap: 12px; margin-top: 16px; }
 .xp-canvas .xped-bps-tab { display: grid; place-items: center; min-height: 56px; padding: 10px 16px; font-size: 20px; line-height: 1.25; text-align: center; cursor: default; }
+/* The sides that are not on the screen are names, not buttons: flat, on the sand of the slide. */
+.xp-canvas .xped-bps-tab:not(.is-active) { border-color: transparent; background: var(--xp-soft); color: var(--xp-muted); }
 .xp-canvas .xped-bps-panel { margin-top: 16px; padding: 24px 28px; }
 
 /* A written answer opened whole over the slide, as large as the room needs it. */
@@ -855,4 +858,4 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-card-dialog .el-dialog-header h2 { color: var(--xp-muted); }
 .xp-card-dialog .el-dialog-body > .xp-card-dialog-text { color: var(--xp-ink); font-size: clamp(22px, 2.5vw, 38px); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
 /* In the dialog the code below the QR code is as wide as the QR code too. */
-.xp-qr-dialog .xp-qr-code-big { box-sizing: border-box; width: min(400px, 74vw, 52dvh); }
+.xp-qr-dialog .xp-qr-code-big { box-sizing: border-box; width: min(400px, 74vw, 50dvh); }

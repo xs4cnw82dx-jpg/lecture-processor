@@ -112,3 +112,39 @@ def test_a_beamer_opened_again_shows_the_closing_card_of_the_session_that_just_e
     monkeypatch.setattr(elearning_live, '_now', lambda: later)
     afterwards = client.post(start, headers=_auth(), json={'keepEnded': True})
     assert afterwards.status_code == 201 and afterwards.json['session']['status'] == 'lobby'
+
+
+def test_the_division_of_a_slide_with_a_biopsychosocial_block_is_kept(live_env):  # noqa: F811
+    """The beamer shows the three sides on screens of their own; other screens and the server follow that division."""
+    client, db = live_env
+    course = model.validate_authored_expedition({
+        'title': 'Drie kanten', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl'], 'deliveryMode': 'presentation',
+        'modules': [{'id': 'mod_1', 'title': {'nl': 'Station 1'}, 'domain': 'bio', 'steps': [{
+            'id': 'stp_1', 'title': {'nl': 'Alles telt mee'},
+            'blocks': [
+                {'id': 'blk_intro', 'type': 'richtext', 'data': {'html': {'nl': '<p>Lichaam, hoofd en omgeving.</p>'}}},
+                {'id': 'blk_bps', 'type': 'bps_triad', 'data': {
+                    'title': {'nl': 'Drie kanten'}, 'bioBody': {'nl': 'Spieren.'},
+                    'psychoBody': {'nl': 'Gedachten.'}, 'socialBody': {'nl': 'Collega’s.'}}},
+                {'id': 'blk_after', 'type': 'richtext', 'data': {'html': {'nl': '<p>Daarna.</p>'}}},
+            ],
+        }]}],
+    })
+    course.update({'id': 'triad-course', 'owner_uid': 'owner'})
+    db.put('elearning_expeditions/triad-course', course)
+    code = client.post(START.format('triad-course'), headers=_auth(), json={}).json['session']['code']
+    patch = lambda data: client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=data)  # noqa: E731
+
+    starts = ['blk_intro', 'blk_bps#psycho', 'blk_bps#social']
+    kept = patch({'currentSlideIndex': 1, 'slideParts': {'slide': 1, 'count': 3, 'starts': starts}})
+    assert kept.status_code == 200 and kept.json['session']['slideParts'] == {'slide': 1, 'count': 3, 'starts': starts}
+    # Going back from the next slide arrives at the last side, as the server keeps the count.
+    assert patch({'slidePart': 99}).json['session']['slidePart'] == 2
+
+    # A side of a block that is not biopsychosocial, a side that does not start a screen, or sides out of order
+    # are no division of this slide.
+    for wrong in (['blk_intro', 'blk_intro#psycho'], ['blk_intro', 'blk_bps#bio'], ['blk_intro', 'blk_bps#social', 'blk_bps#psycho'],
+                  ['blk_intro', 'blk_bps#psycho', 'blk_bps#psycho'], ['blk_after', 'blk_bps#psycho']):
+        patch({'currentSlideIndex': 0})
+        refused = patch({'currentSlideIndex': 1, 'slideParts': {'slide': 1, 'count': len(wrong), 'starts': wrong}})
+        assert refused.status_code == 200 and refused.json['session']['slideParts'] is None, wrong

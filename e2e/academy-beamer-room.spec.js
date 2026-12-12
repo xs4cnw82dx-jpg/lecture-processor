@@ -124,9 +124,11 @@ test('a word cloud counts its pages in words, and long words break with a hyphen
 
 test('a clicker goes through the three sides of a biopsychosocial block, whose names the room can read', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1512, height: 982 });
-  const { goTo, slides } = await present(page, academyOrigin, request, () => {}, 'bedrijven-fysiek');
+  const { goTo, slides, code } = await present(page, academyOrigin, request, () => {}, 'bedrijven-fysiek');
   const index = slides.findIndex(slide => slide.blocks.some(block => block.type === 'bps_triad')) + 1;
   await goTo(index);
+  // The server keeps the division, so a presenter screen on another device shows the same sides.
+  await expect.poll(async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + code + '/presenter-state', { headers: AUTH })).json()).session.slideParts?.count).toBe(3);
   const tabs = page.locator('#xp-stage .xped-bps-tab');
   await expect(tabs).toHaveCount(3);
   // On the beamer the tabs only show which side is on the screen; the presenter goes on with Volgende.
@@ -136,14 +138,18 @@ test('a clicker goes through the three sides of a biopsychosocial block, whose n
   }
   const shown = page.locator('#xp-stage .xped-bps-tab.is-active');
   const names = await tabs.allTextContents();
+  const zooms = new Set();
   for (let side = 0; side < 3; side++) {
     await expect(shown).toHaveText(names[side]);
+    zooms.add(await page.locator('.xp-slide-content').getAttribute('data-zoom'));
     await expect(shown).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('.xp-slide-part')).toHaveText('Deel ' + (side + 1) + ' van 3');
     await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + index + ' /'));
     await page.keyboard.press('PageDown');
   }
   await expect(page.locator('#xp-slide-counter')).toHaveText(new RegExp('^' + (index + 1) + ' /'));
+  // The text keeps one size from side to side.
+  expect(zooms.size).toBe(1);
   // Back from the next slide arrives at the last side.
   await page.keyboard.press('PageUp');
   await expect(shown).toHaveText(names[2]);
@@ -210,6 +216,9 @@ test('the shortcuts name the keys of a clicker, Space, Home and End, which go to
   }
   await page.keyboard.press('Escape');
   await goTo(3);
+  // A module name that fits needs no tooltip.
+  await page.locator('#xp-station-pill').hover();
+  await expect(page.locator('#xp-station-pill')).not.toHaveAttribute('title', /.*/);
   await page.keyboard.press('End');
   await expect(page.locator('#xp-slide-counter')).toHaveText(slides.length + ' / ' + slides.length);
   await page.keyboard.press('Home');
@@ -247,6 +256,8 @@ test('closed answers are a chip with a lock, a cut module name can be read whole
     } }] });
   });
   await goTo(1);
+  // Pointing at a name that ends in "…" shows it whole.
+  await page.locator('#xp-station-pill').hover();
   await expect(page.locator('#xp-station-pill')).toHaveAttribute('title', long);
   await page.locator('#xp-btn-lock').click();
   const status = page.locator('.xp-poll-status');
