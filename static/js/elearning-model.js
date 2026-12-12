@@ -1258,17 +1258,68 @@
     return { text: shown ? map[shown] : '', lang: shown || lang, review: !!(shown && map._review && map._review[shown]) };
   }
 
+  // Slide texts that show another language's text because the language being edited has none yet (Academy).
+  var untranslated = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function sameText(a, b) {
+    var clean = function (text) { return String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim(); };
+    return clean(a) === clean(b);
+  }
+  /* Marks a slide text that shows `fallback` because the language being edited has no text of its own. Once it can
+     be typed in, it shows as not translated, and the keyboard or a click selects all of it, so typing replaces it
+     instead of adding to it. Leaving the shown text as it is keeps the translation empty, so the course still counts
+     it as missing (typedTranslation). */
+  function markUntranslated(node, fallback, description) {
+    if (!untranslated || !String(fallback || '').trim()) return node;
+    var known = untranslated.has(node);
+    untranslated.set(node, { text: fallback, description: description || '' });
+    if (typeable(node)) showUntranslated(node, true);
+    if (!known) {
+      node.addEventListener('focus', function () {
+        if (!node.classList.contains('el-untranslated')) return;
+        // After the click has put the caret, the whole text is chosen.
+        setTimeout(function () {
+          if (document.activeElement !== node || !node.classList.contains('el-untranslated')) return;
+          var range = document.createRange();
+          range.selectNodeContents(node);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }, 0);
+      });
+    }
+    return node;
+  }
+  function typeable(node) {
+    var editable = node.getAttribute('contenteditable');
+    return editable === 'true' || editable === 'plaintext-only' || editable === '';
+  }
+  function showUntranslated(node, shown) {
+    var mark = untranslated.get(node);
+    node.classList.toggle('el-untranslated', shown);
+    if (shown && mark.description) node.dataset.academyTip = mark.description;
+    else delete node.dataset.academyTip;
+  }
+  /* What a marked slide text stores after typing: nothing while it still reads as the text it shows from the other
+     language (`shown`, by default the text it was marked with), else what was typed. Other texts store `value`. */
+  function typedTranslation(node, value, shown) {
+    if (!untranslated || !untranslated.has(node)) return value;
+    var unchanged = sameText(value, shown === undefined ? untranslated.get(node).text : shown);
+    showUntranslated(node, unchanged);
+    return unchanged ? '' : value;
+  }
+
   function bindEditableText(node, placeholder, editable, onInput) {
     if (!editable) return node;
     node.contentEditable = 'plaintext-only';
     node.spellcheck = true;
     node.classList.add('el-inline-edit');
     node.setAttribute('data-placeholder', placeholder || '');
+    if (untranslated && untranslated.has(node)) showUntranslated(node, true);
     node.addEventListener('input', function () {
       // Browsers can represent a pasted or inserted line break with <br> or
       // a block. Read its visible separators without replacing the active DOM.
       var text = node.childElementCount ? node.innerText : node.textContent;
-      onInput(text === '\n' && !node.textContent ? '' : text);
+      onInput(typedTranslation(node, text === '\n' && !node.textContent ? '' : text));
     });
     return node;
   }
@@ -1726,6 +1777,8 @@
   function createExpeditionPreset(presetKey, title, defaultLang, options) {
     var lang = SUPPORTED_LANGS.indexOf(defaultLang) >= 0 ? defaultLang : 'nl';
     var cleanTitle = title || 'Untitled Expedition';
+    // The Academy names a course without a name in its own language, as the server does.
+    if (options && options.academy && !String(title || '').trim()) cleanTitle = lang === 'de' ? 'Unbenannte Expedition' : 'Expeditie zonder titel';
     var startTitle = loc('', '', '');
     startTitle[lang] = cleanTitle;
     var base = {
@@ -2220,6 +2273,8 @@
     setLocalized: setLocalized,
     notesIn: notesIn,
     bindEditableText: bindEditableText,
+    markUntranslated: markUntranslated,
+    typedTranslation: typedTranslation,
     ui: ui,
     detectBrowserLanguage: detectBrowserLanguage,
     parseTimestampSeconds: parseTimestampSeconds,

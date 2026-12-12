@@ -180,6 +180,8 @@
     });
     doc.addEventListener('pointerdown', close);
     doc.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+    // Typing in a field with a tip closes the tip: it would cover what is typed, and may no longer be true.
+    doc.addEventListener('beforeinput', event => { if (active?.contains(event.target)) close(); }, true);
     doc.addEventListener('scroll', close, true);
     root.addEventListener('resize', close);
   }

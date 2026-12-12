@@ -121,6 +121,30 @@
 [data-product="academy"] .el-tr-status.is-missing { --el-tr-status-soft: var(--theme-warning-soft); --el-tr-status-line: var(--theme-warning-line); --el-tr-status-ink: var(--theme-warning-ink); }
 [data-product="academy"] .el-tr-status.is-review { --el-tr-status-soft: var(--theme-accent-soft); --el-tr-status-line: var(--theme-accent-line); --el-tr-status-ink: var(--theme-accent-ink); }
 [data-product="academy"] .el-tr-status.is-done { --el-tr-status-soft: var(--theme-success-soft); --el-tr-status-line: var(--theme-success-line); --el-tr-status-ink: var(--theme-success-ink); }
+/* On the slide in Maken, a text shown in the course's other language until it is translated: the yellow of
+   "missing" as a dashed line under the words. */
+[data-product="academy"] #el-canvas-card .el-untranslated {
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: var(--theme-warning-ink);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.24em;
+  text-decoration-skip-ink: none;
+}
+/* The tip of a text that is not translated yet stays clear of the tools around it: above the text at its start, away
+   from the block's tools on the right, and below a paragraph, whose text tools stand above it. */
+@supports (position-area: top) {
+  :root[data-product="academy"]:has(.el-untranslated.academy-tip-target) .academy-control-tip { position-area: top span-right; justify-self: start; }
+  :root[data-product="academy"]:has(.xped-richtext-editor.el-untranslated.academy-tip-target) .academy-control-tip { position-area: bottom span-right; }
+}
+/* A translator's link: the Academy's logo where authors have the way back into the studio. */
+[data-product="academy"] .el-grant-brand { display: inline-flex; flex: none; align-items: center; min-height: 36px; margin-inline-end: 12px; }
+[data-product="academy"] .el-grant-brand .ac-brand-full { width: 132px; }
+@media (max-width: 720px) {
+  [data-product="academy"] .el-grant-brand .ac-brand-full { width: 96px; }
+}
+/* Why the editor did not open: a card with room at the sides on a phone. */
+[data-product="academy"] .el-editor-unavailable { box-sizing: border-box; max-width: calc(100% - 32px); }
 
 /* ==========================================================================
    Full-Viewport Studio Shell (elearning_builder.html)

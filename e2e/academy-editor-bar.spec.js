@@ -338,7 +338,7 @@ test('Vertalen in German names an answer\'s text and heads its live preview like
   expect(await label.evaluate(node => node.innerText)).toBe('Live-Schrittvorschau');
 });
 
-test('a translator\'s bar shows the way back and the name of the expedition in full when there is room', async ({ academyPage: page, academyOrigin, request }) => {
+test('a translator\'s bar shows the Academy and the name of the expedition in full when there is room', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await makeCourse(request, academyOrigin, { title: 'Sterk aan het werk' });
   const invitation = await request.post(academyOrigin + '/api/elearning/expeditions/' + course.id + '/sharing', {
     headers: AUTH, data: { action: 'create_grant', role: 'translate', targetLanguage: 'de' },
@@ -349,13 +349,14 @@ test('a translator\'s bar shows the way back and the name of the expedition in f
     await page.setViewportSize({ width, height: 900 });
     await page.goto(academyOrigin + grant.urlPath);
     await expect(page.locator('#el-mode-translate')).toBeVisible();
-    for (const selector of ['#el-back-link > span', '#el-title-shown']) {
-      const node = page.locator(selector);
-      await expect(node).toBeVisible();
-      expect(await node.evaluate(item => item.scrollWidth <= item.clientWidth), selector + ' at ' + width).toBe(true);
-    }
-    await expect(page.locator('#el-back-link > span')).toHaveText('Expedities');
-    await expect(page.locator('#el-title-shown')).toHaveText('Sterk aan het werk');
+    // The link opens this translation only: the bar shows the Academy's logo, with no way into the studio.
+    await expect(page.locator('.el-grant-brand')).toBeVisible();
+    await expect(page.locator('#el-back-link')).toBeHidden();
+    await expect(page.locator('.el-topbar').getByRole('link')).toHaveCount(0);
+    const name = page.locator('#el-title-shown');
+    await expect(name).toBeVisible();
+    expect(await name.evaluate(item => item.scrollWidth <= item.clientWidth), 'name at ' + width).toBe(true);
+    await expect(name).toHaveText('Sterk aan het werk');
   }
 });
 

@@ -1172,6 +1172,7 @@
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     strip.scrollTo({ left: strip.scrollLeft + box.left - frame.left - (frame.width - box.width) / 2, behavior: smooth && !reduced ? 'smooth' : 'auto' });
   }
+  let shownOnArrival = false;
   function showView(chosen = false) {
     if (teamPage || !workspace) return;
     const anchors = [...content.querySelectorAll('[data-view]')];
@@ -1191,6 +1192,25 @@
     }
     if (['delen', 'instellingen'].includes(selected.dataset.view)) void loadSharing();
     if (selected.dataset.view === 'versies') void loadHistory();
+    // Coming from Delen in the editor, the keyboard starts in the sharing panel, unless it already went somewhere
+    // while the page loaded. Other addresses of a tab open it without moving the page or focus.
+    let arrival = '';
+    if (!shownOnArrival) {
+      try {
+        arrival = sessionStorage.getItem('xped-arrive-at') || '';
+        sessionStorage.removeItem('xped-arrive-at');
+      } catch { /* The page opens as usual. */ }
+    }
+    const untouched = !document.activeElement || document.activeElement === document.body;
+    if (!chosen && untouched && arrival === selected.dataset.view) {
+      const heading = $(selected.dataset.view).querySelector('h2');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    shownOnArrival = true;
   }
   async function loadSharing(refresh = false) {
     if (sharing && !refresh) return;

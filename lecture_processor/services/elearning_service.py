@@ -672,7 +672,8 @@ def create_expedition(runtime):
     _require_author(runtime, user)
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
-        normalized = model.validate_authored_expedition(raw, unique_ids=current_app.config.get('XPED_ACADEMY'))
+        academy = current_app.config.get('XPED_ACADEMY')
+        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy)
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -778,7 +779,10 @@ def lease(runtime, expedition_id: str):
         active = cur_lease.get('expires_at', 0) > now()
         is_mine = active and cur_lease.get('user_id') == who['id'] and cur_lease.get('session') == session_hdr
         if action == 'release':
-            if is_mine:
+            # A page that names the turn it held gives back only that one, not a later turn of the same tab.
+            given = body.get('lease_token')
+            if is_mine and (given is None or secrets.compare_digest(
+                    str(cur_lease.get('token_hash', '')), _digest(str(given)))):
                 unit.update_fields(path, {'lease': {}})
             return {'released': True, 'revision': current.get('revision', 1)}
         if active and not is_mine and not body.get('takeover'):
@@ -826,8 +830,9 @@ def save_expedition(runtime, expedition_id: str):
     def txn(unit):
         _, current, role, who, _ = access(runtime, expedition_id, 'edit', unit=unit)
         body = payload()
+        academy = current_app.config.get('XPED_ACADEMY')
         normalized = _once(validated, lambda: model.validate_authored_expedition(
-            body, current, unique_ids=current_app.config.get('XPED_ACADEMY')))
+            body, current, unique_ids=academy, keep_title=academy))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
