@@ -64,21 +64,28 @@ test('pictures an author uploaded for a picture question show on the phone', asy
     return route.fulfill({ response, json: data });
   });
   const asked = [];
-  await page.route('**/api/elearning/public/live/*/assets/*', route => {
+  let busy = 1;
+  await page.route('**/api/elearning/public/live/*/assets/**', route => {
     const where = new URL(route.request().url()).pathname;
     asked.push(where);
     // The last picture is gone, as after the session or once its author removed it.
     if (where.endsWith('ast_upload_2')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
-    return route.fulfill({ status: 200, contentType: 'image/webp', body: PICTURE });
+    // Storage cannot give the second picture the first time; it is still there.
+    if (where.endsWith('ast_upload_1') && route.request().method() === 'GET' && busy-- > 0) {
+      return route.fulfill({ status: 503, headers: { 'Retry-After': '1' }, contentType: 'application/json', body: '{}' });
+    }
+    return route.fulfill({ status: 200, contentType: 'image/webp', body: route.request().method() === 'HEAD' ? '' : PICTURE });
   });
   try {
     await join(page, academyOrigin, live.code);
     await live.patch({ currentSlideIndex: live.index('blk_beeld') });
     const pictures = page.locator('[data-block-id="blk_beeld"] .xped-picture-art img');
     await expect(page.locator('[data-block-id="blk_beeld"] .xped-picture-card')).toHaveCount(3, { timeout: 8000 });
-    // Two pictures, and no broken image where the third one was.
-    await expect(pictures).toHaveCount(2);
-    await expect.poll(() => pictures.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+    // The second picture arrives once storage gives it; the third one is gone and leaves no broken image.
+    await expect(pictures).toHaveCount(2, { timeout: 10000 });
+    await expect.poll(() => pictures.evaluateAll(images => images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0)), { timeout: 10000 }).toBe(true);
+    // Asked, asked about without the picture, and asked again.
+    expect(asked.filter(where => where.endsWith('ast_upload_1')).length).toBeGreaterThanOrEqual(3);
     expect([...new Set(asked)].sort()).toEqual([0, 1, 2].map(index => '/api/elearning/public/live/' + live.code + '/assets/ast_upload_' + index));
   } finally { await context.close(); }
 });

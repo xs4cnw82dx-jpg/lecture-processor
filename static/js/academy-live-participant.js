@@ -525,6 +525,32 @@
     return own && own.kind && own.kind !== 'none' ? own : media;
   }
 
+  /* A picture the author uploaded. One that storage could not give yet is asked for again a few times, two seconds
+     apart, as in the player; a short question without the picture first tells one that is gone (the session is
+     over, or the author removed it) apart, and that one leaves no broken image behind. */
+  var PICTURE_TRIES = 4;
+  function uploadedSource(img, url) {
+    var tries = 0;
+    function later() {
+      setTimeout(function () {
+        // Another address, so the browser asks the server again instead of repeating its failed answer.
+        if (img.isConnected) img.src = url + '?retry=' + tries;
+      }, 2000);
+    }
+    img.onerror = function () {
+      if (tries >= PICTURE_TRIES) {
+        img.remove();
+        return;
+      }
+      tries += 1;
+      fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (response) {
+        if (response.ok) later();
+        else img.remove();
+      }, later);
+    };
+    img.src = url;
+  }
+
   function picture(media, className) {
     var uploaded = !!(media && media.kind === 'asset' && media.assetId);
     if (!uploaded && (!media || media.kind !== 'xped' || !media.staticPath)) return null;
@@ -534,11 +560,9 @@
     // A picture the author uploaded comes through this session, for as long as it runs; in the editor's phone
     // preview it comes from the editor.
     if (uploaded) {
-      // A picture that is gone, for example once the session is over, leaves no broken image behind.
-      img.onerror = function () { img.remove(); };
       var preview = window.XpedPhonePreview;
       if (preview && preview.assetUrl && preview.setMediaSource) preview.setMediaSource(img, preview.assetUrl(media.assetId));
-      else img.src = '/api/elearning/public/live/' + encodeURIComponent(state.code) + '/assets/' + encodeURIComponent(media.assetId);
+      else uploadedSource(img, '/api/elearning/public/live/' + encodeURIComponent(state.code) + '/assets/' + encodeURIComponent(media.assetId));
       return img;
     }
     // A room full of phones loads the light WebP; the original is only a fallback.
