@@ -90,7 +90,7 @@ test('the content-language selector follows the saved fields of the active cours
   }
   const before = await germanCoverage();
   // From this width the selector names the content language in full.
-  await page.setViewportSize({width:1440, height:900});
+  await page.setViewportSize({width:1600, height:900});
   await page.goto(url + '/bewerken');
   await expect(page.locator('#el-exp-title')).toBeEnabled();
   const lang = page.getByRole('button', {name:/^Inhoudstaal:/});

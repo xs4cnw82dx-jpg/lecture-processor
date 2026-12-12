@@ -139,7 +139,7 @@
 .ac-editor-crumbs a { color: inherit; text-decoration: none; }
 .ac-editor-crumbs a:hover { text-decoration: underline; }
 .ac-editor-crumbs > svg, .ac-editor-library { flex: none; }
-.ac-editor-crumbs #el-back-link { min-width: 0; max-width: 13ch; font-weight: 500; }
+.ac-editor-crumbs #el-back-link { min-width: 0; font-weight: 500; }
 .ac-editor-crumbs #el-back-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-editor-view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-product="academy"] #el-save-state.is-saving::before {
@@ -152,9 +152,6 @@
 @keyframes ac-editor-saved { from { color: var(--theme-ink); } to { color: var(--theme-muted); } }
 @media (prefers-reduced-motion: reduce) {
   [data-product="academy"] #el-save-state.is-saving::before, [data-product="academy"] #el-save-state.is-live { animation: none; }
-}
-@media (max-width: 1150px) {
-  .ac-editor-library, .ac-editor-crumbs > svg { display: none; }
 }
 @media (min-width: 1024px) {
   html[data-product="academy"] body.el-studio-body:has(> .ac-rail) { padding-inline-start: 64px; }
@@ -454,6 +451,49 @@
   line-height: 1.35;
 }
 [data-product="academy"] .el-outline-rail .academy-builder-metric { display: block; }
+/* The buttons that move a step or a station take no room of their own: with a mouse they come up over the end of
+   the name under the pointer, or when the keyboard reaches them, so names keep the whole row. They stop before the
+   icons at the end of a step (note, jump without destination, status), and stand beside the first line of a
+   station's name. They can only be under the pointer while their row is, so they take the click there. A touch
+   screen keeps them in the row, where a finger reaches them. */
+@media (min-width: 921px) and (hover: hover) {
+  [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) { position: relative; }
+  [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) > .el-rail-move {
+    --rail-move-bg: var(--theme-surface-soft);
+    position: absolute; inset-inline-end: 4px; top: 3px; z-index: 1;
+    padding: 2px; border-radius: var(--ac-radius-control); background: var(--rail-move-bg);
+    box-shadow: -10px 0 8px -2px var(--rail-move-bg);
+    opacity: 0;
+  }
+  /* The end of a step's row: the status dot (6px), and a note (13px) or a missing jump (14px), 8px apart. */
+  [data-product="academy"] .el-outline-rail .el-step-line { --trail-note: 0px; --trail-jump: 0px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > .el-note-icon) { --trail-note: 21px; }
+  [data-product="academy"] .el-outline-rail .el-step-line:has(> .el-step-row > svg[role="img"]) { --trail-jump: 22px; }
+  [data-product="academy"] .el-outline-rail .el-step-line > .el-rail-move {
+    inset-inline-end: calc(22px + var(--trail-note) + var(--trail-jump)); top: 50%; translate: 0 -50%;
+  }
+  [data-product="academy"] .el-outline-rail .el-step-line.is-active > .el-rail-move { --rail-move-bg: var(--ac-selected); }
+  [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head):hover > .el-rail-move,
+  [data-product="academy"] .el-outline-rail .el-rail-move:focus-within { opacity: 1; }
+  [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active):hover > .el-step-row { background: var(--theme-surface-soft); }
+}
+/* In the narrow outline only the chosen step shows its move buttons: they are its Tab stops (elearning-builder.js). */
+@media (max-width: 920px) {
+  [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active) .el-rail-move { display: none; }
+}
+/* A touch screen beside the canvas shows the move buttons, a finger wide, only on the chosen step and its station,
+   so the other names keep the row. The others stay for screen readers, out of sight. */
+@media (min-width: 921px) and (hover: none) {
+  [data-product="academy"] .el-outline-rail .el-step-line:not(.is-active) > .el-rail-move,
+  [data-product="academy"] .el-outline-rail .el-module-group:not(:has(.el-step-line.is-active)) > .el-module-head > .el-rail-move {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  /* On the chosen step and its station they take a line of their own under the name. */
+  [data-product="academy"] .el-outline-rail .el-step-line.is-active,
+  [data-product="academy"] .el-outline-rail .el-module-group:has(.el-step-line.is-active) > .el-module-head { flex-wrap: wrap; }
+  [data-product="academy"] .el-outline-rail .el-step-line.is-active > .el-rail-move,
+  [data-product="academy"] .el-outline-rail .el-module-group:has(.el-step-line.is-active) > .el-module-head > .el-rail-move { flex-basis: 100%; justify-content: flex-end; }
+}
 
 /* The labels of the settings tabs start at the panel's gutter, in line with the headings below (14px, as
    #el-inspector-body). A tab reaches 4px past its label on each side, so the line under the chosen tab and the
@@ -491,16 +531,89 @@
 [data-product="academy"] .el-topbar .el-save-retry { display: inline-flex; flex: none; align-items: center; gap: 5px; padding-inline: 10px; white-space: nowrap; }
 [data-product="academy"] .el-topbar .el-save-retry[hidden] { display: none; }
 .ac-editor-status { display: contents; }
-/* The visibility of the course and its save state read as one line: Privé · Opgeslagen. */
-[data-product="academy"] #el-share-visibility:not([hidden]) + .el-save-chip::before { content: "·"; margin-inline-end: 5px; color: var(--theme-muted); }
+/* The visibility of the course and its save state read as one line: Privé · Opgeslagen. The dot belongs to the
+   visibility, so a save state in colour (Elders geopend) keeps its own box. */
+[data-product="academy"] #el-share-visibility:not([hidden]):has(+ .el-save-chip:not([hidden], :empty))::after { content: "·"; content: "·" / ""; margin-inline-start: 6px; color: var(--theme-muted); }
 [data-product="academy"] .el-save-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- The top bar from 721px: the name, the mode tabs and the tools never cover each other ---- */
+@media (min-width: 921px) {
+  /* The tools keep the room they need. The mode tabs stay in the middle while there is room and move aside before
+     anything overlaps; the name of the expedition takes what is left. */
+  [data-product="academy"] .el-topbar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+}
+@media (min-width: 721px) {
+  [data-product="academy"] .el-topbar #el-edit-lang-host .el-dd-label { white-space: nowrap; }
+  /* The way back keeps its name; the name of the expedition gives way first. */
+  [data-product="academy"] .el-topbar .ac-editor-crumbs { flex: none; }
+  /* The name reads on one line and ends in "…" when it is longer than its room. A field cannot end in "…", so the
+     shown name lies over the field until the field is written in; the field is as wide as the name. */
+  [data-product="academy"] .el-topbar .el-title-wrap {
+    display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, max-content); grid-auto-columns: max-content; grid-auto-flow: column;
+    align-items: center; justify-content: start; column-gap: 8px;
+  }
+  [data-product="academy"] .el-topbar .el-title-wrap :is(.el-title-input, .el-title-shown) { grid-area: 1 / 1; }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input { width: 0; min-width: 100%; max-width: none; color: transparent; }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input:focus { color: var(--theme-ink); }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-shown {
+    display: block; z-index: 1; min-width: 0; padding: 5px 8px; border: 1px solid transparent; overflow: hidden;
+    color: var(--theme-ink); font: var(--xped-weight-semibold) 15px/1.35 var(--xped-font-body); letter-spacing: -.005em;
+    text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
+  /* Without a name the field keeps room to click into. */
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-shown:empty { min-width: 8rem; }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input:focus + .el-title-shown { visibility: hidden; }
+  /* A name that only reads (someone else edits) takes the pointer itself, for its tip. */
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input:disabled + .el-title-shown { pointer-events: auto; }
+}
+/* With forced colours the field shows the name itself; the shown name only keeps the room, so it is not drawn twice. */
+@media (min-width: 721px) and (forced-colors: active) {
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-input { color: CanvasText; }
+  [data-product="academy"] .el-topbar .el-title-wrap .el-title-shown { visibility: hidden; }
+}
+/* As the window narrows the bar gives the name of the expedition room one label at a time, so its room shrinks
+   gradually (the content language follows in elearning-builder.js: "Inhoudstaal:" goes below 1600px, the percentage
+   below 1440px). Labels that go keep their names as tips and for screen readers. */
+@media (max-width: 1519.98px) {
+  .ac-editor-library, .ac-editor-crumbs > svg { display: none; }
+}
+/* A translator's bar has no tools of Maken and keeps the name of its way back. */
+@media (min-width: 721px) and (max-width: 1359.98px) {
+  [data-product="academy"] .el-topbar:has(.el-mode-tab[data-mode="edit"]:not([hidden])) .ac-editor-crumbs #el-back-link { width: var(--ac-control-h-md, 36px); padding-inline: 0; justify-content: center; }
+  [data-product="academy"] .el-topbar:has(.el-mode-tab[data-mode="edit"]:not([hidden])) #el-back-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Below 1280px the save state stands under the name, so a long state (Anderswo geöffnet) does not take the name's
+   room; whether the expedition is private is on the course page and under Delen. */
+@media (min-width: 921px) and (max-width: 1279.98px) {
+  [data-product="academy"] .el-topbar .el-title-wrap { grid-auto-flow: row; row-gap: 1px; align-content: center; }
+  [data-product="academy"] .el-topbar .el-title-wrap :is(.el-title-input, .el-title-shown) { padding-block: 2px; }
+  [data-product="academy"] .el-topbar .ac-editor-status { display: flex; grid-row: 2; align-items: center; gap: 6px; min-width: 0; padding-inline: 9px; }
+  [data-product="academy"] .el-topbar #el-share-visibility { display: none; }
+  [data-product="academy"] .el-topbar .el-mode-tab { padding-inline: 10px; }
+}
+/* Presenteren keeps its name from 1024px and on a touch screen. Narrower, with a mouse, it shows its icon; its name is
+   its tip and stays for screen readers. */
+@media (min-width: 721px) and (max-width: 1023.98px) and (hover: hover) {
+  [data-product="academy"] .el-topbar #el-present-btn { width: var(--ac-control-h-md, 36px); padding-inline: 0; justify-content: center; }
+  [data-product="academy"] .el-topbar .el-present-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* With the mode tabs on a row of their own, the name and the tools keep some air between them. */
+@media (min-width: 721px) and (max-width: 920px) {
+  [data-product="academy"] .el-topbar { column-gap: 12px; }
+}
+/* Outside Maken its tools (content language, undo, redo) keep their room unseen, so the mode tabs stay in place
+   (elearning-builder.js, showMakingTool). With the mode tabs on their own row nothing moves, and the tools go. */
+[data-product="academy"] .el-topbar .is-out-of-mode { visibility: hidden; }
+@media (max-width: 920px) {
+  [data-product="academy"] .el-topbar .is-out-of-mode { display: none; }
+}
 
 @media (min-width: 721px) {
   [data-product="academy"] .el-topbar:has(.el-save-retry:not([hidden])) {
     min-height: 58px; height: auto; padding-block: 4px;
   }
   [data-product="academy"] .el-title-wrap:has(.el-save-retry:not([hidden])) {
-    display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2px;
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; align-content: center; gap: 2px;
   }
   [data-product="academy"] .ac-editor-status:has(.el-save-retry:not([hidden])) {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
@@ -762,6 +875,45 @@
 @media (max-width: 520px) {
   /* One field per line; the switch and the bin share the last one. */
   [data-product="academy"] .el-items-row > .el-items-cell:is(.is-category, .is-domain, .is-lowLabel, .is-highLabel) { grid-column: 1 / -1; }
+}
+
+/* ---- On a phone: fields of at least 16px, so Safari on iOS does not zoom in on every field, and colour dots a finger
+   can hit. The dot keeps its size; its button around it is 44px. ---- */
+@media (max-width: 780px) {
+  html[data-product="academy"] body :is(#el-exp-title, #el-title-shown, #el-author-notes, #el-presenter-notes) { font-size: 16px; }
+  html[data-product="academy"] body :is(.el-inspector, #ac-step-dialog, #el-canvas-card) .el-field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) { font-size: 16px; }
+  [data-product="academy"] #el-canvas-card :is(.xped-caption, .xped-stat-caption, .xped-stat-source, .xped-feedback-box, .xped-callout-title, .xb-tile-name).el-inline-edit,
+  [data-product="academy"] #el-canvas-card .xped-richtext-editor { font-size: 16px; }
+  /* Texts without a size of their own take the size around them, at least 16px. */
+  [data-product="academy"] #el-canvas-card .el-inline-edit:not([class*="xped-"], [class*="xb-"]) { font-size: max(16px, 1em); }
+}
+@media (max-width: 920px) {
+  [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) > .el-dot-trigger:not(.is-shown) { width: 44px; height: 44px; margin-inline: -10px; border-color: transparent; background: transparent; }
+  [data-product="academy"] .el-outline-rail :is(.el-step-line, .el-module-head) > .el-dot-trigger:not(.is-shown):hover { transform: none; border-color: transparent; background: transparent; }
+  /* A station's dot stays beside the first line of its name; its button reaches over the space around the head. */
+  [data-product="academy"] .el-outline-rail .el-module-head > .el-dot-trigger:not(.is-shown) { margin-block: -11px; }
+  /* A colour of the step's own keeps its ring, now around the dot. */
+  [data-product="academy"] .el-outline-rail .el-dot-trigger.is-step-dot.is-custom .xped-domain-dot { box-shadow: 0 0 0 5px var(--theme-surface), 0 0 0 6px var(--theme-control-border); }
+}
+
+/* A point on a picture: its name and its icon buttons on one line, as the other lists in the settings. */
+[data-product="academy"] .el-inspector .el-insp-card[data-pin-id] > .el-insp-card-head { flex-wrap: nowrap; }
+[data-product="academy"] .el-inspector .el-insp-card[data-pin-id] > .el-insp-card-head > .el-btn { flex: none; white-space: nowrap; }
+
+/* The step's settings: while more settings follow below, they fade out under the space above Klaar and the line
+   above Klaar waits until the end is reached (elearning-builder.js, markStepDialogEnd), so a section's line never
+   stands right above it as a second line. */
+[data-product="academy"] #ac-step-dialog .el-dialog-body:not(.is-at-end) > .el-dash-actions:last-child { border-top-color: transparent; }
+[data-product="academy"] #ac-step-dialog .el-dialog-body:not(.is-at-end) > .el-dash-actions:last-child::before {
+  content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: 32px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--theme-surface));
+}
+
+/* The live preview in Vertalen is headed like the texts beside it, without capitals; its language is a small label. */
+[data-product="academy"] .el-tr-preview-label { align-items: center; color: var(--theme-ink); font: 700 15px/1.3 var(--ac-font); letter-spacing: normal; text-transform: none; }
+[data-product="academy"] #el-tr-preview-lang-tag {
+  padding: 1px 8px; border: 1px solid var(--theme-line); border-radius: var(--ac-radius-round, 999px); background: var(--theme-surface-soft);
+  color: var(--theme-muted-strong); font: var(--xped-weight-semibold) 12px/1.4 var(--ac-font);
 }
 
 .el-picker-split:has(.el-picker-preview-pane[hidden]) { grid-template-columns: minmax(0, 1fr); }

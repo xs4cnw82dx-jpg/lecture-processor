@@ -119,7 +119,12 @@ def locale_context():
     locale = language()
     return dict(academy_locale=locale, xped_t=translate,
                 xped_copy=lambda nl, de: de if locale == 'de' else nl,
-                xped_messages_url=messages_url)
+                xped_messages_url=messages_url, xped_t_all=translations)
+
+
+def translations(*keys):
+    """The given messages in every Academy language, for a page that shows course content in another language."""
+    return {code: {key: _all_messages(code)[key] for key in keys} for code in LANGUAGES}
 
 
 @academy_language_bp.get('/academy/messages/<language_code>/<section>.js')

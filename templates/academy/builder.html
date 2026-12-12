@@ -8,6 +8,7 @@
   data-grant-token="{{ grant_token }}"
   data-initial-mode="{{ initial_mode }}"
   data-instagram-posts="{{ url_for('static', filename='data/xped-instagram-posts.json') }}"
+  data-end-card-samples='{{ xped_t_all("endCards.pointPlaceholder", "endCards.helpPlaceholder", "endCards.exampleQuestion", "endCards.exampleAnswer")|tojson }}'
 {% endblock %}
 {% block title %}{% if initial_mode == 'translate' %}{{ 'Übersetzen' if academy_locale == 'de' else 'Vertalen' }}{% else %}{{ 'Expedition bearbeiten' if academy_locale == 'de' else 'Expeditie bewerken' }}{% endif %} · xPED Academy{% endblock %}
 {% block body %}
@@ -43,9 +44,9 @@
 
     <div class="el-topbar-center">
       <div class="el-mode-tabs" role="tablist" aria-label="{{ tr("Workspace mode") }}">
-        <button type="button" role="tab" class="el-mode-tab is-active" data-mode="edit" aria-selected="true">{{ tr("Create") }}</button>
-        <button type="button" role="tab" class="el-mode-tab" data-mode="translate" aria-selected="false">{{ tr("Translate") }}</button>
-        <button type="button" role="tab" class="el-mode-tab" data-mode="preview" aria-selected="false">{{ tr("Preview") }}</button>
+        <button type="button" role="tab" class="el-mode-tab is-active" id="el-mode-tab-edit" data-mode="edit" aria-selected="true" aria-controls="el-mode-edit">{{ tr("Create") }}</button>
+        <button type="button" role="tab" class="el-mode-tab" id="el-mode-tab-translate" data-mode="translate" aria-selected="false" aria-controls="el-mode-translate" tabindex="-1">{{ tr("Translate") }}</button>
+        <button type="button" role="tab" class="el-mode-tab" id="el-mode-tab-preview" data-mode="preview" aria-selected="false" aria-controls="el-mode-preview" tabindex="-1">{{ tr("Preview") }}</button>
       </div>
     </div>
 
