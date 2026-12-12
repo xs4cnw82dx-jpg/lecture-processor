@@ -121,6 +121,16 @@
 [data-product="academy"] .el-tr-status.is-missing { --el-tr-status-soft: var(--theme-warning-soft); --el-tr-status-line: var(--theme-warning-line); --el-tr-status-ink: var(--theme-warning-ink); }
 [data-product="academy"] .el-tr-status.is-review { --el-tr-status-soft: var(--theme-accent-soft); --el-tr-status-line: var(--theme-accent-line); --el-tr-status-ink: var(--theme-accent-ink); }
 [data-product="academy"] .el-tr-status.is-done { --el-tr-status-soft: var(--theme-success-soft); --el-tr-status-line: var(--theme-success-line); --el-tr-status-ink: var(--theme-success-ink); }
+/* On the slide in Maken, a text shown in the course's other language until it is translated: the yellow of
+   "missing" as a dashed line under the words. */
+[data-product="academy"] #el-canvas-card .el-untranslated {
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: var(--theme-warning-ink);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.24em;
+  text-decoration-skip-ink: none;
+}
 
 /* ==========================================================================
    Full-Viewport Studio Shell (elearning_builder.html)

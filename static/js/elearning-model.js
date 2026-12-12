@@ -1258,17 +1258,46 @@
     return { text: shown ? map[shown] : '', lang: shown || lang, review: !!(shown && map._review && map._review[shown]) };
   }
 
+  // Slide texts that show another language's text because the language being edited has none yet (Academy).
+  var untranslated = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function sameText(a, b) {
+    var clean = function (text) { return String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim(); };
+    return clean(a) === clean(b);
+  }
+  /* Marks a slide text that shows `fallback` because the language being edited has no text of its own. Once it can
+     be typed in (bindEditableText) it shows as not translated. Typing in it writes the translation; leaving the
+     shown text as it is keeps the translation empty, so the course still counts it as missing. */
+  function markUntranslated(node, fallback, description) {
+    if (!untranslated || !String(fallback || '').trim()) return node;
+    untranslated.set(node, { text: fallback, description: description || '' });
+    if (node.classList.contains('el-inline-edit')) showUntranslated(node, true);
+    return node;
+  }
+  function showUntranslated(node, shown) {
+    var mark = untranslated.get(node);
+    node.classList.toggle('el-untranslated', shown);
+    if (shown && mark.description) node.dataset.academyTip = mark.description;
+    else delete node.dataset.academyTip;
+  }
+
   function bindEditableText(node, placeholder, editable, onInput) {
     if (!editable) return node;
     node.contentEditable = 'plaintext-only';
     node.spellcheck = true;
     node.classList.add('el-inline-edit');
     node.setAttribute('data-placeholder', placeholder || '');
+    if (untranslated && untranslated.has(node)) showUntranslated(node, true);
     node.addEventListener('input', function () {
       // Browsers can represent a pasted or inserted line break with <br> or
       // a block. Read its visible separators without replacing the active DOM.
       var text = node.childElementCount ? node.innerText : node.textContent;
-      onInput(text === '\n' && !node.textContent ? '' : text);
+      var value = text === '\n' && !node.textContent ? '' : text;
+      if (untranslated && untranslated.has(node)) {
+        var unchanged = sameText(value, untranslated.get(node).text);
+        showUntranslated(node, unchanged);
+        if (unchanged) value = '';
+      }
+      onInput(value);
     });
     return node;
   }
@@ -1726,6 +1755,8 @@
   function createExpeditionPreset(presetKey, title, defaultLang, options) {
     var lang = SUPPORTED_LANGS.indexOf(defaultLang) >= 0 ? defaultLang : 'nl';
     var cleanTitle = title || 'Untitled Expedition';
+    // The Academy names a course without a name in its own language, as the server does.
+    if (options && options.academy && !String(title || '').trim()) cleanTitle = lang === 'de' ? 'Unbenannte Expedition' : 'Expeditie zonder titel';
     var startTitle = loc('', '', '');
     startTitle[lang] = cleanTitle;
     var base = {
@@ -2220,6 +2251,7 @@
     setLocalized: setLocalized,
     notesIn: notesIn,
     bindEditableText: bindEditableText,
+    markUntranslated: markUntranslated,
     ui: ui,
     detectBrowserLanguage: detectBrowserLanguage,
     parseTimestampSeconds: parseTimestampSeconds,

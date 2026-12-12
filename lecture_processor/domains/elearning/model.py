@@ -317,10 +317,38 @@ def require_unique_structure(course: dict, stored=None) -> None:
         raise ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 400)
 
 
-def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False) -> dict:
-    """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is."""
+UNTITLED_COURSE = {'nl': 'Expeditie zonder titel', 'de': 'Unbenannte Expedition', 'en': 'Untitled Expedition'}
+
+
+def _has_title(title: object) -> bool:
+    if isinstance(title, dict):
+        return any(safe_text(title.get(lang), 200).strip() for lang in SUPPORTED_LANGUAGES)
+    return bool(safe_text(title, 200).strip())
+
+
+def _kept_title(raw: dict, stored: object) -> str:
+    """The name of a course that arrives without one: the name it had, else the title of its start page, else
+    "untitled" in its own language."""
+    previous = safe_text(stored.get('title'), 200).strip() if isinstance(stored, dict) else ''
+    if previous:
+        return previous
+    lang = normalize_lang(raw.get('defaultLanguage', 'nl'))
+    start = raw.get('startPage') if isinstance(raw.get('startPage'), dict) else {}
+    start_title = start.get('title')
+    if isinstance(start_title, dict):
+        start_title = start_title.get(lang)
+    return safe_text(start_title, 200).strip() or UNTITLED_COURSE[lang]
+
+
+def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False) -> dict:
+    """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is.
+
+    With `keep_title` (Academy), a course sent without a name keeps the name it had instead of an English
+    placeholder."""
     token = _stored_drawings.set(drawing_markups(stored))
     try:
+        if keep_title and isinstance(raw, dict) and not _has_title(raw.get('title')):
+            raw = {**raw, 'title': _kept_title(raw, stored)}
         # Older authoring clients send only the plain course title when editing a step.
         if isinstance(raw, dict) and isinstance(stored, dict) and isinstance(raw.get('title'), str):
             titles = dict(stored.get('localizedTitle') or {})

@@ -381,13 +381,22 @@
     var opts = Object.assign({}, options);
     opts.headers = Object.assign({ 'X-Elearning-Session': state.sessionId }, opts.headers);
     if (typeof opts.body === 'string') opts.headers['Content-Type'] = 'application/json';
+    var sent;
     if (grantToken) {
       if (state.grantAccessToken) opts.headers['X-Elearning-Access'] = state.grantAccessToken;
-      return fetch(url, opts);
+      sent = fetch(url, opts);
+    } else {
+      if (!accountSession || leavingAccount) throw new Error(uiText('Sign in required'));
+      accountSession.assertCurrent();
+      sent = authClient.authFetch(url, opts);
     }
-    if (!accountSession || leavingAccount) throw new Error(uiText('Sign in required'));
-    accountSession.assertCurrent();
-    return authClient.authFetch(url, opts);
+    // The Academy says in its own language that the connection is gone, not in the browser's ("Failed to fetch").
+    return !academyUi ? sent : sent.catch(function (error) {
+      if (!(error instanceof TypeError)) throw error;
+      var offline = new Error(uiText('shared.offline'));
+      offline.offline = true;
+      throw offline;
+    });
   }
 
   // A proxy or gateway can answer with an HTML page. Read the body as JSON only when it is
@@ -404,7 +413,9 @@
     var resp = await request(url, opts);
     var data = await readJson(resp);
     if (!resp.ok || !data) {
-      var err = new Error(serverError(data, uiText('Request failed (') + resp.status + ')'));
+      // The Academy names no status code: a gateway page or an empty answer says only that it did not work.
+      var err = new Error(serverError(data, academyUi ? uiText('The request could not be completed. Please try again.')
+        : uiText('Request failed (') + resp.status + ')'));
       err.status = resp.status;
       err.data = data;
       throw err;
@@ -483,12 +494,49 @@
     return { label: label || uiText('change'), snapshot: clone(state.exp), target: clone(state.selectedTarget), blockId: state.selectedBlockId };
   }
 
+  /* Chrome keeps the letters typed on a slide together for Cmd/Ctrl+Z only while nothing else on the page changes;
+     every change around the text starts a new step, so undo took one letter at a time. In the Academy the editor
+     stores each keystroke at once, but updates the rest of the page (outline, save state, reading time, the undo
+     buttons) when the typing pauses or the text is left. */
+  var typingJobs = [];
+  var typingTimer = 0;
+  function typingOnSlide() {
+    var active = document.activeElement;
+    return !!academyUi && !!active && active.isContentEditable && canvasCardEl.contains(active);
+  }
+  function afterTyping(job) {
+    if (!typingOnSlide()) {
+      job();
+      return;
+    }
+    if (!typingJobs.includes(job)) typingJobs.push(job);
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(flushTyping, 500);
+  }
+  function flushTyping() {
+    clearTimeout(typingTimer);
+    typingTimer = 0;
+    typingJobs.splice(0).forEach(function (job) { job(); });
+  }
+  canvasCardEl.addEventListener('focusout', flushTyping);
+  // The save state says "Saving…" before the first letter of a run is typed, so it is true while typing and the
+  // letters still make one step.
+  canvasCardEl.addEventListener('beforeinput', function (event) {
+    if (!academyUi || !event.target.isContentEditable || !canChange() || saveStateEl.textContent !== uiText('Saved')) return;
+    setSaveStatus(uiText('Saving…'), false, false);
+    // A key that changed nothing after all leaves nothing to save.
+    afterTyping(settleSaving);
+  });
+  function settleSaving() {
+    if (savedVersion === saveVersion && saveStateEl.textContent === uiText('Saving…')) setSaveStatus(uiText('Saved'), true, false);
+  }
+
   function pushUndo(label) {
     if (!state.exp || readOnlyView()) return;
     state.undoStack.push(historyEntry(label));
     if (state.undoStack.length > 40) state.undoStack.shift();
     state.redoStack = [];
-    updateUndoButtons();
+    afterTyping(updateUndoButtons);
   }
 
   function restoreSnapshot(entry) {
@@ -582,9 +630,13 @@
     }
   }
 
+  // Says that changes wait to be saved, unless they were saved meanwhile (afterTyping).
+  function showSaving() {
+    if (savedVersion !== saveVersion) setSaveStatus(uiText('Saving…'), false, false);
+  }
   function scheduleSave() {
     saveVersion++;
-    setSaveStatus(uiText('Saving…'), false, false);
+    afterTyping(showSaving);
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(queueStructureSave, 700);
   }
@@ -1727,7 +1779,7 @@
       // keystroke is the slowest part of editing a long course.
       refreshOutline();
     } else if (!opts || opts.rerender !== false) renderAll();
-    else updateReadabilityCue();
+    else afterTyping(updateReadabilityCue);
     scheduleSave();
     return true;
   }
@@ -3391,6 +3443,17 @@
     renderInspector();
   }
 
+  /* Academy: a slide text with no text of its own in the language being edited shows the text the course falls
+     back to, as participants see it, marked as not translated yet. Leaving it as it is keeps the translation empty
+     (Model.markUntranslated). */
+  function markFallback(node, localized) {
+    var lang = state.editLang;
+    var defLang = state.exp.defaultLanguage || 'nl';
+    if (!academyUi || !canChange() || lang === defLang || !localized || typeof localized !== 'object') return;
+    if (String(localized[lang] || '').trim()) return;
+    Model.markUntranslated(node, Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
+  }
+
   function renderAuthorBlock(blk, pair) {
     return Blocks.renderBlock(blk, {
       lang: state.editLang,
@@ -3401,6 +3464,7 @@
       selectedPinId: state.selectedPinId,
       onFocusBlock: function (bid) { syncBlockSelectionInDom(pair, bid); },
       onEdit: handleBlockInlineEdit,
+      onLocalizedField: markFallback,
       onUploadFile: uploadFileForBlock,
       assetUrl: assetUrl,
       setMediaSource: setMediaSource,
@@ -3445,6 +3509,7 @@
         exp: state.exp,
         lang: lang,
         editable: canChange(),
+        onLocalizedField: markFallback,
         assetUrl: assetUrl, setMediaSource: setMediaSource,
         onEditField: function (key, val) {
           var sp = state.exp.startPage;
@@ -3552,12 +3617,13 @@
     var stationName = document.createElement('span');
     stationName.textContent = Model.getLocalized(pair.mod.title, lang, defLang);
     stationName.setAttribute('aria-label', uiText('Station name'));
+    markFallback(stationName, pair.mod.title);
     Model.bindEditableText(stationName, uiText('Station ') + (modIndex + 1), canChange(), function (value) {
       value = keepWithin(value, Model.LIMITS.module.title);
       mutate(function () { pair.mod.title = Model.setLocalized(pair.mod.title, lang, value); }, { recordUndo: false, rerender: false });
       var inspectorName = inspectorBodyEl.querySelector('[data-field-key=stationName]');
       if (inspectorName) inspectorName.value = value;
-      refreshOutline();
+      afterTyping(refreshOutline);
     });
     if (canChange()) stationName.setAttribute('role', 'textbox');
     crumb.appendChild(stationName);
@@ -3569,10 +3635,11 @@
     stepTitle.className = 'xped-step-title';
     var curStepTitle = Model.getLocalized(pair.step.title, lang, defLang);
     stepTitle.textContent = curStepTitle;
+    markFallback(stepTitle, pair.step.title);
     Model.bindEditableText(stepTitle, uiText('Click to write step title…'), canChange(), function (value) {
       value = keepWithin(value, Model.LIMITS.step.title);
       mutate(function () { pair.step.title = Model.setLocalized(pair.step.title, lang, value); }, { recordUndo: false, rerender: false });
-      refreshOutline();
+      afterTyping(refreshOutline);
     });
     card.appendChild(stepTitle);
     if (academyUi) card.appendChild(kicker);
@@ -8999,7 +9066,7 @@
 
   function openShareDialog() {
     if (academyUi) {
-      leaveTo(Model.coursePaths(expeditionId).overview + '#delen');
+      leaveTo(Model.coursePaths(expeditionId).overview + '#delen', 'delen');
       return;
     }
     if (!expeditionId || !lpSharing) return;
@@ -9315,8 +9382,9 @@
     syncEditState();
     document.getElementById('el-share-btn').hidden = !canEditStructure();
     // A course that people only follow on their own is not presented; a running session stays on the course page.
+    // A translator does not present.
     var presentButton = document.getElementById('el-present-btn');
-    if (presentButton) presentButton.hidden = !courseHas('live');
+    if (presentButton) presentButton.hidden = !courseHas('live') || !canEditStructure();
     // The outline names the start page after what a presentation's is: its waiting screen.
     if (academyUi) {
       var lobby = !courseHas('zelf');
@@ -9421,9 +9489,26 @@
     if (titleInput.value.includes('\n')) titleInput.value = titleInput.value.replace(/\n+/g, ' ');
     fitTitle();
     showTitle();
+    // While the field is empty the expedition keeps its last name, also when the page goes away now.
+    if (academyUi && !titleInput.value.trim()) return;
     mutate(function () { state.exp.title = titleInput.value; }, { recordUndo: false, rerender: false });
     // The end cards carry the name of the expedition.
     if (state.selectedTarget.type === 'endCards') renderCanvas();
+  });
+  // The name of the expedition when the author started to change it. An empty name is not kept: leaving the field
+  // empty puts this name back (Academy).
+  var titleBefore = '';
+  titleInput.addEventListener('focus', function () {
+    if (state.exp) titleBefore = state.exp.title || '';
+  });
+  titleInput.addEventListener('blur', function () {
+    if (!academyUi || !state.exp || titleInput.value.trim()) return;
+    var previous = titleBefore.trim() ? titleBefore : state.exp.title || '';
+    titleInput.value = previous;
+    showTitle();
+    fitTitle();
+    if (previous !== state.exp.title) mutate(function () { state.exp.title = previous; }, { recordUndo: false, rerender: false });
+    if (previous.trim()) showToast(uiText('builder.titleRequired'));
   });
   /* Speaker notes are kept per language; older courses keep one plain text in the course's language. */
   function notesByLanguage(notes) {
@@ -9652,18 +9737,69 @@
     renderCanvas();
   });
 
+  /* Where the keyboard was before an undo or redo drew the course again (Academy): a row of the outline, a block on
+     the slide, or the undo and redo buttons. */
+  function focusPlace() {
+    var active = document.activeElement;
+    if (!active || active === document.body) return null;
+    var row = outlineModulesEl.contains(active) && active.closest('[data-step-id], [data-toggle-mod], .el-module-title-btn');
+    if (row) {
+      return row.dataset.stepId ? '.el-step-row[data-step-id="' + CSS.escape(row.dataset.stepId) + '"]'
+        : row.dataset.toggleMod ? '[data-toggle-mod="' + CSS.escape(row.dataset.toggleMod) + '"]'
+          : '[data-mod-id="' + CSS.escape(row.closest('[data-mod-id]').dataset.modId) + '"] .el-module-title-btn';
+    }
+    if (active.closest('.el-outline-rail')) return 'outline';
+    if (canvasCardEl.contains(active)) {
+      var wrap = active.closest('[data-wrap-block-id]');
+      return wrap ? '[data-wrap-block-id="' + CSS.escape(wrap.dataset.wrapBlockId) + '"]' : 'canvas';
+    }
+    return active.id === 'el-undo-btn' || active.id === 'el-redo-btn' ? '#' + active.id : null;
+  }
+  /* After an undo or redo the keyboard continues where it was. When that is gone (an undone copy, a removed block)
+     it continues at what the course shows as chosen now: the step in the outline, or the block or title on the slide. */
+  function keepFocusAfterHistory(place) {
+    if (!academyUi || !place) return;
+    var active = document.activeElement;
+    if (active && active !== document.body && active.isConnected && !active.disabled && active.getClientRects().length) return;
+    var target = null;
+    if (place === '#el-undo-btn' || place === '#el-redo-btn') {
+      target = [document.getElementById(place.slice(1)), document.getElementById(place === '#el-undo-btn' ? 'el-redo-btn' : 'el-undo-btn')]
+        .find(function (button) { return button && !button.disabled && !button.hidden; }) || null;
+    } else if (place.charAt(0) === '.' || place.charAt(0) === '[') {
+      target = (place.indexOf('data-wrap-block-id') >= 0 ? canvasCardEl : outlineModulesEl).querySelector(place);
+    }
+    if (!target) {
+      var onSlide = place === 'canvas' || place.indexOf('data-wrap-block-id') >= 0;
+      if (onSlide) {
+        target = state.selectedBlockId && canvasCardEl.querySelector('[data-wrap-block-id="' + CSS.escape(state.selectedBlockId) + '"]')
+          || canvasCardEl.querySelector('.xped-step-title, .xped-hero-title');
+      } else {
+        target = state.selectedTarget.type === 'step'
+          ? outlineModulesEl.querySelector('.el-step-row[data-step-id="' + CSS.escape(state.selectedTarget.stepId || '') + '"]')
+          : document.getElementById(state.selectedTarget.type === 'endCards' ? 'el-nav-end-cards' : 'el-nav-start-page');
+      }
+    }
+    if (!target) return;
+    if (target.matches('[data-wrap-block-id]')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }
   function performUndo() {
     if (state.mode !== 'edit' || !canEditStructure() || !state.leaseToken || !state.undoStack.length) return;
+    var place = focusPlace();
     var entry = state.undoStack.pop();
     state.redoStack.push(historyEntry(entry.label));
     restoreSnapshot(entry);
+    keepFocusAfterHistory(place);
     showToast(uiText('Undid {change}', { change: entry.label || uiText('change') }));
   }
   function performRedo() {
     if (state.mode !== 'edit' || !canEditStructure() || !state.leaseToken || !state.redoStack.length) return;
+    var place = focusPlace();
     var entry = state.redoStack.pop();
     state.undoStack.push(historyEntry(entry.label));
     restoreSnapshot(entry);
+    keepFocusAfterHistory(place);
     showToast(uiText('Redid {change}', { change: entry.label || uiText('change') }));
   }
   document.getElementById('el-undo-btn').addEventListener('click', performUndo);
@@ -9980,11 +10116,12 @@
     }
     var writable = canChange() ? {
       edit: function (field, node) {
+        markFallback(node, sp[field]);
         Model.bindEditableText(node, hints[field], true, function (value) {
           value = keepWithin(value, Model.textLimit('startPage', field));
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
           lobby.refit();
-          showFitSoon();
+          afterTyping(showFitSoon);
         });
         // A title is one line: Enter finishes it, as on the start page.
         if (field === 'title') {
@@ -10350,38 +10487,70 @@
   Model.enableDialogLightDismissFallback();
   Model.setupCopyButtons();
 
-  function showUnavailable(message) {
-    ['el-mode-edit', 'el-mode-translate', 'el-mode-preview'].forEach(function (id) { document.getElementById(id).hidden = true; });
-    document.querySelector('.el-topbar-center').hidden = true;
-    document.querySelector('.el-topbar-right').hidden = true;
-    titleInput.hidden = true;
+  // What the page hid to show why the expedition did not open; trying again shows it again (Academy).
+  var hiddenForError = [];
+  /* options (Academy): `help`, a sentence below the message; `retry`, a button that tries to open the expedition
+     again. */
+  function showUnavailable(message, options) {
+    options = options || {};
+    var hide = [document.getElementById('el-mode-edit'), document.getElementById('el-mode-translate'), document.getElementById('el-mode-preview'),
+      document.querySelector('.el-topbar-center'), document.querySelector('.el-topbar-right'), titleInput];
     var signIn = auth && !grantToken && !activeUser;
     if (academyUi) {
-      // The message stands once, in the page, with the way back; the bar above stays quiet.
-      saveStateEl.hidden = true;
-      leaseBanner.hidden = true;
+      // The message stands once, in the page, with the way on; the bar above stays quiet. A translator's link
+      // leads nowhere in the studio, so the page shows no bar with a way back to it.
+      hide.push(saveStateEl, leaseBanner);
+      if (grantToken) hide.push(document.querySelector('.el-topbar'));
+      hide.filter(Boolean).forEach(function (node) {
+        if (!node.hidden && !hiddenForError.includes(node)) hiddenForError.push(node);
+        node.hidden = true;
+      });
       smallTip = 'done';
       syncEditorNotices();
+      document.querySelector('.el-editor-unavailable')?.remove();
       var empty = document.createElement('div');
       empty.className = 'ac-empty el-editor-unavailable';
       empty.setAttribute('role', 'alert');
       var title = document.createElement('p');
       title.className = 'ac-empty-title';
       title.textContent = message;
+      var parts = [title];
+      if (options.help) {
+        var help = document.createElement('p');
+        help.className = 'ac-empty-text';
+        help.textContent = options.help;
+        parts.push(help);
+      }
       var actions = document.createElement('div');
       actions.className = 'ac-empty-actions';
+      if (options.retry) {
+        var again = document.createElement('button');
+        again.type = 'button';
+        again.className = 'btn primary';
+        again.textContent = uiText('Try again');
+        again.addEventListener('click', function () { openAgain(again); });
+        actions.appendChild(again);
+      }
       var way = document.createElement('a');
-      way.className = 'btn primary';
+      way.className = options.retry ? 'btn' : 'btn primary';
       way.href = signIn ? platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash)
         : (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
       way.textContent = signIn ? uiText('Sign in') : uiText('builder.toExpeditions');
       // A translator's link has no library to go back to.
-      if (!grantToken) actions.appendChild(way);
-      empty.append(title);
-      if (actions.childElementCount) empty.appendChild(actions);
+      if (!grantToken) {
+        if (actions.childElementCount) actions.append(' ');
+        actions.append(way);
+      }
+      if (actions.childElementCount) parts.push(actions);
+      // Spaces between the parts, so the alert is read as words and not as one run ("…misluktNaar expedities").
+      parts.forEach(function (part, index) {
+        if (index) empty.append(' ');
+        empty.append(part);
+      });
       document.querySelector('.el-topbar').after(empty);
       return;
     }
+    hide.forEach(function (node) { node.hidden = true; });
     setSaveStatus(message, false, false);
     var panel = document.createElement('p');
     panel.className = 'el-editor-unavailable';
@@ -10416,9 +10585,25 @@
       if (turn && activeUser && turn.account === activeUser.uid) state.sessionId = turn.session;
     } catch (_err) { /* session storage is optional */ }
   }
-  window.addEventListener('pagehide', function () {
+  window.addEventListener('pagehide', function (event) {
     if (!state.leaseToken || !activeUser || leavingAccount) return;
     try { sessionStorage.setItem(turnKey, JSON.stringify({ account: activeUser.uid, session: state.sessionId })); } catch (_err) { /* optional */ }
+    // Academy: a page that closes for good gives its editing turn back, so the next tab, here or on another device,
+    // opens the course without a question about this one. It takes no one's turn. A change still on its way keeps
+    // the turn until it is saved (sendPendingNow), and a page the browser keeps to come back to keeps it too.
+    if (!academyUi || event.persisted || unsavedWork()) return;
+    var body = JSON.stringify({ action: 'release', lease_token: state.leaseToken });
+    // Sent at once with the sign-in the page already holds: Safari does not wait for a request prepared later.
+    var signedIn = authClient.getToken();
+    if (!signedIn) {
+      sendDirectly(courseUrl() + '/lease', 'POST', JSON.parse(body));
+      return;
+    }
+    try {
+      fetch(courseUrl() + '/lease', { method: 'POST', keepalive: true, body: body, headers: {
+        Authorization: 'Bearer ' + signedIn, 'X-Elearning-Session': state.sessionId, 'Content-Type': 'application/json',
+      } }).catch(function () { /* the page is going */ });
+    } catch (_) { /* the turn runs out by itself */ }
   });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) try { sessionStorage.removeItem(turnKey); } catch (_err) { /* optional */ }
@@ -10522,8 +10707,36 @@
       }
       if (canEditStructure() && urlParams.get('panel') === 'sharing') openShareDialog();
     } catch (err) {
-      showUnavailable(err.message);
+      if (!academyUi) {
+        showUnavailable(err.message);
+        return;
+      }
+      // No connection, a server that did not answer or a gateway page can pass: the page offers to try again.
+      // A link or an expedition that is gone, or a role without access, says so with the way on.
+      var passing = err.offline || !err.status || err.status >= 500 || err.status === 429 || !err.data;
+      showUnavailable(err.offline || !passing ? err.message : uiText('builder.loadFailed'), {
+        retry: passing,
+        help: grantToken && !passing ? uiText('builder.askNewTranslatorLink') : '',
+      });
     }
+  }
+
+  // Tries again to open the expedition after it did not open (Academy). An expedition that did open, and failed
+  // later on the way, opens again with the page.
+  function openAgain(button) {
+    if (state.exp) {
+      window.location.reload();
+      return;
+    }
+    var hadFocus = document.activeElement === button;
+    document.querySelector('.el-editor-unavailable')?.remove();
+    hiddenForError.splice(0).forEach(function (node) { node.hidden = false; });
+    loadExpedition().then(function () {
+      if (!hadFocus) return;
+      // The keyboard stays where the page continues: at the button that tries again, or at the open workspace.
+      var next = document.querySelector('.el-editor-unavailable .btn') || document.querySelector('.el-mode-tab.is-active');
+      if (next) next.focus();
+    });
   }
 
   if (academyUi && !grantToken) {
@@ -10567,7 +10780,8 @@
   }
   // Every way out of the editor saves what is pending first and asks in the Academy's own dialog when that fails.
   var leaving = false;
-  async function leaveTo(url) {
+  // `arrival` (Academy): the part of the next page where the keyboard starts, such as the sharing panel for Delen.
+  async function leaveTo(url, arrival) {
     if (leaving) return;
     leaving = true;
     try {
@@ -10591,6 +10805,7 @@
         if (!go) return;
       }
       allowLeave = true;
+      if (arrival) try { sessionStorage.setItem('xped-arrive-at', arrival); } catch (_) { /* the page opens as usual */ }
       window.location.assign(url);
       // Should the page stay after all, it asks again before it goes.
       setTimeout(function () { allowLeave = false; }, 2000);
