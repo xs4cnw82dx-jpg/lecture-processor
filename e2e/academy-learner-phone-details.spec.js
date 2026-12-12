@@ -162,8 +162,8 @@ test('the button that enlarges a drawing is a bold pill like the step\'s other b
   } finally { await context.close(); }
 });
 
-test('a table on a phone hyphenates German column names and keeps the values of a row on one line', async ({ academyOrigin, browser, request }) => {
-  const names = [['Belastbaarheid', 'Belastbarkeit'], ['Rug', 'Rücken'], ['Werkdag', 'Arbeitsalltag'], ['Ja', 'Ja'], ['Zenuwstelsel', 'Nervensystem']];
+test('a table on a phone keeps long German column names inside their cells and the values of a row on one line', async ({ academyOrigin, browser, request }) => {
+  const names = [['Pijngevoeligheid', 'Schmerzempfindlichkeit'], ['Werkdag', 'Arbeitsalltag'], ['Ja', 'Ja'], ['Rug', 'Rücken'], ['Zenuwstelsel', 'Nervensystem']];
   const table = block('data_table', { title: text('Op een scan', 'Auf einem Scan'), bars: true,
     columns: names.map(([nl, de], index) => ({ id: 'col_' + index, label: text(nl, de) })),
     rows: [{ id: 'row_0', label: text('Tussenwervelschijf', 'Bandscheibe'), values: ['37%', '68%', '80%', '88%', '96%'] }] });
@@ -186,13 +186,17 @@ test('a table on a phone hyphenates German column names and keeps the values of 
     await expect(values).toHaveCount(5);
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     const cells = await values.evaluateAll(cells => cells.map(cell => ({
-      hyphens: getComputedStyle(cell, '::before').hyphens,
-      nameBottom: Math.round(cell.getBoundingClientRect().top),
+      column: cell.dataset.column,
+      fits: cell.scrollWidth <= cell.clientWidth,
+      top: Math.round(cell.getBoundingClientRect().top),
       valueTop: Math.round(cell.querySelector('.xped-table-value').getBoundingClientRect().top),
     })));
-    expect(cells.map(cell => cell.hyphens)).toEqual(Array(5).fill('auto'));
-    // The long names take more lines than "Ja", yet every value starts on the same line.
-    expect(new Set(cells.map(cell => cell.valueTop)).size).toBe(1);
+    // No column name runs out of its cell, also "Schmerzempfindlichkeit".
+    expect(cells.filter(cell => !cell.fits).map(cell => cell.column)).toEqual([]);
+    // Cells that share a line start their values on one line, though "Schmerzempfindlichkeit" takes more lines than "Ja".
+    const lines = new Map();
+    for (const cell of cells) lines.set(cell.top, (lines.get(cell.top) || new Set()).add(cell.valueTop));
+    expect([...lines.values()].map(tops => tops.size)).toEqual(Array(lines.size).fill(1));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   } finally { await context.close(); }
 });

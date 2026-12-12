@@ -1,7 +1,8 @@
 /* The page a learner gets when a /start link does not open (removed, paused, unknown course).
    No script runs here, so the page follows the device's dark mode on its own, with the dark
    course palette the player switches to. Keep these values equal to the player's
-   (academy-base.css, .xped-surface-scope[data-learner-appearance="dark"]); a test compares them. */
+   (academy-base.css, .xped-surface-scope[data-learner-appearance="dark"]);
+   tests/test_academy_design_tokens.py compares them. */
 @media (prefers-color-scheme: dark) {
   .academy-learner-error-page {
     color-scheme: dark;

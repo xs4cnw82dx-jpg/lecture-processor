@@ -1464,6 +1464,17 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 .xped-bps-tab.is-active[data-bps="social"] { background: var(--xped-yellow); border-color: var(--xped-yellow); color: var(--xped-navy); }
 /* The name of the chosen side stays readable on its fill (4.5:1): the body side takes the deeper mint. */
 :is([data-product="academy"], [data-academy-player]) .xped-bps-tab.is-active[data-bps="bio"] { background: var(--xped-mint-ink); border-color: var(--xped-mint-ink); }
+/* The high-contrast theme has the deeper mint itself. */
+:is([data-product="academy"], [data-academy-player]) [data-xped-theme="high-contrast"] .xped-bps-tab.is-active[data-bps="bio"] { background: var(--xped-mint); border-color: var(--xped-mint); }
+/* A name too long for a third of a phone breaks at a syllable with a hyphen ("Psycho-logisch"), never at any letter. */
+:is([data-product="academy"], [data-academy-player]) .xped-bps-tab {
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  hyphenate-limit-chars: 8 4 4;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+}
 .xped-bps-panel {
   margin-top: 12px;
   padding: 20px 22px;
@@ -2395,6 +2406,12 @@ button.xped-profile-option:hover { border-color: var(--xped-blue); }
 @container xped-blocks (max-width: 560px) {
   :is([data-product="academy"], [data-academy-player]) .xped-table tbody td { display: flex; flex-direction: column; }
   :is([data-product="academy"], [data-academy-player]) .xped-table td::before { flex: 1 0 auto; }
+}
+/* On a phone four values share a row two by two, and five or more three by three, so long names have room. */
+@container xped-blocks (max-width: 440px) {
+  :is([data-product="academy"], [data-academy-player]) .xped-table tbody tr:has(> td:nth-of-type(4)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; }
+  :is([data-product="academy"], [data-academy-player]) .xped-table tbody tr:has(> td:nth-of-type(4):last-of-type) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is([data-product="academy"], [data-academy-player]) .xped-table tbody tr:has(> td:nth-of-type(4)) > th { grid-column: 1 / -1; }
 }
 
 /* The balance: one drawing, and per side the items as tiles in their groups. A tapped tile opens a panel
