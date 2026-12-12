@@ -283,7 +283,7 @@ test('in dark mode the room still sees a light QR dialog and the closing card\'s
     .toEqual(['rgb(6, 41, 64)', 'rgb(255, 255, 255)', '700']);
 });
 
-test('opened again after the end, the beamer shows the closing card; the next session starts from its button', async ({ academyPage: page, academyOrigin, request }) => {
+test('reloaded after the end, the beamer shows the closing card; the next session starts from its button', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const { expedition, code } = await present(page, academyOrigin, request);
   await page.locator('#xp-btn-end').click();
@@ -298,6 +298,24 @@ test('opened again after the end, the beamer shows the closing card; the next se
   await restart.click();
   await expect(page.locator('.xp-lobby .xp-qr-code-big')).toBeVisible();
   await expect(page.locator('.xp-lobby .xp-qr-code-big')).not.toHaveText(code.slice(0, 3) + ' ' + code.slice(3));
+  // A reload of the next session's beamer stays in that session.
+  const next = await page.locator('.xp-lobby .xp-qr-code-big').textContent();
+  await page.reload();
+  await expect(page.locator('.xp-lobby .xp-qr-code-big')).toHaveText(next);
+});
+
+test('after the end, Presenteren on the course page starts the next session at once, also in the tab of the beamer', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { expedition, code } = await present(page, academyOrigin, request);
+  await page.locator('#xp-btn-end').click();
+  await page.locator('#xp-end-confirm').click();
+  await expect(page.locator('.xp-ended-title')).toBeVisible();
+  // Back to the course in the same tab, and from there to the beamer.
+  await page.goto(academyOrigin + '/expedities/' + expedition.id);
+  await page.getByRole('link', { name: 'Presenteren', exact: true }).click();
+  await expect(page.locator('.xp-lobby .xp-qr-code-big')).toBeVisible();
+  await expect(page.locator('.xp-lobby .xp-qr-code-big')).not.toHaveText(code.slice(0, 3) + ' ' + code.slice(3));
+  await expect(page.locator('.xp-ended')).toHaveCount(0);
 });
 
 test('the room reads the language that is presented, while the presenter keeps their own; the session keeps it', async ({ academyPage: page, academyOrigin, request }) => {

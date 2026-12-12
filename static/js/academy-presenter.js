@@ -668,8 +668,25 @@
     canvas.show(slides.renderLobby(state.expedition, state.session, state.participantCount));
   }
 
+  /* A reload of the tab that showed the end of its session shows that closing card again, for 15 minutes (the
+     server decides). A beamer opened anew, also from the course page, starts the next session at once. */
+  var ENDED_HERE = 'xped-beamer-ended-' + expeditionId;
+  function rememberEnded(ended) {
+    try {
+      if (ended) sessionStorage.setItem(ENDED_HERE, '1');
+      else sessionStorage.removeItem(ENDED_HERE);
+    } catch (_) { /* A private window keeps no memory: the beamer starts the next session. */ }
+  }
+  function reloadedAfterEnd() {
+    var opened = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    if (!opened || (opened.type !== 'reload' && opened.type !== 'back_forward')) return false;
+    try { return sessionStorage.getItem(ENDED_HERE) === '1'; } catch (_) { return false; }
+  }
+  var keepEndedOnce = reloadedAfterEnd();
+
   /* The room is thanked; the presenter starts the next session or opens what this one gave. */
   function renderEnded() {
+    rememberEnded(true);
     // Live answers reach the course results only when the course collects responses.
     var wrap = slides.renderEnded({ onRestart: startAgain, resultsUrl: state.expedition && state.expedition.storesAnswers ? resultsUrl() : '' });
     canvas.show(wrap);
@@ -1158,11 +1175,12 @@
     showProblem(uiText('presenter.signInAgain'), false);
   }
 
-  /* Opening the beamer resumes the running session, or shows the closing card of a session ended a moment ago;
-     `again` ("Nieuwe sessie starten") starts the next one. */
+  /* Opening the beamer resumes the running session or starts the next one. Reloaded after its session ended, it
+     shows that closing card again; `again` ("Nieuwe sessie starten") starts the next session. */
   async function initSession(forceNew, accountChanged, again) {
     if (state.starting && !accountChanged) return;
     state.startsAgain = !!again;
+    var keepEnded = keepEndedOnce && !again;
     var ended = !accountChanged && state.session && state.session.status === 'ended' ? state.session : null;
     resetSessionWork();
     var generation = state.generation;
@@ -1176,7 +1194,7 @@
       var resp = await state.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/live-sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceNew: !!forceNew, keepEnded: !again, language: i18n.language }),
+        body: JSON.stringify({ forceNew: !!forceNew, keepEnded: keepEnded, language: i18n.language }),
       });
       // A server that is restarting answers with a page, not with JSON.
       var data = await resp.json().catch(function () { return {}; });
@@ -1198,6 +1216,8 @@
       state.slideDir = 'still';
       state.appliedSeq = ++state.requestSeq;
       state.askedLanguage = state.session.language || '';
+      keepEndedOnce = false;
+      if (state.session.status !== 'ended') rememberEnded(false);
       loadingEl.hidden = true;
       shellEl.hidden = false;
       // The session is on the screen: its closing card's "Nieuwe sessie starten" works from now on.
