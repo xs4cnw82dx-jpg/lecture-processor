@@ -114,6 +114,50 @@ def test_an_erasure_outlasts_a_room_or_vote_read_already_in_progress(academy, ro
     assert shown['aggregates']['mf1']['count'] == 0
 
 
+@pytest.mark.parametrize('command', ['change', 'resume', 'delayed_change'])
+def test_observing_a_remote_erasure_clears_the_presenter_before_another_vote(academy, room, monkeypatch, command):
+    course, url, patch, report, _, first, second = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('wc1', ['woord']).json['stored'] and second('mf1', 'fact').json['stored']
+    [meeting] = report()['meetings']
+    client = academy.client
+
+    def remove_elsewhere():
+        with monkeypatch.context() as worker:
+            worker.setattr(elearning_live, '_LIVE_CACHE', {})
+            assert _erase(client, course, meeting).json == {'erased': 2}
+
+    def resume():
+        return client.post(url + '/live-sessions', headers=ADMIN, json={'keepEnded': True}).json
+
+    if command == 'delayed_change':
+        atomic = academy.store.atomic
+
+        def finish_after_resume(operation):
+            monkeypatch.setattr(academy.store, 'atomic', atomic)
+            result = atomic(operation)
+            remove_elsewhere()
+            assert resume()['session']['status'] == 'ended'
+            return result
+
+        monkeypatch.setattr(academy.store, 'atomic', finish_after_resume)
+    else:
+        remove_elsewhere()
+    if command == 'resume':
+        reply = resume()
+    else:
+        reply = client.patch('/api/elearning/live-sessions/' + code, headers=ADMIN, json={'cohort': 'oost'}).json
+        assert reply['answeredCount'] == 0 and reply['aggregates']['wc1']['items'] == []
+    assert reply['session']['status'] == 'ended'
+    shown = _presenter(client, code)
+    assert shown['session']['status'] == 'ended' and shown['answeredCount'] == 0
+    assert shown['aggregates']['wc1'] == {'type': 'wordcloud', 'count': 0, 'items': [], 'words': []}
+    assert shown['aggregates']['mf1']['count'] == 0
+    assert _phone(client, code, 'lrn_' + 'a' * 32)[0]['myAnswers'] == {}
+    assert first('wc1', ['later']).status_code == 409
+    assert _rows(academy.store, course) == []
+
+
 def test_removing_a_meetings_original_group_and_assigning_a_new_one(room):
     _, _, _, report, groups, first, _ = room
     assert first('mf1', 'fact').json['stored']
