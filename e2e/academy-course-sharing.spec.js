@@ -99,6 +99,55 @@ test('only the latest pause message is queued while saving and a failed save can
   await expect(pause).toHaveValue('Vrijdag');
 });
 
+test('opening the editor waits for the last queued pause message', async ({academyPage: page, academyOrigin, request}) => {
+  const { url, sharing } = await course(request, academyOrigin);
+  await page.goto(url + '#instellingen');
+  const pause = page.locator('#xc-paused-message');
+  await expect(pause).toBeEnabled();
+  let release, sent;
+  const held = new Promise(resolve => { release = resolve; });
+  const posted = new Promise(resolve => { sent = resolve; });
+  await page.route(sharing, async route => {
+    const response = await route.fetch();
+    sent();
+    await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await pause.fill('Woensdag');
+  await pause.press('Tab');
+  await posted;
+  await pause.fill('Donderdag');
+  await pause.press('Tab');
+  await page.locator('#xc-edit').click();
+  expect.soft(page.url()).toBe(url + '#instellingen');
+  release();
+  await expect(page).toHaveURL(/\/bewerken/);
+  const result = await (await request.get(sharing, { headers })).json();
+  expect(result.share.pausedMessage).toBe('Donderdag');
+});
+
+test('restoring the failed text while typing still saves it on blur', async ({academyPage: page, academyOrigin, request}) => {
+  const { url, sharing } = await course(request, academyOrigin);
+  const warnsOnLeave = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await page.goto(url + '#instellingen');
+  const pause = page.locator('#xc-paused-message');
+  const status = page.locator('#xc-pause-status');
+  await expect(pause).toBeEnabled();
+  await page.route(sharing, route => route.abort('internetdisconnected'), { times: 1 });
+  await pause.fill('Woensdag');
+  await pause.press('Tab');
+  await expect(status.getByRole('button')).toBeVisible();
+  expect(await warnsOnLeave()).toBe(true);
+  await pause.press('End');
+  await pause.press('x');
+  await pause.press('Backspace');
+  await pause.press('Tab');
+  await expect(status).toHaveText('Opgeslagen');
+  expect(await warnsOnLeave()).toBe(false);
+  await page.reload();
+  await expect(pause).toHaveValue('Woensdag');
+});
+
 for (const [language, width, height] of [['nl', 1512, 982], ['de', 375, 667]]) {
   test('station links focus their individual translation fields in ' + language, async ({page, academyOrigin, request}) => {
     const { expedition } = await (await request.get(academyOrigin + '/api/academy/starters/wij-teams-live', { headers })).json();

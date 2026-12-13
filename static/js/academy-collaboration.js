@@ -497,30 +497,67 @@
     }, 'btn small');
     host.replaceChildren(noticeBox('error', error.message, [again]));
   }
+  const autosaves = new Set();
+  let navigation = 0;
+  function hasEdits() {
+    return [...autosaves].some(field => field.pending || field.changed());
+  }
+  // Same-tab links wait for the full queue. An edit or another click cancels the earlier navigation.
+  doc.addEventListener('click', async event => {
+    const attempt = ++navigation;
+    if (!autosaves.size || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search && url.hash)) return;
+    const pending = [...autosaves].map(field => field.pending).filter(Boolean);
+    if (!pending.length) return;
+    event.preventDefault();
+    const version = epoch;
+    await Promise.all(pending);
+    if (isCurrent(version) && attempt === navigation && !hasEdits()) location.assign(url.href);
+  });
+  window.addEventListener('beforeunload', event => {
+    if (!hasEdits()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   // Each field submits one value at a time. While it saves, keep only the latest committed edit.
   function bindAutosave(input, status, save) {
     const version = epoch;
-    let saving = false, queued;
-    async function commit() {
-      if (!isCurrent(version)) return;
-      queued = input.value;
-      status.textContent = uiText('workspace.saving');
-      if (saving) return;
-      saving = true;
+    let confirmed = input.value, typed = false, queued;
+    const field = { pending: null, changed: () => input.value !== confirmed };
+    autosaves.add(field);
+    async function flush() {
       while (queued !== undefined && isCurrent(version)) {
         const value = queued;
         queued = undefined;
         let failure;
-        try { await save(value); }
+        try { await save(value); confirmed = value; }
         catch (error) { failure = error; }
         if (!isCurrent(version) || queued !== undefined || input.value !== value) continue;
         if (failure) showRetry(status, failure, commit, () => input._appDateInstance?.trigger || input);
         else status.textContent = uiText('workspace.saved');
       }
-      saving = false;
     }
-    input.addEventListener('input', () => status.replaceChildren());
+    function commit() {
+      if (!isCurrent(version)) return;
+      typed = false;
+      queued = input.value;
+      status.textContent = uiText('workspace.saving');
+      if (!field.pending) field.pending = flush().finally(() => { field.pending = null; });
+      return field.pending;
+    }
+    input.addEventListener('input', () => {
+      navigation++;
+      typed = true;
+      status.replaceChildren();
+    });
     input.addEventListener('change', commit);
+    // Typing and undoing the last character after a failed save fires no native change.
+    input.addEventListener('blur', () => {
+      if (typed && !field.pending && field.changed()) commit();
+    });
   }
   // One main button: a presentation is presented, anything else is edited first. The order follows the kind of
   // course only; your own presentation that runs takes the emphasis where its button stands, so nothing moves.
@@ -665,14 +702,7 @@
     }
     $('review-only').addEventListener('change', showTranslations);
     showTranslations();
-    if ($('pause')) {
-      $('pause').addEventListener('submit', event => event.preventDefault());
-      // The note saves itself when the field is left, like the other settings on this page.
-      bindAutosave($('paused-message'), $('pause-status'), async pausedMessage => {
-        const result = await api(shareEndpoint, { action: 'update_public', pausedMessage });
-        sharing.share.pausedMessage = result.share.pausedMessage;
-      });
-    }
+    $('pause')?.addEventListener('submit', event => event.preventDefault());
     showView();
   }
   function showTranslations() {
@@ -1268,6 +1298,10 @@
           if ($('paused-message')) {
             $('pause-status').replaceChildren();
             $('paused-message').value = result.share.pausedMessage || '';
+            bindAutosave($('paused-message'), $('pause-status'), async pausedMessage => {
+              const saved = await api(shareEndpoint, { action: 'update_public', pausedMessage });
+              sharing.share.pausedMessage = saved.share.pausedMessage;
+            });
             $('paused-message').disabled = false;
             $('sharing-settings').disabled = false;
             for (const button of content.querySelectorAll('#xc-delen [data-xc-open], [data-xc-open="rotate"]')) button.disabled = false;
@@ -2030,6 +2064,7 @@
   }
   async function load(user) {
     const version = ++epoch;
+    autosaves.clear();
     if ($('dialog')?.open) $('dialog').close();
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
