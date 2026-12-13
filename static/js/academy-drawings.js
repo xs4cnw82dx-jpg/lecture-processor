@@ -10,6 +10,9 @@
   const { el } = xped.dom;
   const Studio = window.XpedDrawingStudio;
   const status = document.getElementById('xd-status');
+  const notice = document.getElementById('xd-library-notice');
+  const noticeActions = notice.querySelector('.ac-notice-actions');
+  const libraryBody = main.querySelector('.ac-drawings-body');
   const grid = document.getElementById('xd-grid');
   const empty = document.getElementById('xd-empty');
   const folderList = document.getElementById('xd-folder-list');
@@ -132,6 +135,7 @@
     } finally {
       if (controls && button) controls.busy(button, false);
       else if (button) button.disabled = false;
+      if (button === newFolder && !data) button.disabled = true;
     }
   }
 
@@ -231,7 +235,8 @@
       return card;
     }));
     grid.hidden = !list.length;
-    status.hidden = true;
+    notice.hidden = true;
+    libraryBody.hidden = false;
     empty.hidden = Boolean(list.length);
     if (!list.length) showEmpty(search.value.trim(), own);
   }
@@ -296,7 +301,7 @@
   async function makeVersion(item, lang, fields) {
     let source = fields;
     if (!source) await run(null, async () => { source = await Studio.full(item); });
-    if (!source) return;
+    if (!source || !data) return;
     const folders = data.folders.filter(folder => Studio.languageOf(folder) === lang);
     const counterpart = item.folder ? item.folder + '-' + lang : '';
     const saved = await Studio.openEditor({
@@ -312,6 +317,7 @@
     if (saved.existing) {
       // Someone made the version in the meantime: that one opens in its section.
       await load();
+      if (!data) return;
       const fresh = data.drawings.find(entry => entry.id === item.id);
       const version = fresh && liveVersions(fresh).find(entry => Studio.languageOf(entry) === lang);
       if (version) openVersion(version);
@@ -320,6 +326,7 @@
     }
     toast(lang === 'de' ? uiText('drawing.versionMade.de') : uiText('drawing.versionMade.nl'));
     await load();
+    if (!data) return;
     selectSection(lang);
     focusAfterEditor({ trigger: null, id: saved.id, index: 0 }, saved.id);
   }
@@ -329,6 +336,7 @@
   function focusAfterEditor(place, savedId) {
     // The button of an empty folder hides once the folder has a drawing; then the new drawing's card takes focus.
     const shown = node => node && node.isConnected && (node.checkVisibility ? node.checkVisibility() : node.getClientRects().length > 0);
+    if (!data) { if (!retry.hidden) retry.focus(); return; }
     if (shown(place.trigger)) { place.trigger.focus(); return; }
     const cardOf = id => id && grid.querySelector('[data-drawing-id="' + CSS.escape(id) + '"] .xd-card-open');
     const cards = grid.hidden ? [] : [...grid.querySelectorAll('.xd-card-open')];
@@ -345,7 +353,7 @@
     let drawing = null;
     if (item) {
       await run(trigger, async () => { drawing = await Studio.full(item); });
-      if (!drawing) return;
+      if (!drawing || !data) return;
     }
     const lang = item ? Studio.languageOf(item) : section;
     const other = Studio.LANGUAGES.find(code => code !== lang);
@@ -411,28 +419,53 @@
       finish.addEventListener('click', () => run(finish, async () => {
         await Studio.library.removeFolder(folder.id);
         await load();
-        (actions.querySelector('button') || folderList.querySelector('[aria-current]')).focus();
+        (actions.querySelector('button') || folderList.querySelector('[aria-current]') || retry).focus();
       }));
       return finish;
     }));
   }
 
-  // The first complete list. Buttons that need it wait for it instead of doing nothing.
-  let markLoaded;
-  const loaded = new Promise(resolve => { markLoaded = resolve; });
+  const newDrawing = document.getElementById('xd-new');
+  const newFolder = document.getElementById('xd-new-folder');
+  let loadVersion = 0;
+
+  function clearLibrary(denied) {
+    data = null;
+    newDrawing.disabled = newFolder.disabled = true;
+    newDrawing.hidden = newFolder.hidden = denied;
+    empty.hidden = grid.hidden = capacity.hidden = folderRecovery.hidden = true;
+    rename.hidden = removeFolder.hidden = removedHelp.hidden = true;
+    sectionTabs.replaceChildren();
+    folderList.replaceChildren();
+    grid.replaceChildren();
+    shelfTitle.textContent = uiText('drawing.all');
+    libraryBody.hidden = true;
+    notice.hidden = false;
+  }
+
   async function load() {
-    retry.hidden = true;
+    const version = ++loadVersion;
+    if (!data) {
+      status.textContent = uiText('drawing.loading');
+      notice.dataset.tone = 'info';
+      noticeActions.hidden = retry.hidden = true;
+    }
     try {
-      data = await Studio.library.list();
+      const library = await Studio.library.list();
+      if (version !== loadVersion) return;
+      data = library;
     } catch (failure) {
-      status.hidden = false;
-      empty.hidden = true;
-      grid.hidden = true;
-      status.textContent = failure.status === 403 ? uiText('drawing.authorsOnly') : uiText('drawing.loadFailed');
-      retry.hidden = failure.status === 403;
-      if (data) throw failure;
+      if (version !== loadVersion) return;
+      const denied = failure.status === 403;
+      clearLibrary(denied);
+      status.textContent = denied ? uiText('drawing.authorsOnly') : uiText('drawing.loadFailed');
+      retry.hidden = denied;
+      noticeActions.hidden = denied;
+      notice.dataset.tone = denied ? 'info' : 'error';
       return;
     }
+    newDrawing.hidden = newFolder.hidden = false;
+    newDrawing.disabled = newFolder.disabled = false;
     if (view === LOOSE && !sectionDrawings().some(item => !ownFolder(item))) view = ALL;
     else if (view !== ALL && view !== LOOSE && view !== REMOVED && !sectionFolders().some(folder => folder.id === view)) view = ALL;
     showFolderRecovery(data.closingFolders || []);
@@ -440,19 +473,15 @@
     drawSections();
     drawFolders();
     drawShelf();
-    markLoaded();
   }
 
-  const newDrawing = document.getElementById('xd-new');
-  newDrawing.addEventListener('click', async () => {
-    if (newDrawing.getAttribute('aria-busy') === 'true') return;
-    if (!data) await run(newDrawing, () => loaded);
+  newDrawing.addEventListener('click', () => {
     if (data) open(null, newDrawing);
   });
-  const newFolder = document.getElementById('xd-new-folder');
   newFolder.addEventListener('click', async () => {
+    const user = auth.currentUser;
     const name = await askName(uiText('drawing.newFolder'));
-    if (!name) return;
+    if (!name || !data || user !== auth.currentUser) return;
     await run(newFolder, async () => {
       const made = await Studio.library.createFolder(name, section);
       view = made.folder.id;
@@ -475,14 +504,14 @@
   search.addEventListener('input', () => { if (data) drawShelf(); });
   retry.addEventListener('click', () => run(retry, load));
   auth.onAuthStateChanged(user => {
-    signIn.hidden = Boolean(user);
-    if (!user) {
-      empty.hidden = true;
-      grid.hidden = true;
-      status.hidden = false;
-      status.textContent = uiText('drawing.signIn');
-      return;
-    }
-    load();
+    ++loadVersion;
+    clearLibrary(!user);
+    view = ALL;
+    search.value = '';
+    noticeActions.hidden = signIn.hidden = Boolean(user);
+    notice.dataset.tone = 'info';
+    retry.hidden = true;
+    status.textContent = user ? uiText('drawing.loading') : uiText('drawing.signIn');
+    if (user) load();
   });
 })();

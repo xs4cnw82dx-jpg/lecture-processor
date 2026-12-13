@@ -141,8 +141,8 @@
     [
       [uiText('finder.german'), () => document.querySelector('[data-academy-language="de"]')?.click()],
       [uiText('finder.dutch'), () => document.querySelector('[data-academy-language="nl"]')?.click()],
-      [uiText('finder.dark'), () => window.Xped.i18n.setTheme('dark')],
-      [uiText('finder.light'), () => window.Xped.i18n.setTheme('light')],
+      [uiText('finder.dark'), () => document.querySelector('[data-academy-theme="dark"]')?.click()],
+      [uiText('finder.light'), () => document.querySelector('[data-academy-theme="light"]')?.click()],
     ].forEach(([title, action]) => add(actions, title, null, null, '', [], action));
 
     const kinds = {course:uiText('finder.courses'), station:uiText('finder.stations'), step:uiText('finder.steps')};
