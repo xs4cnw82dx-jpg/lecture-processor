@@ -942,21 +942,25 @@ def _normalize_table(data: dict, default_lang: str) -> dict:
     return {'columns': columns, 'rows': rows}
 
 
-def sync_checkups(modules: list[dict]) -> None:
-    """A check-up asks an earlier picture question again: it always has that question's choices."""
+def sync_checkups(modules: list[dict], *, choices_only=False) -> None:
+    """A check-up repeats the earlier choices. A translation leaves the stored links and settings alone."""
     earlier = {}
     for module in modules:
         for step in module.get('steps', []):
             for block in step.get('blocks', []):
-                if block['type'] != 'image_choice':
+                if block.get('type') != 'image_choice':
                     continue
-                first = earlier.get(block['data'].get('checkupOf'))
+                block_id = _structure_id(block)
+                data = block.get('data') or {}
+                first = earlier.get(str(data.get('checkupOf') or ''))
                 if first:
-                    block['data']['options'] = deepcopy(first['data']['options'])
-                    block['settings']['allowMultiple'] = first['settings']['allowMultiple']
-                else:
-                    block['data']['checkupOf'] = ''
-                    earlier[block['id']] = block
+                    data['options'] = deepcopy(first['data']['options'])
+                    if not choices_only:
+                        block['settings']['allowMultiple'] = first['settings']['allowMultiple']
+                elif block_id and 'options' in data:
+                    if not choices_only:
+                        data['checkupOf'] = ''
+                    earlier[block_id] = block
 
 
 def normalize_block(raw: object, default_lang: str = 'nl') -> dict:
@@ -1727,9 +1731,11 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False, extra
         if not has_any:
             continue
         review_map = loc.get('_review') if isinstance(loc.get('_review'), dict) else {}
+        # Clearing an optional Academy label restores its built-in wording in the source language.
+        has_default = canonical_source and key.removeprefix('startPage.') in START_PAGE_OWN_TEXTS
         for lang, stats in coverage.items():
             stats['total'] += 1
-            if str(loc.get(lang, '') or '').strip():
+            if str(loc.get(lang, '') or '').strip() or (has_default and lang == default_lang):
                 stats['translated'] += 1
                 if review_map.get(lang) and not (canonical_source and lang == default_lang):
                     stats['needsReview'] += 1
@@ -2010,7 +2016,8 @@ def apply_translation_patch(
     # Notes stored as one plain text become notes per language only when a translation of them arrives.
     notes_arrive = any(is_notes_key(str(key)) for key in text_updates or {})
     updated = deepcopy(with_localized_notes(expedition) if notes_arrive else expedition)
-    if tgt not in updated.get('enabledLanguages', []):
+    # In the Academy the author chooses separately when to offer a translation.
+    if not canonical_source and tgt not in updated.get('enabledLanguages', []):
         updated.setdefault('enabledLanguages', ['nl']).append(tgt)
 
     field_index = {key: loc for key, _, loc in _walk_localized_fields(updated)}
@@ -2031,6 +2038,8 @@ def apply_translation_patch(
             normalized = normalized_fields.get(key, {}).get(tgt, '')
             if value != normalized:
                 raise ElearningError(f'Translation for {key} exceeds its {len(normalized)} character limit.', 400)
+        if canonical_source:
+            sync_checkups(updated.get('modules', []), choices_only=True)
 
     if media_updates:
         block_index = {}
@@ -2105,17 +2114,18 @@ def csv_field_version(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
-def translation_rows_to_csv(rows: list[dict], target_lang: str, *, with_versions=False) -> str:
+def translation_rows_to_csv(rows: list[dict], target_lang: str, *, with_versions=False, include_german_source=False) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(['field_key', 'location', 'nl', 'en', f'target_{target_lang}', 'status',
-                     *(['source_version', 'target_version'] if with_versions else [])])
+    writer.writerow(['field_key', 'location', 'nl', 'en', *(['de'] if include_german_source else []),
+                     f'target_{target_lang}', 'status', *(['source_version', 'target_version'] if with_versions else [])])
     for row in rows:
         writer.writerow(sanitize_csv_row([
             row['key'],
             row['location'],
             row.get('nl', ''),
             row.get('en', ''),
+            *([row['source']] if include_german_source else []),
             row.get('target', ''),
             row.get('status', ''),
             *([csv_field_version(row['source']), csv_field_version(sanitize_csv_cell(row['target']))] if with_versions else []),
@@ -2123,7 +2133,7 @@ def translation_rows_to_csv(rows: list[dict], target_lang: str, *, with_versions
     return buf.getvalue()
 
 
-def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tuple]:
+def csv_to_translation_updates(csv_text: str, target_lang: str, *, require_matching_target=False) -> dict[str, tuple]:
     tgt = normalize_lang(target_lang, '')
     if not tgt:
         raise ElearningError('Invalid target language.', 400)
@@ -2146,7 +2156,11 @@ def csv_to_translation_updates(csv_text: str, target_lang: str) -> dict[str, tup
                 break
         else:
             return {}
-        target_col = target_col if target_col in headers else tgt
+        if target_col not in headers:
+            # A bare language names a target in older files, but a reference in a sheet with an explicit target.
+            if require_matching_target and any(f'target_{lang}' in headers for lang in SUPPORTED_LANGUAGES):
+                return {}
+            target_col = tgt
         versioned = 'source_version' in headers or 'target_version' in headers
         required = ('field_key', target_col, 'source_version', 'target_version') if versioned else ('field_key', target_col)
         if any(headers.count(name) != 1 for name in required):
