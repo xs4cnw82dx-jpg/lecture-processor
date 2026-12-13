@@ -184,6 +184,10 @@ def test_each_host_owns_its_editor_controls(academy, client):
     lp_editor = html.fromstring(client.get('/physio/elearning/preview/edit').data)
     for page, standalone in ((academy_editor, True), (lp_editor, False)):
         assert bool(page.xpath('//*[@id="el-tr-alt-toggle"]')) != standalone
+        # Only the Academy gives the other two editor modes their own main landmark.
+        for mode in ('translate', 'preview'):
+            panel = page.get_element_by_id('el-mode-' + mode)
+            assert bool(panel.xpath('.//main | .//*[@role="main"]')) == standalone
         # Sharing happens on the course page of the Academy; Lecture Processor keeps its dialog in the editor.
         assert bool(page.xpath('//*[@id="el-share-dialog"]//*[@id="el-share-rotate-btn"]')) != standalone
 

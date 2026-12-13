@@ -2038,8 +2038,10 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 @media (hover: hover) { :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:hover:enabled { border-color: var(--xped-navy); } }
 :is([data-product="academy"], [data-academy-player]) .xped-rank-item .el-icon-btn:disabled { opacity: 0.35; }
 
-/* One text field: in the player and on the live phone. 16 px, so a phone does not zoom in. */
-[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea) {
+/* The learner page, live phone and self-paced preview use the same fields.
+   At 16 px a phone does not zoom in. */
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea),
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-surface-scope :is(.xped-input, .xped-textarea) {
   box-sizing: border-box;
   width: 100%;
   min-height: 52px;
@@ -2051,12 +2053,16 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
   font: 400 max(16px, 1rem)/1.45 var(--xped-font-body);
   box-shadow: none;
 }
-[data-academy-player] :is(.xped-textarea, .xl-textarea) { min-height: 112px; resize: vertical; }
+[data-academy-player] :is(.xped-textarea, .xl-textarea),
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-surface-scope .xped-textarea { min-height: 112px; resize: vertical; }
 /* The live phone's code field has the same corners. */
 [data-academy-player] .xl-code-input { border-radius: var(--xped-radius-md); }
-[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea)::placeholder { color: var(--xped-ink-muted); opacity: 1; }
-[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):focus { border-color: var(--xped-blue); outline: 2px solid var(--xped-blue); outline-offset: -2px; box-shadow: none; }
-[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):disabled { opacity: 0.6; }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea)::placeholder,
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-surface-scope :is(.xped-input, .xped-textarea)::placeholder { color: var(--xped-ink-muted); opacity: 1; }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):focus,
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-surface-scope :is(.xped-input, .xped-textarea):focus { border-color: var(--xped-blue); outline: 2px solid var(--xped-blue); outline-offset: -2px; box-shadow: none; }
+[data-academy-player] :is(.xped-input, .xped-textarea, .xl-text-input, .xl-textarea):disabled,
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-surface-scope :is(.xped-input, .xped-textarea):disabled { opacity: 0.6; }
 
 /* A field with the button that adds what was typed: side by side where there is room, the button under it on a phone. */
 :is([data-product="academy"], [data-academy-player]) .xped-input-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }

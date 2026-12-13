@@ -1,5 +1,6 @@
 <!-- Mode 2: Split-Screen Translation Studio (For German Editor & NL/EN) -->
   <section class="el-translate-shell" id="el-mode-translate" tabindex="-1" hidden>
+    {% if academy_mode %}<div role="main" aria-labelledby="el-mode-tab-translate">{% endif %}
     <div class="el-translate-welcome" id="el-tr-welcome">
       <div>
         <h1>{{ tr("Translation Studio") }}</h1>
@@ -64,4 +65,5 @@
         <div class="xped-surface-scope" id="el-tr-preview-stage" data-i18n-ignore data-xped-theme="xped-warm-sand"></div>
       </aside>
     </div>
+    {% if academy_mode %}</div>{% endif %}
   </section>
