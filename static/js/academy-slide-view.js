@@ -76,7 +76,11 @@
       sheet.replaceSync('.xp-canvas-box[data-canvas="' + id + '"]{--canvas-scale:' + factor.toFixed(4) + ';--canvas-width:' + across + '}');
       if (across === now) return;
       now = across;
-      if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
+      var shown = canvas.firstElementChild;
+      if (shown && shown.refit) {
+        shown.refit();
+        if (how && how.onRefit) how.onRefit(shown);
+      }
     }
     // A host whose height follows the canvas (data-canvas-width) changes size when it scales, inside the observer
     // that watches it; it scales in the next frame, so Safari does not report a loop of resizes. A host with a

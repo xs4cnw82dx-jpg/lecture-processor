@@ -374,6 +374,10 @@
   .xpn-ended-card h2 { font-size: 26px; }
   .xpn-ended-actions .btn { flex: 1 1 100%; justify-content: center; }
 }
+@media (max-width: 350px) {
+  /* With the QR control beside it, Back uses the same arrow-only button as the projector. */
+  .xpn .xp-dock:has(#xpn-qr:not([hidden])) #xpn-prev { flex: 0 0 48px; gap: 0; padding: 0; font-size: 0; }
+}
 
 .xp-dialog { width: min(480px, calc(100vw - 24px)); margin: auto; }
 .xp-dialog .el-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

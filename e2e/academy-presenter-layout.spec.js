@@ -19,7 +19,26 @@ async function present(page, origin, request, select, starter = 'wij-teams-live'
     await expect(notes.locator('#xpn-qr')).toBeVisible();
     return notes;
   };
-  return { openNotes, phone: origin + '/api/elearning/public/live/' + code };
+  return {
+    openNotes, phone: origin + '/api/elearning/public/live/' + code,
+    live: origin + '/api/elearning/live-sessions/' + code,
+  };
+}
+
+const reflection = () => ({
+  id: 'stp_open', title: text('Vrije vraag'),
+  blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: text('Wat neem je mee?') } }],
+});
+
+async function postAnswers(request, phone, count) {
+  for (let i = 1; i <= count; i++) {
+    const sessionId = 'lrn_answers_' + i;
+    await request.get(phone + '?sid=' + sessionId);
+    const sent = await request.post(phone + '/answer', {
+      data: { sessionId, blockId: 'blk_open', value: 'Samen bespreken wat haalbaar is ' + i },
+    });
+    expect(sent.ok()).toBe(true);
+  }
 }
 
 test('both Next buttons reach all three parts of the final slide', async ({ academyPage: page, academyOrigin, request }) => {
@@ -41,21 +60,13 @@ test('both Next buttons reach all three parts of the final slide', async ({ acad
 });
 
 test('the last slide can still turn through pages of written answers', async ({ academyPage: page, academyOrigin, request }) => {
-  const { openNotes, phone } = await present(page, academyOrigin, request, () => [{
-    id: 'stp_open', title: text('Wat neem je mee?'),
-    blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: text('Wat neem je mee?') } }],
-  }]);
+  const { openNotes, phone } = await present(page, academyOrigin, request, () => [reflection()]);
   const notes = await openNotes();
   const next = page.locator('#xp-btn-next');
   const remote = notes.locator('#xpn-next');
   await next.click();
   await expect(next).toBeDisabled();
-  for (let i = 0; i < 30; i++) {
-    const sessionId = 'lrn_answers_' + i;
-    await request.get(phone + '?sid=' + sessionId);
-    const sent = await request.post(phone + '/answer', { data: { sessionId, blockId: 'blk_open', value: 'Antwoord ' + i } });
-    expect(sent.ok()).toBe(true);
-  }
+  await postAnswers(request, phone, 30);
   await page.locator('#xp-btn-results').click();
   const label = page.locator('.xp-slide-part');
   await expect(label).toHaveText(/^Antwoorden 1–\d+ van 30$/, { timeout: 8000 });
@@ -70,6 +81,54 @@ test('the last slide can still turn through pages of written answers', async ({ 
   await expect(label).toHaveText(/–30 van 30$|^Antwoord 30 van 30$/);
   await expect(next).toBeDisabled();
   await expect(remote).toBeDisabled();
+});
+
+for (const timing of ['before', 'after']) {
+  test('both Next buttons follow the projector width when revealing answers ' + timing + ' a poll', async ({ academyPage: page, academyOrigin, request }) => {
+    const { openNotes, phone, live } = await present(page, academyOrigin, request, () => [reflection()]);
+    const notes = await openNotes();
+    await notes.setViewportSize({ width: 375, height: 667 });
+    const next = page.locator('#xp-btn-next');
+    const remote = notes.locator('#xpn-next');
+    const starts = async () => (await (await request.get(live + '/presenter-state', { headers: AUTH })).json()).session.cardPages?.starts;
+    // On a slow connection the reply to Show results can be the first time the beamer sees these answers.
+    if (timing === 'before') await page.route(live + '/presenter-state', route => route.fulfill({ status: 304 }));
+    await Promise.all([page.waitForResponse(live), next.click()]);
+    await postAnswers(request, phone, 9);
+    if (timing === 'after') await expect(notes.locator('#xpn-counts')).toContainText('9 antwoorden', { timeout: 8000 });
+    await page.locator('#xp-btn-results').click();
+    await expect(page.locator('.xp-answer-card:visible')).toHaveCount(9);
+    await expect.poll(starts).toEqual([0]);
+    await expect(next).toBeDisabled();
+    await expect(remote).toBeDisabled();
+
+    await page.locator('#xp-btn-notes').click();
+    await expect(page.locator('.xp-slide-part')).toHaveText('Antwoorden 1–6 van 9');
+    await expect(next).toBeEnabled();
+    await expect.poll(starts).toEqual([0, 6]);
+    await remote.click();
+    for (const label of [page.locator('.xp-slide-part'), notes.locator('#xpn-now .xp-slide-part')]) {
+      await expect(label).toHaveText('Antwoorden 7–9 van 9');
+    }
+    await expect(next).toBeDisabled();
+    await expect(remote).toBeDisabled();
+    await page.locator('#xp-btn-notes').click();
+    await expect.poll(starts).toEqual([0]);
+    await page.setViewportSize({ width: 1280, height: 950 });
+    await expect(next).toBeEnabled();
+    await expect(remote).toBeEnabled();
+  });
+}
+
+test('a new question quietly clears the previous answer count', async ({ academyPage: page, academyOrigin, request }) => {
+  const { phone } = await present(page, academyOrigin, request, steps => [reflection(), steps.find(step => step.id === 'stp_9')]);
+  const status = page.locator('#xp-live-status');
+  await page.locator('#xp-btn-next').click();
+  await postAnswers(request, phone, 2);
+  await expect(status).toHaveText('2 deelnemers, 2 antwoorden', { timeout: 10000 });
+  await page.locator('#xp-btn-next').click();
+  await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
+  await expect(status).toBeEmpty();
 });
 
 for (const language of ['nl', 'de']) {
@@ -92,7 +151,7 @@ for (const language of ['nl', 'de']) {
           || rects.some((s, j) => i !== j && s.left < r.right && s.right > r.left && s.top < r.bottom && s.bottom > r.top);
       }).map(button => button.id);
     });
-    for (const [width, height] of [[1512, 982], [1920, 1080], [360, 800], [1280, 720]]) {
+    for (const [width, height] of [[1512, 982], [1920, 1080], [320, 568], [360, 800], [1280, 720]]) {
       await notes.setViewportSize({ width, height });
       await expect.poll(covered, { message: 'Controls at ' + width }).toEqual([]);
     }
