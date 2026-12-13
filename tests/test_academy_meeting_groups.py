@@ -222,6 +222,45 @@ def test_a_removed_group_stays_gone_when_the_room_collects_again_after_reset(aca
     assert 'west' not in report()['cohorts']
 
 
+def test_recreating_a_removed_group_does_not_split_the_room_between_votes(academy, room):
+    _, _, patch, report, groups, first, second = room
+    code = patch(currentSlideIndex=1)['code']
+    assert groups(remove='west').status_code == 200
+    assert first('mf1', 'fact').json['stored']
+    presenter = '/api/elearning/live-sessions/' + code + '/presenter-state'
+    assert academy.client.get(presenter, headers=ADMIN).json['session']['cohort'] == 'default'
+    assert groups(add='West').json['added']['slug'] == 'west'
+    elearning_live.reset_memory()
+    assert second('mf1', 'myth').json['stored']
+    [meeting] = report()['meetings']
+    assert meeting['group'] == 'default' and meeting['participants'] == 2
+    assert report('?cohort=default')['summary']['totalSessions'] == 2
+    assert report('?cohort=west')['summary']['totalSessions'] == 0
+    patch(cohort='west')
+    assert report('?cohort=west')['summary']['totalSessions'] == 2
+    assert report('?cohort=default')['summary']['totalSessions'] == 0
+
+
+def test_a_new_presenter_choice_survives_the_reply_to_an_earlier_vote(academy, room, monkeypatch):
+    _, _, patch, report, groups, first, second = room
+    code = patch(currentSlideIndex=1)['code']
+    assert groups(remove='west').status_code == 200
+    atomic = academy.store.atomic
+
+    def move_after_save(operation):
+        monkeypatch.setattr(academy.store, 'atomic', atomic)
+        result = atomic(operation)
+        patch(cohort='oost')
+        return result
+
+    monkeypatch.setattr(academy.store, 'atomic', move_after_save)
+    assert first('mf1', 'fact').json['stored']
+    assert second('mf1', 'myth').json['stored']
+    presenter = '/api/elearning/live-sessions/' + code + '/presenter-state'
+    assert academy.client.get(presenter, headers=ADMIN).json['session']['cohort'] == 'oost'
+    assert report('?cohort=oost')['summary']['totalSessions'] == 2
+
+
 @pytest.mark.parametrize(('field', 'previous', 'new', 'shown'), [
     ('archived', False, True, 'west'), ('mergedInto', '', 'oost', 'oost'),
 ])
@@ -233,13 +272,41 @@ def test_voting_in_an_archived_or_merged_group_keeps_its_original_assignment(aca
     assert report()['meetings'][0]['group'] == shown
 
 
-def test_an_old_unlink_cannot_split_a_meeting_across_groups(room):
+@pytest.mark.parametrize('before_second', [False, True])
+def test_an_old_unlink_cannot_split_a_meeting_across_groups(room, before_second):
     _, _, patch, report, groups, first, second = room
+    if before_second:
+        patch(cohort='default')
     assert first('mf1', 'fact').json['stored']
     key = report()['meetings'][0]['id']
     patch(cohort='oost')
-    assert second('mf1', 'myth').json['stored']
+    if not before_second:
+        assert second('mf1', 'myth').json['stored']
     assert groups(meetings={key: ''}, previousMeetings={key: 'oost'}).status_code == 409
+    if before_second:
+        assert second('mf1', 'myth').json['stored']
+    assert report('?cohort=oost')['summary']['totalSessions'] == 2
+    assert report('?cohort=west')['summary']['totalSessions'] == 0
+
+
+def test_a_late_vote_from_a_previous_reset_cannot_hide_newer_votes_when_the_meeting_moves(academy, room):
+    course, url, patch, report, _, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    previous = report()
+    key = previous['meetings'][0]['id']
+    body = {'confirmTitle': course['title'], 'version': previous['resultsVersion']}
+    assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 200
+    # Older players could finish an in-flight save into the previous results.
+    academy.store.put('elearning_responses/' + course['id'] + '__late', {
+        'expedition_id': course['id'], 'liveSessionCode': code, 'meeting': key, 'cohort': 'west',
+    })
+    elearning_live.reset_memory()
+    _, first = _phone(academy.client, code, 'lrn_' + 'e' * 32)
+    _, second = _phone(academy.client, code, 'lrn_' + 'f' * 32)
+    assert first('mf1', 'myth').json['stored']
+    patch(cohort='oost')
+    assert second('mf1', 'fact').json['stored']
     assert report('?cohort=oost')['summary']['totalSessions'] == 2
     assert report('?cohort=west')['summary']['totalSessions'] == 0
 

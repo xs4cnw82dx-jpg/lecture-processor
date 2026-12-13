@@ -2724,9 +2724,10 @@ def _apply_group_changes(unit, exp, expedition_id, body):
                     raise _group_conflict()
             elif target and not next(rows, None):
                 raise _group_conflict()
-            elif not target and any(row.get('cohort') not in (None, '', 'default', meeting) for row in rows):
-                # An older unlink must not restore named groups, which could split the meeting
-                # or bring a deleted group back. The current report sets an explicit 'default'.
+            elif not target and any(row.get('liveSessionCode') or row.get('cohort') not in (None, '', 'default', meeting)
+                                    for row in rows):
+                # An older unlink could split this room's existing and future votes or bring
+                # a deleted group back. The current report sets an explicit 'default'.
                 raise _group_conflict()
     if 'remove' in body:
         slug = body['remove']
