@@ -1328,6 +1328,23 @@
     return unchanged ? '' : value;
   }
 
+  /* A text emptied by deleting all of it can keep a lone <br> or an empty line behind, so it is not :empty and its
+     placeholder or default does not show. Such leftovers go, with the caret kept in the text while it has the focus.
+     A text with anything else in it is left as it is. */
+  function clearEmptyLeftover(node) {
+    if (!node.firstChild || node.textContent !== '' || node.querySelector(':not(br, div, p, span)')) return;
+    var doc = node.ownerDocument;
+    var focused = doc.activeElement === node;
+    node.replaceChildren();
+    if (!focused) return;
+    var range = doc.createRange();
+    range.setStart(node, 0);
+    range.collapse(true);
+    var selection = doc.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
   function bindEditableText(node, placeholder, editable, onInput) {
     if (!editable) return node;
     node.contentEditable = 'plaintext-only';
@@ -1336,11 +1353,13 @@
     node.setAttribute('data-placeholder', placeholder || '');
     if (untranslated && untranslated.has(node)) showUntranslated(node, true);
     node.addEventListener('input', function () {
+      clearEmptyLeftover(node);
       // Browsers can represent a pasted or inserted line break with <br> or
       // a block. Read its visible separators without replacing the active DOM.
       var text = node.childElementCount ? node.innerText : node.textContent;
       onInput(typedTranslation(node, text === '\n' && !node.textContent ? '' : text));
     });
+    node.addEventListener('blur', function () { clearEmptyLeftover(node); });
     return node;
   }
 
