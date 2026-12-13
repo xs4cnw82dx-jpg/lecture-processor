@@ -60,7 +60,7 @@ MAX_CACHED_SESSIONS = 200
 # A session nobody has steered for this long is over, even if the presenter never ended it.
 LIVE_IDLE_LIMIT_SECONDS = 12 * 3600.0
 _COURSE_REFRESH_SECONDS = 20.0
-# Live answers follow a change of the course's collection settings within this time.
+# Lecture Processor's collection settings cache. Academy checks inside each save.
 _RESULTS_CHECK_SECONDS = 2.0
 # A presenter who was allowed to present a course is not checked again for this long.
 _PRESENTER_CHECK_SECONDS = 30.0
@@ -103,6 +103,13 @@ _MAX_SLIDE_PART = 99
 # questions of a slide part count together.
 _MAX_CARD_PAGE = 999
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset']
+# The same field mask applies to both documents in the batch. Include the older pilot settings
+# used by collects_responses when a course predates the explicit collection switch.
+_LIVE_SAVE_FIELDS = (
+    'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses',
+    'share.collectionVersion', 'share.showPeerResults', 'share.collectPilotFeedback', 'share.allowStepComments',
+    'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at',
+)
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
 
@@ -430,6 +437,8 @@ def _build_course(db, entry: dict, exp: dict, now_ts: float) -> dict:
         'version': 1 if not previous else previous['version'] + (previous['stamp'] != stamp),
         'checked': now_ts,
     }
+    if current_app.config.get('XPED_ACADEMY'):
+        cached['scope'] = reporting.response_scope(exp)
     if not entry.get('hydrated'):
         _hydrate_answers(db, exp, entry)
     with _LIVE_LOCK:
@@ -1751,24 +1760,41 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
 
 def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
                  block_id: str, value, consent_version: str, language) -> bool:
-    check = _results_check(db, entry, course)
     exp_id = course['exp']['id']
-    if not check['collects'] or check['version'] != consent_version:
-        return False
+    academy = current_app.config.get('XPED_ACADEMY')
+    if academy:
+        field, scope = course['scope']
+    else:
+        check = _results_check(db, entry, course)
+        if not check['collects'] or check['version'] != consent_version:
+            return False
+        field, scope = check['scope']
     # Whole hours: a row says when the session was, not when one person tapped an answer.
     ts = studio.now() // 3600 * 3600
     meeting = _meeting_id(session)
     cohort = session.get('cohort') or 'default'
     session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
-    field, scope = check['scope']
     doc_id = f'{scope}__{session_id}'
     path = 'elearning_responses/' + doc_id
     audience = course['audience']
     available = audience.get('enabledLanguages') or []
 
     def save(tx):
-        # Only this participant's own row is read: their earlier answers stay in it.
-        old = tx.get(path) or {}
+        if academy:
+            # A reset can commit while the phone is answering. Read both documents in one request
+            # on every attempt so a settings change before commit also invalidates the transaction.
+            course_path = studio._exp_path(exp_id)
+            docs = tx.get_many([course_path, path], fields=_LIVE_SAVE_FIELDS)
+            current = docs[course_path]
+            if model.course_unavailable(current):
+                raise model.ElearningError('This expedition is no longer available.', 404)
+            options = model.response_collection_options(current.get('share') or {})
+            if (not options['collectResponses'] or options['collectionVersion'] != consent_version
+                    or reporting.response_scope(current) != (field, scope)):
+                return None
+            old = docs[path] or {}
+        else:
+            old = tx.get(path) or {}
         shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
         visited = list(old.get('visitedStepIds') or [])
@@ -1792,7 +1818,13 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
                       'liveSessionCode': code, 'started_at': old.get('started_at', ts), 'updated_at': ts})
         return True
 
-    return bool(db.atomic(save))
+    stored = db.atomic(save)
+    if stored is None:
+        # Keep the vote on screen, but let the next poll pick up the new consent settings.
+        with _LIVE_LOCK:
+            if entry['course'] is course:
+                entry['course'] = {**course, 'checked': 0}
+    return bool(stored)
 
 
 def public_submit_live_answer(runtime, raw_code: str):

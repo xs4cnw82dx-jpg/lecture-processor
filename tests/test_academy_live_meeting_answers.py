@@ -52,6 +52,84 @@ def _erase(client, course, meeting):
                        json={'meeting': meeting['id'], 'participants': meeting['participants']})
 
 
+@pytest.mark.parametrize('when', ['before_answer', 'during_save'])
+def test_reset_during_a_live_meeting_requires_fresh_consent_for_storage(academy, monkeypatch, when):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    sid = 'lrn_' + 'r' * 32
+    first, answer = _phone(client, code, sid)
+    now = elearning_live._now()
+    monkeypatch.setattr(elearning_live, '_now', lambda: now)
+    assert answer('mf1', 'fact').json['stored'] is True
+    report = f"{LIBRARY}/{course['id']}/responses"
+    author = client.application.test_client()
+    version = author.get(report, headers=ADMIN).json['statisticsReset']['version']
+
+    def reset():
+        # A second worker only shares the database, never the first worker's live room.
+        with monkeypatch.context() as worker:
+            worker.setattr(elearning_live, '_LIVE_CACHE', {})
+            result = author.post(report + '/reset', headers=ADMIN, json={'confirmTitle': course['title'], 'version': version})
+        assert result.status_code == 200 and _rows(store, course) == []
+
+    if when == 'before_answer':
+        reset()
+    else:
+        # A reset commits after the phone sent its answer, just before its transaction (or final retry).
+        atomic = store.atomic
+
+        def delayed(operation):
+            monkeypatch.setattr(store, 'atomic', atomic)
+            attempt = 0
+
+            def retry(tx):
+                nonlocal attempt
+                attempt += 1
+                if attempt == (2 if store.retry_once else 1):
+                    reset()
+                return operation(tx)
+
+            return atomic(retry)
+
+        monkeypatch.setattr(store, 'atomic', delayed)
+
+    # Voting stays open. Nothing from this vote is saved, even with a warm copy of the course.
+    result = answer('wc1', ['vandaag'])
+    assert result.status_code == 200 and result.json['stored'] is False
+    assert _rows(store, course) == [] and _meetings(author, course) == []
+    current, renewed = _phone(client, code, sid)
+    assert current['myAnswers']['wc1'] == ['vandaag']
+    assert current['collectionVersion'] != first['collectionVersion']
+    assert renewed('mf1', 'myth').json['stored'] is True
+    [row] = _rows(store, course)
+    assert row['answers'] == {'mf1': 'myth'} and row['consentVersion'] == current['collectionVersion']
+    assert row['statisticsScope'] == author.get(report, headers=ADMIN).json['statisticsReset']['version']
+    assert _meetings(author, course)[0]['participants'] == 1
+
+
+@pytest.mark.parametrize('change', ['disable', 'new_version', 'new_scope'])
+def test_older_courses_still_collect_only_under_the_settings_the_phone_saw(academy, change):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True)
+    path = 'elearning_expeditions/' + course['id']
+    # Older courses can collect through the peer results option with an implicit consent version.
+    share = {'showPeerResults': True}
+    store.update_fields(path, {'share': share})
+    code = _live(client, course)
+    state, answer = _phone(client, code, 'lrn_' + 's' * 32)
+    assert state['collectionVersion'] == '1' and answer('mf1', 'fact').json['stored'] is True
+    if change == 'disable':
+        store.update_fields(path, {'share': {**share, 'collectResponses': False}})
+    elif change == 'new_version':
+        store.update_fields(path, {'share': {**share, 'collectionVersion': '2'}})
+    else:
+        store.update_fields(path, {'_statisticsReset': {'version': 'another'}})
+    assert answer('wc1', ['vandaag']).json['stored'] is False
+    [original] = _rows(store, course)
+    assert original['answers'] == {'mf1': 'fact'}
+
+
 def test_erasing_a_meeting_during_its_presentation_clears_the_beamer_the_phones_and_the_results(academy):
     client, store = academy.client, academy.store
     course = make_course(client, enabled=True, collectResponses=True)
@@ -116,15 +194,15 @@ def test_an_answer_saved_while_its_meeting_is_erased_is_erased_too(academy, monk
 
     # The late phone's answer is on its way to the results when the author erases the meeting.
     saving, go_on = threading.Event(), threading.Event()
-    check = elearning_live._results_check
+    atomic = store.atomic
 
-    def slow_check(db, entry, course_copy):
+    def slow_save(operation):
         if threading.current_thread().name == 'late-phone':
             saving.set()
             assert go_on.wait(10)
-        return check(db, entry, course_copy)
+        return atomic(operation)
 
-    monkeypatch.setattr(elearning_live, '_results_check', slow_check)
+    monkeypatch.setattr(store, 'atomic', slow_save)
     sent = {}
     phone = threading.Thread(target=lambda: sent.update(response=late('mf1', 'fact')), name='late-phone')
     phone.start()

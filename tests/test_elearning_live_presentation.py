@@ -1549,19 +1549,32 @@ def test_an_ended_session_sends_phones_its_closing_card_without_slides(live_env)
     assert phone['title'] == 'Live Pijnlezing' and phone['startPage']['title'] == {'nl': 'Welkom bij de lezing'}
 
 
-def test_a_burst_of_stored_answers_reads_each_row_and_the_course_once(live_env, monkeypatch):
+@pytest.mark.parametrize('academy', [True, False])
+def test_a_burst_of_stored_answers_batches_the_course_check_with_each_row_in_academy(live_env, monkeypatch, academy):
     client, db = live_env
     _seed_presentation_course(db, collect=True)
     code = _start(client)
+    monkeypatch.setitem(client.application.config, 'XPED_ACADEMY', academy)
     phones = [f'sess_burst_store_{n:02d}' for n in range(10)]
     for sid in phones:
         client.get(f'/api/elearning/public/live/{code}?sid={sid}')
     reads = []
+    batches = []
+    real_batch = db.get_many
+
+    def batch(paths, *, fields=None):
+        batches.append(tuple(paths))
+        assert fields and 'modules' not in fields
+        return real_batch(paths, fields=fields)
+
+    monkeypatch.setattr(db, 'get_many', batch)
     real_get = db.get
     monkeypatch.setattr(db, 'get', lambda path, **kw: reads.append(path) or real_get(path, **kw))
     for sid in phones:
         assert _answer(client, code, sid, consent=True, collectionVersion='v1').json['stored'] is True
-    assert reads.count('elearning_expeditions/pres-course') == 1
+    assert len(batches) == (10 if academy else 0)
+    assert all(len(paths) == 2 and 'elearning_expeditions/pres-course' in paths for paths in batches)
+    assert reads.count('elearning_expeditions/pres-course') == (10 if academy else 1)
     assert len([path for path in reads if path.startswith('elearning_responses/')]) == 10
     assert len(_responses(db)) == 10
     # Collection that is switched off applies to the next answer once the session notices the change.
