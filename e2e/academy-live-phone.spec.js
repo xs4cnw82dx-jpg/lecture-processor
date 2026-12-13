@@ -1059,6 +1059,58 @@ test('a missed vote waits for an explicit retry when the question reopens', asyn
   } finally { await context.close(); }
 });
 
+for (const timing of ['before', 'after']) {
+  test(`a ranking keeps its retry when the next vote fails ${timing} the ranking reopens`, async ({ academyOrigin, browser, request }) => {
+    const live = await liveCourse(request, academyOrigin);
+    await live.patch({ currentSlideIndex: live.index('blk_rank') });
+    const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+    const moveTo = async id => {
+      await live.patch({ currentSlideIndex: live.index(id) });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await expect(page.locator(`[data-block-id="${id}"]`)).toBeVisible();
+    };
+    try {
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.getByRole('button', { name: 'Doe mee' }).tap();
+      const choice = page.getByRole('radio', { name: 'Fabel' });
+      const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+      const status = page.locator('#xl-status-text');
+      await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
+      await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+      await expect(retry).toBeVisible();
+      await moveTo('blk_3_1');
+      await expect(status).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
+      if (timing === 'before') {
+        await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
+        await choice.tap();
+        await expect(retry).toBeVisible();
+        await moveTo('blk_rank');
+      } else {
+        await page.route('**/answer', async route => {
+          await moveTo('blk_rank');
+          await route.continue();
+        }, { times: 1 });
+        const response = page.waitForResponse(r => r.url().endsWith('/answer'));
+        await choice.tap();
+        expect((await response).status()).toBe(400);
+      }
+      await page.waitForResponse(r => r.url().endsWith('/' + live.code) && r.request().method() === 'GET');
+      await expect(status).toHaveText('Nog niet verstuurd. Je antwoord blijft bewaard.');
+      await expect(retry).toBeVisible();
+      expect((await live.patch({})).aggregates.blk_rank.count).toBe(0);
+      await retry.tap();
+      await expect(status).toContainText('Verstuurd');
+      expect((await live.patch({})).aggregates.blk_rank.scores).toEqual({ itm_0: 3, itm_1: 2, itm_2: 1 });
+      await moveTo('blk_3_1');
+      await expect(choice).toHaveAttribute('aria-checked', 'true');
+      expect((await live.patch({})).aggregates.blk_3_1.count).toBe(0);
+      await retry.tap();
+      await expect(status).toContainText('Verstuurd');
+      expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+    } finally { await context.close(); }
+  });
+}
+
 test('a vote refused while the presenter locks the slide keeps its selection until retry', async ({ academyOrigin, browser, request }) => {
   const live = await liveCourse(request, academyOrigin);
   await live.patch({ currentSlideIndex: live.index('blk_3_1') });

@@ -228,6 +228,19 @@
     return value !== undefined && value !== null && !(Array.isArray(value) && !value.length)
       && !(typeof value === 'string' && !value.trim());
   }
+  function needsRetry(id) {
+    var item = state.pending[id];
+    return item ? item.failed && !item.retryAt : state.unsent[id];
+  }
+  function showRefusal(blockId, message) {
+    // A reply from a previous slide must not hide the only way to retry a vote on this one.
+    // The refused question itself may still look open until the next poll.
+    var retry = (state.questionIds || []).some(function (id) {
+      return id !== blockId && !isClosed(id) && needsRetry(id);
+    });
+    if (retry) return showStatus('failed', uiText('live.retry'));
+    showStatus('refused', message || uiText('live.closedUnsent'));
+  }
   function showAnswerStatus() {
     // A closed question has its own line in its card; the line at the bottom is about the open ones.
     var ids = (state.questionIds || []).filter(function (id) { return !isClosed(id); });
@@ -235,10 +248,7 @@
       return showStatus('refused', uiText('live.closedUnsent'));
     }
     if (!ids.length) return (state.questionIds || []).length ? showStatus('locked', closedText()) : showStatus('', '');
-    if (ids.some(function (id) {
-      var item = state.pending[id];
-      return item ? item.failed && !item.retryAt : state.unsent[id];
-    })) return showStatus('failed', uiText('live.retry'));
+    if (ids.some(needsRetry)) return showStatus('failed', uiText('live.retry'));
     if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
     var answers = state.data.myAnswers || {};
     if (state.data.currentSlide.blocks.some(function (block) {
@@ -357,7 +367,7 @@
         delete state.pending[blockId];
         delete state.unsent[blockId];
         remember();
-        showStatus('refused', err.message);
+        showRefusal(blockId, err.message);
         pollNow();
         return false;
       }
@@ -366,7 +376,7 @@
         keepUnsent(blockId, item);
         remember();
         closeQuestions();
-        showStatus('refused', uiText('live.closedUnsent'));
+        showRefusal(blockId);
         if (open) {
           // Request a full update even if the room has already reopened the question.
           state.etag = '';
@@ -1811,7 +1821,7 @@
       remember();
       if (data.participantToken) forgetOld();
       renderLiveView();
-      if (missed) showStatus('refused', uiText('live.closedUnsent'));
+      if (missed) showRefusal();
       sendAgain(lost);
       return 'ok';
     } catch (_) {
