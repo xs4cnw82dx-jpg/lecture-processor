@@ -17,7 +17,9 @@
   var LIMITS = {
     course: { title: 200 },
     startPage: { eyebrow: 120, title: 300, subtitle: 1000, ctaLabel: 120, highlight: 300, heroVideoUrl: 500,
-      summaryTitle: 1000, summaryIntro: 1000, summaryPlanHeading: 1000, summaryClosing: 1000 },
+      summaryTitle: 1000, summaryIntro: 1000, summaryPlanHeading: 1000, summaryClosing: 1000,
+      // Texts an Academy course can word itself in place of the built-in ones (START_PAGE_TEXT_LOCATIONS).
+      routeTitle: 120, routeCount: 120, highlightsTitle: 120, scanToJoin: 80, anonymousNotice: 120, joinLine: 300 },
     takeaway: { label: 400, detail: 300, contact: 160, note: 300 },
     module: { title: 300, subtitle: 500, milestoneMessage: 600 },
     step: { title: 300, authorNotes: 4000, presenterNotes: 4000, phoneText: 600, branchValue: 120 },
@@ -52,6 +54,14 @@
       data_table: { title: 400, caption: 600, sourceLabel: 400, sourceUrl: 600 },
       custom_visual: { title: 300, caption: 600, alt: 400, agentBrief: 2500, citation: 600, sourceUrl: 600 },
     },
+  };
+
+  /* Where the texts that an Academy course can word itself stand, for the translation list, as in model.py. An empty
+     text is the built-in one in the shown language, so it has nothing to translate. */
+  var START_PAGE_TEXT_LOCATIONS = {
+    routeTitle: 'Start Page · Route heading', routeCount: 'Start Page · Route length',
+    highlightsTitle: 'Start Page · Highlights heading', scanToJoin: 'Waiting Screen · QR code heading',
+    anonymousNotice: 'Waiting Screen · Anonymous notice', joinLine: 'Waiting Screen · Join line',
   };
 
   /* The limit of one text: a block type or a group of LIMITS, and the field. 0 when there is none. */
@@ -1234,6 +1244,16 @@
     return { nl: nl || '', en: en || '', de: de || '' };
   }
 
+  /* A course's own words for a text that has built-in words (START_PAGE_TEXT_LOCATIONS): the text in `lang`, else in
+     the course's own language, else '', so the built-in words of `lang` show. Unlike getLocalized it never shows a
+     third language: a course that wrote only its German heading keeps the Dutch built-in one in Dutch. */
+  function ownLocalized(map, lang, courseLang) {
+    if (typeof map === 'string') return map;
+    if (!map || typeof map !== 'object') return '';
+    if (String(map[lang] || '').trim()) return map[lang];
+    return String(map[courseLang] || '').trim() ? map[courseLang] : '';
+  }
+
   function getLocalized(map, lang, fallbackLang) {
     if (typeof map === 'string') return map;
     if (!map || typeof map !== 'object') return '';
@@ -1894,6 +1914,9 @@
       (exp.startPage.highlights || []).forEach(function (hl, idx) {
         pushField('startPage.highlights.' + hl.id, 'Start Page · Highlight ' + (idx + 1), hl.text, '');
       });
+      Object.keys(START_PAGE_TEXT_LOCATIONS).forEach(function (key) {
+        pushField('startPage.' + key, START_PAGE_TEXT_LOCATIONS[key], exp.startPage[key], '');
+      });
     }
     ((exp && exp.modules) || []).forEach(function (mod, mIdx) {
       var mKey = 'mod.' + mod.id;
@@ -2309,6 +2332,7 @@
     uid: uid,
     loc: loc,
     getLocalized: getLocalized,
+    ownLocalized: ownLocalized,
     setLocalized: setLocalized,
     notesIn: notesIn,
     bindEditableText: bindEditableText,

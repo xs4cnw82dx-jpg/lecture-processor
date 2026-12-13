@@ -26,6 +26,9 @@
   var READABLE = 15;
   // The sizes, in percent, that the texts of the start screen step through until they fit.
   var LOBBY_SIZES = ['100', '88', '76', '64'];
+  // The steps, in percent, that the heading and the promise above the QR code take, together with the QR code, until the
+  // card fits on the screen (academy-slide.css).
+  var CARD_SIZES = ['100', '95', '90', '85', '80', '75', '70'];
   // The smallest height, in canvas pixels, at which the start screen still shows its picture.
   var LOBBY_ART = 160;
   // A list of this many choices goes to two columns in the last steps, before its text gets smaller still.
@@ -314,6 +317,33 @@
   }
   function joinUrl(code) { return location.origin + '/doe-mee/' + encodeURIComponent(code); }
 
+  /* The line of the start screen that says how to join without the camera holds the address, which this screen fills
+     in itself. A course stores its own words for that line with JOIN_ADDRESS where the address goes, as the room's
+     own line does ("Of ga naar {address} en vul deze code in."), so the mark survives a translation. */
+  var JOIN_ADDRESS = '{address}';
+  // After an opening bracket or quote, and before a closing one or a punctuation mark, the address needs no space.
+  var OPENS = /[([{«„“‘"'¿¡]$/;
+  var CLOSES = /^[.,;:!?)\]}»”“’'"…]/;
+  /* The words before and after the address, without the spaces beside it. A text without the mark keeps all its words
+     before the address, so the address is always shown. */
+  function joinLineParts(text) {
+    var value = String(text || '');
+    var at = value.indexOf(JOIN_ADDRESS);
+    if (at < 0) return { before: value.trim(), after: '' };
+    return { before: value.slice(0, at).trim(), after: value.slice(at + JOIN_ADDRESS.length).split(JOIN_ADDRESS).join('').trim() };
+  }
+  // The spaces between the words and the address: [before it, after it].
+  function joinSpaces(before, after) {
+    return [before && !OPENS.test(before) ? ' ' : '', after && !CLOSES.test(after) ? ' ' : ''];
+  }
+  /* The join line to store for the words around the address. Without words it is '', the room's own line. */
+  function joinLineText(before, after) {
+    var words = [before, after].map(function (part) { return String(part || '').split(JOIN_ADDRESS).join('').trim(); });
+    if (!words[0] && !words[1]) return '';
+    var spaces = joinSpaces(words[0], words[1]);
+    return words[0] + spaces[0] + JOIN_ADDRESS + spaces[1] + words[1];
+  }
+
   // The three colours of the xPED logo. A card takes its colour from its own id, so the colour stays the same
   // between polls and after a reload, and says nothing about who wrote it.
   var OUTLINES = ['blue', 'yellow', 'mint'];
@@ -383,6 +413,19 @@
     }
 
     function loc(value) { return Model.getLocalized(value, options.lang(), options.courseLang()); }
+
+    /* The heading above the QR code and the promise of anonymity, in the course's own words when it has them (stored on
+       its start page), else in the room's. The beamer says them so wherever it shows them: on the start screen, above a
+       question about someone's background and in the presenter's QR dialog. `start` is the start page to read, by
+       default that of the course the screen shows (options.course). */
+    function startPage() {
+      var course = options.course && options.course();
+      return (course && course.startPage) || {};
+    }
+    function ownText(start, field) { return Model.ownLocalized((start || startPage())[field], options.lang(), options.courseLang()); }
+    function scanHeading(start) { return ownText(start, 'scanToJoin') || roomText('presenter.scanToJoin'); }
+    function anonymousText(start) { return ownText(start, 'anonymousNotice') || roomText('presenter.anonymousNotice'); }
+
     function questionOf(block) {
       return loc(block.data.question || block.data.statement || block.data.prompt || block.data.title);
     }
@@ -960,16 +1003,16 @@
     }
 
     // "Deelname is anoniem": the lock and one green line, wherever the beamer says it.
-    function anonymousLine() {
+    function anonymousLine(start) {
       var notice = el('p', 'xp-anonymous');
-      notice.append(root.XpedElearningIcons.icon('lock', 20), doc.createTextNode(roomText('presenter.anonymousNotice')));
+      notice.append(root.XpedElearningIcons.icon('lock', 20), el('span', 'xp-anonymous-text', anonymousText(start)));
       return notice;
     }
 
     /* How to join: the promise, the QR code, the address and the code. The start screen says the address beside
        it (joinLine) and leaves it out here, so its QR code can be larger. */
     function joinParts(code, how) {
-      var notice = anonymousLine();
+      var notice = anonymousLine(how && how.start);
       var box = el('div', 'xp-qr-box');
       var qr = root.XpedElearningQR.createSvgElement(joinUrl(code));
       // The code comes with four squares of white around it. Two are enough for a phone to read it, and the
@@ -985,19 +1028,99 @@
       return [notice, box, el('p', 'xp-qr-url', joinAddress()), big];
     }
     function joinAddress() { return location.host + '/doe-mee'; }
-    // "Of ga naar xped.academy/doe-mee en vul deze code in.", with the address in bold.
-    function joinLine() {
+    /* "Of ga naar xped.academy/doe-mee en vul deze code in.", with the address in bold. The words around the address
+       can be the course's own; the address is always the one of this site. In the editor (`edit`) each side of the
+       address is written on, and a line without words of its own shows the room's words as hints. `labels` name the
+       two sides and the address there (how.labels). */
+    function joinLine(start, edit, labels) {
       var line = el('p', 'xp-lobby-join');
-      var around = roomText('presenter.joinLine', { address: '\u0001' }).split('\u0001');
+      var room = joinLineParts(roomText('presenter.joinLine', { address: JOIN_ADDRESS }));
+      var own = ownText(start, 'joinLine');
+      var words = own ? joinLineParts(own) : edit ? { before: '', after: '' } : room;
+      var before = el('span', 'xp-join-words', words.before);
+      var after = el('span', 'xp-join-words', words.after);
       var address = el('strong', '', joinAddress());
       address.translate = false;
-      line.append(around[0], address, around.slice(1).join(''));
+      var gaps = [doc.createTextNode(''), doc.createTextNode('')];
+      line.append(before, gaps[0], address, gaps[1], after);
+      // Whether the two sides show words of their own rather than the room's words as hints.
+      var written = !!own;
+      // Whether those words are the course's own in its language, shown because the language on screen has none yet.
+      var map = (start || startPage()).joinLine;
+      var borrowed = !!own && !!map && typeof map === 'object' && !String(map[options.lang()] || '').trim();
+      function space() {
+        var shown = written ? [before.textContent.trim(), after.textContent.trim()] : [room.before, room.after];
+        var spaces = joinSpaces(shown[0], shown[1]);
+        gaps[0].data = spaces[0];
+        gaps[1].data = spaces[1];
+      }
+      function hints() {
+        before.dataset.placeholder = written ? '' : room.before;
+        after.dataset.placeholder = written ? '' : room.after;
+      }
+      space();
+      if (!edit) return line;
+      /* The line to store, as it reads now after typing in `typedIn`. The first letter typed on one side makes the line
+         the course's own: the other side keeps the room's words of this language, which it showed as a hint or, when
+         the line showed the words of the course's language, gets them in their place. Both sides empty give the line
+         back to the room. The screen always shows what is stored: a typed mark of the address goes from it. */
+      function read(typedIn) {
+        dropMark(before);
+        dropMark(after);
+        var typed = !!(before.textContent.trim() || after.textContent.trim());
+        if (typed && !written) {
+          if (!before.textContent) before.textContent = room.before;
+          if (!after.textContent) after.textContent = room.after;
+        } else if (typed && borrowed && (typedIn === before || typedIn === after)) {
+          var other = typedIn === before ? after : before;
+          other.textContent = other === before ? room.before : room.after;
+          // It is no longer the other language's text, so it is no longer marked as not translated.
+          Model.typedTranslation(other, other.textContent);
+        }
+        if (typed) borrowed = false;
+        written = typed;
+        hints();
+        space();
+        return joinLineText(before.textContent, after.textContent);
+      }
+      // The two sides, which the editor trims together to the limit of the line.
+      read.sides = [before, after];
+      edit('joinLine', before, room.before, read);
+      edit('joinLine', after, room.after, read);
+      builtIn(before);
+      builtIn(after);
+      hints();
+      if (labels) {
+        nameField(before, labels.joinBefore);
+        nameField(after, labels.joinAfter);
+        address.dataset.academyTip = labels.joinAddress;
+      }
       return line;
+    }
+    // In the editor, the room's own words in an empty text show as they will look on the beamer (data-built-in).
+    function builtIn(node) { node.dataset.builtIn = ''; }
+    // A mark of the address typed on a side of the join line is taken out again; the caret stays at the end of the side.
+    function dropMark(side) {
+      if (side.textContent.indexOf(JOIN_ADDRESS) < 0) return;
+      side.textContent = side.textContent.split(JOIN_ADDRESS).join('');
+      if (doc.activeElement !== side) return;
+      var range = doc.createRange();
+      range.selectNodeContents(side);
+      range.collapse(false);
+      doc.getSelection().removeAllRanges();
+      doc.getSelection().addRange(range);
+    }
+    // A text written on the screen in the editor is a text field with a name for screen readers.
+    function nameField(node, name) {
+      node.setAttribute('role', 'textbox');
+      node.setAttribute('aria-label', name);
     }
 
     /* The start screen: what it is about on the left, how to join on the right. The editor shows this same screen
-       as a presentation's start page: `how.edit(field, node, placeholder)` makes its title and subtitle writable
-       there; an empty subtitle then shows what the beamer shows in its place. */
+       as a presentation's start page: `how.edit(field, node, placeholder, read)` makes its texts writable there (all
+       but the address, the code and the count); an empty text then shows what the beamer shows in its place.
+       `read`, when given, says what the field holds after typing in `node`. `how.labels` names the fields that are
+       part of a line: the promise, and the words before and after the address (joinBefore, joinAfter, joinAddress). */
     function renderLobby(expedition, session, participantCount, how) {
       var edit = how && how.edit;
       var start = expedition.startPage || {};
@@ -1005,14 +1128,22 @@
       var left = el('div', 'xp-lobby-copy');
       var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
       left.append(title);
-      if (edit) edit('title', title);
+      if (edit) {
+        edit('title', title);
+        // Without a title of its own the room reads the course's name, so the editor shows that name as it will look.
+        if (expedition.title) builtIn(title);
+      }
       // Without a subtitle of its own the room reads how to take part; the editor offers that text where the
       // subtitle goes, and keeps it out of the course.
       var invite = roomText('presenter.lobbySubtitle');
       var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle) || (edit ? '' : invite));
       left.append(subtitle);
-      if (edit) edit('subtitle', subtitle, invite);
-      left.append(joinLine());
+      if (edit) {
+        edit('subtitle', subtitle, invite);
+        builtIn(subtitle);
+      }
+      var labels = edit && how.labels;
+      left.append(joinLine(start, edit, labels));
       var hero = start.heroMedia;
       if (hero && ((hero.kind === 'xped' && hero.staticPath) || (hero.kind === 'asset' && hero.assetId))) {
         var art = el('div', 'xp-lobby-art');
@@ -1025,8 +1156,21 @@
         readyPictures(art);
       }
       var right = el('div', 'xp-lobby-qr-card');
-      right.append(el('h2', 'xp-qr-heading', roomText('presenter.scanToJoin')));
-      right.append.apply(right, joinParts(session.code, { address: false }));
+      var heading = el('h2', 'xp-qr-heading', edit ? ownText(start, 'scanToJoin') : scanHeading(start));
+      right.append(heading);
+      if (edit) {
+        edit('scanToJoin', heading, roomText('presenter.scanToJoin'));
+        builtIn(heading);
+      }
+      var parts = joinParts(session.code, { address: false, start: start });
+      if (edit) {
+        var promise = parts[0].querySelector('.xp-anonymous-text');
+        promise.textContent = ownText(start, 'anonymousNotice');
+        edit('anonymousNotice', promise, roomText('presenter.anonymousNotice'));
+        builtIn(promise);
+        if (labels) nameField(promise, labels.anonymousNotice);
+      }
+      right.append.apply(right, parts);
       var live = el('div', 'xp-lobby-live-count');
       var count = el('span', 'xp-lobby-count-text');
       live.append(el('span', 'xp-live-dot'), count);
@@ -1057,7 +1201,16 @@
           wrap.dataset.fit = LOBBY_SIZES[i];
           fits = left.scrollHeight <= left.clientHeight + 1;
         }
-        wrap.dataset.fits = String(fits);
+        // The card beside them, as high as the texts' column at most, steps down on its own (CARD_SIZES).
+        var cardFits = false;
+        for (var j = 0; j < CARD_SIZES.length && !cardFits; j += 1) {
+          wrap.dataset.card = CARD_SIZES[j];
+          cardFits = right.offsetHeight <= left.clientHeight + 1;
+        }
+        // Which part does not fit, so the editor names the texts to shorten.
+        wrap.dataset.copyFits = String(fits);
+        wrap.dataset.cardFits = String(cardFits);
+        wrap.dataset.fits = String(fits && cardFits);
         return wrap.dataset.fit;
       };
       return wrap;
@@ -1450,7 +1603,7 @@
       return frame;
     }
 
-    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, loc: loc, picturesOf: picturesOf, roomText: roomText };
+    return { renderSlide: renderSlide, renderLobby: renderLobby, renderEnded: renderEnded, joinParts: joinParts, scanHeading: scanHeading, loc: loc, picturesOf: picturesOf, roomText: roomText };
   }
 
   /* The average place of a ranked item. Every person gives an item n points on the first place, n - 1 on the
@@ -1568,7 +1721,8 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
-    mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
+    mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, joinLineParts: joinLineParts, joinLineText: joinLineText,
+    outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,
   };
 })(window);

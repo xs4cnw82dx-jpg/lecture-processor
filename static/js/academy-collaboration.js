@@ -808,6 +808,9 @@
         summaryClosing: uiText('workspace.history.field.summaryClosing'), phoneText: uiText('workspace.history.field.phoneText'),
         presenterNotes: uiText('workspace.history.field.presenterNotes'), authorNotes: uiText('workspace.history.field.authorNotes'),
         milestoneMessage: uiText('workspace.history.field.milestoneMessage'),
+        routeTitle: uiText('workspace.history.field.routeTitle'), routeCount: uiText('workspace.history.field.routeCount'),
+        highlightsTitle: uiText('workspace.history.field.highlightsTitle'), scanToJoin: uiText('workspace.history.field.scanToJoin'),
+        anonymousNotice: uiText('workspace.history.field.anonymousNotice'), joinLine: uiText('workspace.history.field.joinLine'),
       },
       items: {
         options: uiText('workspace.history.item.options'), items: uiText('workspace.history.item.items'),

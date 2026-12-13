@@ -270,6 +270,15 @@
 [data-product="academy"] #el-stage:has(#el-canvas-frame.is-waiting-screen) > :is(.el-stage-bar, .el-stage-footer) { max-width: 1180px; }
 [data-product="academy"] #el-stage .el-vp-switch.is-unused { visibility: hidden; }
 #el-canvas-card .xp-lobby .el-inline-edit:empty::before { opacity: .64; }
+/* A text that learners or the room see in its built-in words while it is empty shows those words as they will look.
+   The outline on hover and focus says it can be typed over; nothing is stored until something is typed. */
+#el-canvas-card .el-inline-edit[data-built-in]:empty::before { opacity: 1; font-style: normal; }
+/* A side of the join line without words keeps a little room to click into; the address between them is not written on. */
+#el-canvas-card .xp-lobby-join .el-inline-edit:empty[data-placeholder=""] { display: inline-block; min-width: .75em; }
+#el-canvas-card .xp-lobby-join strong { cursor: default; }
+/* A course for both switches the canvas between its start page and its waiting screen. The switch keeps its names on a
+   narrow canvas and on a phone, where the width switch beside it goes. */
+[data-product="academy"] #el-stage .el-start-view:not([hidden]) { display: inline-flex; flex: none; }
 
 /* The way from a course for both to its waiting screen, under the note about it. */
 .el-live-start-link { justify-self: start; margin: -4px 0 16px; }

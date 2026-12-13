@@ -2992,6 +2992,7 @@
     uiText: uiText,
     lang: function () { return beamerLang || state.editLang; },
     courseLang: function () { return state.exp.defaultLanguage || 'nl'; },
+    course: function () { return state.exp; },
     assetUrl: assetUrl,
     setMediaSource: setMediaSource,
   });
@@ -3529,12 +3530,14 @@
   /* Academy: a slide text with no text of its own in the language being edited shows the text the course falls
      back to, as participants see it, marked as not translated yet. Leaving it as it is keeps the translation empty
      (Model.markUntranslated). */
-  function markFallback(node, localized) {
+  function markFallback(node, localized, shown) {
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
     if (!academyUi || !canChange() || lang === defLang || !localized || typeof localized !== 'object') return;
     if (String(localized[lang] || '').trim()) return;
-    Model.markUntranslated(node, Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
+    // `shown` is what the node shows in its place, when that is not the text of the course's language: a part of it,
+    // or nothing for a text that has built-in words (Model.ownLocalized).
+    Model.markUntranslated(node, shown !== undefined ? shown : Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
   }
 
   function renderAuthorBlock(blk, pair) {
@@ -3555,11 +3558,39 @@
     });
   }
 
-  // A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen).
+  /* A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen). A course for both
+     shows either, by the switch above the canvas; it keeps its choice while the editor is open. */
+  var startViewSwitch = document.getElementById('el-start-view');
+  var startViewButtons = startViewSwitch ? { page: document.getElementById('el-start-view-page'), lobby: document.getElementById('el-start-view-lobby') } : null;
+  var startView = 'page';
   function showsWaitingScreen() {
-    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && !courseHas('zelf'));
+    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage'
+      && (!courseHas('zelf') || (courseHas('live') && startView === 'lobby')));
+  }
+  function updateStartViewSwitch() {
+    if (!startViewSwitch) return;
+    startViewSwitch.hidden = !(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && courseHas('zelf') && courseHas('live'));
+    Object.keys(startViewButtons).forEach(function (view) {
+      var chosen = view === startView;
+      startViewButtons[view].classList.toggle('is-active', chosen);
+      startViewButtons[view].setAttribute('aria-pressed', String(chosen));
+    });
+  }
+  if (startViewSwitch) {
+    // The icons of the outline's start page and waiting screen, beside their names as on the width switch.
+    startViewButtons.page.prepend(Icons.icon('compass', 14));
+    startViewButtons.lobby.prepend(Icons.icon('qr', 14));
+    Object.keys(startViewButtons).forEach(function (view) {
+      startViewButtons[view].addEventListener('click', function () {
+        if (startView === view) return;
+        startView = view;
+        renderCanvas();
+        renderInspector();
+      });
+    });
   }
   function updateCanvasWidth() {
+    updateStartViewSwitch();
     // The waiting screen is a beamer, so it has no phone width; the switch for it goes while it shows.
     var beamer = showsWaitingScreen();
     vpDesk.parentNode.classList.toggle('is-unused', beamer);
@@ -3593,6 +3624,8 @@
         exp: state.exp,
         lang: lang,
         editable: canChange(),
+        // The line about the route is a field of its own, not a heading, so it is named for screen readers.
+        labels: academyUi ? { routeCount: uiText('builder.routeLength') } : null,
         onLocalizedField: markFallback,
         assetUrl: assetUrl, setMediaSource: setMediaSource,
         onEditField: function (key, val) {
@@ -3924,14 +3957,32 @@
     var node = document.activeElement;
     if (node && node.isContentEditable) {
       node.textContent = kept;
-      var range = document.createRange();
-      range.selectNodeContents(node);
-      range.collapse(false);
-      window.getSelection().removeAllRanges();
-      window.getSelection().addRange(range);
+      caretToEnd(node);
     }
     tellLimit(limit);
     return kept;
+  }
+  function caretToEnd(node) {
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(false);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  }
+  /* The join line of the waiting screen within its limit (academy-slide-view.js): the side typed in gives up the letters
+     over it first, then the other side, so a line is never sent longer than the server keeps. */
+  function joinLineWithin(node, read, limit) {
+    var line = read(node);
+    if (Array.from(line).length <= limit) return line;
+    [node].concat(read.sides.filter(function (side) { return side !== node; })).forEach(function (side) {
+      var over = Array.from(read(node)).length - limit;
+      if (over <= 0) return;
+      var letters = Array.from(side.textContent);
+      side.textContent = letters.slice(0, Math.max(0, letters.length - over)).join('');
+    });
+    if (document.activeElement === node) caretToEnd(node);
+    tellLimit(limit);
+    return read(node);
   }
 
   /* A problem with what was typed, said under the field in the shared inline notice. It goes once the author types again. */
@@ -6399,7 +6450,8 @@
     // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
     // and the closing page, belong to people who follow the course on their own.
     var alone = courseHas('zelf');
-    if (academyUi && courseHas('live') && alone) {
+    // A course for both whose waiting screen is on the canvas has the panel of a presentation's.
+    if (academyUi && courseHas('live') && alone && !lobby) {
       var liveNote = document.createElement('p');
       liveNote.className = 'xped-caption el-live-start-note';
       liveNote.textContent = uiText('preview.liveStartPage') + ' ' + uiText('preview.ownStartPage');
@@ -6420,7 +6472,7 @@
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
     }, false));
-    if (alone) buildOwnStartSettings(sp, lang);
+    if (alone && !lobby) buildOwnStartSettings(sp, lang);
     // The end cards have their own place in the outline; the waiting screen's panel keeps to the waiting screen.
     if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
     else if (!lobby) addButton(uiText('endCards.open'), false, openEndCards);
@@ -7354,7 +7406,14 @@
   function translationLocation(location) {
     var i18n = window.ElearningHost.i18n;
     if (!i18n) return location;
-    var known = academyUi ? { Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight') } : {};
+    var known = academyUi ? {
+      Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight'),
+      // The texts of the start page and the waiting screen that a course words itself (Model START_PAGE_TEXT_LOCATIONS).
+      'Route heading': uiText('builder.routeHeading'), 'Route length': uiText('builder.routeLength'),
+      'Highlights heading': uiText('builder.highlightsHeading'), 'Waiting Screen': uiText('preview.lobby'),
+      'QR code heading': uiText('builder.qrHeading'), 'Anonymous notice': uiText('builder.anonymousNotice'),
+      'Join line': uiText('builder.joinLine'),
+    } : {};
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
       if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
@@ -10336,8 +10395,9 @@
   }
 
   /* A presentation has no start page of its own: what the room sees before the first slide is the waiting screen.
-     The editor shows it as the beamer does, with the presenter's own renderer, and the title and subtitle are
-     written on it; the picture is chosen in the panel. */
+     The editor shows it as the beamer does, with the presenter's own renderer, and its texts are written on it: the
+     title, the subtitle, the words around the address, and the heading and the promise above the QR code. The
+     picture is chosen in the panel. */
   var canvasLobbyMount = null;
   function renderWaitingScreen(lang) {
     canvasCrumbEl.textContent = uiText('preview.lobby') + ' · ' + lang.toUpperCase();
@@ -10376,29 +10436,40 @@
       var mounted = SlideView.mount(measureHost());
       var measured = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE);
       mounted.show(measured);
-      var size = measured.dataset.fit;
-      var fits = measured.dataset.fits === 'true';
+      // The note names the texts to shorten: the title and subtitle beside the QR code, or the texts above it.
+      var copy = measured.dataset.copyFits === 'true';
+      var card = measured.dataset.cardFits === 'true';
+      var copyFull = measured.dataset.fit === '100';
+      var cardFull = measured.dataset.card === '100';
       mounted.destroy();
       beamerCheckHost.replaceChildren();
-      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : size === '100' ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
-      fitNote.classList.toggle('is-split', !fits || size !== '100');
+      var notes = [];
+      if (!copy) notes.push(uiText('preview.lobbyTooLong'));
+      if (!card) notes.push(uiText('preview.cardTooLong'));
+      if (!notes.length && !copyFull) notes.push(uiText('preview.lobbyShrunk'));
+      if (!notes.length && !cardFull) notes.push(uiText('preview.cardShrunk'));
+      fitNote.textContent = notes.join(' ') || uiText('builder.beamerFits');
+      fitNote.classList.toggle('is-split', notes.length > 0);
     }
     function showFitSoon() {
       clearTimeout(fitTimer);
       fitTimer = setTimeout(showFit, 150);
     }
     var writable = canChange() ? {
-      // An empty subtitle shows the text the beamer shows in its place (academy-slide-view.js).
-      edit: function (field, node, placeholder) {
-        markFallback(node, sp[field]);
+      /* An empty text shows the text the beamer shows in its place (academy-slide-view.js). The join line is written
+         on either side of the address: `read` says what the whole line holds, and each side shows its own words when
+         the language being edited has none yet. */
+      edit: function (field, node, placeholder, read) {
+        markFallback(node, sp[field], node.textContent);
         Model.bindEditableText(node, placeholder || hints[field], true, function (value) {
-          value = keepWithin(value, Model.textLimit('startPage', field));
+          var limit = Model.textLimit('startPage', field);
+          value = read ? joinLineWithin(node, read, limit) : keepWithin(value, limit);
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
           lobby.refit();
           afterTyping(showFitSoon);
         });
-        // A title is one line: Enter finishes it, as on the start page.
-        if (field === 'title') {
+        // A title, a heading and a line are one line each: Enter finishes them, as on the start page.
+        if (field !== 'subtitle') {
           node.addEventListener('keydown', function (event) {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
@@ -10408,6 +10479,10 @@
         }
       },
     } : null;
+    if (writable) {
+      writable.labels = { anonymousNotice: uiText('builder.anonymousNotice'), joinBefore: uiText('builder.joinBefore'),
+        joinAfter: uiText('builder.joinAfter'), joinAddress: uiText('builder.joinAddress') };
+    }
     lobby = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable);
     canvasLobbyMount.show(lobby);
     showFit();

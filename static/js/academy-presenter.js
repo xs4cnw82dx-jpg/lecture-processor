@@ -107,6 +107,7 @@
     uiText: uiText,
     lang: presentedLanguage,
     courseLang: courseLang,
+    course: function () { return state.expedition; },
     assetUrl: assetUrl,
     setMediaSource: setMediaSource,
     onHideReflection: function (id) { patchSession({ toggleHideReflection: id }); },
@@ -992,7 +993,7 @@
   function openQrModal() {
     if (!state.session) return;
     // The room reads this dialog, so it speaks the language of the slides.
-    doc.getElementById('xp-qr-dialog-title').textContent = slides.roomText('presenter.scanToJoin');
+    doc.getElementById('xp-qr-dialog-title').textContent = slides.scanHeading();
     qrDialogBody.replaceChildren.apply(qrDialogBody, slides.joinParts(state.session.code));
     if (!qrDialog.open) qrDialog.showModal();
   }
