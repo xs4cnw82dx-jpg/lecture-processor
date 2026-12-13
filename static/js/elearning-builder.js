@@ -4369,7 +4369,15 @@
       if (target?.matches('select[data-app-select]')) target = ux.enhanceNativeSelect(target).button;
       if (!target) target = document.getElementById(inspectorBodyEl.getAttribute('aria-labelledby'));
     } else if (!target) target = after[Math.min(Math.max(0, kept.index), after.length - 1)];
-    if (target) target.focus({ preventScroll: true });
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (academyUi && target.matches('[role="tab"], [aria-haspopup]')) {
+      // The sticky toolbar can cover the tab after a takeover. A new warning can also push
+      // the picker off screen. Keep the existing scroll position when it still fits.
+      var bounds = target.getBoundingClientRect();
+      var center = target.matches('[role="tab"]') || bounds.top < 0 || bounds.bottom > window.innerHeight;
+      target.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
   }
   function inspectorControls() {
     return Array.from(inspectorBodyEl.querySelectorAll('button, input, select, textarea, summary, [tabindex="0"]')).filter(function (node) {
