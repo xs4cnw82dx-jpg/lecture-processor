@@ -1405,7 +1405,6 @@
 
   // An answer already counted in the room can arrive back on the phone after the meeting ends.
   // Refresh only the take-home panel. Keep focus on the same action and leave the erase form alone.
-  var pendingCards;
   function refreshClosingCard() {
     var actionsBox = mainEl.querySelector('.xl-ended-cards');
     if (!actionsBox) return;
@@ -1464,6 +1463,8 @@
         input.checked = before.checked;
         if (before.focused) input.focus({ preventScroll: true });
       });
+      // Recalculate the download count after restoring the participant's selection.
+      strip.dispatchEvent(new Event('change'));
       if (previous.some(function (item) { return item.focused; })) strip.focus({ preventScroll: true });
       strip.scrollLeft = left;
     }
@@ -1501,19 +1502,24 @@
       },
     };
     loadSummaryCard().then(function (maker) {
+      if (!panelBox.isConnected) return;
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
       var panel = maker.panel(content, [copy]);
-      if (pendingCards) pendingCards.disconnect();
+      actionsBox.querySelector(':scope > .xs-panel[hidden]')?.remove();
       if (!panelBox.querySelector('.xs-card')) return replacePanel(panel);
-      // Keep the old pictures in place so the phone does not jump while the next set renders.
+      // The maker renders only mounted panels. Keep the old pictures visible while the next
+      // set renders, and discard this set if another reply supersedes it.
+      panel.hidden = true;
+      actionsBox.append(panel);
       // The making notice clears when they are ready, or changes to a warning on failure.
-      pendingCards = new MutationObserver(function () {
-        pendingCards.disconnect();
-        pendingCards = null;
+      var ready = new MutationObserver(function () {
+        ready.disconnect();
+        if (!panel.isConnected) return;
+        panel.hidden = false;
         replacePanel(panel);
       });
-      pendingCards.observe(panel.querySelector('.xs-status'), { childList: true });
+      ready.observe(panel.querySelector('.xs-status'), { childList: true });
     }, function () {
       // Without the pictures the text can still be copied.
       var note = el('p', 'ac-notice xs-status', uiText('live.saveImageFailed'));

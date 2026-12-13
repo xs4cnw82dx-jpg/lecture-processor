@@ -969,6 +969,57 @@ test('a late send updates the selected take-home text while copying by hand', as
   } finally { held.release(); await context.close(); }
 });
 
+test('two late replies keep the newest cards when the first set of pictures finishes last', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, course => {
+    const step = course.modules.flatMap(module => module.steps).find(item => item.id === 'stp_open');
+    step.blocks.push({ id: 'blk_next', type: 'reflection', data: { prompt: { nl: 'Wat ga je doen?' } } });
+  }, { collect: true });
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    // Let both answers reach the room, but delay the replies on the phone.
+    await page.evaluate(() => {
+      const request = window.fetch;
+      window.replies = [];
+      window.fetch = async (...args) => {
+        const reply = await request(...args);
+        if (!reply.url.endsWith('/answer')) return reply;
+        return new Promise(resolve => window.replies.push(() => resolve(reply)));
+      };
+    });
+    for (const [id, text] of [['blk_open', 'Meer bewegen'], ['blk_next', 'Samen wandelen']]) {
+      const card = page.locator(`[data-block-id="${id}"]`);
+      await card.getByRole('textbox').fill(text);
+      const received = page.waitForResponse(r => r.url().endsWith('/answer'));
+      await card.getByRole('button', { name: 'Verstuur antwoord' }).click();
+      expect((await received).status()).toBe(200);
+    }
+    await live.patch({ status: 'ended' });
+    const first = page.locator('.xs-keep input').first();
+    await first.uncheck();
+    // Let the browser finish the next picture only after the remaining pictures are ready.
+    await page.evaluate(() => {
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        HTMLCanvasElement.prototype.toBlob = encode;
+        encode.call(this, blob => { window.finishPicture = () => callback(blob); }, ...args);
+      };
+    });
+    await page.evaluate(() => window.replies[0]());
+    await page.waitForFunction(() => !!window.finishPicture);
+    await expect(first).not.toBeChecked();
+    await page.evaluate(() => window.replies[1]());
+    await expect(page.locator('.xs-print')).toContainText('Samen wandelen');
+    await page.evaluate(() => window.finishPicture());
+    await expect(page.locator('.xs-panel')).toHaveCount(1);
+    await expect(page.locator('.xs-print')).toContainText('Meer bewegen');
+    await expect(page.locator('.xs-card img[alt*="Samen wandelen"]')).toBeVisible();
+    await expect(first).not.toBeChecked();
+  } finally { await context.close(); }
+});
+
 test('ranking arrows stay legible in dark mode', async ({ academyOrigin, browser, request }) => {
   const live = await liveCourse(request, academyOrigin);
   await live.patch({ currentSlideIndex: live.index('blk_rank') });
