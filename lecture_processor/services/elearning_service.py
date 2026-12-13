@@ -1384,9 +1384,9 @@ def export_translations_csv(runtime, expedition_id: str):
     if academy:
         source_lang = exp.get('defaultLanguage', 'nl')
     target_lang = model.normalize_lang(request.args.get('target', grant_lang or 'de'))
-    rows = model.extract_translation_rows(exp, source_lang=source_lang, target_lang=target_lang,
-                                          canonical_source=current_app.config.get('XPED_ACADEMY'))
-    csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang, with_versions=academy)
+    rows = model.extract_translation_rows(exp, source_lang=source_lang, target_lang=target_lang, canonical_source=academy)
+    csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang, with_versions=academy,
+                                              include_german_source=academy and source_lang == 'de')
     filename = f"xped-translations-{expedition_id}-{target_lang}.csv"
     return send_file(
         io.BytesIO(csv_data.encode('utf-8-sig')),
@@ -1436,10 +1436,11 @@ def import_translations_csv(runtime, expedition_id: str):
             raise model.ElearningError(f'This translator link is scoped to {grant_lang.upper()}.', 403)
         _check_translation_target(current, role, target_lang)
         # The upload stream can be read only once; keep its rows for a retried transaction.
-        updates = _once(uploaded, lambda: model.csv_to_translation_updates(_uploaded_csv_text(), target_lang))
+        academy = current_app.config.get('XPED_ACADEMY')
+        updates = _once(uploaded, lambda: model.csv_to_translation_updates(
+            _uploaded_csv_text(), target_lang, require_matching_target=academy))
         if not updates:
             raise model.ElearningError('No translation rows found for the target language.', 400)
-        academy = current_app.config.get('XPED_ACADEMY')
         current_rows = {}
         ambiguous = set()
         for row in model.extract_translation_rows(current, source_lang=current.get('defaultLanguage', 'nl'), target_lang=target_lang):
@@ -1472,7 +1473,7 @@ def import_translations_csv(runtime, expedition_id: str):
             # A second item may still be blank in every language and absent from exported rows.
             model.selected_translation_fields(current, filtered)
         patched = model.apply_translation_patch(
-            current, target_lang, filtered, canonical_source=current_app.config.get('XPED_ACADEMY'),
+            current, target_lang, filtered, canonical_source=academy,
         )
         patched['revision'] = int(current.get('revision', 1)) + 1
         patched['updated_at'] = now()
@@ -1742,8 +1743,8 @@ def _public_course(exp):
     options['groups'] = [{'slug': group['slug'], 'name': group['name']} for group in options.get('groups') or []
                          if not group.get('archived') and not group.get('mergedInto')]
 
-    # Hidden stations do not disqualify a translation of what participants actually see.
-    coverage = model.compute_language_coverage(public, canonical_source=True)
+    # Check every visible choice, even when the original question belongs to a hidden station.
+    coverage = model.compute_language_coverage(public, canonical_source=True, include_repeated_choices=True)
     available = [lang for lang in ('nl', 'de') if lang in coverage and coverage[lang]['total']
                  and coverage[lang]['translated'] == coverage[lang]['total'] and not coverage[lang]['needsReview']]
     if not available:
