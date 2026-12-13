@@ -344,3 +344,22 @@ def test_taking_an_answer_back_leaves_the_slides_the_phone_visited_as_they_were(
     assert answer('multi', []).json['stored'] is True
     [row] = _rows(store, course)
     assert row['answers'] == {'mf1': 'fact'} and row['visitedStepIds'] == ['s1']
+
+
+def test_first_answer_keeps_the_group_the_presenter_just_selected(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    _, answer = _phone(client, code, 'lrn_' + 'p' * 32)
+    atomic = store.atomic
+
+    def change_group_while_sending(operation):
+        monkeypatch.setattr(store, 'atomic', atomic)
+        # Another worker has saved the presenter's choice after the phone started sending.
+        store.update_fields(f'{elearning_live.LIVE_COLLECTION}/{code}', {'cohort': 'west'})
+        return atomic(operation)
+
+    monkeypatch.setattr(store, 'atomic', change_group_while_sending)
+    assert answer('mf1', 'myth').json['stored'] is True
+    [row] = _rows(store, course)
+    assert row['cohort'] == 'west'

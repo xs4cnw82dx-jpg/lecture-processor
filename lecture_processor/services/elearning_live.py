@@ -109,7 +109,7 @@ _LIVE_SAVE_FIELDS = (
     'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses',
     'share.collectionVersion', 'share.showPeerResults', 'share.collectPilotFeedback', 'share.allowStepComments',
     'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at',
-    'answersErasedAt', 'expedition_id', 'createdAt',
+    'answersErasedAt', 'expedition_id', 'createdAt', 'cohort',
 )
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -1773,7 +1773,6 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
     # Whole hours: a row says when the session was, not when one person tapped an answer.
     ts = studio.now() // 3600 * 3600
     meeting = _meeting_id(session)
-    cohort = session.get('cohort') or 'default'
     session_id = f'{key}-{hashlib.sha256(consent_version.encode()).hexdigest()[:8]}'
     doc_id = f'{scope}__{session_id}'
     path = 'elearning_responses/' + doc_id
@@ -1800,7 +1799,9 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
                 return None
             old = docs[path] or {}
         else:
+            room = session
             old = tx.get(path) or {}
+        cohort = room.get('cohort') or 'default'
         shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
         visited = list(old.get('visitedStepIds') or [])
