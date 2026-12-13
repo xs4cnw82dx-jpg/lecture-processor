@@ -534,7 +534,11 @@
         queued = undefined;
         let failure;
         try { await save(value); confirmed = value; }
-        catch (error) { failure = error; }
+        catch (error) {
+          // A lost reply can follow a successful write. Only a new acknowledgement establishes the saved value.
+          confirmed = null;
+          failure = error;
+        }
         if (!isCurrent(version) || queued !== undefined || input.value !== value) continue;
         if (failure) showRetry(status, failure, commit, () => input._appDateInstance?.trigger || input);
         else status.textContent = uiText('workspace.saved');

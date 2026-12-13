@@ -2,6 +2,7 @@ const { test, expect, signIn } = require('./helpers/academy-service');
 
 const headers = { Authorization: 'Bearer academy-preview-token' };
 const translator = { uid: 'preview-translator', email: 'translator@example.test', token: 'academy-preview-translator' };
+const warnsOnLeave = page => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
 
 async function course(request, origin, draft = { title: 'Samen op pad' }) {
   const { expedition } = await (await request.post(origin + '/api/elearning/expeditions', { headers, data: draft })).json();
@@ -126,9 +127,44 @@ test('opening the editor waits for the last queued pause message', async ({acade
   expect(result.share.pausedMessage).toBe('Donderdag');
 });
 
+test('a lost reply keeps the original pause message unsaved until the server confirms it again', async ({academyPage: page, academyOrigin, request}) => {
+  const { url, sharing, update } = await course(request, academyOrigin);
+  const stored = async () => (await (await request.get(sharing, { headers })).json()).share.pausedMessage;
+  await update({ action: 'update_public', pausedMessage: 'Maandag' });
+  await page.goto(url + '#instellingen');
+  const pause = page.locator('#xc-paused-message');
+  const status = page.locator('#xc-pause-status');
+  await expect(pause).toHaveValue('Maandag');
+  let release, sent;
+  const held = new Promise(resolve => { release = resolve; });
+  const posted = new Promise(resolve => { sent = resolve; });
+  await page.route(sharing, async route => {
+    // The first write reaches the server. Its reply and the next write are both lost.
+    if (route.request().postDataJSON().pausedMessage === 'Dinsdag') {
+      await route.fetch();
+      sent();
+      await held;
+    }
+    await route.abort('internetdisconnected');
+  }, { times: 2 });
+  await pause.fill('Dinsdag');
+  await pause.press('Tab');
+  await posted;
+  await pause.fill('Maandag');
+  await page.locator('#xc-edit').click();
+  release();
+  await expect(status.getByRole('button')).toBeVisible();
+  expect(await stored()).toBe('Dinsdag');
+  await expect(page).toHaveURL(url + '#instellingen');
+  expect(await warnsOnLeave(page)).toBe(true);
+  await status.getByRole('button').press('Enter');
+  await expect(status).toHaveText('Opgeslagen');
+  expect(await stored()).toBe('Maandag');
+  expect(await warnsOnLeave(page)).toBe(false);
+});
+
 test('restoring the failed text while typing still saves it on blur', async ({academyPage: page, academyOrigin, request}) => {
   const { url, sharing } = await course(request, academyOrigin);
-  const warnsOnLeave = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
   await page.goto(url + '#instellingen');
   const pause = page.locator('#xc-paused-message');
   const status = page.locator('#xc-pause-status');
@@ -137,13 +173,13 @@ test('restoring the failed text while typing still saves it on blur', async ({ac
   await pause.fill('Woensdag');
   await pause.press('Tab');
   await expect(status.getByRole('button')).toBeVisible();
-  expect(await warnsOnLeave()).toBe(true);
+  expect(await warnsOnLeave(page)).toBe(true);
   await pause.press('End');
   await pause.press('x');
   await pause.press('Backspace');
   await pause.press('Tab');
   await expect(status).toHaveText('Opgeslagen');
-  expect(await warnsOnLeave()).toBe(false);
+  expect(await warnsOnLeave(page)).toBe(false);
   await page.reload();
   await expect(pause).toHaveValue('Woensdag');
 });
