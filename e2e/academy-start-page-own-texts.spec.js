@@ -53,8 +53,11 @@ const sides = lobby => lobby.locator('.xp-lobby-join .xp-join-words');
 
 test('the heading, promise and join line of the waiting screen are written on it, kept, undone and given back', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  // Without a subtitle, whose hint is only a hint.
-  const course = await makeCourse(request, academyOrigin, 'presentation', starter => { starter.startPage.subtitle = text(''); });
+  // Without a title or subtitle of its own: the room then reads the course's name and the invitation to scan.
+  const course = await makeCourse(request, academyOrigin, 'presentation', starter => {
+    starter.startPage.title = text('');
+    starter.startPage.subtitle = text('');
+  });
   const saved = async () => (await stored(request, academyOrigin, course)).startPage;
   const host = new URL(academyOrigin).host;
   await openStartPage(page, academyOrigin, course);
@@ -75,15 +78,18 @@ test('the heading, promise and join line of the waiting screen are written on it
   await expect(after).toHaveAttribute('data-placeholder', 'en vul deze code in.');
   await expect(address).toHaveText(host + '/doe-mee');
   await expect(address).not.toHaveAttribute('contenteditable', /.*/);
-  // The room sees these words, so they show as they will look; the subtitle keeps its faded hint.
-  for (const hint of [heading, promise, before, after]) expect(await hintStrength(hint)).toBe(1);
-  expect(await hintStrength(lobby.locator('.xp-lobby-sub'))).toBeLessThan(1);
+  // The room sees these words, so they show as they will look: the title is the course's name.
+  const title = lobby.locator('.xp-lobby-title');
+  const subtitle = lobby.locator('.xp-lobby-sub');
+  await expect(title).toHaveAttribute('data-placeholder', course.title);
+  await expect(subtitle).toHaveAttribute('data-placeholder', 'Pak je telefoon erbij en scan de QR-code!');
+  for (const hint of [title, subtitle, heading, promise, before, after]) expect(await hintStrength(hint)).toBe(1);
   // Going into a text and out again without typing keeps the room's words out of the course.
-  await heading.click();
-  await before.click();
+  for (const part of [title, subtitle, heading, before]) await part.click();
   await page.keyboard.press('Tab');
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
   for (const field of ['scanToJoin', 'anonymousNotice', 'joinLine']) expect((await saved())[field]).toBeUndefined();
+  expect([(await saved()).title.nl, (await saved()).subtitle.nl]).toEqual(['', '']);
 
   await heading.fill('Scan de code en doe mee');
   await promise.fill('Niemand ziet wie wat antwoordt');

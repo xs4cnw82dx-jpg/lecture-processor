@@ -1128,13 +1128,20 @@
       var left = el('div', 'xp-lobby-copy');
       var title = el('h1', 'xp-lobby-title', loc(start.title) || (edit ? '' : expedition.title));
       left.append(title);
-      if (edit) edit('title', title);
+      if (edit) {
+        edit('title', title);
+        // Without a title of its own the room reads the course's name, so the editor shows that name as it will look.
+        if (expedition.title) builtIn(title);
+      }
       // Without a subtitle of its own the room reads how to take part; the editor offers that text where the
       // subtitle goes, and keeps it out of the course.
       var invite = roomText('presenter.lobbySubtitle');
       var subtitle = el('p', 'xp-lobby-sub', loc(start.subtitle) || (edit ? '' : invite));
       left.append(subtitle);
-      if (edit) edit('subtitle', subtitle, invite);
+      if (edit) {
+        edit('subtitle', subtitle, invite);
+        builtIn(subtitle);
+      }
       var labels = edit && how.labels;
       left.append(joinLine(start, edit, labels));
       var hero = start.heroMedia;
