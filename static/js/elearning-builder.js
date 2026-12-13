@@ -581,6 +581,20 @@
     }
   }
 
+  function keepDrawingSourcesAfterImport(course, lang) {
+    if (!state.undoStack.length && !state.redoStack.length) return;
+    // CSV edits only text. Keep the local SVG formatting used by Undo so a later drawing save
+    // can still tell which snapshots have the same source. Drawing order is unchanged.
+    var originals = Model.extractDrawingTranslationRows(state.exp, lang);
+    if (!originals.length) return;
+    Model.extractDrawingTranslationRows(course, lang).forEach(function (row, index) {
+      var source = originals[index]?.block;
+      if (!source || source.id !== row.blockId || (source.data.libraryId || '') !== (row.block.data.libraryId || '')) return;
+      row.block.data.svgMarkup = source.data.svgMarkup;
+      row.block.data.svgMarkupMobile = source.data.svgMarkupMobile;
+    });
+  }
+
   function rebaseDrawingHistory(lang, media) {
     if (!state.undoStack.length && !state.redoStack.length) return;
     // Compare the local originals. The server may have reformatted the SVG when it saved the same drawing.
@@ -10840,8 +10854,9 @@
       });
       var unchanged = academyUi && res.appliedCount === 0;
       var changedElsewhere = res.expedition.revision !== state.exp.revision + (unchanged ? 0 : 1);
-      state.exp = res.expedition;
       acceptedCourse = clone(res.expedition);
+      if (academyUi && !changedElsewhere) keepDrawingSourcesAfterImport(res.expedition, state.trTarget);
+      state.exp = res.expedition;
       if (changedElsewhere) {
         state.undoStack = [];
         state.redoStack = [];

@@ -28,6 +28,13 @@ async function exportCsv(page) {
   return fs.readFile(await (await download).path(), 'utf8');
 }
 
+async function importCsv(page, csv, applied) {
+  const imported = page.waitForResponse(response => response.url().includes('/translations/import'));
+  await page.locator('#el-tr-import-csv-input').setInputFiles({ name: 'vertalingen.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  expect((await (await imported).json()).appliedCount).toBe(applied);
+  await expect(page.locator('#el-mode-translate')).not.toHaveAttribute('inert', '');
+}
+
 test('CSV export waits for a slow translation save and includes the latest text', async ({ academyPage: page, academyOrigin, request }) => {
   const { editor, endpoint } = await course(request, academyOrigin);
   await page.goto(editor + '?modus=vertalen&taal=de&filter=alle');
@@ -84,9 +91,7 @@ for (const change of ['unchanged', 'translated', 'edited elsewhere']) {
       } });
       expect(result.ok(), await result.text()).toBeTruthy();
     }
-    const imported = page.waitForResponse(response => response.url().includes('/translations/import'));
-    await page.locator('#el-tr-import-csv-input').setInputFiles({ name: 'vertalingen.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-    expect((await (await imported).json()).appliedCount).toBe(change === 'translated' ? 1 : 0);
+    await importCsv(page, csv, change === 'translated' ? 1 : 0);
     await page.locator('#el-mode-tab-edit').click();
     const undo = page.locator('#el-undo-btn');
     if (change === 'edited elsewhere') {
@@ -107,8 +112,11 @@ function withDrawing(draft) {
   draft.modules[0].steps[0].blocks = [block];
 }
 
-test('undo and redo of a rename keep a translated drawing and its later removal after reload', async ({ academyPage: page, academyOrigin, request }) => {
-  const { editor, read } = await course(request, academyOrigin, withDrawing);
+async function drawingHistory(page, academyOrigin, request, transfer) {
+  const { editor, read } = await course(request, academyOrigin, draft => {
+    withDrawing(draft);
+    if (transfer === 'changed CSV') draft.modules[0].steps[0].blocks[0].data.svgMarkupMobile = sun.replace('1120 500', '720 900');
+  });
   const drawing = async () => (await read()).modules[0].steps[0].blocks[0].data.drawingOverrides?.de?.svgMarkup;
   await page.goto(editor);
   // Only edits made with the same source drawing can take the new translation with them.
@@ -121,6 +129,11 @@ test('undo and redo of a rename keep a translated drawing and its later removal 
   await source.getByRole('button', { name: 'Op de dia zetten' }).click();
   await page.locator('#el-exp-title').fill('Hernoemd');
   await page.locator('#el-mode-tab-translate').click();
+  if (transfer !== 'without import') {
+    const csv = await exportCsv(page);
+    if (transfer === 'changed CSV') await importCsv(page, csv.replace('Hallo', 'Guten Tag'), 1);
+    else await importCsv(page, csv, 0);
+  }
   const item = page.locator('.el-tr-drawing');
   await item.getByRole('button', { name: 'Duitse versie maken' }).click();
   const dialog = page.getByRole('dialog', { name: 'Duitse versie maken' });
@@ -133,7 +146,11 @@ test('undo and redo of a rename keep a translated drawing and its later removal 
   await expect(page.locator('#el-undo-btn')).toBeEnabled();
   await page.locator('#el-undo-btn').click();
   await expect.poll(async () => (await read()).title).toBe('Bron');
-  expect(await drawing()).toContain('Sonne über dem See');
+  const restored = await read();
+  expect(restored.startPage.title.de).toBe(transfer === 'changed CSV' ? 'Guten Tag' : 'Hallo');
+  const version = restored.modules[0].steps[0].blocks[0].data.drawingOverrides.de;
+  expect(version.svgMarkup).toContain('Sonne über dem See');
+  if (transfer === 'changed CSV') expect(version.svgMarkupMobile).toContain('720 900');
   await expect(page.locator('#el-undo-btn')).toBeDisabled();
 
   await page.locator('#el-mode-tab-translate').click();
@@ -146,7 +163,13 @@ test('undo and redo of a rename keep a translated drawing and its later removal 
   await page.locator('#el-mode-tab-translate').click();
   await expect(item).toHaveAttribute('data-state', 'missing');
   expect(await drawing()).toBeUndefined();
-});
+}
+
+for (const transfer of ['without import', 'unchanged CSV', 'changed CSV']) {
+  test('renaming, translating and removing a drawing respect the undo history, ' + transfer, async ({ academyPage, academyOrigin, request }) => {
+    await drawingHistory(academyPage, academyOrigin, request, transfer);
+  });
+}
 
 test('the last untranslated drawing stays actionable after the last text is translated', async ({ academyPage: page, academyOrigin, request }) => {
   const { editor } = await course(request, academyOrigin, draft => {
