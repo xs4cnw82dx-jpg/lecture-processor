@@ -8,7 +8,7 @@
   const { language: lang, t: uiText, number, date: formatDate } = window.Xped.i18n;
   const date = value => Number.isFinite(value) && value >= 86400 ? formatDate(value * 1000, { dateStyle: 'medium' }) : '—';
   const roles = {
-    owner: uiText('workspace.role.owner'), admin: uiText('workspace.role.admin'),
+    owner: uiText('workspace.role.owner'), admin: uiText('workspace.role.admin'), mixed: uiText('workspace.role.mixed'),
     author: uiText('workspace.role.author'), edit: uiText('workspace.role.coauthor'), translate: uiText('workspace.role.translator'),
   };
   const courseId = doc.body.dataset.courseId;
@@ -1587,7 +1587,8 @@
   function primaryRoleOf(person) {
     if (person.admin) return 'admin';
     if (person.author) return 'author';
-    return person.courses[0]?.role === 'translate' ? 'translate' : 'edit';
+    const role = person.courses[0]?.role || 'edit';
+    return person.courses.some(course => course.role !== role) ? 'mixed' : role;
   }
 
   function editTeamMemberDialog(person, presetRole) {
@@ -1657,20 +1658,30 @@
     initialsInput.addEventListener('input', syncPreview);
 
     const fields = [previewRow, nameField, initialsField, toneFieldset];
+    const assignedIds = new Set(person.courses.map(course => course.id));
+    // Applying a single author role would also turn any translation assignments into edits.
+    const originalRole = person.author && person.courses.some(course => course.role === 'translate')
+      ? 'mixed' : primaryRoleOf(person);
     if (!person.admin) {
-      const currentRole = presetRole || primaryRoleOf(person);
-      const role = field(uiText('workspace.role'), 'role', null, [['author', roles.author], ['edit', roles.edit], ['translate', roles.translate]]);
-      role.lastChild.value = currentRole;
+      const choices = [['author', roles.author], ['edit', roles.edit], ['translate', roles.translate]];
+      if (originalRole === 'mixed') choices.unshift(['mixed', roles.mixed]);
+      const role = field(uiText('workspace.role'), 'role', null, choices);
+      const select = role.lastChild;
+      select.value = presetRole || originalRole;
       const selection = node('fieldset', null, 'xc-course-checks');
       selection.append(node('legend', uiText('workspace.courses')));
       const note = node('p');
       selection.append(note);
       const updateNote = () => {
-        note.textContent = role.querySelector('select').value === 'author' ? uiText('workspace.authorHelp') : uiText('workspace.selectCourses');
+        selection.disabled = select.value === 'mixed';
+        if (selection.disabled) {
+          for (const input of selection.elements) input.checked = assignedIds.has(input.value);
+          note.textContent = uiText('workspace.mixedRolesHelp');
+        } else {
+          note.textContent = select.value === 'author' ? uiText('workspace.authorHelp') : uiText('workspace.selectCourses');
+        }
       };
-      role.lastChild.addEventListener('change', updateNote);
-      updateNote();
-      const assignedIds = new Set(person.courses.map(c => c.id));
+      select.addEventListener('change', updateNote);
       for (const course of workspace.courses) {
         const label = node('label', null, 'xc-check');
         const checkbox = node('input');
@@ -1681,6 +1692,7 @@
         label.append(checkbox, userText('span', course.title));
         selection.append(label);
       }
+      updateNote();
       fields.push(role, selection);
     }
 
@@ -1691,9 +1703,11 @@
         avatarInitials: String(data.get('avatarInitials') || '').trim().toUpperCase(),
         avatarTone: String(data.get('avatarTone') || currentTone),
       };
-      if (!person.admin) {
-        const chosenRole = String(data.get('role') || 'edit');
-        const chosenCourses = data.getAll('courses');
+      // A profile save must leave assignments, including any made in another tab, untouched.
+      const chosenRole = data.get('role');
+      const chosenCourses = data.getAll('courses');
+      const changedCourses = chosenCourses.length !== assignedIds.size || chosenCourses.some(id => !assignedIds.has(id));
+      if (!person.admin && chosenRole && chosenRole !== 'mixed' && (chosenRole !== originalRole || changedCourses)) {
         if (!chosenCourses.length && chosenRole !== 'author') {
           throw new Error(uiText('workspace.chooseOneCourse'));
         }
@@ -1743,7 +1757,7 @@
         menu.hidePopover();
         if (value === currentRole) return;
         const courseIds = person.courses.map(c => c.id);
-        if (value !== 'author' && !courseIds.length) {
+        if (currentRole === 'mixed' || (value !== 'author' && !courseIds.length)) {
           editTeamMemberDialog(person, value);
           return;
         }
