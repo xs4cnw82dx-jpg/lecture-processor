@@ -143,8 +143,10 @@
 
     // Next come the following written answers of this slide, the rest of the slide, or the next slide.
     const page = nowNode ? nowNode.currentPage() : 0;
-    const morePages = !!nowNode && !!session.resultsVisible && page + 1 < nowNode.pageCount();
-    const more = morePages || (!!nowNode && part + 1 < nowNode.partCount());
+    const nextStep = View.step(session, slides.length, nowNode, 1, true);
+    $('xpn-next').disabled = !nextStep;
+    const morePages = nextStep && 'cardPage' in nextStep;
+    const more = nextStep && !('currentSlideIndex' in nextStep);
     const upcoming = more ? slideAt(index) : slideAt(index + 1);
     $('xpn-next-title').textContent = !upcoming ? uiText('presenter.lastSlide') : more ? uiText('presenter.restOfSlide') : titleOf(upcoming);
     $('xpn-upcoming').hidden = !upcoming;
@@ -173,11 +175,21 @@
   }
 
   function press(button, pressed) { button.setAttribute('aria-pressed', String(pressed)); }
+  // The balance and reveal buttons change width with the language and what the room sees.
+  const dock = $('xpn-dock');
+  function fitDock() {
+    const style = getComputedStyle(dock);
+    if (style.display !== 'grid') return;
+    const space = dock.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const groups = [...dock.children].reduce((sum, group) => sum + group.getBoundingClientRect().width, 0);
+    dock.classList.toggle('has-live-row', groups + 2 * parseFloat(style.columnGap) > space);
+  }
+  window.addEventListener('resize', fitDock);
+
   function showButtons(slide, index) {
     const people = live.participantCount || 0;
     const can = View.controls(slide, session, people);
     $('xpn-prev').disabled = index <= 0;
-    $('xpn-next').disabled = index >= slides.length;
     $('xpn-results').hidden = !can.results;
     press($('xpn-results'), !!session.resultsVisible);
     // The same words and count as on the beamer.
@@ -200,6 +212,7 @@
     $('xpn-lock').title = can.closed && !session.votingLocked ? uiText('presenter.closedByAnswer') : '';
     // The QR code opens on the beamer, so a beamer in this browser is needed.
     $('xpn-qr').hidden = !beamerAt;
+    fitDock();
   }
 
   /* After the end: the course, and the two ways on. Notes, clock and slide buttons are gone. */
@@ -253,11 +266,8 @@
       : state === 'review' ? (courseLanguage() === 'de' ? uiText('notes.sourceChanged.de') : uiText('notes.sourceChanged.nl')) : '';
     if (shown.text) $('xpn-notes').lang = shown.lang;
     else $('xpn-notes').removeAttribute('lang');
-    if ($('xpn-notes').dataset.notes !== notes) {
-      $('xpn-notes').dataset.notes = notes;
-      View.showNotes($('xpn-notes'), notes);
-      $('xpn-notes').scrollTop = 0;
-    }
+    // On a phone the whole main column scrolls, on a laptop just its notes.
+    View.showNotes($('xpn-notes'), notes, session, $('xpn-main'));
     $('xpn-counts').textContent = uiText('presenter.participantsShort', { count: live.participantCount || 0 })
       + (slide?.hasInteractive ? ' · ' + uiText('presenter.answersCount', { count: live.answeredCount || 0 }) : '');
     showButtons(slide, index);
@@ -518,9 +528,7 @@
     if (!session || session.status === 'ended') return;
     const started = generation;
     if (await askBeamer({ step: delta }) || started !== generation) return;
-    let patch = View.step(session, slides.length, nowNode, delta);
-    // After the last page the beamer stored, the next press goes on to the next part or slide.
-    if (patch && 'cardPage' in patch && delta > 0 && View.onLastPage(session)) patch = View.step({ ...session, resultsVisible: false }, slides.length, nowNode, delta);
+    const patch = View.step(session, slides.length, nowNode, delta, true);
     if (patch) send(View.targetControls(patch, session, slideAt(session.currentSlideIndex)));
   }
   function startFailed(text) {

@@ -661,12 +661,7 @@
 
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
-    var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
-    // A beamer that follows the first one goes on after the last page that one stored. The first beamer sends
-    // its own pages with every step, so the pages it measures are the ones the server keeps.
-    if (patch && 'cardPage' in patch && delta > 0 && !leader && View.onLastPage(state.session)) {
-      patch = View.step(Object.assign({}, state.session, { resultsVisible: false }), state.slides.length, state.slideNode, delta);
-    }
+    var patch = View.step(state.session, state.slides.length, state.slideNode, delta, !leader);
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
@@ -810,7 +805,6 @@
     slideCounterEl.textContent = idx === 0 ? slides.roomText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
 
     btnPrev.disabled = idx <= 0 || isEnded;
-    btnNext.disabled = idx >= state.slides.length || isEnded;
     btnPrev.hidden = btnNext.hidden = btnNotes.hidden = isEnded;
     if (isEnded) clearProjection();
 
@@ -853,6 +847,8 @@
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
     renderStage(slide, idx, isEnded);
+    // The final slide can have another part or page of answers. Only the rendered slide knows.
+    btnNext.disabled = isEnded || !View.step(state.session, state.slides.length, state.slideNode, 1, !leader);
     // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
     if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
       || !expandedCard.stillShown())) clearCard();
@@ -865,10 +861,7 @@
     var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
     if (shown.text) notesBody.lang = shown.lang;
     else notesBody.removeAttribute('lang');
-    if (notesBody.dataset.notes !== notes) {
-      notesBody.dataset.notes = notes;
-      View.showNotes(notesBody, notes);
-    }
+    View.showNotes(notesBody, notes, state.session);
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
