@@ -43,7 +43,7 @@
   {% endif %}
   <div id="xc-learner-link"></div>
   {% if role == 'owner' %}
-  <fieldset id="xc-sharing-settings" class="xc-switches">
+  <fieldset id="xc-sharing-settings" class="xc-switches" disabled>
     <legend class="sr-only">{{ xped_t('workspace.accessData') }}</legend>
     {{ switch('enabled', xped_t('workspace.switch.enabled'), xped_t('workspace.switch.enabledHelp')) }}
     {{ switch('collectResponses', xped_t('workspace.switch.collectResponses'), xped_t('workspace.switch.collectResponsesHelp')) }}
@@ -61,13 +61,13 @@
     </div>
     <div class="xc-groups-head-actions">
       <span id="xc-groups-count" class="xc-groups-counter"></span>
-      <button class="btn" type="button" id="xc-add-group" data-xc-open="group">{{ xped_t('workspace.addGroup') }}</button>
+      <button class="btn" type="button" id="xc-add-group" data-xc-open="group" disabled>{{ xped_t('workspace.addGroup') }}</button>
     </div>
   </div>
   <ul class="xc-groups-list" id="xc-groups"></ul>
-  <div class="xc-section-title"><h2>{{ xped_t('workspace.teamMembers') }}</h2><button class="btn" type="button" data-xc-open="member">{{ xped_t('workspace.addMember') }}</button></div>
+  <div class="xc-section-title"><h2>{{ xped_t('workspace.teamMembers') }}</h2><button class="btn" type="button" data-xc-open="member" disabled>{{ xped_t('workspace.addMember') }}</button></div>
   <ul class="xc-people" id="xc-members"></ul>
-  <div class="xc-section-title"><h2>{{ xped_t('workspace.translatorLinks') }}</h2><button class="btn" type="button" data-xc-open="grant">{{ xped_t('workspace.createLink') }}</button></div>
+  <div class="xc-section-title"><h2>{{ xped_t('workspace.translatorLinks') }}</h2><button class="btn" type="button" data-xc-open="grant" disabled>{{ xped_t('workspace.createLink') }}</button></div>
   <ul class="xc-people" id="xc-grants"></ul>
   {% endif %}
 </section>{% endif %}
@@ -77,7 +77,7 @@
   {% if role == 'owner' %}
   <form id="xc-deadline-form" class="xc-form xc-form-inline">
     <div class="xc-field"><label for="xc-deadline">{{ xped_t('workspace.deadline') }}</label><input type="date" id="xc-deadline" aria-describedby="xc-deadline-status"></div>
-    <span class="xc-autosave" id="xc-deadline-status" role="status"></span>
+    <div class="xc-autosave" id="xc-deadline-status" role="status"></div>
   </form>
   {% else %}<p id="xc-deadline-label" hidden></p>{% endif %}
   <label class="xc-check"><input type="checkbox" id="xc-review-only" checked>{{ xped_t('workspace.onlyMissing') }}</label>
@@ -88,8 +88,16 @@
   <div id="xc-history" class="xc-history" aria-busy="true"></div>
 </section>{% endif %}
 {% if role == 'owner' %}<section id="xc-instellingen" class="xc-panel" hidden>
-  <section><h2>{{ xped_t('workspace.pauseNote') }}</h2><form id="xc-pause" class="xc-form"><label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label><textarea id="xc-paused-message" maxlength="400" rows="3" placeholder="{{ xped_t('workspace.pausedPlaceholder') }}" aria-describedby="xc-pause-help xc-pause-status"></textarea><p class="xc-field-help" id="xc-pause-help">{{ xped_t('workspace.pausedHelp') }}</p><span class="xc-autosave" id="xc-pause-status" role="status"></span></form></section>
-  <section class="xc-danger"><h2>{{ xped_t('workspace.renewLink') }}</h2><p>{{ xped_t('workspace.renewWarning') }}</p><button class="btn danger" data-xc-open="rotate" type="button">{{ xped_t('workspace.renewAction') }}</button></section>
+  <section>
+    <h2>{{ xped_t('workspace.pauseNote') }}</h2>
+    <form id="xc-pause" class="xc-form">
+      <label for="xc-paused-message">{{ xped_t('workspace.learnerNote') }}</label>
+      <textarea id="xc-paused-message" maxlength="400" rows="3" placeholder="{{ xped_t('workspace.pausedPlaceholder') }}" aria-describedby="xc-pause-help xc-pause-status" disabled></textarea>
+      <p class="xc-field-help" id="xc-pause-help">{{ xped_t('workspace.pausedHelp') }}</p>
+      <div class="xc-autosave" id="xc-pause-status" role="status"></div>
+    </form>
+  </section>
+  <section class="xc-danger"><h2>{{ xped_t('workspace.renewLink') }}</h2><p>{{ xped_t('workspace.renewWarning') }}</p><button class="btn danger" data-xc-open="rotate" type="button" disabled>{{ xped_t('workspace.renewAction') }}</button></section>
   <section class="xc-danger"><h2>{{ xped_t('workspace.trashHeading') }}</h2><p>{{ xped_t('workspace.trashHelp') }}</p><button class="btn danger" data-xc-open="trash" type="button">{{ xped_t('workspace.trashMove') }}</button></section>
 </section>{% endif %}
 {% include 'academy/collaboration_dialog.html' %}

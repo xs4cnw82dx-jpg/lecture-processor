@@ -487,24 +487,81 @@
     );
   }
 
-  // One quiet "Opgeslagen" beside a field that saves itself; an error becomes a notice with the reason.
-  async function autosave(status, save) {
+  function showRetry(host, error, retry, target) {
+    const again = action(uiText('workspace.retry'), async event => {
+      await retry();
+      // Replacing a keyboard-activated retry removes the focused button.
+      if (!event.detail && host.isConnected && doc.activeElement === doc.body) {
+        (host.querySelector('[role=alert] button') || target())?.focus();
+      }
+    }, 'btn small');
+    host.replaceChildren(noticeBox('error', error.message, [again]));
+  }
+  const autosaves = new Set();
+  let navigation = 0;
+  function hasEdits() {
+    return [...autosaves].some(field => field.pending || field.changed());
+  }
+  // Same-tab links wait for the full queue. An edit or another click cancels the earlier navigation.
+  doc.addEventListener('click', async event => {
+    const attempt = ++navigation;
+    if (!autosaves.size || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search && url.hash)) return;
+    const pending = [...autosaves].map(field => field.pending).filter(Boolean);
+    if (!pending.length) return;
+    event.preventDefault();
     const version = epoch;
-    status.textContent = uiText('workspace.saving');
-    status.className = 'xc-autosave';
-    delete status.dataset.tone;
-    status.setAttribute('role', 'status');
-    try {
-      await save();
-      if (!isCurrent(version)) return;
-      status.textContent = uiText('workspace.saved');
-    } catch (error) {
-      if (!isCurrent(version)) return;
-      status.textContent = error.message;
-      status.className = 'xc-autosave ac-notice ac-notice-inline';
-      status.dataset.tone = 'error';
-      status.setAttribute('role', 'alert');
+    await Promise.all(pending);
+    if (isCurrent(version) && attempt === navigation && !hasEdits()) location.assign(url.href);
+  });
+  window.addEventListener('beforeunload', event => {
+    if (!hasEdits()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  // Each field submits one value at a time. While it saves, keep only the latest committed edit.
+  function bindAutosave(input, status, save) {
+    const version = epoch;
+    let confirmed = input.value, typed = false, queued;
+    const field = { pending: null, changed: () => input.value !== confirmed };
+    autosaves.add(field);
+    async function flush() {
+      while (queued !== undefined && isCurrent(version)) {
+        const value = queued;
+        queued = undefined;
+        let failure;
+        try { await save(value); confirmed = value; }
+        catch (error) {
+          // A lost reply can follow a successful write. Only a new acknowledgement establishes the saved value.
+          confirmed = null;
+          failure = error;
+        }
+        if (!isCurrent(version) || queued !== undefined || input.value !== value) continue;
+        if (failure) showRetry(status, failure, commit, () => input._appDateInstance?.trigger || input);
+        else status.textContent = uiText('workspace.saved');
+      }
     }
+    function commit() {
+      if (!isCurrent(version)) return;
+      typed = false;
+      queued = input.value;
+      status.textContent = uiText('workspace.saving');
+      if (!field.pending) field.pending = flush().finally(() => { field.pending = null; });
+      return field.pending;
+    }
+    input.addEventListener('input', () => {
+      navigation++;
+      typed = true;
+      status.replaceChildren();
+    });
+    input.addEventListener('change', commit);
+    // Typing and undoing the last character after a failed save fires no native change.
+    input.addEventListener('blur', () => {
+      if (typed && !field.pending && field.changed()) commit();
+    });
   }
   // One main button: a presentation is presented, anything else is edited first. The order follows the kind of
   // course only; your own presentation that runs takes the emphasis where its button stands, so nothing moves.
@@ -530,6 +587,14 @@
     label.classList.toggle('is-live',shareEnabled);
   }
 
+  function translationPath(field) {
+    const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target });
+    if (field) {
+      params.set('filter', 'alle');
+      params.set('veld', field);
+    }
+    return path + '/bewerken?' + params;
+  }
   function showCourse() {
     const c = workspace.course, role = c.role;
     const title = c.title || uiText('workspace.course');
@@ -541,12 +606,22 @@
     const modules = c.modules || [], steps = modules.reduce((count, mod) => count + mod.steps, 0);
     $('count').textContent = uiText('count.stations', { count: modules.length }) + ' · ' + uiText('count.steps', { count: steps });
     if (window.XpedAcademyControls && modules.length) $('strip').append(window.XpedAcademyControls.routeStrip(modules, { size: 'regular' }));
+    // Translation rows follow course order, starting with the station title when it has text.
+    const firstField = new Map();
+    if (role === 'translate') {
+      for (const { key } of workspace.translations) {
+        const [type, id] = key.split('.', 2);
+        if (type === 'mod' && !firstField.has(id)) firstField.set(id, key);
+      }
+    }
     for (const mod of modules) {
       const item = node('li');
       const stationTitle = textOf(mod.title) || uiText('workspace.station');
       const firstStep = mod.firstStepId;
-      const dest = path + '/bewerken?' + new URLSearchParams(role === 'translate' ? { modus: 'vertalen', taal: workspace.target } : firstStep ? { module: mod.id, step: firstStep } : {});
-      const label = link(stationTitle, dest);
+      const dest = role === 'translate'
+        ? firstField.has(mod.id) && translationPath(firstField.get(mod.id))
+        : path + '/bewerken?' + new URLSearchParams(firstStep ? { module: mod.id, step: firstStep } : {});
+      const label = dest ? link(stationTitle, dest) : node('span', stationTitle);
       label.translate = false;
       item.append(label, node('small', uiText('count.steps', { count: mod.steps })));
       $('stations').append(item);
@@ -591,7 +666,7 @@
     detail($('meta'), uiText('workspace.yourRole'), roles[role]);
     detail($('meta'), uiText('workspace.contentLanguage'), (c.defaultLanguage || 'nl').toUpperCase());
     detail($('meta'), uiText('workspace.updated'), date(c.updated_at));
-    const translationURL = path + '/bewerken?modus=vertalen&taal=' + encodeURIComponent(workspace.target);
+    const translationURL = translationPath();
     $('translate').href = translationURL;
     if (role === 'translate') $('edit').href = translationURL;
     $('translation-heading').textContent = uiText('workspace.translationInto', { language: workspace.target.toUpperCase() });
@@ -616,12 +691,12 @@
       window.Xped.i18n.localizeCalendars($('deadline-form'));
       $('deadline-form').addEventListener('submit', event => event.preventDefault());
       // The date saves itself, like the other settings on this page.
-      deadline.addEventListener('change', () => autosave($('deadline-status'), async () => {
-        if (deadline.value && deadline.value < iso) throw new Error(uiText('workspace.deadlinePast'));
+      bindAutosave(deadline, $('deadline-status'), async value => {
+        if (value && value < iso) throw new Error(uiText('workspace.deadlinePast'));
         const result = await api('/api/academy/courses/' + encodeURIComponent(courseId) + '/translation-date',
-          {language: workspace.target, date: deadline.value || null});
+          {language: workspace.target, date: value || null});
         workspace.dueDate = result.dueDate;
-      }));
+      });
     } else if (workspace.dueDate) {
       const note = $('deadline-label');
       const time = node('time', window.Xped.i18n.date(new Date(workspace.dueDate + 'T12:00:00'), {dateStyle:'long'}));
@@ -631,14 +706,7 @@
     }
     $('review-only').addEventListener('change', showTranslations);
     showTranslations();
-    if ($('pause')) {
-      $('pause').addEventListener('submit', event => event.preventDefault());
-      // The note saves itself when the field is left, like the other settings on this page.
-      $('paused-message').addEventListener('change', () => autosave($('pause-status'), async () => {
-        const result = await api(shareEndpoint, { action: 'update_public', pausedMessage: $('paused-message').value });
-        if (sharing) sharing.share = result.share;
-      }));
-    }
+    $('pause')?.addEventListener('submit', event => event.preventDefault());
     showView();
   }
   function showTranslations() {
@@ -698,8 +766,7 @@
       const actionCell = tr.insertCell();
       actionCell.className = 'xc-translation-action';
       actionCell.dataset.column = colLabels[3];
-      const params = new URLSearchParams({ modus: 'vertalen', taal: workspace.target, filter: 'alle', veld: row.key, tab: 'vertalingen' });
-      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), path + '/bewerken?' + params, 'btn small xc-tr-edit-btn');
+      const edit = link(row.status === 'needs_review' ? uiText('workspace.review') : uiText('workspace.edit'), translationPath(row.key) + '&tab=vertalingen', 'btn small xc-tr-edit-btn');
       edit.setAttribute('aria-label', edit.textContent + ' · ' + (row.source || row.nl || row.target).slice(0, 70));
       actionCell.append(edit);
     }
@@ -1219,16 +1286,43 @@
     if (sharing && !refresh) return;
     if (loading) return loading;
     const version = epoch;
+    const initial = !sharing;
+    if (initial) {
+      $('learner-link').replaceChildren();
+      $('sharing-status').textContent = uiText('workspace.loading');
+      if ($('pause-status')) $('pause-status').textContent = uiText('workspace.loading');
+    }
     loading = (async () => {
       try {
         const result = await api(shareEndpoint);
         if (!isCurrent(version)) return;
+        if (initial) {
+          $('sharing-status').replaceChildren();
+          // Later access and group responses may predate an edit in Settings.
+          if ($('paused-message')) {
+            $('pause-status').replaceChildren();
+            $('paused-message').value = result.share.pausedMessage || '';
+            bindAutosave($('paused-message'), $('pause-status'), async pausedMessage => {
+              const saved = await api(shareEndpoint, { action: 'update_public', pausedMessage });
+              sharing.share.pausedMessage = saved.share.pausedMessage;
+            });
+            $('paused-message').disabled = false;
+            $('sharing-settings').disabled = false;
+            for (const button of content.querySelectorAll('#xc-delen [data-xc-open], [data-xc-open="rotate"]')) button.disabled = false;
+          }
+        }
         sharing = result;
         showSharing();
       } catch (error) {
-        if (isCurrent(version)) {
+        if (!isCurrent(version)) return;
+        const retry = () => isCurrent(version) && loadSharing(true);
+        if (initial) {
+          $('sharing-status').replaceChildren();
+          showRetry($('learner-link'), error, retry, () => $('learner-link').querySelector('a'));
+          if ($('pause-status')) showRetry($('pause-status'), error, retry, () => $('paused-message'));
+        } else {
           window.Xped.ux.toast(error.message, { type: 'error', scope: 'collaboration',
-            action: { label: uiText('workspace.retry'), onClick: () => { if (isCurrent(version)) loadSharing(true); } },
+            action: { label: uiText('workspace.retry'), onClick: retry },
           });
         }
       } finally { if (isCurrent(version)) loading = null; }
@@ -1246,7 +1340,6 @@
       if (!data.enabled) host.append(noticeBox('warning', uiText('workspace.linkInactive')));
     }
     if (!$('sharing-settings')) return;
-    $('paused-message').value = data.pausedMessage || '';
     $('response-dependency').hidden = !!data.collectResponses;
     for (const input of $('sharing-settings').querySelectorAll('[data-xc-setting]')) {
       input.checked = !!data[input.name];
@@ -1975,6 +2068,7 @@
   }
   async function load(user) {
     const version = ++epoch;
+    autosaves.clear();
     if ($('dialog')?.open) $('dialog').close();
     if (coverURL) { URL.revokeObjectURL(coverURL); coverURL = ''; }
     window.Xped.ux.clearToasts('collaboration');
