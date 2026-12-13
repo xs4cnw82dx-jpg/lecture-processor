@@ -2039,6 +2039,18 @@ def public_submit_response(runtime, share_token: str):
             raise model.ElearningError('Start a new response session for this pilot group.', 409)
         if old and old.get('consentVersion') != options['collectionVersion']:
             raise model.ElearningError('Start a new response session for these collection settings.', 409)
+        incoming_answers = body.get('answers')
+        answer_revision = None
+        if current_app.config.get('XPED_ACADEMY'):
+            # A background save can arrive out of order. Only replace answers with a newer snapshot
+            # from this session. Completion, time and submitted comments still merge independently.
+            answer_revision = old.get('answerRevision')
+            revision = body.get('answerRevision')
+            if (isinstance(incoming_answers, dict) and type(revision) is int and 0 <= revision < 2 ** 53
+                    and (answer_revision is None or revision > answer_revision)):
+                answer_revision = revision
+            elif answer_revision is not None:
+                incoming_answers = None
         answers = dict(old.get('answers') or {})
         peer_answers = dict(old.get('peerAnswers') or {})
         for bid, shared in tuple(peer_answers.items()):
@@ -2049,8 +2061,8 @@ def public_submit_response(runtime, share_token: str):
         disclosed = body.get('peerDisclosureTypes')
         if not isinstance(disclosed, dict):
             disclosed = {}
-        if isinstance(body.get('answers'), dict):
-            for bid, value in body['answers'].items():
+        if isinstance(incoming_answers, dict):
+            for bid, value in incoming_answers.items():
                 if bid not in blocks:
                     continue
                 block = blocks[bid]
@@ -2131,6 +2143,7 @@ def public_submit_response(runtime, share_token: str):
                 _invalidate_overview(tx, exp['id'])
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers, 'peerReflectionsChecked': True,
+                      **({'answerRevision': answer_revision} if answer_revision is not None else {}),
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),

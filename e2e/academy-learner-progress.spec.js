@@ -37,7 +37,7 @@ async function open(page, origin, { twoSteps = false, language = 'nl', sharing =
     expect((await first).ok()).toBe(true);
   }
   return {
-    colour: reflection.id, score: scale.id,
+    api, colour: reflection.id, score: scale.id,
     report: async () => (await page.request.get(api + '/responses', { headers })).json(),
     otherTab: async () => {
       const tab = await page.context().newPage();
@@ -60,6 +60,75 @@ async function saveColour(page, course, value) {
 }
 
 test.use({ viewport: { width: 390, height: 844 } });
+
+const hide = page => page.evaluate(() => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  document.dispatchEvent(new Event('visibilitychange'));
+});
+
+for (const delayedExit of [false, true]) {
+  test(delayedExit ? 'a delayed background save cannot restore a withdrawn answer'
+    : 'a delayed resume cannot undo a newer background save', async ({ academyPage: first, academyOrigin }) => {
+    const course = await open(first, academyOrigin);
+    await saveColour(first, course, 'Rood');
+    const other = await course.otherTab();
+    const entered = submit(other);
+    await resume(other);
+    expect((await entered).ok()).toBe(true);
+
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await first.route('**/responses', async route => { await held; await route.continue(); }, { times: 1 });
+    const outgoing = first.waitForRequest('**/responses');
+    const delayed = submit(first);
+    const next = delayedExit ? '' : 'Blauw';
+    const expected = next ? [next] : [];
+    try {
+      if (delayedExit) await hide(first);
+      else {
+        await first.locator('#el-player-home-btn').click();
+        await resume(first);
+      }
+      expect((await outgoing).postDataJSON().answers[course.colour]).toBe('Rood');
+      const saved = submit(other, body => body.answers[course.colour] === next);
+      await answer(other).fill(next);
+      if (!delayedExit) await hide(other);
+      expect((await saved).ok()).toBe(true);
+      expect((await course.report()).blockStats[course.colour].samples).toEqual(expected);
+    } finally { release(); }
+    expect((await delayed).ok()).toBe(true);
+    expect((await course.report()).blockStats[course.colour].samples).toEqual(expected);
+    const reopened = await course.otherTab();
+    await resume(reopened);
+    await expect(answer(reopened)).toHaveValue(next);
+  });
+}
+
+test('resuming a private tab leaves a newer sharing session usable', async ({ academyPage: first, academyOrigin }) => {
+  const course = await open(first, academyOrigin, { sharing: false });
+  expect((await first.request.post(course.api + '/sharing', { headers, data: {
+    action: 'update_public', enabled: true, collectResponses: true,
+  } })).ok()).toBe(true);
+  const other = await course.otherTab();
+  await resume(other);
+  const started = submit(other);
+  await choose(other, 'share');
+  const sessionId = (await started).request().postDataJSON().sessionId;
+  await saveColour(other, course, 'Blauw');
+  await first.locator('#el-player-home-btn').click();
+  await resume(first);
+  await expect(answer(first)).toBeVisible();
+  const stored = await other.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => name.endsWith(':group:default'));
+    return { progress: JSON.parse(localStorage.getItem(key)), choice: JSON.parse(localStorage.getItem(key + ':consent')) };
+  });
+  expect(stored.choice.sessionId).toBe(sessionId);
+  expect(stored.progress).toMatchObject({ sessionId, sharedAnswers: { [course.colour]: 'Blauw' } });
+  await saveColour(other, course, 'Groen');
+  const report = await course.report();
+  expect(report.summary.totalSessions).toBe(1);
+  expect(report.blockStats[course.colour].samples).toEqual(['Groen']);
+});
 
 test('a second tab resuming an old reflection keeps the newer answer locally and in the report', async ({ academyPage: page, academyOrigin }) => {
   const course = await open(page, academyOrigin);
@@ -92,10 +161,7 @@ test('Next and a background save retain an updated score while a different step 
   expect((await next).request().postDataJSON().answers[course.score]).toBe(9);
   await saveColour(page, course, 'Groen');
   const flush = submit(other);
-  await other.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  await hide(other);
   expect((await flush).request().postDataJSON().answers[course.colour]).toBe('Groen');
   const report = await course.report();
   expect(report.blockStats[course.score].average).toBe(9);

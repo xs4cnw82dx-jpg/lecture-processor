@@ -42,6 +42,7 @@
   var groupProgressKey = groupKeyPrefix + cohort;
   var consentKey = groupProgressKey + ':consent';
   var lastProgress = null;
+  var consentOnOpen = null;
   var state = {
     exp: null,
     lang: 'nl',
@@ -52,6 +53,7 @@
     consent: null,
     consentStored: false,
     sharedAnswers: Object.create(null),
+    answerRevision: 0,
     sharedVisits: [],
     view: 'start',
     navDir: 'next',
@@ -126,10 +128,18 @@
     return '/api/elearning/public/' + encodeURIComponent(shareToken) + '/assets/' + encodeURIComponent(assetId);
   }
 
+  function loadSharedAnswers(saved) {
+    state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
+    state.answerRevision = Number.isSafeInteger(saved.answerRevision) && saved.answerRevision >= 0 ? saved.answerRevision : 0;
+  }
+
   function loadLocalProgress() {
     try {
       var raw = localStorage.getItem(groupProgressKey);
-      if (academyPlayer) lastProgress = raw;
+      if (academyPlayer) {
+        lastProgress = raw;
+        consentOnOpen = localStorage.getItem(consentKey);
+      }
       var saved = JSON.parse(raw);
       var sameGroup = !!saved;
       if (!saved) {
@@ -147,7 +157,7 @@
         state.consent = grant;
         state.sessionId = grant.sessionId;
         state.consentStored = true;
-        state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
+        loadSharedAnswers(saved);
         state.sharedVisits = Array.isArray(saved.sharedVisits) ? saved.sharedVisits : [];
         state.peerDisclosureTypes = Object.assign(Object.create(null), saved.peerDisclosureTypes);
         state.stepComments = Array.isArray(saved.stepComments) ? saved.stepComments : [];
@@ -177,7 +187,11 @@
   function refreshProgress(changingConsent) {
     if (!academyPlayer || !state.canSaveLocally) return true;
     try {
-      if (!changingConsent && state.consentStored && localStorage.getItem(consentKey) !== JSON.stringify(state.consent)) return false;
+      if (!changingConsent) {
+        // A tab opened before collection was enabled must leave a newer tab's sharing session alone.
+        var storedConsent = localStorage.getItem(consentKey);
+        if (state.consentStored ? storedConsent !== JSON.stringify(state.consent) : storedConsent && storedConsent !== consentOnOpen) return false;
+      }
       var raw = localStorage.getItem(groupProgressKey);
       if (raw === lastProgress) return true;
       var saved = JSON.parse(raw);
@@ -193,7 +207,7 @@
       state.completedModuleIds = Array.from(new Set(state.completedModuleIds.concat(saved.completedModuleIds || [])));
       // A new choice may keep personal answers. Never carry over shared work.
       if (changingConsent || !isSharing()) return true;
-      state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
+      loadSharedAnswers(saved);
       state.peerDisclosureTypes = Object.assign(Object.create(null), saved.peerDisclosureTypes);
       state.sharedVisits = Array.from(new Set(state.sharedVisits.concat(saved.sharedVisits || [])));
       state.stepComments = Array.isArray(saved.stepComments) ? saved.stepComments : [];
@@ -219,6 +233,7 @@
       var raw = JSON.stringify({
         sessionId: state.sessionId,
         sharedAnswers: state.sharedAnswers,
+        answerRevision: academyPlayer && isSharing() ? state.answerRevision : undefined,
         sharedVisits: state.sharedVisits,
         answers: state.answers,
         peerDisclosureTypes: state.peerDisclosureTypes,
@@ -269,6 +284,7 @@
     state.consentStored = false;
     state.sessionId = 'lrn_' + crypto.randomUUID();
     state.sharedAnswers = Object.create(null);
+    state.answerRevision = 0;
     state.sharedVisits = [];
     state.peerDisclosureTypes = Object.create(null);
     state.stepComments = [];
@@ -306,6 +322,7 @@
       cohort: cohort,
       language: state.lang,
       answers: state.sharedAnswers,
+      answerRevision: academyPlayer ? state.answerRevision : undefined,
       peerDisclosureTypes: state.peerDisclosureTypes,
       visitedStepIds: state.sharedVisits,
       completed: completed,
@@ -323,6 +340,7 @@
     var body = academyPlayer ? null : responseBody(finished, pilotFeedback);
     async function send() {
       if (!grantIsCurrent(grant) || !refreshProgress()) return { ok: false };
+      var sentRevision = state.answerRevision;
       if (academyPlayer) {
         if (draftComment && state.stepComments.length >= MAX_STEP_COMMENTS) throw new Error('stepCommentLimit');
         finished = finished || state.unsyncedCompleted;
@@ -344,7 +362,7 @@
       if (response.ok) {
         if (grantIsCurrent(grant) && refreshProgress()) {
           if (draftComment) state.stepComments.push(draftComment);
-          markSynced(finished);
+          if (!academyPlayer || state.answerRevision === sentRevision) markSynced(finished);
           if (draftComment) saveLocalProgress();
         }
         return response;
@@ -799,7 +817,11 @@
           }
           if (sharesAnswer(blk)) state.peerDisclosureTypes[bid] = blk.type;
           else delete state.peerDisclosureTypes[bid];
-          if (canShareBlock(bid)) state.sharedAnswers[bid] = val;
+          if (canShareBlock(bid)) {
+            state.sharedAnswers[bid] = val;
+            // Version the edit itself. Navigation, retries and page-exit saves repeat the same snapshot.
+            if (academyPlayer) state.answerRevision++;
+          }
           state.answers[bid] = val;
           // Progressive Disclosure: unlock only when a meaningful answer exists (UX-077)
           var nowAnswered = hasAnyStepAnswer();
