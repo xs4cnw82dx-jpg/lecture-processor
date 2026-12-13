@@ -662,6 +662,10 @@
           say(Model.ui(lang, 'summaryCopyManual'), 'info');
           manual.focus();
           manual.select();
+          if (maker) {
+            manual.setSelectionRange(0, text.length);
+            manual.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
         }
       };
       if (maker) {
@@ -673,7 +677,7 @@
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
           sources: sources,
-        }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }]));
+        }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }], exportRow));
         exportRow.append(manual);
       } else {
         var copy = document.createElement('button');

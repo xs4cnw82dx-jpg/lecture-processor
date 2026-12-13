@@ -942,7 +942,15 @@ test('a late send updates the selected take-home text while copying by hand', as
   const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
   const held = await holdFirstAnswer(page);
   try {
-    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      // Neither the first pictures nor their replacements can finish before the manual field opens.
+      const ready = new Promise(resolve => { window.releasePictures = resolve; });
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        encode.call(this, blob => ready.then(() => callback(blob)), ...args);
+      };
+    });
     await page.goto(academyOrigin + '/doe-mee/' + live.code);
     await page.getByRole('button', { name: 'Doe mee' }).click();
     const draft = page.getByRole('textbox', { name: 'Wat neem je mee?' });
@@ -955,8 +963,12 @@ test('a late send updates the selected take-home text while copying by hand', as
     const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
     await copy.click();
     await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 0.99 });
     await expect(manual).not.toHaveValue(/Laatste antwoord/);
     held.release();
+    await expect(manual).toHaveValue(/Laatste antwoord/);
+    await expect(page.locator('.xs-card img')).toHaveCount(0);
+    await page.evaluate(() => window.releasePictures());
     await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
     await expect(manual).toBeFocused();
     await expect(manual).toBeInViewport({ ratio: 0.99 });

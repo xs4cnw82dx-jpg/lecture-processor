@@ -829,7 +829,7 @@
      The ways to keep the card stand together, in one look on the live phone and in the player: the pictures as
      the navy pill, then the PDF and what the page adds (`actions`, for example copying the text, as
      { label, run(say) }) as quiet pills. One notice under them says how it went. The tips come after. */
-  function cardsPanel(given, actions) {
+  function cardsPanel(given, actions, copyArea) {
     var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
@@ -942,6 +942,16 @@
         strip.append(figure);
       });
       updateLabel();
+      // The pictures appear above the manual copy field. Wait for any live panel swap,
+      // then keep the selection in view only if the reader is still copying.
+      var manual = copyArea && copyArea.querySelector('textarea');
+      if (manual && document.activeElement === manual) {
+        requestAnimationFrame(function () {
+          if (box.isConnected && !box.hidden && document.activeElement === manual) {
+            manual.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
+        });
+      }
     }).catch(function () { say(text.failed, 'warning'); }).then(function () {
       // The paper page is ready before anybody prints, with its pictures loaded.
       if (box.isConnected) paperFor(box);

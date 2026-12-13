@@ -1497,7 +1497,7 @@
           manual.select();
           // iOS selects a read-only field only with a range.
           manual.setSelectionRange(0, manual.value.length);
-          manual.scrollIntoView({ block: 'center' });
+          manual.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
       },
     };
@@ -1505,7 +1505,7 @@
       if (!panelBox.isConnected) return;
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
-      var panel = maker.panel(content, [copy]);
+      var panel = maker.panel(content, [copy], actionsBox);
       actionsBox.querySelector(':scope > .xs-panel[hidden]')?.remove();
       if (!panelBox.querySelector('.xs-card')) return replacePanel(panel);
       // The maker renders only mounted panels. Keep the old pictures visible while the next

@@ -2,6 +2,7 @@ const { test, expect } = require('./helpers/academy-service');
 
 /* Behaviour that Safari once handled differently; the same checks run in every browser. */
 
+const Model = require('../static/js/elearning-model');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
 async function course(request, origin, deliveryMode) {
@@ -69,23 +70,26 @@ test('background questions take the room of the line under them while the result
   expect(Math.abs(await roomBelow())).toBeLessThanOrEqual(1);
 });
 
+async function startWithCards(page, academyOrigin, request, blocks) {
+  const draft = Model.createExpeditionPreset('blank', 'Wandelen', 'nl', { academy: true });
+  draft.deliveryMode = 'elearning';
+  draft.startPage.takeaway = { points: [{ id: 'p_one', label: { nl: 'Wandel samen.' } }], note: { nl: 'Neem water mee.' } };
+  draft.modules[0].steps[0].blocks = blocks;
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false },
+  })).json();
+  await page.goto(academyOrigin + '/start/' + share.token);
+  await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+}
+
 for (const touch of [false, true]) {
   test.describe(touch ? 'on a phone' : 'on a desktop', () => {
     test.use({ hasTouch: touch, isMobile: touch, viewport: { width: touch ? 375 : 1280, height: 800 } });
 
     test('every selected picture arrives when native sharing is unavailable', async ({ academyPage: page, academyOrigin, request, browserName }) => {
-      const Model = require('../static/js/elearning-model');
-      const draft = Model.createExpeditionPreset('blank', 'Wandelen', 'nl', { academy: true });
-      draft.deliveryMode = 'elearning';
-      draft.startPage.takeaway = { points: [{ id: 'p_one', label: { nl: 'Wandel samen.' } }], note: { nl: 'Neem water mee.' } };
-      draft.modules[0].steps[0].blocks = [Model.createBlock('richtext')];
-      const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
-      const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
-        headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false },
-      })).json();
       await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }));
-      await page.goto(academyOrigin + '/start/' + share.token);
-      await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
       await page.getByRole('button', { name: 'Afronden', exact: true }).click();
       const pictures = page.locator('.xs-keep input');
       await expect(pictures).toHaveCount(2);
@@ -136,3 +140,48 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+test.describe('copying a self-paced summary by hand on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 667 } });
+
+  for (const leave of [false, true]) {
+    test(leave ? 'late pictures leave the reader where they moved' : 'late pictures keep the selected text in view', async ({ academyPage: page, academyOrigin, request }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined });
+        const ready = new Promise(resolve => { window.releasePictures = resolve; });
+        const encode = HTMLCanvasElement.prototype.toBlob;
+        HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+          encode.call(this, blob => ready.then(() => callback(blob)), ...args);
+        };
+      });
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('reflection')]);
+      await page.locator('.xped-block-reflection textarea').fill('Laatste antwoord');
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      await page.getByRole('button', { name: 'Kopieer als tekst' }).click();
+      const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+      await expect(manual).toBeFocused();
+      await expect(manual).toBeInViewport({ ratio: 0.99 });
+      await expect(page.locator('.xs-card img')).toHaveCount(0);
+      if (leave) {
+        await manual.blur();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      } else {
+        await manual.evaluate(field => {
+          const start = field.value.indexOf('Laatste antwoord');
+          field.setSelectionRange(start, start + 'Laatste antwoord'.length);
+        });
+      }
+      await page.evaluate(() => window.releasePictures());
+      await expect(page.locator('.xs-card img')).toHaveCount(3);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (leave) {
+        await expect(manual).not.toBeFocused();
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      } else {
+        await expect(manual).toBeFocused();
+        await expect(manual).toBeInViewport({ ratio: 0.99 });
+        expect(await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe('Laatste antwoord');
+      }
+    });
+  }
+});
