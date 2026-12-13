@@ -355,6 +355,8 @@
     }
     // The calendar replaces its arrows on each month change before the click reaches us.
     var path = event.composedPath();
+    // Otherwise the enclosing label activates the hidden date input and steals focus.
+    if (path.includes(dates) && path.some(node => node.classList?.contains('app-date-heading'))) event.preventDefault();
     filterPopovers.forEach(function (menu) {
       if (menu.open && !path.includes(menu)) menu.open = false;
     });
