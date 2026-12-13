@@ -843,7 +843,10 @@ test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores
     await expect(status).toContainText('Verstuurd', { timeout: 8000 });
     await live.patch({ status: 'ended' });
     const copy = page.getByRole('button', { name: /Kopieer als tekst/ });
+    // The pictures appear above the button and can move it during a tap.
+    await expect(page.locator('.xl-ended-cards .xs-card img').first()).toBeVisible({ timeout: 10_000 });
     await copy.tap();
+    await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).not.toMatch(/[?.!]:\n/);
     expect(text).toContain('Meer pijn betekent altijd meer schade in je lichaam.\n- Fabel');
