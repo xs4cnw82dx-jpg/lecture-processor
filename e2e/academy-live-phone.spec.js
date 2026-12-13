@@ -369,7 +369,14 @@ test('pictures arriving during an erase action keep the intended tap and visible
       }
       if (action === 'read' || action === 'no focus' || action === 'scroll away') {
         if (action === 'no focus') await option.blur();
-        if (action === 'scroll away') await page.evaluate(() => window.scrollTo(0, 0));
+        if (action === 'scroll away') {
+          const offscreen = await erase.evaluate(button => {
+            window.scrollTo(0, 0);
+            const bounds = button.getBoundingClientRect();
+            return bounds.top + bounds.height / 2 > innerHeight;
+          });
+          expect(offscreen).toBe(true);
+        }
         await page.evaluate(() => window.pictures.forEach(finish => finish()));
       } else {
         const target = action === 'open' ? option : action === 'cancel' ? cancel : erase;
@@ -389,6 +396,12 @@ test('pictures arriving during an erase action keep the intended tap and visible
         await expect(option).toBeFocused();
         await expect(option).toBeInViewport({ ratio: 0.99 });
       } else if (action === 'scroll away') {
+        // A transition ending after the pictures arrive must not pull the reader back.
+        await option.evaluate(async summary => {
+          const opening = summary.parentElement.getAnimations({ subtree: true });
+          await Promise.allSettled(opening.map(animation => animation.finished));
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        });
         expect(await page.evaluate(() => scrollY)).toBe(0);
       } else {
         await expect(cancel).toBeInViewport({ ratio: 0.99 });

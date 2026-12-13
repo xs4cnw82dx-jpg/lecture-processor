@@ -1596,13 +1596,17 @@
     confirm.append(el('p', 'xl-forget-help', uiText('live.eraseHelp')), buttons);
     panel.append(summary, confirm);
     // The buttons stay clear of the status line at the foot of the screen.
+    var openingScroll;
     function showActions() {
-      if (panel.open) confirm.scrollIntoView({ block: 'nearest' });
+      if (!panel.open) return;
+      confirm.scrollIntoView({ block: 'nearest' });
+      openingScroll = window.scrollY;
     }
     panel.addEventListener('toggle', showActions);
     // When the disclosure animates, the page can only scroll its full height after it opens.
+    // A delayed transition must respect a reader who has since scrolled away.
     panel.addEventListener('transitionend', function (event) {
-      if (event.target === panel || event.target === summary) showActions();
+      if ((event.target === panel || event.target === summary) && window.scrollY === openingScroll) showActions();
     });
     // Escape closes it again, like "Annuleren".
     panel.addEventListener('keydown', function (event) {
