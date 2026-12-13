@@ -1743,8 +1743,8 @@ def _public_course(exp):
     options['groups'] = [{'slug': group['slug'], 'name': group['name']} for group in options.get('groups') or []
                          if not group.get('archived') and not group.get('mergedInto')]
 
-    # Hidden stations do not disqualify a translation of what participants actually see.
-    coverage = model.compute_language_coverage(public, canonical_source=True)
+    # Check every visible choice, even when the original question belongs to a hidden station.
+    coverage = model.compute_language_coverage(public, canonical_source=True, include_repeated_choices=True)
     available = [lang for lang in ('nl', 'de') if lang in coverage and coverage[lang]['total']
                  and coverage[lang]['translated'] == coverage[lang]['total'] and not coverage[lang]['needsReview']]
     if not available:

@@ -1598,7 +1598,7 @@ def is_notes_key(field_key: str) -> bool:
     return field_key.endswith('.presenterNotes')
 
 
-def _walk_localized_fields(expedition: dict, *, notes: bool = True):
+def _walk_localized_fields(expedition: dict, *, notes: bool = True, include_repeated_choices=False):
     """Yield (field_key, location_label, localized_dict) for every translatable text field.
 
     Speaker notes are included unless `notes` is false. A plain-text note yields a new dict; use
@@ -1654,8 +1654,8 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True):
                 b_label = f"{s_label} · {b_name} #{b_idx + 1}"
                 data = blk.get('data') or {}
                 for key, value in data.items():
-                    # A check-up's choices are translated with the question it repeats.
-                    if key == 'options' and data.get('checkupOf'):
+                    # Translators edit these choices once. Participants may see only the repeat.
+                    if key == 'options' and data.get('checkupOf') and not include_repeated_choices:
                         continue
                     # Drawings per language are chosen, not typed.
                     if key == 'drawingOverrides':
@@ -1709,7 +1709,8 @@ def _unshown_texts(expedition: dict) -> set:
     return keys
 
 
-def compute_language_coverage(expedition: dict, *, canonical_source=False, extra_languages=()) -> dict:
+def compute_language_coverage(expedition: dict, *, canonical_source=False, extra_languages=(),
+                              include_repeated_choices=False) -> dict:
     """Compute per-language translation counts across all non-empty translatable fields.
 
     extra_languages adds a language that is not switched on yet, such as one a translator already works on."""
@@ -1720,7 +1721,7 @@ def compute_language_coverage(expedition: dict, *, canonical_source=False, extra
         coverage[default_lang] = {'translated': 0, 'needsReview': 0, 'total': 0}
     try:
         # Speaker notes are for the presenter; a language is complete for participants without them.
-        fields = list(_walk_localized_fields(expedition, notes=False))
+        fields = list(_walk_localized_fields(expedition, notes=False, include_repeated_choices=include_repeated_choices))
         unshown = _unshown_texts(expedition) if canonical_source else set()
     except (KeyError, TypeError, AttributeError):
         return coverage
@@ -1886,6 +1887,9 @@ def mark_translations_for_review(previous_exp: dict, next_exp: dict, edited_lang
             loc['_review'] = review
         else:
             loc.pop('_review', None)
+    if canonical_source:
+        # Normalization copied the choices before their new review flags were known.
+        sync_checkups(next_exp.get('modules', []), choices_only=True)
     return next_exp
 
 

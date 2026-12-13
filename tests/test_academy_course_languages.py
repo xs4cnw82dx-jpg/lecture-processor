@@ -14,12 +14,12 @@ STEP_TITLE = 'mod.station.stp.first.title'
 TITLES = {'nl': 'Lees verder', 'de': 'Weiterlesen'}
 
 
-def _publish(client, *, source='nl', title=TITLES, start=None, steps=None):
+def _publish(client, *, source='nl', title=TITLES, start=None, steps=None, modules=None):
     station = {'id': 'station', 'title': {'nl': 'Een', 'de': 'Eins'},
                'steps': steps or [{'id': 'first', 'title': title, 'blocks': []}]}
     payload = {
         'title': 'Route', 'defaultLanguage': source, 'enabledLanguages': ['nl', 'de'], 'deliveryMode': 'hybrid',
-        'startPage': start or {}, 'modules': [station],
+        'startPage': start or {}, 'modules': modules or [station],
     }
     created = client.post(LIBRARY, json=payload, headers=ADMIN)
     assert created.status_code == 201, created.json
@@ -35,6 +35,16 @@ def _sheet(client, eid, source, target):
     return list(csv.DictReader(io.StringIO(result.data.decode('utf-8-sig'))))
 
 
+def _import_sheet(client, eid, target, rows):
+    sheet = io.StringIO()
+    writer = csv.DictWriter(sheet, fieldnames=rows[0].keys())
+    writer.writeheader()
+    writer.writerows(rows)
+    saved = client.post(f'{LIBRARY}/{eid}/translations/import?target={target}', headers=ADMIN,
+                        data={'file': (io.BytesIO(sheet.getvalue().encode('utf-8-sig')), 'course.csv')})
+    assert saved.status_code == 200 and saved.json['appliedCount'] == 1
+
+
 @pytest.mark.parametrize('source,target,older_sheet', [('de', 'nl', False), ('nl', 'de', False), ('de', 'nl', True)])
 def test_translation_sheet_includes_the_source_and_imports_the_edited_target(academy, source, target, older_sheet):
     client = academy.client
@@ -47,13 +57,7 @@ def test_translation_sheet_includes_the_source_and_imports_the_edited_target(aca
         for row in rows:
             del row['de']
     step['target_' + target] = TITLES[target]
-    sheet = io.StringIO()
-    writer = csv.DictWriter(sheet, fieldnames=step.keys())
-    writer.writeheader()
-    writer.writerows(rows)
-    saved = client.post(f'{LIBRARY}/{eid}/translations/import?target={target}', headers=ADMIN,
-                        data={'file': (io.BytesIO(sheet.getvalue().encode('utf-8-sig')), 'course.csv')})
-    assert saved.status_code == 200 and saved.json['appliedCount'] == 1
+    _import_sheet(client, eid, target, rows)
     assert client.get(public).json['expedition']['modules'][0]['steps'][0]['title'] == TITLES
 
 
@@ -168,6 +172,66 @@ def test_translating_a_picture_choice_also_updates_its_repeat(academy, method, r
         moved = client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'currentSlideIndex': index})
         assert moved.status_code == 200
         assert label(client.get(f'/api/elearning/public/live/{code}').json['currentSlide']) == 'Blau'
+
+
+def _course_with_hidden_original(client, german):
+    options = [{'id': 'blue', 'label': {'nl': 'Blauw', 'de': german}}, {'id': 'red', 'label': {'nl': 'Rood', 'de': 'Rot'}}]
+    original = {'id': 'question', 'type': 'image_choice', 'data': {'options': options}}
+    repeat = {'id': 'repeat', 'type': 'image_choice', 'data': {'checkupOf': 'question'}}
+    return _publish(client, modules=[
+        {'id': 'hidden', 'title': {'nl': 'Concept'}, 'visibleToLearners': False,
+         'steps': [{'id': 'first', 'title': TITLES, 'blocks': [original]}]},
+        {'id': 'visible', 'title': TITLES, 'steps': [{'id': 'last', 'title': TITLES, 'blocks': [repeat]}]},
+    ])
+
+
+@pytest.mark.parametrize('method', ['editor', 'csv', 'source_translation', 'source_edit'])
+def test_visible_repeat_requires_reviewed_choices_even_when_the_original_is_hidden(academy, request, method):
+    elearning_live.reset_memory()
+    request.addfinalizer(elearning_live.reset_memory)
+    client = academy.client
+    eid, public = _course_with_hidden_original(client, 'Blau')
+    url = f'{LIBRARY}/{eid}'
+    before = client.get(public).json['expedition']
+    assert [module['id'] for module in before['modules']] == ['visible']
+    assert before['enabledLanguages'] == ['nl', 'de']
+    rows = _sheet(client, eid, 'nl', 'de')
+    choice, = [row for row in rows if row['nl'] == 'Blauw']
+    key = choice['field_key']
+    assert key.startswith('mod.hidden.')
+    if method == 'csv':
+        choice['target_de'] = ''
+        _import_sheet(client, eid, 'de', rows)
+    elif method == 'source_edit':
+        def change(course):
+            course['modules'][0]['steps'][0]['blocks'][0]['data']['options'][0]['label']['nl'] = 'Groen'
+        edit(client, eid, change)
+    else:
+        target, original, value = ('nl', 'Blauw', 'Groen') if method == 'source_translation' else ('de', 'Blau', '')
+        saved = client.post(url + '/translations', headers=ADMIN, json={
+            'targetLanguage': target, 'textUpdates': {key: value},
+            'originals': {'text': {key: {'source': 'Blauw', 'target': original}}}})
+        assert saved.status_code == 200, saved.json
+
+    def label(step):
+        return step['blocks'][0]['data']['options'][0]['label']
+
+    expected = {'nl': 'Groen' if method.startswith('source') else 'Blauw'}
+    for path, headers in ((public, {}), (url + '/participant-view', ADMIN)):
+        course = client.get(path, headers=headers).json['expedition']
+        assert course['enabledLanguages'] == ['nl']
+        assert label(course['modules'][0]['steps'][0]) == expected
+    code = client.post(url + '/live-sessions', headers=ADMIN, json={'language': 'nl'}).json['session']['code']
+    assert client.patch(f'/api/elearning/live-sessions/{code}', headers=ADMIN, json={'currentSlideIndex': 1}).status_code == 200
+    phone = client.get(f'/api/elearning/public/live/{code}').json
+    assert phone['enabledLanguages'] == ['nl']
+    assert label(phone['currentSlide']) == expected
+
+
+def test_lecture_processor_keeps_its_language_list_with_a_partial_picture_translation(lecture_processor):
+    client, _ = lecture_processor
+    _, public = _course_with_hidden_original(client, '')
+    assert client.get(public).json['expedition']['enabledLanguages'] == ['nl', 'de']
 
 
 def test_lecture_processor_preserves_its_csv_layout_and_enables_a_new_translation(lecture_processor):
