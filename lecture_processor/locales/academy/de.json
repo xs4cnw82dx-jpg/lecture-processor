@@ -1464,7 +1464,6 @@
     "overview.metric.active": "Aktive Expeditionen",
     "overview.metric.activeHelp": "Expeditionen mit mindestens einer geteilten Sitzung in diesem Zeitraum.",
     "overview.metric.completion": "Abschlussquote",
-    "overview.metric.completionHelp": "Anteil der abgeschlossenen Sitzungen an allen im eigenen Tempo gestarteten Sitzungen.",
     "overview.metric.medianSeconds": "Mediane aktive Zeit",
     "overview.metric.medianSecondsHelp": "Der mittlere Wert der gemessenen aktiven Zeiten in geteilten Sitzungen.",
     "overview.metric.sessions": "Gestartete Sitzungen",
@@ -1557,7 +1556,6 @@
     "Sessions by the week they started (Monday to Sunday).": "Sitzungen nach der Woche, in der sie begonnen haben (Montag bis Sonntag).",
     "Sessions with measured time": "Sitzungen mit gemessener Zeit",
     "Share of ": "Anteil an ",
-    "Shared sessions that reached the end of the expedition, divided by all shared sessions within your filters.": "Geteilte Sitzungen, die das Ende der Expedition erreicht haben, geteilt durch alle geteilten Sitzungen in Ihren Filtern.",
     "Shared sessions whose active time was measured. This only happens after consent to time measurement.": "Geteilte Sitzungen, deren aktive Zeit gemessen wurde. Das geschieht nur nach Zustimmung zur Zeiterfassung.",
     "Shared sessions within your filters. Private sessions are never counted.": "Geteilte Sitzungen in Ihren Filtern. Private Sitzungen zählen nirgends mit.",
     "Show ": "Anzeigen: ",
@@ -1780,6 +1778,7 @@
     "report.thisQuarter": "Dieses Quartal"
   },
   "shared": {
+    "overview.metric.completionHelp": "Anteil der abgeschlossenen Sitzungen an allen im eigenen Tempo gestarteten Sitzungen.",
     "shared.offline": "Keine Verbindung. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
     "Clear search": "Suche zurücksetzen",
     " of ": " von ",
