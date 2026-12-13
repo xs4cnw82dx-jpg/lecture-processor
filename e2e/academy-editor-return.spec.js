@@ -139,7 +139,7 @@ test('editor toolbar values open named selection lists in each work mode', async
 });
 
 
-test('an editor can find a destination station by typing in a long course', async ({academyPage: page, academyOrigin, request}) => {
+async function longCourse(academyOrigin, request, { withJump = false } = {}) {
   const course = Model.createExpeditionPreset('blank','Lange route','nl');
   course.modules = Array.from({length:10}, (_, i) => {
     const station = Model.createModule('blank', i);
@@ -147,28 +147,147 @@ test('an editor can find a destination station by typing in a long course', asyn
     return station;
   });
   course.modules[0].steps.push(Model.createStep('Tweede stap','Second step'));
+  if (withJump) {
+    const [first, second] = course.modules[0].steps;
+    const question = Model.createBlock('mcq');
+    first.blocks = [question];
+    first.branching = [{blockId:question.id, operator:'equals', value:question.data.options[0].id, targetStepId:second.id}];
+  }
   const created = await request.post(academyOrigin + '/api/elearning/expeditions', {
     headers:{Authorization:'Bearer academy-preview-token'}, data:course
   });
   expect(created.ok()).toBeTruthy();
   const {expedition} = await created.json();
   const step = expedition.modules[0].steps[0].id;
+  const editor = academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + expedition.modules[0].id + '&step=' + step;
+  const endpoint = academyOrigin + '/api/elearning/expeditions/' + expedition.id;
+  return { editor, step, endpoint };
+}
+
+test('the station inspector waits until the editing turn is known', async ({academyPage: page, academyOrigin, request}) => {
+  const {editor, endpoint} = await longCourse(academyOrigin, request);
   await page.setViewportSize({width:1440,height:900});
-  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + expedition.modules[0].id + '&step=' + step);
-  await page.locator('[data-insp=step]').click();
-  const picker = page.getByRole('button',{name:'Naar een ander station verplaatsen'});
-  await picker.click();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(endpoint + '/lease', async route => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  const loading = page.waitForRequest(endpoint + '/lease');
+  await page.goto(editor);
+  await loading;
+  const station = page.locator('#el-insp-step');
+  try {
+    await expect(page.locator('#el-exp-title')).toBeDisabled();
+    await station.focus();
+    await page.keyboard.press('Enter');
+    await expect(station).not.toBeFocused();
+    await expect(station).toHaveAttribute('aria-selected', 'false');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#el-exp-title')).toBeEnabled();
+  await station.press('Enter');
+  await expect(page.getByRole('button', {name:'Naar een ander station verplaatsen'})).toBeVisible();
+});
+
+test('a failed initial editing check still lets the author read the course and try again', async ({academyPage: page, academyOrigin, request}) => {
+  const {editor, endpoint} = await longCourse(academyOrigin, request);
+  await page.setViewportSize({width:1440,height:900});
+  await page.route(endpoint + '/lease', route => route.fulfill({
+    status: 503, json: { error: 'Tijdelijk niet bereikbaar' },
+  }), { times: 1 });
+  await page.goto(editor);
+  await expect(page.locator('#el-lease-banner')).toContainText('Tijdelijk niet bereikbaar');
+  await page.locator('#el-insp-step').press('Enter');
+  const name = page.getByRole('textbox', {name:'Naam van het station (NL)'});
+  await expect(name).toHaveValue('Bestemming 1');
+  await expect(name).not.toBeEditable();
+  const picker = page.getByRole('button', {name:'Naar een ander station verplaatsen'});
+  await expect(picker).toHaveCount(0);
+  await page.locator('#el-takeover-btn').press('Enter');
+  await expect(name).toBeEditable();
+  await picker.press('Enter');
+  await expect(page.getByRole('combobox', {name:'Opties doorzoeken'})).toBeFocused();
+});
+
+async function openStationSearch(page, editor, viewport) {
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(editor);
+  if (viewport.width < 500) {
+    await page.locator('#ac-small-go').click();
+    await page.locator('.el-pane-btn[data-pane="inspector"]').click();
+  }
+  const station = page.locator('#el-insp-step');
+  await station.click();
+  const picker = page.getByRole('button', {name:'Naar een ander station verplaatsen'});
+  await picker.scrollIntoViewIfNeeded();
+  await expect(picker).toBeInViewport({ratio:1});
+  await picker.press('Enter');
   const search = page.getByRole('combobox',{name:'Opties doorzoeken'});
   await expect(search).toBeFocused();
   await search.fill('Bestemming 9');
+  return { station, picker, search };
+}
+
+async function expectVisibleFocus(control) {
+  await expect(control).toBeFocused();
+  await expect(control).toBeInViewport({ratio:1});
+  await expect.poll(() => control.evaluate(node => {
+    const {x, y, width, height} = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+}
+
+for (const viewport of [{width:1440,height:900}, {width:375,height:667}, {width:360,height:800}]) {
+  test(`losing the editing turn during a search keeps the Station tab in view at ${viewport.width}px`, async ({academyPage: page, academyOrigin, request}) => {
+    const {editor, endpoint} = await longCourse(academyOrigin, request);
+    await page.clock.install();
+    const { station } = await openStationSearch(page, editor, viewport);
+    const taken = await request.post(endpoint + '/lease', {
+      headers: {Authorization:'Bearer academy-preview-token', 'X-Elearning-Session':'ses_second_author_tab'},
+      data: {action:'acquire', takeover:true},
+    });
+    expect((await taken.json()).granted).toBe(true);
+    await page.clock.fastForward('00:41');
+    await expect(page.locator('#el-mode-edit')).toHaveAttribute('data-read-only', '');
+    await expectVisibleFocus(station);
+    await page.keyboard.press('Enter');
+    await expectVisibleFocus(station);
+    await expect(page.getByRole('textbox', {name:'Naam van het station (NL)'})).not.toBeEditable();
+  });
+}
+
+async function moveByKeyboard(page, academyOrigin, request, viewport, options) {
+  const {editor, step, endpoint} = await longCourse(academyOrigin, request, options);
+  const { picker, search } = await openStationSearch(page, editor, viewport);
   const match = page.getByRole('option',{name:'Bestemming 9',exact:true});
   await expect(match).toBeVisible();
   await search.press('Enter');
+  await expectVisibleFocus(picker);
+  await page.keyboard.press('Enter');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
   await expect.poll(async () => {
-    const saved = await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, {headers:{Authorization:'Bearer academy-preview-token'}});
-    return (await saved.json()).expedition.modules[8].steps.some(row => row.id === step);
-  }).toBe(true);
+    const saved = await request.get(endpoint, {headers:{Authorization:'Bearer academy-preview-token'}});
+    const { modules } = (await saved.json()).expedition;
+    return [modules[8].steps.some(row => row.id === step), modules.flatMap(mod => mod.steps).length];
+  }).toEqual([true, 11]);
+}
+
+test('an editor can find a destination station by typing in a long course', async ({academyPage: page, academyOrigin, request}) => {
+  await moveByKeyboard(page, academyOrigin, request, {width:1440,height:900});
+});
+
+test('moving a step keeps focus on its station picker on a phone', async ({academyPage: page, academyOrigin, request}) => {
+  await moveByKeyboard(page, academyOrigin, request, {width:375,height:667});
+});
+
+test('a jump warning after moving a step keeps its station picker in view on a phone', async ({academyPage: page, academyOrigin, request}) => {
+  await moveByKeyboard(page, academyOrigin, request, {width:375,height:667}, {withJump:true});
 });
 
 test('an existing breathing block keeps its selected mode while new Academy blocks use the current catalog', async ({academyPage: page, academyOrigin, request}) => {

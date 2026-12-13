@@ -4345,11 +4345,14 @@
   }
 
   var lastInspectorKey = '';
-  // Drawing the panel again keeps the keyboard on the same control, or on the one that took its place.
+  // Keep the keyboard on the same control when drawing the panel again.
   function renderInspector() {
     var active = document.activeElement;
     var kept = null;
     if (active && active !== inspectorBodyEl && inspectorBodyEl.contains(active)) {
+      // The search and its options belong to the same named select, even as the options change.
+      var select = academyUi && active.closest('.app-select-upgraded')?.previousElementSibling;
+      if (select && select.matches('select[data-app-select]')) active = select;
       var before = inspectorControls();
       var name = controlName(active);
       kept = { index: before.indexOf(active), name: name, nth: before.filter(function (node) { return controlName(node) === name; }).indexOf(active) };
@@ -4359,12 +4362,27 @@
     if (!kept || inspectorBodyEl.contains(document.activeElement)) return;
     var after = inspectorControls();
     var same = after.filter(function (node) { return controlName(node) === kept.name; });
-    var target = same[Math.max(0, kept.nth)] || after[Math.min(Math.max(0, kept.index), after.length - 1)];
-    if (target) target.focus({ preventScroll: true });
+    var target = same[Math.max(0, kept.nth)];
+    if (academyUi) {
+      // The shared observer enhances the select later. Restore its button now, or return to the
+      // active tab when the field disappeared. The old position might now hold a delete button.
+      if (target?.matches('select[data-app-select]')) target = ux.enhanceNativeSelect(target).button;
+      if (!target) target = document.getElementById(inspectorBodyEl.getAttribute('aria-labelledby'));
+    } else if (!target) target = after[Math.min(Math.max(0, kept.index), after.length - 1)];
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (academyUi && target.matches('[role="tab"], [aria-haspopup]')) {
+      // The sticky toolbar can cover the tab after a takeover. A new warning can also push
+      // the picker off screen. Keep the existing scroll position when it still fits.
+      var bounds = target.getBoundingClientRect();
+      var center = target.matches('[role="tab"]') || bounds.top < 0 || bounds.bottom > window.innerHeight;
+      target.scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
   }
   function inspectorControls() {
     return Array.from(inspectorBodyEl.querySelectorAll('button, input, select, textarea, summary, [tabindex="0"]')).filter(function (node) {
-      return !node.disabled && node.getClientRects().length;
+      var field = academyUi && node.matches('select[data-app-select]') ? node.parentElement : node;
+      return !node.disabled && field.getClientRects().length;
     });
   }
   function controlName(node) {
