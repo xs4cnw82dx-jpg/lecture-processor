@@ -8,6 +8,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const source = readFileSync(path.join(__dirname, '../static/js/academy-error-report.js'), 'utf8');
+const authSource = readFileSync(path.join(__dirname, '../static/js/auth-utils.js'), 'utf8');
 const OWN = 'https://xped.academy/static/js/';
 
 function studioPage({ signedIn = true, verified = true, lang = 'de', client = true, readyState = 'complete' } = {}) {
@@ -18,13 +19,22 @@ function studioPage({ signedIn = true, verified = true, lang = 'de', client = tr
     location: { origin: 'https://xped.academy' },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
   };
-  const auth = { currentUser: user };
+  const observers = [];
+  const auth = {
+    currentUser: user,
+    onAuthStateChanged(fn) { observers.push(fn); },
+    notify(value) { observers.forEach(fn => fn(value)); },
+  };
   const bootstrap = {
     getAuth: () => auth,
     authStateReady: async () => user,
     getAuthState: () => ({ resolved: true, user: auth.currentUser }),
   };
-  if (client) window.Xped = { bootstrap };
+  function loadRuntime() {
+    window.Xped = { bootstrap };
+    vm.runInNewContext(authSource, { window, XPED_ACADEMY_BUILD: true });
+  }
+  if (client) loadRuntime();
   const attributes = { 'data-route': 'academy.builder', 'data-version': '0123456789ab' };
   const document = { currentScript: { getAttribute: name => attributes[name] }, documentElement: { lang }, readyState };
   const fetch = async (url, options) => { sent.push({ url, options, body: JSON.parse(options.body) }); return { ok: true }; };
@@ -32,7 +42,7 @@ function studioPage({ signedIn = true, verified = true, lang = 'de', client = tr
   return {
     sent, auth,
     fire(type, event) { (listeners[type] || []).slice().forEach(listener => listener(event)); },
-    loadClient() { window.Xped = { bootstrap }; document.readyState = 'complete'; this.fire('load', {}); },
+    loadClient() { loadRuntime(); document.readyState = 'complete'; this.fire('load', {}); },
     settle: () => new Promise(resolve => setTimeout(resolve, 5)),
   };
 }
@@ -188,4 +198,23 @@ test('a rejected token from the previous author leaves the current author’s qu
   await page.settle();
   assert.deepEqual(page.sent.map(r => [r.body.message, r.options.headers.Authorization]),
     [['second', 'Bearer token-2']]);
+});
+
+test('signing back in with the same account discards in-flight and queued errors from the old session', async () => {
+  const page = studioPage();
+  const user = page.auth.currentUser;
+  let resolve;
+  user.getIdToken = () => new Promise(done => { resolve = done; });
+  page.fire('error', scriptError('waiting'));
+  await page.settle();
+  page.fire('error', scriptError('queued'));
+  // A queued sign-out callback can arrive after currentUser is already the original object again.
+  page.auth.notify(null);
+  page.auth.notify(user);
+  user.getIdToken = async () => 'new-token';
+  page.fire('error', scriptError('current'));
+  resolve('old-token');
+  await page.settle();
+  assert.deepEqual(page.sent.map(r => [r.body.message, r.options.headers.Authorization]),
+    [['current', 'Bearer new-token']]);
 });

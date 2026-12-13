@@ -453,6 +453,9 @@
     try {
       const library = await Studio.library.list();
       if (version !== loadVersion) return;
+      if (!library || ![library.drawings, library.folders, library.removed].every(Array.isArray)) {
+        throw new Error('Incomplete library');
+      }
       data = library;
     } catch (failure) {
       if (version !== loadVersion) return;

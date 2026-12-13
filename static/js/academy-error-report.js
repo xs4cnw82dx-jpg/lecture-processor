@@ -75,12 +75,18 @@
 
   // During startup a report belongs to the first user resolved by the sign-in observer.
   // After that, bind it to the account that was active when the error occurred.
-  function reportingUser() {
+  var client;
+  function capture(auth) {
+    if (!client) client = root.Xped.auth.createAuthClient(auth);
+    return client.captureSession();
+  }
+
+  function reportingSession() {
     var bootstrap = root.Xped && root.Xped.bootstrap;
     if (!bootstrap) return undefined;
     var auth = bootstrap.getAuth();
     if (!bootstrap.getAuthState(auth).resolved) return undefined;
-    return auth.currentUser && auth.currentUser.emailVerified ? auth.currentUser : null;
+    return auth.currentUser && auth.currentUser.emailVerified ? capture(auth) : null;
   }
 
   function send() {
@@ -99,12 +105,13 @@
     bootstrap.authStateReady(auth).then(function (firstUser) {
       var user = auth.currentUser;
       if (!user || !user.emailVerified) return undefined;
+      var session = capture(auth);
       var own = batch.filter(function (item) {
-        return (item.user === undefined ? firstUser : item.user) === user;
+        return item.session ? item.session.isCurrent() : firstUser === user;
       });
       if (!own.length) return undefined;
       return user.getIdToken().then(function (token) {
-        if (auth.currentUser !== user || !user.emailVerified) return;
+        if (!session.isCurrent() || !user.emailVerified) return;
         own.forEach(function (item) {
           fetch(ENDPOINT, {
             method: 'POST', keepalive: true, credentials: 'omit',
@@ -131,8 +138,8 @@
       if (!text || reports >= MAX_REPORTS) return;
       var key = [text, source, line, column].join('|');
       if (seen[key]) return;
-      var user = reportingUser();
-      if (user === null) return;
+      var session = reportingSession();
+      if (session === null) return;
       seen[key] = true;
       reports += 1;
       var payload = {
@@ -145,7 +152,7 @@
         language: document.documentElement.lang === 'de' ? 'de' : 'nl',
         version: version,
       };
-      queue.push({ user: user, report: payload });
+      queue.push({ session: session, report: payload });
       send();
     } catch (_) { /* Reporting never gets in an author's way. */ }
   }

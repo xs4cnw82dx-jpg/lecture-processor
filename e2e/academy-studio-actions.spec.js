@@ -19,16 +19,18 @@ test('a translator cannot start creating drawings or folders in the authors’ l
   for (const id of ['#xd-new', '#xd-new-folder', '#xd-retry', '#xd-search']) await expect(page.locator(id)).toBeHidden();
 });
 
-test('drawing actions become available after a failed library load is retried', async ({ academyPage: page, academyOrigin }) => {
-  await page.route('**/api/academy/drawings?light=1', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
-  await page.goto(academyOrigin + '/tekeningen');
-  await expect(page.locator('#xd-retry')).toBeVisible();
-  for (const id of ['#xd-new', '#xd-new-folder']) await expect(page.locator(id)).toBeDisabled();
-  await page.locator('#xd-retry').click();
-  await expect(page.locator('#xd-new-folder')).toBeEnabled();
-  await page.locator('#xd-new').click();
-  await expect(page.getByRole('dialog', { name: 'Nieuwe tekening' })).toBeVisible();
-});
+for (const status of [503, 200]) {
+  test('drawing actions recover after retrying an empty library response with status ' + status, async ({ academyPage: page, academyOrigin }) => {
+    await page.route('**/api/academy/drawings?light=1', route => route.fulfill({ status, json: {} }), { times: 1 });
+    await page.goto(academyOrigin + '/tekeningen');
+    await expect(page.locator('#xd-retry')).toBeVisible();
+    for (const id of ['#xd-new', '#xd-new-folder']) await expect(page.locator(id)).toBeDisabled();
+    await page.locator('#xd-retry').click();
+    await expect(page.locator('#xd-new-folder')).toBeEnabled();
+    await page.locator('#xd-new').click();
+    await expect(page.getByRole('dialog', { name: 'Nieuwe tekening' })).toBeVisible();
+  });
+}
 
 test('search also changes the theme in the course editor without a Studio header', async ({ academyPage: page, academyOrigin, request }) => {
   const title = 'Voorbereiden';
