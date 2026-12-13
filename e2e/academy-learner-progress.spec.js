@@ -236,10 +236,38 @@ test('a private course also keeps the most recent answer when a second tab resum
   await expect(answer(page)).toHaveValue('Blauw');
 });
 
-test('leaving immediately after an edit still sends the last answer', async ({ academyPage: page, academyOrigin }) => {
-  const course = await open(page, academyOrigin);
+async function leaveAfterTyping(page) {
+  // Let the browser finish the keepalive itself. A page route can disappear during navigation.
+  await page.unrouteAll();
   await answer(page).fill('Blauw');
   await page.goto('about:blank');
+}
+
+test('leaving during a save in another tab still sends the last edit', async ({ academyPage: page, academyOrigin }) => {
+  const course = await open(page, academyOrigin);
+  const other = await course.otherTab();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await other.route('**/responses', async route => { await held; await route.continue(); }, { times: 1 });
+  const pending = other.waitForRequest('**/responses');
+  const delayed = submit(other);
+  try {
+    await resume(other);
+    await pending;
+    await page.locator('#el-player-home-btn').click();
+    await resume(page);
+    // The second tab holds the normal save lock. The user can still type and leave.
+    await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).pending.length)).toBeGreaterThan(0);
+    await leaveAfterTyping(page);
+    await expect.poll(async () => (await course.report()).blockStats[course.colour].samples).toEqual(['Blauw']);
+  } finally { release(); }
+  expect((await delayed).ok()).toBe(true);
+  expect((await course.report()).blockStats[course.colour].samples).toEqual(['Blauw']);
+});
+
+test('leaving immediately after an edit still sends the last answer', async ({ academyPage: page, academyOrigin }) => {
+  const course = await open(page, academyOrigin);
+  await leaveAfterTyping(page);
   await expect.poll(async () => (await course.report()).blockStats[course.colour].samples).toEqual(['Blauw']);
 });
 
@@ -301,6 +329,7 @@ test('withdrawing in another tab keeps a queued draft private across a new shari
   await answer(page).fill('Violet');
   await page.locator('#el-player-home-btn').click();
   await change(page);
+  await hide(page);
   await page.clock.runFor(500);
   await change(other);
   await choose(other, 'private');
