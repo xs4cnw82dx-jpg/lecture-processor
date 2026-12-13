@@ -110,6 +110,15 @@ test('balance items offer their question and end labels for translation, never t
   assert.ok(rows.find((row) => row.key.endsWith('.highLabel')).location.endsWith('High end label'));
 });
 
+test('Academy station text is scoped to the requested recipe and leaves shared course defaults intact', () => {
+  const german = Model.createModule('myth-buster', 0, () => Model.loc('', '', 'Beispiel'));
+  const shared = Model.createModule('myth-buster', 0);
+  assert.equal(german.steps[0].title.de, 'Beispiel');
+  assert.equal(german.steps[0].blocks[1].data.title.de, 'Beispiel');
+  assert.deepEqual(shared.steps[0].title, Model.loc('Feit of Fabel?', 'Myth or Fact?', ''));
+  assert.deepEqual(shared.steps[0].blocks[1].data.title, Model.loc('Belangrijk inzicht', 'Key takeaway', ''));
+});
+
 test('v3 station recipes, B1 readability coach, glossary, and media translation rows work cleanly', () => {
   const mod = Model.createModule('myth-buster', 0);
   assert.equal(mod.steps.length, 2);

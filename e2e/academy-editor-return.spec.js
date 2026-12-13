@@ -156,7 +156,7 @@ test('an editor can find a destination station by typing in a long course', asyn
   await page.setViewportSize({width:1440,height:900});
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + expedition.modules[0].id + '&step=' + step);
   await page.locator('[data-insp=step]').click();
-  const picker = page.getByRole('button',{name:/Naar station verplaatsen|Verplaatsen naar station/});
+  const picker = page.getByRole('button',{name:'Naar een ander station verplaatsen'});
   await picker.click();
   const search = page.getByRole('combobox',{name:'Opties doorzoeken'});
   await expect(search).toBeFocused();

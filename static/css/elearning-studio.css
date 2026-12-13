@@ -1421,6 +1421,9 @@ button.el-dropzone {
   line-height: 1.45;
   margin-bottom: 10px;
 }
+[data-product="academy"] .el-inspector .el-jump-warning { margin-bottom: 10px; }
+[data-product="academy"] .el-jump-warning .el-btn { margin-top: 8px; }
+[data-product="academy"] .el-insp-card > .ac-notice-inline { margin-top: 0; }
 .el-insp-error {
   color: var(--theme-danger-ink);
   font-size: 0.78rem;

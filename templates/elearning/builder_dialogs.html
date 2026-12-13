@@ -1,4 +1,13 @@
-<dialog class="el-dialog" id="el-module-recipe-dialog" closedby="any" aria-labelledby="el-recipe-title">
+<dialog class="el-dialog" id="el-module-recipe-dialog" closedby="any" aria-labelledby="el-recipe-title"
+  {% if config.XPED_ACADEMY %}data-station-words='{{ xped_t_all(
+    "workspace.history.stationHeading", "workspace.history.stepHeading", "Option ",
+    "builder.station.myth", "builder.station.meaning", "builder.station.video", "builder.station.pause",
+    "builder.station.opening", "builder.station.explanation", "builder.station.reflection", "builder.station.overview",
+    "builder.station.checkIn", "builder.station.balance", "builder.station.plan", "builder.station.insight",
+    "builder.station.thoughts", "builder.station.influences", "builder.station.pillars", "builder.station.disagree",
+    "builder.station.agree", "builder.station.smallStep", "builder.station.choose", "builder.station.walk",
+    "builder.station.break", "builder.station.share"
+  )|tojson }}'{% endif %}>
     <div class="el-dialog-header">
       <h2 id="el-recipe-title">{{ tr("Add Station") }}</h2>
       <form method="dialog"><button type="submit" class="el-icon-btn" aria-label="{{ tr("Close") }}">×</button></form>

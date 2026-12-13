@@ -874,8 +874,8 @@
 [data-product="academy"] .el-step-row.is-active { font-weight: var(--xped-weight-semibold); }
 [data-product="academy"] .el-status-dot { width: 6px; height: 6px; }
 [data-product="academy"] .el-status-dot.status-empty { background: var(--theme-control-border); }
-[data-product="academy"] .el-quiet-add-step { color: var(--theme-muted); font-size: 13px; font-weight: var(--xped-weight-medium); }
-[data-product="academy"] .el-quiet-add-step:hover { color: var(--theme-ink); }
+[data-product="academy"] .el-quiet-add-step { color: var(--theme-ink-soft); font-size: 13px; font-weight: var(--xped-weight-medium); opacity: 1; }
+[data-product="academy"] .el-quiet-add-step:hover { color: var(--theme-ink); background: var(--theme-surface-soft); }
 [data-product="academy"] .el-module-count { border-color: var(--theme-line); background: var(--theme-surface-soft); font-size: var(--ac-type-caption); font-weight: var(--xped-weight-medium); }
 [data-product="academy"] .el-stage-crumb { min-width: 0; margin-inline-end: auto; font-size: 13px; font-weight: var(--xped-weight-medium); color: var(--theme-muted-strong); }
 .ac-step-tools { display: flex; gap: 8px; flex: none; }
