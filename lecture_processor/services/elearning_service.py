@@ -122,10 +122,10 @@ def _exp_path(expedition_id: str) -> str:
     return 'elearning_expeditions/' + model.identifier(expedition_id, 'expedition id')
 
 
-def _invalidate_overview(unit, expedition_id):
+def _invalidate_overview(unit, expedition_id, **changes):
     # Every worker reads this marker with the course card. Change it in the same
     # transaction that removes a comment or deletes a batch of meeting responses.
-    unit.update_fields(_exp_path(expedition_id), {'_overviewChange': secrets.token_hex(16)})
+    unit.update_fields(_exp_path(expedition_id), {**changes, '_overviewChange': secrets.token_hex(16)})
 
 
 def _grant_path(token: str) -> str:
@@ -2360,6 +2360,8 @@ def reset_statistics(runtime, expedition_id: str):
         elif not reset.get('pending') and reporting.response_scope(course)[1] == expected:
             reset = {'version': expedition_id + ':' + secrets.token_urlsafe(12), 'previous': expected}
             changes['share'] = {**course.get('share', {}), 'collectionVersion': secrets.token_urlsafe(12)}
+            # Retire only the original assignments. Later pages can run after new answers arrive.
+            changes['share'].pop('meetings', None)
         else:
             raise model.ElearningError('The statistics have changed. Open the report again.', 409)
 
@@ -2526,6 +2528,8 @@ def get_responses(runtime, expedition_id: str):
             'cohortSummary': cohort_comparison,
             'meetings': reporting.meeting_summary(all_rows),
             'groups': configured_groups,
+            # The reset token still refers to the previous results while deletion is in progress.
+            'resultsVersion': reporting.response_scope(exp)[1],
             'linkedMeetings': model.normalize_meetings((exp.get('share') or {}).get('meetings'), configured_groups),
         }
         if role == 'owner':
@@ -2615,6 +2619,11 @@ def _edit_one_group(groups, change):
     return model.normalize_cohort_groups([{**g, field: value} if g is current else g for g in groups], strict=True)
 
 
+def check_meeting_limit(links):
+    if len(links) > model.MAX_LINKED_MEETINGS:
+        raise model.ElearningError('You can link up to 500 meetings per expedition.', 400)
+
+
 def _update_meeting_links(current, body, groups):
     links = model.normalize_meetings(current, groups)
     if 'meetings' not in body:
@@ -2636,16 +2645,53 @@ def _update_meeting_links(current, body, groups):
         valid = model.MEETING_ID_RE.fullmatch(meeting) and isinstance(target, str) and (target in slugs or target in ('', 'default'))
         if not valid:
             raise _group_conflict()
-        value = '' if target == 'default' else target
         old = links.get(meeting, '')
-        if old != previous[meeting] and old != value:
+        if old != previous[meeting] and old != target:
             raise _group_conflict()
-        if value:
-            links[meeting] = value
+        if target:
+            links[meeting] = target
         else:
             links.pop(meeting, None)
-    if len(links) > model.MAX_LINKED_MEETINGS:
-        raise model.ElearningError('You can link up to 500 meetings per expedition.', 400)
+    check_meeting_limit(links)
+    return links
+
+
+_MEETING_FIELDS = ['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at']
+
+
+def _meeting_rows(db, course, meeting):
+    """Only the chosen meeting, across all dates and all three forms of older live records."""
+    match = model.MEETING_ID_RE.fullmatch(meeting)
+    if not match:
+        return
+    scope_field, scope = reporting.response_scope(course)
+    fields = [*_MEETING_FIELDS, 'expedition_id', 'statisticsScope']
+    seen = set()
+    # Each query uses a single field. A current row usually matches both its meeting and its code.
+    lookups = [('meeting', '==', meeting), ('cohort', '==', meeting), ('liveSessionCode', 'in', [match[2].upper(), match[2]])]
+    for field, operator, value in lookups:
+        for row in db.list('elearning_responses', field, value, operator=operator, limit=None, fields=fields):
+            if (row['_id'] not in seen and row.get('expedition_id') == course['id'] and row.get(scope_field) == scope
+                    and reporting.meeting_id(row) == meeting):
+                seen.add(row['_id'])
+                yield row
+
+
+def _remove_group_links(unit, scope, slug, links):
+    """Keep groups with results, but allow old links whose meetings are gone to disappear."""
+    has_rows = unit.group_has_responses(scope, slug)
+    if links and (slug in links.values() or has_rows):
+        rows = unit.list('elearning_responses', *scope, limit=None, fields=_MEETING_FIELDS)
+        has_rows = False
+        for row in rows:
+            meeting = reporting.meeting_id(row)
+            if links.get(meeting) == slug:
+                raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
+            if meeting not in links and row.get('cohort') == slug:
+                has_rows = True
+        links = {meeting: target for meeting, target in links.items() if target != slug}
+    if has_rows:
+        raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
     return links
 
 
@@ -2665,19 +2711,33 @@ def _apply_group_changes(unit, exp, expedition_id, body):
     elif 'groups' in body:
         groups = _upsert_groups(groups, body['groups'])
     links = _update_meeting_links(share.get('meetings'), body, groups)
+    # A report left open during a reset or erasure cannot put the link back.
+    if 'previousMeetings' in body and 'meetings' in body:
+        if 'resultsVersion' in body and body['resultsVersion'] != reporting.response_scope(exp)[1]:
+            raise _group_conflict()
+        for meeting, target in body['meetings'].items():
+            rows = _meeting_rows(unit, exp, meeting)
+            if 'resultsVersion' not in body and reporting.response_generation(exp):
+                # An older tab cannot identify the results it saw. Only accept a selection
+                # that leaves all participants in their existing group.
+                if not target or {row['cohort'] for row in reporting.iter_placed_rows(exp, rows)} != {target}:
+                    raise _group_conflict()
+            elif target and not next(rows, None):
+                raise _group_conflict()
+            elif not target and any(row.get('liveSessionCode') or row.get('cohort') not in (None, '', 'default', meeting)
+                                    for row in rows):
+                # An older unlink could split this room's existing and future votes or bring
+                # a deleted group back. The current report sets an explicit 'default'.
+                raise _group_conflict()
     if 'remove' in body:
         slug = body['remove']
         group = next((g for g in groups if g['slug'] == slug), None)
         if group:
             if 'previous' in body and group != body['previous']:
                 raise _group_conflict()
-            if slug in links.values() or any(g.get('mergedInto') == slug for g in groups):
+            if any(g.get('mergedInto') == slug for g in groups):
                 raise model.ElearningError('Unlink the meetings and split merged groups before removing this group.', 409)
-            # With linked meetings and merged sources excluded, a named group
-            # can only have results through a participant's own stored cohort.
-            scope = reporting.response_scope({**exp, 'id': expedition_id})
-            if unit.group_has_responses(scope, slug):
-                raise model.ElearningError('This group has results. Archive it or merge it with another group.', 409)
+            links = _remove_group_links(unit, reporting.response_scope({**exp, 'id': expedition_id}), slug, links)
             groups = [g for g in groups if g['slug'] != slug]
     return {'groups': groups, 'meetings': links}, added
 
@@ -2695,14 +2755,23 @@ def update_groups(runtime, expedition_id: str):
     return _store(runtime).atomic(change)
 
 
+def meeting_participants(runtime, expedition_id: str, meeting: str):
+    """The owner confirms the whole meeting even when the report shows only one day."""
+    db, course, _, _, _ = access(runtime, expedition_id, required='owner', course_fields=('id', '_statisticsReset'))
+    count = sum(1 for _ in _meeting_rows(db, course, meeting))
+    if not count:
+        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+    return jsonify(id=meeting, participants=count, version=reporting.response_scope(course)[1])
+
+
 def erase_meeting(runtime, expedition_id: str):
     """Remove the stored answers of one live meeting for good, for example after a rehearsal."""
-    db, course, _, _, _ = access(runtime, expedition_id, required='owner')
+    db, course, _, _, _ = access(runtime, expedition_id, required='owner', course_fields=('id', '_statisticsReset'))
     body = payload()
     meeting = str(body.get('meeting') or '')
-    fields = ['cohort', 'liveSessionCode', 'meeting', 'started_at', 'updated_at']
-    rows = [row for row in db.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=fields)]
-    found = [row for row in reporting.place_rows(course, rows) if meeting and row['meeting'] == meeting]
+    if body.get('version', expedition_id) != reporting.response_scope(course)[1]:
+        raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+    found = list(_meeting_rows(db, course, meeting))
     if not found or body.get('participants') != len(found):
         raise model.ElearningError('The statistics have changed. Open the report again.', 409)
     codes = sorted({str(row['liveSessionCode']) for row in found if row.get('liveSessionCode')})
@@ -2712,19 +2781,28 @@ def erase_meeting(runtime, expedition_id: str):
         known = {row['_id'] for row in found}
         for code in codes:
             # A session that still runs ends first, so the room stops showing the answers and adds none.
-            elearning_live.close_erased_meeting(db, expedition_id, code)
+            elearning_live.close_erased_meeting(db, expedition_id, code, runtime=runtime, scope=(scope_field, scope))
             # Answers that arrived since the report was read belong to the meeting too.
             late = [row for row in db.list('elearning_responses', 'liveSessionCode', code, limit=None,
-                                           fields=[*fields, scope_field])
+                                           fields=[*_MEETING_FIELDS, scope_field])
                     if row.get(scope_field) == scope and row['_id'] not in known]
-            found += [row for row in reporting.place_rows(course, late) if row['meeting'] == meeting]
+            found += [row for row in late if reporting.meeting_id(row) == meeting]
             known.update(row['_id'] for row in late)
     for start in range(0, len(found), RESPONSE_RESET_PAGE):
         page = found[start:start + RESPONSE_RESET_PAGE]
 
-        def erase(unit, page=page):
-            access(runtime, expedition_id, required='owner', unit=unit, course_fields=('id', 'title'))
-            _invalidate_overview(unit, expedition_id)
+        def erase(unit, page=page, last=start + len(page) == len(found)):
+            _, current, _, _, _ = access(runtime, expedition_id, required='owner', unit=unit,
+                                         course_fields=('id', 'share', '_statisticsReset'))
+            if reporting.response_scope(current) != reporting.response_scope(course):
+                raise model.ElearningError('The statistics have changed. Open the report again.', 409)
+            share = current.get('share') or {}
+            changes = {}
+            if last and meeting in (share.get('meetings') or {}):
+                links = dict(share['meetings'])
+                del links[meeting]
+                changes['share'] = {**share, 'meetings': links}
+            _invalidate_overview(unit, expedition_id, **changes)
             for row in page:
                 unit.delete('elearning_responses/' + (row.get('_id') or row['id']))
 

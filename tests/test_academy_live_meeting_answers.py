@@ -380,7 +380,7 @@ def test_taking_an_answer_back_leaves_the_slides_the_phone_visited_as_they_were(
 
 def test_first_answer_keeps_the_group_the_presenter_just_selected(academy, monkeypatch):
     client, store = academy.client, academy.store
-    course = make_course(client, enabled=True, collectResponses=True)
+    course = make_course(client, enabled=True, collectResponses=True, groups=[{'name': 'West'}])
     code = _live(client, course)
     _, answer = _phone(client, code, 'lrn_' + 'p' * 32)
     atomic = store.atomic

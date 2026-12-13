@@ -43,6 +43,43 @@ for (const width of [390, 1280]) {
   });
 }
 
+test('the removal dialog counts the whole meeting when the report shows only one participant', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await meetings(request, academyOrigin);
+  const api = academyOrigin + '/api/elearning/expeditions/' + course.id;
+  // A date selection includes just the last participant of the two from Selwerd.
+  await page.route(url => url.href.startsWith(api + '/responses'), async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const meeting = json.meetings.find(item => item.group === 'selwerd');
+    if (meeting) meeting.participants = 1;
+    await route.fulfill({ response, json });
+  });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
+  const row = page.locator('#ac-report-meetings tbody tr').filter({ has: page.locator('select option:checked', { hasText: 'Selwerd' }) });
+  await expect(row.locator('td').nth(1)).toHaveText('1');
+  const remove = row.getByRole('button', { name: 'Verwijderen' });
+  const dialog = page.locator('#ac-erase-meeting');
+  await page.route(api + '/meetings/*/participants', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await remove.click();
+  await expect(remove).toBeEnabled();
+  await expect(dialog).toBeHidden();
+  // The number may still match after a reset, but the report is for different answers.
+  await page.route(api + '/meetings/*/participants', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), version: 'different' } });
+  }, { times: 1 });
+  await remove.click();
+  await expect(page.getByText('De statistieken zijn gewijzigd. Open het rapport opnieuw.')).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await remove.click();
+  await expect(dialog).toContainText('2 deelnemers');
+  await dialog.getByRole('checkbox').check();
+  await dialog.locator('[type=submit]').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#ac-report-meetings tbody tr')).toHaveCount(1);
+  expect((await (await request.get(api + '/responses', { headers: AUTH })).json()).meetings.map(item => item.group)).toEqual(['beijum']);
+});
+
 test('a meeting moves to another group and groups are merged and archived on the results page', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await meetings(request, academyOrigin);
   await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
@@ -165,7 +202,9 @@ test('two editors keep each other’s meeting links and group edits from older r
       await row.locator('.app-select-button').click();
       const saved = page.waitForResponse(resp => resp.url() === api + '/groups' && resp.request().method() === 'POST');
       await page.getByRole('option', {name:to, exact:true}).click();
-      expect((await saved).ok()).toBe(true);
+      const response = await saved;
+      expect(response.ok()).toBe(true);
+      expect(response.request().postDataJSON().resultsVersion).toBe(initial.statisticsReset.version);
     }
     await move(editor, 'Selwerd', 'Beijum');
     await move(owner, 'Beijum', 'Selwerd');

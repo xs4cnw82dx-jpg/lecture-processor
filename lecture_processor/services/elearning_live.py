@@ -106,10 +106,10 @@ _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_sta
 # The same field mask applies to all documents in the batch. Include the older pilot settings
 # used by collects_responses when a course predates the explicit collection switch.
 _LIVE_SAVE_FIELDS = (
-    'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses',
+    'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses', 'share.groups',
     'share.collectionVersion', 'share.showPeerResults', 'share.collectPilotFeedback', 'share.allowStepComments',
     'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at',
-    'answersErasedAt', 'expedition_id', 'createdAt', 'cohort',
+    'answersErasedAt', 'expedition_id', 'createdAt', 'stateVersion', 'cohort',
 )
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -778,7 +778,22 @@ _SAVING_WAIT_SECONDS = 10.0
 _SAVED = threading.Condition(_LIVE_LOCK)
 
 
-def close_erased_meeting(db, expedition_id: str, code: str) -> None:
+def _cache_session(entry, session):
+    """Apply a committed room change under _LIVE_LOCK. An observed erasure is final."""
+    if current_app.config.get('XPED_ACADEMY'):
+        # A presenter request may return after another screen observed the erasure.
+        if entry['session'].get('answersErasedAt'):
+            session = entry['session']
+        if session.get('answersErasedAt'):
+            if entry['answers']:
+                entry['answerVersion'] += 1
+            entry['answers'] = {}
+            entry['hydrated'] = True
+    entry['session'] = session
+    return session
+
+
+def close_erased_meeting(db, expedition_id: str, code: str, *, runtime, scope) -> None:
     """Before the answers of this session's meeting are erased: the session ends for good and forgets its answers.
 
     The beamer and the phones show that it is over, without the answers. The session can never run again,
@@ -788,6 +803,12 @@ def close_erased_meeting(db, expedition_id: str, code: str) -> None:
     path = f'{LIVE_COLLECTION}/{code}'
 
     def end(unit):
+        # A reset can leave the same room running with newly collected answers. Recheck
+        # both ownership and the confirmed results before the room is closed for good.
+        _, course, _, _, _ = studio.access(runtime, expedition_id, required='owner', unit=unit,
+                                            course_fields=('id', '_statisticsReset'))
+        if reporting.response_scope(course) != scope:
+            raise model.ElearningError('The statistics have changed. Open the report again.', 409)
         session = unit.get(path)
         if not session or session.get('expedition_id') != expedition_id:
             return None
@@ -797,20 +818,22 @@ def close_erased_meeting(db, expedition_id: str, code: str) -> None:
         unit.update_fields(path, changes)
         return {**session, **changes}
 
-    with _LIVE_LOCK:
-        entry = _LIVE_CACHE.get(code)
-    if entry is None:
-        db.atomic(end)
+    ended = db.atomic(end)
+    if ended is None:
         return
-    # A change of the presenter that is being saved now cannot put back the session as it was.
-    with entry['update_lock']:
-        ended = db.atomic(end)
-        with _LIVE_LOCK:
-            if ended is None or _LIVE_CACHE.get(code) is not entry:
-                return
-            entry['session'] = ended
-            entry['answers'] = {}
-            entry['answerVersion'] += 1
+    with _LIVE_LOCK:
+        # A phone may have filled the cache during the transaction. If its room read is
+        # still in flight, leave the closed session for that read to find on its return.
+        entry = _LIVE_CACHE.get(code)
+        if entry is None:
+            _LIVE_CACHE[code] = _new_entry(ended, hydrated=True)
+            _sweep(_now())
+            return
+    # Let any presenter change that already committed finish updating the cache first.
+    with entry['update_lock'], _LIVE_LOCK:
+        if entry['session'].get('createdAt') != ended.get('createdAt'):
+            return
+        _cache_session(entry, ended)
     deadline = time.monotonic() + _SAVING_WAIT_SECONDS
     with _SAVED:
         while entry['saving'] and (left := deadline - time.monotonic()) > 0:
@@ -974,7 +997,7 @@ def _cached_entry(session: dict, created: bool) -> dict:
             _LIVE_CACHE[session['code']] = entry
         elif int(session.get('stateVersion') or 1) > int(entry['session'].get('stateVersion') or 1):
             # Another server changed the session since this one last saw it.
-            entry['session'] = session
+            _cache_session(entry, session)
         entry['touched'] = _now()
         return entry
 
@@ -1373,6 +1396,17 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
     return updated
 
 
+def _meeting_has_results(tx, course, code, meeting):
+    field, scope = reporting.response_scope(course)
+    rows = tx.list('elearning_responses', 'liveSessionCode', code, limit=1, fields=[field, 'meeting'])
+    if not rows:
+        return False
+    if rows[0].get(field) == scope and rows[0].get('meeting') == meeting:
+        return True
+    # A reset in progress or an older player's late vote can precede this meeting's current rows.
+    return next(studio._meeting_rows(tx, course, meeting), None) is not None
+
+
 def update_live_session(runtime, raw_code: str):
     """PATCH /api/elearning/live-sessions/<code> (current owner/edit access only)."""
     code = _normalize_code(raw_code)
@@ -1386,15 +1420,31 @@ def update_live_session(runtime, raw_code: str):
         if current is None or current.get('expedition_id') != expedition_id or current.get('createdAt') != cached_session.get('createdAt'):
             return None
         # Check before parsing the change or loading course content, on every Firestore retry.
-        _, stub, _role, _who, _lang = studio.access(runtime, expedition_id, required='edit', unit=tx, course_fields=_STAMP_FIELDS)
+        fields = (*_STAMP_FIELDS, '_statisticsReset') if current_app.config.get('XPED_ACADEMY') else _STAMP_FIELDS
+        _, stub, _role, _who, _lang = studio.access(runtime, expedition_id, required='edit', unit=tx, course_fields=fields)
         body = studio.payload()
         course = _course(db, entry, stamp=_stamp(stub))
+        if current.get('answersErasedAt') and current_app.config.get('XPED_ACADEMY'):
+            # Nothing in this room can be steered or selected for display anymore.
+            return course, current
         if 'cohort' in body:
             body = {**body, 'cohort': _live_group(stub, str(body['cohort'] or ''))}
         if 'language' in body:
             body = {**body, 'language': _session_language(body['language'], course['audience'])}
         # Changes start from where the room is now; the number of its slide may have moved with an edit.
         updated = _apply_update(body, _anchored(current, course['slides']), entry, course['slides'])
+        if current_app.config.get('XPED_ACADEMY') and 'cohort' in body:
+            # The assignment and the room move together, including people who have stopped voting.
+            share = stub.get('share') or {}
+            groups = model.normalize_cohort_groups(share.get('groups'))
+            links = model.normalize_meetings(share.get('meetings'), groups)
+            meeting = _meeting_id(current)
+            changed = links.get(meeting, current.get('cohort') or 'default') != updated['cohort']
+            # An answer still on its way reads the room's group in its own transaction.
+            if changed and (meeting in links or _meeting_has_results(tx, stub, code, meeting)):
+                links[meeting] = updated['cohort']
+                studio.check_meeting_limit(links)
+                tx.update_fields(studio._exp_path(expedition_id), {'share': {**share, 'meetings': links}})
         tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
         return course, updated
 
@@ -1405,7 +1455,7 @@ def update_live_session(runtime, raw_code: str):
             raise model.ElearningError('This live session was not found.', 404)
         course, updated = stored
         with _LIVE_LOCK:
-            entry['session'] = updated
+            updated = _cache_session(entry, updated)
     if _running(updated) and updated.get('ownerUid'):
         # A session that runs again can be found again by its presenter's other screen.
         _remember_running(updated['expedition_id'], updated['ownerUid'], code)
@@ -1768,6 +1818,25 @@ def _save_to_results(db, entry: dict, course: dict, code: str, key: str, session
             _SAVED.notify_all()
 
 
+def _result_group(course, room):
+    """Keep archived and merged groups for reporting, but never revive a removed group."""
+    cohort = room.get('cohort') or 'default'
+    if cohort != 'default':
+        groups = model.normalize_cohort_groups((course.get('share') or {}).get('groups'))
+        if not any(group['slug'] == cohort for group in groups):
+            return 'default'
+    return cohort
+
+
+def _remember_result_group(entry, change):
+    # Apply the committed correction to this presenter's cache only if a later choice
+    # hasn't already replaced the room state that the vote read.
+    with entry['update_lock'], _LIVE_LOCK:
+        current = entry['session']
+        if int(current.get('stateVersion') or 1) == change['stateVersion'] - 1:
+            entry['session'] = {**current, **change}
+
+
 def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: dict, step_id: str,
                  block_id: str, value, consent_version: str, language) -> bool:
     exp_id = course['exp']['id']
@@ -1810,7 +1879,7 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
         else:
             room = session
             old = tx.get(path) or {}
-        cohort = room.get('cohort') or 'default'
+        cohort = _result_group(current, room) if academy else room.get('cohort') or 'default'
         shown_language = language if language is not None else old.get('language')
         answers = dict(old.get('answers') or {})
         visited = list(old.get('visitedStepIds') or [])
@@ -1832,9 +1901,16 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
                       'consented_at': old.get('consented_at', ts), 'visitedStepIds': visited,
                       'completed': False, 'pilotFeedback': None, 'stepComments': [],
                       'liveSessionCode': code, 'started_at': old.get('started_at', ts), 'updated_at': ts})
+        if academy and cohort != (room.get('cohort') or 'default'):
+            # A removed group stays unassigned even if its name is reused between votes.
+            change = {'cohort': cohort, 'stateVersion': int(room.get('stateVersion') or 1) + 1}
+            tx.update_fields(room_path, change)
+            return change
         return True
 
     stored = db.atomic(save)
+    if isinstance(stored, dict):
+        _remember_result_group(entry, stored)
     if stored is None:
         # Keep the vote on screen, but let the next poll pick up the new consent settings.
         with _LIVE_LOCK:

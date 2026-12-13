@@ -33,6 +33,11 @@ def erase_meeting(expedition_id):
     return elearning_service.erase_meeting(get_runtime(), expedition_id)
 
 
+@academy_reports.get('/<expedition_id>/meetings/<meeting>/participants')
+def meeting_participants(expedition_id, meeting):
+    return elearning_service.meeting_participants(get_runtime(), expedition_id, meeting)
+
+
 @academy_reports.get('/<expedition_id>/outline-results')
 def outline_results(expedition_id):
     return elearning_service.outline_results(get_runtime(), expedition_id)
