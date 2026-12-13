@@ -280,7 +280,8 @@
     var before = state.pending[blk.id];
     // A tap that replaces one that was not sent yet hears how the newer one went.
     var item = { value: value, block: blk, slide: state.data.slideIndex, waiting: before && !before.sent ? before.waiting : [] };
-    delete state.unsent[blk.id];
+    // Keep an earlier missed choice through a retry until the room accepts or rejects its value.
+    if (state.unsent[blk.id]) saveChoice(blk.id, item);
     state.pending[blk.id] = item;
     showAnswerStatus();
     clearTimeout(sendTimers[blk.id]);
@@ -336,25 +337,41 @@
       }
       if (!resp.ok) {
         var refused = new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
-        // A refusal is final for this answer; a busy or unreachable server is worth another try.
+        // The answer can see the presenter's change before the phone's next poll. Match the API
+        // keys before translation, since invalid answers and full rooms also use 400 and 409.
+        refused.closed = (resp.status === 400 && data.error === 'This question is not on the current slide.')
+          || (resp.status === 409 && [
+            'Voting is locked for this slide.',
+            'Answers to this question are closed.',
+            'There is no active question on this slide.',
+            'Voting is not open right now.',
+            'Another participant is currently presenting on the screen.',
+          ].includes(data.error));
         refused.final = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
         if (resp.status === 429) refused.wait = waitAsked(resp);
         throw refused;
       }
     } catch (err) {
       if (state.pending[blockId] !== item) return false;
-      if (!canDeliver(blockId)) {
+      if (err.final && !err.closed) {
+        delete state.pending[blockId];
+        delete state.unsent[blockId];
+        remember();
+        showStatus('refused', err.message);
+        pollNow();
+        return false;
+      }
+      var open = canDeliver(blockId);
+      if (err.closed || !open) {
         keepUnsent(blockId, item);
         remember();
         closeQuestions();
         showStatus('refused', uiText('live.closedUnsent'));
-        return false;
-      }
-      if (err.final) {
-        delete state.pending[blockId];
-        showStatus('refused', err.message);
-        // Most refusals cross a change on the beamer, such as the next slide: the phone shows it at once.
-        pollNow();
+        if (open) {
+          // Request a full update even if the room has already reopened the question.
+          state.etag = '';
+          pollNow();
+        }
         return false;
       }
       item.failed = true;
@@ -1366,8 +1383,8 @@
       el('p', 'xl-sub', uiText('live.endedHelp')),
     );
 
-    var actions = el('div', 'xl-ended-actions');
-    actions.append(el('div', 'xl-ended-cards'));
+    var actions = el('div', 'xl-ended-actions xl-ended-cards');
+    actions.append(el('div', 'xl-ended-panel'));
     card.append(actions);
     // The editor's phone preview keeps nothing, so it has nothing to wipe.
     if (!window.XpedPhonePreview) card.append(eraseDisclosure());
@@ -1378,9 +1395,11 @@
 
   // An answer already counted in the room can arrive back on the phone after the meeting ends.
   // Refresh only the take-home panel. Keep focus on the same action and leave the erase form alone.
+  var pendingCards;
   function refreshClosingCard() {
-    var panelBox = mainEl.querySelector('.xl-ended-cards');
-    if (!panelBox) return;
+    var actionsBox = mainEl.querySelector('.xl-ended-cards');
+    if (!actionsBox) return;
+    var panelBox = actionsBox.querySelector('.xl-ended-panel');
     var kept = keptAnswers();
     var last = function (kind) { return kept.filter(function (entry) { return entry.kind === kind; }).pop() || null; };
     var plan = last('mini_plan');
@@ -1394,6 +1413,26 @@
     var picked = startPage.heroMedia;
     if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
 
+    // Keep the manual copy field mounted and focused. A late answer may add text before the
+    // selected words. If everything was selected, include the new answer in the selection.
+    function updateSelection(manual) {
+      var start = manual.selectionStart;
+      var end = manual.selectionEnd;
+      var direction = manual.selectionDirection;
+      var selected = manual.value.slice(start, end);
+      var all = selected === manual.value;
+      manual.value = summaryText(content.points, keptAnswers());
+      if (all) end = manual.value.length;
+      else if (selected && manual.value.slice(start, end) !== selected) {
+        var moved = manual.value.indexOf(selected);
+        if (moved >= 0) {
+          start = moved;
+          end = start + selected.length;
+        }
+      }
+      manual.setSelectionRange(start, end, direction);
+    }
+
     function replacePanel(...nodes) {
       var actions = '.xs-strip, .xs-buttons button, .xs-how summary';
       var index = Array.from(panelBox.querySelectorAll(actions)).indexOf(doc.activeElement);
@@ -1402,42 +1441,37 @@
       });
       var left = panelBox.querySelector('.xs-strip')?.scrollLeft;
       panelBox.replaceChildren(...nodes);
+      var manual = actionsBox.querySelector('textarea');
+      if (manual) updateSelection(manual);
       if (index >= 0) panelBox.querySelectorAll(actions)[index]?.focus({ preventScroll: true });
       var strip = panelBox.querySelector('.xs-strip');
       if (!strip || !previous.length) return;
-      if (previous.some(function (item) { return item.focused; })) strip.focus({ preventScroll: true });
-      // The pictures arrive together, after rendering. Match by title since a new card can precede
-      // a card the participant already unticked. Repeated titles keep their order.
-      var ready = new MutationObserver(function () {
-        ready.disconnect();
-        strip.querySelectorAll('.xs-keep input').forEach(function (input) {
-          var match = previous.findIndex(function (item) { return item.title === input.parentElement.textContent; });
-          if (match < 0) return;
-          var before = previous.splice(match, 1)[0];
-          input.checked = before.checked;
-          if (before.focused && doc.activeElement === strip) input.focus({ preventScroll: true });
-        });
-        strip.scrollLeft = left;
+      // A new card can precede one already unticked. Repeated titles keep their order.
+      strip.querySelectorAll('.xs-keep input').forEach(function (input) {
+        var match = previous.findIndex(function (item) { return item.title === input.parentElement.textContent; });
+        if (match < 0) return;
+        var before = previous.splice(match, 1)[0];
+        input.checked = before.checked;
+        if (before.focused) input.focus({ preventScroll: true });
       });
-      ready.observe(strip, { childList: true });
+      if (previous.some(function (item) { return item.focused; })) strip.focus({ preventScroll: true });
+      strip.scrollLeft = left;
     }
     // Copying the text is one of the ways to keep the card, in the same stack as the pictures and the PDF.
     // A phone that does not let a page copy gets the text to select and copy by hand, under the stack's notice.
-    var copyProblem = null;
-    var manual = null;
     var copy = {
       label: uiText('live.copySummary'),
       run: async function (say) {
-        var plain = summaryText(content.points, keptAnswers());
         try {
-          await navigator.clipboard.writeText(plain);
-          if (copyProblem) { copyProblem.remove(); manual.remove(); }
-          copyProblem = manual = null;
+          await navigator.clipboard.writeText(summaryText(content.points, keptAnswers()));
+          actionsBox.querySelector('.xl-copy-problem')?.remove();
+          actionsBox.querySelector('textarea')?.remove();
           say(uiText('live.copied'), 'success');
         } catch (_) {
           say('');
-          if (!copyProblem) {
-            copyProblem = el('div', 'ac-notice');
+          var manual = actionsBox.querySelector('textarea');
+          if (!manual) {
+            var copyProblem = el('div', 'ac-notice xl-copy-problem');
             copyProblem.dataset.tone = 'error';
             copyProblem.setAttribute('role', 'alert');
             copyProblem.append(el('p', 'ac-notice-text', uiText('live.copyFailed')));
@@ -1445,20 +1479,31 @@
             manual.readOnly = true;
             manual.rows = 8;
             manual.setAttribute('aria-label', uiText('live.copySummary'));
-            panelBox.querySelector('.xs-status').after(copyProblem, manual);
+            actionsBox.append(copyProblem, manual);
           }
-          manual.value = plain;
+          manual.value = summaryText(content.points, keptAnswers());
           manual.focus();
           manual.select();
           // iOS selects a read-only field only with a range.
           manual.setSelectionRange(0, manual.value.length);
+          manual.scrollIntoView({ block: 'center' });
         }
       },
     };
     loadSummaryCard().then(function (maker) {
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
-      replacePanel(maker.panel(content, [copy]));
+      var panel = maker.panel(content, [copy]);
+      if (pendingCards) pendingCards.disconnect();
+      if (!panelBox.querySelector('.xs-card')) return replacePanel(panel);
+      // Keep the old pictures in place so the phone does not jump while the next set renders.
+      // The making notice clears when they are ready, or changes to a warning on failure.
+      pendingCards = new MutationObserver(function () {
+        pendingCards.disconnect();
+        pendingCards = null;
+        replacePanel(panel);
+      });
+      pendingCards.observe(panel.querySelector('.xs-status'), { childList: true });
     }, function () {
       // Without the pictures the text can still be copied.
       var note = el('p', 'ac-notice xs-status', uiText('live.saveImageFailed'));
@@ -1737,7 +1782,8 @@
       // A slower, older reply must not replace a newer one.
       if (seq < state.appliedSeq) return 'ok';
       state.appliedSeq = seq;
-      if (state.data && slideId(data) !== slideId(state.data)) {
+      var moved = state.data && slideId(data) !== slideId(state.data);
+      if (moved) {
         state.localAnswers = {};
         state.localAt = {};
       }
@@ -1750,7 +1796,7 @@
       state.data = data;
       // The room moved on while offline or while waiting to send. Keep that choice on this phone
       // and wait for an explicit retry. An in-flight answer can still come back successfully.
-      var missed = false;
+      var missed = moved && (state.questionIds || []).some(function (id) { return state.unsent[id] && !state.pending[id]; });
       Object.keys(state.pending).forEach(function (id) {
         var item = state.pending[id];
         if (item.sent || canDeliver(id)) return;

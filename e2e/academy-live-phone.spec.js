@@ -936,6 +936,39 @@ test('a late send reaches the closing pictures, paper and copy without moving fo
   } finally { held.release(); await context.close(); }
 });
 
+test('a late send updates the selected take-home text while copying by hand', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, undefined, { collect: true });
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+  const held = await holdFirstAnswer(page);
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    const draft = page.getByRole('textbox', { name: 'Wat neem je mee?' });
+    await draft.fill('Laatste antwoord');
+    await page.getByRole('button', { name: 'Verstuur antwoord' }).click();
+    expect(await held.received).toBe(200);
+    await draft.fill('Niet verstuurd');
+    await live.patch({ status: 'ended' });
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await copy.click();
+    await expect(manual).toBeFocused();
+    await expect(manual).not.toHaveValue(/Laatste antwoord/);
+    held.release();
+    await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
+    await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 0.99 });
+    await expect(manual).toHaveValue(/Laatste antwoord/);
+    await expect(manual).not.toHaveValue(/Niet verstuurd/);
+    expect(await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe(await manual.inputValue());
+    await copy.click();
+    await expect(manual).toHaveCount(1);
+    await expect(manual).toBeFocused();
+  } finally { held.release(); await context.close(); }
+});
+
 test('ranking arrows stay legible in dark mode', async ({ academyOrigin, browser, request }) => {
   const live = await liveCourse(request, academyOrigin);
   await live.patch({ currentSlideIndex: live.index('blk_rank') });
@@ -1048,6 +1081,72 @@ test('a vote refused while the presenter locks the slide keeps its selection unt
     await retry.tap();
     await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
     expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+  } finally { await context.close(); }
+});
+
+test('a vote and its retry survive refusals before the phone sees the lock or next slide', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const slide = live.index('blk_3_1');
+  await live.patch({ currentSlideIndex: slide });
+  const { context, page } = await phone(browser);
+  try {
+    await page.clock.install();
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+    const status = page.locator('#xl-status-text');
+    await expect(choice).toBeEnabled();
+    // Let the POST discover the change before the phone's next scheduled poll.
+    await page.clock.pauseAt(Date.now() + 1000);
+    for (const lock of [true, false]) {
+      await live.patch(lock ? { votingLocked: true } : { currentSlideIndex: live.index('blk_9_1') });
+      const response = page.waitForResponse(r => r.url().endsWith('/answer'));
+      await (lock ? choice : retry).tap();
+      await page.clock.runFor(100);
+      expect((await response).status()).toBe(lock ? 409 : 400);
+      if (lock) await expect(choice).toBeDisabled();
+      else await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible();
+      await expect(status).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
+      await expect(retry).toBeHidden();
+      await live.patch({ currentSlideIndex: slide, votingLocked: false });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await expect(choice).toHaveAttribute('aria-checked', 'true');
+      await expect(retry).toBeVisible();
+    }
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-checked', 'true');
+    expect((await live.patch({})).aggregates.blk_3_1.count).toBe(0);
+    await retry.tap();
+    await page.clock.runFor(100);
+    await expect(status).toContainText('Verstuurd');
+    expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+  } finally { await context.close(); }
+});
+
+test('invalid votes and full questions are refused without offering a retry', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_3_1') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    await page.route('**/answer', route => route.continue({
+      postData: JSON.stringify({ ...route.request().postDataJSON(), value: 'invalid' }),
+    }), { times: 1 });
+    await choice.tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Kies of vul een geldig antwoord in.');
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await page.route('**/answer', route => route.fulfill({
+      status: 409, json: { error: 'This question has received the most answers it can take.' },
+    }), { times: 1 });
+    await choice.tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Op deze vraag kunnen geen nieuwe antwoorden meer bij.');
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('button', { name: 'Opnieuw' })).toBeHidden();
   } finally { await context.close(); }
 });
 
