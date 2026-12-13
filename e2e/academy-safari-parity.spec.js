@@ -68,3 +68,71 @@ test('background questions take the room of the line under them while the result
   await expect(status).toBeHidden();
   expect(Math.abs(await roomBelow())).toBeLessThanOrEqual(1);
 });
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'on a phone' : 'on a desktop', () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: { width: touch ? 375 : 1280, height: 800 } });
+
+    test('every selected picture arrives when native sharing is unavailable', async ({ academyPage: page, academyOrigin, request, browserName }) => {
+      const Model = require('../static/js/elearning-model');
+      const draft = Model.createExpeditionPreset('blank', 'Wandelen', 'nl', { academy: true });
+      draft.deliveryMode = 'elearning';
+      draft.startPage.takeaway = { points: [{ id: 'p_one', label: { nl: 'Wandel samen.' } }], note: { nl: 'Neem water mee.' } };
+      draft.modules[0].steps[0].blocks = [Model.createBlock('richtext')];
+      const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+      const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+        headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false },
+      })).json();
+      await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }));
+      await page.goto(academyOrigin + '/start/' + share.token);
+      await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      const pictures = page.locator('.xs-keep input');
+      await expect(pictures).toHaveCount(2);
+      const save = page.locator('.xs-save');
+      const label = await save.textContent();
+      const press = () => touch ? save.tap() : save.click();
+      const downloads = [];
+      page.on('download', file => downloads.push(file));
+      const [file] = await Promise.all([page.waitForEvent('download'), press()]);
+      const names = ['xped-1.jpg', 'xped-2.jpg'];
+      if (browserName === 'webkit') {
+        // Two separate downloads triggered by one gesture leave only the last file in WebKit.
+        expect(file.suggestedFilename()).toBe('xped.zip');
+        const zip = require('fflate').unzipSync(await require('node:fs/promises').readFile(await file.path()));
+        expect(Object.keys(zip).sort()).toEqual(names);
+        expect(label).toContain('2 kaarten als ZIP');
+      } else {
+        await expect.poll(() => downloads.map(item => item.suggestedFilename()).sort()).toEqual(names);
+      }
+      const received = downloads.length;
+      await pictures.first().uncheck();
+      await expect(save).not.toContainText('ZIP');
+      const [single] = await Promise.all([page.waitForEvent('download'), press()]);
+      expect(single.suggestedFilename()).toBe('xped-2.jpg');
+      expect(await single.failure()).toBeNull();
+
+      if (touch) {
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'canShare', { value: () => true });
+          Object.defineProperty(navigator, 'share', { value: async ({ files }) => {
+            window.offered = files.map(item => item.name);
+            throw new DOMException('Cancelled', 'AbortError');
+          } });
+        });
+        await pictures.first().check();
+        await expect(save).toHaveText('Bewaar in je foto’s');
+        await press();
+        expect(await page.evaluate(() => window.offered)).toEqual(names);
+        await expect(page.locator('.xs-status')).toBeEmpty();
+        expect(downloads).toHaveLength(received + 1);
+        if (browserName === 'webkit') {
+          await save.blur();
+          await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
+          await save.focus();
+          await expect(save).toContainText('2 kaarten als ZIP');
+        }
+      }
+    });
+  });
+}

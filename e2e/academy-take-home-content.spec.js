@@ -350,11 +350,11 @@ test('one download contains the exact selected pictures and each footer leaves t
     expect(number.value).toBe((i + 1) + ' / ' + count);
     expect(number.left).toBeGreaterThan(date.right);
   }
-  await pictures.evaluateAll(nodes => nodes.slice(2, -1).forEach(node => node.click()));
+  await pictures.evaluateAll(nodes => nodes.slice(0, -1).filter(node => node.checked).forEach(node => node.click()));
   await expect(save).toHaveText('Download de afbeeldingen');
   await save.click();
-  await expect.poll(() => downloads.length).toBe(3);
-  expect(downloads.slice(1).map(d => d.suggestedFilename()).sort()).toEqual(['xped-1.jpg', 'xped-' + count + '.jpg']);
+  await expect.poll(() => downloads.length).toBe(2);
+  expect(downloads[1].suggestedFilename()).toBe('xped-' + count + '.jpg');
 });
 
 test.describe('large selections on a phone', () => {

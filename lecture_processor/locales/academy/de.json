@@ -222,7 +222,7 @@
     "takeHome.sources": "Quellen",
     "takeHome.save": "In Ihren Fotos sichern",
     "takeHome.download": "Bilder herunterladen",
-    "takeHome.downloadZip": "{n} Karten als ZIP herunterladen",
+    "takeHome.downloadZip": "{n} Karten als ZIP sichern",
     "takeHome.makingZip": "Ihre ZIP-Datei wird erstellt…",
     "takeHome.zipStarted": "Der Download von xped.zip mit den {n} ausgewählten Karten wurde gestartet.",
     "takeHome.downloadFailed": "Download fehlgeschlagen. Versuchen Sie es erneut oder speichern Sie die PDF.",

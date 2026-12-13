@@ -24,8 +24,6 @@
   var POST = /^[A-Za-z0-9_-]{5,64}$/;
   // A picture card holds this many posts; more continue on the next card.
   var TIPS_PER_CARD = 3;
-  // Chromium accepts at most ten downloads in one burst. Larger sets go into one ZIP.
-  var DIRECT_DOWNLOAD_LIMIT = 10;
   function postsOf(balance) {
     return ((balance && balance.tips) || []).filter(function (tip) { return tip && POST.test(String(tip.post || '')); });
   }
@@ -835,6 +833,9 @@
     var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
+    // WebKit keeps only the last download from a tap or click. Chromium also reports AppleWebKit
+    // in its user agent but accepts up to ten separate downloads.
+    var directDownloadLimit = /AppleWebKit/.test(agent) && !/(Chrome|Chromium)\//.test(agent) ? 1 : 10;
     var apple = /iP(hone|ad|od)/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
     var inApp = /FBAN|FBAV|Instagram|LinkedInApp|Snapchat|TikTok/i.test(agent);
     var touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
@@ -879,11 +880,14 @@
     }
     function updateLabel() {
       var files = selectedFiles();
-      var zip = files.length > DIRECT_DOWNLOAD_LIMIT && !canShare(files);
-      save.textContent = zip ? fill(text.downloadZip, { n: files.length }) : (touch ? text.save : text.download);
+      var zip = files.length > directDownloadLimit && !canShare(files);
+      var label = zip ? fill(text.downloadZip, { n: files.length }) : (touch ? text.save : text.download);
+      if (save.textContent !== label) save.textContent = label;
       if (how) how.hidden = zip;
     }
     strip.addEventListener('change', updateLabel);
+    save.addEventListener('focus', updateLabel);
+    save.addEventListener('pointerenter', updateLabel);
 
     if (inApp) box.append(el('p', 'xs-how', text.inApp));
     else if (apple) {
@@ -959,7 +963,7 @@
         }
       }
       try {
-        if (files.length <= DIRECT_DOWNLOAD_LIMIT) {
+        if (files.length <= directDownloadLimit) {
           files.forEach(download);
           say(text.downloaded, 'success');
           return;
