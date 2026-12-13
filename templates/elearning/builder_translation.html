@@ -6,6 +6,11 @@
         <p>{{ tr("Edit translations directly below — module structure stays safely locked and changes save automatically.") }}</p>
       </div>
       <span class="el-status-inline is-live" role="status" id="el-tr-autosave">{{ tr("Saved") }}</span>
+      {% if config.XPED_ACADEMY %}
+      <div class="ac-notice" id="academy-legacy-language" data-tone="info" hidden>
+        <span class="ac-notice-text">{{ tr("builder.legacyEnglish") }}</span>
+      </div>
+      {% endif %}
     </div>
 
     <div class="el-translate-toolbar">

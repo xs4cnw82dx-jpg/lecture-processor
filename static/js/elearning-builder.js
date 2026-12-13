@@ -573,6 +573,49 @@
     scheduleSave();
   }
 
+  function applyDrawingVersion(data, lang, version) {
+    if (version) (data.drawingOverrides ||= {})[lang] = version;
+    else if (data.drawingOverrides) {
+      delete data.drawingOverrides[lang];
+      if (!Object.keys(data.drawingOverrides).length) delete data.drawingOverrides;
+    }
+  }
+
+  function rebaseDrawingHistory(lang, media) {
+    if (!state.undoStack.length && !state.redoStack.length) return;
+    var changed = new Map(Model.extractDrawingTranslationRows(state.exp, lang)
+      .filter(row => Object.hasOwn(media, row.blockId)).map(row => [row.blockId, row.block.data]));
+    if (!changed.size) return;
+    // Saving can reorder SVG attributes. Compare the drawings only when the strings differ,
+    // parsing each version once across both stacks. Keep the server's choice of source language.
+    var parsed = new Map();
+    function drawing(markup) {
+      if (!parsed.has(markup)) parsed.set(markup, Blocks.renderSafeInlineSvg(markup, '', { keepIds: true, motion: true, bare: true }));
+      return parsed.get(markup);
+    }
+    function sameMarkup(a, b) {
+      if ((a || '') === (b || '')) return true;
+      return a && b && drawing(a)?.isEqualNode(drawing(b));
+    }
+    [state.undoStack, state.redoStack].forEach(function (stack) {
+      for (var i = stack.length - 1; i >= 0; i--) {
+        for (var row of Model.extractDrawingTranslationRows(stack[i].snapshot, lang)) {
+          var source = changed.get(row.blockId);
+          if (!source) continue;
+          var before = row.block.data;
+          if ((before.libraryId || '') !== (source.libraryId || '') || !sameMarkup(before.svgMarkup, source.svgMarkup)
+            || !sameMarkup(before.svgMarkupMobile, source.svgMarkupMobile)) {
+            // Keep the newer undo steps, but never attach a translation to a different source drawing.
+            stack.splice(0, i + 1);
+            return;
+          }
+          var version = media[row.blockId];
+          applyDrawingVersion(before, lang, version && clone(version));
+        }
+      }
+    });
+  }
+
   function rebaseUndoStacksWithTranslations(latestExp, langCode, texts, media) {
     var latestRows = Model.extractTranslationRows(latestExp, state.trSource, langCode);
     var latestRowsByKey = new Map(latestRows.map(function (r) { return [r.key, r]; }));
@@ -7412,7 +7455,7 @@
       'Route heading': uiText('builder.routeHeading'), 'Route length': uiText('builder.routeLength'),
       'Highlights heading': uiText('builder.highlightsHeading'), 'Waiting Screen': uiText('preview.lobby'),
       'QR code heading': uiText('builder.qrHeading'), 'Anonymous notice': uiText('builder.anonymousNotice'),
-      'Join line': uiText('builder.joinLine'),
+      'Join line': uiText('builder.joinLine'), 'Video URL': uiText('builder.trVideoLink'),
     } : {};
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
@@ -7716,6 +7759,7 @@
       if (academyUi && receivedOtherEdits) refreshTranslationContent();
       else refreshTranslationStatuses();
       // UX-066: Preserve structural undo history by rebasing localized strings instead of wiping undoStack
+      if (academyUi && Object.keys(media).length) rebaseDrawingHistory(target, media);
       rebaseUndoStacksWithTranslations(state.exp, target, texts, media);
       updateUndoButtons();
       Object.keys(texts).forEach(function (key) {
@@ -7787,21 +7831,26 @@
     var card = document.createElement('div');
     card.className = 'el-tr-media-card';
     var h = document.createElement('strong');
-    h.textContent = uiText('Localized Videos & Media (') + state.trTarget.toUpperCase() + ')';
+    var language = state.trTarget.toUpperCase();
+    h.textContent = academyUi ? uiText('builder.trMedia', { language: language })
+      : uiText('Localized Videos & Media (') + language + ')';
     card.appendChild(h);
     var hint = document.createElement('p');
     hint.className = 'xped-caption';
-    hint.textContent = uiText('Optional: keep the original video or paste a ') + state.trTarget.toUpperCase() + uiText('-subtitled YouTube/Vimeo link.');
+    hint.textContent = academyUi ? uiText('builder.trMediaHint', {
+      languageName: state.trTarget === 'nl' ? uiText('builder.trLanguage.nl') : uiText('builder.trLanguage.de'),
+    }) : uiText('Optional: keep the original video or paste a ') + language + uiText('-subtitled YouTube/Vimeo link.');
     card.appendChild(hint);
 
     mediaRows.forEach(function (mr) {
       var row = document.createElement('div');
       row.className = 'el-field';
       var lbl = document.createElement('label');
-      lbl.textContent = mr.location + uiText(' (Default: ') + mr.sourceUrl + ')';
+      lbl.textContent = (academyUi ? translationLocation(mr.location) : mr.location) + uiText(' (Default: ') + mr.sourceUrl + ')';
       var inp = document.createElement('input');
       inp.type = 'text';
-      inp.placeholder = uiText('Paste ') + state.trTarget.toUpperCase() + uiText(' YouTube/Vimeo URL (leave blank to reuse default)');
+      inp.placeholder = academyUi ? uiText('YouTube or Vimeo URL')
+        : uiText('Paste ') + language + uiText(' YouTube/Vimeo URL (leave blank to reuse default)');
       inp.value = mr.targetUrl || '';
       inp.id = 'el-media-translation-' + mr.blockId;
       lbl.htmlFor = inp.id;
@@ -7868,12 +7917,7 @@
   function setTranslatedDrawing(blockId, version) {
     var row = Model.extractDrawingTranslationRows(state.exp, state.trTarget).find(function (entry) { return entry.blockId === blockId; });
     if (!row) return;
-    var data = row.block.data;
-    var own = Object.assign({}, data.drawingOverrides);
-    if (version) own[state.trTarget] = version;
-    else delete own[state.trTarget];
-    if (Object.keys(own).length) data.drawingOverrides = own;
-    else delete data.drawingOverrides;
+    applyDrawingVersion(row.block.data, state.trTarget, version);
     state.trPendingMedia[blockId] = version || null;
     scheduleTranslateAutosave();
     renderTranslateMode();
@@ -7983,7 +8027,7 @@
 
   function focusNextMissingTranslation() {
     var tas = Array.from(translateRowsEl.querySelectorAll('textarea.xped-textarea'));
-    if (!tas.length) {
+    if (!tas.length && !academyUi) {
       showToast(uiText('All fields in this view are translated!'));
       return;
     }
@@ -8016,7 +8060,11 @@
       drawing.scrollIntoView({ behavior: ux.prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
       return;
     }
-    showToast(uiText('All visible fields are translated!'));
+    if (academyUi && document.querySelector('.el-tr-drawing[data-state="checking"]')) {
+      showToast(uiText('drawing.checking'));
+      return;
+    }
+    showToast(tas.length ? uiText('All visible fields are translated!') : uiText('All fields in this view are translated!'));
   }
 
   function updateTranslationProgress(rows) {
@@ -8093,16 +8141,9 @@
     updateTranslationProgress(rows);
     if (academyUi) {
       var notice = document.getElementById('academy-legacy-language');
-      if (!notice) {
-        notice = document.createElement('p');
-        notice.id = 'academy-legacy-language';
-        notice.className = 'xped-caption';
-        document.getElementById('el-tr-welcome').appendChild(notice);
-      }
       notice.hidden = !state.exp.enabledLanguages.includes('en') || !rows.some(function (r) {
         return typeof r.locObj.en === 'string' && r.locObj.en.trim();
       });
-      notice.textContent = uiText('builder.legacyEnglish');
     }
 
     translateRowsEl.querySelectorAll('details[data-group-key]').forEach(function (group) {
@@ -8110,7 +8151,9 @@
     });
     translateRowsEl.textContent = '';
     var filtered = rows.filter(function (r) { return r.key === keepFieldKey || state.trFilter === 'all' || r.status === state.trFilter; });
-    if (!filtered.length) {
+    var waitingForDrawing = academyUi && !filtered.length && state.trFilter === 'untranslated'
+      && translationDrawings().some(row => ['missing', 'checking'].includes(drawingState(row)));
+    if (!filtered.length && !waitingForDrawing) {
       // UX-063: Celebratory completion state for Missing/Review filters
       var box = document.createElement('div');
       box.className = 'el-tr-complete';
@@ -10707,13 +10750,20 @@
   });
   document.getElementById('el-tr-export-csv').addEventListener('click', async function () {
     try {
-      var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/export.csv?source=' + encodeURIComponent(state.trSource) + '&target=' + encodeURIComponent(state.trTarget);
+      var source = state.trSource, target = state.trTarget;
+      if (academyUi) {
+        // An export must not retry a failing save that is already in flight.
+        if (translationSaving && (await writing) === false) return;
+        clearTimeout(state.trSaveTimer);
+        if (!(await saveTranslationsNow()) || state.trConflict || hasPendingTranslations()) return;
+      }
+      var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/translations/export.csv?source=' + encodeURIComponent(source) + '&target=' + encodeURIComponent(target);
       var resp = await request(url);
       if (!resp.ok) throw new Error(uiText('builder.csvExportFailed'));
       var blob = await resp.blob();
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'xped-translations-' + state.trTarget + '.csv';
+      a.download = 'xped-translations-' + (academyUi ? target : state.trTarget) + '.csv';
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     } catch (err) { showToast(err.message, 'error'); }
@@ -10798,13 +10848,14 @@
         method: 'POST',
         body: fd,
       });
-      var changedElsewhere = res.expedition.revision !== state.exp.revision + 1;
+      var unchanged = academyUi && res.appliedCount === 0;
+      var changedElsewhere = res.expedition.revision !== state.exp.revision + (unchanged ? 0 : 1);
       state.exp = res.expedition;
       acceptedCourse = clone(res.expedition);
       if (changedElsewhere) {
         state.undoStack = [];
         state.redoStack = [];
-      } else rebaseUndoStacksWithTranslations(state.exp, state.trTarget);
+      } else if (!unchanged) rebaseUndoStacksWithTranslations(state.exp, state.trTarget);
       updateUndoButtons();
       showToast(uiText('Imported ') + (res.appliedCount || 0) + uiText(' translated fields!'));
       renderTranslateMode();
@@ -10990,10 +11041,10 @@
       if (academyUi && !grantToken && urlParams.get('modus') === 'vertalen') {
         state.mode = 'translate';
         const target = urlParams.get('taal');
-        if (courseLanguages.includes(target) && state.exp.enabledLanguages.includes(target)) {
+        if (targetLanguages().some(item => item.value === target)) {
           state.trTarget = target;
           state.trSource = courseLanguages.find(code => code !== target);
-          state.trFilter = urlParams.get('filter') === 'alle' ? 'all' : 'needs_review';
+          state.trFilter = urlParams.get('filter') === 'controleren' ? 'needs_review' : 'all';
           trTargetDD.setItems(targetLanguages(), state.trTarget);
           trFilterDD.setItems(FILTER_OPTIONS, state.trFilter);
         }
