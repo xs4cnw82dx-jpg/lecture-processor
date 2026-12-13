@@ -2880,6 +2880,8 @@
     "live.autoSaved": "Verstuurd · je kunt nog wijzigen",
     "live.sending": "Versturen…",
     "live.retry": "Nog niet verstuurd. Je antwoord blijft bewaard.",
+    "live.draftUnsent": "Nog niet verstuurd.",
+    "live.closedUnsent": "Je antwoord is niet verstuurd. De vraag is gesloten.",
     "live.tryAgain": "Opnieuw",
     "live.multiHint": "Meerdere antwoorden mogelijk",
     "live.draftKept": "De spreker is verder gegaan. Je tekst is bewaard.",

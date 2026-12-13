@@ -64,6 +64,8 @@
     kept: {},
     // Text typed but not sent yet, by question.
     drafts: {},
+    // Undelivered choices stay separate from the answers counted in the room and on the closing card.
+    unsent: {},
     // Answers on their way or waiting for a connection, by question.
     pending: {},
     polling: false,
@@ -156,7 +158,7 @@
     // While an older phone exchanges its credential, keep its existing record intact.
     if (state.legacySid) return;
     state.persisted = write(keepKey(), { expiresAt: state.expiresAt, sid: state.sid, consentVersion: state.consentVersion,
-      kept: state.kept, drafts: state.drafts, course: state.course });
+      kept: state.kept, drafts: state.drafts, unsent: state.unsent, course: state.course });
   }
   function restore() {
     var saved = read(keepKey());
@@ -171,6 +173,7 @@
     state.consentVersion = String(saved.consentVersion || '');
     state.kept = saved.kept || {};
     state.drafts = saved.drafts || {};
+    state.unsent = saved.unsent || {};
     state.course = saved.course && typeof saved.course === 'object' ? saved.course : {};
     watchDeadline();
     return true;
@@ -225,13 +228,33 @@
     return value !== undefined && value !== null && !(Array.isArray(value) && !value.length)
       && !(typeof value === 'string' && !value.trim());
   }
+  function needsRetry(id) {
+    var item = state.pending[id];
+    return item ? item.failed && !item.retryAt : state.unsent[id];
+  }
+  function showRefusal(blockId, message) {
+    // A reply from a previous slide must not hide the only way to retry a vote on this one.
+    // The refused question itself may still look open until the next poll.
+    var retry = (state.questionIds || []).some(function (id) {
+      return id !== blockId && !isClosed(id) && needsRetry(id);
+    });
+    if (retry) return showStatus('failed', uiText('live.retry'));
+    showStatus('refused', message || uiText('live.closedUnsent'));
+  }
   function showAnswerStatus() {
     // A closed question has its own line in its card; the line at the bottom is about the open ones.
     var ids = (state.questionIds || []).filter(function (id) { return !isClosed(id); });
+    if (!ids.length && (state.questionIds || []).some(function (id) { return state.unsent[id]; })) {
+      return showStatus('refused', uiText('live.closedUnsent'));
+    }
     if (!ids.length) return (state.questionIds || []).length ? showStatus('locked', closedText()) : showStatus('', '');
-    if (ids.some(function (id) { return state.pending[id] && state.pending[id].failed; })) return undefined;
+    if (ids.some(needsRetry)) return showStatus('failed', uiText('live.retry'));
     if (ids.some(function (id) { return state.pending[id]; })) return showStatus('busy', uiText('live.sending'));
     var answers = state.data.myAnswers || {};
+    if (state.data.currentSlide.blocks.some(function (block) {
+      return block.type === 'reflection' && ids.includes(block.id) && state.drafts[block.id] !== undefined
+        && state.drafts[block.id].trim() !== (answers[block.id] || '');
+    })) return showStatus('note', uiText('live.draftUnsent'));
     if (ids.some(function (id) { return given(answers[id]); })) return showStatus('sent', uiText('live.autoSaved'));
     return showStatus('', '');
   }
@@ -250,11 +273,11 @@
           note.dataset.closedNote = '';
           card.querySelector('.xl-fields').after(note);
         }
-        note.textContent = closedText();
+        note.textContent = state.unsent[card.dataset.blockId] ? uiText('live.closedUnsent') : closedText();
       } else if (note) note.remove();
     });
   }
-  statusRetry.addEventListener('click', function () { sendWaiting(); });
+  statusRetry.addEventListener('click', function () { sendWaiting(true); });
 
   /* ---- Sending ---- */
   var sendTimers = {};
@@ -266,7 +289,9 @@
     var wait = (options && options.wait) || 0;
     var before = state.pending[blk.id];
     // A tap that replaces one that was not sent yet hears how the newer one went.
-    var item = { value: value, block: blk, waiting: before && !before.sent ? before.waiting : [] };
+    var item = { value: value, block: blk, slide: state.data.slideIndex, waiting: before && !before.sent ? before.waiting : [] };
+    // Keep an earlier missed choice through a retry until the room accepts or rejects its value.
+    if (state.unsent[blk.id]) saveChoice(blk.id, item);
     state.pending[blk.id] = item;
     showAnswerStatus();
     clearTimeout(sendTimers[blk.id]);
@@ -280,7 +305,7 @@
     while (sending[blockId]) await sending[blockId];
     var item = state.pending[blockId];
     if (!item) return true;
-    if (item.retryAt > Date.now()) return false;
+    if (item.retryAt > Date.now() || !canDeliver(blockId)) return false;
     var run = send(blockId, item);
     sending[blockId] = run;
     var sent = await run;
@@ -322,24 +347,48 @@
       }
       if (!resp.ok) {
         var refused = new Error(data.error ? uiText(data.error) : uiText('live.connectionError'));
-        // A refusal is final for this answer; a busy or unreachable server is worth another try.
+        // The answer can see the presenter's change before the phone's next poll. Match the API
+        // keys before translation, since invalid answers and full rooms also use 400 and 409.
+        refused.closed = (resp.status === 400 && data.error === 'This question is not on the current slide.')
+          || (resp.status === 409 && [
+            'Voting is locked for this slide.',
+            'Answers to this question are closed.',
+            'There is no active question on this slide.',
+            'Voting is not open right now.',
+            'Another participant is currently presenting on the screen.',
+          ].includes(data.error));
         refused.final = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
         if (resp.status === 429) refused.wait = waitAsked(resp);
         throw refused;
       }
     } catch (err) {
       if (state.pending[blockId] !== item) return false;
-      if (err.final) {
+      if (err.final && !err.closed) {
         delete state.pending[blockId];
-        // A tap that crossed the closing of the answers: the line keeps saying that they are closed.
-        if (isClosed(blockId)) showAnswerStatus();
-        else showStatus('refused', err.message);
-        // Most refusals cross a change on the beamer, such as the next slide: the phone shows it at once.
+        delete state.unsent[blockId];
+        remember();
+        showRefusal(blockId, err.message);
         pollNow();
+        return false;
+      }
+      var open = canDeliver(blockId);
+      if (err.closed || !open) {
+        keepUnsent(blockId, item);
+        remember();
+        closeQuestions();
+        showRefusal(blockId);
+        if (open) {
+          // Request a full update even if the room has already reopened the question.
+          state.etag = '';
+          pollNow();
+        }
         return false;
       }
       item.failed = true;
       item.sent = false;
+      item.retryAt = 0;
+      saveChoice(blockId, item);
+      remember();
       // A server that asks to wait gets its time; the answer then goes by itself, so there is nothing to tap.
       if (err.wait) {
         item.retryAt = Date.now() + err.wait;
@@ -350,27 +399,53 @@
       showStatus('failed', uiText('live.retry'));
       return false;
     }
-    if (state.pending[blockId] === item) delete state.pending[blockId];
-    state.data.myAnswers = state.data.myAnswers || {};
-    state.data.myAnswers[blockId] = data.value;
-    state.localAnswers[blockId] = data.value;
-    state.localAt[blockId] = state.requestSeq;
-    var entry = cardEntry(item.block, data.value);
+    if (state.pending[blockId] === item) {
+      delete state.pending[blockId];
+      delete state.unsent[blockId];
+      if (item.block.type === 'reflection' && state.drafts[blockId]?.trim() === item.value) delete state.drafts[blockId];
+    }
+    if ((state.questionIds || []).includes(blockId)) {
+      state.data.myAnswers = state.data.myAnswers || {};
+      state.data.myAnswers[blockId] = data.value;
+      state.localAnswers[blockId] = data.value;
+      state.localAt[blockId] = state.requestSeq;
+    }
+    var entry = cardEntry(item.block, data.value, item.slide);
     if (entry) state.kept[blockId] = entry;
     else delete state.kept[blockId];
     remember();
-    showAnswerStatus();
+    if (state.data.status === 'ended') refreshClosingCard();
+    else showAnswerStatus();
     return true;
   }
-  function sendWaiting() {
+  function canDeliver(id) {
+    var room = state.data;
+    if (!room.currentSlide || room.status === 'ended' || room.full || (room.spotlightActive && !room.isSpotlightHost)) return false;
+    return !isClosed(id) && room.currentSlide.blocks.some(function (block) { return block.id === id && QUESTIONS.includes(block.type); });
+  }
+  function saveChoice(id, item) {
+    // Reflections already have a separate, possibly newer text draft and their own send button.
+    if (item.block.type !== 'reflection') state.unsent[id] = { type: item.block.type, value: item.value };
+  }
+  function keepUnsent(id, item) {
+    saveChoice(id, item);
+    clearTimeout(sendTimers[id]);
+    delete state.pending[id];
+    item.waiting.splice(0).forEach(function (resolve) { resolve(false); });
+  }
+  function sendWaiting(manual) {
     Object.keys(state.pending).forEach(function (id) {
       var item = state.pending[id];
       if (item.failed && !(item.retryAt > Date.now())) deliver(id);
     });
+    if (!manual || !state.data.currentSlide) return;
+    state.data.currentSlide.blocks.forEach(function (block) {
+      var saved = state.unsent[block.id];
+      if (saved && saved.type === block.type && !state.pending[block.id] && canDeliver(block.id)) answer(block, saved.value);
+    });
   }
-  // Back online: what waited goes now, and the phone asks for the slide at once instead of after its wait.
+  // Check which questions are still open before retrying an answer on reconnect.
   window.addEventListener('online', function () {
-    sendWaiting();
     if (state.polling) {
       pollNow();
     } else if (state.connectTimer) {
@@ -386,8 +461,7 @@
   }
 
   // What an answer contributes to the card people take home.
-  function cardEntry(blk, value) {
-    var slide = Number(state.data.slideIndex) || 0;
+  function cardEntry(blk, value, slide) {
     var heading = loc(blk.data.question || blk.data.statement || blk.data.prompt || blk.data.title);
     function labels(ids, list) {
       return (list || []).filter(function (item) { return ids.includes(item.id); }).map(function (item) { return loc(item.label); });
@@ -719,7 +793,7 @@
       else selected = selected.includes(id) ? selected.filter(function (other) { return other !== id; }) : selected.concat(id);
       list.draw(selected);
       var sent = await answer(blk, multiple ? selected : id, { wait: multiple ? 450 : 0 });
-      if (!sent && !state.pending[blk.id]) {
+      if (!sent && !state.pending[blk.id] && !state.unsent[blk.id]) {
         selected = before;
         list.draw(selected);
       }
@@ -895,7 +969,7 @@
       var before = words;
       words = next;
       draw();
-      if (!await answer(blk, next) && !state.pending[blk.id]) {
+      if (!await answer(blk, next) && !state.pending[blk.id] && !state.unsent[blk.id]) {
         words = before;
         draw();
         return false;
@@ -935,13 +1009,14 @@
     area.placeholder = loc(blk.data.placeholder) || uiText('live.reflectionPlaceholder');
     area.setAttribute('aria-label', loc(blk.data.prompt));
     draftOf(blk, area, typeof existing === 'string' ? existing : '');
+    area.addEventListener('input', showAnswerStatus);
     var send = button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.sendAnswer'), async function () {
       var text = area.value.trim();
       if (!text) return;
       // One text at a time: a second tap waits for the first.
       send.disabled = true;
       try {
-        if (await answer(blk, text)) dropDraft(blk);
+        await answer(blk, text);
       } finally { send.disabled = false; }
     });
     box.append(area, send, textHint());
@@ -1038,6 +1113,11 @@
     var order = Array.isArray(existing) && existing.length ? existing.slice() : Object.keys(labels);
     var box = el('div', 'xl-control');
     var list = el('div', 'xl-rank-list xped-options-grid');
+    var initial = button('xped-btn xped-btn-primary xl-cta-btn', uiText('live.sendAnswer'), function () {
+      initial.remove();
+      list.querySelector('button:enabled')?.focus({ preventScroll: true });
+      answer(blk, order.slice());
+    });
     var Icons = window.XpedElearningIcons;
     function arrow(className, name, text, onClick) {
       var node = button('xl-rank-move el-icon-btn ' + className, Icons ? '' : text, onClick);
@@ -1045,6 +1125,7 @@
       return node;
     }
     function move(index, delta) {
+      initial.remove();
       var moved = order.splice(index, 1)[0];
       order.splice(index + delta, 0, moved);
       draw();
@@ -1072,6 +1153,7 @@
     }
     draw();
     box.append(list);
+    if (!given(existing) && order.length) box.append(initial);
     return box;
   }
 
@@ -1087,7 +1169,9 @@
     if (text) card.append(el('h2', 'xl-question-title', text));
     // Closing the answers disables every control at once, without drawing the question again.
     var fields = el('fieldset', 'xl-fields');
-    fields.append(CONTROLS[blk.type](blk, (state.data.myAnswers || {})[blk.id]));
+    var unsent = state.unsent[blk.id];
+    if (unsent && unsent.type !== blk.type) delete state.unsent[blk.id];
+    fields.append(CONTROLS[blk.type](blk, state.unsent[blk.id]?.value ?? (state.data.myAnswers || {})[blk.id]));
     card.append(fields);
     return card;
   }
@@ -1299,6 +1383,9 @@
     return parts.filter(Boolean).join('\n\n');
   }
 
+  function keptAnswers() {
+    return Object.values(state.kept).sort(function (a, b) { return a.slide - b.slide; });
+  }
   function renderEndedView() {
     var card = el('section', 'xl-card xl-ended-card');
     card.append(
@@ -1306,7 +1393,23 @@
       el('p', 'xl-sub', uiText('live.endedHelp')),
     );
 
-    var kept = Object.values(state.kept).sort(function (a, b) { return a.slide - b.slide; });
+    var actions = el('div', 'xl-ended-actions xl-ended-cards');
+    actions.append(el('div', 'xl-ended-panel'));
+    card.append(actions);
+    // The editor's phone preview keeps nothing, so it has nothing to wipe.
+    if (!window.XpedPhonePreview) card.append(eraseDisclosure());
+    show(card);
+    focusHeading();
+    refreshClosingCard();
+  }
+
+  // An answer already counted in the room can arrive back on the phone after the meeting ends.
+  // Refresh only the take-home panel. Keep focus on the same action and leave the erase form alone.
+  function refreshClosingCard() {
+    var actionsBox = mainEl.querySelector('.xl-ended-cards');
+    if (!actionsBox) return;
+    var panelBox = actionsBox.querySelector('.xl-ended-panel');
+    var kept = keptAnswers();
     var last = function (kind) { return kept.filter(function (entry) { return entry.kind === kind; }).pop() || null; };
     var plan = last('mini_plan');
     var balance = last('balance_scale');
@@ -1319,25 +1422,67 @@
     var picked = startPage.heroMedia;
     if (picked && picked.kind === 'xped') content.picture = picked.staticPath;
 
-    var actions = el('div', 'xl-ended-actions');
-    var panelBox = el('div', 'xl-ended-cards');
+    // Keep the manual copy field mounted and focused. A late answer may add text before the
+    // selected words. If everything was selected, include the new answer in the selection.
+    function updateSelection(manual) {
+      var start = manual.selectionStart;
+      var end = manual.selectionEnd;
+      var direction = manual.selectionDirection;
+      var selected = manual.value.slice(start, end);
+      var all = selected === manual.value;
+      manual.value = summaryText(content.points, keptAnswers());
+      if (all) end = manual.value.length;
+      else if (selected && manual.value.slice(start, end) !== selected) {
+        var moved = manual.value.indexOf(selected);
+        if (moved >= 0) {
+          start = moved;
+          end = start + selected.length;
+        }
+      }
+      manual.setSelectionRange(start, end, direction);
+    }
+
+    function replacePanel(...nodes) {
+      var actions = '.xs-strip, .xs-buttons button, .xs-how summary';
+      var index = Array.from(panelBox.querySelectorAll(actions)).indexOf(doc.activeElement);
+      var previous = Array.from(panelBox.querySelectorAll('.xs-keep input'), function (input) {
+        return { title: input.parentElement.textContent, checked: input.checked, focused: input === doc.activeElement };
+      });
+      var left = panelBox.querySelector('.xs-strip')?.scrollLeft;
+      panelBox.replaceChildren(...nodes);
+      var manual = actionsBox.querySelector('textarea');
+      if (manual) updateSelection(manual);
+      if (index >= 0) panelBox.querySelectorAll(actions)[index]?.focus({ preventScroll: true });
+      var strip = panelBox.querySelector('.xs-strip');
+      if (!strip || !previous.length) return;
+      // A new card can precede one already unticked. Repeated titles keep their order.
+      strip.querySelectorAll('.xs-keep input').forEach(function (input) {
+        var match = previous.findIndex(function (item) { return item.title === input.parentElement.textContent; });
+        if (match < 0) return;
+        var before = previous.splice(match, 1)[0];
+        input.checked = before.checked;
+        if (before.focused) input.focus({ preventScroll: true });
+      });
+      // Recalculate the download count after restoring the participant's selection.
+      strip.dispatchEvent(new Event('change'));
+      if (previous.some(function (item) { return item.focused; })) strip.focus({ preventScroll: true });
+      strip.scrollLeft = left;
+    }
     // Copying the text is one of the ways to keep the card, in the same stack as the pictures and the PDF.
     // A phone that does not let a page copy gets the text to select and copy by hand, under the stack's notice.
-    var copyProblem = null;
-    var manual = null;
     var copy = {
       label: uiText('live.copySummary'),
       run: async function (say) {
-        var plain = summaryText(content.points, kept);
         try {
-          await navigator.clipboard.writeText(plain);
-          if (copyProblem) { copyProblem.remove(); manual.remove(); }
-          copyProblem = manual = null;
+          await navigator.clipboard.writeText(summaryText(content.points, keptAnswers()));
+          actionsBox.querySelector('.xl-copy-problem')?.remove();
+          actionsBox.querySelector('textarea')?.remove();
           say(uiText('live.copied'), 'success');
         } catch (_) {
           say('');
-          if (!copyProblem) {
-            copyProblem = el('div', 'ac-notice');
+          var manual = actionsBox.querySelector('textarea');
+          if (!manual) {
+            var copyProblem = el('div', 'ac-notice xl-copy-problem');
             copyProblem.dataset.tone = 'error';
             copyProblem.setAttribute('role', 'alert');
             copyProblem.append(el('p', 'ac-notice-text', uiText('live.copyFailed')));
@@ -1345,20 +1490,36 @@
             manual.readOnly = true;
             manual.rows = 8;
             manual.setAttribute('aria-label', uiText('live.copySummary'));
-            panelBox.querySelector('.xs-status').after(copyProblem, manual);
+            actionsBox.append(copyProblem, manual);
           }
-          manual.value = plain;
+          manual.value = summaryText(content.points, keptAnswers());
           manual.focus();
           manual.select();
           // iOS selects a read-only field only with a range.
           manual.setSelectionRange(0, manual.value.length);
+          manual.scrollIntoView({ block: 'center' });
         }
       },
     };
     loadSummaryCard().then(function (maker) {
+      if (!panelBox.isConnected) return;
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
-      panelBox.replaceChildren(maker.panel(content, [copy]));
+      var panel = maker.panel(content, [copy]);
+      actionsBox.querySelector(':scope > .xs-panel[hidden]')?.remove();
+      if (!panelBox.querySelector('.xs-card')) return replacePanel(panel);
+      // The maker renders only mounted panels. Keep the old pictures visible while the next
+      // set renders, and discard this set if another reply supersedes it.
+      panel.hidden = true;
+      actionsBox.append(panel);
+      // The making notice clears when they are ready, or changes to a warning on failure.
+      var ready = new MutationObserver(function () {
+        ready.disconnect();
+        if (!panel.isConnected) return;
+        panel.hidden = false;
+        replacePanel(panel);
+      });
+      ready.observe(panel.querySelector('.xs-status'), { childList: true });
     }, function () {
       // Without the pictures the text can still be copied.
       var note = el('p', 'ac-notice xs-status', uiText('live.saveImageFailed'));
@@ -1372,15 +1533,8 @@
           note.dataset.tone = words ? tone || 'info' : 'warning';
         });
       }));
-      panelBox.replaceChildren(only, note);
+      replacePanel(only, note);
     });
-    actions.append(panelBox);
-
-    card.append(actions);
-    // The editor's phone preview keeps nothing, so it has nothing to wipe.
-    if (!window.XpedPhonePreview) card.append(eraseDisclosure());
-    show(card);
-    focusHeading();
   }
 
   /* Wiping this meeting from the phone. It is offered only on the closing card, under the take-home
@@ -1519,6 +1673,7 @@
     var unsent = (state.questionIds || []).some(function (id) { return String(state.drafts[id] || '').trim(); });
     // The same slide with new content, after a colleague's edit: whoever was typing stays in place, and the page does not move.
     var sameSlide = !!state.lastRenderedKey && head === state.lastRenderedHead;
+    if (!sameSlide && viewer.open) viewer.close();
     var place = sameSlide ? focusPlace() : null;
     var scrolled = window.scrollY;
     state.lastRenderedKey = key;
@@ -1643,11 +1798,10 @@
       // A slower, older reply must not replace a newer one.
       if (seq < state.appliedSeq) return 'ok';
       state.appliedSeq = seq;
-      if (state.data && slideId(data) !== slideId(state.data)) {
+      var moved = state.data && slideId(data) !== slideId(state.data);
+      if (moved) {
         state.localAnswers = {};
         state.localAt = {};
-        // An answer that could not be sent belongs to the slide that has passed.
-        Object.keys(state.pending).forEach(function (id) { if (state.pending[id].failed) delete state.pending[id]; });
       }
       // Asked after the server took these answers, and still without them: the server lost them, for example in a restart.
       var lost = Object.keys(state.localAnswers).filter(function (id) {
@@ -1656,6 +1810,15 @@
       data.myAnswers = Object.assign({}, data.myAnswers || {}, state.localAnswers);
       state.etag = resp.headers.get('ETag') || '';
       state.data = data;
+      // The room moved on while offline or while waiting to send. Keep that choice on this phone
+      // and wait for an explicit retry. An in-flight answer can still come back successfully.
+      var missed = moved && (state.questionIds || []).some(function (id) { return state.unsent[id] && !state.pending[id]; });
+      Object.keys(state.pending).forEach(function (id) {
+        var item = state.pending[id];
+        if (item.sent || canDeliver(id)) return;
+        keepUnsent(id, item);
+        missed = true;
+      });
       if (state.legacySid && data.participantToken) {
         state.sid = data.participantToken;
         state.legacySid = '';
@@ -1664,6 +1827,7 @@
       remember();
       if (data.participantToken) forgetOld();
       renderLiveView();
+      if (missed) showRefusal();
       sendAgain(lost);
       return 'ok';
     } catch (_) {
@@ -1679,7 +1843,7 @@
     var blocks = (state.data.currentSlide && state.data.currentSlide.blocks) || [];
     ids.forEach(function (id) {
       var blk = blocks.find(function (block) { return block.id === id; });
-      if (blk && (state.questionIds || []).includes(id) && !isClosed(id) && !state.pending[id]) answer(blk, state.localAnswers[id]);
+      if (blk && canDeliver(id) && !state.pending[id] && !state.unsent[id]) answer(blk, state.localAnswers[id]);
     });
   }
 
@@ -1722,7 +1886,7 @@
     var back = ok && state.failures > 1;
     state.failures = ok ? 0 : Math.min(state.failures + 1, 5);
     if (state.failures === 2) showStatus('offline', uiText('live.offline'));
-    if (back) showAnswerStatus();
+    if (back && statusBar.dataset.kind === 'offline') showAnswerStatus();
     if (ok) sendWaiting();
     scheduleNextPoll();
   }

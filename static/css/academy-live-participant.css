@@ -125,6 +125,10 @@
   --xl-anonymous: var(--xped-mint);
   --xl-coral: var(--xped-coral);
   --xl-white: var(--learner-on-bright);
+  /* The ranking arrows use the shared icon button, including its hover state. */
+  --theme-ink-soft: var(--xped-navy);
+  --theme-ink: var(--xped-ink);
+  --theme-surface-soft: var(--xped-surface-soft);
 }
 /* The privacy page is a Studio document; on a dark phone it takes the same dark palette. */
 .xl-privacy-page[data-learner-appearance="dark"] {

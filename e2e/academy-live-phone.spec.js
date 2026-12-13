@@ -259,7 +259,14 @@ test('one tap is enough, and a reload loses neither the place nor the closing ca
     await expect(page.locator('.xl-ended-card')).toBeVisible();
     const kept = await page.evaluate(code => JSON.parse(localStorage.getItem('xped-live:' + code)).kept.blk_15_1.items, live.code);
     expect(kept).toContain(label('sug_praten'));
-    await expect.poll(() => page.locator('.xl-ended-cards .xs-card img').evaluateAll(pictures => pictures.length > 0 && pictures.every(picture => picture.complete))).toBe(true);
+    const pictures = page.locator('.xl-ended-cards .xs-card img');
+    await expect(pictures.first()).toBeAttached();
+    const decoded = await pictures.evaluateAll(images => Promise.all(images.map(async image => {
+      await image.decode();
+      return image.naturalWidth > 0 && image.naturalHeight > 0;
+    })));
+    expect(decoded.length).toBeGreaterThan(0);
+    expect(decoded.every(Boolean)).toBe(true);
     await expect(page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toBeVisible();
     await page.evaluate(code => {
       const saved = JSON.parse(localStorage.getItem('xped-live:' + code));
@@ -852,5 +859,419 @@ test('"Kopieer als tekst" keeps questions whole, the balance\'s sides and scores
     const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
     await expect(manual).toBeFocused();
     await expect(manual).toHaveValue(text);
+  } finally { await context.close(); }
+});
+
+// Hold the reply on its way back to the phone, after the room counted the answer.
+async function holdFirstAnswer(page) {
+  let release, accepted;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const received = new Promise(resolve => { accepted = resolve; });
+  await page.route('**/answer', async route => {
+    const response = await route.fetch();
+    accepted(response.status());
+    await waiting;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { received, release };
+}
+
+test('a late send keeps the newer reflection draft through reload', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+  const held = await holdFirstAnswer(page);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    const text = page.getByRole('textbox', { name: 'Wat neem je mee?' });
+    const send = page.getByRole('button', { name: 'Verstuur antwoord' });
+    await text.fill('Eerste tekst');
+    await send.click();
+    expect(await held.received).toBe(200);
+    await text.fill('Nieuwe tekst');
+    held.release();
+    await expect(send).toBeEnabled();
+    await expect(page.locator('#xl-status-text')).toHaveText('Nog niet verstuurd.');
+    await page.reload();
+    await expect(text).toHaveValue('Nieuwe tekst');
+    await expect(page.locator('#xl-status-text')).toHaveText('Nog niet verstuurd.');
+    await send.click();
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
+    await page.reload();
+    await expect(text).toHaveValue('Nieuwe tekst');
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
+    await text.fill('Ander idee');
+    await expect(page.locator('#xl-status-text')).toHaveText('Nog niet verstuurd.');
+  } finally { held.release(); await context.close(); }
+});
+
+test('a late send reaches the closing pictures, paper and copy without moving focus', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, undefined, { collect: true });
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser, { viewport: { width: 390, height: 844 } });
+  const held = await holdFirstAnswer(page);
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copied = value; } } });
+    });
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    await page.getByRole('textbox', { name: 'Wat neem je mee?' }).fill('Laatste antwoord');
+    await page.getByRole('button', { name: 'Verstuur antwoord' }).click();
+    expect(await held.received).toBe(200);
+    await live.patch({ status: 'ended' });
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    await expect(page.locator('.xs-card img').first()).toBeVisible({ timeout: 10000 });
+    const first = page.locator('.xs-keep input').first();
+    await first.uncheck();
+    await copy.focus();
+    held.release();
+    await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
+    await expect(page.locator('.xs-card img[alt*="Laatste antwoord"]')).toBeVisible();
+    await expect(first).not.toBeChecked();
+    await expect(copy).toBeFocused();
+    await copy.click();
+    await expect.poll(() => page.evaluate(() => window.copied)).toContain('Laatste antwoord');
+  } finally { held.release(); await context.close(); }
+});
+
+test('a late send updates the selected take-home text while copying by hand', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, undefined, { collect: true });
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+  const held = await holdFirstAnswer(page);
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    const draft = page.getByRole('textbox', { name: 'Wat neem je mee?' });
+    await draft.fill('Laatste antwoord');
+    await page.getByRole('button', { name: 'Verstuur antwoord' }).click();
+    expect(await held.received).toBe(200);
+    await draft.fill('Niet verstuurd');
+    await live.patch({ status: 'ended' });
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await copy.click();
+    await expect(manual).toBeFocused();
+    await expect(manual).not.toHaveValue(/Laatste antwoord/);
+    held.release();
+    await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
+    await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 0.99 });
+    await expect(manual).toHaveValue(/Laatste antwoord/);
+    await expect(manual).not.toHaveValue(/Niet verstuurd/);
+    expect(await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe(await manual.inputValue());
+    await copy.click();
+    await expect(manual).toHaveCount(1);
+    await expect(manual).toBeFocused();
+  } finally { held.release(); await context.close(); }
+});
+
+test('two late replies keep the newest cards when the first set of pictures finishes last', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, course => {
+    const step = course.modules.flatMap(module => module.steps).find(item => item.id === 'stp_open');
+    step.blocks.push({ id: 'blk_next', type: 'reflection', data: { prompt: { nl: 'Wat ga je doen?' } } });
+  }, { collect: true });
+  await live.patch({ currentSlideIndex: live.index('blk_open') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    // Let both answers reach the room, but delay the replies on the phone.
+    await page.evaluate(() => {
+      const request = window.fetch;
+      window.replies = [];
+      window.fetch = async (...args) => {
+        const reply = await request(...args);
+        if (!reply.url.endsWith('/answer')) return reply;
+        return new Promise(resolve => window.replies.push(() => resolve(reply)));
+      };
+    });
+    for (const [id, text] of [['blk_open', 'Meer bewegen'], ['blk_next', 'Samen wandelen']]) {
+      const card = page.locator(`[data-block-id="${id}"]`);
+      await card.getByRole('textbox').fill(text);
+      const received = page.waitForResponse(r => r.url().endsWith('/answer'));
+      await card.getByRole('button', { name: 'Verstuur antwoord' }).click();
+      expect((await received).status()).toBe(200);
+    }
+    await live.patch({ status: 'ended' });
+    const first = page.locator('.xs-keep input').first();
+    await first.uncheck();
+    // Let the browser finish the next picture only after the remaining pictures are ready.
+    await page.evaluate(() => {
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        HTMLCanvasElement.prototype.toBlob = encode;
+        encode.call(this, blob => { window.finishPicture = () => callback(blob); }, ...args);
+      };
+    });
+    await page.evaluate(() => window.replies[0]());
+    await page.waitForFunction(() => !!window.finishPicture);
+    await expect(first).not.toBeChecked();
+    await page.evaluate(() => window.replies[1]());
+    await expect(page.locator('.xs-print')).toContainText('Samen wandelen');
+    await page.evaluate(() => window.finishPicture());
+    await expect(page.locator('.xs-panel')).toHaveCount(1);
+    await expect(page.locator('.xs-print')).toContainText('Meer bewegen');
+    await expect(page.locator('.xs-card img[alt*="Samen wandelen"]')).toBeVisible();
+    await expect(first).not.toBeChecked();
+  } finally { await context.close(); }
+});
+
+test('ranking arrows stay legible in dark mode', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_rank') });
+  const { context, page } = await phone(browser, { viewport: { width: 360, height: 800 }, colorScheme: 'dark' });
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).click();
+    const arrow = page.getByRole('button', { name: 'Slaap omlaag' });
+    await expect(arrow).toBeEnabled();
+    for (const colorScheme of ['dark', 'light']) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('body')).toHaveAttribute('data-learner-appearance', colorScheme);
+      const contrast = await arrow.evaluate(button => {
+        const luminance = rgb => rgb.match(/\d+/g).slice(0, 3).map(c => Number(c) / 255)
+          .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+        const ink = luminance(getComputedStyle(button.querySelector('svg')).stroke);
+        const paper = luminance(getComputedStyle(button).backgroundColor);
+        return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+      });
+      expect(contrast, colorScheme).toBeGreaterThanOrEqual(3);
+    }
+  } finally { await context.close(); }
+});
+
+test('ranking counts the initial order only on request and still sends moves automatically', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_rank') });
+  const first = await phone(browser, { viewport: { width: 360, height: 800 }, colorScheme: 'dark' });
+  const other = await phone(browser);
+  const counts = async () => (await live.patch({})).aggregates.blk_rank;
+  try {
+    for (const { page } of [first, other]) {
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.getByRole('button', { name: 'Doe mee' }).tap();
+      await expect(page.getByRole('button', { name: 'Slaap omlaag' })).toBeVisible();
+    }
+    expect((await counts()).count).toBe(0);
+    const send = first.page.getByRole('button', { name: 'Verstuur antwoord' });
+    await expect(send).toBeVisible();
+    await send.tap();
+    await expect.poll(counts).toMatchObject({ count: 1, scores: { itm_0: 3, itm_1: 2, itm_2: 1 } });
+    await other.page.getByRole('button', { name: 'Slaap omlaag' }).tap();
+    await expect.poll(counts).toMatchObject({ count: 2, scores: { itm_0: 5, itm_1: 5, itm_2: 2 } });
+    await first.page.getByRole('button', { name: 'Steun omhoog' }).tap();
+    await expect.poll(counts).toMatchObject({ count: 2, scores: { itm_0: 5, itm_1: 4, itm_2: 3 } });
+  } finally { await first.context.close(); await other.context.close(); }
+});
+
+test('a missed vote waits for an explicit retry when the question reopens', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_3_1') });
+  const { context, page } = await phone(browser, { viewport: { width: 390, height: 844 } });
+  const missed = 'Je antwoord is niet verstuurd. De vraag is gesloten.';
+  const requests = [];
+  page.on('request', req => { if (req.url().endsWith('/answer')) requests.push(req.postDataJSON().value); });
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+    const status = page.locator('#xl-status-text');
+    await expect(choice).toBeEnabled();
+    await context.setOffline(true);
+    await choice.tap();
+    await expect(retry).toBeVisible();
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    await context.setOffline(false);
+    await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible({ timeout: 8000 });
+    await expect(status).toHaveText(missed);
+    await expect(retry).toBeHidden();
+    await live.patch({ currentSlideIndex: live.index('blk_3_1'), votingLocked: true });
+    await expect(choice).toBeDisabled({ timeout: 8000 });
+    await expect(retry).toBeHidden();
+    await page.reload();
+    await expect(choice).toBeDisabled();
+    await live.patch({ votingLocked: false });
+    await expect(choice).toHaveAttribute('aria-checked', 'true', { timeout: 8000 });
+    await expect(retry).toBeVisible();
+    expect((await live.patch({})).aggregates.blk_3_1.count).toBe(0);
+    expect(requests).toEqual(['myth']);
+    await retry.tap();
+    await expect(status).toHaveText('Verstuurd · je kunt nog wijzigen');
+    expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-checked', 'true');
+    await expect(retry).toBeHidden();
+  } finally { await context.close(); }
+});
+
+for (const timing of ['before', 'after']) {
+  test(`a ranking keeps its retry when the next vote fails ${timing} the ranking reopens`, async ({ academyOrigin, browser, request }) => {
+    const live = await liveCourse(request, academyOrigin);
+    await live.patch({ currentSlideIndex: live.index('blk_rank') });
+    const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+    const moveTo = async id => {
+      await live.patch({ currentSlideIndex: live.index(id) });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await expect(page.locator(`[data-block-id="${id}"]`)).toBeVisible();
+    };
+    try {
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.getByRole('button', { name: 'Doe mee' }).tap();
+      const choice = page.getByRole('radio', { name: 'Fabel' });
+      const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+      const status = page.locator('#xl-status-text');
+      await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
+      await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+      await expect(retry).toBeVisible();
+      await moveTo('blk_3_1');
+      await expect(status).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
+      if (timing === 'before') {
+        await page.route('**/answer', route => route.abort('internetdisconnected'), { times: 1 });
+        await choice.tap();
+        await expect(retry).toBeVisible();
+        await moveTo('blk_rank');
+      } else {
+        await page.route('**/answer', async route => {
+          await moveTo('blk_rank');
+          await route.continue();
+        }, { times: 1 });
+        const response = page.waitForResponse(r => r.url().endsWith('/answer'));
+        await choice.tap();
+        expect((await response).status()).toBe(400);
+      }
+      await page.waitForResponse(r => r.url().endsWith('/' + live.code) && r.request().method() === 'GET');
+      await expect(status).toHaveText('Nog niet verstuurd. Je antwoord blijft bewaard.');
+      await expect(retry).toBeVisible();
+      expect((await live.patch({})).aggregates.blk_rank.count).toBe(0);
+      await retry.tap();
+      await expect(status).toContainText('Verstuurd');
+      expect((await live.patch({})).aggregates.blk_rank.scores).toEqual({ itm_0: 3, itm_1: 2, itm_2: 1 });
+      await moveTo('blk_3_1');
+      await expect(choice).toHaveAttribute('aria-checked', 'true');
+      expect((await live.patch({})).aggregates.blk_3_1.count).toBe(0);
+      await retry.tap();
+      await expect(status).toContainText('Verstuurd');
+      expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+    } finally { await context.close(); }
+  });
+}
+
+test('a vote refused while the presenter locks the slide keeps its selection until retry', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_3_1') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+    await page.route('**/answer', async route => {
+      await live.patch({ votingLocked: true });
+      await expect(choice).toBeDisabled({ timeout: 8000 });
+      await route.continue();
+    }, { times: 1 });
+    await choice.tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.', { timeout: 8000 });
+    await expect(choice).toHaveAttribute('aria-checked', 'true');
+    await expect(retry).toBeHidden();
+    await live.patch({ votingLocked: false });
+    await retry.tap();
+    await expect(page.locator('#xl-status-text')).toContainText('Verstuurd');
+    expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+  } finally { await context.close(); }
+});
+
+test('a vote and its retry survive refusals before the phone sees the lock or next slide', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const slide = live.index('blk_3_1');
+  await live.patch({ currentSlideIndex: slide });
+  const { context, page } = await phone(browser);
+  try {
+    await page.clock.install();
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    const retry = page.getByRole('button', { name: 'Opnieuw', exact: true });
+    const status = page.locator('#xl-status-text');
+    await expect(choice).toBeEnabled();
+    // Let the POST discover the change before the phone's next scheduled poll.
+    await page.clock.pauseAt(Date.now() + 1000);
+    for (const lock of [true, false]) {
+      await live.patch(lock ? { votingLocked: true } : { currentSlideIndex: live.index('blk_9_1') });
+      const response = page.waitForResponse(r => r.url().endsWith('/answer'));
+      await (lock ? choice : retry).tap();
+      await page.clock.runFor(100);
+      expect((await response).status()).toBe(lock ? 409 : 400);
+      if (lock) await expect(choice).toBeDisabled();
+      else await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible();
+      await expect(status).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
+      await expect(retry).toBeHidden();
+      await live.patch({ currentSlideIndex: slide, votingLocked: false });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await expect(choice).toHaveAttribute('aria-checked', 'true');
+      await expect(retry).toBeVisible();
+    }
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-checked', 'true');
+    expect((await live.patch({})).aggregates.blk_3_1.count).toBe(0);
+    await retry.tap();
+    await page.clock.runFor(100);
+    await expect(status).toContainText('Verstuurd');
+    expect((await live.patch({})).aggregates.blk_3_1.counts).toEqual({ myth: 1 });
+  } finally { await context.close(); }
+});
+
+test('invalid votes and full questions are refused without offering a retry', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  await live.patch({ currentSlideIndex: live.index('blk_3_1') });
+  const { context, page } = await phone(browser);
+  try {
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const choice = page.getByRole('radio', { name: 'Fabel' });
+    await page.route('**/answer', route => route.continue({
+      postData: JSON.stringify({ ...route.request().postDataJSON(), value: 'invalid' }),
+    }), { times: 1 });
+    await choice.tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Kies of vul een geldig antwoord in.');
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await page.route('**/answer', route => route.fulfill({
+      status: 409, json: { error: 'This question has received the most answers it can take.' },
+    }), { times: 1 });
+    await choice.tap();
+    await expect(page.locator('#xl-status-text')).toHaveText('Op deze vraag kunnen geen nieuwe antwoorden meer bij.');
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await page.reload();
+    await expect(choice).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('button', { name: 'Opnieuw' })).toBeHidden();
+  } finally { await context.close(); }
+});
+
+test('a full-screen drawing closes for the next question and at session end', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin, course => { blockIn(course, 'blk_4_2').data.svgMarkupMobile = ''; });
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+  try {
+    await live.patch({ currentSlideIndex: live.index('blk_4_2') });
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    const open = page.getByRole('button', { name: 'Bekijk de tekening' });
+    const viewer = page.getByRole('dialog');
+    await open.tap();
+    await live.patch({ currentSlideIndex: live.index('blk_9_1') });
+    await expect(page.locator('[data-block-id="blk_9_1"]')).toBeVisible({ timeout: 8000 });
+    await expect(viewer).toBeHidden();
+    await expect(page.locator('.xl-question-title')).toBeFocused();
+    await live.patch({ currentSlideIndex: live.index('blk_4_2') });
+    await open.tap();
+    await live.patch({ status: 'ended' });
+    await expect(page.locator('.xl-ended-card')).toBeVisible({ timeout: 8000 });
+    await expect(viewer).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Bedankt voor het meedoen!' })).toBeFocused();
   } finally { await context.close(); }
 });

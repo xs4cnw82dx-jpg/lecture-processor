@@ -93,7 +93,7 @@ test('a phone back online asks for the slide at once, and an answer that crossed
     await page.clock.runFor(500);
     await expect(page.locator('.xl-info-card')).toBeVisible();
     await expect(fact(page)).toHaveCount(0);
-    await expect(page.locator('#xl-status-text')).toBeHidden();
+    await expect(page.locator('#xl-status-text')).toHaveText('Je antwoord is niet verstuurd. De vraag is gesloten.');
   } finally { await context.close(); }
 });
 
