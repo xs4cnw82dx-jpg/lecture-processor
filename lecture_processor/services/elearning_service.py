@@ -1099,6 +1099,12 @@ def sharing(runtime, expedition_id: str, *, admin=False):
     if request.method != 'POST':
         db, exp, role, _, _ = access(runtime, expedition_id, required='owner' if admin else 'edit',
                                      course_fields=('share',))
+        academy = current_app.config.get('XPED_ACADEMY')
+        if academy:
+            # Revoked links are kept for Undo. Stream past them so every active link stays manageable.
+            links = db.stream('elearning_grants', 'expedition_id', expedition_id, limit=None) if role == 'owner' else ()
+        else:
+            links = db.list('elearning_grants', 'expedition_id', expedition_id)
         grants = [
             {
                 'id': g['id'],
@@ -1110,8 +1116,8 @@ def sharing(runtime, expedition_id: str, *, admin=False):
                 'lastOpenedAt': g.get('last_opened_at', 0),
                 'urlPath': _grant_path(g['token']) if not g.get('revoked') else '',
             }
-            for g in db.list('elearning_grants', 'expedition_id', expedition_id)
-            if not g.get('revoked') and not (current_app.config.get('XPED_ACADEMY') and g.get('target_language') == 'en')
+            for g in links
+            if not g.get('revoked') and not (academy and g.get('target_language') == 'en')
         ]
         members = [{'email': em, 'role': r} for em, r in sorted((exp.get('members') or {}).items())]
         share = dict(exp.get('share') or {})
@@ -2825,7 +2831,12 @@ def outline_results(runtime, expedition_id):
     block_ids = request.args.getlist('block')
     if block_ids:
         # Asked before questions are deleted: the sessions that answered at least one of them.
-        rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None, fields=('answers',))
+        # Older questions can have names that are no longer accepted for new blocks.
+        # Treat each name as a literal key, including any dots or spaces.
+        fields = sorted({FieldPath('answers', bid).to_api_repr() for bid in block_ids if bid})
+        if not fields:
+            return jsonify(answers=0)
+        rows = store.stream('elearning_responses', *reporting.response_scope(course), limit=None, fields=fields)
         factor_id = request.args.get('factor')
         if factor_id and len(block_ids) == 1:
             # Asked before one item of a balance is removed: the sessions that gave it a score.

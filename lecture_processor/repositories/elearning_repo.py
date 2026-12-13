@@ -158,10 +158,20 @@ class ElearningStore:
         if limit is not None:
             query = query.limit(limit)
         count = 0
+        projected_answers = collection == 'elearning_responses' and fields and 'answers._el_list' in fields
         try:
             for doc in query.stream():
                 count += 1
-                yield dict(decode(doc.to_dict()), _id=doc.id)
+                raw = doc.to_dict()
+                if projected_answers and isinstance(raw.get('answers'), dict):
+                    # A projection can leave a single question named _el_list. Only its
+                    # value can contain a wrapped array. The answers map stays a map.
+                    answers = raw.pop('answers')
+                    row = decode(raw)
+                    row['answers'] = {key: decode(value) for key, value in answers.items()}
+                else:
+                    row = decode(raw)
+                yield dict(row, _id=doc.id)
         finally:
             record('reads', max(1, count))
 
