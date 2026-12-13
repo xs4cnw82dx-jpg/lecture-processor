@@ -412,6 +412,9 @@
       }
       return response;
     }
+    // A hidden tab can freeze before a queued save gets the lock. Start its last
+    // request now. send() checks consent again and the server orders answer revisions.
+    if (academyPlayer && keepalive && state.view !== 'consent') return send();
     var request = state.responseQueue.then(async function () {
       // Keep submitted answers or feedback queued until the learner leaves the
       // sharing form, then recheck the grant in case either tab withdrew it.
