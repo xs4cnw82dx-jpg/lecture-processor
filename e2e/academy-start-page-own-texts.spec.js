@@ -177,6 +177,38 @@ test('a join line is stored as it shows: a typed mark of the address goes, and t
   await expect.poll(saved).toBe('Of ga naar {address} en');
 });
 
+test('typing on the short side of a full join line still saves: the long side gives up the letters over the limit', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // As a translation import can leave it: a long line without the place of the address, so all of it stands before
+  // the address and the side after it is empty.
+  const long = 'Open de website van de bijeenkomst en vul daar de code in die je hiernaast ziet staan. '.repeat(4).slice(0, 295).trim();
+  const course = await makeCourse(request, academyOrigin, 'presentation', starter => { starter.startPage.joinLine = text(long); });
+  const saved = async () => (await stored(request, academyOrigin, course)).startPage.joinLine.nl;
+  await openStartPage(page, academyOrigin, course);
+  const lobby = lobbyIn(page);
+  const before = lobby.getByRole('textbox', { name: 'Tekst voor het webadres' });
+  const after = lobby.getByRole('textbox', { name: 'Tekst na het webadres' });
+  await expect(before).toHaveText(long);
+  await expect(after).toHaveText('');
+  // A letter after the address takes the line, with the place of the address, over its 300 characters. The letter has
+  // no room, so the long side before the address gives up the rest; the author hears the limit and the line is saved.
+  await after.focus();
+  await page.keyboard.type('x');
+  await expect(page.getByText('Deze tekst kan hoogstens 300 tekens hebben.')).toBeVisible();
+  await expect(page.locator('#el-save-state')).toHaveText('Opgeslagen');
+  await expect(page.getByText('Niet opgeslagen')).toHaveCount(0);
+  await expect.poll(saved).not.toBe(long);
+  const line = await saved();
+  expect([...line].length).toBeLessThanOrEqual(300);
+  expect(line).toBe((await before.textContent()).trim() + ' {address}' + ((await after.textContent()).trim() ? ' ' + (await after.textContent()).trim() : ''));
+  expect(long.startsWith((await before.textContent()).trim())).toBe(true);
+  expect([...(await before.textContent()).trim()].length).toBeLessThan([...long].length);
+  // Once the line has room again, letters after the address stay.
+  await before.fill('Of ga naar');
+  await after.fill('en typ de code.');
+  await expect.poll(saved).toBe('Of ga naar {address} en typ de code.');
+});
+
 test('a join line written in the course\'s language and edited in another takes that language\'s words on the side not typed', async ({ academyPage: page, academyOrigin, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const course = await makeCourse(request, academyOrigin, 'presentation', starter => {
