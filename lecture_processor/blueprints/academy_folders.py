@@ -104,16 +104,17 @@ def pin_folders():
         raise model.ElearningError('Choose a valid setting.', 400)
     db = studio._store(runtime)
     base = f"academy_users/{user['uid']}/folders/"
-    names = [row['_id'] for row in db.list(base[:-1], limit=None, fields=['name'])]
-    if set(chosen) - set(names):
-        raise model.ElearningError('This folder is unavailable.', 404)
 
     def save(unit):
         _author(unit, runtime, user)
-        found = {name: unit.get(base + name) for name in names}
-        for name, folder in found.items():
-            if folder and bool(folder.get('pinned')) != (name in chosen):
-                unit.put(base + name, {**folder, 'pinned': name in chosen})
+        # Read the current selection once, in the same transaction as the changes.
+        folders = unit.list(base[:-1], limit=None, fields=['pinned'])
+        if set(chosen) - {folder['_id'] for folder in folders}:
+            raise model.ElearningError('This folder is unavailable.', 404)
+        for folder in folders:
+            pinned = folder['_id'] in chosen
+            if pinned != bool(folder.get('pinned')):
+                unit.update_fields(base + folder['_id'], {'pinned': pinned})
 
     db.atomic(save)
     return jsonify(pinned=chosen)
