@@ -277,6 +277,39 @@ test('long stations keep their names and all progress segments within the step',
   } finally { await context.close(); }
 });
 
+test('a long station name fits the author card and leaves the step count readable in preview', async ({ academyPage: page, academyOrigin, request }) => {
+  const title = '0123456789'.repeat(14);
+  let step;
+  const course = await shareCourse(request, academyOrigin, [{
+    title: text(title), steps: Array.from({ length: 7 }, () => [words('Onderweg')]),
+  }], draft => {
+    draft.deliveryMode = 'elearning';
+    step = draft.modules[0].steps[0].id;
+  });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?step=' + step);
+  await page.locator('#ac-small-go').click();
+  async function layout(host) {
+    const station = page.locator(host + ' .xped-step-crumb');
+    await expect(station).toBeVisible();
+    await expect(station).toHaveText(title);
+    return station.evaluate(async node => {
+      await document.fonts.ready;
+      const row = node.parentElement.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(node.parentElement);
+      const fits = [...range.getClientRects()].every(r => r.left >= row.left - 1 && r.right <= row.right + 1);
+      const count = node.nextElementSibling;
+      if (!count) return { fits };
+      range.selectNodeContents(count);
+      return { fits, label: count.textContent, lines: range.getClientRects().length };
+    });
+  }
+  expect.soft(await layout('#el-canvas-card')).toEqual({ fits: true });
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  expect(await layout('#el-preview-container')).toEqual({ fits: true, label: 'Stap 1 van 7', lines: 1 });
+});
+
 test('corner markers stay visible, clickable and centered on the saved coordinates', async ({ academyOrigin, browser, request }) => {
   const positions = [[2, 2], [98, 2], [50, 50], [98, 98], [2, 98]];
   const steps = ['samen-op-pad-met-route.png', 'xped-brein-mascotte-met-gloeilamp.png'].map(file => [block('hotspot', {
