@@ -2024,6 +2024,7 @@
     "validation.url": "Geben Sie eine vollständige Webadresse ein, beginnend mit https://.",
     "validation.format": "Prüfen Sie Ihre Eingabe.",
     "validation.tooLong": "Verwenden Sie höchstens {count} Zeichen.",
+    "validation.wordLength": "Verwenden Sie höchstens {count} Zeichen pro Wort.",
     "validation.tooShort": "Verwenden Sie mindestens {count} Zeichen.",
     "validation.rangeUnderflow": "Geben Sie {min} oder mehr ein.",
     "validation.rangeOverflow": "Geben Sie {max} oder weniger ein.",

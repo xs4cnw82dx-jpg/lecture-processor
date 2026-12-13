@@ -166,6 +166,12 @@ body.el-player-body[data-active-domain="social"] {
 .el-step-seg.is-done { background: var(--xped-mint); }
 .el-step-seg.is-current { width: 28px; background: var(--xped-navy); }
 
+/* Keep the station name intact. A long progress bar gets its own line and
+   shares the card width between all the steps, even in a forty-step station. */
+[data-academy-player] .xped-step-kicker-row.is-below-title { flex-wrap: wrap; row-gap: 8px; }
+[data-academy-player] .xped-step-crumb { max-width: 100%; overflow-wrap: anywhere; }
+[data-academy-player] .el-step-segments { max-width: 100%; min-width: 0; gap: min(5px, 1cqi); }
+
 .el-player-progress-bar {
   appearance: none;
   display: block;

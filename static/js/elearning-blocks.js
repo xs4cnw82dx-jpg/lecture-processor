@@ -15,7 +15,8 @@
   function academyLook() { return typeof document !== 'undefined' && document.documentElement.dataset.product === 'academy'; }
   /* The Academy's learner controls (xped-theme.css): the same rows, numbers and buttons as on the live phone.
      The editor shows them too; Lecture Processor keeps its own. */
-  function learnerControls() { return academyLook() || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-academy-player')); }
+  function academyPlayer() { return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-academy-player'); }
+  function learnerControls() { return academyLook() || academyPlayer(); }
   /* A picture or sound of the course itself. In the Academy, one that storage could not give yet (503) is asked for
      again a few times, two seconds apart, instead of staying broken until the page opens again. A short question
      without the file first tells a file that is gone or closed (404, 403) apart: that one is not asked for again.
@@ -1920,17 +1921,34 @@
     addBtn.disabled = !interactive;
     var countLine = el('p', 'xped-caption xped-limit-meta');
     countLine.setAttribute('aria-live', 'polite');
+    var maxCharacters = 40;
+    var lengthHelp = interactive && academyPlayer() ? uiText('validation.wordLength', { count: maxCharacters }) : '';
+    if (lengthHelp) {
+      countLine.id = 'wordcloud-limit-' + instanceId;
+      inp.setAttribute('aria-describedby', [inp.getAttribute('aria-describedby'), countLine.id].filter(Boolean).join(' '));
+      inp.addEventListener('input', function () {
+        if (tooLong() !== (inp.getAttribute('aria-invalid') === 'true')) updateWordCount(false);
+      });
+    }
     // Room for a row of words is kept from the start, so adding one does not push the next question down.
     var tagsBox = el('div', 'xped-word-tags' + (interactive ? ' has-room' : ''));
     var peerBoxW = el('div');
 
+    // The service counts Unicode code points after trimming. Leave a long paste intact for correction.
+    function tooLong() {
+      if (!lengthHelp) return false;
+      var value = inp.value.trim();
+      return value.length > maxCharacters * 2 || Array.from(value).length > maxCharacters;
+    }
     function updateWordCount(limitHit) {
-      if (limitHit) {
-        countLine.textContent = Model.ui(lang, 'wordsLimitReached', { max: maxW });
-        countLine.classList.add('is-warn');
-      } else {
+      var invalid = tooLong();
+      if (lengthHelp) inp.setAttribute('aria-invalid', String(invalid));
+      countLine.classList.toggle('is-warn', limitHit || invalid);
+      if (invalid) countLine.textContent = lengthHelp;
+      else if (limitHit) countLine.textContent = Model.ui(lang, 'wordsLimitReached', { max: maxW });
+      else {
         countLine.textContent = Model.ui(lang, 'wordsRemaining', { n: words.length, max: maxW });
-        countLine.classList.remove('is-warn');
+        if (lengthHelp) countLine.append('. ', el('span', 'xped-word-limit', lengthHelp));
       }
     }
 
@@ -1964,6 +1982,11 @@
     function addWord() {
       var val = inp.value.trim();
       if (!val) return;
+      if (tooLong()) {
+        updateWordCount(false);
+        inp.focus();
+        return;
+      }
       if (words.length >= maxW) {
         updateWordCount(true);
         return;
@@ -2004,9 +2027,15 @@
     makeEditable(rq, uiText('Click to write your ranking prompt…'), editable, function (v) { onEdit(block, 'question', v); }, notifyFocus);
     if (editable || rq.textContent.trim()) wrap.appendChild(rq);
     var items = data.items || [];
-    var order = Array.isArray(answers[block.id]) && answers[block.id].length === items.length
-      ? answers[block.id].slice()
-      : items.map(function (it) { return it.id; });
+    var saved = answers[block.id];
+    var order = items.map(function (item) { return item.id; });
+    if (Array.isArray(saved)) {
+      if (academyPlayer()) {
+        // Keep each surviving item once. New items follow in course order until the learner moves one.
+        var remaining = new Set(order);
+        order = saved.filter(function (id) { return remaining.delete(id); }).concat(Array.from(remaining));
+      } else if (saved.length === items.length) order = saved.slice();
+    }
     var liveRank = el('span', 'sr-only');
     liveRank.setAttribute('aria-live', 'polite');
     var listEl = el('div', 'xped-options-grid');
