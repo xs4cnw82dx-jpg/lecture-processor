@@ -2062,8 +2062,9 @@
 
   // Past answers remain in the reports even after the author turns collection off.
   async function answeredCount(blocks) {
+    // Include every type in reporting.ANSWERED_TYPES. A hotspot choice appears only in the export.
     var asked = blocks.filter(function (block) {
-      return ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form'].includes(block.type);
+      return ['mcq', 'image_choice', 'myth_fact', 'scale', 'wordcloud', 'ranking', 'reflection', 'balance_scale', 'mini_plan', 'profile_form', 'hotspot'].includes(block.type);
     });
     if (!academyUi || !expeditionId || !asked.length) return 0;
     try {

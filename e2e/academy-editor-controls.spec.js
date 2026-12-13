@@ -129,6 +129,13 @@ test('German station labels and duplicate action describe the editing operation'
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name der Station' })).toBeFocused();
 });
 
+async function submitAnswer(request, origin, share, answers) {
+  const api = origin + '/api/elearning/public/' + await share(true);
+  const { collectionVersion } = (await (await request.get(api)).json()).expedition.shareOptions;
+  const data = { consent: true, sessionId: 'lrn_earlier_1', collectionVersion, answers };
+  expect((await request.post(api + '/responses', { data })).ok()).toBeTruthy();
+}
+
 for (const scenario of ['collection disabled', 'lookup failed']) {
   test('questions with previous answers require a check with ' + scenario, async ({ academyPage: page, academyOrigin, request }) => {
     const question = Model.createBlock('myth_fact');
@@ -138,10 +145,7 @@ for (const scenario of ['collection disabled', 'lookup failed']) {
       mod.steps.push(Model.createStep('Twee'));
       draft.modules.push(Model.createModule('blank', 1));
     });
-    const api = academyOrigin + '/api/elearning/public/' + await share(true);
-    const { collectionVersion } = (await (await request.get(api)).json()).expedition.shareOptions;
-    const data = { consent: true, sessionId: 'lrn_earlier_1', collectionVersion, answers: { [question.id]: 'myth' } };
-    expect((await request.post(api + '/responses', { data })).ok()).toBeTruthy();
+    await submitAnswer(request, academyOrigin, share, { [question.id]: 'myth' });
     if (scenario === 'collection disabled') await share(false);
     await open(page, editor, academyOrigin);
     const remove = page.locator('#el-canvas-card .el-block-delete');
@@ -161,6 +165,38 @@ for (const scenario of ['collection disabled', 'lookup failed']) {
     expect((await read()).modules[0].steps[0].blocks[0].id).toBe(question.id);
   });
 }
+
+test('a saved hotspot choice is protected when deleting its block, step or station by keyboard', async ({ academyPage: page, academyOrigin, request }) => {
+  const hotspot = Model.createBlock('hotspot');
+  const pin = hotspot.data.pins[0];
+  pin.label = { nl: 'Zeester', de: 'Seestern' };
+  const { editor, endpoint, share } = await course(request, academyOrigin, (draft, mod, step) => {
+    step.blocks = [hotspot];
+    mod.steps.push(Model.createStep('Twee'));
+    draft.modules.push(Model.createModule('blank', 1));
+  });
+  await submitAnswer(request, academyOrigin, share, { [hotspot.id]: pin.id });
+  await share(false);
+  const csv = async () => (await request.get(endpoint + '/responses/export.csv', { headers })).text();
+  expect(await csv()).toContain('Zeester');
+  await open(page, editor, academyOrigin, 'de');
+  const dialog = page.getByRole('dialog');
+  const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
+  await page.locator('#el-canvas-card .el-block-delete').press('Enter');
+  await expect(dialog).toContainText('1 Person hat diese Frage beantwortet');
+  await cancel.press('Enter');
+  await page.locator('#el-insp-step').click();
+  const inspector = page.locator('#el-inspector-body');
+  await inspector.getByRole('button', { name: 'Schritt löschen' }).press('Enter');
+  await expect(dialog).toContainText('1 Person hat Fragen in diesem Schritt beantwortet');
+  await cancel.press('Enter');
+  await inspector.getByRole('button', { name: 'Station löschen' }).press('Enter');
+  await dialog.getByRole('radio', { name: 'Zusammen mit der Station löschen' }).press('Space');
+  await expect(dialog.getByText('1 Person hat Fragen in dieser Station beantwortet', { exact: false })).toBeVisible();
+  await cancel.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(await csv()).toContain('Zeester');
+});
 
 test('removing a conditional answer warns first and the rule can be repaired, cleared and undone', async ({ academyPage: page, academyOrigin, request }) => {
   const { editor, read, share } = await course(request, academyOrigin, (draft, mod, step) => {
