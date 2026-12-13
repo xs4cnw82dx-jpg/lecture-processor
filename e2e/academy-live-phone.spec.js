@@ -305,7 +305,10 @@ test('the phone offers to erase the meeting only on its closing card, with its b
     await expect(page.locator('.xl-ended-card').getByText('Wis deze bijeenkomst van dit apparaat', { exact: true })).toBeVisible();
     const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
     await expect(copy).toBeVisible({ timeout: 15000 });
-    expect((await option.boundingBox()).y).toBeGreaterThan((await copy.boundingBox()).y);
+    // Measure both in the same frame, even when the pictures are just arriving.
+    const [optionY, copyY] = await option.evaluate((summary, button) =>
+      [summary.getBoundingClientRect().top, button.getBoundingClientRect().top], await copy.elementHandle());
+    expect(optionY).toBeGreaterThan(copyY);
     expect((await option.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await expect(erase).toBeHidden();
 
@@ -334,6 +337,65 @@ test('the phone offers to erase the meeting only on its closing card, with its b
     await expect(page.locator('#xl-status-text')).toHaveText('Deze bijeenkomst is van dit apparaat gewist.');
     expect(await page.evaluate(code => localStorage.getItem('xped-live:' + code), live.code)).toBeNull();
     await expect(option).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
+test('pictures arriving during an erase action keep the intended tap and visible controls', async ({ academyOrigin, browser, request }) => {
+  const live = await liveCourse(request, academyOrigin);
+  const { context, page } = await phone(browser, { viewport: { width: 375, height: 812 } });
+  try {
+    await page.addInitScript(() => {
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      window.pictures = [];
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        encode.call(this, blob => window.pictures.push(() => callback(blob)), ...args);
+      };
+      window.print = () => { window.printed = true; };
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { window.copied = true; } } });
+    });
+    await page.goto(academyOrigin + '/doe-mee/' + live.code);
+    await page.getByRole('button', { name: 'Doe mee' }).tap();
+    await live.patch({ status: 'ended' });
+    const option = page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true });
+    const cancel = page.getByRole('button', { name: 'Annuleren' });
+    const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
+    for (const action of ['open', 'read', 'no focus', 'scroll away', 'cancel', 'erase']) {
+      if (action !== 'open') await page.reload();
+      await option.waitFor();
+      await page.waitForFunction(() => window.pictures.length === 2);
+      if (action !== 'open') {
+        await option.tap();
+        await expect(erase).toBeInViewport({ ratio: 0.99 });
+      }
+      if (action === 'read' || action === 'no focus' || action === 'scroll away') {
+        if (action === 'no focus') await option.blur();
+        if (action === 'scroll away') await page.evaluate(() => window.scrollTo(0, 0));
+        await page.evaluate(() => window.pictures.forEach(finish => finish()));
+      } else {
+        const target = action === 'open' ? option : action === 'cancel' ? cancel : erase;
+        await target.evaluate(() => document.addEventListener('pointerdown', () => {
+          window.pictures.forEach(finish => finish());
+        }, { capture: true, once: true }));
+        await target.tap();
+      }
+      if (action === 'erase') {
+        await expect(page.getByRole('heading', { name: 'Deze sessie is afgelopen' })).toBeVisible();
+        break;
+      }
+      await expect(page.locator('.xs-card img')).toHaveCount(2);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (action === 'cancel') {
+        await expect(erase).toBeHidden();
+        await expect(option).toBeFocused();
+        await expect(option).toBeInViewport({ ratio: 0.99 });
+      } else if (action === 'scroll away') {
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      } else {
+        await expect(cancel).toBeInViewport({ ratio: 0.99 });
+        await expect(erase).toBeInViewport({ ratio: 0.99 });
+      }
+      expect(await page.evaluate(() => !!(window.printed || window.copied))).toBe(false);
+    }
   } finally { await context.close(); }
 });
 
@@ -928,16 +990,57 @@ test('a late send reaches the closing pictures, paper and copy without moving fo
     await expect(page.locator('.xs-card img').first()).toBeVisible({ timeout: 10000 });
     const first = page.locator('.xs-keep input').first();
     await first.uncheck();
+    await copy.tap();
+    await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeVisible();
     await copy.focus();
     held.release();
     await expect(page.locator('.xs-print')).toContainText('Laatste antwoord');
     await expect(page.locator('.xs-card img[alt*="Laatste antwoord"]')).toBeVisible();
     await expect(first).not.toBeChecked();
     await expect(copy).toBeFocused();
+    await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeHidden();
     await copy.click();
     await expect.poll(() => page.evaluate(() => window.copied)).toContain('Laatste antwoord');
   } finally { held.release(); await context.close(); }
 });
+
+for (const action of ['copy', 'print']) {
+  test('a late reply keeps the pressed ' + action + ' button and includes the accepted answer', async ({ academyOrigin, browser, request }) => {
+    const live = await liveCourse(request, academyOrigin, undefined, { collect: true });
+    await live.patch({ currentSlideIndex: live.index('blk_open') });
+    const { context, page } = await phone(browser, { viewport: { width: 375, height: 667 } });
+    const held = await holdFirstAnswer(page);
+    try {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.kept = text; } } });
+        window.print = () => { window.kept = document.querySelector('.xs-print').textContent; };
+        // Hold the original two pictures, but allow the replacement set to finish during the press.
+        const encode = HTMLCanvasElement.prototype.toBlob;
+        window.pictures = 0;
+        HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+          encode.call(this, blob => { if (++window.pictures > 2) callback(blob); }, ...args);
+        };
+      });
+      await page.goto(academyOrigin + '/doe-mee/' + live.code);
+      await page.getByRole('button', { name: 'Doe mee' }).tap();
+      await page.getByRole('textbox', { name: 'Wat neem je mee?' }).fill('Laatste antwoord');
+      await page.getByRole('button', { name: 'Verstuur antwoord' }).tap();
+      expect(await held.received).toBe(200);
+      await live.patch({ status: 'ended' });
+      const button = page.getByRole('button', { name: action === 'copy' ? 'Kopieer als tekst' : 'Bewaar als PDF' });
+      await page.waitForFunction(() => window.pictures === 2);
+      const { x, y, width, height } = await button.boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      held.release();
+      await page.waitForFunction(() => window.pictures === 5);
+      await page.mouse.up();
+      await expect(page.locator('.xs-card img[alt*="Laatste antwoord"]')).toBeVisible();
+      expect(await page.evaluate(() => window.kept)).toContain('Laatste antwoord');
+      if (action === 'copy') await expect(page.getByText('Tekst gekopieerd.', { exact: true })).toBeVisible();
+    } finally { held.release(); await context.close(); }
+  });
+}
 
 test('a late send updates the selected take-home text while copying by hand', async ({ academyOrigin, browser, request }) => {
   const live = await liveCourse(request, academyOrigin, undefined, { collect: true });

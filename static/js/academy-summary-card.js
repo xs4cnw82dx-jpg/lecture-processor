@@ -810,10 +810,13 @@
   /* Paper always gets the page made for it, also from the browser's own print command, while cards are on the
      screen. Only that page prints; a page of cards that are no longer shown is taken away again. */
   function paperFor(panel) {
-    document.querySelectorAll('.xs-print').forEach(function (old) { if (old._panel !== panel) old.remove(); });
+    document.querySelectorAll('.xs-print').forEach(function (old) {
+      if (old._panel !== panel || old._content !== panel._takeHome) old.remove();
+    });
     if (document.querySelector('.xs-print')) return;
     var paper = printPage(panel._takeHome);
     paper._panel = panel;
+    paper._content = panel._takeHome;
     document.body.append(paper);
   }
   root.addEventListener('beforeprint', function () {
@@ -824,12 +827,16 @@
     else document.querySelectorAll('.xs-print').forEach(function (old) { old.remove(); });
   });
 
+  // The live phone can prepare another set of pictures during a press on the current set.
+  // Both panels share the press until the browser has delivered the click.
+  var presses = new WeakMap();
+
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
      an iPhone only opens its share screen directly after a tap.
      The ways to keep the card stand together, in one look on the live phone and in the player: the pictures as
      the navy pill, then the PDF and what the page adds (`actions`, for example copying the text, as
      { label, run(say) }) as quiet pills. One notice under them says how it went. The tips come after. */
-  function cardsPanel(given, actions, copyArea) {
+  function cardsPanel(given, actions, copyArea, live) {
     var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
@@ -873,20 +880,21 @@
 
     // Inserting pictures above a pressed button can send the phone's click to a picture instead.
     // Keep the text and PDF actions available while the pictures are being made.
-    var tap;
+    var scope = live ? live.card : buttons;
     function holdButtons(event) {
-      if (!event.isPrimary || event.button !== 0 || !buttons.contains(event.target.closest?.('button'))) return;
-      if (tap) tap.finish();
+      if (box.hidden || !event.isPrimary || event.button !== 0) return;
+      if (!scope.contains(event.target.closest?.('button, summary, label, input'))) return;
+      presses.get(scope)?.finish();
       var listeners = new AbortController();
       var options = { signal: listeners.signal, capture: true };
       var timer, resume;
       function finish() {
         clearTimeout(timer);
         listeners.abort();
-        tap = null;
+        presses.delete(scope);
         resume();
       }
-      tap = { finish: finish, ready: new Promise(function (resolve) { resume = resolve; }) };
+      presses.set(scope, { finish: finish, ready: new Promise(function (resolve) { resume = resolve; }) });
       root.addEventListener('pointercancel', function (e) {
         if (e.pointerId === event.pointerId) finish();
       }, options);
@@ -899,7 +907,7 @@
     }
     function stopHolding() {
       root.removeEventListener('pointerdown', holdButtons, true);
-      if (tap) tap.finish();
+      if (!scope.isConnected) presses.get(scope)?.finish();
     }
 
     function selectedFiles() {
@@ -945,9 +953,11 @@
       removal.observe(document.body, { childList: true, subtree: true });
     });
 
-    makeCards(content).then(async function (made) {
-      while (tap) await tap.ready;
+    makeCards(content).finally(async function () {
+      while (presses.has(scope)) await presses.get(scope).ready;
+    }).then(function (made) {
       if (!box.isConnected) return;
+      if (live) live.beforePictures();
       cards = made;
       save.disabled = !cards.length;
       // Only the note that the cards are being made goes; what a tap said stays.
@@ -987,7 +997,8 @@
         });
       }
     }).catch(function () { say(text.failed, 'warning'); }).then(function () {
-      stopHolding();
+      // On the live phone a late reply can still replace the panel.
+      if (!live) stopHolding();
       // The paper page is ready before anybody prints, with its pictures loaded.
       if (box.isConnected) paperFor(box);
     });
