@@ -16,7 +16,8 @@
       data-qr-src="{{ url_for('static', filename='js/vendor/qrcode-generator-2.0.4/qrcode.min.js') }}" data-qr-helper-src="{{ academy_script('js/elearning-qr.js') }}">
   {% include 'academy/player_controls.html' %}
 
-  <footer class="academy-player-footer"><a href="{{ url_for('privacy') }}">{{ tr("Privacy") }}</a></footer>
+  {% set group = request.args.get('cohort') or request.args.get('groep') %}
+  <footer class="academy-player-footer"><a href="{{ url_for('academy.player_privacy', share_token=share_token, lang=academy_locale, cohort=group) }}">{{ tr("Privacy") }}</a></footer>
 
   {% include 'elearning/player_route_dialog.html' %}
   {% if academy_initial_course %}<script type="application/json" id="academy-initial-course">{{ academy_initial_course|tojson }}</script>{% endif %}

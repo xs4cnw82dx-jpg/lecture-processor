@@ -118,7 +118,7 @@ def live_privacy(code=''):
     """Privacy for people who take part in a live session, in the session's own look, with the way back to it."""
     code = code.upper() if _SESSION_CODE.fullmatch(code) else ''
     _live_page_language(get_runtime(), code)
-    return render_template('academy/live_privacy.html', academy_view='live_join', live_code=code)
+    return render_template('academy/participant_privacy.html', academy_view='live_join', live_code=code)
 
 
 @academy_pages.get('/telefoonvoorbeeld/<side>')
@@ -169,6 +169,18 @@ def settings():
 @academy_pages.get('/start/<share_token>')
 def player(share_token):
     return elearning.public_player_page(share_token)
+
+
+@academy_pages.get('/start/<share_token>/privacy')
+def player_privacy(share_token):
+    # The notice needs no course data. Only return to this course and its original group.
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{8,96}', share_token):
+        abort(404)
+    g.academy_player_language = learner_language(LANGUAGES)
+    cohort = request.args.get('cohort', '').strip()
+    back = url_for('academy.player', share_token=share_token, lang=g.academy_player_language,
+                   cohort=cohort if re.fullmatch(r'[a-zA-Z0-9_.-]{1,48}', cohort) else None)
+    return render_template('academy/participant_privacy.html', academy_view='live_join', course_back=back)
 
 
 @academy_pages.get('/vertalen/<grant_token>')
