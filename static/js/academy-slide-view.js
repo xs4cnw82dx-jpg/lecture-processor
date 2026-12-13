@@ -76,7 +76,11 @@
       sheet.replaceSync('.xp-canvas-box[data-canvas="' + id + '"]{--canvas-scale:' + factor.toFixed(4) + ';--canvas-width:' + across + '}');
       if (across === now) return;
       now = across;
-      if (canvas.firstElementChild && canvas.firstElementChild.refit) canvas.firstElementChild.refit();
+      var shown = canvas.firstElementChild;
+      if (shown && shown.refit) {
+        shown.refit();
+        if (how && how.onRefit) how.onRefit(shown);
+      }
     }
     // A host whose height follows the canvas (data-canvas-width) changes size when it scales, inside the observer
     // that watches it; it scales in the next frame, so Safari does not report a loop of resizes. A host with a
@@ -203,11 +207,12 @@
   }
 
   /* The change one step forward or back makes. A slide that needs two screens shows its second half first. */
-  function step(session, total, node, delta) {
+  function step(session, total, node, delta, followPages) {
     if (session.status !== 'ended' && node && node.partCount) {
       // Written answers that need more than one page are shown page by page, before the next part or slide.
       // The page names its slide and part, so a late page turn never lands on another part.
-      if (session.resultsVisible && node.pageCount) {
+      // Only the leading beamer sets the page boundaries. Followers stop at its last page.
+      if (session.resultsVisible && node.pageCount && !(followPages && delta > 0 && onLastPage(session))) {
         var page = node.currentPage() + delta;
         if (page >= 0 && page < node.pageCount()) {
           return { cardPage: page, cardPageOf: { slide: Number(session.currentSlideIndex) || 0, part: node.currentPart() } };
@@ -260,7 +265,11 @@
         delete cache[url];
         return '';
       });
-      cache[url].then(function (objUrl) { if (objUrl) node.src = objUrl; });
+      cache[url].then(function (objUrl) {
+        if (objUrl) node.src = objUrl;
+        // Without a source the browser never fires the error that the slide and preloader wait for.
+        else if (node.tagName === 'IMG') node.dispatchEvent(new Event('error'));
+      });
     };
   }
 
@@ -280,8 +289,11 @@
       img.decoding = 'async';
       if (low) img.fetchPriority = 'low';
       var done = new Promise(function (resolve) {
-        img.addEventListener('load', function () { img.decode().then(resolve, resolve); }, { once: true });
-        img.addEventListener('error', resolve, { once: true });
+        // A stalled picture must let both the nearby slides and the background queue move on.
+        var timer = setTimeout(finish, 10000);
+        function finish() { clearTimeout(timer); resolve(); }
+        img.addEventListener('load', function () { img.decode().then(finish, finish); }, { once: true });
+        img.addEventListener('error', finish, { once: true });
       });
       setMediaSource(img, url);
       return { img: img, done: done };
@@ -313,9 +325,7 @@
       var wanted = new Set(urls);
       held.forEach(function (_, url) { if (!wanted.has(url)) held.delete(url); });
       wanted.forEach(function (url) { if (!held.has(url)) held.set(url, load(url, false)); });
-      // A picture that never arrives does not keep the others waiting for ever.
-      nearby = Promise.race([Promise.all(Array.from(wanted, function (url) { return held.get(url).done; })),
-        new Promise(function (resolve) { setTimeout(resolve, 10000); })]);
+      nearby = Promise.all(Array.from(wanted, function (url) { return held.get(url).done; }));
       return nearby;
     }
     return {
@@ -501,6 +511,15 @@
       };
     }
 
+    // Both text and picture choices draw the check in CSS. Give it words only while it is shown.
+    function markCorrect(row, correct) {
+      if (row.classList.contains('is-correct') === correct) return;
+      row.classList.toggle('is-correct', correct);
+      var label = row.querySelector('.xp-bar-label, .xped-picture-label');
+      if (correct) label.prepend(el('span', 'sr-only xp-correct-text', roomText('presenter.rightAnswer') + ' '));
+      else label.querySelector('.xp-correct-text').remove();
+    }
+
     function choicePoll(block) {
       var entries = block.type === 'myth_fact'
         ? [
@@ -528,7 +547,7 @@
             var n = counts[item.entry.id] || 0;
             // With several answers allowed, a share of the participants says more than a share of the clicks.
             bars.set(item, shown ? countText(n) : '', shown ? n : 0, people);
-            item.row.classList.toggle('is-correct', revealed && item.entry.isCorrect);
+            markCorrect(item.row, revealed && item.entry.isCorrect);
           });
           explanation.hidden = !(revealed && explanation.textContent);
         },
@@ -579,7 +598,7 @@
           body.classList.toggle('is-revealed', revealed);
           grid.querySelectorAll('.xped-picture-card').forEach(function (card) {
             var option = (block.data.options || []).find(function (entry) { return entry.id === card.dataset.option; });
-            card.classList.toggle('is-correct', !!(revealed && option && option.isCorrect));
+            markCorrect(card, !!(revealed && option && option.isCorrect));
           });
           note.textContent = !shown || !block.data.checkupOf ? '' : agg && agg.baseline
             ? roomText('presenter.checkupCounts', { start: agg.baseline.count, now: (agg && agg.count) || 0 }) : roomText('presenter.checkupNoStart');
@@ -1292,6 +1311,13 @@
       Array.prototype.forEach.call(node.querySelectorAll('img'), function (img) {
         img.loading = 'eager';
         img.decoding = 'sync';
+        img.addEventListener('error', function () {
+          var target = img.closest('.xped-crop') || img;
+          if (!img.alt) { target.remove(); return; }
+          var alternative = el('span', 'xp-picture-alt');
+          alternative.append(root.XpedElearningIcons.icon('image', 32), el('span', '', img.alt));
+          target.replaceWith(alternative);
+        }, { once: true });
         var known = !img.hasAttribute('width') && Model.xpedImageSources(img.getAttribute('src') || '');
         if (known) {
           img.width = known.width;
@@ -1658,14 +1684,20 @@
     return parts.map(function (part) { return { lead: part.lead, text: part.text.trim() }; })
       .filter(function (part) { return part.lead || part.text; });
   }
-  /* The notes as paragraphs with their lead in bold, in `host`. */
-  function showNotes(host, text) {
+  /* Start each slide at the top even if the script repeats. Count updates leave the reading position alone. */
+  function showNotes(host, text, session, scroller) {
+    var slide = session.code + '-' + session.currentSlideIndex;
+    if (host.dataset.slide === slide && host.dataset.notes === text) return;
+    host.dataset.slide = slide;
+    host.dataset.notes = text;
     host.replaceChildren.apply(host, noteParts(text).map(function (part) {
       var paragraph = el('p', 'xp-note');
       if (part.lead) paragraph.append(el('strong', 'xp-note-lead', part.lead + ':'), doc.createTextNode(part.text ? ' ' + part.text : ''));
       else paragraph.textContent = part.text;
       return paragraph;
     }));
+    host.scrollTop = 0;
+    if (scroller) scroller.scrollTop = 0;
   }
 
   /* Invented results of 24 people, so an author sees in the editor how a slide looks with answers. The numbers
@@ -1750,7 +1782,7 @@
 
   root.XpedSlideView = {
     create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, targetControls: targetControls,
-    step: step, onLastPage: onLastPage, duringRefresh: duringRefresh,
+    step: step, duringRefresh: duringRefresh,
     mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, joinLineParts: joinLineParts, joinLineText: joinLineText,
     outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,

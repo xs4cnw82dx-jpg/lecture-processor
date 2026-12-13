@@ -2903,6 +2903,7 @@
     "live.profileCount": "{count, plural, one {1 van {total} ingevuld} other {# van {total} ingevuld}}"
   },
   "slide": {
+    "presenter.rightAnswer": "Juist antwoord",
     "presenter.answersReceived": "{count, plural, =0 {0 antwoorden} one {1 antwoord} other {# antwoorden}}",
     "presenter.anonymousNotice": "Deelname is anoniem",
     "presenter.participantsShort": "{count, plural, one {1 deelnemer} other {# deelnemers}}",

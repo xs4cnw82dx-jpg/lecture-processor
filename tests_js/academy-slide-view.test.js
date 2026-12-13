@@ -157,6 +157,26 @@ test('a picture that stays unavailable is left alone after a few tries and asked
   assert.equal(asked, 6);
 });
 
+test('one stalled background picture lets the next picture load after the timeout', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const Image = globalThis.Image;
+  globalThis.Image = class extends EventTarget {};
+  t.after(() => { globalThis.Image = Image; });
+  const requests = [];
+  const loader = globalThis.XpedSlideView.preloader((image, url) => { requests.push(url); });
+  const advance = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  loader.browse(['first', 'next']);
+  await advance(0);
+  await advance(200);
+  assert.deepEqual(requests, ['first']);
+  await advance(10000);
+  await advance(200);
+  assert.deepEqual(requests, ['first', 'next']);
+});
+
 test('a course\'s join line is split around the place of the address, and stored with that place marked', () => {
   const { joinLineParts, joinLineText } = globalThis.XpedSlideView;
   assert.deepEqual(joinLineParts('Of ga naar {address} en vul deze code in.'), { before: 'Of ga naar', after: 'en vul deze code in.' });

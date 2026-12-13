@@ -102,7 +102,7 @@
   };
 
   var View = window.XpedSlideView;
-  var canvas = View.mount(stageEl, { wide: true });
+  var canvas = View.mount(stageEl, { wide: true, onRefit: stageRefitted });
   var setMediaSource = View.mediaSource(function () { return state.client; });
   var slides = View.create({
     uiText: uiText,
@@ -280,12 +280,20 @@
         state.sharedPages = pageKey;
         share.cardPages = pages;
       }
-    }
+    } else state.sharedPages = '';
     return Object.keys(share).length ? share : null;
   }
   function shareParts() {
+    if (state.busy || state.waiting) return;
     var share = partsToShare();
     if (share) patchSession(share);
+  }
+
+  // Opening the drawer or resizing the window can change how many answers fit on one page.
+  function stageRefitted(node) {
+    if (!state.session || node !== state.slideNode) return;
+    updateSlideControls();
+    shareParts();
   }
 
   function clearSaveFeedback() {
@@ -380,9 +388,10 @@
     }
     state.busy = true;
     var next = change;
+    var saved;
     while (next && state.session) {
       state.sending = next.patch;
-      await sendPatch(next, generation);
+      saved = await sendPatch(next, generation);
       if (generation !== state.generation) return;
       next = state.queued.shift();
     }
@@ -391,6 +400,9 @@
     if (state.restartAfterSave) {
       state.restartAfterSave = false;
       if (state.session && state.session.status === 'ended') startAgain();
+    } else if (saved) {
+      // The reply to Show results can be the first time we see the answers and can measure their pages.
+      shareParts();
     }
   }
 
@@ -414,6 +426,7 @@
       state.confirmed = { session: data.session, aggregates: data.aggregates || {} };
       // A newer click is already on screen; its own answer follows.
       if (!state.queued.length) applyPresenterState(data, seq);
+      return true;
     } catch (err) {
       if (generation !== state.generation) return;
       // The next question to the server gets a whole answer, so the screen cannot stay on a state the server never had.
@@ -481,7 +494,7 @@
     broadcastNotes();
     if (updating) return;
     // A slide chosen on another device is divided here, and the others hear how.
-    if (!state.busy) shareParts();
+    shareParts();
     // The course may be presented in another language now, or the last request for it got no answer.
     askLanguage();
   }
@@ -661,12 +674,7 @@
 
   function navigateSlide(delta) {
     if (!state.session || state.session.status === 'ended') return;
-    var patch = View.step(state.session, state.slides.length, state.slideNode, delta);
-    // A beamer that follows the first one goes on after the last page that one stored. The first beamer sends
-    // its own pages with every step, so the pages it measures are the ones the server keeps.
-    if (patch && 'cardPage' in patch && delta > 0 && !leader && View.onLastPage(state.session)) {
-      patch = View.step(Object.assign({}, state.session, { resultsVisible: false }), state.slides.length, state.slideNode, delta);
-    }
+    var patch = View.step(state.session, state.slides.length, state.slideNode, delta, !leader);
     if (!patch) return;
     if ('currentSlideIndex' in patch) state.slideDir = delta < 0 ? 'prev' : 'next';
     patchSession(patch);
@@ -810,7 +818,6 @@
     slideCounterEl.textContent = idx === 0 ? slides.roomText('presenter.lobbyLabel') : (idx + ' / ' + state.slides.length);
 
     btnPrev.disabled = idx <= 0 || isEnded;
-    btnNext.disabled = idx >= state.slides.length || isEnded;
     btnPrev.hidden = btnNext.hidden = btnNotes.hidden = isEnded;
     if (isEnded) clearProjection();
 
@@ -853,10 +860,16 @@
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
     renderStage(slide, idx, isEnded);
+    updateSlideControls();
+    sayCounts();
+  }
+
+  function updateSlideControls() {
+    // The final slide can have another part or page of answers. Only the rendered slide knows.
+    btnNext.disabled = state.session.status === 'ended' || !View.step(state.session, state.slides.length, state.slideNode, 1, !leader);
     // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
     if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
       || !expandedCard.stillShown())) clearCard();
-    sayCounts();
   }
 
   function renderNotes(slide) {
@@ -865,10 +878,7 @@
     var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
     if (shown.text) notesBody.lang = shown.lang;
     else notesBody.removeAttribute('lang');
-    if (notesBody.dataset.notes !== notes) {
-      notesBody.dataset.notes = notes;
-      View.showNotes(notesBody, notes);
-    }
+    View.showNotes(notesBody, notes, state.session);
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
@@ -1006,6 +1016,7 @@
   var countsTimer = 0;
   function sayCounts(quietly) {
     clearTimeout(countsTimer);
+    if (quietly && liveStatusEl.textContent === countsSaid) sayLive('');
     if (!state.session || state.session.status === 'ended') return;
     var slide = currentSlide();
     var people = uiText('presenter.participantsShort', { count: state.participantCount });

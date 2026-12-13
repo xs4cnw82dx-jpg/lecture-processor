@@ -465,6 +465,31 @@ p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) 
 .xp-canvas .xped-image-block { display: flex; gap: 28px; align-items: center; justify-content: center; }
 .xp-canvas .xped-image-block:is(.layout-split-left, .layout-split-right) > * { flex: 1 1 0; min-width: 0; }
 .xp-canvas .xped-image-block.layout-split-right .xped-image-figure { order: 2; }
+/* When a picture is unavailable, the room can still read the author's description. */
+.xp-picture-alt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  max-width: min(760px, 100%);
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  margin-block: auto;
+  padding: 28px 36px;
+  border: 1px solid var(--xp-line);
+  border-radius: var(--ac-radius-surface);
+  background: var(--xp-surface);
+  color: var(--xp-navy);
+  font-size: 26px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.xp-picture-alt .el-icon { color: var(--xp-mint); }
+.xped-picture-art .xp-picture-alt { padding: 8px; border: 0; gap: 6px; font-size: 20px; }
+
 /* The figure is as wide as its picture, so the caption lines up with it. */
 .xp-canvas .xped-image-block .xped-image-figure {
   display: flex;
