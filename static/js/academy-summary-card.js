@@ -93,10 +93,21 @@
   }
 
   function image(src) {
+    if (!src) return Promise.resolve(null);
     return new Promise(function (resolve) {
       var picture = new Image();
-      picture.onload = function () { resolve(picture); };
-      picture.onerror = function () { resolve(null); };
+      // The text and answers are useful even when an illustration never loads.
+      var timeout = setTimeout(function () {
+        picture.removeAttribute('src');
+        finish(null);
+      }, 3000);
+      function finish(result) {
+        clearTimeout(timeout);
+        picture.onload = picture.onerror = null;
+        resolve(result);
+      }
+      picture.onload = function () { finish(picture); };
+      picture.onerror = function () { finish(null); };
       picture.src = src;
     });
   }
@@ -127,43 +138,19 @@
     return Promise.race([qrScripts, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })]);
   }
 
-  /* Pieces of text with a height; they move to a next card when the card is full. */
-  function row(ctx, options) {
-    var indent = options.mark ? 92 : 36;
-    var parts = [];
-    [[options.title, bold(40), 50, NAVY], [options.text, plain(38), 50, INK], [options.strong, bold(38), 50, '#005b99']].forEach(function (part) {
-      if (!part[0]) return;
-      ctx.font = part[1];
-      wrap(ctx, part[0], ROOM - indent - 36).forEach(function (line) { parts.push({ line: line, font: part[1], height: part[2], color: part[3] }); });
-    });
-    var height = parts.reduce(function (sum, part) { return sum + part.height; }, 0) + 56;
-    return {
-      text: [options.title, options.text, options.strong].filter(Boolean).map(function (part) { return /[.!?]$/.test(part) ? part : part + '.'; }).join(' '),
-      height: Math.max(height, options.mark ? 112 : 0) + 20,
-      draw: function (y) {
-        var full = this.height - 20;
-        panel(ctx, LEFT, y, ROOM, full);
-        if (options.mark) options.mark(LEFT + 46, y + full / 2);
-        var at = y + (full - (height - 56)) / 2;
-        parts.forEach(function (part) {
-          ctx.font = part.font;
-          ctx.fillStyle = part.color;
-          ctx.fillText(part.line, LEFT + indent, at + part.height * 0.76);
-          at += part.height;
-        });
-      },
-    };
-  }
-
   async function makeCards(given) {
     var content = complete(given);
     if (document.fonts && document.fonts.load) {
       await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
     }
     // The logo with light letters for the navy bar at the top of each card.
-    var logo = await image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg');
-    var drawings = await Promise.all([content.picture || DRAWING, '/static/images/xped/xped-wandelen.png',
-      '/static/images/xped/gesprek.png', '/static/images/xped/xped-esther.png'].map(image));
+    var [logo, pointsArt, planArt, helpArt, answersArt] = await Promise.all([
+      image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg'),
+      image(content.points.length && (content.picture || DRAWING)),
+      image(content.plan && '/static/images/xped/xped-wandelen.png'),
+      image((content.help.length || content.note) && '/static/images/xped/gesprek.png'),
+      image(content.answers.length && '/static/images/xped/xped-esther.png'),
+    ]);
     var pages = [];
     var ctx;
     var title = function (key) { return titleOf(content, key); };
@@ -203,20 +190,44 @@
       return made;
     }
 
-    function flow(kind, heading, make) {
+    // Keep an entry together when it fits a card. Longer answers continue in measured lines on the next one.
+    function flow(kind, heading, entries, art) {
       var current = page(heading, kind);
-      var pieces = make(ctx);
-      for (var index = 0; index < pieces.length; index++) {
-        if (current.y + pieces[index].height > BOTTOM + 20 && current.y > TOP) {
-          current = page(heading, kind);
-          // Pieces draw on the card that is open now.
-          pieces = make(ctx);
+      var lineHeight = 50, padding = 28;
+      var capacity = Math.floor((BOTTOM - TOP - 2 * padding) / lineHeight);
+      entries.forEach(function (entry) {
+        var indent = entry.mark ? 92 : 36;
+        var lines = [];
+        function add(text, font, color) {
+          if (!text) return;
+          ctx.font = font;
+          wrap(ctx, text, ROOM - indent - 36).forEach(function (line) {
+            lines.push({ text: line, font: font, color: color });
+          });
         }
-        pieces[index].draw(current.y);
-        current.y += pieces[index].height;
-        current.text.push(pieces[index].text);
-      }
-      return current;
+        add(entry.title, bold(40), NAVY);
+        add(entry.text, plain(38), INK);
+        add(entry.strong, bold(38), '#005b99');
+        for (var start = 0; start < lines.length; start += capacity) {
+          var piece = lines.slice(start, start + capacity);
+          var height = Math.max(piece.length * lineHeight + 2 * padding, entry.mark ? 112 : 0);
+          if (current.y + height > BOTTOM) current = page(heading, kind);
+          panel(ctx, LEFT, current.y, ROOM, height);
+          if (!start && entry.mark) entry.mark(LEFT + 46, current.y + height / 2);
+          var at = current.y + (height - piece.length * lineHeight) / 2;
+          piece.forEach(function (line) {
+            ctx.font = line.font;
+            ctx.fillStyle = line.color;
+            ctx.fillText(line.text, LEFT + indent, at + lineHeight * 0.76);
+            at += lineHeight;
+          });
+          current.y += height + 20;
+          var words = lines.length > capacity ? piece.map(function (line) { return line.text; })
+            : [entry.title, entry.text, entry.strong].filter(Boolean).map(function (text) { return /[.!?]$/.test(text) ? text : text + '.'; });
+          current.text.push(words.join(' '));
+        }
+      });
+      decorate(current, art);
     }
 
     // One picture fills the room that is left, never cut off.
@@ -247,32 +258,32 @@
     }
 
     if (content.points.length) {
-      decorate(flow('points', title('points'), function (pen) {
-        return content.points.map(function (point, index) { return row(pen, { text: point, mark: badge('#1fe4a9', String(index + 1)) }); });
-      }), drawings[0]);
+      flow('points', title('points'), content.points.map(function (point, index) {
+        return { text: point, mark: badge('#1fe4a9', String(index + 1)) };
+      }), pointsArt);
     }
-    if (content.balance) await balancePages();
+    for (var balance of content.balances) await balancePages(balance);
     if (content.plan) {
-      decorate(flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'), function (pen) { return content.plan.items.map(function (item) { return row(pen, { text: item, mark: box }); }); }), drawings[1]);
+      flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'),
+        content.plan.items.map(function (item) { return { text: item, mark: box }; }), planArt);
     }
     if (content.help.length || content.note) {
-      decorate(flow('help', title('help'), function (pen) {
-        return content.help.map(function (item) { return row(pen, { title: item.name, text: item.detail, strong: item.contact }); })
-          .concat(content.note ? [row(pen, { text: content.note })] : []);
-      }), drawings[2]);
+      var contacts = content.help.map(function (item) { return { title: item.name, text: item.detail, strong: item.contact }; });
+      if (content.note) contacts.push({ text: content.note });
+      flow('help', title('help'), contacts, helpArt);
     }
     if (content.answers.length) {
-      decorate(flow('answers', title('answers'), function (pen) {
-        return content.answers.map(function (entry) { return row(pen, { title: entry.heading, text: entry.items.join(' · ') }); });
-      }), drawings[3]);
+      flow('answers', title('answers'), content.answers.map(function (entry) {
+        return { title: entry.heading, text: entry.items.join(' · ') };
+      }), answersArt);
     }
 
     // The scale with all names below it; names that do not fit any more get a card of their own.
-    async function balancePages() {
+    async function balancePages(balance) {
       var Balance = root.XpedBalance;
-      var sides = content.balance.sides;
-      var titles = content.balance.titles;
-      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors, otherColor: content.balance.otherColor });
+      var sides = balance.sides;
+      var titles = balance.titles;
+      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: balance.colors, otherColor: balance.otherColor });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
@@ -292,7 +303,7 @@
           var x = LEFT + index * (column + 40);
           var at = y + 40;
           ctx.font = bold(38);
-          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text'], CARD_GROUND);
+          ctx.fillStyle = readable(Balance.sideColours(balance.colors)[side + 'Text'], CARD_GROUND);
           ctx.fillText(titles[side], x, at);
           current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
           at += 16;
@@ -302,9 +313,9 @@
             if (at + lines.length * 42 > BOTTOM + 22) break;
             ctx.beginPath();
             ctx.arc(x + 16, at + 30, 5 + Balance.scoreFor(rest[side][0]) * 2, 0, Math.PI * 2);
-            ctx.fillStyle = Balance.colour(Balance.groupFor(rest[side][0]), content.balance.otherColor);
+            ctx.fillStyle = Balance.colour(Balance.groupFor(rest[side][0]), balance.otherColor);
             ctx.fill();
-            if (Balance.ringed(Balance.groupFor(rest[side][0]), content.balance.otherColor)) {
+            if (Balance.ringed(Balance.groupFor(rest[side][0]), balance.otherColor)) {
               ctx.beginPath();
               ctx.arc(x + 16, at + 30, (5 + Balance.scoreFor(rest[side][0]) * 2) * 0.55, 0, Math.PI * 2);
               ctx.lineWidth = 3;
@@ -317,13 +328,12 @@
           }
         });
       }
-      await tipPage();
+      await tipPage(postsOf(balance));
     }
 
     /* Posts on Instagram for what counts a lot, on cards of their own with at most three each: the glyph, the
        account, the title of the post and a code to scan. Without a code the address of the post stands there instead. */
-    async function tipPage() {
-      var all = postsOf(content.balance);
+    async function tipPage(all) {
       if (!all.length) return;
       var text = root.XpedBalance.words(content.lang);
       var maker = await qrMaker();
@@ -415,6 +425,8 @@
   /* Missing parts are simply left out. */
   function complete(given) {
     var content = Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [], titles: {} }, given);
+    // Live sessions and the author's example pass a single balance.
+    content.balances = content.balances || (content.balance ? [content.balance] : []);
     // The name of the expedition, unless the author wrote another one above the cards.
     content.title = (content.titles && content.titles.course) || content.title;
     return content;
@@ -458,7 +470,7 @@
   }
   /* The side colours go into a stylesheet of their own: the page's policy allows no style attributes. */
   var paperSheet = null;
-  function paperColours(id, colours) {
+  function paperColours(id, balances) {
     if (!paperSheet) {
       if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
       try {
@@ -466,7 +478,11 @@
         document.adoptedStyleSheets = document.adoptedStyleSheets.concat(paperSheet);
       } catch (_) { paperSheet = null; return; }
     }
-    paperSheet.replaceSync('#' + id + '{' + Object.keys(colours).map(function (side) { return '--xs-print-' + side + ':' + colours[side]; }).join(';') + '}');
+    paperSheet.replaceSync(balances.map(function (balance, index) {
+      var tint = root.XpedBalance.sideColours(balance.colors);
+      return '#' + id + '-balance-' + index + '{--xs-print-load:' + readable(tint.loadText, PAPER_SAND)
+        + ';--xs-print-resource:' + readable(tint.resourceText, PAPER_SAND) + '}';
+    }).join('\n'));
   }
 
   /* A code to scan for the address, or null when the QR maker is not there. */
@@ -567,13 +583,10 @@
       block('points', titleOf(content, 'points'), [points]);
     }
 
-    if (content.balance) {
+    if (content.balances.length) paperColours(page.id, content.balances);
+    content.balances.forEach(function (balance, index) {
       var Balance = root.XpedBalance;
-      var balance = content.balance;
       var figure = Balance.figure(balance.sides, { variant: 'scale', lang: lang, colors: balance.colors, otherColor: balance.otherColor });
-      // The names of the sides in the colours the drawing gives them, dark enough for white paper.
-      var tint = Balance.sideColours(balance.colors);
-      paperColours(page.id, { load: readable(tint.loadText, PAPER_SAND), resource: readable(tint.resourceText, PAPER_SAND) });
       var picture = el('div', 'xs-print-figure');
       picture.append(figure);
       var sides = el('div', 'xs-print-sides');
@@ -599,6 +612,7 @@
       // The drawing and the two sides make one sand block. With long lists the sides may start on the next sheet;
       // the heading always stays with the drawing, and the sides never split.
       var part = el('section', 'xs-print-section xs-print-balance');
+      part.id = page.id + '-balance-' + index;
       part.dataset.part = 'balance';
       var top = el('div', 'xs-print-lead xs-print-block');
       top.append(heading(titleOf(content, 'balance')), picture);
@@ -642,7 +656,7 @@
         // Three fit one row, with the code above the words on an upright sheet; more are two by two.
         rows('tips', tipText.tipsTitle, cards, cards.length === 3 ? 3 : Math.min(2, cards.length), scanned ? el('p', 'xs-print-footnote', tipText.qrFooter) : null);
       }
-    }
+    });
 
     if (content.plan) {
       var steps = el('ul', 'xs-print-steps');
@@ -796,6 +810,7 @@
     var swipe = el('p', 'xs-swipe', text.swipe);
     var save = el('button', 'xped-btn xped-btn-primary xs-save', touch ? text.save : text.download);
     save.type = 'button';
+    save.disabled = true;
     var pdf = el('button', 'xped-btn xped-btn-secondary xs-pdf', text.pdf);
     pdf.type = 'button';
     // The shared notice (academy-base.css): working, done, or what to do instead.
@@ -815,8 +830,10 @@
       buttons.append(more);
     });
     box.append(strip, swipe, buttons, status);
-    if (postsOf(content.balance).length) box.append(tipLinks(postsOf(content.balance), content.lang));
+    var tips = content.balances.flatMap(postsOf);
+    if (tips.length) box.append(tipLinks(tips, content.lang));
     var cards = [];
+    var previews = [];
     swipe.hidden = true;
 
     if (inApp) box.append(el('p', 'xs-how', text.inApp));
@@ -828,8 +845,24 @@
       box.append(how);
     }
 
+    // The player, live phone and editor all mount the panel synchronously. A panel owns its preview URLs,
+    // while active downloads use separate URLs with their own lifetime.
+    queueMicrotask(function () {
+      if (!box.isConnected) return;
+      var removal = new MutationObserver(function () {
+        if (box.isConnected) return;
+        removal.disconnect();
+        previews.forEach(function (url) { URL.revokeObjectURL(url); });
+        var paper = document.querySelector('.xs-print');
+        if (paper && paper._panel === box) paper.remove();
+      });
+      removal.observe(document.body, { childList: true, subtree: true });
+    });
+
     makeCards(content).then(function (made) {
+      if (!box.isConnected) return;
       cards = made;
+      save.disabled = !cards.length;
       // Only the note that the cards are being made goes; what a tap said stays.
       if (status.textContent === text.making) say('');
       swipe.hidden = made.length < 2;
@@ -840,6 +873,7 @@
         picture.width = card.width;
         picture.height = card.height;
         picture.src = URL.createObjectURL(card.blob);
+        previews.push(picture.src);
         picture.alt = fill(text.cardOf, { n: index + 1, total: made.length }) + '. ' + card.heading + ': ' + card.text;
         figure.append(picture);
         if (made.length > 1) {
