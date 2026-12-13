@@ -266,6 +266,7 @@
 
   function showWait(text) {
     session = undefined;
+    beamerAt = 0;
     $('xpn-wait').hidden = false;
     $('xpn-shell').hidden = true;
     $('xpn-wait-label').hidden = !!text;
@@ -373,9 +374,10 @@
     live = {};
     etag = nowKey = nextKey = '';
   }
-  async function findSession() {
+  async function findSession(expectedCode) {
     lastSearch = Date.now();
     const { data } = await request(courseApi + '/live-sessions' + (contextLoaded ? '' : '?context=1'));
+    if (expectedCode && data.session?.code !== expectedCode) return false;
     if (data.expedition) setCourseContext(true, data.expedition.title);
     if (!data.session) { showWait(); return false; }
     await adopt(data);
@@ -438,16 +440,18 @@
   if (channel) {
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
-      if (msg.type === 'ack') waiting.get(msg.id)?.();
+      if (msg.type === 'ack' && session && msg.code === session.code) waiting.get(msg.id)?.();
       // The beamer here heard from the server, also when nothing changed.
       if (msg.type === 'heartbeat' && session && msg.code === session.code) beamerAt = Date.now();
       if (msg.type !== 'state' || !client || !presenterUid) return;
-      beamerAt = Date.now();
       if (!session || session.code !== msg.session.code) {
+        // An older closing screen can still answer our greeting. Only follow a new, running meeting.
+        if (msg.session.status === 'ended') return;
         try {
-          if (!await findSession() || session.code !== msg.session.code) return;
+          if (!await findSession(msg.session.code)) return;
         } catch (_) { return; }
       }
+      beamerAt = Date.now();
       etag = '';
       apply({ ...msg, serverNow: msg.serverNow || 0 });
       if (msg.session.status !== 'ended' && !polling) schedule(2000);
@@ -457,11 +461,13 @@
   /* The beamer in this browser answers at once. Without an answer the server makes the change. */
   function askBeamer(change) {
     if (!channel || !beamerAt) return Promise.resolve(false);
+    const code = session.code;
     const id = String(Math.random());
     return new Promise(resolve => {
-      const giveUp = setTimeout(() => { waiting.delete(id); resolve(false); }, 400);
+      // Only fall back to the server if the command still belongs to the current meeting.
+      const giveUp = setTimeout(() => { waiting.delete(id); resolve(session?.code !== code); }, 400);
       waiting.set(id, () => { clearTimeout(giveUp); waiting.delete(id); resolve(true); });
-      channel.postMessage({ type: 'change', id, ...change });
+      channel.postMessage({ type: 'change', id, code, ...change });
     });
   }
   async function change(patch) {

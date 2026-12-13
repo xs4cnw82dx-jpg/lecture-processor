@@ -794,7 +794,15 @@
             var read = known.read = el('button', 'xp-read-card', uiText('presenter.readCard'));
             read.type = 'button';
             read.hidden = true;
-            read.addEventListener('click', function () { options.onReadCard({ text: known.full, question: questionOf(block) }); });
+            read.addEventListener('click', function () {
+              var full = known.full;
+              options.onReadCard({
+                id: item.id, text: full, question: questionOf(block),
+                stillShown: function () {
+                  return note.isConnected && !note.hidden && !note.classList.contains('is-hidden') && known.full === full;
+                },
+              });
+            });
             foot.append(read);
           }
           if (options.onHideReflection) {
