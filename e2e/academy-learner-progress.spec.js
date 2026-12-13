@@ -104,6 +104,62 @@ for (const delayedExit of [false, true]) {
   });
 }
 
+for (const legacy of [true, false]) {
+  test(legacy ? 'an older player overwriting local progress cannot prevent a later withdrawal'
+    : 'a full browser store cannot prevent a later withdrawal', async ({ academyPage: page, academyOrigin }) => {
+    const course = await open(page, academyOrigin, { language: legacy ? 'de' : 'nl' });
+    await saveColour(page, course, 'Rood');
+    const previous = await page.evaluate(full => {
+      const key = Object.keys(localStorage).find(name => name.endsWith(':group:default'));
+      const record = JSON.parse(localStorage.getItem(key));
+      if (full) Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+      delete record.answerRevision;
+      delete record.answerEdits;
+      return { key, record };
+    }, !legacy);
+    const latest = submit(page, body => body.answers[course.colour] === 'Blauw');
+    await answer(page).selectText();
+    await answer(page).pressSequentially('Blauw');
+    expect((await latest).ok()).toBe(true);
+    if (legacy) await page.evaluate(({ key, record }) => localStorage.setItem(key, JSON.stringify(record)), previous);
+    const other = await course.otherTab();
+    const resumed = submit(other);
+    await resume(other);
+    expect((await resumed).ok()).toBe(true);
+    await expect(answer(other)).toHaveValue('Rood');
+    expect((await course.report()).blockStats[course.colour].samples).toEqual(['Blauw']);
+    await expect(other.getByRole('alert')).toContainText(legacy ? 'neuere Antworten' : 'nieuwere antwoorden');
+    await saveColour(other, course, '');
+    expect((await course.report()).blockStats[course.colour].samples).toEqual([]);
+    await expect(other.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('editing before the first reply cannot restore a stale score from a full browser store', async ({ academyPage: page, academyOrigin }) => {
+  const course = await open(page, academyOrigin, { twoSteps: true });
+  const vote = async score => {
+    const sent = submit(page, body => body.answers[course.score] === score);
+    await page.getByRole('radio', { name: String(score), exact: true }).click();
+    expect((await sent).ok()).toBe(true);
+  };
+  await vote(2);
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; });
+  await vote(9);
+  const other = await course.otherTab();
+  await other.clock.install();
+  await other.clock.pauseAt(Date.now() + 1000);
+  await resume(other);
+  await expect(other.getByRole('radio', { name: '2', exact: true })).toBeChecked();
+  await advance(other);
+  const saved = submit(other, body => body.answers[course.colour] === 'Groen');
+  await answer(other).fill('Groen');
+  await other.clock.runFor(500);
+  expect((await saved).ok()).toBe(true);
+  const report = await course.report();
+  expect(report.blockStats[course.colour].samples).toEqual(['Groen']);
+  expect(report.blockStats[course.score].average).toBe(9);
+});
+
 test('resuming a private tab leaves a newer sharing session usable', async ({ academyPage: first, academyOrigin }) => {
   const course = await open(first, academyOrigin, { sharing: false });
   expect((await first.request.post(course.api + '/sharing', { headers, data: {

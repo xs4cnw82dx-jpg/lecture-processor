@@ -41,6 +41,7 @@
   var groupKeyPrefix = storageKey + ':group:';
   var groupProgressKey = groupKeyPrefix + cohort;
   var consentKey = groupProgressKey + ':consent';
+  var revisionKey = groupProgressKey + ':revision';
   var lastProgress = null;
   var consentOnOpen = null;
   var state = {
@@ -54,6 +55,8 @@
     consentStored: false,
     sharedAnswers: Object.create(null),
     answerRevision: 0,
+    answerEdits: Object.create(null),
+    savedRevision: 0,
     sharedVisits: [],
     view: 'start',
     navDir: 'next',
@@ -131,6 +134,24 @@
   function loadSharedAnswers(saved) {
     state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
     state.answerRevision = Number.isSafeInteger(saved.answerRevision) && saved.answerRevision >= 0 ? saved.answerRevision : 0;
+    if (academyPlayer) {
+      state.answerEdits = Object.assign(Object.create(null), saved.answerEdits);
+      rememberSavedRevision(0);
+    }
+  }
+
+  // An older player can replace the whole progress record. Keep the last confirmed
+  // revision separately, scoped to this grant, without copying any answers.
+  function rememberSavedRevision(revision) {
+    if (Number.isSafeInteger(revision)) state.savedRevision = Math.max(state.savedRevision, revision);
+    try {
+      var saved = JSON.parse(localStorage.getItem(revisionKey));
+      if (saved?.sessionId === state.sessionId && Number.isSafeInteger(saved.revision) && saved.revision >= state.savedRevision) {
+        state.savedRevision = saved.revision;
+      } else if (state.savedRevision > 0) {
+        localStorage.setItem(revisionKey, JSON.stringify({ sessionId: state.sessionId, revision: state.savedRevision }));
+      }
+    } catch (_err) { /* The next response also carries the confirmed revision if storage is full. */ }
   }
 
   function loadLocalProgress() {
@@ -234,6 +255,7 @@
         sessionId: state.sessionId,
         sharedAnswers: state.sharedAnswers,
         answerRevision: academyPlayer && isSharing() ? state.answerRevision : undefined,
+        answerEdits: academyPlayer && isSharing() ? state.answerEdits : undefined,
         sharedVisits: state.sharedVisits,
         answers: state.answers,
         peerDisclosureTypes: state.peerDisclosureTypes,
@@ -285,6 +307,8 @@
     state.sessionId = 'lrn_' + crypto.randomUUID();
     state.sharedAnswers = Object.create(null);
     state.answerRevision = 0;
+    state.answerEdits = Object.create(null);
+    state.savedRevision = 0;
     state.sharedVisits = [];
     state.peerDisclosureTypes = Object.create(null);
     state.stepComments = [];
@@ -302,6 +326,7 @@
       if (state.consent) localStorage.setItem(consentKey, JSON.stringify(state.consent));
       else localStorage.removeItem(consentKey);
       state.consentStored = !!state.consent;
+      if (academyPlayer) localStorage.removeItem(revisionKey);
     } catch (_err) { state.canSaveLocally = false; }
     saveLocalProgress();
   }
@@ -323,6 +348,7 @@
       language: state.lang,
       answers: state.sharedAnswers,
       answerRevision: academyPlayer ? state.answerRevision : undefined,
+      answerEdits: academyPlayer ? state.answerEdits : undefined,
       peerDisclosureTypes: state.peerDisclosureTypes,
       visitedStepIds: state.sharedVisits,
       completed: completed,
@@ -361,6 +387,10 @@
       }
       if (response.ok) {
         if (grantIsCurrent(grant) && refreshProgress()) {
+          if (academyPlayer) {
+            rememberSavedRevision(Number(response.headers.get('X-Xped-Answer-Revision')));
+            updateAnswerNotice();
+          }
           if (draftComment) state.stepComments.push(draftComment);
           if (!academyPlayer || state.answerRevision === sentRevision) markSynced(finished);
           if (draftComment) saveLocalProgress();
@@ -710,6 +740,18 @@
     return box;
   }
 
+  function updateAnswerNotice() {
+    var stack = mainEl.querySelector('.xped-blocks-stack');
+    if (!stack || state.view !== 'step') return;
+    var warning = mainEl.querySelector('.el-older-answers');
+    if (state.savedRevision > state.answerRevision) {
+      if (warning) return;
+      warning = notice('error', uiText('learnerProgress.olderAnswers'));
+      warning.classList.add('el-older-answers');
+      stack.prepend(warning);
+    } else if (warning) warning.remove();
+  }
+
   function renderStep() {
     mainEl.classList.add('is-step-view');
     var exp = state.exp;
@@ -819,8 +861,12 @@
           else delete state.peerDisclosureTypes[bid];
           if (canShareBlock(bid)) {
             state.sharedAnswers[bid] = val;
-            // Version the edit itself. Navigation, retries and page-exit saves repeat the same snapshot.
-            if (academyPlayer) state.answerRevision++;
+            if (academyPlayer) {
+              // Only deliberate edits advance the revision. The clock also covers an edit made
+              // before the first reply when browser storage missed an earlier save.
+              state.answerRevision = Math.max(Date.now(), state.answerRevision + 1, state.savedRevision + 1);
+              state.answerEdits[bid] = state.answerRevision;
+            }
           }
           state.answers[bid] = val;
           // Progressive Disclosure: unlock only when a meaningful answer exists (UX-077)
@@ -869,6 +915,7 @@
     nav.appendChild(nextBtn);
     card.appendChild(nav);
     mainEl.appendChild(card);
+    if (academyPlayer) updateAnswerNotice();
 
     if (isSharing() && exp.shareOptions.allowStepComments) {
       var revWrap = document.createElement('div');

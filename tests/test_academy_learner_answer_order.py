@@ -45,6 +45,27 @@ def test_older_saves_keep_the_latest_answer_and_its_peer_visibility(academy, lat
     assert client.get(public + '/aggregates/wc1').json['aggregate']['words'] == [{'word': 'laatste', 'count': 1}]
 
 
+@pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)
+def test_stale_resume_can_recover_without_restoring_an_unedited_answer(academy):
+    client = academy.client
+    token = publish(client)['share']['token']
+
+    def save(revision, answers, edits):
+        response = submit(client, token, sessionId='learner_recover', answers=answers,
+                          answerRevision=revision, answerEdits=edits)
+        assert response.status_code == 200
+        assert 'answers' not in response.json
+        return response.headers.get('X-Xped-Answer-Revision')
+
+    assert save(3, {'wc1': ['rood']}, {'wc1': 3}) == '3'
+    assert save(8, {'wc1': []}, {'wc1': 8}) == '8'
+    # A browser with outdated storage resumes and then edits a different question.
+    assert save(3, {'wc1': ['rood']}, {'wc1': 3}) == '8'
+    assert save(9, {'wc1': ['rood'], 'mf1': 'myth'}, {'wc1': 3, 'mf1': 9}) == '9'
+    [stored] = academy.store.list('elearning_responses')
+    assert stored['answers'] == {'mf1': 'myth'}
+
+
 def test_outside_academy_answers_keep_the_existing_submission_order(setup):
     client, store = setup
     course = _create_sample(client)
@@ -54,5 +75,6 @@ def test_outside_academy_answers_keep_the_existing_submission_order(setup):
             'sessionId': 'learner_answers', 'answers': {'blk_mf': answer}, 'answerRevision': revision,
         })
         assert result.status_code == 200
+        assert 'X-Xped-Answer-Revision' not in result.headers
     [row] = store.list('elearning_responses')
     assert row['answers'] == {'blk_mf': 'myth'} and 'answerRevision' not in row

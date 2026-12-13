@@ -2048,6 +2048,12 @@ def public_submit_response(runtime, share_token: str):
             revision = body.get('answerRevision')
             if (isinstance(incoming_answers, dict) and type(revision) is int and 0 <= revision < 2 ** 53
                     and (answer_revision is None or revision > answer_revision)):
+                # Another tab may have lost its latest local snapshot. A deliberate edit to
+                # one question must not restore older answers elsewhere in the course.
+                edits = body.get('answerEdits')
+                if answer_revision is not None and isinstance(edits, dict):
+                    incoming_answers = {bid: value for bid, value in incoming_answers.items()
+                                        if type(edits.get(bid)) is int and answer_revision < edits[bid] <= revision}
                 answer_revision = revision
             elif answer_revision is not None:
                 incoming_answers = None
@@ -2153,11 +2159,14 @@ def public_submit_response(runtime, share_token: str):
         if any(_shared_answer_withdrawn(previous, peer_answers.get(bid)) for bid, previous in (old.get('peerAnswers') or {}).items()):
             version += 1
             tx.update_fields(_exp_path(exp['id']), {'_peerWithdrawalVersion': version})
-        return (exp['id'], (field, scope), version), doc_id, peer_answers
+        return (exp['id'], (field, scope), version), doc_id, peer_answers, answer_revision
 
-    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
+    course_key, doc_id, peer_answers, answer_revision = _store(runtime).atomic(save)
     _remember_peer_answers(course_key, doc_id, ts, peer_answers)
-    return jsonify(saved=True, updatedAt=ts)
+    response = jsonify(saved=True, updatedAt=ts)
+    if answer_revision is not None:
+        response.headers['X-Xped-Answer-Revision'] = str(answer_revision)
+    return response
 
 
 def _aggregate_block(block: dict, values: list) -> dict:
