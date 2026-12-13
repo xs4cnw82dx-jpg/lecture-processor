@@ -2880,6 +2880,8 @@
     "live.autoSaved": "Gesendet · Sie können noch ändern",
     "live.sending": "Wird gesendet…",
     "live.retry": "Noch nicht gesendet. Ihre Antwort bleibt gespeichert.",
+    "live.draftUnsent": "Noch nicht gesendet.",
+    "live.closedUnsent": "Ihre Antwort wurde nicht gesendet. Die Frage ist geschlossen.",
     "live.tryAgain": "Erneut",
     "live.multiHint": "Mehrere Antworten möglich",
     "live.draftKept": "Der Vortrag geht weiter. Ihr Text ist gespeichert.",
