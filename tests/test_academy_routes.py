@@ -138,15 +138,17 @@ def test_learner_errors_keep_a_local_notice_without_reopening_the_course(academy
     assert page.xpath('//a[starts-with(@href,"/")]/@href') == ['/start/printed-token?lang=de&cohort=west']
 
 
-@pytest.mark.parametrize('path', ('/start', '/start/', '/start/bad', '/start/bad/privacy',
+@pytest.mark.parametrize('path', ('/start', '/start/', '/start///', '/start///unknown', '/start/bad', '/start/bad/privacy',
                                   '/start/invalid%20token', '/start/invalid/extra'))
 def test_malformed_course_links_offer_a_notice_without_repeating_invalid_values(academy, path):
     client, _ = academy
     client.set_cookie('xped-language', 'nl')
     response = client.get(path + '?lang=de&cohort=ignored')
     assert response.status_code == 404
-    assert 'fontshare' not in response.text
-    link, = html.fromstring(response.data).xpath('//footer/a/@href')
+    error = html.fromstring(response.data)
+    assert error.get('lang') == 'de' and 'fontshare' not in response.text
+    assert not error.xpath('//*[@id="academy-firebase-config"]')
+    link, = error.xpath('//footer/a/@href')
     assert link == '/start/privacy?lang=de'
     notice = client.get(link)
     assert notice.status_code == 200

@@ -166,9 +166,7 @@ def settings():
     return render_template('academy/settings.html', academy_view='settings')
 
 
-# Incomplete and broken links should also reach the learner's own error page.
-@academy_pages.get('/start', defaults={'share_token': ''}, strict_slashes=False)
-@academy_pages.get('/start/<path:share_token>')
+@academy_pages.get('/start/<share_token>')
 def player(share_token):
     return elearning.public_player_page(share_token)
 
@@ -182,19 +180,20 @@ def _course_link(share_token):
     return dict(share_token=share_token, cohort=cohort if re.fullmatch(r'[a-zA-Z0-9_.-]{1,48}', cohort) else None)
 
 
-def learner_error(share_token, error):
+def render_learner_error(share_token, error):
+    g.academy_player_language = learner_language(LANGUAGES)
     privacy_url = url_for('academy.player_privacy', lang=g.academy_player_language, **_course_link(share_token))
-    return render_template('academy/learner_error.html', academy_player_error=error, privacy_url=privacy_url), error['status']
+    return render_template('academy/learner_error.html', academy_player_error=error, privacy_url=privacy_url)
 
 
 @academy_pages.get('/start/privacy')
 @academy_pages.get('/start/<share_token>/privacy')
 def player_privacy(share_token=''):
     # A broken link still offers the course notice, without a return link to an invalid address.
-    g.academy_player_language = learner_language(LANGUAGES)
     course = _course_link(share_token)
     if share_token and not course:
-        return learner_error(share_token, {'status': 404})
+        abort(404)
+    g.academy_player_language = learner_language(LANGUAGES)
     back = url_for('academy.player', lang=g.academy_player_language, **course) if course else None
     return render_template('academy/participant_privacy.html', academy_view='live_join', course_back=back)
 
