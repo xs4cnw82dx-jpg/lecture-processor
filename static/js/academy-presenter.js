@@ -49,6 +49,7 @@
   var endDialog = doc.getElementById('xp-end-dialog');
   var keysDialog = doc.getElementById('xp-keys-dialog');
   var cardDialog = doc.getElementById('xp-card-dialog');
+  var expandedCard = null;
 
   var state = {
     client: null,
@@ -113,6 +114,7 @@
     onHideReflection: function (id) { patchSession({ toggleHideReflection: id }); },
     // A written answer that is cut short on the slide is shown whole, large, over the slide.
     onReadCard: function (card) {
+      expandedCard = card;
       doc.getElementById('xp-card-dialog-title').textContent = card.question || uiText('presenter.readCard');
       doc.getElementById('xp-card-dialog-text').textContent = card.text;
       if (!cardDialog.open) cardDialog.showModal();
@@ -138,15 +140,23 @@
   var channel = typeof BroadcastChannel === 'function'
     ? new BroadcastChannel('xped-presenter-' + expeditionId)
     : null;
-  // With two beamers of this course open in one browser, only the first carries out what the
-  // presenter screen asks; the others only show. The browser hands the turn on when that tab closes.
-  var leader = !(navigator.locks && navigator.locks.request);
-  if (!leader) {
-    navigator.locks.request('xped-beamer-' + expeditionId, function () {
+  // Only one beamer per meeting carries out a command. An earlier meeting may still be on its closing card.
+  var leader = false;
+  var releaseLead = null;
+  function leadMeeting() {
+    var generation = state.generation;
+    function takeLead() {
+      if (generation !== state.generation) return;
       leader = true;
       broadcastNotes();
-      return new Promise(function () {});
-    }).catch(function () { leader = true; });
+      shareParts();
+    }
+    if (!navigator.locks || !navigator.locks.request) return takeLead();
+    navigator.locks.request('xped-beamer-' + expeditionId + '-' + state.session.code, function () {
+      if (generation !== state.generation) return;
+      takeLead();
+      return new Promise(function (resolve) { releaseLead = resolve; });
+    }).catch(takeLead);
   }
 
 
@@ -199,9 +209,12 @@
       var msg = event.data || {};
       if (!state.session || !leader) return;
       if (msg.type === 'hello') broadcastNotes();
-      if (msg.type !== 'change') return;
-      channel.postMessage({ type: 'ack', id: msg.id });
-      if (msg.showQR) openQrModal();
+      if (msg.type !== 'change' || msg.code !== state.session.code) return;
+      channel.postMessage({ type: 'ack', id: msg.id, code: state.session.code });
+      if (msg.showQR) {
+        if (qrDialog.open) clearQrModal();
+        else openQrModal();
+      }
       else if (msg.restart) startAgain();
       // This screen knows how its slide is divided, so it takes the step itself.
       else if (msg.step) navigateSlide(msg.step);
@@ -295,6 +308,10 @@
 
   function resetSessionWork() {
     state.generation++;
+    leader = false;
+    if (releaseLead) releaseLead();
+    releaseLead = null;
+    clearProjection();
     stopPolling();
     stopPictures();
     clearSaveFeedback();
@@ -319,6 +336,10 @@
 
   async function patchSession(patch) {
     if (!state.session) return;
+    // A delayed command from the notes must not even briefly show the answer to another question.
+    var target = 'currentSlideIndex' in patch ? patch.currentSlideIndex : state.session.currentSlideIndex;
+    if (patch.controlsFor && (patch.controlsFor.slide !== target || patch.controlsFor.stepId !== stepAt(target))) return;
+    patch = View.targetControls(patch, state.session, currentSlide());
     // A slide is named by its step as well: when a colleague moved slides meanwhile, the server finds the one meant.
     if ('currentSlideIndex' in patch) patch = Object.assign({}, patch, { currentStepId: stepAt(patch.currentSlideIndex) });
     var generation = state.generation;
@@ -346,9 +367,10 @@
     broadcastNotes();
     var change = { patch: patch, intent: intent };
     if (state.busy) {
-      // Settings may share a request. Send each moderation click separately and in order.
+      // Start a new request at every slide change. A reveal or lock queued before it belongs to the old slide.
+      // Moderation clicks must also reach the server separately and in order.
       var last = state.queued[state.queued.length - 1];
-      if (last && !('toggleHideReflection' in last.patch) && !('toggleHideReflection' in patch)) {
+      if (last && !('currentSlideIndex' in patch) && !('toggleHideReflection' in last.patch) && !('toggleHideReflection' in patch)) {
         last.patch = Object.assign({}, last.patch, patch);
         if (intent) last.intent = intent;
       } else {
@@ -436,13 +458,12 @@
 
   function applyPresenterState(data, seq) {
     if (seq < state.appliedSeq) return;
-    // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
-    if (!data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion) {
+    var updating = !data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion;
+    if (updating) {
       state.etag = '';
-      // The newest of these answers, such as the one to a click, is shown once the slides are here.
-      if (!state.waiting || seq > state.waiting.seq) state.waiting = { data: data, seq: seq };
+      state.waiting = { data: data, seq: seq };
       refetchSlides();
-      return;
+      data = View.duringRefresh(data, state.session, currentSlide());
     }
     if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
@@ -458,6 +479,7 @@
     if (state.expedition && typeof data.storesAnswers === 'boolean') state.expedition.storesAnswers = data.storesAnswers;
     renderAll();
     broadcastNotes();
+    if (updating) return;
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
     // The course may be presented in another language now, or the last request for it got no answer.
@@ -476,10 +498,12 @@
     var content = function (slide) { return JSON.stringify(slide, function (key, value) { return key === 'presenterNotes' || key === 'slideIndex' ? undefined : value; }); };
     if (shown && next && data.session.status !== 'ended' && content(shown) === content(next)) {
       state.stageKey = stageKeyOf(idx, false);
-    } else if (shown || next) {
+    } else {
+      // The lobby has no slide. Its title and joining instructions live on the course itself.
       state.stageKey = '';
       state.slideDir = 'still';
     }
+    if (qrDialog.open) openQrModal();
   }
 
   // The number of a step's slide: the one at `near` when it is there, else the copy closest to it, as the server finds it.
@@ -507,10 +531,17 @@
       var etag = resp.headers.get('ETag') || '';
       var data = await resp.json();
       if (generation !== state.generation || !data.slides) return;
-      state.etag = etag;
       var waiting = state.waiting;
       state.waiting = null;
-      if (state.intent !== acted && state.session) {
+      // Take only the slides from a slow reply. Its older answers must never reappear, even for one render.
+      if (waiting && waiting.seq > seq) {
+        if (waiting.data.courseVersion !== data.courseVersion) return;
+        data = Object.assign({}, data, waiting.data);
+        seq = waiting.seq;
+        etag = '';
+      }
+      state.etag = etag;
+      if (state.intent !== acted && state.busy && state.session) {
         // The presenter clicked meanwhile: this answer is older than that click. The slide the click chose is kept,
         // found in the new slides by its step, until the answer to the click arrives.
         var chosen = currentSlide();
@@ -523,10 +554,8 @@
         renderAll();
         broadcastNotes();
       } else {
-        // The slides and the numbers in this answer belong together, so the answer is shown even when another arrived.
-        applyPresenterState(data, Math.max(seq, state.appliedSeq));
+        applyPresenterState(data, seq);
       }
-      if (waiting && waiting.seq > seq && waiting.data.courseVersion === state.courseVersion) applyPresenterState(waiting.data, waiting.seq);
     } catch (_) {
       /* The next answer of the server tells again that the course changed. */
     } finally {
@@ -783,10 +812,7 @@
     btnPrev.disabled = idx <= 0 || isEnded;
     btnNext.disabled = idx >= state.slides.length || isEnded;
     btnPrev.hidden = btnNext.hidden = btnNotes.hidden = isEnded;
-    if (isEnded && !notesDrawer.hidden) {
-      notesDrawer.hidden = true;
-      btnNotes.setAttribute('aria-pressed', 'false');
-    }
+    if (isEnded) clearProjection();
 
     var can = View.controls(slide, state.session, state.participantCount);
     btnResults.hidden = !can.results;
@@ -817,15 +843,7 @@
     btnEnd.hidden = isEnded;
     btnQr.hidden = isEnded;
 
-    // The notes in the language of the slides, or in the course's language until they are translated.
-    var shown = slide ? window.XpedElearningModel.notesIn(slide.presenterNotes, presentedLanguage(), courseLang()) : { text: '' };
-    var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
-    if (shown.text) notesBody.lang = shown.lang;
-    else notesBody.removeAttribute('lang');
-    if (notesBody.dataset.notes !== notes) {
-      notesBody.dataset.notes = notes;
-      View.showNotes(notesBody, notes);
-    }
+    if (!isEnded) renderNotes(slide);
 
     if (isEnded && !connectionEl.hidden) {
       state.misses = 0;
@@ -835,7 +853,22 @@
     renderGroupChoice(idx === 0 && !isEnded);
     fitDock();
     renderStage(slide, idx, isEnded);
+    // The answer can be hidden, withdrawn or moved off screen while its dialog is open.
+    if (expandedCard && (!state.session.resultsVisible || (state.session.hiddenReflections || []).includes(expandedCard.id)
+      || !expandedCard.stillShown())) clearCard();
     sayCounts();
+  }
+
+  function renderNotes(slide) {
+    // The notes in the language of the slides, or in the course's language until they are translated.
+    var shown = slide ? window.XpedElearningModel.notesIn(slide.presenterNotes, presentedLanguage(), courseLang()) : { text: '' };
+    var notes = shown.text || (slide ? uiText('presenter.noNotesForSlide') : uiText('presenter.lobbyNotes'));
+    if (shown.text) notesBody.lang = shown.lang;
+    else notesBody.removeAttribute('lang');
+    if (notesBody.dataset.notes !== notes) {
+      notesBody.dataset.notes = notes;
+      View.showNotes(notesBody, notes);
+    }
   }
 
   /* The bar is one row. When the buttons need more room than there is, labels make way step by step and
@@ -990,8 +1023,31 @@
   }
   function sayLive(text) { liveStatusEl.textContent = text; }
 
+  function clearCard() {
+    expandedCard = null;
+    doc.getElementById('xp-card-dialog-title').textContent = '';
+    doc.getElementById('xp-card-dialog-text').textContent = '';
+    if (cardDialog.open) cardDialog.close();
+  }
+  cardDialog.addEventListener('close', function () { if (!cardDialog.open) clearCard(); });
+
+  function clearQrModal() {
+    qrDialogBody.replaceChildren();
+    doc.getElementById('xp-qr-dialog-title').textContent = '';
+    if (qrDialog.open) qrDialog.close();
+  }
+
+  function clearProjection() {
+    clearCard();
+    clearQrModal();
+    notesDrawer.hidden = true;
+    btnNotes.setAttribute('aria-pressed', 'false');
+    notesBody.replaceChildren();
+    delete notesBody.dataset.notes;
+  }
+
   function openQrModal() {
-    if (!state.session) return;
+    if (!state.session || state.session.status === 'ended') return;
     // The room reads this dialog, so it speaks the language of the slides.
     doc.getElementById('xp-qr-dialog-title').textContent = slides.scanHeading();
     qrDialogBody.replaceChildren.apply(qrDialogBody, slides.joinParts(state.session.code));
@@ -1148,8 +1204,7 @@
     } else if (event.key === 'q' || event.key === 'Q') {
       if (!btnQr.hidden) openQrModal();
     } else if (event.key === 'n' || event.key === 'N') {
-      notesDrawer.hidden = !notesDrawer.hidden;
-      btnNotes.setAttribute('aria-pressed', String(!notesDrawer.hidden));
+      if (!btnNotes.hidden) btnNotes.click();
     } else if (event.key === 'f' || event.key === 'F') {
       btnFullscreen.click();
     }
@@ -1228,8 +1283,7 @@
       // The session is on the screen: its closing card's "Nieuwe sessie starten" works from now on.
       state.starting = false;
       renderAll();
-      broadcastNotes();
-      shareParts();
+      leadMeeting();
       askLanguage();
       startPolling();
       await pollState();
@@ -1237,6 +1291,7 @@
       if (generation === state.generation) {
         // The presenter notes tab can ask the projector to retry this meeting's restart.
         state.session = ended;
+        if (ended) leadMeeting();
         showProblem(err && err.shown ? err.message : uiText('presenter.startFailed'), true);
       }
     } finally {

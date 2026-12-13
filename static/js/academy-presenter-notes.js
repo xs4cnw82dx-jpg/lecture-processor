@@ -23,6 +23,7 @@
   let presenterUid = '';
   let contextLoaded = false;
   let session;
+  let generation = 0;
   let expedition = {};
   let slides = [];
   let live = {};
@@ -38,7 +39,7 @@
   let nextKey = '';
   // Which copy of the course the slides come from; another means somebody edited the course meanwhile.
   let courseVersion = '';
-  let refetching = false;
+  let refetching = null;
   // Questions to the server in a row without an answer, and whether a click failed for want of a connection.
   let misses = 0;
   let offlineToast = false;
@@ -264,7 +265,20 @@
     showSlides(index);
   }
 
+  // Neither a delayed reply nor its error belongs to the next meeting, even for the same signed-in presenter.
+  function resetMeeting() {
+    generation++;
+    refetching = null;
+    beamerAt = 0;
+    clearTimeout(restarting);
+    restarting = 0;
+    etag = nowKey = nextKey = '';
+  }
+  function checkMeeting(started) {
+    if (!presenterUid || started !== generation) throw Object.assign(new Error(), { obsolete: true });
+  }
   function showWait(text) {
+    resetMeeting();
     session = undefined;
     $('xpn-wait').hidden = false;
     $('xpn-shell').hidden = true;
@@ -295,19 +309,19 @@
   /* --- Where it comes from --- */
 
   async function request(url, options) {
-    const uid = presenterUid;
+    const started = generation;
     let response;
     try {
       response = await client.authFetch(url, { cache: 'no-store', ...options });
     } catch (_) {
       // A browser says a lost connection in its own words ("Failed to fetch", "Load failed"); this screen says it
       // in the presenter's.
-      if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
+      checkMeeting(started);
       noteConnection(false);
       throw Object.assign(new Error(uiText('shared.offline')), { offline: true });
     }
     const data = response.status === 304 ? null : await response.json().catch(() => ({}));
-    if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
+    checkMeeting(started);
     // A server that answers, also with a refusal, is reachable; one that fails is not of use either.
     noteConnection(response.status < 500);
     if (response.status === 304) return null;
@@ -329,11 +343,10 @@
     $('xpn-connection').hidden = misses < 2;
   }
   function apply(data) {
-    // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
     if (!data.slides && data.courseVersion && courseVersion && data.courseVersion !== courseVersion) {
       etag = '';
-      refetch();
-      return;
+      refetch(data);
+      data = View.duringRefresh(data, session, slideAt(session.currentSlideIndex));
     }
     if (data.slides) {
       slides = data.slides;
@@ -347,35 +360,43 @@
     render();
   }
   // The slides of this session, with its state; the server keeps the session on the step it showed.
-  async function refetch() {
-    if (refetching || !session) return;
-    refetching = true;
+  async function refetch(data) {
+    if (refetching) {
+      refetching.latest = data;
+      return;
+    }
+    const pending = { latest: data };
+    refetching = pending;
     try {
       const result = await request('/api/elearning/live-sessions/' + session.code + '/presenter-state?slides=1');
-      if (result && result.data.slides) {
+      if (refetching !== pending || !result?.data.slides) return;
+      if (pending.latest !== data) {
+        if (pending.latest.courseVersion === result.data.courseVersion) apply({ ...result.data, ...pending.latest });
+      } else {
         etag = result.etag;
         apply(result.data);
       }
     } catch (_) {
       /* The next answer of the server tells again that the course changed. */
     } finally {
-      refetching = false;
+      if (refetching === pending) refetching = null;
     }
   }
   async function adopt(data) {
-    const uid = presenterUid;
+    const started = generation;
     await fontsReady();
-    if (!uid || uid !== presenterUid) throw Object.assign(new Error(), { accountChanged: true });
+    checkMeeting(started);
+    resetMeeting();
     slides = data.slides || [];
     expedition = data.expedition || {};
     courseVersion = data.courseVersion || '';
     session = data.session;
     live = {};
-    etag = nowKey = nextKey = '';
   }
-  async function findSession() {
+  async function findSession(expectedCode) {
     lastSearch = Date.now();
     const { data } = await request(courseApi + '/live-sessions' + (contextLoaded ? '' : '?context=1'));
+    if (expectedCode && data.session?.code !== expectedCode) return false;
     if (data.expedition) setCourseContext(true, data.expedition.title);
     if (!data.session) { showWait(); return false; }
     await adopt(data);
@@ -413,7 +434,7 @@
       }
       if (session.status === 'ended') return;
     } catch (error) {
-      if (error.accountChanged) return;
+      if (error.obsolete) return;
       if (error.status === 401 || error.status === 403) return signInAgain(error.status);
       if (error.status === 404) {
         const wasPresenting = !!session;
@@ -438,16 +459,18 @@
   if (channel) {
     channel.addEventListener('message', async event => {
       const msg = event.data || {};
-      if (msg.type === 'ack') waiting.get(msg.id)?.();
+      if (msg.type === 'ack' && session && msg.code === session.code) waiting.get(msg.id)?.();
       // The beamer here heard from the server, also when nothing changed.
       if (msg.type === 'heartbeat' && session && msg.code === session.code) beamerAt = Date.now();
       if (msg.type !== 'state' || !client || !presenterUid) return;
-      beamerAt = Date.now();
       if (!session || session.code !== msg.session.code) {
+        // An older closing screen can still answer our greeting. Only follow a new, running meeting.
+        if (msg.session.status === 'ended') return;
         try {
-          if (!await findSession() || session.code !== msg.session.code) return;
+          if (!await findSession(msg.session.code)) return;
         } catch (_) { return; }
       }
+      beamerAt = Date.now();
       etag = '';
       apply({ ...msg, serverNow: msg.serverNow || 0 });
       if (msg.session.status !== 'ended' && !polling) schedule(2000);
@@ -457,15 +480,20 @@
   /* The beamer in this browser answers at once. Without an answer the server makes the change. */
   function askBeamer(change) {
     if (!channel || !beamerAt) return Promise.resolve(false);
+    const code = session.code;
     const id = String(Math.random());
     return new Promise(resolve => {
-      const giveUp = setTimeout(() => { waiting.delete(id); resolve(false); }, 400);
+      // Only fall back to the server if the command still belongs to the current meeting.
+      const giveUp = setTimeout(() => { waiting.delete(id); resolve(session?.code !== code); }, 400);
       waiting.set(id, () => { clearTimeout(giveUp); waiting.delete(id); resolve(true); });
-      channel.postMessage({ type: 'change', id, ...change });
+      channel.postMessage({ type: 'change', id, code, ...change });
     });
   }
   async function change(patch) {
-    if (!patch || await askBeamer({ patch })) return;
+    if (!patch || !session) return;
+    const started = generation;
+    patch = View.targetControls(patch, session, slideAt(session.currentSlideIndex));
+    if (await askBeamer({ patch }) || started !== generation) return;
     send(patch);
   }
   async function send(patch) {
@@ -479,7 +507,7 @@
       etag = result.etag;
       apply(result.data);
     } catch (error) {
-      if (error.accountChanged) return;
+      if (error.obsolete) return;
       if (error.status === 401 || error.status === 403) return signInAgain(error.status);
       window.Xped.ux.toast(error.message, { type: 'error', scope: 'presenter-save' });
       if (error.offline) offlineToast = true;
@@ -488,11 +516,12 @@
   // The beamer knows how its slide is divided, so a beamer in this browser takes the step itself.
   async function step(delta) {
     if (!session || session.status === 'ended') return;
-    if (await askBeamer({ step: delta })) return;
+    const started = generation;
+    if (await askBeamer({ step: delta }) || started !== generation) return;
     let patch = View.step(session, slides.length, nowNode, delta);
     // After the last page the beamer stored, the next press goes on to the next part or slide.
     if (patch && 'cardPage' in patch && delta > 0 && View.onLastPage(session)) patch = View.step({ ...session, resultsVisible: false }, slides.length, nowNode, delta);
-    if (patch) send(patch);
+    if (patch) send(View.targetControls(patch, session, slideAt(session.currentSlideIndex)));
   }
   function startFailed(text) {
     clearTimeout(restarting);
@@ -503,15 +532,17 @@
   }
   async function startAgain() {
     if (session?.status !== 'ended' || $('xpn-restart').disabled) return;
-    const before = session?.code;
+    const started = generation;
     $('xpn-restart').disabled = true;
     $('xpn-start-problem').hidden = true;
-    if (await askBeamer({ restart: true })) {
+    const accepted = await askBeamer({ restart: true });
+    if (started !== generation) return;
+    if (accepted) {
       // The beamer starts it and this screen follows. Without a new session in ten seconds the button comes back.
       clearTimeout(restarting);
       restarting = setTimeout(() => {
         restarting = 0;
-        if (!session || session.code === before || session.status === 'ended') startFailed();
+        if (started === generation) startFailed();
       }, 10000);
       return;
     }
@@ -524,7 +555,7 @@
       render();
       poll();
     } catch (error) {
-      if (error.accountChanged) return;
+      if (error.obsolete) return;
       if (error.status === 401 || error.status === 403) return signInAgain(error.status);
       startFailed(error.status >= 400 && error.status < 500 && error.status !== 429 ? error.message : '');
     }

@@ -1251,6 +1251,16 @@ def _apply_update(body: dict, current: dict, entry: dict, slides: list) -> dict:
         elif idx == 0 and updated.get('status') == 'active' and 'status' not in body:
             updated['status'] = 'lobby'
 
+    # A click can wait behind an earlier request while another screen advances. Check its target after
+    # resolving any navigation in this same request, inside the transaction that writes the controls.
+    if 'controlsFor' in body and current_app.config.get('XPED_ACADEMY'):
+        target = body['controlsFor'] if isinstance(body['controlsFor'], dict) else {}
+        step, near = target.get('stepId'), target.get('slide')
+        number = _step_number(slides, step, near) if isinstance(step, str) and step and type(near) is int else 0
+        if not number or number != updated.get('currentSlideIndex'):
+            # Keep meeting-wide changes such as stopping the timer or ending the session.
+            body = {key: value for key, value in body.items() if key not in _SLIDE_STATE and key != 'pickRandomSpotlight'}
+
     if slide_changed:
         updated['resultsVisible'] = bool(body.get('resultsVisible', False))
         updated['votingLocked'] = bool(body.get('votingLocked', False))
