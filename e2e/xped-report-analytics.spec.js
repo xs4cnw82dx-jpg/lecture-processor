@@ -364,7 +364,8 @@ test('report filters fit a phone without moving the report below them', async ({
   const top = () => report.evaluate(el => el.getBoundingClientRect().top + scrollY);
   for (const menu of await page.locator('#el-response-actions details').all()) {
     const before = await top();
-    if (await menu.evaluate(node => node.classList.contains('ac-own-period'))) await page.locator('#el-resp-period').selectOption('custom', {force:true});
+    const period = await menu.evaluate(node => node.classList.contains('ac-own-period'));
+    if (period) await page.locator('#el-resp-period').selectOption('custom', {force:true});
     else await menu.locator('summary').click();
     const panel = menu.locator(':scope > :not(summary)');
     await expect(panel).toBeVisible();
@@ -373,6 +374,6 @@ test('report filters fit a phone without moving the report below them', async ({
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(375);
     expect(Math.abs(await top() - before)).toBeLessThan(1);
     await page.keyboard.press('Escape');
-    await expect(menu.locator('summary')).toBeFocused();
+    await expect(period ? page.locator('#el-resp-period-button') : menu.locator('summary')).toBeFocused();
   }
 });

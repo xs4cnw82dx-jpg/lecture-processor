@@ -184,14 +184,17 @@ def record_public_revision(course, ts):
 
 
 def weekly_activity(rows, markers, now, since, until):
-    started, completed = Counter(), Counter()
+    started, own_pace, completed = Counter(), Counter(), Counter()
     for row in rows:
         stamp = row.get('started_at') or row.get('updated_at')
         if stamp:
             week = _monday(stamp)
             started[week] += 1
-            if row.get('completed'):
-                completed[week] += 1
+            # Live attendance contributes to starts, but only independent learners can finish.
+            if not row.get('meeting'):
+                own_pace[week] += 1
+                if row.get('completed'):
+                    completed[week] += 1
     if not started:
         return []
     end = _monday(min(now, until - 1) if until is not None else now)
@@ -200,7 +203,8 @@ def weekly_activity(rows, markers, now, since, until):
     result = []
     while first <= end:
         key = first.isoformat()
-        result.append({'week': key, 'started': started[first], 'completed': completed[first], 'revision': marks.get(key)})
+        result.append({'week': key, 'started': started[first], 'ownPaceSessions': own_pace[first],
+                       'completed': completed[first], 'revision': marks.get(key)})
         first += timedelta(weeks=1)
     return result
 

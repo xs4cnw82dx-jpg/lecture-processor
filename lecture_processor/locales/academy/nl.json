@@ -1464,7 +1464,6 @@
     "overview.metric.active": "Actieve expedities",
     "overview.metric.activeHelp": "Expedities met minstens één gedeelde sessie in deze periode.",
     "overview.metric.completion": "Voltooiingsgraad",
-    "overview.metric.completionHelp": "Afgeronde sessies als aandeel van de zelfstandig gestarte sessies.",
     "overview.metric.medianSeconds": "Mediane actieve tijd",
     "overview.metric.medianSecondsHelp": "Het midden van de gemeten actieve tijden in gedeelde sessies.",
     "overview.metric.sessions": "Gestarte sessies",
@@ -1557,7 +1556,6 @@
     "Sessions by the week they started (Monday to Sunday).": "Sessies per week waarin ze startten (maandag tot en met zondag).",
     "Sessions with measured time": "Sessies met gemeten tijd",
     "Share of ": "Aandeel van ",
-    "Shared sessions that reached the end of the expedition, divided by all shared sessions within your filters.": "Gedeelde sessies die het einde van de expeditie bereikten, gedeeld door alle gedeelde sessies binnen je filters.",
     "Shared sessions whose active time was measured. This only happens after consent to time measurement.": "Gedeelde sessies waarvan we actieve tijd hebben gemeten. Dat gebeurt alleen na toestemming voor de tijdregistratie.",
     "Shared sessions within your filters. Private sessions are never counted.": "Gedeelde sessies binnen je filters. Privésessies tellen nergens mee.",
     "Show ": "Toon ",
@@ -1780,6 +1778,7 @@
     "report.thisQuarter": "Dit kwartaal"
   },
   "shared": {
+    "overview.metric.completionHelp": "Afgeronde sessies als aandeel van de zelfstandig gestarte sessies.",
     "shared.offline": "Geen verbinding. Controleer je internet en probeer het opnieuw.",
     "Clear search": "Zoekopdracht wissen",
     " of ": " van ",

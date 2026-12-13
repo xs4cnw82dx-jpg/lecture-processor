@@ -55,7 +55,17 @@
                 <option value="self">{{ xped_t('report.kindSelf') }}</option>
               </select>
             </div>
-            <div class="ac-filter"><span>{{ tr('Period') }}</span>
+            <div class="ac-filter ac-period"><span>{{ tr('Period') }}</span>
+              <details class="academy-filter-menu ac-own-period">
+                <summary title="{{ tr('report.dateRange') }}" aria-label="{{ tr('report.dateRange') }}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
+                  </svg>
+                </summary>
+                <form id="academy-date-filter"><label>{{ tr('report.from') }} <input name="from" type="date"></label>
+                  <label>{{ tr('report.through') }} <input name="to" type="date"></label>
+                  <button class="btn primary" type="submit">{{ tr('report.apply') }}</button></form>
+              </details>
               {# Option labels and the accessible name are set by the page script in the interface language. #}
               <select data-app-select id="el-resp-period" translate="no">
                 <option value="">{{ tr('All time') }}</option>
@@ -63,11 +73,6 @@
                 <option value="30">{{ tr('report.days30') }}</option>
                 <option value="90">{{ tr('report.days90') }}</option>
               </select>
-              <details class="academy-filter-menu ac-own-period"><summary>{{ tr('report.dateRange') }}</summary>
-                <form id="academy-date-filter"><label>{{ tr('report.from') }} <input name="from" type="date"></label>
-                  <label>{{ tr('report.through') }} <input name="to" type="date"></label>
-                  <button class="btn primary" type="submit">{{ tr('report.apply') }}</button></form>
-              </details>
             </div>
             <div class="ac-filter"><span>{{ xped_t('report.language') }}</span>
               <select data-app-select id="el-resp-lang" aria-label="{{ tr("Filter by language") }}">

@@ -36,6 +36,105 @@ test('filter chips show readable dates and keep keyboard focus when one is remov
   await expect(page.locator('details.academy-filter-menu > summary').first()).toBeFocused();
 });
 
+async function openCustomPeriod(page) {
+  await page.locator('#el-resp-period-button').press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#academy-date-filter')).toBeVisible();
+}
+
+async function expectExports(page, query) {
+  for (const ext of ['csv', 'xlsx']) {
+    await page.locator('.academy-report-exports > summary').click();
+    const [response, download] = await Promise.all([
+      page.waitForResponse(r => r.url().includes('/responses/export.' + ext)),
+      page.waitForEvent('download'),
+      page.locator('#el-resp-export-' + ext).click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    expect(await download.failure()).toBeNull();
+    expect.soft(new URL(response.url()).search).toBe(query);
+  }
+}
+
+test('CSV and Excel keep the last successful period after cancelling or failing a change', async ({academyPage: page, academyOrigin, request}) => {
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: { Authorization: 'Bearer academy-preview-token' }, data: { title: 'Resultaten per periode' },
+  })).json();
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten?days=7');
+  const week = page.locator('[data-filter="days=7"]');
+  await expect(week).toBeVisible();
+  await openCustomPeriod(page);
+  await page.keyboard.press('Escape');
+  await expect(week).toBeVisible();
+  await expectExports(page, '?days=7');
+
+  await openCustomPeriod(page);
+  const dates = page.locator('#academy-date-filter');
+  await dates.locator('.app-date-trigger').first().click();
+  await dates.locator('[data-date]').first().click();
+  // Opening Export dismisses the date panel without applying its draft.
+  await expectExports(page, '?days=7');
+  await expect(page).toHaveURL(/\?days=7$/);
+  await page.route('**/responses?days=30', route => route.fulfill({ status: 503, json: {} }));
+  await page.locator('#el-resp-period-button').click();
+  await page.locator('#el-resp-period-menu [data-value="30"]').click();
+  await expect(page.locator('#el-resp-notice')).toBeVisible();
+  await expectExports(page, '?days=7');
+
+  await openCustomPeriod(page);
+  await expect(dates.locator('[name=from]')).toHaveValue('');
+  await dates.locator('.app-date-trigger').first().click();
+  const first = dates.locator('[data-date]').first();
+  const from = await first.getAttribute('data-date');
+  await first.click();
+  await dates.locator('.app-date-trigger').last().click();
+  const last = dates.locator('[data-date]').last();
+  const to = await last.getAttribute('data-date');
+  await last.click();
+  await dates.locator('[type=submit]').click();
+  await expect(page.locator('[data-filter="to=' + to + '"]')).toBeVisible();
+  await expectExports(page, '?from=' + from + '&to=' + to);
+});
+
+for (const language of ['nl', 'de']) {
+  test('custom dates reopen with visible keyboard focus after cancelling and applying in ' + language, async ({academyPage: page, academyOrigin}) => {
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    if (language === 'de') await page.setViewportSize({ width: 375, height: 667 });
+    await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({ json: reportData() }));
+    await page.goto(academyOrigin + '/expedities/visual/resultaten?days=7');
+    await expect(page.locator('[data-filter="days=7"]')).toBeVisible();
+    const period = page.locator('#el-resp-period-button');
+    const dates = page.locator('#academy-date-filter');
+    const start = dates.locator('.app-date-trigger').first();
+    await openCustomPeriod(page);
+    await expect(start).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(start).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(period).toBeFocused();
+    await expect(page.locator('#el-resp-period')).toHaveValue('7');
+
+    await openCustomPeriod(page);
+    await start.click();
+    const day = dates.locator('[data-date]').first();
+    const selected = await day.getAttribute('data-date');
+    await day.click();
+    await dates.locator('[type=submit]').click();
+    await expect(page.locator('[data-filter="from=' + selected + '"]')).toBeVisible();
+    await expect(period).toBeFocused();
+    await openCustomPeriod(page);
+    await expect(start).toBeFocused();
+    await expect(dates.locator('[name=from]')).toHaveValue(selected);
+    await page.keyboard.press('Escape');
+    const edit = page.getByLabel(language === 'nl' ? 'Datumbereik' : 'Datumsbereich', { exact: true });
+    expect((await edit.boundingBox()).height).toBeGreaterThanOrEqual(40);
+    await edit.click();
+    await expect(start).toBeFocused();
+    await expect(dates.locator('[name=from]')).toHaveValue(selected);
+  });
+}
+
 test('pilot feedback and the estimate editor use Dutch labels and messages', async ({academyPage: page, academyOrigin}) => {
   await page.setViewportSize({width:1280, height:900});
   await page.route('**/api/elearning/expeditions/visual/responses*', route => route.fulfill({json:reportData()}));
@@ -61,6 +160,9 @@ test('a gateway error while loading results is explained in Dutch', async ({acad
   await expect(notice).toHaveAttribute('data-tone', 'error');
   await expect(notice.getByRole('alert').or(notice)).toContainText('De reacties konden niet worden geladen.');
   await expect(notice.getByRole('button', {name:'Opnieuw proberen'})).toBeVisible();
+  await page.locator('.academy-report-exports > summary').click();
+  await expect(page.locator('#el-resp-export-csv')).toBeDisabled();
+  await expect(page.locator('#el-resp-export-xlsx')).toBeDisabled();
 });
 
 for (const language of ['nl', 'de']) {

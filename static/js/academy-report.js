@@ -22,8 +22,11 @@
   var activeGroups = new Set();
   var cohortMeta = {};
   var dates = document.getElementById('academy-date-filter');
+  var dateMenu = dates.parentElement;
   var fromDate = dates.elements.from;
   var toDate = dates.elements.to;
+  // The calendar is a draft until Apply, even if another filter refreshes the report.
+  var period = { days: '', from: '', to: '' };
   var chips = document.getElementById('academy-filter-chips');
   var langSelect = document.getElementById('el-resp-lang');
   var kindSelect = document.getElementById('academy-report-kind');
@@ -39,6 +42,7 @@
   var label = document.getElementById('el-resp-expedition');
   var retry = document.getElementById('el-resp-retry');
   var exportFilteredBtn = document.getElementById('el-resp-export-csv');
+  var exportXlsxBtn = document.getElementById('el-resp-export-xlsx');
   var resetZone = document.getElementById('academy-reset-zone');
   var resetZoneTitle = document.getElementById('academy-reset-zone-title');
   var resetZoneNote = document.getElementById('academy-reset-zone-note');
@@ -74,7 +78,7 @@
   var groupTimer = 0;
   var resetOffer;
   var resetAction;
-  var hasLoadedOnce = false;
+  var displayedQuery = null;
   var requestId = 0;
   var auth;
   try { auth = platformBootstrap.getAuth(); } catch (_) { /* SDK unavailable */ }
@@ -106,6 +110,21 @@
     clearTimeout(groupTimer);
     groupTimer = setTimeout(loadResponses, 300);
   });
+  function syncPeriod() {
+    periodSelect.value = period.from || period.to ? 'custom' : period.days;
+    fromDate.value = period.from;
+    toDate.value = period.to;
+    toDate.setCustomValidity('');
+  }
+  function focusPeriod() {
+    // Announce the applied value immediately, before the queued details toggle.
+    syncPeriod();
+    (periodSelect._appSelectInstance?.button || periodSelect).focus();
+  }
+  dateMenu.addEventListener('toggle', function () {
+    if (dateMenu.open) (fromDate._appDateInstance?.trigger || fromDate).focus();
+    else syncPeriod();
+  });
   dates.addEventListener('submit', function (event) {
     event.preventDefault();
     if (fromDate.value && toDate.value && toDate.value < fromDate.value) {
@@ -113,8 +132,9 @@
       toDate.reportValidity();
       return;
     }
-    setSelect(periodSelect, fromDate.value || toDate.value ? 'custom' : '');
-    dates.parentElement.open = false;
+    period = { days: '', from: fromDate.value, to: toDate.value };
+    dateMenu.open = false;
+    focusPeriod();
     loadResponses();
   });
   dates.addEventListener('input',function () { toDate.setCustomValidity(''); });
@@ -304,10 +324,11 @@
   // One choice for the period: an own period opens its two dates.
   periodSelect.addEventListener('change', function () {
     if (periodSelect.value === 'custom') {
-      setTimeout(function () { dates.parentElement.open = true; fromDate.focus(); }, 0);
+      dateMenu.open = true;
       return;
     }
-    fromDate.value = toDate.value = '';
+    period = { days: periodSelect.value, from: '', to: '' };
+    syncPeriod();
     loadResponses();
   });
   retry.addEventListener('click', loadResponses);
@@ -327,6 +348,11 @@
     });
   });
   document.addEventListener('click', function (event) {
+    // Choosing the current option again does not fire a select change.
+    if (event.target.closest('#el-resp-period-menu [data-value="custom"]')) {
+      dateMenu.open = true;
+      return;
+    }
     filterPopovers.forEach(function (menu) {
       if (menu.open && !menu.contains(event.target)) menu.open = false;
     });
@@ -336,8 +362,8 @@
     filterPopovers.forEach(function (menu) {
       if (menu.open) {
         menu.open = false;
-        var summary = menu.querySelector('summary');
-        if (summary) summary.focus();
+        if (menu === dateMenu) focusPeriod();
+        else menu.querySelector('summary').focus();
       }
     });
   });
@@ -377,12 +403,12 @@
   function filterQuery() {
     var qs = new URLSearchParams();
     activeGroups.forEach(function (name) { qs.append('cohort', name); });
-    if (fromDate.value) qs.set('from', fromDate.value);
-    if (toDate.value) qs.set('to', toDate.value);
+    if (period.from) qs.set('from', period.from);
+    if (period.to) qs.set('to', period.to);
     if (kindSelect.value) qs.set('kind', kindSelect.value);
     if (meetingFilter) qs.set('meeting', meetingFilter);
     if (langSelect.value) qs.set('language', langSelect.value);
-    if (periodSelect.value && periodSelect.value !== 'custom') qs.set('days', periodSelect.value);
+    if (period.days) qs.set('days', period.days);
     return qs;
   }
   function syncAddress() {
@@ -407,19 +433,12 @@
     if (days === 'quarter') return uiText('report.thisQuarter');
     return days ? uiText('Last {n} days', { n: days }) : uiText('All time');
   }
-  // Options are rebuilt rather than relabelled, so the enhanced select picks up the new text.
-  function labelPeriods() {
-    var value = periodSelect.value;
+  (function restoreFilters() {
+    var params = new URLSearchParams(window.location.search);
     periodSelect.setAttribute('aria-label', uiText('Period'));
     periodSelect.replaceChildren.apply(periodSelect, ['', '1', '7', '30', '90', 'quarter'].map(function (days) {
       return new Option(periodName(days), days);
     }).concat([new Option(uiText('report.customPeriod'), 'custom')]));
-    periodSelect.value = fromDate.value || toDate.value ? 'custom' : value === 'custom' ? '' : value;
-  }
-  (function restoreFilters() {
-    var params = new URLSearchParams(window.location.search);
-    labelPeriods();
-    if (/^(1|7|30|90|quarter)$/.test(params.get('days') || '')) periodSelect.value = params.get('days');
     var lang = params.get('language') || '';
     if (Array.from(langSelect.options).some(function (option) { return option.value === lang; })) langSelect.value = lang;
     if (['live', 'self'].includes(params.get('kind'))) kindSelect.value = params.get('kind');
@@ -429,7 +448,10 @@
     activeGroups = new Set(params.getAll('cohort').filter(function (name) { return /^[a-zA-Z0-9_.-]{1,48}$/.test(name) && !isMeeting(name); }));
     fromDate.value = params.get('from') || '';
     toDate.value = params.get('to') || '';
-    if (fromDate.value || toDate.value) periodSelect.value = 'custom';
+    period.from = fromDate.value;
+    period.to = toDate.value;
+    if (!period.from && !period.to && /^(1|7|30|90|quarter)$/.test(params.get('days') || '')) period.days = params.get('days');
+    syncPeriod();
     [periodSelect, langSelect, kindSelect].forEach(function (select) { setSelect(select, select.value); });
   })();
 
@@ -497,9 +519,10 @@
         if (key === 'language') setSelect(langSelect, '');
         if (key === 'kind') setSelect(kindSelect, '');
         if (key === 'meeting') meetingFilter='';
-        if (key === 'days') setSelect(periodSelect, '');
-        if (key === 'from') fromDate.value='';
-        if (key === 'to') toDate.value='';
+        if (key === 'days' || key === 'from' || key === 'to') {
+          period[key] = '';
+          syncPeriod();
+        }
         // The removed chip is gone at once; focus moves to the next filter, or to the filter menu.
         var next = this.nextElementSibling || this.previousElementSibling;
         this.remove();
@@ -786,17 +809,22 @@
     title.setAttribute('translate', 'no');
     title.textContent = uiText('Weekly activity');
     if (weeks.length === 1) {
-      // One week is a small chart of its own: starts and completions as two bars.
+      // Everyone starts, but only independent learners count towards completion.
       var only = weeks[0];
       var week = document.createElement('p');
       week.className = 'ac-trend-week';
       week.textContent = uiText('report.trendWeek', { week: weekLabel(only.week) });
       var bars = document.createElement('div');
       bars.className = 'el-chart-rows ac-trend-single';
-      var share = only.started ? Math.round(only.completed / only.started * 100) : 0;
-      var done = barRow(uiText('Completed'), i18n.number(only.completed), only.started ? formatPercent(share) : '', only.completed, Math.max(1, only.started));
-      done.querySelector('.el-chart-bar').classList.add('is-good');
-      bars.append(barRow(uiText('Started'), i18n.number(only.started), '', only.started, Math.max(1, only.started)), done);
+      bars.append(barRow(uiText('Started'), i18n.number(only.started), '', only.started, Math.max(1, only.started)));
+      var ownPace = only.ownPaceSessions ?? only.started;
+      if (ownPace) {
+        var amount = uiText('report.completedOf', { done: i18n.number(only.completed), total: i18n.number(ownPace) });
+        var share = Math.round(1000 * only.completed / ownPace) / 10;
+        var done = barRow(uiText('Completed'), amount, formatPercent(share), only.completed, ownPace);
+        done.querySelector('.el-chart-bar').classList.add('is-good');
+        bars.append(done);
+      }
       trendEl.replaceChildren(title, week, bars, chartNote(uiText('report.trendOneWeek')));
       return;
     }
@@ -980,7 +1008,7 @@
         splitFigure(uiText('report.answered'), formatPercent(100 * (Number(summary.answeredSessions) || 0) / everyone), false, false, uiText('report.answeredHelp')));
     }
     if (total || !live) {
-      var done = splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', false, false, uiText('Shared sessions that reached the end of the expedition, divided by all shared sessions within your filters.'));
+      var done = splitFigure(uiText('Completed'), total ? formatPercent(rate) : '—', false, false, uiText('overview.metric.completionHelp'));
       var of = document.createElement('dd');
       of.className = 'ac-tile-of';
       of.append(chartBar(total ? rate : 0, 'el-split-bar'), uiText('report.completedOf', { done: completed, total: total }));
@@ -1044,8 +1072,9 @@
   function clearFilters() {
     activeGroups.clear();
     meetingFilter = '';
-    fromDate.value = toDate.value = '';
-    [langSelect, kindSelect, periodSelect].forEach(function (select) { setSelect(select, ''); });
+    period = { days: '', from: '', to: '' };
+    syncPeriod();
+    [langSelect, kindSelect].forEach(function (select) { setSelect(select, ''); });
     loadResponses();
   }
 
@@ -1057,7 +1086,7 @@
     var controller = loadController = window.AbortController ? new AbortController() : null;
     hideNotice();
     // UX-119: Keep existing report visible with subtle Updating state while switching filters
-    if (hasLoadedOnce && !report.hidden) {
+    if (displayedQuery && !report.hidden) {
       status.classList.remove('is-quiet');
       status.textContent = uiText('report.updating');
       report.setAttribute('aria-busy', 'true');
@@ -1102,14 +1131,12 @@
       document.title = courseTitle ? uiText('report.title') + ' · ' + courseTitle + ' · xPED Academy' : pageTitle;
       document.dispatchEvent(new CustomEvent('academy:course-title',{detail:courseTitle}));
       renderFilterControls(data.cohorts || [], data.cohortMeta || {});
-      labelPeriods();
       status.textContent = uiText('report.filteredResults');
       // Said to screen readers; the figures below already show it.
       status.classList.add('is-quiet');
       report.classList.remove('el-resp-updating');
       report.setAttribute('aria-busy', 'false');
       report.hidden = false;
-      hasLoadedOnce = true;
       settle();
 
       var s = data.summary || {};
@@ -1453,15 +1480,17 @@
           feedbackEl.appendChild(row);
         });
       }
+      displayedQuery = qs;
+      exportFilteredBtn.disabled = exportXlsxBtn.disabled = false;
     } catch (err) {
       if (sequence !== requestId || err.code === 'auth/session-changed' || err.name === 'AbortError') return;
       report.classList.remove('el-resp-updating');
       report.setAttribute('aria-busy', 'false');
-      report.hidden = !hasLoadedOnce;
+      report.hidden = !displayedQuery;
       status.textContent = '';
       settle();
       if (err.unavailable) showUnavailable(err.message, err.unavailable === 404 ? 'warning' : 'error');
-      else showNotice(hasLoadedOnce ? uiText('report.loadFailedKept', { reason: err.message }) : err.message, { retry: true });
+      else showNotice(displayedQuery ? uiText('report.loadFailedKept', { reason: err.message }) : err.message, { retry: true });
     }
   }
 
@@ -1577,9 +1606,11 @@
     }
   });
 
-  async function downloadCsv(filtered, extension = 'csv') {
+  async function downloadResults(extension) {
+    // A pending or failed refresh leaves the previous report on screen.
+    var qs = displayedQuery;
+    if (!qs) return;
     try {
-      var qs = filtered ? filterQuery() : new URLSearchParams();
       var url = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId) + '/responses/export.' + extension + (qs.size ? '?' + qs : '');
       var resp = await client.authFetch(url);
       if (!resp.ok) {
@@ -1591,7 +1622,7 @@
         }
         throw new Error(serverError(problem, uiText('Could not export responses.')));
       }
-      var suffix = filtered && qs.size ? ('-' + Array.from(qs.values()).join('-')) : '';
+      var suffix = qs.size ? ('-' + Array.from(qs.values()).join('-')) : '';
       await platformDownload.downloadResponseBlob(resp, 'xped-responses-' + expeditionId + suffix + '.' + extension);
     } catch (err) {
       if (err.code !== 'auth/session-changed') platformUx.toast(err.message, { type: 'error' });
@@ -1601,18 +1632,18 @@
   if (exportFilteredBtn) exportFilteredBtn.addEventListener('click', function () {
     var menu = exportFilteredBtn.closest('details');
     if (menu) menu.open = false;
-    downloadCsv(true);
+    downloadResults('csv');
   });
-  var exportXlsxBtn = document.getElementById('el-resp-export-xlsx');
   exportXlsxBtn.addEventListener('click', function () {
     var menu = exportXlsxBtn.closest('details');
     if (menu) menu.open = false;
-    downloadCsv(true, 'xlsx');
+    downloadResults('xlsx');
   });
 
   function clearReport() {
     clearHero();
-    hasLoadedOnce = false;
+    displayedQuery = null;
+    exportFilteredBtn.disabled = exportXlsxBtn.disabled = true;
     show(document.getElementById('academy-report-actions'), false);
     show(document.getElementById('academy-report-tabs'), false);
     document.getElementById('academy-report-settings').hidden = true;

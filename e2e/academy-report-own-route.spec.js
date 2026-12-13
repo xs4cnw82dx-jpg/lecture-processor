@@ -34,6 +34,30 @@ async function mixedCourse(request, origin) {
   return expedition;
 }
 
+for (const [language, help] of [
+  ['nl', 'Afgeronde sessies als aandeel van de zelfstandig gestarte sessies.'],
+  ['de', 'Anteil der abgeschlossenen Sitzungen an allen im eigenen Tempo gestarteten Sitzungen.'],
+]) {
+  test('weekly completion and its definition agree with independent participation in ' + language, async ({ academyPage: page, academyOrigin, request }) => {
+    const course = await mixedCourse(request, academyOrigin);
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    if (language === 'de') await page.setViewportSize({ width: 360, height: 800 });
+    const url = academyOrigin + '/expedities/' + course.id + '/resultaten';
+    await page.goto(url);
+    const completion = page.locator('#el-resp-kpis .el-split-figure').filter({ has: page.locator('.ac-tile-of') });
+    await completion.getByRole('button').click();
+    await expect.soft(completion).toContainText(help);
+    const bars = page.locator('#el-resp-trend .el-chart-row');
+    await expect(bars.first()).toContainText('5');
+    await expect(bars.last()).toContainText(language === 'nl' ? '1 van 2' : '1 von 2');
+    await expect.soft(bars.last()).toContainText(/50\s*%/);
+    await expect.soft(bars.last().locator('progress')).toHaveJSProperty('position', 0.5);
+    await page.goto(url + '?kind=live');
+    await expect(bars.first()).toContainText('3');
+    await expect(page.locator('#el-resp-trend')).not.toContainText('%');
+  });
+}
+
 test('people in a live meeting reach the steps but never count as stopping there', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await mixedCourse(request, academyOrigin);
   await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');

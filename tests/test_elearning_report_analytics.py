@@ -95,6 +95,24 @@ def test_weekly_activity_fills_quiet_weeks_and_the_period_filter_drops_older_ses
         assert _report(client, course_id, ignored)['summary']['totalSessions'] == 4
 
 
+def test_weekly_completion_counts_only_independent_sessions_in_each_week(setup):
+    client, store = setup
+    cid, url = _course(client)
+    _sessions(client, url)
+    # Keep one week of live attendance and a later week with both kinds of participation.
+    for session in ('lrn_timed_2', 'lrn_timed_3'):
+        row = store.data[f'elearning_responses/{cid}__{session}']
+        row['meeting'] = 'live-20261202-abc234'
+        if session == 'lrn_timed_3':
+            row['started_at'] -= 2 * WEEK
+    report = _report(client, cid)
+    assert [(week['started'], week['ownPaceSessions'], week['completed']) for week in report['weekly']] == [
+        (1, 0, 0), (0, 0, 0), (3, 2, 1),
+    ]
+    assert report['summary']['completionRate'] == 50
+    assert _report(client, cid, '?kind=live')['weekly'][-1]['ownPaceSessions'] == 0
+
+
 def test_filtered_excel_csv_and_report_use_the_same_population_and_times(setup):
     import csv
     import io
@@ -169,6 +187,7 @@ def test_absolute_local_dates_and_multiple_groups_scope_the_summary_and_export(s
     import io
     from datetime import datetime
     from zoneinfo import ZoneInfo
+    from openpyxl import load_workbook
 
     client, store = setup
     cid, url = _course(client)
@@ -182,6 +201,11 @@ def test_absolute_local_dates_and_multiple_groups_scope_the_summary_and_export(s
     assert _report(client, cid, scope)['summary']['totalSessions'] == 2
     result = client.get(f'/api/elearning/expeditions/{cid}/responses/export.csv' + scope, headers=auth_headers('owner'))
     assert {(r['Groep'], r['Datum']) for r in csv.DictReader(io.StringIO(result.data.decode('utf-8-sig')), delimiter=';')} == {('a', '2025-10-03'), ('b', '2025-10-04')}
+    book = client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx' + scope, headers=auth_headers('owner'))
+    headers, *rows = load_workbook(io.BytesIO(book.data))['Deelnemers'].values
+    assert {(r[headers.index('Groep')], r[headers.index('Datum')].date().isoformat()) for r in rows} == {
+        ('a', '2025-10-03'), ('b', '2025-10-04'),
+    }
 
 
 def test_step_histograms_group_consenting_measurements_in_half_minutes(setup):
