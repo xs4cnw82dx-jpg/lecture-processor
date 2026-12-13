@@ -295,8 +295,11 @@ for (const outcome of ['arrives', 'fails']) {
     let clicked, answer;
     const sent = new Promise(resolve => { clicked = resolve; });
     const replied = new Promise(resolve => { answer = resolve; });
-    await page.route(academyOrigin + '/api/elearning/live-sessions/' + live.code, async route => {
-      if (route.request().method() !== 'PATCH') return route.fallback();
+    const roomUrl = academyOrigin + '/api/elearning/live-sessions/' + live.code;
+    // Let the projector send its page layout independently of the delayed click.
+    const navigation = req => req.method() === 'PATCH' && 'currentSlideIndex' in req.postDataJSON();
+    await page.route(roomUrl, async route => {
+      if (!navigation(route.request())) return route.fallback();
       const response = outcome === 'arrives' ? await route.fetch() : null;
       clicked();
       await replied;
@@ -316,9 +319,12 @@ for (const outcome of ['arrives', 'fails']) {
     // Until the answer to the click arrives, the beamer shows the slide the click chose, at its new number.
     const chosen = (slide + 2) + ' / ' + total;
     await expect(counter).toHaveText(chosen);
+    const navigationReply = page.waitForResponse(res => res.url() === roomUrl && navigation(res.request()));
     answer();
-    const server = async () => (await (await request.get(academyOrigin + '/api/elearning/live-sessions/' + live.code + '/presenter-state', { headers: AUTH })).json()).session;
+    expect((await navigationReply).status()).toBe(outcome === 'arrives' ? 200 : 500);
+    const server = async () => (await (await request.get(roomUrl + '/presenter-state', { headers: AUTH })).json()).session;
     if (outcome === 'arrives') {
+      await expect.poll(async () => (await server()).slideParts?.slide).toBe(slide + 2);
       await expect(counter).toHaveText(chosen);
       expect([...new Set(await page.evaluate(() => window.counterLines))]).toEqual([chosen]);
       expect(await server()).toMatchObject({ currentSlideIndex: slide + 2, currentStepId: live.slides[slide].stepId });
