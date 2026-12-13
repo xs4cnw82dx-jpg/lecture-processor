@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lecture_processor.services import elearning_live, elearning_service
-from tests.test_academy_live_meeting_answers import _erase, _phone, _rows
+from tests.test_academy_live_meeting_answers import _erase, _phone, _presenter, _rows
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, who
 
 academy = academy_fixture
@@ -57,6 +57,61 @@ def test_erase_confirmation_counts_the_whole_meeting_across_midnight(academy, ro
     }).status_code == 409
     assert _erase(client, course, full.json).json == {'erased': 2}
     assert client.get(endpoint, headers=ADMIN).status_code == 409
+
+
+@pytest.mark.parametrize('before_close', [True, False])
+def test_first_join_after_restart_cannot_keep_erased_votes_on_screen(academy, room, monkeypatch, before_close):
+    course, _, patch, report, _, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('wc1', ['woord']).json['stored']
+    [meeting] = report()['meetings']
+    elearning_live.reset_memory()
+    atomic = academy.store.atomic
+
+    def join_during_close(operation):
+        monkeypatch.setattr(academy.store, 'atomic', atomic)
+        if before_close:
+            assert _phone(academy.client, code, 'lrn_' + 'c' * 32)[0]['status'] == 'active'
+            return atomic(operation)
+        result = atomic(operation)
+        # The room has closed but the page containing this answer still exists.
+        assert _phone(academy.client, code, 'lrn_' + 'c' * 32)[0]['status'] == 'ended'
+        assert _presenter(academy.client, code)['aggregates']['wc1']['items'] == []
+        return result
+
+    monkeypatch.setattr(academy.store, 'atomic', join_during_close)
+    assert _erase(academy.client, course, meeting).json == {'erased': 1}
+    shown = _presenter(academy.client, code)
+    assert shown['session']['status'] == 'ended' and shown['answeredCount'] == 0
+    assert shown['aggregates']['wc1']['items'] == []
+    assert _phone(academy.client, code, 'lrn_' + 'd' * 32)[0]['status'] == 'ended'
+    assert _rows(academy.store, course) == []
+
+
+@pytest.mark.parametrize('reading', ['get', 'list'])
+def test_an_erasure_outlasts_a_room_or_vote_read_already_in_progress(academy, room, monkeypatch, reading):
+    course, _, patch, report, _, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    [meeting] = report()['meetings']
+    elearning_live.reset_memory()
+    read = getattr(academy.store, reading)
+    target = 'elearning_live_sessions/' + code if reading == 'get' else 'elearning_responses'
+
+    def erase_before_return(path, *args, **kwargs):
+        earlier = read(path, *args, **kwargs)
+        if path == target:
+            monkeypatch.setattr(academy.store, reading, read)
+            assert _erase(academy.client, course, meeting).json == {'erased': 1}
+        return earlier
+
+    monkeypatch.setattr(academy.store, reading, erase_before_return)
+    phone, _ = _phone(academy.client, code, 'lrn_' + 'a' * 32)
+    assert _rows(academy.store, course) == []
+    assert phone['status'] == 'ended' and phone['myAnswers'] == {}
+    shown = _presenter(academy.client, code)
+    assert shown['session']['status'] == 'ended' and shown['answeredCount'] == 0
+    assert shown['aggregates']['mf1']['count'] == 0
 
 
 def test_removing_a_meetings_original_group_and_assigning_a_new_one(room):
