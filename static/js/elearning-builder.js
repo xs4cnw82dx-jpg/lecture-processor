@@ -2105,13 +2105,19 @@
     return found;
   }
 
+  // Two answer counts can arrive together. Only one action may own the buttons until the native close event.
+  var academyConfirmationPending = false;
   // `choices`: an optional part with choices between the message and the buttons; the keyboard starts at
   // its checked choice. It stays while the dialog fades out and goes when the dialog asks something else.
   // editing: the question comes before a change of the course, so it closes when the editing turn goes elsewhere.
   function showConfirmDialog(title, message, okLabel, choices, editing) {
     return new Promise(function (resolve) {
       var dlg = document.getElementById('el-confirm-dialog');
-      if (!dlg) { resolve(false); return; }
+      if (!dlg || academyConfirmationPending) { resolve(false); return; }
+      if (academyUi) {
+        academyConfirmationPending = true;
+        dlg.addEventListener('close', function () { academyConfirmationPending = false; }, { once: true });
+      }
       dlg.toggleAttribute('data-editing', !!editing);
       document.getElementById('el-confirm-title').textContent = title;
       var messageEl = document.getElementById('el-confirm-message');

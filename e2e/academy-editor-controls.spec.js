@@ -198,6 +198,47 @@ test('a saved hotspot choice is protected when deleting its block, step or stati
   expect(await csv()).toContain('Zeester');
 });
 
+for (const first of ['step', 'block']) {
+  test('late answer counts cannot replace the open ' + first + ' confirmation', async ({ academyPage: page, academyOrigin, request }) => {
+    const a = Model.createBlock('myth_fact');
+    const b = Model.createBlock('mcq');
+    const { editor, share, read } = await course(request, academyOrigin, (draft, mod, step) => {
+      step.blocks = [a];
+      mod.steps.push({ ...Model.createStep('Twee'), blocks: [b] });
+    });
+    await submitAnswer(request, academyOrigin, share, { [a.id]: 'myth', [b.id]: b.data.options[0].id });
+    await share(false);
+    await open(page, editor, academyOrigin, 'de');
+    const held = new Map();
+    await page.route('**/outline-results?block=*', async route => {
+      const response = await route.fetch();
+      const id = new URL(route.request().url()).searchParams.get('block');
+      await new Promise(resolve => held.set(id, resolve));
+      await route.fulfill({ response });
+    });
+    async function release(id) {
+      const arriving = page.waitForResponse(response => response.url().endsWith('outline-results?block=' + id));
+      held.get(id)();
+      await (await arriving).finished();
+    }
+    await page.locator('#ac-step-delete').press('Enter');
+    await expect.poll(() => held.has(a.id)).toBe(true);
+    await page.locator('.el-step-row').nth(1).click();
+    await page.locator('#el-canvas-card .el-block-delete').press('Enter');
+    await expect.poll(() => held.has(b.id)).toBe(true);
+    const stepFirst = first === 'step';
+    await release(stepFirst ? a.id : b.id);
+    const dialog = page.getByRole('dialog');
+    const title = stepFirst ? 'Schritt mit Antworten löschen?' : 'Frage mit Antworten löschen?';
+    await expect(dialog).toHaveAccessibleName(title);
+    await release(stepFirst ? b.id : a.id);
+    await expect(dialog).toHaveAccessibleName(title);
+    await page.locator('#el-confirm-ok').press('Enter');
+    await expect.poll(async () => (await read()).modules[0].steps.map(step => step.blocks.map(block => block.id)))
+      .toEqual(stepFirst ? [[b.id]] : [[a.id], []]);
+  });
+}
+
 test('removing a conditional answer warns first and the rule can be repaired, cleared and undone', async ({ academyPage: page, academyOrigin, request }) => {
   const { editor, read, share } = await course(request, academyOrigin, (draft, mod, step) => {
     const question = Model.createBlock('mcq');
