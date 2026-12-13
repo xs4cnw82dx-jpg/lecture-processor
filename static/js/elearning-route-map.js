@@ -481,6 +481,7 @@
     var balances = [];
     var insights = [];
     var choices = [];
+    var maker = isAcademyPage() && root.XpedSummaryCard;
     var sources = [];
     (exp.modules || []).forEach(function (m) {
       if (m.visibleToLearners === false) return;
@@ -513,7 +514,11 @@
             } });
           } else if (b.type === 'image_choice' || b.type === 'mcq') {
             var picked = [].concat(ans || []);
-            var chosen = (b.data.options || []).filter(function (option) { return picked.includes(option.id); }).map(function (option) { return Model.getLocalized(option.label, lang, defLang); });
+            var chosen = (b.data.options || []).filter(function (option) { return picked.includes(option.id); }).map(function (option) {
+              var label = Model.getLocalized(option.label, lang, defLang);
+              if (!maker || b.type !== 'image_choice' || label.trim()) return label;
+              return Model.getLocalized(option.detail, lang, defLang).trim() || Model.getLocalized(option.alt, lang, defLang).trim();
+            }).filter(Boolean);
             if (chosen.length) choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: chosen });
           } else if (b.type === 'myth_fact' && ans) {
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
@@ -609,7 +614,8 @@
       card.appendChild(rSec);
     }
 
-    var hasAnswers = !!(plans.length || reflections.length || balances.length || insights.length);
+    var takeaway = maker && maker.takeaway(start, function (value) { return Model.getLocalized(value, lang, defLang); });
+    var hasAnswers = !!(plans.length || reflections.length || balances.length || insights.length || (maker && choices.length));
     // The author's text speaks about saving the answers, so it waits until there are any.
     sub.textContent = hasAnswers ? summaryText('summaryIntro', 'summarySubtitle') : Model.ui(lang, 'summaryEmpty');
     var closing = summaryText('summaryClosing');
@@ -618,7 +624,7 @@
       note.textContent = closing;
       card.appendChild(note);
     }
-    if (hasAnswers) {
+    if (hasAnswers || (takeaway && (takeaway.points.length || takeaway.help.length || takeaway.note))) {
       var exportRow = document.createElement('div');
       exportRow.className = 'xped-summary-export el-no-print';
       var status = document.createElement('span');
@@ -633,7 +639,19 @@
         var parts = Array.from(card.children).filter(function (part) {
           return !part.matches('.xped-summary-export, .el-player-nav, .xs-panel');
         });
-        var text = parts.map(function (part) { return part.innerText.trim(); }).join('\n\n');
+        var sections = parts.map(function (part) { return part.innerText.trim(); });
+        // The Academy's picture cards also contain material outside the visible text of the summary.
+        if (takeaway) {
+          if (takeaway.points.length) sections.push(takeaway.points.join('\n'));
+          choices.forEach(function (entry) {
+            sections.push([entry.heading].concat(entry.items).filter(Boolean).join('\n'));
+          });
+          takeaway.help.forEach(function (entry) {
+            sections.push([entry.name, entry.detail, entry.contact].filter(Boolean).join('\n'));
+          });
+          if (takeaway.note) sections.push(takeaway.note);
+        }
+        var text = sections.join('\n\n');
         try {
           await navigator.clipboard.writeText(text);
           manual.hidden = true;
@@ -644,19 +662,22 @@
           say(Model.ui(lang, 'summaryCopyManual'), 'info');
           manual.focus();
           manual.select();
+          if (maker) {
+            manual.setSelectionRange(0, text.length);
+            manual.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
         }
       };
-      if (root.XpedSummaryCard) {
-        var loc = function (value) { return Model.getLocalized(value, lang, defLang); };
+      if (maker) {
         // Copying stands with the pictures and the PDF, as on the live phone.
-        card.appendChild(root.XpedSummaryCard.panel(Object.assign(root.XpedSummaryCard.takeaway(start, loc), {
+        card.appendChild(maker.panel(Object.assign(takeaway, {
           title: Model.courseName(exp, lang), lang: lang,
-          balance: balances[0] || null,
+          balances: balances,
           plan: plans.length ? { heading: summaryText('summaryPlanHeading', 'myMiniPlan'), items: plans } : null,
           answers: choices.concat(reflections.map(function (entry) { return { heading: entry.q, items: [entry.a] }; }))
             .concat(insights.length ? [{ heading: Model.ui(lang, 'myInsights'), items: insights }] : []),
           sources: sources,
-        }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }]));
+        }), [{ label: Model.ui(lang, 'copySummary'), run: copyText }], exportRow));
         exportRow.append(manual);
       } else {
         var copy = document.createElement('button');

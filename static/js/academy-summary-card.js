@@ -42,6 +42,8 @@
       points: uiText('takeHome.points'), balance: uiText('takeHome.balance'), plan: uiText('takeHome.plan'), plans: uiText('takeHome.plans'),
       help: uiText('takeHome.help'), answers: uiText('takeHome.answers'), sources: uiText('takeHome.sources'),
       save: uiText('takeHome.save'), download: uiText('takeHome.download'), pdf: uiText('takeHome.pdf'), making: uiText('takeHome.making'),
+      downloadZip: uiText('takeHome.downloadZip'), makingZip: uiText('takeHome.makingZip'),
+      zipStarted: uiText('takeHome.zipStarted'), downloadFailed: uiText('takeHome.downloadFailed'),
       pick: uiText('takeHome.pick'), failed: uiText('takeHome.failed'), saved: uiText('takeHome.saved'), downloaded: uiText('takeHome.downloaded'),
       cardOf: uiText('takeHome.cardOf'), keep: uiText('takeHome.keep'), swipe: uiText('takeHome.swipe'), how: uiText('takeHome.how'),
       steps: [uiText('takeHome.step1'), uiText('takeHome.step2'), uiText('takeHome.step3')],
@@ -93,11 +95,39 @@
   }
 
   function image(src) {
+    if (!src) return Promise.resolve(null);
     return new Promise(function (resolve) {
       var picture = new Image();
-      picture.onload = function () { resolve(picture); };
-      picture.onerror = function () { resolve(null); };
+      // The text and answers are useful even when an illustration never loads.
+      var timeout = setTimeout(function () {
+        picture.removeAttribute('src');
+        finish(null);
+      }, 3000);
+      function finish(result) {
+        clearTimeout(timeout);
+        picture.onload = picture.onerror = null;
+        resolve(result);
+      }
+      picture.onload = function () { finish(picture); };
+      picture.onerror = function () { finish(null); };
       picture.src = src;
+    });
+  }
+
+  function loadScript(src, timeout) {
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      var timer = timeout && setTimeout(fail, timeout);
+      function fail() {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error('Script unavailable'));
+      }
+      script.onload = function () { clearTimeout(timer); resolve(); };
+      script.onerror = fail;
+      if (!src) { fail(); return; }
+      script.src = src;
+      document.head.append(script);
     });
   }
 
@@ -110,49 +140,12 @@
     // The scripts are asked for once; a card made after a slow start waits for the same request.
     if (!qrScripts) {
       var paths = document.body.dataset;
-      var load = function (src) {
-        return new Promise(function (resolve, reject) {
-          var script = document.createElement('script');
-          script.onload = resolve;
-          script.onerror = reject;
-          script.src = src;
-          document.head.append(script);
-        });
-      };
-      qrScripts = (root.qrcode ? Promise.resolve() : load(paths.qrSrc || '/static/js/vendor/qrcode-generator-2.0.4/qrcode.min.js'))
-        .then(function () { return ready() || load(paths.qrHelperSrc || '/static/js/elearning-qr.js'); }).then(ready)
+      qrScripts = (root.qrcode ? Promise.resolve() : loadScript(paths.qrSrc || '/static/js/vendor/qrcode-generator-2.0.4/qrcode.min.js'))
+        .then(function () { return ready() || loadScript(paths.qrHelperSrc || '/static/js/elearning-qr.js'); }).then(ready)
         // A script that could not load may be asked for again by the next card.
         .catch(function () { qrScripts = null; return null; });
     }
     return Promise.race([qrScripts, new Promise(function (resolve) { setTimeout(resolve, 5000, null); })]);
-  }
-
-  /* Pieces of text with a height; they move to a next card when the card is full. */
-  function row(ctx, options) {
-    var indent = options.mark ? 92 : 36;
-    var parts = [];
-    [[options.title, bold(40), 50, NAVY], [options.text, plain(38), 50, INK], [options.strong, bold(38), 50, '#005b99']].forEach(function (part) {
-      if (!part[0]) return;
-      ctx.font = part[1];
-      wrap(ctx, part[0], ROOM - indent - 36).forEach(function (line) { parts.push({ line: line, font: part[1], height: part[2], color: part[3] }); });
-    });
-    var height = parts.reduce(function (sum, part) { return sum + part.height; }, 0) + 56;
-    return {
-      text: [options.title, options.text, options.strong].filter(Boolean).map(function (part) { return /[.!?]$/.test(part) ? part : part + '.'; }).join(' '),
-      height: Math.max(height, options.mark ? 112 : 0) + 20,
-      draw: function (y) {
-        var full = this.height - 20;
-        panel(ctx, LEFT, y, ROOM, full);
-        if (options.mark) options.mark(LEFT + 46, y + full / 2);
-        var at = y + (full - (height - 56)) / 2;
-        parts.forEach(function (part) {
-          ctx.font = part.font;
-          ctx.fillStyle = part.color;
-          ctx.fillText(part.line, LEFT + indent, at + part.height * 0.76);
-          at += part.height;
-        });
-      },
-    };
   }
 
   async function makeCards(given) {
@@ -161,9 +154,13 @@
       await Promise.all([document.fonts.load('700 40px Nohemi'), document.fonts.load('400 38px "General Sans"')]).catch(function () {});
     }
     // The logo with light letters for the navy bar at the top of each card.
-    var logo = await image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg');
-    var drawings = await Promise.all([content.picture || DRAWING, '/static/images/xped/xped-wandelen.png',
-      '/static/images/xped/gesprek.png', '/static/images/xped/xped-esther.png'].map(image));
+    var [logo, pointsArt, planArt, helpArt, answersArt] = await Promise.all([
+      image(String(content.lang || '').slice(0, 2) === 'de' ? '/static/images/xped/logo_de.svg' : '/static/images/xped/logo_nl.svg'),
+      image(content.points.length && (content.picture || DRAWING)),
+      image(content.plan && '/static/images/xped/xped-wandelen.png'),
+      image((content.help.length || content.note) && '/static/images/xped/gesprek.png'),
+      image(content.answers.length && '/static/images/xped/xped-esther.png'),
+    ]);
     var pages = [];
     var ctx;
     var title = function (key) { return titleOf(content, key); };
@@ -203,20 +200,44 @@
       return made;
     }
 
-    function flow(kind, heading, make) {
+    // Keep an entry together when it fits a card. Longer answers continue in measured lines on the next one.
+    function flow(kind, heading, entries, art) {
       var current = page(heading, kind);
-      var pieces = make(ctx);
-      for (var index = 0; index < pieces.length; index++) {
-        if (current.y + pieces[index].height > BOTTOM + 20 && current.y > TOP) {
-          current = page(heading, kind);
-          // Pieces draw on the card that is open now.
-          pieces = make(ctx);
+      var lineHeight = 50, padding = 28;
+      var capacity = Math.floor((BOTTOM - TOP - 2 * padding) / lineHeight);
+      entries.forEach(function (entry) {
+        var indent = entry.mark ? 92 : 36;
+        var lines = [];
+        function add(text, font, color) {
+          if (!text) return;
+          ctx.font = font;
+          wrap(ctx, text, ROOM - indent - 36).forEach(function (line) {
+            lines.push({ text: line, font: font, color: color });
+          });
         }
-        pieces[index].draw(current.y);
-        current.y += pieces[index].height;
-        current.text.push(pieces[index].text);
-      }
-      return current;
+        add(entry.title, bold(40), NAVY);
+        add(entry.text, plain(38), INK);
+        add(entry.strong, bold(38), '#005b99');
+        for (var start = 0; start < lines.length; start += capacity) {
+          var piece = lines.slice(start, start + capacity);
+          var height = Math.max(piece.length * lineHeight + 2 * padding, entry.mark ? 112 : 0);
+          if (current.y + height > BOTTOM) current = page(heading, kind);
+          panel(ctx, LEFT, current.y, ROOM, height);
+          if (!start && entry.mark) entry.mark(LEFT + 46, current.y + height / 2);
+          var at = current.y + (height - piece.length * lineHeight) / 2;
+          piece.forEach(function (line) {
+            ctx.font = line.font;
+            ctx.fillStyle = line.color;
+            ctx.fillText(line.text, LEFT + indent, at + lineHeight * 0.76);
+            at += lineHeight;
+          });
+          current.y += height + 20;
+          var words = lines.length > capacity ? piece.map(function (line) { return line.text; })
+            : [entry.title, entry.text, entry.strong].filter(Boolean).map(function (text) { return /[.!?]$/.test(text) ? text : text + '.'; });
+          current.text.push(words.join(' '));
+        }
+      });
+      decorate(current, art);
     }
 
     // One picture fills the room that is left, never cut off.
@@ -247,35 +268,38 @@
     }
 
     if (content.points.length) {
-      decorate(flow('points', title('points'), function (pen) {
-        return content.points.map(function (point, index) { return row(pen, { text: point, mark: badge('#1fe4a9', String(index + 1)) }); });
-      }), drawings[0]);
+      flow('points', title('points'), content.points.map(function (point, index) {
+        return { text: point, mark: badge('#1fe4a9', String(index + 1)) };
+      }), pointsArt);
     }
-    if (content.balance) await balancePages();
+    for (var balance of content.balances) await balancePages(balance);
     if (content.plan) {
-      decorate(flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'), function (pen) { return content.plan.items.map(function (item) { return row(pen, { text: item, mark: box }); }); }), drawings[1]);
+      flow('plan', content.plan.heading || title(content.plan.items.length > 1 ? 'plans' : 'plan'),
+        content.plan.items.map(function (item) { return { text: item, mark: box }; }), planArt);
     }
     if (content.help.length || content.note) {
-      decorate(flow('help', title('help'), function (pen) {
-        return content.help.map(function (item) { return row(pen, { title: item.name, text: item.detail, strong: item.contact }); })
-          .concat(content.note ? [row(pen, { text: content.note })] : []);
-      }), drawings[2]);
+      var contacts = content.help.map(function (item) { return { title: item.name, text: item.detail, strong: item.contact }; });
+      if (content.note) contacts.push({ text: content.note });
+      flow('help', title('help'), contacts, helpArt);
     }
     if (content.answers.length) {
-      decorate(flow('answers', title('answers'), function (pen) {
-        return content.answers.map(function (entry) { return row(pen, { title: entry.heading, text: entry.items.join(' · ') }); });
-      }), drawings[3]);
+      flow('answers', title('answers'), content.answers.map(function (entry) {
+        return { title: entry.heading, text: entry.items.join(' · ') };
+      }), answersArt);
     }
 
     // The scale with all names below it; names that do not fit any more get a card of their own.
-    async function balancePages() {
+    async function balancePages(balance) {
       var Balance = root.XpedBalance;
-      var sides = content.balance.sides;
-      var titles = content.balance.titles;
-      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: content.balance.colors, otherColor: content.balance.otherColor });
+      var sides = balance.sides;
+      var titles = balance.titles;
+      var figure = Balance.figure(sides, { variant: 'scale', lang: content.lang, colors: balance.colors, otherColor: balance.otherColor });
       var drawing = await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)));
       var rest = { load: Balance.byColour(sides.load), resource: Balance.byColour(sides.resource) };
       var column = (ROOM - 40) / 2;
+      var continued = {};
+      var lineHeight = 42, header = 56, lastBaseline = BOTTOM + 8;
+      var capacity = Math.floor((lastBaseline - TOP - header) / lineHeight);
       var start = true;
       while (start || rest.load.length || rest.resource.length) {
         var current = page(title('balance'), 'balance');
@@ -290,40 +314,50 @@
         start = false;
         ['load', 'resource'].forEach(function (side, index) {
           var x = LEFT + index * (column + 40);
-          var at = y + 40;
+          var at = y + header;
+          var labels = [];
           ctx.font = bold(38);
-          ctx.fillStyle = readable(Balance.sideColours(content.balance.colors)[side + 'Text'], CARD_GROUND);
-          ctx.fillText(titles[side], x, at);
-          current.text.push(titles[side] + ': ' + sides[side].map(function (item) { return item.label; }).join(', '));
-          at += 16;
+          ctx.fillStyle = readable(Balance.sideColours(balance.colors)[side + 'Text'], CARD_GROUND);
+          ctx.fillText(titles[side], x, y + 40);
+          ctx.font = plain(34);
           while (rest[side].length) {
-            ctx.font = plain(34);
-            var lines = wrap(ctx, rest[side][0].label, column - 44);
-            if (at + lines.length * 42 > BOTTOM + 22) break;
-            ctx.beginPath();
-            ctx.arc(x + 16, at + 30, 5 + Balance.scoreFor(rest[side][0]) * 2, 0, Math.PI * 2);
-            ctx.fillStyle = Balance.colour(Balance.groupFor(rest[side][0]), content.balance.otherColor);
-            ctx.fill();
-            if (Balance.ringed(Balance.groupFor(rest[side][0]), content.balance.otherColor)) {
+            var item = rest[side][0];
+            var lines = continued[side] || wrap(ctx, item.label, column - 44);
+            var room = Math.floor((lastBaseline - at) / lineHeight);
+            // Move a whole label to the next card if it will fit there. Larger labels must make progress here.
+            if (room <= 0 || (lines.length > room && lines.length <= capacity)) break;
+            if (!continued[side]) {
+              var radius = 5 + Balance.scoreFor(item) * 2;
+              var group = Balance.groupFor(item);
               ctx.beginPath();
-              ctx.arc(x + 16, at + 30, (5 + Balance.scoreFor(rest[side][0]) * 2) * 0.55, 0, Math.PI * 2);
-              ctx.lineWidth = 3;
-              ctx.strokeStyle = '#ffffff';
-              ctx.stroke();
+              ctx.arc(x + 16, at + 30, radius, 0, Math.PI * 2);
+              ctx.fillStyle = Balance.colour(group, balance.otherColor);
+              ctx.fill();
+              if (Balance.ringed(group, balance.otherColor)) {
+                ctx.beginPath();
+                ctx.arc(x + 16, at + 30, radius * 0.55, 0, Math.PI * 2);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+              }
             }
+            var piece = lines.slice(0, room);
             ctx.fillStyle = INK;
-            lines.forEach(function (line) { at += 42; ctx.fillText(line, x + 44, at); });
+            piece.forEach(function (line) { at += lineHeight; ctx.fillText(line, x + 44, at); });
+            labels.push(!continued[side] && lines.length <= room ? item.label : piece.join(' '));
+            continued[side] = lines.length > room ? lines.slice(room) : null;
+            if (continued[side]) break;
             rest[side].shift();
           }
+          if (labels.length) current.text.push(titles[side] + ': ' + labels.join(', '));
         });
       }
-      await tipPage();
+      await tipPage(postsOf(balance));
     }
 
     /* Posts on Instagram for what counts a lot, on cards of their own with at most three each: the glyph, the
        account, the title of the post and a code to scan. Without a code the address of the post stands there instead. */
-    async function tipPage() {
-      var all = postsOf(content.balance);
+    async function tipPage(all) {
       if (!all.length) return;
       var text = root.XpedBalance.words(content.lang);
       var maker = await qrMaker();
@@ -393,11 +427,17 @@
       footer.forEach(function (line) { y += 42; ctx.fillText(line, LEFT, y + 10); });
     }
 
+    var date = 'xped.academy · ' + today(content.lang);
     pages.forEach(function (made, index) {
       var pen = made.ctx;
       pen.font = plain(34);
       pen.fillStyle = '#536878';
-      pen.fillText('xped.academy · ' + today(content.lang), LEFT, HEIGHT - 48);
+      pen.fillText(date, LEFT, HEIGHT - 48);
+      if (pen.measureText(date).width + 36 + pages.length * 30 > ROOM) {
+        pen.textAlign = 'right';
+        pen.fillText((index + 1) + ' / ' + pages.length, WIDTH - LEFT, HEIGHT - 48);
+        return;
+      }
       pages.forEach(function (_, dot) {
         pen.beginPath();
         pen.arc(WIDTH - LEFT - (pages.length - 1 - dot) * 30, HEIGHT - 60, dot === index ? 10 : 7, 0, Math.PI * 2);
@@ -415,6 +455,8 @@
   /* Missing parts are simply left out. */
   function complete(given) {
     var content = Object.assign({ points: [], answers: [], help: [], plan: null, balance: null, note: '', sources: [], titles: {} }, given);
+    // Live sessions and the author's example pass a single balance.
+    content.balances = content.balances || (content.balance ? [content.balance] : []);
     // The name of the expedition, unless the author wrote another one above the cards.
     content.title = (content.titles && content.titles.course) || content.title;
     return content;
@@ -458,7 +500,7 @@
   }
   /* The side colours go into a stylesheet of their own: the page's policy allows no style attributes. */
   var paperSheet = null;
-  function paperColours(id, colours) {
+  function paperColours(id, balances) {
     if (!paperSheet) {
       if (typeof root.CSSStyleSheet !== 'function' || !document.adoptedStyleSheets) return;
       try {
@@ -466,7 +508,11 @@
         document.adoptedStyleSheets = document.adoptedStyleSheets.concat(paperSheet);
       } catch (_) { paperSheet = null; return; }
     }
-    paperSheet.replaceSync('#' + id + '{' + Object.keys(colours).map(function (side) { return '--xs-print-' + side + ':' + colours[side]; }).join(';') + '}');
+    paperSheet.replaceSync(balances.map(function (balance, index) {
+      var tint = root.XpedBalance.sideColours(balance.colors);
+      return '#' + id + '-balance-' + index + '{--xs-print-load:' + readable(tint.loadText, PAPER_SAND)
+        + ';--xs-print-resource:' + readable(tint.resourceText, PAPER_SAND) + '}';
+    }).join('\n'));
   }
 
   /* A code to scan for the address, or null when the QR maker is not there. */
@@ -567,13 +613,10 @@
       block('points', titleOf(content, 'points'), [points]);
     }
 
-    if (content.balance) {
+    if (content.balances.length) paperColours(page.id, content.balances);
+    content.balances.forEach(function (balance, index) {
       var Balance = root.XpedBalance;
-      var balance = content.balance;
       var figure = Balance.figure(balance.sides, { variant: 'scale', lang: lang, colors: balance.colors, otherColor: balance.otherColor });
-      // The names of the sides in the colours the drawing gives them, dark enough for white paper.
-      var tint = Balance.sideColours(balance.colors);
-      paperColours(page.id, { load: readable(tint.loadText, PAPER_SAND), resource: readable(tint.resourceText, PAPER_SAND) });
       var picture = el('div', 'xs-print-figure');
       picture.append(figure);
       var sides = el('div', 'xs-print-sides');
@@ -599,6 +642,7 @@
       // The drawing and the two sides make one sand block. With long lists the sides may start on the next sheet;
       // the heading always stays with the drawing, and the sides never split.
       var part = el('section', 'xs-print-section xs-print-balance');
+      part.id = page.id + '-balance-' + index;
       part.dataset.part = 'balance';
       var top = el('div', 'xs-print-lead xs-print-block');
       top.append(heading(titleOf(content, 'balance')), picture);
@@ -642,7 +686,7 @@
         // Three fit one row, with the code above the words on an upright sheet; more are two by two.
         rows('tips', tipText.tipsTitle, cards, cards.length === 3 ? 3 : Math.min(2, cards.length), scanned ? el('p', 'xs-print-footnote', tipText.qrFooter) : null);
       }
-    }
+    });
 
     if (content.plan) {
       var steps = el('ul', 'xs-print-steps');
@@ -699,9 +743,11 @@
     link.href = url;
     link.download = file.name;
     document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    try { link.click(); }
+    finally {
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    }
   }
 
   /* Links to posts on Instagram for what counts a lot. Only a link: no script, frame or picture from Instagram.
@@ -764,10 +810,13 @@
   /* Paper always gets the page made for it, also from the browser's own print command, while cards are on the
      screen. Only that page prints; a page of cards that are no longer shown is taken away again. */
   function paperFor(panel) {
-    document.querySelectorAll('.xs-print').forEach(function (old) { if (old._panel !== panel) old.remove(); });
+    document.querySelectorAll('.xs-print').forEach(function (old) {
+      if (old._panel !== panel || old._content !== panel._takeHome) old.remove();
+    });
     if (document.querySelector('.xs-print')) return;
     var paper = printPage(panel._takeHome);
     paper._panel = panel;
+    paper._content = panel._takeHome;
     document.body.append(paper);
   }
   root.addEventListener('beforeprint', function () {
@@ -778,15 +827,22 @@
     else document.querySelectorAll('.xs-print').forEach(function (old) { old.remove(); });
   });
 
+  // The live phone can prepare another set of pictures during a press on the current set.
+  // Both panels share the press until the browser has delivered the click.
+  var presses = new WeakMap();
+
   /* The cards, with the buttons to keep them. The pictures are ready before anybody taps:
      an iPhone only opens its share screen directly after a tap.
      The ways to keep the card stand together, in one look on the live phone and in the player: the pictures as
      the navy pill, then the PDF and what the page adds (`actions`, for example copying the text, as
      { label, run(say) }) as quiet pills. One notice under them says how it went. The tips come after. */
-  function cardsPanel(given, actions) {
+  function cardsPanel(given, actions, copyArea, live) {
     var content = complete(given);
     var text = words(content.lang);
     var agent = navigator.userAgent || '';
+    // WebKit keeps only the last download from a tap or click. Chromium also reports AppleWebKit
+    // in its user agent but accepts up to ten separate downloads.
+    var directDownloadLimit = /AppleWebKit/.test(agent) && !/(Chrome|Chromium)\//.test(agent) ? 1 : 10;
     var apple = /iP(hone|ad|od)/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
     var inApp = /FBAN|FBAV|Instagram|LinkedInApp|Snapchat|TikTok/i.test(agent);
     var touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
@@ -796,6 +852,7 @@
     var swipe = el('p', 'xs-swipe', text.swipe);
     var save = el('button', 'xped-btn xped-btn-primary xs-save', touch ? text.save : text.download);
     save.type = 'button';
+    save.disabled = true;
     var pdf = el('button', 'xped-btn xped-btn-secondary xs-pdf', text.pdf);
     pdf.type = 'button';
     // The shared notice (academy-base.css): working, done, or what to do instead.
@@ -815,9 +872,61 @@
       buttons.append(more);
     });
     box.append(strip, swipe, buttons, status);
-    if (postsOf(content.balance).length) box.append(tipLinks(postsOf(content.balance), content.lang));
+    var tips = content.balances.flatMap(postsOf);
+    if (tips.length) box.append(tipLinks(tips, content.lang));
     var cards = [];
+    var previews = [];
     swipe.hidden = true;
+
+    // Inserting pictures above a pressed button can send the phone's click to a picture instead.
+    // Keep the text and PDF actions available while the pictures are being made.
+    var scope = live ? live.card : buttons;
+    function holdButtons(event) {
+      if (box.hidden || !event.isPrimary || event.button !== 0) return;
+      if (!scope.contains(event.target.closest?.('button, summary, label, input'))) return;
+      presses.get(scope)?.finish();
+      var listeners = new AbortController();
+      var options = { signal: listeners.signal, capture: true };
+      var timer, resume;
+      function finish() {
+        clearTimeout(timer);
+        listeners.abort();
+        presses.delete(scope);
+        resume();
+      }
+      presses.set(scope, { finish: finish, ready: new Promise(function (resolve) { resume = resolve; }) });
+      root.addEventListener('pointercancel', function (e) {
+        if (e.pointerId === event.pointerId) finish();
+      }, options);
+      root.addEventListener('pointerup', function (e) {
+        // A release outside the button can have no click. Allow for a delayed mobile click.
+        if (e.pointerId === event.pointerId) timer = setTimeout(finish, 400);
+      }, options);
+      root.addEventListener('click', finish, { signal: listeners.signal });
+      root.addEventListener('blur', finish, { signal: listeners.signal });
+    }
+    function stopHolding() {
+      root.removeEventListener('pointerdown', holdButtons, true);
+      if (!scope.isConnected) presses.get(scope)?.finish();
+    }
+
+    function selectedFiles() {
+      return cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
+    }
+    function canShare(files) {
+      try { return touch && navigator.share && (!navigator.canShare || navigator.canShare({ files: files })); }
+      catch (_) { return false; }
+    }
+    function updateLabel() {
+      var files = selectedFiles();
+      var zip = files.length > directDownloadLimit && !canShare(files);
+      var label = zip ? fill(text.downloadZip, { n: files.length }) : (touch ? text.save : text.download);
+      if (save.textContent !== label) save.textContent = label;
+      if (how) how.hidden = zip;
+    }
+    strip.addEventListener('change', updateLabel);
+    save.addEventListener('focus', updateLabel);
+    save.addEventListener('pointerenter', updateLabel);
 
     if (inApp) box.append(el('p', 'xs-how', text.inApp));
     else if (apple) {
@@ -828,8 +937,29 @@
       box.append(how);
     }
 
-    makeCards(content).then(function (made) {
+    // The player, live phone and editor all mount the panel synchronously. A panel owns its preview URLs,
+    // while active downloads use separate URLs with their own lifetime.
+    queueMicrotask(function () {
+      if (!box.isConnected) return;
+      root.addEventListener('pointerdown', holdButtons, true);
+      var removal = new MutationObserver(function () {
+        if (box.isConnected) return;
+        removal.disconnect();
+        stopHolding();
+        previews.forEach(function (url) { URL.revokeObjectURL(url); });
+        var paper = document.querySelector('.xs-print');
+        if (paper && paper._panel === box) paper.remove();
+      });
+      removal.observe(document.body, { childList: true, subtree: true });
+    });
+
+    makeCards(content).finally(async function () {
+      while (presses.has(scope)) await presses.get(scope).ready;
+    }).then(function (made) {
+      if (!box.isConnected) return;
+      if (live) live.beforePictures();
       cards = made;
+      save.disabled = !cards.length;
       // Only the note that the cards are being made goes; what a tap said stays.
       if (status.textContent === text.making) say('');
       swipe.hidden = made.length < 2;
@@ -840,6 +970,7 @@
         picture.width = card.width;
         picture.height = card.height;
         picture.src = URL.createObjectURL(card.blob);
+        previews.push(picture.src);
         picture.alt = fill(text.cardOf, { n: index + 1, total: made.length }) + '. ' + card.heading + ': ' + card.text;
         figure.append(picture);
         if (made.length > 1) {
@@ -854,22 +985,55 @@
         }
         strip.append(figure);
       });
+      updateLabel();
+      // The pictures appear above the manual copy field. Wait for any live panel swap,
+      // then keep the selection in view only if the reader is still copying.
+      var manual = copyArea && copyArea.querySelector('textarea');
+      if (manual && document.activeElement === manual) {
+        requestAnimationFrame(function () {
+          if (box.isConnected && !box.hidden && document.activeElement === manual) {
+            manual.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
+        });
+      }
     }).catch(function () { say(text.failed, 'warning'); }).then(function () {
+      // On the live phone a late reply can still replace the panel.
+      if (!live) stopHolding();
       // The paper page is ready before anybody prints, with its pictures loaded.
       if (box.isConnected) paperFor(box);
     });
 
     // The button always works again at once: an iPhone does not always say when its share screen closed.
-    save.addEventListener('click', function () {
+    save.addEventListener('click', async function () {
       if (!cards.length) return;
-      var files = cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
+      var files = selectedFiles();
       say(files.length ? '' : text.pick, 'warning');
       if (!files.length) return;
-      var keep = function () { files.forEach(download); say(text.downloaded, 'success'); };
-      if (!touch || !navigator.share || (navigator.canShare && !navigator.canShare({ files: files }))) { keep(); return; }
-      navigator.share({ files: files }).then(function () { say(text.saved, 'success'); }, function (error) {
-        if (!error || error.name !== 'AbortError') keep();
-      });
+      if (canShare(files)) {
+        try {
+          await navigator.share({ files: files });
+          say(text.saved, 'success');
+          return;
+        } catch (error) {
+          if (error && error.name === 'AbortError') return;
+        }
+      }
+      try {
+        if (files.length <= directDownloadLimit) {
+          files.forEach(download);
+          say(text.downloaded, 'success');
+          return;
+        }
+        save.disabled = true;
+        say(text.makingZip);
+        if (!root.XpedCardZip) await loadScript(document.body.dataset.cardZipSrc, 5000);
+        download(await root.XpedCardZip(files));
+        say(fill(text.zipStarted, { n: files.length }), 'success');
+      } catch (_) {
+        say(text.downloadFailed, 'warning');
+      } finally {
+        save.disabled = false;
+      }
     });
     box._takeHome = content;
     pdf.addEventListener('click', function () {

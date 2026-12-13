@@ -1442,7 +1442,39 @@
       manual.setSelectionRange(start, end, direction);
     }
 
+    // Keep an erase action in place when pictures arrive above it. Leave the reader
+    // alone if they already scrolled away or moved focus to a different control.
+    function beforePictures() {
+      var focused = doc.activeElement;
+      var disclosure = actionsBox.parentElement.querySelector('.xl-forget');
+      if (!disclosure || (!disclosure.contains(focused) && !(disclosure.open && focused === doc.body))) return;
+      var target = disclosure.open ? disclosure.querySelector('.xl-forget-actions') : focused;
+      var bounds = target.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > innerHeight) return;
+      var scroll = window.scrollY;
+      requestAnimationFrame(function () {
+        if (!target.isConnected || doc.activeElement !== focused || window.scrollY !== scroll) return;
+        var shift = target.getBoundingClientRect().top - bounds.top;
+        if (shift <= 0) return;
+        window.scrollBy({ top: shift, behavior: 'instant' });
+        // While opening, the browser can scroll only part of the picture height.
+        // Remember where it actually stopped so the disclosure can finish the move.
+        if (disclosure.open && disclosure._openingScroll === scroll) disclosure._openingScroll = window.scrollY;
+      });
+    }
+
+    // A clipboard request can complete before or after a panel swap. The confirmation
+    // only applies to the set of answers that was actually copied.
+    function showCopied(source) {
+      if (panelBox.querySelector('.xs-panel')?._takeHome !== source) return;
+      var notice = panelBox.querySelector('.xs-status');
+      if (!notice) return;
+      notice._copiedFor = source;
+      notice.dataset.tone = 'success';
+      notice.textContent = uiText('live.copied');
+    }
     function replacePanel(...nodes) {
+      var notice = panelBox.querySelector('.xs-status');
       var actions = '.xs-strip, .xs-buttons button, .xs-how summary';
       var index = Array.from(panelBox.querySelectorAll(actions)).indexOf(doc.activeElement);
       var previous = Array.from(panelBox.querySelectorAll('.xs-keep input'), function (input) {
@@ -1450,8 +1482,9 @@
       });
       var left = panelBox.querySelector('.xs-strip')?.scrollLeft;
       panelBox.replaceChildren(...nodes);
-      var manual = actionsBox.querySelector('textarea');
-      if (manual) updateSelection(manual);
+      if (notice?.textContent === uiText('live.copied') && !panelBox.querySelector('.xs-status')?.textContent) {
+        showCopied(notice._copiedFor);
+      }
       if (index >= 0) panelBox.querySelectorAll(actions)[index]?.focus({ preventScroll: true });
       var strip = panelBox.querySelector('.xs-strip');
       if (!strip || !previous.length) return;
@@ -1473,11 +1506,12 @@
     var copy = {
       label: uiText('live.copySummary'),
       run: async function (say) {
+        var source = panelBox.querySelector('.xs-panel')?._takeHome;
         try {
           await navigator.clipboard.writeText(summaryText(content.points, keptAnswers()));
           actionsBox.querySelector('.xl-copy-problem')?.remove();
           actionsBox.querySelector('textarea')?.remove();
-          say(uiText('live.copied'), 'success');
+          showCopied(source);
         } catch (_) {
           say('');
           var manual = actionsBox.querySelector('textarea');
@@ -1497,7 +1531,7 @@
           manual.select();
           // iOS selects a read-only field only with a range.
           manual.setSelectionRange(0, manual.value.length);
-          manual.scrollIntoView({ block: 'center' });
+          manual.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
       },
     };
@@ -1505,9 +1539,14 @@
       if (!panelBox.isConnected) return;
       Object.assign(content, maker.takeaway(startPage, loc));
       if (!content.points.length) content.points = [uiText('live.defaultTakeaway')];
-      var panel = maker.panel(content, [copy]);
+      var panel = maker.panel(content, [copy], actionsBox, { card: actionsBox.parentElement, beforePictures: beforePictures });
       actionsBox.querySelector(':scope > .xs-panel[hidden]')?.remove();
-      if (!panelBox.querySelector('.xs-card')) return replacePanel(panel);
+      var current = panelBox.querySelector('.xs-panel');
+      if (!current) return replacePanel(panel);
+      // Copy and print already include the latest answer, even during a press.
+      current._takeHome = panel._takeHome;
+      var manual = actionsBox.querySelector('textarea');
+      if (manual) updateSelection(manual);
       // The maker renders only mounted panels. Keep the old pictures visible while the next
       // set renders, and discard this set if another reply supersedes it.
       panel.hidden = true;
@@ -1562,12 +1601,15 @@
     panel.append(summary, confirm);
     // The buttons stay clear of the status line at the foot of the screen.
     function showActions() {
-      if (panel.open) confirm.scrollIntoView({ block: 'nearest' });
+      if (!panel.open) return;
+      confirm.scrollIntoView({ block: 'nearest' });
+      panel._openingScroll = window.scrollY;
     }
     panel.addEventListener('toggle', showActions);
     // When the disclosure animates, the page can only scroll its full height after it opens.
+    // A delayed transition must respect a reader who has since scrolled away.
     panel.addEventListener('transitionend', function (event) {
-      if (event.target === panel || event.target === summary) showActions();
+      if ((event.target === panel || event.target === summary) && window.scrollY === panel._openingScroll) showActions();
     });
     // Escape closes it again, like "Annuleren".
     panel.addEventListener('keydown', function (event) {

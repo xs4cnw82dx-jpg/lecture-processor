@@ -67,6 +67,7 @@ export const minifiedTargets = [
   { entry: 'static/js/academy-live-participant.js', out: 'static/js/academy-live-participant.min.js' },
   { entry: 'static/js/academy-live-appearance.js', out: 'static/js/academy-live-appearance.min.js' },
   { entry: 'static/js/academy-summary-card.js', out: 'static/js/academy-summary-card.min.js' },
+  { entry: 'scripts/entries/academy-card-zip.js', out: 'static/js/academy-card-zip.min.js', bundle: true, format: 'iife' },
   { entry: 'static/js/academy-shell.js', out: 'static/js/academy-shell.min.js' },
   { entry: 'static/js/academy-signin.js', out: 'static/js/academy-signin.min.js' },
   { entry: 'static/js/elearning-step-timer.js', out: 'static/js/elearning-step-timer.min.js' },

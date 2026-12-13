@@ -2,6 +2,7 @@ const { test, expect } = require('./helpers/academy-service');
 
 /* Behaviour that Safari once handled differently; the same checks run in every browser. */
 
+const Model = require('../static/js/elearning-model');
 const AUTH = { Authorization: 'Bearer academy-preview-token' };
 
 async function course(request, origin, deliveryMode) {
@@ -67,4 +68,170 @@ test('background questions take the room of the line under them while the result
   await page.locator('#xp-btn-results').click();
   await expect(status).toBeHidden();
   expect(Math.abs(await roomBelow())).toBeLessThanOrEqual(1);
+});
+
+async function startWithCards(page, academyOrigin, request, blocks) {
+  const draft = Model.createExpeditionPreset('blank', 'Wandelen', 'nl', { academy: true });
+  draft.deliveryMode = 'elearning';
+  draft.startPage.takeaway = { points: [{ id: 'p_one', label: { nl: 'Wandel samen.' } }], note: { nl: 'Neem water mee.' } };
+  draft.modules[0].steps[0].blocks = blocks;
+  const { expedition } = await (await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft })).json();
+  const { share } = await (await request.post(academyOrigin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false },
+  })).json();
+  await page.goto(academyOrigin + '/start/' + share.token);
+  await page.getByRole('button', { name: 'Start de xPEDitie' }).click();
+}
+
+for (const touch of [false, true]) {
+  test.describe(touch ? 'on a phone' : 'on a desktop', () => {
+    test.use({ hasTouch: touch, isMobile: touch, viewport: { width: touch ? 375 : 1280, height: 800 } });
+
+    test('every selected picture arrives when native sharing is unavailable', async ({ academyPage: page, academyOrigin, request, browserName }) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false }));
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      const pictures = page.locator('.xs-keep input');
+      await expect(pictures).toHaveCount(2);
+      const save = page.locator('.xs-save');
+      const label = await save.textContent();
+      const press = () => touch ? save.tap() : save.click();
+      const downloads = [];
+      page.on('download', file => downloads.push(file));
+      const [file] = await Promise.all([page.waitForEvent('download'), press()]);
+      const names = ['xped-1.jpg', 'xped-2.jpg'];
+      if (browserName === 'webkit') {
+        // Two separate downloads triggered by one gesture leave only the last file in WebKit.
+        expect(file.suggestedFilename()).toBe('xped.zip');
+        const zip = require('fflate').unzipSync(await require('node:fs/promises').readFile(await file.path()));
+        expect(Object.keys(zip).sort()).toEqual(names);
+        expect(label).toContain('2 kaarten als ZIP');
+      } else {
+        await expect.poll(() => downloads.map(item => item.suggestedFilename()).sort()).toEqual(names);
+      }
+      const received = downloads.length;
+      await pictures.first().uncheck();
+      await expect(save).not.toContainText('ZIP');
+      const [single] = await Promise.all([page.waitForEvent('download'), press()]);
+      expect(single.suggestedFilename()).toBe('xped-2.jpg');
+      expect(await single.failure()).toBeNull();
+
+      if (touch) {
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'canShare', { value: () => true });
+          Object.defineProperty(navigator, 'share', { value: async ({ files }) => {
+            window.offered = files.map(item => item.name);
+            throw new DOMException('Cancelled', 'AbortError');
+          } });
+        });
+        await pictures.first().check();
+        await expect(save).toHaveText('Bewaar in je foto’s');
+        await press();
+        expect(await page.evaluate(() => window.offered)).toEqual(names);
+        await expect(page.locator('.xs-status')).toBeEmpty();
+        expect(downloads).toHaveLength(received + 1);
+        if (browserName === 'webkit') {
+          await save.blur();
+          await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false }));
+          await save.focus();
+          await expect(save).toContainText('2 kaarten als ZIP');
+        }
+      }
+    });
+  });
+}
+
+test.describe('copying a self-paced summary by hand on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 667 } });
+
+  test.beforeEach(async ({ academyPage: page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      window.picturesReady = 0;
+      const ready = new Promise(resolve => { window.releasePictures = resolve; });
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        encode.call(this, blob => {
+          window.picturesReady++;
+          ready.then(() => callback(blob));
+        }, ...args);
+      };
+    });
+  });
+
+  test('pictures ready during a tap leave the copy button under the finger', async ({ academyPage: page, academyOrigin, request }) => {
+    await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
+    await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    await page.waitForFunction(() => window.picturesReady === 2);
+    await copy.evaluate(button => {
+      document.addEventListener('pointerdown', () => {
+        window.downY = button.getBoundingClientRect().top;
+        window.releasePictures();
+      }, { capture: true, once: true });
+      document.addEventListener('click', () => {
+        window.clickY = button.getBoundingClientRect().top;
+      }, { capture: true, once: true });
+    });
+    await copy.tap();
+    await expect(page.locator('.xs-card img')).toHaveCount(2);
+    const [down, click] = await page.evaluate(() => [window.downY, window.clickY]);
+    expect(click).toBeCloseTo(down, 0);
+    const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 0.99 });
+    await expect(manual).toHaveValue(/Wandel samen/);
+  });
+
+  for (const end of ['pointercancel', 'pointerup', 'blur']) {
+    test('pictures appear after an interrupted press ends with ' + end, async ({ academyPage: page, academyOrigin, request }) => {
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+      await page.waitForFunction(() => window.picturesReady === 2);
+      await copy.dispatchEvent('pointerdown', { isPrimary: true, pointerId: 7, button: 0 });
+      await page.evaluate(() => {
+        window.releasePictures();
+        return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await expect(page.locator('.xs-card img')).toHaveCount(0);
+      if (end === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      else await copy.dispatchEvent(end, { isPrimary: true, pointerId: 7 });
+      await expect(page.locator('.xs-card img')).toHaveCount(2);
+      await expect(page.getByRole('textbox', { name: 'Kopieer als tekst' })).toBeHidden();
+    });
+  }
+
+  for (const leave of [false, true]) {
+    test(leave ? 'late pictures leave the reader where they moved' : 'late pictures keep the selected text in view', async ({ academyPage: page, academyOrigin, request }) => {
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('reflection')]);
+      await page.locator('.xped-block-reflection textarea').fill('Laatste antwoord');
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      await page.getByRole('button', { name: 'Kopieer als tekst' }).click();
+      const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+      await expect(manual).toBeFocused();
+      await expect(manual).toBeInViewport({ ratio: 0.99 });
+      await expect(page.locator('.xs-card img')).toHaveCount(0);
+      if (leave) {
+        await manual.blur();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      } else {
+        await manual.evaluate(field => {
+          const start = field.value.indexOf('Laatste antwoord');
+          field.setSelectionRange(start, start + 'Laatste antwoord'.length);
+        });
+      }
+      await page.evaluate(() => window.releasePictures());
+      await expect(page.locator('.xs-card img')).toHaveCount(3);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (leave) {
+        await expect(manual).not.toBeFocused();
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      } else {
+        await expect(manual).toBeFocused();
+        await expect(manual).toBeInViewport({ ratio: 0.99 });
+        expect(await manual.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe('Laatste antwoord');
+      }
+    });
+  }
 });
