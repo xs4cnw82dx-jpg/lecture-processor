@@ -112,6 +112,46 @@ function withDrawing(draft) {
   draft.modules[0].steps[0].blocks = [block];
 }
 
+test('switching the default language keeps both drawings through CSV import, Undo and Redo', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await course(request, academyOrigin, draft => {
+    withDrawing(draft);
+    const data = draft.modules[0].steps[0].blocks[0].data;
+    data.drawingOverrides = { de: { svgMarkup: sun.replace('Zon boven zee', 'Sonne über dem Meer') } };
+  });
+  async function expectDrawings(title, language) {
+    await expect.poll(async () => {
+      const saved = await read();
+      const data = saved.modules[0].steps[0].blocks[0].data;
+      return {
+        title: saved.title, language: saved.defaultLanguage,
+        nl: Model.drawingFor(data, 'nl').svgMarkup,
+        de: Model.drawingFor(data, 'de').svgMarkup,
+      };
+    }).toEqual({ title, language, nl: expect.stringContaining('Zon boven zee'), de: expect.stringContaining('Sonne über dem Meer') });
+  }
+  await page.goto(editor);
+  await page.locator('#el-inspector').getByRole('tab', { name: 'Talen', exact: true }).click();
+  await page.getByRole('button', { name: 'Standaardtaal bij ontbrekende vertaling' }).click();
+  await page.getByRole('option', { name: 'Deutsch (DE)' }).click();
+  await page.locator('#el-mode-tab-translate').click();
+  await page.locator('#el-tr-target-host .el-dd-trigger').click();
+  await page.getByRole('option', { name: 'Nederlands (NL)' }).click();
+  await expect(page.locator(titleField)).toHaveValue('Welkom');
+  await importCsv(page, await exportCsv(page), 0);
+  await expectDrawings('Bron', 'de');
+  await page.locator('#el-mode-tab-edit').click();
+  await page.locator('#el-exp-title').fill('Hernoemd');
+  await expectDrawings('Hernoemd', 'de');
+  await page.locator('#el-undo-btn').click();
+  await expectDrawings('Bron', 'de');
+  await page.locator('#el-undo-btn').click();
+  await expectDrawings('Bron', 'nl');
+  await page.locator('#el-redo-btn').click();
+  await expectDrawings('Bron', 'de');
+  await page.locator('#el-redo-btn').click();
+  await expectDrawings('Hernoemd', 'de');
+});
+
 async function drawingHistory(page, academyOrigin, request, transfer) {
   const { editor, read } = await course(request, academyOrigin, draft => {
     withDrawing(draft);

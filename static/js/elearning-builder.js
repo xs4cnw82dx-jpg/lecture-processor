@@ -581,34 +581,30 @@
     }
   }
 
-  function keepDrawingSourcesAfterImport(course, lang) {
-    if (!state.undoStack.length && !state.redoStack.length) return;
-    // CSV edits only text. Keep the local SVG formatting used by Undo so a later drawing save
-    // can still tell which snapshots have the same source. Drawing order is unchanged.
-    var originals = Model.extractDrawingTranslationRows(state.exp, lang);
-    if (!originals.length) return;
-    Model.extractDrawingTranslationRows(course, lang).forEach(function (row, index) {
-      var source = originals[index]?.block;
-      if (!source || source.id !== row.blockId || (source.data.libraryId || '') !== (row.block.data.libraryId || '')) return;
-      row.block.data.svgMarkup = source.data.svgMarkup;
-      row.block.data.svgMarkupMobile = source.data.svgMarkupMobile;
-    });
-  }
-
   function rebaseDrawingHistory(lang, media) {
     if (!state.undoStack.length && !state.redoStack.length) return;
-    // Compare the local originals. The server may have reformatted the SVG when it saved the same drawing.
     var changed = new Map(Model.extractDrawingTranslationRows(state.exp, lang)
       .filter(row => Object.hasOwn(media, row.blockId)).map(row => [row.blockId, row.block.data]));
     if (!changed.size) return;
+    // Saving can reorder SVG attributes. Compare the drawings only when the strings differ,
+    // parsing each version once across both stacks. Keep the server's choice of source language.
+    var parsed = new Map();
+    function drawing(markup) {
+      if (!parsed.has(markup)) parsed.set(markup, Blocks.renderSafeInlineSvg(markup, '', { keepIds: true, motion: true, bare: true }));
+      return parsed.get(markup);
+    }
+    function sameMarkup(a, b) {
+      if ((a || '') === (b || '')) return true;
+      return a && b && drawing(a)?.isEqualNode(drawing(b));
+    }
     [state.undoStack, state.redoStack].forEach(function (stack) {
       for (var i = stack.length - 1; i >= 0; i--) {
         for (var row of Model.extractDrawingTranslationRows(stack[i].snapshot, lang)) {
           var source = changed.get(row.blockId);
           if (!source) continue;
           var before = row.block.data;
-          if (before.svgMarkup !== source.svgMarkup || (before.svgMarkupMobile || '') !== (source.svgMarkupMobile || '')
-            || (before.libraryId || '') !== (source.libraryId || '')) {
+          if ((before.libraryId || '') !== (source.libraryId || '') || !sameMarkup(before.svgMarkup, source.svgMarkup)
+            || !sameMarkup(before.svgMarkupMobile, source.svgMarkupMobile)) {
             // Keep the newer undo steps, but never attach a translation to a different source drawing.
             stack.splice(0, i + 1);
             return;
@@ -10854,9 +10850,8 @@
       });
       var unchanged = academyUi && res.appliedCount === 0;
       var changedElsewhere = res.expedition.revision !== state.exp.revision + (unchanged ? 0 : 1);
-      acceptedCourse = clone(res.expedition);
-      if (academyUi && !changedElsewhere) keepDrawingSourcesAfterImport(res.expedition, state.trTarget);
       state.exp = res.expedition;
+      acceptedCourse = clone(res.expedition);
       if (changedElsewhere) {
         state.undoStack = [];
         state.redoStack = [];
