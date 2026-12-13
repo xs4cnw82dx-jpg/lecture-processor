@@ -1,5 +1,6 @@
 <!-- Mode 3: Full Interactive Learner Preview -->
   <section class="el-stage" id="el-mode-preview" tabindex="-1" hidden>
+    {% if academy_mode %}<div role="main" aria-labelledby="el-mode-tab-preview">{% endif %}
     {% block preview_bar %}
     <div class="el-stage-bar">
       <div class="el-btn-row el-preview-controls">
@@ -23,6 +24,7 @@
     </div>
     {% endblock %}
     <div class="el-canvas-frame xped-surface-scope" aria-label="{{ tr("Learner preview at available width") }}" id="el-preview-container" data-i18n-ignore data-xped-theme="xped-warm-sand"></div>
+    {% if academy_mode %}</div>{% endif %}
   </section>
 
   <!-- Categorized + Add Block Dialog with Search & Live Preview -->
