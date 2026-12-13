@@ -2831,8 +2831,11 @@ def outline_results(runtime, expedition_id):
     block_ids = request.args.getlist('block')
     if block_ids:
         # Asked before questions are deleted: the sessions that answered at least one of them.
-        block_ids = [model.identifier(bid, 'block') for bid in block_ids]
-        fields = sorted({FieldPath('answers', bid).to_api_repr() for bid in block_ids})
+        # Older questions can have names that are no longer accepted for new blocks.
+        # Treat each name as a literal key, including any dots or spaces.
+        fields = sorted({FieldPath('answers', bid).to_api_repr() for bid in block_ids if bid})
+        if not fields:
+            return jsonify(answers=0)
         rows = store.stream('elearning_responses', *reporting.response_scope(course), limit=None, fields=fields)
         factor_id = request.args.get('factor')
         if factor_id and len(block_ids) == 1:

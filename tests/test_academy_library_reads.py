@@ -1,6 +1,9 @@
 """What an author can see in larger course libraries."""
 import pytest
 
+from lecture_processor.repositories.elearning_repo import ElearningStore
+from tests.support.firestore_transport import FirestoreTransport
+
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, make_course, who
 
 academy = academy_fixture
@@ -58,6 +61,21 @@ def test_counting_selected_questions_skips_other_answer_content(academy, monkeyp
     returned.clear()
     assert client.get(url + '?block=9-dash', headers=ADMIN).json == {'answers': 2}
     assert set.union(*returned) == {'9-dash'}
+
+
+@pytest.mark.parametrize('block', ['stap 1', 'q', 'old.part', '_el_list'])
+def test_projected_answers_keep_original_question_keys(academy, monkeypatch, block):
+    client, store = academy.client, academy.store
+    course = make_course(client)
+    url = f"{LIBRARY}/{course['id']}/outline-results"
+    transport = FirestoreTransport()
+    monkeypatch.setattr(store, 'stream', ElearningStore(transport.client).stream)
+    transport.answer('elearning_responses', {'first': {'answers': {block: 'myth'}},
+                                              'second': {'answers': {'mf1': 'fact'}}})
+    response = client.get(url, headers=ADMIN, query_string=[('block', block), ('block', 'mf1')])
+    assert response.status_code == 200 and response.json == {'answers': 2}
+    path = 'answers.' + (block if block.isidentifier() else f'`{block}`')
+    assert set(transport.selected()) == {'answers.mf1', path}
 
 
 @pytest.mark.parametrize('academy', ['single', 'retried'], indirect=True)
