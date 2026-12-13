@@ -1501,6 +1501,9 @@
     "overview.newCourse": "Nieuwe expeditie"
   },
   "player": {
+    "learnerProgress.answerChanged": "Dit antwoord is in een ander tabblad gewijzigd. Je wijziging is niet opgeslagen. Open de stap opnieuw om verder te gaan.",
+    "learnerProgress.olderAnswers": "Er zijn nieuwere antwoorden opgeslagen. Alleen de antwoorden die je hier wijzigt, worden vervangen.",
+    "learnerProgress.feedbackLimit": "Je kunt maximaal 2.000 tekens invoeren.",
     "learnerError.about": "Over xPEDitie Pijn",
     "learnerError.forbiddenHelp": "Vraag het aan degene die je de link gaf.",
     "learnerError.forbiddenTitle": "Je hebt geen toegang tot deze expeditie",

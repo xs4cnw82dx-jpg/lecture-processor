@@ -2039,6 +2039,24 @@ def public_submit_response(runtime, share_token: str):
             raise model.ElearningError('Start a new response session for this pilot group.', 409)
         if old and old.get('consentVersion') != options['collectionVersion']:
             raise model.ElearningError('Start a new response session for these collection settings.', 409)
+        incoming_answers = body.get('answers')
+        answer_revision = None
+        if current_app.config.get('XPED_ACADEMY'):
+            # A background save can arrive out of order. Only replace answers with a newer snapshot
+            # from this session. Completion, time and submitted comments still merge independently.
+            answer_revision = old.get('answerRevision')
+            revision = body.get('answerRevision')
+            if (isinstance(incoming_answers, dict) and type(revision) is int and 0 <= revision < 2 ** 53
+                    and (answer_revision is None or revision > answer_revision)):
+                # Another tab may have lost its latest local snapshot. A deliberate edit to
+                # one question must not restore older answers elsewhere in the course.
+                edits = body.get('answerEdits')
+                if answer_revision is not None and isinstance(edits, dict):
+                    incoming_answers = {bid: value for bid, value in incoming_answers.items()
+                                        if type(edits.get(bid)) is int and answer_revision < edits[bid] <= revision}
+                answer_revision = revision
+            elif answer_revision is not None:
+                incoming_answers = None
         answers = dict(old.get('answers') or {})
         peer_answers = dict(old.get('peerAnswers') or {})
         for bid, shared in tuple(peer_answers.items()):
@@ -2049,8 +2067,8 @@ def public_submit_response(runtime, share_token: str):
         disclosed = body.get('peerDisclosureTypes')
         if not isinstance(disclosed, dict):
             disclosed = {}
-        if isinstance(body.get('answers'), dict):
-            for bid, value in body['answers'].items():
+        if isinstance(incoming_answers, dict):
+            for bid, value in incoming_answers.items():
                 if bid not in blocks:
                     continue
                 block = blocks[bid]
@@ -2131,6 +2149,7 @@ def public_submit_response(runtime, share_token: str):
                 _invalidate_overview(tx, exp['id'])
         tx.put(path, {'id': doc_id, 'expedition_id': exp['id'], field: scope, 'session_id': session_id,
                       'cohort': cohort, 'language': lang, 'answers': answers, 'peerAnswers': peer_answers, 'peerReflectionsChecked': True,
+                      **({'answerRevision': answer_revision} if answer_revision is not None else {}),
                       'consentVersion': options['collectionVersion'], 'consented_at': old.get('consented_at', ts),
                       'visitedStepIds': list(dict.fromkeys(visited)), **timing,
                       'completed': bool(body.get('completed') or old.get('completed')),
@@ -2140,11 +2159,14 @@ def public_submit_response(runtime, share_token: str):
         if any(_shared_answer_withdrawn(previous, peer_answers.get(bid)) for bid, previous in (old.get('peerAnswers') or {}).items()):
             version += 1
             tx.update_fields(_exp_path(exp['id']), {'_peerWithdrawalVersion': version})
-        return (exp['id'], (field, scope), version), doc_id, peer_answers
+        return (exp['id'], (field, scope), version), doc_id, peer_answers, answer_revision
 
-    course_key, doc_id, peer_answers = _store(runtime).atomic(save)
+    course_key, doc_id, peer_answers, answer_revision = _store(runtime).atomic(save)
     _remember_peer_answers(course_key, doc_id, ts, peer_answers)
-    return jsonify(saved=True, updatedAt=ts)
+    response = jsonify(saved=True, updatedAt=ts)
+    if answer_revision is not None:
+        response.headers['X-Xped-Answer-Revision'] = str(answer_revision)
+    return response
 
 
 def _aggregate_block(block: dict, values: list) -> dict:

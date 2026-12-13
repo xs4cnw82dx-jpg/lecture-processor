@@ -1501,6 +1501,9 @@
     "overview.newCourse": "Neue Expedition"
   },
   "player": {
+    "learnerProgress.answerChanged": "Diese Antwort wurde in einem anderen Tab geändert. Ihre Änderung wurde nicht gespeichert. Öffnen Sie den Schritt erneut, um fortzufahren.",
+    "learnerProgress.olderAnswers": "Es sind neuere Antworten gespeichert. Nur die Antworten, die Sie hier ändern, werden ersetzt.",
+    "learnerProgress.feedbackLimit": "Sie können bis zu 2.000 Zeichen eingeben.",
     "learnerError.about": "Über xPEDition Schmerz",
     "learnerError.forbiddenHelp": "Fragen Sie die Person, die Ihnen den Link geschickt hat.",
     "learnerError.forbiddenTitle": "Zugriff auf diese Expedition fehlt",

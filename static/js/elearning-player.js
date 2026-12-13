@@ -36,10 +36,14 @@
   var comfortTrigger = document.getElementById('el-comfort-trigger');
 
   var MAX_STEP_COMMENTS = 60;
+  var MAX_FEEDBACK_CHARACTERS = 2000;
   var storageKey = 'xped_el_progress_' + shareToken;
   var groupKeyPrefix = storageKey + ':group:';
   var groupProgressKey = groupKeyPrefix + cohort;
   var consentKey = groupProgressKey + ':consent';
+  var revisionKey = groupProgressKey + ':revision';
+  var lastProgress = null;
+  var consentOnOpen = null;
   var state = {
     exp: null,
     lang: 'nl',
@@ -50,6 +54,9 @@
     consent: null,
     consentStored: false,
     sharedAnswers: Object.create(null),
+    answerRevision: 0,
+    answerEdits: Object.create(null),
+    savedRevision: 0,
     sharedVisits: [],
     view: 'start',
     navDir: 'next',
@@ -124,9 +131,37 @@
     return '/api/elearning/public/' + encodeURIComponent(shareToken) + '/assets/' + encodeURIComponent(assetId);
   }
 
+  function loadSharedAnswers(saved) {
+    state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
+    state.answerRevision = Number.isSafeInteger(saved.answerRevision) && saved.answerRevision >= 0 ? saved.answerRevision : 0;
+    if (academyPlayer) {
+      state.answerEdits = Object.assign(Object.create(null), saved.answerEdits);
+      rememberSavedRevision(0);
+    }
+  }
+
+  // An older player can replace the whole progress record. Keep the last confirmed
+  // revision separately, scoped to this grant, without copying any answers.
+  function rememberSavedRevision(revision) {
+    if (Number.isSafeInteger(revision)) state.savedRevision = Math.max(state.savedRevision, revision);
+    try {
+      var saved = JSON.parse(localStorage.getItem(revisionKey));
+      if (saved?.sessionId === state.sessionId && Number.isSafeInteger(saved.revision) && saved.revision >= state.savedRevision) {
+        state.savedRevision = saved.revision;
+      } else if (state.savedRevision > 0) {
+        localStorage.setItem(revisionKey, JSON.stringify({ sessionId: state.sessionId, revision: state.savedRevision }));
+      }
+    } catch (_err) { /* The next response also carries the confirmed revision if storage is full. */ }
+  }
+
   function loadLocalProgress() {
     try {
-      var saved = JSON.parse(localStorage.getItem(groupProgressKey));
+      var raw = localStorage.getItem(groupProgressKey);
+      if (academyPlayer) {
+        lastProgress = raw;
+        consentOnOpen = localStorage.getItem(consentKey);
+      }
+      var saved = JSON.parse(raw);
       var sameGroup = !!saved;
       if (!saved) {
         // The course index previously contained the entire personal draft. A new
@@ -143,7 +178,7 @@
         state.consent = grant;
         state.sessionId = grant.sessionId;
         state.consentStored = true;
-        state.sharedAnswers = Object.assign(Object.create(null), saved.sharedAnswers);
+        loadSharedAnswers(saved);
         state.sharedVisits = Array.isArray(saved.sharedVisits) ? saved.sharedVisits : [];
         state.peerDisclosureTypes = Object.assign(Object.create(null), saved.peerDisclosureTypes);
         state.stepComments = Array.isArray(saved.stepComments) ? saved.stepComments : [];
@@ -168,16 +203,59 @@
     }
   }
 
+  // Every edit is saved immediately. A different snapshot here belongs to
+  // another tab. Keep this tab's navigation, but use the latest answers.
+  function refreshProgress(changingConsent) {
+    if (!academyPlayer || !state.canSaveLocally) return true;
+    try {
+      if (!changingConsent) {
+        // A tab opened before collection was enabled must leave a newer tab's sharing session alone.
+        var storedConsent = localStorage.getItem(consentKey);
+        if (state.consentStored ? storedConsent !== JSON.stringify(state.consent) : storedConsent && storedConsent !== consentOnOpen) return false;
+      }
+      var raw = localStorage.getItem(groupProgressKey);
+      if (raw === lastProgress) return true;
+      var saved = JSON.parse(raw);
+      if (!saved) {
+        if (changingConsent) lastProgress = null;
+        return !!changingConsent;
+      }
+      if (!changingConsent && state.exp?.shareOptions?.collectResponses &&
+          (!state.consentStored || saved.sessionId !== state.sessionId)) return false;
+      lastProgress = raw;
+      state.answers = Object.assign(Object.create(null), saved.answers);
+      state.visitedStepIds = Array.from(new Set(state.visitedStepIds.concat(saved.visitedStepIds || [])));
+      state.completedModuleIds = Array.from(new Set(state.completedModuleIds.concat(saved.completedModuleIds || [])));
+      // A new choice may keep personal answers. Never carry over shared work.
+      if (changingConsent || !isSharing()) return true;
+      loadSharedAnswers(saved);
+      state.peerDisclosureTypes = Object.assign(Object.create(null), saved.peerDisclosureTypes);
+      state.sharedVisits = Array.from(new Set(state.sharedVisits.concat(saved.sharedVisits || [])));
+      state.stepComments = Array.isArray(saved.stepComments) ? saved.stepComments : [];
+      state.pilotSent = saved.pilotSent === true;
+      state.unsynced = state.unsynced || saved.unsynced === true;
+      state.unsyncedCompleted = state.unsyncedCompleted || saved.unsyncedCompleted === true;
+      if (measuringTime()) stepTimer.load(saved.sharedStepMs);
+      return true;
+    } catch (_err) {
+      state.canSaveLocally = false;
+      return true;
+    }
+  }
+
   function saveLocalProgress() {
+    if (!refreshProgress()) return;
     var module = state.exp && state.exp.modules[state.lastModIdx];
     if (module) {
       state.lastModuleId = module.id;
       state.lastStepId = module.steps[state.lastStepIdx]?.id || null;
     }
     try {
-      localStorage.setItem(groupProgressKey, JSON.stringify({
+      var raw = JSON.stringify({
         sessionId: state.sessionId,
         sharedAnswers: state.sharedAnswers,
+        answerRevision: academyPlayer && isSharing() ? state.answerRevision : undefined,
+        answerEdits: academyPlayer && isSharing() ? state.answerEdits : undefined,
         sharedVisits: state.sharedVisits,
         answers: state.answers,
         peerDisclosureTypes: state.peerDisclosureTypes,
@@ -196,7 +274,9 @@
         lang: state.lang,
         textScale: document.body.getAttribute('data-text-scale') || 'md',
         themePref: state.themePref,
-      }));
+      });
+      localStorage.setItem(groupProgressKey, raw);
+      if (academyPlayer) lastProgress = raw;
       localStorage.setItem(storageKey, JSON.stringify({ recentGroup: cohort }));
     } catch (_err) {
       state.canSaveLocally = false;
@@ -226,6 +306,9 @@
     state.consentStored = false;
     state.sessionId = 'lrn_' + crypto.randomUUID();
     state.sharedAnswers = Object.create(null);
+    state.answerRevision = 0;
+    state.answerEdits = Object.create(null);
+    state.savedRevision = 0;
     state.sharedVisits = [];
     state.peerDisclosureTypes = Object.create(null);
     state.stepComments = [];
@@ -234,6 +317,7 @@
   }
 
   function setConsent(choice) {
+    refreshProgress(true);
     resetSharing();
     // measuresTime marks consent given with the disclosure that includes active time per step.
     if (choice) state.consent = { choice: choice, cohort: cohort, version: state.exp.shareOptions.collectionVersion, sessionId: state.sessionId };
@@ -242,6 +326,7 @@
       if (state.consent) localStorage.setItem(consentKey, JSON.stringify(state.consent));
       else localStorage.removeItem(consentKey);
       state.consentStored = !!state.consent;
+      if (academyPlayer) localStorage.removeItem(revisionKey);
     } catch (_err) { state.canSaveLocally = false; }
     saveLocalProgress();
   }
@@ -253,31 +338,40 @@
     catch (_err) { return false; }
   }
 
-  function sendResponse(completed, pilotFeedback, keepalive) {
-    if (!isSharing()) return Promise.resolve({ ok: false });
-    var grant = state.consent;
-    var body = JSON.stringify({
+  function responseBody(completed, pilotFeedback, draftComment) {
+    var comments = draftComment ? state.stepComments.concat(draftComment) : state.stepComments;
+    return JSON.stringify({
       sessionId: state.sessionId,
       consent: true,
-      collectionVersion: grant.version,
+      collectionVersion: state.consent.version,
       cohort: cohort,
       language: state.lang,
       answers: state.sharedAnswers,
+      answerRevision: academyPlayer ? state.answerRevision : undefined,
+      answerEdits: academyPlayer ? state.answerEdits : undefined,
       peerDisclosureTypes: state.peerDisclosureTypes,
       visitedStepIds: state.sharedVisits,
-      completed: completed || state.view === 'summary',
+      completed: completed,
       pilotFeedback: pilotFeedback,
-      stepComments: state.stepComments.length ? state.stepComments.slice(0, MAX_STEP_COMMENTS) : undefined,
+      stepComments: comments.length ? comments.slice(0, MAX_STEP_COMMENTS) : undefined,
       activeTimeDisclosure: measuringTime() ? 1 : undefined,
       stepSeconds: measuringTime() ? stepTimer.seconds() : undefined,
     });
-    var request = state.responseQueue.then(async function () {
-      // Keep submitted answers or feedback queued until the learner leaves the
-      // sharing form, then recheck the grant in case either tab withdrew it.
-      while (state.view === 'consent' && grantIsCurrent(grant)) {
-        await new Promise(function (resolve) { state.resumeResponse = resolve; });
+  }
+
+  function sendResponse(completed, pilotFeedback, keepalive, draftComment) {
+    if (!isSharing()) return Promise.resolve({ ok: false });
+    var grant = state.consent;
+    var finished = completed || state.view === 'summary';
+    var body = academyPlayer ? null : responseBody(finished, pilotFeedback);
+    async function send() {
+      if (!grantIsCurrent(grant) || !refreshProgress()) return { ok: false };
+      var sentRevision = state.answerRevision;
+      if (academyPlayer) {
+        if (draftComment && state.stepComments.length >= MAX_STEP_COMMENTS) throw new Error('stepCommentLimit');
+        finished = finished || state.unsyncedCompleted;
+        body = responseBody(finished, pilotFeedback, draftComment);
       }
-      if (!grantIsCurrent(grant)) return { ok: false };
       var response;
       try {
         response = await fetch('/api/elearning/public/' + encodeURIComponent(shareToken) + '/responses', {
@@ -288,15 +382,23 @@
         });
       } catch (_err) {
         // No connection: keep the answers and send them again later.
-        if (grantIsCurrent(grant)) markUnsynced(completed, null);
+        if (grantIsCurrent(grant)) markUnsynced(academyPlayer ? finished : completed, null);
         return { ok: false, status: 0 };
       }
       if (response.ok) {
-        if (grantIsCurrent(grant)) markSynced();
+        if (grantIsCurrent(grant) && refreshProgress()) {
+          if (academyPlayer) {
+            rememberSavedRevision(Number(response.headers.get('X-Xped-Answer-Revision')));
+            updateAnswerNotice();
+          }
+          if (draftComment) state.stepComments.push(draftComment);
+          if (!academyPlayer || state.answerRevision === sentRevision) markSynced(finished);
+          if (draftComment) saveLocalProgress();
+        }
         return response;
       }
       if (response.status === 429 || response.status >= 500) {
-        if (grantIsCurrent(grant)) markUnsynced(completed, response.headers.get('Retry-After'));
+        if (grantIsCurrent(grant)) markUnsynced(academyPlayer ? finished : completed, response.headers.get('Retry-After'));
         return response;
       }
       if ((response.status === 403 || response.status === 409) && grantIsCurrent(grant)) {
@@ -309,12 +411,34 @@
         } finally { render(); }
       }
       return response;
+    }
+    var request = state.responseQueue.then(async function () {
+      // Keep submitted answers or feedback queued until the learner leaves the
+      // sharing form, then recheck the grant in case either tab withdrew it.
+      while (grantIsCurrent(grant)) {
+        if (state.view === 'consent') {
+          await new Promise(function (resolve) { state.resumeResponse = resolve; });
+          continue;
+        }
+        // Serialize normal saves across tabs. On page exit the browser may
+        // discard a pending lock before it starts the keepalive request.
+        if (!academyPlayer || keepalive || !state.canSaveLocally || !navigator.locks) return send();
+        var result = await navigator.locks.request('xped-progress-' + grant.sessionId, function () {
+          return state.view === 'consent' ? null : send();
+        });
+        if (result) return result;
+      }
+      return { ok: false };
     });
     state.responseQueue = request.catch(function () {});
     return request;
   }
 
   function scheduleSync(completed) {
+    if (academyPlayer && completed && isSharing()) {
+      state.unsynced = true;
+      state.unsyncedCompleted = true;
+    }
     saveLocalProgress();
     clearTimeout(state.syncTimer);
     if (isSharing()) state.syncTimer = setTimeout(function () { sendResponse(completed); }, 350);
@@ -329,7 +453,8 @@
     return Number.isFinite(at) ? Math.max(0, (at - Date.now()) / 1000) : 0;
   }
 
-  function markSynced() {
+  function markSynced(finished) {
+    if (academyPlayer && state.unsyncedCompleted && !finished) return;
     clearTimeout(state.retryTimer);
     state.retryTimer = null;
     state.retryAttempt = 0;
@@ -479,6 +604,7 @@
   }
 
   function goNext() {
+    refreshProgress();
     var mods = (state.exp && state.exp.modules) || [];
     var mod = mods[state.modIdx];
     if (!mod) return;
@@ -614,6 +740,18 @@
     return box;
   }
 
+  function updateAnswerNotice() {
+    var stack = mainEl.querySelector('.xped-blocks-stack');
+    if (!stack || state.view !== 'step') return;
+    var warning = mainEl.querySelector('.el-older-answers');
+    if (state.savedRevision > state.answerRevision) {
+      if (warning) return;
+      warning = notice('error', uiText('learnerProgress.olderAnswers'));
+      warning.classList.add('el-older-answers');
+      stack.prepend(warning);
+    } else if (warning) warning.remove();
+  }
+
   function renderStep() {
     mainEl.classList.add('is-step-view');
     var exp = state.exp;
@@ -697,7 +835,9 @@
     var stack = document.createElement('div');
     stack.className = 'xped-blocks-stack';
     (step.blocks || []).forEach(function (blk) {
-      stack.appendChild(Blocks.renderBlock(blk, {
+      var shownAnswer = academyPlayer ? JSON.stringify(state.answers[blk.id]) : null;
+      var conflict;
+      var blockNode = Blocks.renderBlock(blk, {
         lang: lang,
         defaultLang: defLang,
         stepTitle: stTitle,
@@ -707,9 +847,27 @@
         collectResponses: canShareBlock(blk.id),
         sharedAnswer: sharesAnswer(blk),
         onAnswer: function (bid, val) {
+          if (academyPlayer) {
+            if (!refreshProgress() || shownAnswer !== JSON.stringify(state.answers[bid])) {
+              if (!conflict) {
+                conflict = notice('error', uiText('learnerProgress.answerChanged'));
+                blockNode.appendChild(conflict);
+              }
+              return;
+            }
+            shownAnswer = JSON.stringify(val);
+          }
           if (sharesAnswer(blk)) state.peerDisclosureTypes[bid] = blk.type;
           else delete state.peerDisclosureTypes[bid];
-          if (canShareBlock(bid)) state.sharedAnswers[bid] = val;
+          if (canShareBlock(bid)) {
+            state.sharedAnswers[bid] = val;
+            if (academyPlayer) {
+              // Only deliberate edits advance the revision. The clock also covers an edit made
+              // before the first reply when browser storage missed an earlier save.
+              state.answerRevision = Math.max(Date.now(), state.answerRevision + 1, state.savedRevision + 1);
+              state.answerEdits[bid] = state.answerRevision;
+            }
+          }
           state.answers[bid] = val;
           // Progressive Disclosure: unlock only when a meaningful answer exists (UX-077)
           var nowAnswered = hasAnyStepAnswer();
@@ -722,7 +880,8 @@
         fetchAggregate: isSharing() && exp.shareOptions.showPeerResults ? fetchAggregate : null,
         assetUrl: assetUrl, setMediaSource: phonePreview.setMediaSource || Blocks.setMediaSource,
         combineSources: true,
-      }));
+      });
+      stack.appendChild(blockNode);
     });
     stack.appendChild(Blocks.renderStepSources(step.blocks, {
       lang: lang, defaultLang: defLang, interactive: true, stepHasAnswered: stepHasAnswered,
@@ -756,6 +915,7 @@
     nav.appendChild(nextBtn);
     card.appendChild(nav);
     mainEl.appendChild(card);
+    if (academyPlayer) updateAnswerNotice();
 
     if (isSharing() && exp.shareOptions.allowStepComments) {
       var revWrap = document.createElement('div');
@@ -811,6 +971,7 @@
       revSend.addEventListener('click', async function () {
         var txt = revTa.value.trim();
         if (!txt) return;
+        refreshProgress();
         if (state.stepComments.length >= MAX_STEP_COMMENTS) {
           showCommentStatus('error', Model.ui(lang, 'stepCommentLimit'));
           revTa.focus();
@@ -826,22 +987,22 @@
           createdAt: Math.floor(Date.now() / 1000),
         };
         var commentGrant = state.consent;
-        state.stepComments.push(comment);
+        if (!academyPlayer) state.stepComments.push(comment);
         revSend.disabled = true;
         revTa.readOnly = true;
         try {
-          var result = await sendResponse(false);
+          var result = await sendResponse(false, undefined, false, academyPlayer ? comment : undefined);
           if (!grantIsCurrent(commentGrant)) return;
           if (!result.ok) {
             var reason = result.status === 422 ? await result.json().catch(() => ({})) : {};
             throw new Error(reason.error_code === 'step_comment_limit' ? 'stepCommentLimit' : 'feedbackFailed');
           }
-          saveLocalProgress();
+          if (!academyPlayer) saveLocalProgress();
           revTa.value = '';
           showCommentStatus('success', Model.ui(lang, 'stepCommentSent'));
         } catch (_err) {
           if (!grantIsCurrent(commentGrant)) return;
-          state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
+          if (!academyPlayer) state.stepComments = state.stepComments.filter(function (item) { return item !== comment; });
           showCommentStatus('error', Model.ui(lang, _err.message === 'stepCommentLimit' ? 'stepCommentLimit' : 'feedbackFailed'));
         } finally {
           revSend.disabled = false;
@@ -1083,6 +1244,32 @@
         ta.placeholder = Model.ui(lang, 'pilotComment');
         ta.setAttribute('aria-label', ta.placeholder);
         pilot.appendChild(ta);
+        if (academyPlayer) {
+          var hint = document.createElement('p');
+          hint.id = 'el-pilot-limit';
+          hint.className = 'xped-caption';
+          hint.textContent = uiText('learnerProgress.feedbackLimit');
+          ta.setAttribute('aria-describedby', hint.id);
+          pilot.appendChild(hint);
+          var validateFeedback = function () {
+            // Count code points like the report. Each uses at most two UTF-16
+            // units, so a very large paste can skip the array allocation.
+            var invalid = ta.value.length > 2 * MAX_FEEDBACK_CHARACTERS ||
+              Array.from(ta.value).length > MAX_FEEDBACK_CHARACTERS;
+            ta.setAttribute('aria-invalid', String(invalid));
+            hint.className = invalid ? 'ac-notice ac-notice-inline' : 'xped-caption';
+            if (invalid) {
+              hint.dataset.tone = 'error';
+              hint.setAttribute('role', 'alert');
+            } else {
+              hint.removeAttribute('role');
+              delete hint.dataset.tone;
+            }
+            submitError.hidden = true;
+            return !invalid;
+          };
+          ta.addEventListener('input', validateFeedback);
+        }
 
         var subBtn = document.createElement('button');
         subBtn.type = 'button';
@@ -1097,6 +1284,10 @@
         }
         submitError.hidden = true;
         subBtn.addEventListener('click', async function () {
+          if (academyPlayer && !validateFeedback()) {
+            ta.focus();
+            return;
+          }
           if (!scores.clarity && !scores.engagement && !ta.value.trim()) {
             submitError.textContent = Model.ui(lang, 'feedbackRequired');
             submitError.hidden = false;
@@ -1169,6 +1360,7 @@
 
   function render() {
     if (!state.exp) return;
+    refreshProgress();
     if (state.view !== 'start' && state.exp.shareOptions && state.exp.shareOptions.collectResponses && !state.consent) state.view = 'consent';
     if (state.view !== 'consent') resumeQueuedResponse();
     if (stepTimer && state.view !== 'step') stepTimer.leave();
@@ -1318,6 +1510,7 @@
   Model.enableDialogLightDismissFallback();
 
   var academyLocale = window.Xped && window.Xped.i18n;
+  var uiText = academyLocale && academyLocale.t;
   async function init() {
     setTextScale('md');
     loadLocalProgress();
