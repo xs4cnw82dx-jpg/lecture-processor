@@ -1455,7 +1455,11 @@
       requestAnimationFrame(function () {
         if (!target.isConnected || doc.activeElement !== focused || window.scrollY !== scroll) return;
         var shift = target.getBoundingClientRect().top - bounds.top;
-        if (shift > 0) window.scrollBy({ top: shift, behavior: 'instant' });
+        if (shift <= 0) return;
+        window.scrollBy({ top: shift, behavior: 'instant' });
+        // While opening, the browser can scroll only part of the picture height.
+        // Remember where it actually stopped so the disclosure can finish the move.
+        if (disclosure.open && disclosure._openingScroll === scroll) disclosure._openingScroll = window.scrollY;
       });
     }
 
@@ -1596,17 +1600,16 @@
     confirm.append(el('p', 'xl-forget-help', uiText('live.eraseHelp')), buttons);
     panel.append(summary, confirm);
     // The buttons stay clear of the status line at the foot of the screen.
-    var openingScroll;
     function showActions() {
       if (!panel.open) return;
       confirm.scrollIntoView({ block: 'nearest' });
-      openingScroll = window.scrollY;
+      panel._openingScroll = window.scrollY;
     }
     panel.addEventListener('toggle', showActions);
     // When the disclosure animates, the page can only scroll its full height after it opens.
     // A delayed transition must respect a reader who has since scrolled away.
     panel.addEventListener('transitionend', function (event) {
-      if ((event.target === panel || event.target === summary) && window.scrollY === openingScroll) showActions();
+      if ((event.target === panel || event.target === summary) && window.scrollY === panel._openingScroll) showActions();
     });
     // Escape closes it again, like "Annuleren".
     panel.addEventListener('keydown', function (event) {

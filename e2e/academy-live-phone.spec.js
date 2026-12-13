@@ -359,15 +359,23 @@ test('pictures arriving during an erase action keep the intended tap and visible
     const option = page.getByText('Wis deze bijeenkomst van dit apparaat', { exact: true });
     const cancel = page.getByRole('button', { name: 'Annuleren' });
     const erase = page.getByRole('button', { name: 'Wis van dit apparaat' });
-    for (const action of ['open', 'read', 'no focus', 'scroll away', 'cancel', 'erase']) {
+    for (const action of ['open', 'expanding', 'read', 'no focus', 'scroll away', 'cancel', 'erase']) {
+      const height = action === 'expanding' ? 900 : action === 'scroll away' ? 667 : 812;
+      await page.setViewportSize({ width: 375, height });
       if (action !== 'open') await page.reload();
       await option.waitFor();
       await page.waitForFunction(() => window.pictures.length === 2);
-      if (action !== 'open') {
+      if (action !== 'open' && action !== 'expanding') {
         await option.tap();
         await expect(erase).toBeInViewport({ ratio: 0.99 });
       }
-      if (action === 'read' || action === 'no focus' || action === 'scroll away') {
+      if (action === 'expanding') {
+        // The confirmation fits initially, but the page is still too short to scroll the full picture height.
+        await option.evaluate(summary => summary.parentElement.addEventListener('toggle', () => {
+          window.pictures.forEach(finish => finish());
+        }, { once: true }));
+        await option.tap();
+      } else if (action === 'read' || action === 'no focus' || action === 'scroll away') {
         if (action === 'no focus') await option.blur();
         if (action === 'scroll away') {
           const offscreen = await erase.evaluate(button => {
@@ -391,21 +399,27 @@ test('pictures arriving during an erase action keep the intended tap and visible
       }
       await expect(page.locator('.xs-card img')).toHaveCount(2);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (action === 'expanding' || action === 'scroll away') {
+        await option.evaluate(async summary => {
+          const opening = summary.parentElement.getAnimations({ subtree: true });
+          await Promise.allSettled(opening.map(animation => animation.finished));
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        });
+      }
       if (action === 'cancel') {
         await expect(erase).toBeHidden();
         await expect(option).toBeFocused();
         await expect(option).toBeInViewport({ ratio: 0.99 });
       } else if (action === 'scroll away') {
         // A transition ending after the pictures arrive must not pull the reader back.
-        await option.evaluate(async summary => {
-          const opening = summary.parentElement.getAnimations({ subtree: true });
-          await Promise.allSettled(opening.map(animation => animation.finished));
-          await new Promise(resolve => requestAnimationFrame(resolve));
-        });
         expect(await page.evaluate(() => scrollY)).toBe(0);
       } else {
         await expect(cancel).toBeInViewport({ ratio: 0.99 });
         await expect(erase).toBeInViewport({ ratio: 0.99 });
+        if (action === 'expanding') expect(await erase.evaluate(button => {
+          const box = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 3));
+        })).toBe(true);
       }
       expect(await page.evaluate(() => !!(window.printed || window.copied))).toBe(false);
     }
