@@ -33,7 +33,11 @@ const reflection = () => ({
 async function postAnswers(request, phone, count) {
   for (let i = 1; i <= count; i++) {
     const sessionId = 'lrn_answers_' + i;
-    await request.get(phone + '?sid=' + sessionId);
+    // The projector can advance before the phones receive the question.
+    await expect.poll(async () => {
+      const state = await (await request.get(phone + '?sid=' + sessionId)).json();
+      return state.currentSlide?.blocks.map(block => block.id);
+    }).toContain('blk_open');
     const sent = await request.post(phone + '/answer', {
       data: { sessionId, blockId: 'blk_open', value: 'Samen bespreken wat haalbaar is ' + i },
     });
