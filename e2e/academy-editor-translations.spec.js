@@ -76,6 +76,27 @@ for (const timing of ['pending', 'in progress']) {
   });
 }
 
+test('the title waits for the editing turn before a rename and translation export', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, endpoint, read } = await course(request, academyOrigin);
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(endpoint + '/lease', async route => { await held; await route.continue(); }, { times: 1 });
+  const loading = page.waitForRequest(endpoint + '/lease');
+  const title = page.locator('#el-exp-title');
+  await page.goto(editor);
+  await loading;
+  try {
+    await expect(title).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(title).toHaveValue('Bron');
+  await title.fill('Hernoemd');
+  await page.locator('#el-mode-tab-translate').click();
+  await exportCsv(page);
+  expect((await read()).title).toBe('Hernoemd');
+});
+
 for (const change of ['unchanged', 'translated', 'edited elsewhere']) {
   test('CSV import protects the right undo history when the file is ' + change, async ({ academyPage: page, academyOrigin, request }) => {
     const { editor, endpoint } = await course(request, academyOrigin);
