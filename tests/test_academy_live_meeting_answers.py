@@ -130,6 +130,28 @@ def test_older_courses_still_collect_only_under_the_settings_the_phone_saw(acade
     assert original['answers'] == {'mf1': 'fact'}
 
 
+def test_a_late_vote_refreshes_a_room_removed_by_another_worker(academy, monkeypatch):
+    client, store = academy.client, academy.store
+    course = make_course(client, enabled=True, collectResponses=True)
+    code = _live(client, course)
+    _, first = _phone(client, code, 'lrn_' + 'a' * 32)
+    _, second = _phone(client, code, 'lrn_' + 'b' * 32)
+    assert first('wc1', ['gisteren']).json['stored'] is True
+    [meeting] = _meetings(client, course)
+
+    # A second worker has the same database but its own live room cache.
+    with monkeypatch.context() as worker:
+        worker.setattr(elearning_live, '_LIVE_CACHE', {})
+        assert _erase(client, course, meeting).json['erased'] == 1
+
+    assert second('mf1', 'myth').json['stored'] is False
+    assert _rows(store, course) == [] and _meetings(client, course) == []
+    shown = _presenter(client, code)
+    assert shown['session']['status'] == 'ended' and shown['answeredCount'] == 0
+    assert shown['aggregates']['wc1']['items'] == []
+    assert _phone(client, code, 'lrn_' + 'c' * 32)[0]['status'] == 'ended'
+
+
 def test_erasing_a_meeting_during_its_presentation_clears_the_beamer_the_phones_and_the_results(academy):
     client, store = academy.client, academy.store
     course = make_course(client, enabled=True, collectResponses=True)

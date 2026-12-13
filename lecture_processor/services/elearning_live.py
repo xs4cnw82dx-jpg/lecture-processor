@@ -810,6 +810,7 @@ def close_erased_meeting(db, expedition_id: str, code: str) -> None:
 
 
 _UNREAD = object()
+_STALE_LIVE_ROOM = object()
 
 
 def _remember_running(expedition_id: str, uid: str, code: str, *, read=_UNREAD) -> str:
@@ -1789,7 +1790,7 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
             room = docs[room_path]
             if (not room or room.get('answersErasedAt') or room.get('expedition_id') != exp_id
                     or room.get('createdAt') != session.get('createdAt')):
-                return False
+                return _STALE_LIVE_ROOM
             current = docs[course_path]
             if model.course_unavailable(current):
                 raise model.ElearningError('This expedition is no longer available.', 404)
@@ -1831,6 +1832,11 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
         with _LIVE_LOCK:
             if entry['course'] is course:
                 entry['course'] = {**course, 'checked': 0}
+    if stored is _STALE_LIVE_ROOM:
+        # Another worker closed or replaced the room. Drop only the copy that saw
+        # this vote, after the transaction has finished any retries.
+        _forget(code, entry)
+        return False
     return bool(stored)
 
 
