@@ -63,6 +63,14 @@ test('the removal dialog counts the whole meeting when the report shows only one
   await remove.click();
   await expect(remove).toBeEnabled();
   await expect(dialog).toBeHidden();
+  // The number may still match after a reset, but the report is for different answers.
+  await page.route(api + '/meetings/*/participants', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), version: 'different' } });
+  }, { times: 1 });
+  await remove.click();
+  await expect(page.getByText('De statistieken zijn gewijzigd. Open het rapport opnieuw.')).toBeVisible();
+  await expect(dialog).toBeHidden();
   await remove.click();
   await expect(dialog).toContainText('2 deelnemers');
   await dialog.getByRole('checkbox').check();
@@ -194,7 +202,9 @@ test('two editors keep each other’s meeting links and group edits from older r
       await row.locator('.app-select-button').click();
       const saved = page.waitForResponse(resp => resp.url() === api + '/groups' && resp.request().method() === 'POST');
       await page.getByRole('option', {name:to, exact:true}).click();
-      expect((await saved).ok()).toBe(true);
+      const response = await saved;
+      expect(response.ok()).toBe(true);
+      expect(response.request().postDataJSON().resultsVersion).toBe(initial.statisticsReset.version);
     }
     await move(editor, 'Selwerd', 'Beijum');
     await move(owner, 'Beijum', 'Selwerd');

@@ -207,7 +207,12 @@
         linked[meeting.id] = select.value;
         previous[meeting.id] = (data.linkedMeetings || {})[meeting.id] || '';
         select.disabled = true;
-        save({ meetings: linked, previousMeetings: previous }).catch(function (error) { select.disabled = false; select.value = meeting.group; refreshSelect(select); Xped.ux.toast(error.message, { type: 'error' }); });
+        save({ meetings: linked, previousMeetings: previous, resultsVersion: data.resultsVersion }).catch(function (error) {
+          select.disabled = false;
+          select.value = meeting.group;
+          refreshSelect(select);
+          Xped.ux.toast(error.message, { type: 'error' });
+        });
       });
       var view = el('button', 'btn small', uiText('report.viewMeeting'));
       view.type = 'button';
@@ -244,6 +249,7 @@
       if (!response.ok || !body || body.id !== meeting.id || !Number.isInteger(body.participants) || body.participants < 1) {
         throw new Error(Xped.auth.serverError(body, uiText('Could not load responses.'), uiText));
       }
+      if (body.version !== data.resultsVersion) throw new Error(uiText('The statistics have changed. Open the report again.'));
     } catch (error) {
       if (request === eraseRequest && button.isConnected) {
         Xped.ux.toast(response ? error.message : uiText('Could not load responses.'), { type: 'error' });

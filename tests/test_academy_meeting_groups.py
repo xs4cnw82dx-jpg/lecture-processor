@@ -117,14 +117,131 @@ def test_reset_continuations_keep_links_created_with_fresh_consent(academy, room
     elearning_live.reset_memory()
     _, newcomer = _phone(academy.client, code, 'lrn_' + 'c' * 32)
     assert newcomer('mf1', 'fact').json['stored']
-    key = report()['meetings'][0]['id']
-    assert groups(meetings={key: 'west'}, previousMeetings={key: ''}).status_code == 200
+    fresh = report()
+    key = fresh['meetings'][0]['id']
+    assert fresh['resultsVersion'] != fresh['statisticsReset']['version']
+    assert groups(meetings={key: 'west'}, previousMeetings={key: ''}, resultsVersion=fresh['resultsVersion']).status_code == 200
     for _ in range(3):
         if reset().status_code == 200:
             break
     assert reset().status_code == 200
     assert report()['linkedMeetings'] == {key: 'west'}
     assert report('?cohort=west')['summary']['totalSessions'] == 1
+
+
+def test_reset_while_removing_a_meeting_leaves_the_new_room_and_answers_alone(academy, room, monkeypatch):
+    course, url, patch, report, groups, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    previous = report()
+    key = previous['meetings'][0]['id']
+    version = previous['statisticsReset']['version']
+    closing = elearning_live.close_erased_meeting
+
+    def reset_before_close(*args, **kwargs):
+        body = {'confirmTitle': course['title'], 'version': version}
+        assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 200
+        elearning_live.reset_memory()
+        _, newcomer = _phone(academy.client, code, 'lrn_' + 'd' * 32)
+        assert newcomer('mf1', 'myth').json['stored']
+        assert groups(meetings={key: 'oost'}, previousMeetings={key: ''}, resultsVersion=report()['resultsVersion']).status_code == 200
+        return closing(*args, **kwargs)
+
+    monkeypatch.setattr(elearning_live, 'close_erased_meeting', reset_before_close)
+    stale = academy.client.post(url + '/meetings/erase', headers=ADMIN, json={
+        'meeting': key, 'participants': 1, 'version': version,
+    })
+    assert stale.status_code == 409
+    session = academy.store.get('elearning_live_sessions/' + code)
+    assert session['status'] == 'active' and not session.get('answersErasedAt')
+    assert report()['linkedMeetings'] == {key: 'oost'}
+    assert report()['blockStats']['mf1']['counts'] == {'myth': 1}
+
+
+def test_removing_a_meeting_checks_ownership_again_before_closing(academy, room, monkeypatch):
+    course, _, patch, report, _, first, second = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    meeting = report()['meetings'][0]
+    closing = elearning_live.close_erased_meeting
+
+    def transfer_before_close(*args, **kwargs):
+        academy.store.update_fields('elearning_expeditions/' + course['id'], {'owner_uid': 'another-owner'})
+        return closing(*args, **kwargs)
+
+    monkeypatch.setattr(elearning_live, 'close_erased_meeting', transfer_before_close)
+    assert _erase(academy.client, course, meeting).status_code == 403
+    assert academy.store.get('elearning_live_sessions/' + code)['status'] == 'active'
+    assert second('mf1', 'myth').json['stored']
+
+
+def test_reset_invalidates_an_older_report_even_when_the_same_meeting_collects_again(academy, room):
+    course, url, patch, report, groups, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    previous = report()
+    key = previous['meetings'][0]['id']
+    body = {'confirmTitle': course['title'], 'version': previous['statisticsReset']['version']}
+    assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 200
+    elearning_live.reset_memory()
+    _, newcomer = _phone(academy.client, code, 'lrn_' + 'e' * 32)
+    assert newcomer('mf1', 'myth').json['stored']
+    move = {'meetings': {key: 'oost'}, 'previousMeetings': {key: ''}}
+    assert groups(**move).status_code == 409
+    assert groups(**move, resultsVersion=previous['resultsVersion']).status_code == 409
+    assert report()['meetings'][0]['group'] == 'west'
+    assert groups(**move, resultsVersion=report()['resultsVersion']).status_code == 200
+    assert report()['meetings'][0]['group'] == 'oost'
+
+
+def test_changing_groups_during_reset_ignores_the_remaining_old_answers(academy, room, monkeypatch):
+    course, url, patch, report, _, first, second = room
+    assert first('mf1', 'fact').json['stored'] and second('mf1', 'myth').json['stored']
+    monkeypatch.setattr(elearning_service, 'RESPONSE_RESET_PAGE', 1)
+    body = {'confirmTitle': course['title'], 'version': report()['statisticsReset']['version']}
+    assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 202
+    patch(cohort='oost')
+    assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 200
+    assert report()['meetings'] == [] and report()['linkedMeetings'] == {}
+
+
+def test_a_removed_group_stays_gone_when_the_room_collects_again_after_reset(academy, room):
+    course, url, patch, report, groups, first, _ = room
+    code = patch(currentSlideIndex=1)['code']
+    assert first('mf1', 'fact').json['stored']
+    key = report()['meetings'][0]['id']
+    assert groups(meetings={key: 'default'}, previousMeetings={key: ''}).status_code == 200
+    assert groups(remove='west').status_code == 200
+    assert groups(meetings={key: ''}, previousMeetings={key: 'default'}).status_code == 409
+    body = {'confirmTitle': course['title'], 'version': report()['statisticsReset']['version']}
+    assert academy.client.post(url + '/responses/reset', headers=ADMIN, json=body).status_code == 200
+    elearning_live.reset_memory()
+    _, newcomer = _phone(academy.client, code, 'lrn_' + 'f' * 32)
+    assert newcomer('mf1', 'myth').json['stored']
+    assert report()['meetings'][0]['group'] == 'default'
+    assert 'west' not in report()['cohorts']
+
+
+@pytest.mark.parametrize(('field', 'previous', 'new', 'shown'), [
+    ('archived', False, True, 'west'), ('mergedInto', '', 'oost', 'oost'),
+])
+def test_voting_in_an_archived_or_merged_group_keeps_its_original_assignment(academy, room, field, previous, new, shown):
+    course, _, _, report, groups, first, _ = room
+    assert groups(update={'slug': 'west', 'field': field, 'previous': previous, 'value': new}).status_code == 200
+    assert first('mf1', 'fact').json['stored']
+    assert _rows(academy.store, course)[0]['cohort'] == 'west'
+    assert report()['meetings'][0]['group'] == shown
+
+
+def test_an_old_unlink_cannot_split_a_meeting_across_groups(room):
+    _, _, patch, report, groups, first, second = room
+    assert first('mf1', 'fact').json['stored']
+    key = report()['meetings'][0]['id']
+    patch(cohort='oost')
+    assert second('mf1', 'myth').json['stored']
+    assert groups(meetings={key: ''}, previousMeetings={key: 'oost'}).status_code == 409
+    assert report('?cohort=oost')['summary']['totalSessions'] == 2
+    assert report('?cohort=west')['summary']['totalSessions'] == 0
 
 
 def test_a_lobby_change_outside_academy_leaves_course_sharing_alone(academy, room, monkeypatch):
