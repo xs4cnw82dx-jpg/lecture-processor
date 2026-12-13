@@ -1754,11 +1754,11 @@
     };
   }
 
-  function createModule(recipe, index) {
+  function createModule(recipe, index, academyText) {
     var num = (index || 0) + 1;
     var mod = {
       id: uid('mod'),
-      title: loc('Station ' + num, 'Station ' + num, ''),
+      title: academyText ? academyText('workspace.history.stationHeading', num) : loc('Station ' + num, 'Station ' + num, ''),
       subtitle: loc('', '', ''),
       domain: 'general',
       estimatedMinutes: 5,
@@ -1767,10 +1767,33 @@
       milestoneMessage: loc('', '', ''),
       steps: [],
     };
-    function draftedStep(titleNl, titleEn, blocks) {
+    function draftedStep(key, titleNl, titleEn, blocks) {
       var st = createStep(titleNl, titleEn);
       st.blocks = blocks || [];
       st.status = st.blocks.length ? 'draft' : 'empty';
+      if (academyText) {
+        st.title = academyText('builder.station.' + key);
+        st.blocks.forEach(function (block) {
+          var data = block.data;
+          if (block.type === 'callout') data.title = academyText('builder.station.insight');
+          if (block.type === 'reflection') data.placeholder = academyText('builder.station.thoughts');
+          if (block.type === 'bps_triad') {
+            data.title = academyText('builder.station.influences');
+            data.intro = academyText('builder.station.pillars');
+          }
+          if (block.type === 'scale') {
+            data.minLabel = academyText('builder.station.disagree');
+            data.maxLabel = academyText('builder.station.agree');
+          }
+          if (block.type === 'mini_plan') {
+            data.title = academyText('builder.station.smallStep');
+            data.intro = academyText('builder.station.choose');
+            ['walk', 'break', 'share'].forEach(function (name, i) {
+              data.suggestions[i].label = academyText('builder.station.' + name);
+            });
+          }
+        });
+      }
       return st;
     }
     if (recipe === 'myth-buster') {
@@ -1778,37 +1801,38 @@
       var mbCallout = createBlock('callout');
       mbCallout.settings.revealAfterAnswer = true;
       mod.steps = [
-        draftedStep('Feit of Fabel?', 'Myth or Fact?', [mbMyth, mbCallout]),
-        draftedStep('Wat betekent dit voor jou?', 'What does this mean for you?', [createBlock('richtext'), createBlock('reflection')]),
+        draftedStep('myth', 'Feit of Fabel?', 'Myth or Fact?', [mbMyth, mbCallout]),
+        draftedStep('meaning', 'Wat betekent dit voor jou?', 'What does this mean for you?', [createBlock('richtext'), createBlock('reflection')]),
       ];
       mod.status = 'draft';
     } else if (recipe === 'video-reflection') {
       mod.steps = [
-        draftedStep('Korte uitlegvideo', 'Short explainer video', [createBlock('video'), createBlock('callout')]),
-        draftedStep('Even stilstaan', 'Pause & reflect', [createBlock('reflection')]),
+        draftedStep('video', 'Korte uitlegvideo', 'Short explainer video', [createBlock('video'), createBlock('callout')]),
+        draftedStep('pause', 'Even stilstaan', 'Pause & reflect', [createBlock('reflection')]),
       ];
       mod.status = 'draft';
     } else if (recipe === 'ask-teach-reflect') {
       mod.steps = [
-        draftedStep('Prikkelende vraag', 'Opening question', [createBlock('myth_fact')]),
-        draftedStep('Uitleg & video', 'Explanation & video', [createBlock('video'), createBlock('callout')]),
-        draftedStep('Korte reflectie', 'Short reflection', [createBlock('reflection')]),
+        draftedStep('opening', 'Prikkelende vraag', 'Opening question', [createBlock('myth_fact')]),
+        draftedStep('explanation', 'Uitleg & video', 'Explanation & video', [createBlock('video'), createBlock('callout')]),
+        draftedStep('reflection', 'Korte reflectie', 'Short reflection', [createBlock('reflection')]),
       ];
       mod.status = 'draft';
     } else if (recipe === 'pain-science') {
       mod.steps = [
-        draftedStep('Biopsychosociaal overzicht', 'Biopsychosocial overview', [createBlock('bps_triad')]),
-        draftedStep('Check-in & bronnen', 'Check-in & sources', [createBlock('scale'), createBlock('sources')]),
+        draftedStep('overview', 'Biopsychosociaal overzicht', 'Biopsychosocial overview', [createBlock('bps_triad')]),
+        draftedStep('checkIn', 'Check-in & bronnen', 'Check-in & sources', [createBlock('scale'), createBlock('sources')]),
       ];
       mod.status = 'draft';
     } else if (recipe === 'action-balance') {
       mod.steps = [
-        draftedStep('Belasting en belastbaarheid', 'Load and resources', [createBlock('balance_scale')]),
-        draftedStep('Jouw mini-plan', 'Your mini-plan', [createBlock('mini_plan')]),
+        draftedStep('balance', 'Belasting en belastbaarheid', 'Load and resources', [createBlock('balance_scale')]),
+        draftedStep('plan', 'Jouw mini-plan', 'Your mini-plan', [createBlock('mini_plan')]),
       ];
       mod.status = 'draft';
     } else {
       mod.steps = [createStep('Stap 1', 'Step 1')];
+      if (academyText) mod.steps[0].title = academyText('workspace.history.stepHeading', 1);
     }
     return mod;
   }
