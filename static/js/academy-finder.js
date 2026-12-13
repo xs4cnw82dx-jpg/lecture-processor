@@ -131,6 +131,13 @@
     return 'person:' + Array.from(new Uint8Array(digest).slice(0, 16), value => value.toString(16).padStart(2, '0')).join('');
   }
 
+  function chooseTheme(theme) {
+    // Use the preference controls when available. The course editor has no Studio header.
+    const control = document.querySelector('[data-academy-theme="' + theme + '"]');
+    if (control) control.click();
+    else window.Xped.i18n.setTheme(theme);
+  }
+
   async function destinations(payload, memberSalt) {
     const actions = uiText('finder.actions');
     const result = [];
@@ -141,8 +148,8 @@
     [
       [uiText('finder.german'), () => document.querySelector('[data-academy-language="de"]')?.click()],
       [uiText('finder.dutch'), () => document.querySelector('[data-academy-language="nl"]')?.click()],
-      [uiText('finder.dark'), () => window.Xped.i18n.setTheme('dark')],
-      [uiText('finder.light'), () => window.Xped.i18n.setTheme('light')],
+      [uiText('finder.dark'), () => chooseTheme('dark')],
+      [uiText('finder.light'), () => chooseTheme('light')],
     ].forEach(([title, action]) => add(actions, title, null, null, '', [], action));
 
     const kinds = {course:uiText('finder.courses'), station:uiText('finder.stations'), step:uiText('finder.steps')};

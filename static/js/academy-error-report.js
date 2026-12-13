@@ -73,10 +73,20 @@
     return out;
   }
 
-  function signedInUser(bootstrap) {
-    var auth;
-    try { auth = bootstrap.getAuth(); } catch (_) { return Promise.resolve(null); }
-    return bootstrap.authStateReady(auth).then(function (user) { return user && user.emailVerified ? user : null; });
+  // During startup a report belongs to the first user resolved by the sign-in observer.
+  // After that, bind it to the account that was active when the error occurred.
+  var client;
+  function capture(auth) {
+    if (!client) client = root.Xped.auth.createAuthClient(auth);
+    return client.captureSession();
+  }
+
+  function reportingSession() {
+    var bootstrap = root.Xped && root.Xped.bootstrap;
+    if (!bootstrap) return undefined;
+    var auth = bootstrap.getAuth();
+    if (!bootstrap.getAuthState(auth).resolved) return undefined;
+    return auth.currentUser && auth.currentUser.emailVerified ? capture(auth) : null;
   }
 
   function send() {
@@ -88,20 +98,29 @@
       else root.addEventListener('load', send, { once: true });
       return;
     }
+    var batch = queue.splice(0);
+    var auth;
+    try { auth = bootstrap.getAuth(); } catch (_) { return; }
     sending = true;
-    signedInUser(bootstrap).then(function (user) {
-      var batch = queue.splice(0);
-      if (!user) return undefined;
+    bootstrap.authStateReady(auth).then(function (firstUser) {
+      var user = auth.currentUser;
+      if (!user || !user.emailVerified) return undefined;
+      var session = capture(auth);
+      var own = batch.filter(function (item) {
+        return item.session ? item.session.isCurrent() : firstUser === user;
+      });
+      if (!own.length) return undefined;
       return user.getIdToken().then(function (token) {
-        batch.forEach(function (report) {
+        if (!session.isCurrent() || !user.emailVerified) return;
+        own.forEach(function (item) {
           fetch(ENDPOINT, {
             method: 'POST', keepalive: true, credentials: 'omit',
             headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify(report),
+            body: JSON.stringify(item.report),
           }).catch(function () { /* Reporting never gets in an author's way. */ });
         });
       });
-    }).catch(function () { queue = []; }).then(function () {
+    }).catch(function () { /* Drop this batch only. */ }).then(function () {
       sending = false;
       send();
     });
@@ -119,9 +138,11 @@
       if (!text || reports >= MAX_REPORTS) return;
       var key = [text, source, line, column].join('|');
       if (seen[key]) return;
+      var session = reportingSession();
+      if (session === null) return;
       seen[key] = true;
       reports += 1;
-      queue.push({
+      var payload = {
         message: text,
         file: source,
         line: Number(line) > 0 ? Math.floor(Number(line)) : 0,
@@ -130,7 +151,8 @@
         route: route,
         language: document.documentElement.lang === 'de' ? 'de' : 'nl',
         version: version,
-      });
+      };
+      queue.push({ session: session, report: payload });
       send();
     } catch (_) { /* Reporting never gets in an author's way. */ }
   }

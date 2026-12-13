@@ -115,7 +115,7 @@ test('a drawing copied with the copy button of ChatGPT is recognised', async ({ 
   // ChatGPT copies an answer outside a code block as markdown: backslashes everywhere, indents as &#x20;.
   const copied = ANSWER.slice(ANSWER.indexOf('<svg'), ANSWER.indexOf('</svg>') + 6)
     .replace(/[<:.#]/g, sign => '\\' + sign).replace(/>\n?/g, '>\\\n&#x20; ');
-  // The button is pressed before the list of drawings has arrived: the editor still opens.
+  // Wait for library access before allowing a new drawing.
   let release;
   const arrived = new Promise(resolve => { release = resolve; });
   let held = false;
@@ -125,9 +125,12 @@ test('a drawing copied with the copy button of ChatGPT is recognised', async ({ 
     await route.continue();
   });
   await page.goto(academyOrigin + '/tekeningen');
-  await page.getByRole('button', { name: 'Nieuwe tekening' }).click();
-  expect(held).toBe(true);
+  const create = page.getByRole('button', { name: 'Nieuwe tekening' });
+  await expect.poll(() => held).toBe(true);
+  await expect(create).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Nieuwe map' })).toBeDisabled();
   release();
+  await create.click();
   await paste(page, copied);
   const editor = page.getByRole('dialog', { name: 'Nieuwe tekening' });
   await expect(editor.locator('.xd-code-status')).toHaveText('Tekening herkend.');
