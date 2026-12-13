@@ -103,12 +103,13 @@ _MAX_SLIDE_PART = 99
 # questions of a slide part count together.
 _MAX_CARD_PAGE = 999
 _RESULT_COURSE_FIELDS = ['id', 'deleted', 'copying', 'trashedAt', 'share', '_statisticsReset']
-# The same field mask applies to both documents in the batch. Include the older pilot settings
+# The same field mask applies to all documents in the batch. Include the older pilot settings
 # used by collects_responses when a course predates the explicit collection switch.
 _LIVE_SAVE_FIELDS = (
     'id', 'deleted', 'copying', 'trashedAt', '_statisticsReset.version', 'share.collectResponses',
     'share.collectionVersion', 'share.showPeerResults', 'share.collectPilotFeedback', 'share.allowStepComments',
     'answers', 'language', 'visitedStepIds', 'consented_at', 'started_at',
+    'answersErasedAt', 'expedition_id', 'createdAt',
 )
 # What the right answer gives away before the presenter shows it.
 _ANSWER_KEYS = ('correctAnswer', 'explanation')
@@ -1781,10 +1782,15 @@ def _save_answer(db, entry: dict, course: dict, code: str, key: str, session: di
 
     def save(tx):
         if academy:
-            # A reset can commit while the phone is answering. Read both documents in one request
-            # on every attempt so a settings change before commit also invalidates the transaction.
+            # The author can reset the results or erase a meeting while the phone is answering.
+            # Check both in the same request as the answer row, even on a transaction retry.
             course_path = studio._exp_path(exp_id)
-            docs = tx.get_many([course_path, path], fields=_LIVE_SAVE_FIELDS)
+            room_path = f'{LIVE_COLLECTION}/{code}'
+            docs = tx.get_many([course_path, room_path, path], fields=_LIVE_SAVE_FIELDS)
+            room = docs[room_path]
+            if (not room or room.get('answersErasedAt') or room.get('expedition_id') != exp_id
+                    or room.get('createdAt') != session.get('createdAt')):
+                return False
             current = docs[course_path]
             if model.course_unavailable(current):
                 raise model.ElearningError('This expedition is no longer available.', 404)

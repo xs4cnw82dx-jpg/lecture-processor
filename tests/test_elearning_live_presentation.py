@@ -1573,7 +1573,8 @@ def test_a_burst_of_stored_answers_batches_the_course_check_with_each_row_in_aca
     for sid in phones:
         assert _answer(client, code, sid, consent=True, collectionVersion='v1').json['stored'] is True
     assert len(batches) == (10 if academy else 0)
-    assert all(len(paths) == 2 and 'elearning_expeditions/pres-course' in paths for paths in batches)
+    assert all(len(paths) == 3 and 'elearning_expeditions/pres-course' in paths
+               and f'{elearning_live.LIVE_COLLECTION}/{code}' in paths for paths in batches)
     assert reads.count('elearning_expeditions/pres-course') == (10 if academy else 1)
     assert len([path for path in reads if path.startswith('elearning_responses/')]) == 10
     assert len(_responses(db)) == 10

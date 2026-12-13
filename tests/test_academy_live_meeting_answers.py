@@ -183,7 +183,10 @@ def test_an_erased_meeting_never_comes_back(academy):
     assert _rows(store, course) == [] and _meetings(client, course) == []
 
 
-def test_an_answer_saved_while_its_meeting_is_erased_is_erased_too(academy, monkeypatch):
+@pytest.mark.parametrize('wait_for_phone', [True, False])
+def test_an_answer_submitted_during_erasure_cannot_restore_the_meeting(academy, monkeypatch, wait_for_phone):
+    if not wait_for_phone:
+        monkeypatch.setattr(elearning_live, '_SAVING_WAIT_SECONDS', 0)
     client, store = academy.client, academy.store
     course = make_course(client, enabled=True, collectResponses=True)
     code = _live(client, course)
@@ -215,13 +218,18 @@ def test_an_answer_saved_while_its_meeting_is_erased_is_erased_too(academy, monk
         if entry['session'].get('answersErasedAt'):
             break
         threading.Event().wait(0.01)
-    # The session has ended; the erase waits for the answer that was already being saved.
-    assert entry['session'].get('answersErasedAt') and author.is_alive()
+    assert entry['session'].get('answersErasedAt')
+    if wait_for_phone:
+        assert author.is_alive()
+    else:
+        # The erase completed while the phone was still waiting to save.
+        author.join(5)
+        assert not author.is_alive() and _rows(store, course) == []
     go_on.set()
     phone.join(10)
     author.join(10)
-    assert sent['response'].status_code == 200
-    assert done['response'].status_code == 200 and done['response'].json == {'erased': 2}
+    assert sent['response'].status_code == 200 and sent['response'].json['stored'] is False
+    assert done['response'].status_code == 200 and done['response'].json == {'erased': 1}
     assert _rows(store, course) == [] and _meetings(client, course) == []
     assert _presenter(client, code)['answeredCount'] == 0
 
