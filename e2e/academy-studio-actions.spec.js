@@ -29,3 +29,19 @@ test('drawing actions become available after a failed library load is retried', 
   await page.locator('#xd-new').click();
   await expect(page.getByRole('dialog', { name: 'Nieuwe tekening' })).toBeVisible();
 });
+
+test('search also changes the theme in the course editor without a Studio header', async ({ academyPage: page, academyOrigin, request }) => {
+  const title = 'Voorbereiden';
+  const created = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: { Authorization: 'Bearer academy-preview-token' }, data: { title },
+  });
+  const { expedition } = await created.json();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  await expect(page.locator('#el-exp-title')).toHaveValue(title);
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog', { name: 'Zoek een pagina' });
+  await dialog.getByRole('combobox').fill('Donkere weergave');
+  await dialog.getByText('Donkere weergave', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
