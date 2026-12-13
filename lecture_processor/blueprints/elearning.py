@@ -253,7 +253,8 @@ def public_player_page(share_token: str):
         available = initial_course['enabledLanguages'] if initial_course else ('nl', 'de')
         g.academy_player_language = learner_language(available)
         if player_error:
-            return render_template('academy/learner_error.html', academy_player_error=player_error), player_error['status']
+            from lecture_processor.blueprints.academy_pages import learner_error
+            return learner_error(share_token, player_error)
     return render_template(
         'academy/player.html' if current_app.config.get('XPED_ACADEMY') else 'elearning_player.html',
         share_token=share_token,

@@ -45,11 +45,13 @@ def test_translation_workspace_deep_link_keeps_course_and_mode(academy):
 
 def test_old_lecture_processor_links_continue_to_the_original_app(client):
     for path in ('/physio/elearning', '/physio/elearning/sample/edit', '/physio/elearning/sample/responses',
-                 '/elearning/p/printed-learner-link', '/elearning/translate/synthetic-grant'):
+                 '/elearning/p/printed-learner-link', '/elearning/p/bad', '/elearning/translate/synthetic-grant'):
         result = client.get(path)
         assert result.status_code == 200, path
         page = html.fromstring(result.data)
         assert not page.xpath('//*[@id="academy-firebase-config"]'), path
+        assert not page.xpath('//a[starts-with(@href,"/start/")]'), path
+    assert client.get('/start/privacy').status_code == 404
     assert html.fromstring(client.get('/physio/elearning').data).xpath('//a[@href="https://xped.academy/"]')
 
 
@@ -92,6 +94,7 @@ def test_player_status_and_private_pause_note_before_any_script_runs(academy):
         german = html.fromstring(client.get('/start/' + token + '?lang=de').data)
         assert german.findtext('.//h1') == 'Diese Expedition ist pausiert'
         assert german.findtext('.//main//p') == (note or 'Versuchen Sie es später erneut oder fragen Sie die Person, die Ihnen den Link geschickt hat.')
+        assert german.xpath('//footer/a/@href') == [f'/start/{token}/privacy?lang=de']
         assert not page.xpath('//script[@src]') and 'fontshare' not in result.text
     share.update(token='new-preview-token', enabled=True)
     store.put(course, exp)
@@ -99,6 +102,7 @@ def test_player_status_and_private_pause_note_before_any_script_runs(academy):
         expired = client.get('/start/' + token, headers={'Accept-Language': language})
         assert expired.status_code == 410
         assert html.fromstring(expired.data).xpath('//a[@referrerpolicy="no-referrer"]/@href') == [f'https://xped.net/{language}/']
+        assert html.fromstring(expired.data).xpath('//footer/a/@href') == [f'/start/{token}/privacy?lang={language}']
     assert client.get('/api/elearning/public/' + token).json['error_code'] == 'link_expired'
     store.put('elearning_share_index/new-preview-token', {'expedition_id': 'exp-preview'})
     active = client.get('/start/new-preview-token')
@@ -107,6 +111,49 @@ def test_player_status_and_private_pause_note_before_any_script_runs(academy):
     payloads = [json.loads(script.text) for script in page.xpath('//script[@type="application/json"]') if script.text]
     assert any(isinstance(item, dict) and item.get('title') == 'Preview course' for item in payloads)
     assert not page.xpath('//script[contains(@src,"firebase")]') and 'fontshare' not in active.text
+
+
+@pytest.mark.parametrize('status', (403, 404, 429, 503))
+def test_learner_errors_keep_a_local_notice_without_reopening_the_course(academy, monkeypatch, status):
+    from lecture_processor.domains.elearning.model import ElearningError
+
+    client, _ = academy
+    calls = []
+
+    def unavailable(_runtime, token):
+        calls.append(token)
+        if status == 503:
+            raise RuntimeError('Unavailable')
+        raise ElearningError('Unavailable', status)
+
+    monkeypatch.setattr(service, 'public_payload', unavailable)
+    result = client.get('/start/printed-token?lang=de&groep=west&unused=omit')
+    assert result.status_code == status
+    link, = html.fromstring(result.data).xpath('//footer/a/@href')
+    assert link == '/start/printed-token/privacy?lang=de&cohort=west'
+    notice = client.get(link)
+    assert notice.status_code == 200 and calls == ['printed-token']
+    page = html.fromstring(notice.data)
+    assert page.get('lang') == 'de' and 'An einer Expedition teilnehmen' in page.text_content()
+    assert page.xpath('//a[starts-with(@href,"/")]/@href') == ['/start/printed-token?lang=de&cohort=west']
+
+
+@pytest.mark.parametrize('path', ('/start', '/start/', '/start/bad', '/start/bad/privacy',
+                                  '/start/invalid%20token', '/start/invalid/extra'))
+def test_malformed_course_links_offer_a_notice_without_repeating_invalid_values(academy, path):
+    client, _ = academy
+    client.set_cookie('xped-language', 'nl')
+    response = client.get(path + '?lang=de&cohort=ignored')
+    assert response.status_code == 404
+    assert 'fontshare' not in response.text
+    link, = html.fromstring(response.data).xpath('//footer/a/@href')
+    assert link == '/start/privacy?lang=de'
+    notice = client.get(link)
+    assert notice.status_code == 200
+    page = html.fromstring(notice.data)
+    assert page.get('lang') == 'de' and 'An einer Expedition teilnehmen' in page.text_content()
+    assert not page.xpath('//a[not(starts-with(@href,"mailto:"))]')
+    assert 'fontshare' not in notice.text and 'firebase' not in notice.text
 
 
 @pytest.mark.parametrize('locale', ['nl', 'de'])
