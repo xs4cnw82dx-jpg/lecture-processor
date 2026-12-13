@@ -3558,11 +3558,39 @@
     });
   }
 
-  // A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen).
+  /* A presentation's start page is its waiting screen, as the beamer shows it (renderWaitingScreen). A course for both
+     shows either, by the switch above the canvas; it keeps its choice while the editor is open. */
+  var startViewSwitch = document.getElementById('el-start-view');
+  var startViewButtons = startViewSwitch ? { page: document.getElementById('el-start-view-page'), lobby: document.getElementById('el-start-view-lobby') } : null;
+  var startView = 'page';
   function showsWaitingScreen() {
-    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && !courseHas('zelf'));
+    return !!(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage'
+      && (!courseHas('zelf') || (courseHas('live') && startView === 'lobby')));
+  }
+  function updateStartViewSwitch() {
+    if (!startViewSwitch) return;
+    startViewSwitch.hidden = !(academyUi && beamerSlides && state.exp && state.selectedTarget.type === 'startPage' && courseHas('zelf') && courseHas('live'));
+    Object.keys(startViewButtons).forEach(function (view) {
+      var chosen = view === startView;
+      startViewButtons[view].classList.toggle('is-active', chosen);
+      startViewButtons[view].setAttribute('aria-pressed', String(chosen));
+    });
+  }
+  if (startViewSwitch) {
+    // The icons of the outline's start page and waiting screen, beside their names as on the width switch.
+    startViewButtons.page.prepend(Icons.icon('compass', 14));
+    startViewButtons.lobby.prepend(Icons.icon('qr', 14));
+    Object.keys(startViewButtons).forEach(function (view) {
+      startViewButtons[view].addEventListener('click', function () {
+        if (startView === view) return;
+        startView = view;
+        renderCanvas();
+        renderInspector();
+      });
+    });
   }
   function updateCanvasWidth() {
+    updateStartViewSwitch();
     // The waiting screen is a beamer, so it has no phone width; the switch for it goes while it shows.
     var beamer = showsWaitingScreen();
     vpDesk.parentNode.classList.toggle('is-unused', beamer);
@@ -3921,23 +3949,40 @@
     return characters.length <= limit ? String(text) : characters.slice(0, limit).join('');
   }
 
-  // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out. `told` is the limit
-  // to name, when the text is part of a longer one.
-  function keepWithin(text, limit, told) {
+  // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out.
+  function keepWithin(text, limit) {
     if (typeof text !== 'string' || !limit) return text;
     var kept = clipText(text, limit);
     if (kept === text) return text;
     var node = document.activeElement;
     if (node && node.isContentEditable) {
       node.textContent = kept;
-      var range = document.createRange();
-      range.selectNodeContents(node);
-      range.collapse(false);
-      window.getSelection().removeAllRanges();
-      window.getSelection().addRange(range);
+      caretToEnd(node);
     }
-    tellLimit(told || limit);
+    tellLimit(limit);
     return kept;
+  }
+  function caretToEnd(node) {
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(false);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  }
+  /* The join line of the waiting screen within its limit (academy-slide-view.js): the side typed in gives up the letters
+     over it first, then the other side, so a line is never sent longer than the server keeps. */
+  function joinLineWithin(node, read, limit) {
+    var line = read(node);
+    if (Array.from(line).length <= limit) return line;
+    [node].concat(read.sides.filter(function (side) { return side !== node; })).forEach(function (side) {
+      var over = Array.from(read(node)).length - limit;
+      if (over <= 0) return;
+      var letters = Array.from(side.textContent);
+      side.textContent = letters.slice(0, Math.max(0, letters.length - over)).join('');
+    });
+    if (document.activeElement === node) caretToEnd(node);
+    tellLimit(limit);
+    return read(node);
   }
 
   /* A problem with what was typed, said under the field in the shared inline notice. It goes once the author types again. */
@@ -6405,7 +6450,8 @@
     // A presentation shows this page's title, subtitle and picture on the beamer's waiting screen; the rest of it,
     // and the closing page, belong to people who follow the course on their own.
     var alone = courseHas('zelf');
-    if (academyUi && courseHas('live') && alone) {
+    // A course for both whose waiting screen is on the canvas has the panel of a presentation's.
+    if (academyUi && courseHas('live') && alone && !lobby) {
       var liveNote = document.createElement('p');
       liveNote.className = 'xped-caption el-live-start-note';
       liveNote.textContent = uiText('preview.liveStartPage') + ' ' + uiText('preview.ownStartPage');
@@ -6426,7 +6472,7 @@
     inspectorBodyEl.appendChild(buildVisualPicker(sp.heroMedia, 'startPage', function (ref) {
       mutate(function () { sp.heroMedia = ref; }, { label: uiText('update start page illustration') });
     }, false));
-    if (alone) buildOwnStartSettings(sp, lang);
+    if (alone && !lobby) buildOwnStartSettings(sp, lang);
     // The end cards have their own place in the outline; the waiting screen's panel keeps to the waiting screen.
     if (!academyUi) inspectorBodyEl.appendChild(buildBuilderFeedbackCard());
     else if (!lobby) addButton(uiText('endCards.open'), false, openEndCards);
@@ -10390,12 +10436,20 @@
       var mounted = SlideView.mount(measureHost());
       var measured = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE);
       mounted.show(measured);
-      var full = measured.dataset.fit === '100' && measured.dataset.card === '100';
-      var fits = measured.dataset.fits === 'true';
+      // The note names the texts to shorten: the title and subtitle beside the QR code, or the texts above it.
+      var copy = measured.dataset.copyFits === 'true';
+      var card = measured.dataset.cardFits === 'true';
+      var copyFull = measured.dataset.fit === '100';
+      var cardFull = measured.dataset.card === '100';
       mounted.destroy();
       beamerCheckHost.replaceChildren();
-      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : full ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
-      fitNote.classList.toggle('is-split', !fits || !full);
+      var notes = [];
+      if (!copy) notes.push(uiText('preview.lobbyTooLong'));
+      if (!card) notes.push(uiText('preview.cardTooLong'));
+      if (!notes.length && !copyFull) notes.push(uiText('preview.lobbyShrunk'));
+      if (!notes.length && !cardFull) notes.push(uiText('preview.cardShrunk'));
+      fitNote.textContent = notes.join(' ') || uiText('builder.beamerFits');
+      fitNote.classList.toggle('is-split', notes.length > 0);
     }
     function showFitSoon() {
       clearTimeout(fitTimer);
@@ -10409,14 +10463,7 @@
         markFallback(node, sp[field], node.textContent);
         Model.bindEditableText(node, placeholder || hints[field], true, function (value) {
           var limit = Model.textLimit('startPage', field);
-          if (read) {
-            // The side being typed in gives up what takes the whole line over its limit.
-            var over = Array.from(read()).length - limit;
-            if (over > 0) keepWithin(node.textContent, Math.max(1, Array.from(node.textContent).length - over), limit);
-            value = read();
-          } else {
-            value = keepWithin(value, limit);
-          }
+          value = read ? joinLineWithin(node, read, limit) : keepWithin(value, limit);
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
           lobby.refit();
           afterTyping(showFitSoon);

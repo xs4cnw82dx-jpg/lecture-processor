@@ -245,7 +245,9 @@
   text-align: center;
 }
 .xp-qr-heading { font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
-p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--xp-mint); font-size: 20px; font-weight: var(--xped-weight-semibold); line-height: 1.3; }
+p.xp-anonymous { display: inline-flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--xp-mint); font-size: 20px; font-weight: var(--xped-weight-semibold); line-height: 1.3; }
+/* The lock stands in the middle of the first line, also when a course's own words run on over more lines. */
+p.xp-anonymous > .el-icon { flex: none; margin-block-start: calc((1.3em - 20px) / 2); }
 .xp-anonymous-text { overflow-wrap: anywhere; }
 /* A course's own heading or promise that needs more lines makes the card step down until it fits on the screen
    (academy-slide-view.js): the heading gets smaller, the promise a little, and the QR code makes room. */

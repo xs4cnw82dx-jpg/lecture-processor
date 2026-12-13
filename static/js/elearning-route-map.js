@@ -168,6 +168,8 @@
       if (!isAcademy) return node;
       // What the node shows when the language has no text of its own: the course's text, or nothing.
       if (options.onLocalizedField) options.onLocalizedField(node, sp[field], node.textContent);
+      // The built-in text is what learners see in its place, so the editor shows it as it will look.
+      if (writesOwnTexts) node.dataset.builtIn = '';
       var name = writesOwnTexts && options.labels && options.labels[field];
       if (name) {
         node.setAttribute('role', 'textbox');

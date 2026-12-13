@@ -893,7 +893,7 @@
 [data-product="academy"] #el-mode-edit .el-stage-bar { container: el-stage-bar / inline-size; }
 [data-product="academy"] #el-mode-edit .el-stage-crumb { min-width: 64px; overflow-wrap: break-word; }
 @container el-stage-bar (max-width: 560px) {
-  [data-product="academy"] #el-mode-edit .el-vp-switch .el-vp-btn { gap: 0; padding-inline: 9px; font-size: 0; }
+  [data-product="academy"] #el-mode-edit .el-vp-switch:not(.el-start-view) .el-vp-btn { gap: 0; padding-inline: 9px; font-size: 0; }
 }
 /* The outline's own menu (right-click, the menu key, Shift+F10): the action menu of the library,
    opened beside the pointer or below the step or station. */

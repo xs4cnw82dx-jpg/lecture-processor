@@ -51,6 +51,11 @@
         <div class="ac-step-tools" id="ac-step-tools" hidden>
           <button type="button" class="el-btn el-btn-sm" id="ac-step-settings" aria-haspopup="dialog">{{ xped_t('builder.stepSettings') }}</button>
         </div>
+        {# A course for both shows its start page here, or the waiting screen the beamer shows before the first slide. #}
+        <div class="el-vp-switch el-start-view" id="el-start-view" role="group" aria-label="{{ xped_t('builder.startView') }}" hidden>
+          <button type="button" class="el-vp-btn is-active" id="el-start-view-page" aria-pressed="true">{{ xped_t('Start Page') }}</button>
+          <button type="button" class="el-vp-btn" id="el-start-view-lobby" aria-pressed="false">{{ xped_t('preview.lobby') }}</button>
+        </div>
         {% endif %}
         <div class="el-vp-switch" role="group" aria-label="{{ tr("Canvas width") }}">
           <button type="button" class="el-vp-btn is-active" id="el-vp-desktop" aria-pressed="true">{{ tr("Available width") }}</button>

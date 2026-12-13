@@ -1045,6 +1045,9 @@
       line.append(before, gaps[0], address, gaps[1], after);
       // Whether the two sides show words of their own rather than the room's words as hints.
       var written = !!own;
+      // Whether those words are the course's own in its language, shown because the language on screen has none yet.
+      var map = (start || startPage()).joinLine;
+      var borrowed = !!own && !!map && typeof map === 'object' && !String(map[options.lang()] || '').trim();
       function space() {
         var shown = written ? [before.textContent.trim(), after.textContent.trim()] : [room.before, room.after];
         var spaces = joinSpaces(shown[0], shown[1]);
@@ -1057,21 +1060,35 @@
       }
       space();
       if (!edit) return line;
-      /* The line to store, as it reads now. The first letter typed on one side makes the line the course's own: the
-         other side keeps the words it showed as a hint. Both sides empty give the line back to the room. */
-      function read() {
+      /* The line to store, as it reads now after typing in `typedIn`. The first letter typed on one side makes the line
+         the course's own: the other side keeps the room's words of this language, which it showed as a hint or, when
+         the line showed the words of the course's language, gets them in their place. Both sides empty give the line
+         back to the room. The screen always shows what is stored: a typed mark of the address goes from it. */
+      function read(typedIn) {
+        dropMark(before);
+        dropMark(after);
         var typed = !!(before.textContent.trim() || after.textContent.trim());
         if (typed && !written) {
           if (!before.textContent) before.textContent = room.before;
           if (!after.textContent) after.textContent = room.after;
+        } else if (typed && borrowed && (typedIn === before || typedIn === after)) {
+          var other = typedIn === before ? after : before;
+          other.textContent = other === before ? room.before : room.after;
+          // It is no longer the other language's text, so it is no longer marked as not translated.
+          Model.typedTranslation(other, other.textContent);
         }
+        if (typed) borrowed = false;
         written = typed;
         hints();
         space();
         return joinLineText(before.textContent, after.textContent);
       }
+      // The two sides, which the editor trims together to the limit of the line.
+      read.sides = [before, after];
       edit('joinLine', before, room.before, read);
       edit('joinLine', after, room.after, read);
+      builtIn(before);
+      builtIn(after);
       hints();
       if (labels) {
         nameField(before, labels.joinBefore);
@@ -1079,6 +1096,19 @@
         address.dataset.academyTip = labels.joinAddress;
       }
       return line;
+    }
+    // In the editor, the room's own words in an empty text show as they will look on the beamer (data-built-in).
+    function builtIn(node) { node.dataset.builtIn = ''; }
+    // A mark of the address typed on a side of the join line is taken out again; the caret stays at the end of the side.
+    function dropMark(side) {
+      if (side.textContent.indexOf(JOIN_ADDRESS) < 0) return;
+      side.textContent = side.textContent.split(JOIN_ADDRESS).join('');
+      if (doc.activeElement !== side) return;
+      var range = doc.createRange();
+      range.selectNodeContents(side);
+      range.collapse(false);
+      doc.getSelection().removeAllRanges();
+      doc.getSelection().addRange(range);
     }
     // A text written on the screen in the editor is a text field with a name for screen readers.
     function nameField(node, name) {
@@ -1121,12 +1151,16 @@
       var right = el('div', 'xp-lobby-qr-card');
       var heading = el('h2', 'xp-qr-heading', edit ? ownText(start, 'scanToJoin') : scanHeading(start));
       right.append(heading);
-      if (edit) edit('scanToJoin', heading, roomText('presenter.scanToJoin'));
+      if (edit) {
+        edit('scanToJoin', heading, roomText('presenter.scanToJoin'));
+        builtIn(heading);
+      }
       var parts = joinParts(session.code, { address: false, start: start });
       if (edit) {
         var promise = parts[0].querySelector('.xp-anonymous-text');
         promise.textContent = ownText(start, 'anonymousNotice');
         edit('anonymousNotice', promise, roomText('presenter.anonymousNotice'));
+        builtIn(promise);
         if (labels) nameField(promise, labels.anonymousNotice);
       }
       right.append.apply(right, parts);
@@ -1166,6 +1200,9 @@
           wrap.dataset.card = CARD_SIZES[j];
           cardFits = right.offsetHeight <= left.clientHeight + 1;
         }
+        // Which part does not fit, so the editor names the texts to shorten.
+        wrap.dataset.copyFits = String(fits);
+        wrap.dataset.cardFits = String(cardFits);
         wrap.dataset.fits = String(fits && cardFits);
         return wrap.dataset.fit;
       };
