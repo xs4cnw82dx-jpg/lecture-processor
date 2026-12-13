@@ -66,6 +66,19 @@ def period_bounds(args, now):
     return start, end
 
 
+def meeting_id(row):
+    """Academy meetings used to be stored as a group name or just a session code."""
+    if row.get('meeting'):
+        return str(row['meeting'])
+    group = str(row.get('cohort') or '')
+    if model.MEETING_ID_RE.fullmatch(group):
+        return group
+    if row.get('liveSessionCode'):
+        day = local_day(row.get('started_at') or row.get('updated_at') or 0)
+        return f"live-{day:%Y%m%d}-{str(row['liveSessionCode']).lower()}"
+    return ''
+
+
 def iter_placed_rows(course, rows):
     """Give every session the group and the live meeting it belongs to now. Nothing stored changes."""
     share = course.get('share') or {}
@@ -74,12 +87,7 @@ def iter_placed_rows(course, rows):
     linked = model.normalize_meetings(share.get('meetings'), groups)
     for row in rows:
         group = str(row.get('cohort') or 'default')
-        meeting = str(row.get('meeting') or '')
-        if not meeting and model.MEETING_ID_RE.fullmatch(group):
-            meeting = group
-        elif not meeting and row.get('liveSessionCode'):
-            day = local_day(row.get('started_at') or row.get('updated_at') or 0)
-            meeting = f"live-{day:%Y%m%d}-{str(row['liveSessionCode']).lower()}"
+        meeting = meeting_id(row)
         # Earlier live sessions used their code as a group name.
         group = linked.get(meeting) or ('default' if model.MEETING_ID_RE.fullmatch(group) else group)
         passed = set()

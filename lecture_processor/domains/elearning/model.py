@@ -2253,11 +2253,12 @@ def normalize_cohort_groups(raw: object, *, strict: bool = False) -> list[dict]:
 
 
 def normalize_meetings(raw: object, groups: list[dict]) -> dict:
-    """Which group a live meeting belongs to, as chosen by an author."""
+    """Academy meeting assignments. An explicit 'default' overrides a group chosen in the lobby."""
     slugs = {group['slug'] for group in groups}
+    slugs.add('default')
     meetings = raw if isinstance(raw, dict) else {}
     return {meeting: slug for meeting, slug in list(meetings.items())[:MAX_LINKED_MEETINGS]
-            if isinstance(meeting, str) and MEETING_ID_RE.fullmatch(meeting) and slug in slugs}
+            if isinstance(meeting, str) and MEETING_ID_RE.fullmatch(meeting) and isinstance(slug, str) and slug in slugs}
 
 
 def response_collection_options(share: dict) -> dict:

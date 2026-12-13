@@ -218,7 +218,7 @@
         var erase = el('button', 'btn small', uiText('report.eraseMeeting'));
         erase.type = 'button';
         erase.setAttribute('aria-haspopup', 'dialog');
-        erase.addEventListener('click', function () { askErase(meeting); });
+        erase.addEventListener('click', function () { askErase(meeting, erase); });
         tools.append(erase);
       }
       return [meetingName(meeting), select, String(meeting.participants), String(meeting.answered), tools];
@@ -233,13 +233,32 @@
   var eraseTarget = null;
   // Like erasing a course, the answers only go after a deliberate tick.
   eraseAgree.addEventListener('change', function () { eraseConfirm.disabled = !eraseAgree.checked; });
-  function askErase(meeting) {
-    eraseTarget = meeting;
-    document.getElementById('ac-erase-meeting-text').textContent = uiText('report.eraseMeetingSummary', { name: meetingName(meeting), people: uiText('report.countPeople', { count: Number(meeting.participants) || 0 }) }) + ' ' + uiText('report.eraseMeetingText');
+  var eraseRequest = 0;
+  async function askErase(meeting, button) {
+    var request = ++eraseRequest;
+    window.XpedAcademyControls.busy(button, true);
+    try {
+      var url = '/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/meetings/' + encodeURIComponent(meeting.id) + '/participants';
+      var response = await options.client.authFetch(url, { cache: 'no-store' });
+      var body = await Xped.auth.readJson(response);
+      if (!response.ok || !body || body.id !== meeting.id || !Number.isInteger(body.participants) || body.participants < 1) {
+        throw new Error(Xped.auth.serverError(body, uiText('Could not load responses.'), uiText));
+      }
+    } catch (error) {
+      if (request === eraseRequest && button.isConnected) {
+        Xped.ux.toast(response ? error.message : uiText('Could not load responses.'), { type: 'error' });
+      }
+      return;
+    } finally { window.XpedAcademyControls.busy(button, false); }
+    if (request !== eraseRequest || !button.isConnected || report.dataset.tab !== 'overview' || document.querySelector('dialog[open]')) return;
+    eraseTarget = Object.assign({}, meeting, body);
+    var people = uiText('report.countPeople', { count: eraseTarget.participants }).replace(' ', '\u00a0');
+    document.getElementById('ac-erase-meeting-text').textContent = uiText('report.eraseMeetingSummary', { name: meetingName(eraseTarget), people: people }) + ' ' + uiText('report.eraseMeetingText');
     document.getElementById('ac-erase-meeting-error').hidden = true;
     eraseAgree.checked = false;
     eraseAgree.disabled = false;
     eraseConfirm.disabled = true;
+    button.focus({ preventScroll: true });
     eraseDialog.showModal();
   }
   eraseDialog.querySelectorAll('[data-close-erase]').forEach(function (button) { button.addEventListener('click', function () { eraseDialog.close(); }); });
@@ -251,7 +270,7 @@
     eraseAgree.disabled = true;
     try {
       var response = await options.client.authFetch('/api/elearning/expeditions/' + encodeURIComponent(options.id) + '/meetings/erase', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meeting: eraseTarget.id, participants: eraseTarget.participants }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ meeting: eraseTarget.id, participants: eraseTarget.participants, version: eraseTarget.version }),
       });
       var body = await Xped.auth.readJson(response);
       if (!response.ok) throw new Error(Xped.auth.serverError(body, uiText('report.groupsFailed'), uiText));

@@ -1395,6 +1395,19 @@ def update_live_session(runtime, raw_code: str):
             body = {**body, 'language': _session_language(body['language'], course['audience'])}
         # Changes start from where the room is now; the number of its slide may have moved with an edit.
         updated = _apply_update(body, _anchored(current, course['slides']), entry, course['slides'])
+        if current_app.config.get('XPED_ACADEMY') and 'cohort' in body and not current.get('answersErasedAt'):
+            # The assignment and the room move together, including people who have stopped voting.
+            share = stub.get('share') or {}
+            groups = model.normalize_cohort_groups(share.get('groups'))
+            links = model.normalize_meetings(share.get('meetings'), groups)
+            meeting = _meeting_id(current)
+            changed = links.get(meeting, current.get('cohort') or 'default') != updated['cohort']
+            # Only reserve a link for answers on the way or already in the results.
+            if changed and (meeting in links or entry['saving'] or tx.list(
+                    'elearning_responses', 'liveSessionCode', code, limit=1, fields=['liveSessionCode'])):
+                links[meeting] = updated['cohort']
+                studio.check_meeting_limit(links)
+                tx.update_fields(studio._exp_path(expedition_id), {'share': {**share, 'meetings': links}})
         tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
         return course, updated
 

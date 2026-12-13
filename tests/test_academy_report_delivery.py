@@ -217,6 +217,11 @@ def test_workbook_also_limits_optional_detail_rows(academy, monkeypatch):
     assert response.status_code == 422 and response.json['error_code'] == 'workbook_too_large'
 
 
+def _record_meetings(store, eid, *meetings):
+    for meeting in meetings:
+        store.put('elearning_responses/' + meeting, {'expedition_id': eid, 'meeting': meeting})
+
+
 def test_stale_group_lists_and_targeted_edits_keep_other_editors_groups_and_links(academy):
     client = academy.client
     course = make_course(client)
@@ -245,6 +250,7 @@ def test_stale_group_lists_and_targeted_edits_keep_other_editors_groups_and_link
     assert edit('west', 'archived', True, False).status_code == 200
 
     first, second = 'live-20261202-abc234', 'live-20261203-xyz567'
+    _record_meetings(academy.store, course['id'], first, second)
     assert save({'meetings': {first: 'west'}, 'previousMeetings': {first: ''}}, editor).status_code == 200
     linked = save({'meetings': {second: 'oost'}, 'previousMeetings': {second: ''}})
     assert linked.json['meetings'] == {first: 'west', second: 'oost'}
@@ -286,6 +292,7 @@ def test_sharing_and_reports_keep_each_others_group_changes_and_respect_removal_
     assert share({'groupChange': {'remove': 'west', 'previous': west}}).status_code == 409
     assert share({'groupChange': {'remove': 'oost'}}, editor).status_code == 403
     meeting = 'live-20261202-abc234'
+    _record_meetings(academy.store, course['id'], meeting)
     assert report({'meetings': {meeting: 'oost'}, 'previousMeetings': {meeting: ''}}).status_code == 200
     assert share({'groupChange': {'remove': 'oost'}}).status_code == 409
     assert report({'meetings': {meeting: ''}, 'previousMeetings': {meeting: 'oost'}}).status_code == 200
@@ -299,6 +306,7 @@ def test_legacy_meeting_unlink_prompts_for_reload_and_keeps_concurrent_links(aca
     eid = make_course(client)['id']
     url = f'{LIBRARY}/{eid}/groups'
     first, second = 'live-20261202-abc234', 'live-20261203-xyz567'
+    _record_meetings(academy.store, eid, first, second)
 
     def save(body):
         return client.post(url, headers=ADMIN, json=body)
