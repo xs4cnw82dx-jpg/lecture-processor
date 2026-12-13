@@ -174,7 +174,8 @@ def player(share_token):
 @academy_pages.get('/start/<share_token>/privacy')
 def player_privacy(share_token):
     # The notice needs no course data. Only return to this course and its original group.
-    if not re.fullmatch(r'[a-zA-Z0-9_-]{8,96}', share_token):
+    # A pasted link may include a space. Match the player's validation and retain its original return path.
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{8,96}', share_token.strip()):
         abort(404)
     g.academy_player_language = learner_language(LANGUAGES)
     cohort = request.args.get('cohort', '').strip()

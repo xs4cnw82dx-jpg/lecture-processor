@@ -25,7 +25,9 @@ for (const [lang, theme, link, back] of [
 ]) {
   test('the ' + lang + ' privacy page keeps the course language and group without contacting other sites',
     async ({ page, academyOrigin, request }) => {
-      const { path, group } = await publish(request, academyOrigin);
+      const published = await publish(request, academyOrigin);
+      const { group } = published;
+      const path = published.path + (lang === 'de' ? '%20' : '');
       await page.setViewportSize({ width: 375, height: 667 });
       await page.emulateMedia({ colorScheme: theme });
       const other = lang === 'de' ? 'nl' : 'de';
