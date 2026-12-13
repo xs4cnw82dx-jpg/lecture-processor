@@ -250,10 +250,11 @@ def public_player_page(share_token: str):
             player_error = {'status': exc.status, 'message': str(exc), 'code': getattr(exc, 'code', '')}
         except (GoogleAPICallError, RuntimeError):
             player_error = {'status': 503, 'message': '', 'code': 'temporarily_unavailable'}
+        if player_error:
+            from lecture_processor.blueprints.academy_pages import render_learner_error
+            return render_learner_error(share_token, player_error), player_error['status']
         available = initial_course['enabledLanguages'] if initial_course else ('nl', 'de')
         g.academy_player_language = learner_language(available)
-        if player_error:
-            return render_template('academy/learner_error.html', academy_player_error=player_error), player_error['status']
     return render_template(
         'academy/player.html' if current_app.config.get('XPED_ACADEMY') else 'elearning_player.html',
         share_token=share_token,

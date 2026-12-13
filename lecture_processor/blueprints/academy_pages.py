@@ -171,16 +171,30 @@ def player(share_token):
     return elearning.public_player_page(share_token)
 
 
-@academy_pages.get('/start/<share_token>/privacy')
-def player_privacy(share_token):
-    # The notice needs no course data. Only return to this course and its original group.
+def _course_link(share_token):
+    """Keep only the course and its original group when opening or leaving the notice."""
     # A pasted link may include a space. Match the player's validation and retain its original return path.
     if not re.fullmatch(r'[a-zA-Z0-9_-]{8,96}', share_token.strip()):
+        return {}
+    cohort = (request.args.get('cohort') or request.args.get('groep') or '').strip()
+    return dict(share_token=share_token, cohort=cohort if re.fullmatch(r'[a-zA-Z0-9_.-]{1,48}', cohort) else None)
+
+
+def render_learner_error(share_token, error):
+    g.academy_player_language = learner_language(LANGUAGES)
+    privacy_url = url_for('academy.player_privacy', lang=g.academy_player_language, **_course_link(share_token))
+    return render_template('academy/learner_error.html', academy_player_error=error, privacy_url=privacy_url)
+
+
+@academy_pages.get('/start/privacy')
+@academy_pages.get('/start/<share_token>/privacy')
+def player_privacy(share_token=''):
+    # A broken link still offers the course notice, without a return link to an invalid address.
+    course = _course_link(share_token)
+    if share_token and not course:
         abort(404)
     g.academy_player_language = learner_language(LANGUAGES)
-    cohort = request.args.get('cohort', '').strip()
-    back = url_for('academy.player', share_token=share_token, lang=g.academy_player_language,
-                   cohort=cohort if re.fullmatch(r'[a-zA-Z0-9_.-]{1,48}', cohort) else None)
+    back = url_for('academy.player', lang=g.academy_player_language, **course) if course else None
     return render_template('academy/participant_privacy.html', academy_view='live_join', course_back=back)
 
 

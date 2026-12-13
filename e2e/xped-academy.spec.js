@@ -415,12 +415,14 @@ for (const signedIn of [false, true]) {
       expect(redirect.status()).toBe(301);
       expect(redirect.headers().location).toBe(target + '?lang=de');
     }
+    const missingPlayer = '/start/expired-preview-token';
+    const players = [activePlayer, activePlayer + '/privacy', missingPlayer, missingPlayer + '/privacy', '/start/bad', '/start/privacy'];
     const paths = ['/', '/expedities', coursePath, editor, coursePath + '#delen', editor + '?modus=vertalen',
       report, '/resultaten', '/vertalingen', '/team', '/instellingen', '/hulp', '/privacy', '/inloggen', grantPath,
-      activePlayer, activePlayer + '/privacy', '/start/expired-preview-token', '/missing-preview-page'];
+      ...players, '/missing-preview-page'];
     for (const path of paths) {
       const response = await page.goto(academy + path);
-      const missing = ['/start/expired-preview-token', '/missing-preview-page'].includes(path);
+      const missing = [missingPlayer, '/start/bad', '/missing-preview-page'].includes(path);
       expect(response.status(), path).toBe(missing ? 404 : 200);
       await page.waitForLoadState('networkidle');
       const finalUrl = new URL(page.url());
@@ -446,7 +448,7 @@ for (const signedIn of [false, true]) {
         if (url.protocol === 'blob:') { expect(url.origin).toBe(academy); continue; }
         if (url.origin === 'https://xped.net') { expect(url.pathname).toMatch(/^\/(?:nl|de)\/$/); continue; }
         expect(url.origin, href).toBe(academy);
-        if (url.pathname === activePlayer + '/privacy') continue;
+        if (players.includes(path)) { expect(players, href).toContain(url.pathname); continue; }
         expect(url.pathname, href).toMatch(/^\/(?:$|(?:inloggen|instellingen|team|hulp|privacy|resultaten|vertalingen|tekeningen|expedities)$|expedities\/[^/]+(?:\/(?:bewerken|resultaten|presenteren))?$|(?:start|vertalen)\/[^/]+$|missing-preview-page$)/);
       }
     }

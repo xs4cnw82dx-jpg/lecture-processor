@@ -19,10 +19,11 @@
     {% if live_code %}<span class="xl-code-badge" translate="no">{{ live_code[:3] }} {{ live_code[3:] }}</span>{% endif %}
   </header>
 
-  {% set back = course_back or (url_for('academy.live_join', code=live_code) if live_code else url_for('academy.live_join')) %}
+  {% set course = course_back is defined %}
+  {% set back = course_back if course else (url_for('academy.live_join', code=live_code) if live_code else url_for('academy.live_join')) %}
   <main class="academy-document" id="main-content" tabindex="-1">
     <h1>{{ tr('Privacy') }}</h1>
-    {% if course_back %}
+    {% if course %}
     {% include 'academy/_course_privacy.html' %}
     {% else %}
     <h2>{{ xped_t('privacy.liveTitle') }}</h2>
@@ -33,13 +34,13 @@
     <h2>{{ tr("Backups") }}</h2>
     <p>{{ tr("Firestore data is backed up automatically. Daily backups are kept for 7 days and Sunday backups for 28 days. Data you or an author deletes can remain in a backup until it expires, for up to 28 days. Uploaded course media and Firebase Authentication accounts are not part of these backups.") }}</p>
     <h2>{{ tr("Questions about your data") }}</h2>
-    {% if course_back %}
+    {% if course %}
     <p>{{ tr("For questions about a pilot or a shared response, contact the course organizer who sent your expedition link.") }}</p>
     {% else %}
     <p>{{ xped_t('privacy.liveQuestions') }}</p>
     {% endif %}
     {% if legal_contact_email %}<p>{{ xped_t('privacy.liveContact') }} <a href="mailto:{{ legal_contact_email }}">{{ legal_contact_email }}</a>.</p>{% endif %}
-    <a class="btn primary" href="{{ back }}">{{ xped_t('privacy.backToCourse') if course_back else xped_t('live.backToSession') }}</a>
+    {% if back %}<a class="btn primary" href="{{ back }}">{{ xped_t('privacy.backToCourse') if course else xped_t('live.backToSession') }}</a>{% endif %}
   </main>
   <script defer src="{{ academy_script('js/academy-live-appearance.js') }}"></script>
 </body>

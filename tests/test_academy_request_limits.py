@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 
+from lxml import html
 import pytest
 
 from lecture_processor.domains.elearning import model
@@ -88,8 +89,17 @@ def test_a_learner_page_over_the_limit_shows_the_error_page(academy, monkeypatch
     course = make_course(academy.client, enabled=True)
     monkeypatch.setitem(academy_limits.GET_LIMITS, 'public', 1)
     assert academy.client.get('/start/' + course['share']['token'], headers=SCHOOL).status_code == 200
-    refused = academy.client.get('/start/' + course['share']['token'], headers=SCHOOL)
+    path = '/start/' + course['share']['token']
+    refused = academy.client.get(path + '?lang=de&cohort=west', headers=SCHOOL)
     assert refused.status_code == 429 and refused.content_type.startswith('text/html')
+    assert int(refused.headers['Retry-After']) >= 1
+    page = html.fromstring(refused.data)
+    assert page.get('lang') == 'de' and 'fontshare' not in refused.text
+    assert page.findtext('.//h1') == 'Die Expedition kann gerade nicht geladen werden'
+    assert page.xpath('//main//a[@href=""]/text()') == ['Erneut versuchen']
+    link, = page.xpath('//footer/a/@href')
+    assert link == path + '/privacy?lang=de&cohort=west'
+    assert academy.client.get(link, headers=SCHOOL).status_code == 200
 
 
 def test_studio_writes_outside_the_course_api_have_a_limit_per_address(academy, monkeypatch):

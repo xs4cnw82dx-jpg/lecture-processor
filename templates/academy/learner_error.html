@@ -9,7 +9,8 @@
   {% include 'academy/_favicons.html' %}
 
   {% set paused = academy_player_error.code in ('link_paused', 'author_message') %}
-  {% if status >= 500 %}
+  {% set retry = status == 429 or status >= 500 %}
+  {% if retry %}
     {% set title = xped_t('learnerError.loadingTitle') %}
     {% set detail = xped_t('learnerError.loadingHelp') %}
   {% elif paused %}
@@ -33,10 +34,10 @@
       <h1>{{ title }}</h1>
       <p>{{ detail }}</p>
       {% if status in (404, 410) %}<a class="xped-btn xped-btn-secondary" href="https://xped.net/{{ locale }}/" referrerpolicy="no-referrer">{{ xped_t('learnerError.about') }}</a>{% endif %}
-      {% if status >= 500 %}<a href="" class="xped-btn xped-btn-primary">{{ xped_t('learnerError.retry') }}</a>{% endif %}
+      {% if retry %}<a href="" class="xped-btn xped-btn-primary">{{ xped_t('learnerError.retry') }}</a>{% endif %}
     </div>
     <div class="academy-error-art" aria-hidden="true"></div>
   </main>
-  <footer class="academy-learner-error-footer"><a href="/privacy">{{ xped_t('shell.privacy') }}</a></footer>
+  <footer class="academy-learner-error-footer"><a href="{{ privacy_url }}">{{ xped_t('shell.privacy') }}</a></footer>
 </body>
 </html>
