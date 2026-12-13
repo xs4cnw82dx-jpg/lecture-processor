@@ -481,6 +481,7 @@
     var balances = [];
     var insights = [];
     var choices = [];
+    var maker = isAcademyPage() && root.XpedSummaryCard;
     var sources = [];
     (exp.modules || []).forEach(function (m) {
       if (m.visibleToLearners === false) return;
@@ -513,7 +514,11 @@
             } });
           } else if (b.type === 'image_choice' || b.type === 'mcq') {
             var picked = [].concat(ans || []);
-            var chosen = (b.data.options || []).filter(function (option) { return picked.includes(option.id); }).map(function (option) { return Model.getLocalized(option.label, lang, defLang); });
+            var chosen = (b.data.options || []).filter(function (option) { return picked.includes(option.id); }).map(function (option) {
+              var label = Model.getLocalized(option.label, lang, defLang);
+              if (!maker || b.type !== 'image_choice' || label.trim()) return label;
+              return Model.getLocalized(option.detail, lang, defLang).trim() || Model.getLocalized(option.alt, lang, defLang).trim();
+            }).filter(Boolean);
             if (chosen.length) choices.push({ heading: Model.getLocalized(b.data.question, lang, defLang), items: chosen });
           } else if (b.type === 'myth_fact' && ans) {
             var expTxt = Model.getLocalized(b.data.explanation, lang, defLang);
@@ -609,7 +614,6 @@
       card.appendChild(rSec);
     }
 
-    var maker = isAcademyPage() && root.XpedSummaryCard;
     var takeaway = maker && maker.takeaway(start, function (value) { return Model.getLocalized(value, lang, defLang); });
     var hasAnswers = !!(plans.length || reflections.length || balances.length || insights.length || (maker && choices.length));
     // The author's text speaks about saving the answers, so it waits until there are any.
