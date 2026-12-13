@@ -4,7 +4,7 @@ const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const loc = value => ({ nl: value });
 
 /* One course followed alone by two learners and in a live meeting by three phones. */
-async function mixedCourse(request, origin) {
+async function mixedCourse(request, origin, extraStarts = 0) {
   const steps = [1, 2, 3].map(n => ({ id: 's' + n, title: loc('Stap ' + n), blocks: [
     { id: 'q' + n, type: 'myth_fact', data: { statement: loc('Pijn is schade.'), correctAnswer: 'myth' } }] }));
   const created = await request.post(origin + '/api/elearning/expeditions', { headers: AUTH, data: {
@@ -18,6 +18,12 @@ async function mixedCourse(request, origin) {
   // One learner finishes; the other stops after the first step.
   for (const [sessionId, visitedStepIds, completed] of [['lrn_alone_finish', ['s1', 's2', 's3'], true], ['lrn_alone_stops', ['s1'], false]]) {
     const saved = await request.post(learner + '/responses', { data: { sessionId, visitedStepIds, completed, consent: true, collectionVersion: version } });
+    expect(saved.ok()).toBe(true);
+  }
+  for (let index = 0; index < extraStarts; index++) {
+    const saved = await request.post(learner + '/responses', { data: {
+      sessionId: 'lrn_extra_start_' + index, visitedStepIds: ['s1'], consent: true, collectionVersion: version,
+    } });
     expect(saved.ok()).toBe(true);
   }
   const { session } = await (await request.post(api + '/live-sessions', { headers: AUTH, data: { forceNew: true } })).json();
@@ -57,6 +63,16 @@ for (const [language, help] of [
     await expect(page.locator('#el-resp-trend')).not.toContainText('%');
   });
 }
+
+test('one completion out of sixteen is rounded identically in both figures', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await mixedCourse(request, academyOrigin, 14);
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/resultaten');
+  const completion = page.locator('#el-resp-kpis .el-split-figure').filter({ has: page.locator('.ac-tile-of') });
+  const week = page.locator('#el-resp-trend .el-chart-row').last();
+  await expect(completion).toContainText(/6,2\s*%/);
+  await expect(week).toContainText('1 van 16');
+  await expect(week).toContainText(/6,2\s*%/);
+});
 
 test('people in a live meeting reach the steps but never count as stopping there', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await mixedCourse(request, academyOrigin);

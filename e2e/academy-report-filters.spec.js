@@ -84,6 +84,8 @@ test('CSV and Excel keep the last successful period after cancelling or failing 
   await openCustomPeriod(page);
   await expect(dates.locator('[name=from]')).toHaveValue('');
   await dates.locator('.app-date-trigger').first().click();
+  await dates.getByRole('button', { name: 'Vorige maand' }).click();
+  await expect(dates).toBeVisible();
   const first = dates.locator('[data-date]').first();
   const from = await first.getAttribute('data-date');
   await first.click();
@@ -117,6 +119,9 @@ for (const language of ['nl', 'de']) {
 
     await openCustomPeriod(page);
     await start.click();
+    const previous = dates.getByRole('button', { name: language === 'nl' ? 'Vorige maand' : 'Vorheriger Monat' });
+    await previous.click();
+    await expect(previous).toBeFocused();
     const day = dates.locator('[data-date]').first();
     const selected = await day.getAttribute('data-date');
     await day.click();

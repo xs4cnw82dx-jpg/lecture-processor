@@ -203,8 +203,10 @@ def weekly_activity(rows, markers, now, since, until):
     result = []
     while first <= end:
         key = first.isoformat()
+        # Match the rounding used in the report summary, including halfway points.
+        rate = round(completed[first] / own_pace[first] * 100, 1) if own_pace[first] else None
         result.append({'week': key, 'started': started[first], 'ownPaceSessions': own_pace[first],
-                       'completed': completed[first], 'revision': marks.get(key)})
+                       'completed': completed[first], 'completionRate': rate, 'revision': marks.get(key)})
         first += timedelta(weeks=1)
     return result
 

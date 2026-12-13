@@ -353,8 +353,10 @@
       dateMenu.open = true;
       return;
     }
+    // The calendar replaces its arrows on each month change before the click reaches us.
+    var path = event.composedPath();
     filterPopovers.forEach(function (menu) {
-      if (menu.open && !menu.contains(event.target)) menu.open = false;
+      if (menu.open && !path.includes(menu)) menu.open = false;
     });
   });
   document.addEventListener('keydown', function (event) {
@@ -820,7 +822,7 @@
       var ownPace = only.ownPaceSessions ?? only.started;
       if (ownPace) {
         var amount = uiText('report.completedOf', { done: i18n.number(only.completed), total: i18n.number(ownPace) });
-        var share = Math.round(1000 * only.completed / ownPace) / 10;
+        var share = only.completionRate ?? (Math.round(1000 * only.completed / ownPace) / 10);
         var done = barRow(uiText('Completed'), amount, formatPercent(share), only.completed, ownPace);
         done.querySelector('.el-chart-bar').classList.add('is-good');
         bars.append(done);
