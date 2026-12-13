@@ -336,6 +336,10 @@
 
   async function patchSession(patch) {
     if (!state.session) return;
+    // A delayed command from the notes must not even briefly show the answer to another question.
+    var target = 'currentSlideIndex' in patch ? patch.currentSlideIndex : state.session.currentSlideIndex;
+    if (patch.controlsFor && (patch.controlsFor.slide !== target || patch.controlsFor.stepId !== stepAt(target))) return;
+    patch = View.targetControls(patch, state.session, currentSlide());
     // A slide is named by its step as well: when a colleague moved slides meanwhile, the server finds the one meant.
     if ('currentSlideIndex' in patch) patch = Object.assign({}, patch, { currentStepId: stepAt(patch.currentSlideIndex) });
     var generation = state.generation;
@@ -454,13 +458,12 @@
 
   function applyPresenterState(data, seq) {
     if (seq < state.appliedSeq) return;
-    // The course was edited: the numbers in this answer belong to its new slides, which this screen fetches first.
-    if (!data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion) {
+    var updating = !data.slides && data.courseVersion && state.courseVersion && data.courseVersion !== state.courseVersion;
+    if (updating) {
       state.etag = '';
-      // The newest of these answers, such as the one to a click, is shown once the slides are here.
-      if (!state.waiting || seq > state.waiting.seq) state.waiting = { data: data, seq: seq };
+      state.waiting = { data: data, seq: seq };
       refetchSlides();
-      return;
+      data = View.duringRefresh(data, state.session, currentSlide());
     }
     if (data.slides) adoptSlides(data, Number(data.session.currentSlideIndex) || 0);
     if (state.retryVersion !== null && data.session.stateVersion !== state.retryVersion) clearSaveFeedback();
@@ -476,6 +479,7 @@
     if (state.expedition && typeof data.storesAnswers === 'boolean') state.expedition.storesAnswers = data.storesAnswers;
     renderAll();
     broadcastNotes();
+    if (updating) return;
     // A slide chosen on another device is divided here, and the others hear how.
     if (!state.busy) shareParts();
     // The course may be presented in another language now, or the last request for it got no answer.
@@ -527,10 +531,17 @@
       var etag = resp.headers.get('ETag') || '';
       var data = await resp.json();
       if (generation !== state.generation || !data.slides) return;
-      state.etag = etag;
       var waiting = state.waiting;
       state.waiting = null;
-      if (state.intent !== acted && state.session) {
+      // Take only the slides from a slow reply. Its older answers must never reappear, even for one render.
+      if (waiting && waiting.seq > seq) {
+        if (waiting.data.courseVersion !== data.courseVersion) return;
+        data = Object.assign({}, data, waiting.data);
+        seq = waiting.seq;
+        etag = '';
+      }
+      state.etag = etag;
+      if (state.intent !== acted && state.busy && state.session) {
         // The presenter clicked meanwhile: this answer is older than that click. The slide the click chose is kept,
         // found in the new slides by its step, until the answer to the click arrives.
         var chosen = currentSlide();
@@ -543,10 +554,8 @@
         renderAll();
         broadcastNotes();
       } else {
-        // The slides and the numbers in this answer belong together, so the answer is shown even when another arrived.
-        applyPresenterState(data, Math.max(seq, state.appliedSeq));
+        applyPresenterState(data, seq);
       }
-      if (waiting && waiting.seq > seq && waiting.data.courseVersion === state.courseVersion) applyPresenterState(waiting.data, waiting.seq);
     } catch (_) {
       /* The next answer of the server tells again that the course changed. */
     } finally {

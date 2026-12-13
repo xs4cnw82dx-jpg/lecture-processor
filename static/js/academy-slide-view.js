@@ -163,6 +163,27 @@
     return answersClosed(slide, session) ? { votingLocked: false, revealCorrect: false } : { votingLocked: true };
   }
 
+  // Name the question at the time of the click, before a request or a message to the beamer can be delayed.
+  function targetControls(patch, session, slide) {
+    if (!slide || patch.controlsFor || 'currentSlideIndex' in patch) return patch;
+    var controls = ['resultsVisible', 'votingLocked', 'revealCorrect', 'spotlightSessionId', 'pickRandomSpotlight', 'slidePart'];
+    if (!controls.some(function (key) { return key in patch; })) return patch;
+    return Object.assign({}, patch, { controlsFor: { slide: Number(session.currentSlideIndex), stepId: slide.stepId } });
+  }
+
+  // Until edited slides arrive, keep the old numbering but apply moderation and the end of the meeting
+  // immediately. Never put the answers of a different question on the slide still on screen.
+  function duringRefresh(data, session, slide) {
+    if (data.session.status === 'ended') return data;
+    if (slide && slide.stepId === data.session.currentStepId) {
+      return Object.assign({}, data, { session: Object.assign({}, data.session, { currentSlideIndex: session.currentSlideIndex }) });
+    }
+    return Object.assign({}, data, {
+      session: Object.assign({}, session, { resultsVisible: false, revealCorrect: false, spotlightSessionId: '' }),
+      aggregates: {}, answeredCount: 0, spotlightAnswer: null,
+    });
+  }
+
   /* What the presenter can do on this slide. The beamer and the second screen offer the same. */
   function controls(slide, session, participantCount) {
     var blocks = slide && session.status !== 'ended' ? slide.blocks || [] : [];
@@ -1728,7 +1749,8 @@
   }
 
   root.XpedSlideView = {
-    create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, step: step, onLastPage: onLastPage,
+    create: create, mount: mount, headings: headings, controls: controls, lockChange: lockChange, targetControls: targetControls,
+    step: step, onLastPage: onLastPage, duringRefresh: duringRefresh,
     mediaSource: mediaSource, preloader: preloader, formatCode: formatCode, joinUrl: joinUrl, joinLineParts: joinLineParts, joinLineText: joinLineText,
     outlineOf: outlineOf, wordCards: wordCards, WIDTH: WIDTH, HEIGHT: HEIGHT,
     averagePlace: averagePlace, noteParts: noteParts, showNotes: showNotes, sampleResults: sampleResults,

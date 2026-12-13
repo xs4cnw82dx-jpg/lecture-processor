@@ -1148,6 +1148,39 @@ def _patch(client, code, **body):
     return client.patch(f'/api/elearning/live-sessions/{code}', headers=_auth(), json=body)
 
 
+def test_delayed_presenter_controls_only_change_the_question_they_belong_to(live_env):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client, slide=2)
+    first = {'slide': 1, 'stepId': 'stp_1'}
+    stale = _patch(client, code, controlsFor=first, resultsVisible=True, votingLocked=True, revealCorrect=True,
+                   slidePart=1, timer='pause').json['session']
+    assert stale['currentSlideIndex'] == 2 and stale['slidePart'] == 0
+    assert not any(stale[flag] for flag in ('resultsVisible', 'votingLocked', 'revealCorrect'))
+    assert not stale['timer']['running']
+    # A navigation and an intentional reveal can arrive together.
+    shown = _patch(client, code, currentSlideIndex=1, controlsFor=first, resultsVisible=True, revealCorrect=True).json['session']
+    assert shown['currentSlideIndex'] == 1 and shown['resultsVisible'] and shown['revealCorrect']
+
+
+def test_delayed_presenter_controls_do_not_target_a_replacement_step(live_env):
+    client, db = live_env
+    course = _seed_presentation_course(db)
+    code = _start(client)
+    _edit_course(db, course, lambda steps: steps.pop(0))
+    stale = _patch(client, code, controlsFor={'slide': 1, 'stepId': 'stp_1'}, votingLocked=True).json['session']
+    assert stale['currentStepId'] == 'stp_2' and not stale['votingLocked']
+
+
+def test_lecture_processor_ignores_academy_presenter_markers(live_env, monkeypatch):
+    client, db = live_env
+    _seed_presentation_course(db)
+    code = _start(client, slide=2)
+    monkeypatch.setitem(client.application.config, 'XPED_ACADEMY', False)
+    shown = _patch(client, code, controlsFor={'slide': 1, 'stepId': 'stp_1'}, votingLocked=True).json['session']
+    assert shown['currentSlideIndex'] == 2 and shown['votingLocked']
+
+
 def test_the_beamer_decides_how_many_parts_a_slide_has(live_env):
     client, db = live_env
     _seed_presentation_course(db)

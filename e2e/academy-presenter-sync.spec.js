@@ -4,6 +4,21 @@ const AUTH = { Authorization: 'Bearer academy-preview-token' };
 const text = nl => ({ nl, de: '', en: '' });
 const codeOf = async page => (await page.locator('.xp-lobby .xp-qr-code-big').innerText()).replace(/\s/g, '');
 
+// The server has applied the request. Only its reply to this screen is still in flight.
+async function holdReply(page, url, matches = () => true) {
+  let release, started;
+  const pending = new Promise(resolve => { release = resolve; });
+  const ready = new Promise(resolve => { started = resolve; });
+  await page.route(url, async route => {
+    if (!matches(route.request())) return route.continue();
+    const response = await route.fetch();
+    started();
+    await pending;
+    await route.fulfill({ response });
+  });
+  return { ready, release };
+}
+
 async function meeting(page, origin, request, firstQuestion) {
   const { expedition: course } = await (await request.get(origin + '/api/academy/starters/wij-teams-live', { headers: AUTH })).json();
   const all = course.modules.flatMap(module => module.steps);
@@ -15,11 +30,11 @@ async function meeting(page, origin, request, firstQuestion) {
   await page.goto(url + '/presenteren');
   await expect(page.locator('.xp-lobby .xp-qr-code-big')).toBeVisible();
   const code = await codeOf(page);
-  const open = async path => {
-    const other = await page.context().newPage();
+  const open = async (path, context = page.context()) => {
+    const other = await context.newPage();
     await signIn(other, origin);
     await other.goto(url + path);
-    if (path === '/presentator') await expect(other.locator('#xpn-qr')).toBeVisible();
+    if (path === '/presentator') await expect(other.locator('#xpn-next')).toBeVisible();
     else await expect(other.locator('#xp-stage-shell')).toBeVisible();
     return other;
   };
@@ -30,6 +45,30 @@ async function meeting(page, origin, request, firstQuestion) {
     open, code,
   };
 }
+
+test('a remote presenter can advance without revealing the previous question on the next one', async ({ academyPage: page, academyOrigin, request, browser }) => {
+  const { open, live, phone } = await meeting(page, academyOrigin, request);
+  const device = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true });
+  const pending = await holdReply(page, live, req => req.postDataJSON().currentSlideIndex === 1);
+  try {
+    const remote = await open('/presentator', device);
+    await page.keyboard.press('PageDown');
+    await pending.ready;
+    await page.keyboard.press('r');
+    await page.keyboard.press('a');
+    await expect(remote.locator('#xpn-results')).toBeVisible();
+    await remote.locator('#xpn-next').tap();
+    const state = async () => (await request.get(phone + '?sid=lrn_remote_test')).json();
+    await expect.poll(async () => (await state()).slideIndex).toBe(2);
+    pending.release();
+    await expect(page.locator('#xp-slide-counter')).toHaveText('2 / 2');
+    expect(await state()).toMatchObject({ slideIndex: 2, resultsVisible: false, revealCorrect: false, votingLocked: false });
+    await expect(page.locator('#xp-btn-lock')).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    pending.release();
+    await device.close();
+  }
+});
 
 for (const action of ['reveal', 'lock', 'reveal after advancing']) {
   test('slow slide change keeps the ' + action + ' on the intended question', async ({ academyPage: page, academyOrigin, request }) => {
@@ -124,11 +163,7 @@ test('an earlier closing screen cannot take commands for a new session in a seco
   await expect(old.locator('.xp-ended')).toBeVisible();
 });
 
-test('edits to the waiting screen reach the projector, the open QR dialog and the notes preview', async ({ academyPage: page, academyOrigin, request }) => {
-  const { open, api } = await meeting(page, academyOrigin, request);
-  const notes = await open('/presentator');
-  await page.keyboard.press('q');
-  await expect(page.locator('#xp-qr-dialog')).toBeVisible();
+async function editLobby(request, api) {
   const headers = { ...AUTH, 'X-Elearning-Session': 'colleague-tab' };
   const turn = await (await request.post(api + '/lease', { headers, data: { takeover: true } })).json();
   const { expedition } = await (await request.get(api, { headers })).json();
@@ -138,6 +173,14 @@ test('edits to the waiting screen reach the projector, the open QR dialog and th
     headers, data: { ...expedition, lease_token: turn.lease_token, base_revision: expedition.revision, editedLanguage: 'nl' },
   });
   expect(saved.ok()).toBe(true);
+}
+
+test('edits to the waiting screen reach the projector, the open QR dialog and the notes preview', async ({ academyPage: page, academyOrigin, request }) => {
+  const { open, api } = await meeting(page, academyOrigin, request);
+  const notes = await open('/presentator');
+  await page.keyboard.press('q');
+  await expect(page.locator('#xp-qr-dialog')).toBeVisible();
+  await editLobby(request, api);
   await notes.locator('#xpn-timer-toggle').click();
   for (const view of [notes.locator('#xpn-now'), page.locator('#xp-stage')]) {
     await expect(view.locator('.xp-lobby-title')).toHaveText('Laatste versie');
@@ -146,9 +189,36 @@ test('edits to the waiting screen reach the projector, the open QR dialog and th
   await expect(page.locator('#xp-qr-dialog-title')).toHaveText('Pak je camera');
 });
 
-for (const action of ['hides the answer', 'hides results', 'changes slide', 'ends the session', 'receives an edited answer']) {
+test('a late slide refresh in notes cannot take control away from the next session', async ({ academyPage: old, academyOrigin, request }) => {
+  const { open, api, live, code } = await meeting(old, academyOrigin, request);
+  const notes = await open('/presentator');
+  const url = live + '/presenter-state?slides=1';
+  const pending = await holdReply(notes, url);
+  try {
+    await editLobby(request, api);
+    await notes.locator('#xpn-timer-toggle').click();
+    await pending.ready;
+    await old.locator('#xp-btn-end').click();
+    await old.locator('#xp-end-confirm').click();
+    await expect.poll(async () => (await (await request.get(api + '/live-sessions', { headers: AUTH })).json()).session).toBeNull();
+    const current = await open('/presenteren');
+    const next = await codeOf(current);
+    expect(next).not.toBe(code);
+    const qr = notes.locator('#xpn-now .xp-qr-code-big');
+    const label = next.slice(0, 3) + ' ' + next.slice(3);
+    await expect(qr).toHaveText(label);
+    const delivered = notes.waitForResponse(url);
+    pending.release();
+    await (await delivered).finished();
+    await notes.locator('#xpn-next').click();
+    await expect(current.locator('#xp-slide-counter')).toHaveText('1 / 2');
+    await expect(old.locator('.xp-ended')).toBeVisible();
+  } finally { pending.release(); }
+});
+
+for (const action of ['hides the answer', 'hides results', 'changes slide', 'ends the session', 'receives an edited answer', 'moderates during a slide refresh']) {
   test('the projector clears the enlarged answer when a second screen ' + action, async ({ academyPage: page, academyOrigin, request }) => {
-    const { phone, open } = await meeting(page, academyOrigin, request, {
+    const { phone, open, live, api } = await meeting(page, academyOrigin, request, {
       id: 'stp_open', title: text('Wat neem je mee?'),
       blocks: [{ id: 'blk_open', type: 'reflection', data: { prompt: text('Wat neem je mee?') } }],
     });
@@ -170,6 +240,25 @@ for (const action of ['hides the answer', 'hides results', 'changes slide', 'end
     await expect(dialog.locator('#xp-card-dialog-text')).toHaveText(answer);
     const card = second.locator('.xp-answer-card');
     await expect(card).toContainText(answer);
+    if (action === 'moderates during a slide refresh') {
+      const url = live + '/presenter-state?slides=1';
+      const pending = await holdReply(page, url);
+      try {
+        await editLobby(request, api);
+        await second.locator('#xp-btn-lock').click();
+        await pending.ready;
+        await card.locator('.xp-hide-card').click();
+        await expect(dialog).toBeHidden({ timeout: 8000 });
+        await expect(page.locator('#xp-stage')).not.toContainText(answer);
+        await second.locator('#xp-btn-end').click();
+        await second.locator('#xp-end-confirm').click();
+        await expect(page.locator('.xp-ended')).toBeVisible();
+        const delivered = page.waitForResponse(url);
+        pending.release();
+        await (await delivered).finished();
+        await expect(page.locator('.xp-ended')).toBeVisible();
+      } finally { pending.release(); }
+    }
     if (action === 'hides the answer') await card.locator('.xp-hide-card').click();
     if (action === 'hides results') await second.locator('#xp-btn-results').click();
     if (action === 'changes slide') await second.keyboard.press('ArrowRight');
