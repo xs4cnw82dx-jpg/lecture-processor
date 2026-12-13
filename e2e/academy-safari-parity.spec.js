@@ -144,16 +144,66 @@ for (const touch of [false, true]) {
 test.describe('copying a self-paced summary by hand on a phone', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 667 } });
 
+  test.beforeEach(async ({ academyPage: page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined });
+      window.picturesReady = 0;
+      const ready = new Promise(resolve => { window.releasePictures = resolve; });
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+        encode.call(this, blob => {
+          window.picturesReady++;
+          ready.then(() => callback(blob));
+        }, ...args);
+      };
+    });
+  });
+
+  test('pictures ready during a tap leave the copy button under the finger', async ({ academyPage: page, academyOrigin, request }) => {
+    await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
+    await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+    const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+    await page.waitForFunction(() => window.picturesReady === 2);
+    await copy.evaluate(button => {
+      document.addEventListener('pointerdown', () => {
+        window.downY = button.getBoundingClientRect().top;
+        window.releasePictures();
+      }, { capture: true, once: true });
+      document.addEventListener('click', () => {
+        window.clickY = button.getBoundingClientRect().top;
+      }, { capture: true, once: true });
+    });
+    await copy.tap();
+    await expect(page.locator('.xs-card img')).toHaveCount(2);
+    const [down, click] = await page.evaluate(() => [window.downY, window.clickY]);
+    expect(click).toBeCloseTo(down, 0);
+    const manual = page.getByRole('textbox', { name: 'Kopieer als tekst' });
+    await expect(manual).toBeFocused();
+    await expect(manual).toBeInViewport({ ratio: 0.99 });
+    await expect(manual).toHaveValue(/Wandel samen/);
+  });
+
+  for (const end of ['pointercancel', 'pointerup', 'blur']) {
+    test('pictures appear after an interrupted press ends with ' + end, async ({ academyPage: page, academyOrigin, request }) => {
+      await startWithCards(page, academyOrigin, request, [Model.createBlock('richtext')]);
+      await page.getByRole('button', { name: 'Afronden', exact: true }).click();
+      const copy = page.getByRole('button', { name: 'Kopieer als tekst' });
+      await page.waitForFunction(() => window.picturesReady === 2);
+      await copy.dispatchEvent('pointerdown', { isPrimary: true, pointerId: 7, button: 0 });
+      await page.evaluate(() => {
+        window.releasePictures();
+        return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await expect(page.locator('.xs-card img')).toHaveCount(0);
+      if (end === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      else await copy.dispatchEvent(end, { isPrimary: true, pointerId: 7 });
+      await expect(page.locator('.xs-card img')).toHaveCount(2);
+      await expect(page.getByRole('textbox', { name: 'Kopieer als tekst' })).toBeHidden();
+    });
+  }
+
   for (const leave of [false, true]) {
     test(leave ? 'late pictures leave the reader where they moved' : 'late pictures keep the selected text in view', async ({ academyPage: page, academyOrigin, request }) => {
-      await page.addInitScript(() => {
-        Object.defineProperty(navigator, 'clipboard', { value: undefined });
-        const ready = new Promise(resolve => { window.releasePictures = resolve; });
-        const encode = HTMLCanvasElement.prototype.toBlob;
-        HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
-          encode.call(this, blob => ready.then(() => callback(blob)), ...args);
-        };
-      });
       await startWithCards(page, academyOrigin, request, [Model.createBlock('reflection')]);
       await page.locator('.xped-block-reflection textarea').fill('Laatste antwoord');
       await page.getByRole('button', { name: 'Afronden', exact: true }).click();

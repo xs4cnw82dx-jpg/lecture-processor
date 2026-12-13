@@ -871,6 +871,37 @@
     var previews = [];
     swipe.hidden = true;
 
+    // Inserting pictures above a pressed button can send the phone's click to a picture instead.
+    // Keep the text and PDF actions available while the pictures are being made.
+    var tap;
+    function holdButtons(event) {
+      if (!event.isPrimary || event.button !== 0 || !buttons.contains(event.target.closest?.('button'))) return;
+      if (tap) tap.finish();
+      var listeners = new AbortController();
+      var options = { signal: listeners.signal, capture: true };
+      var timer, resume;
+      function finish() {
+        clearTimeout(timer);
+        listeners.abort();
+        tap = null;
+        resume();
+      }
+      tap = { finish: finish, ready: new Promise(function (resolve) { resume = resolve; }) };
+      root.addEventListener('pointercancel', function (e) {
+        if (e.pointerId === event.pointerId) finish();
+      }, options);
+      root.addEventListener('pointerup', function (e) {
+        // A release outside the button can have no click. Allow for a delayed mobile click.
+        if (e.pointerId === event.pointerId) timer = setTimeout(finish, 400);
+      }, options);
+      root.addEventListener('click', finish, { signal: listeners.signal });
+      root.addEventListener('blur', finish, { signal: listeners.signal });
+    }
+    function stopHolding() {
+      root.removeEventListener('pointerdown', holdButtons, true);
+      if (tap) tap.finish();
+    }
+
     function selectedFiles() {
       return cards.filter(function (card) { return !card.tick || card.tick.checked; }).map(function (card) { return card.file; });
     }
@@ -902,9 +933,11 @@
     // while active downloads use separate URLs with their own lifetime.
     queueMicrotask(function () {
       if (!box.isConnected) return;
+      root.addEventListener('pointerdown', holdButtons, true);
       var removal = new MutationObserver(function () {
         if (box.isConnected) return;
         removal.disconnect();
+        stopHolding();
         previews.forEach(function (url) { URL.revokeObjectURL(url); });
         var paper = document.querySelector('.xs-print');
         if (paper && paper._panel === box) paper.remove();
@@ -912,7 +945,8 @@
       removal.observe(document.body, { childList: true, subtree: true });
     });
 
-    makeCards(content).then(function (made) {
+    makeCards(content).then(async function (made) {
+      while (tap) await tap.ready;
       if (!box.isConnected) return;
       cards = made;
       save.disabled = !cards.length;
@@ -953,6 +987,7 @@
         });
       }
     }).catch(function () { say(text.failed, 'warning'); }).then(function () {
+      stopHolding();
       // The paper page is ready before anybody prints, with its pictures loaded.
       if (box.isConnected) paperFor(box);
     });
