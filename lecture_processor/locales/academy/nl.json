@@ -2024,6 +2024,7 @@
     "validation.url": "Vul een volledig webadres in, beginnend met https://.",
     "validation.format": "Controleer wat je hebt ingevuld.",
     "validation.tooLong": "Gebruik hoogstens {count} tekens.",
+    "validation.wordLength": "Gebruik maximaal {count} tekens per woord.",
     "validation.tooShort": "Gebruik minstens {count} tekens.",
     "validation.rangeUnderflow": "Vul {min} of meer in.",
     "validation.rangeOverflow": "Vul {max} of minder in.",

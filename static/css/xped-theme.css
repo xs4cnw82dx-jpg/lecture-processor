@@ -604,6 +604,17 @@ button.xped-journey-card:hover { border-color: var(--xped-blue); background: var
   align-items: center;
   gap: 8px;
 }
+/* Long station names wrap on the author card. The self-paced preview can put
+   the complete step count on the next line, even in a narrow editor pane. */
+[data-product="academy"] :where(#el-canvas-card, #el-mode-preview[data-situation="zelf"]) .xped-step-crumb {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-product="academy"] #el-canvas-card .xped-step-crumb > .el-inline-edit { min-width: 0; }
+[data-product="academy"] #el-mode-preview[data-situation="zelf"] .xped-card > .xped-step-kicker-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 /* The Academy shows the station under the step title instead of as a line above it. */
 .xped-step-kicker-row.is-below-title { padding-bottom: 0; border-bottom: 0; margin: -6px 0 22px; }
 
@@ -1357,6 +1368,11 @@ details.xped-sources-box > summary.xped-sources-summary::after { content: none; 
 .xped-hotspot-pin text { font: 700 .85rem var(--xped-font-body); pointer-events: none; }
 .xped-hotspot-pin.is-active circle { stroke: var(--xped-navy); stroke-width: 3.5px; }
 .xped-hotspot-stage.is-placeable .xped-hotspot-pin circle { touch-action: none; }
+/* The learner card has space at the sides. Leave room above and below for the
+   markers too, keeping their centres on the image's actual coordinates. */
+[data-academy-player] .xped-hotspot-stage { margin-block: 24px; overflow: visible; }
+[data-academy-player] .xped-hotspot-stage img { border-radius: inherit; }
+[data-academy-player] .xped-hotspot-overlay { overflow: visible; }
 .xped-inspector-pin, .el-field.xped-phone-pin-selector { display: none; }
 .el-insp-card.is-selected-pin { border-color: var(--xped-blue); }
 .el-swatch-btn svg { width: 100%; height: 100%; display: block; }
@@ -2096,6 +2112,7 @@ dialog.el-dialog[open]:where(:not([data-closing]))::backdrop {
 :is([data-product="academy"], [data-academy-player]) .xped-word-chip:not(:has(> button)) { padding-inline-end: 16px; }
 
 .xped-limit-meta { margin-top: 8px; font-size: 0.82rem; font-weight: var(--xped-weight-semibold, 600); }
+[data-academy-player] .xped-word-limit { display: inline-block; font-weight: 400; }
 .xped-limit-meta.is-warn { color: var(--xped-warning-ink); }
 .xped-bp-copy-fallback {
   display: grid;

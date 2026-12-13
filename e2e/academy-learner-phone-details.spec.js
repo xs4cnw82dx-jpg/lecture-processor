@@ -14,8 +14,20 @@ function block(type, data, settings) {
 }
 const words = (nl, de) => block('richtext', { body: text('<p>' + nl + '</p>', de ? '<p>' + de + '</p>' : '') });
 
+// Fill incidental labels too so the course is available in both languages.
+function bilingual(draft) {
+  draft.enabledLanguages = ['nl', 'de'];
+  draft.startPage.ctaLabel = text('Start de xPEDitie', 'xPEDition starten');
+  function fill(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.nl && typeof node.nl === 'string' && 'de' in node && !node.de) node.de = node.nl;
+    else Object.values(node).forEach(fill);
+  }
+  fill(draft);
+}
+
 // A course shared with learners: one station per entry, each with its steps of blocks.
-async function shareCourse(request, origin, stations, change) {
+async function shareCourse(request, origin, stations, change, collectResponses = false) {
   const draft = Model.createExpeditionPreset('blank', 'Op je telefoon', 'nl');
   draft.modules = stations.map((station, index) => {
     const module = Model.createModule('blank', index);
@@ -29,7 +41,7 @@ async function shareCourse(request, origin, stations, change) {
   expect(created.ok(), await created.text()).toBe(true);
   const { expedition } = await created.json();
   const shared = await request.post(origin + '/api/elearning/expeditions/' + expedition.id + '/sharing', {
-    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses: false } });
+    headers: AUTH, data: { action: 'update_public', enabled: true, collectResponses } });
   expect(shared.ok()).toBe(true);
   return { id: expedition.id, token: (await shared.json()).share.token };
 }
@@ -167,18 +179,7 @@ test('a table on a phone keeps long German column names inside their cells and t
   const table = block('data_table', { title: text('Op een scan', 'Auf einem Scan'), bars: true,
     columns: names.map(([nl, de], index) => ({ id: 'col_' + index, label: text(nl, de) })),
     rows: [{ id: 'row_0', label: text('Tussenwervelschijf', 'Bandscheibe'), values: ['37%', '68%', '80%', '88%', '96%'] }] });
-  // A course offered in German: every text has its German version.
-  const german = node => {
-    if (Array.isArray(node)) node.forEach(german);
-    else if (node && typeof node === 'object') {
-      if (typeof node.nl === 'string' && 'de' in node) { if (node.nl && !node.de) node.de = node.nl; } else Object.values(node).forEach(german);
-    }
-  };
-  const course = await shareCourse(request, academyOrigin, [{ title: text('Cijfers', 'Zahlen'), steps: [[table]] }], draft => {
-    draft.enabledLanguages = ['nl', 'de'];
-    draft.startPage.ctaLabel = text('Start de xPEDitie', 'xPEDition starten');
-    german(draft);
-  });
+  const course = await shareCourse(request, academyOrigin, [{ title: text('Cijfers', 'Zahlen'), steps: [[table]] }], bilingual);
   const { context, page } = await phone(browser, { width: 360, height: 800, language: 'de', origin: academyOrigin });
   try {
     await startCourse(page, academyOrigin, course, 'xPEDition starten');
@@ -248,6 +249,166 @@ test('the page of a link that no longer opens follows dark mode as the player do
       else expect(own).toMatch(/^rgb\(2[34]\d, 2[34]\d, 2[234]\d\)$/);
     } finally { await context.close(); }
   }
+});
+
+test('long stations keep their names and all progress segments within the step', async ({ academyOrigin, browser, request }) => {
+  const { context, page } = await phone(browser);
+  try {
+    for (const count of [15, 40]) {
+      const course = await shareCourse(request, academyOrigin, [{
+        title: text('Station 1: Jouw pijn is echt'), steps: Array.from({ length: count }, () => [words('Onderweg')]),
+      }]);
+      await startCourse(page, academyOrigin, course);
+      await expect(page.locator('.el-step-seg')).toHaveCount(count);
+      for (const [width, height] of [[360, 800], [375, 667], [390, 844], [430, 932]]) {
+        await page.setViewportSize({ width, height });
+        const layout = await page.locator('.xped-step-crumb').evaluate(crumb => {
+          const title = crumb.getBoundingClientRect();
+          const row = crumb.parentElement.getBoundingClientRect();
+          const bars = [...crumb.parentElement.querySelectorAll('.el-step-seg')].map(bar => bar.getBoundingClientRect());
+          return {
+            lines: Math.round(title.height / parseFloat(getComputedStyle(crumb).lineHeight)),
+            fits: bars.every(bar => bar.width > 0 && bar.top >= title.bottom && bar.left >= row.left - 1 && bar.right <= row.right + 1),
+          };
+        });
+        expect(layout, count + ' steps at ' + width).toEqual({ lines: 1, fits: true });
+      }
+    }
+  } finally { await context.close(); }
+});
+
+test('a long station name fits the author card and leaves the step count readable in preview', async ({ academyPage: page, academyOrigin, request }) => {
+  const title = '0123456789'.repeat(14);
+  let step;
+  const course = await shareCourse(request, academyOrigin, [{
+    title: text(title), steps: Array.from({ length: 7 }, () => [words('Onderweg')]),
+  }], draft => {
+    draft.deliveryMode = 'elearning';
+    step = draft.modules[0].steps[0].id;
+  });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(academyOrigin + '/expedities/' + course.id + '/bewerken?step=' + step);
+  await page.locator('#ac-small-go').click();
+  async function layout(host) {
+    const station = page.locator(host + ' .xped-step-crumb');
+    await expect(station).toBeVisible();
+    await expect(station).toHaveText(title);
+    return station.evaluate(async node => {
+      await document.fonts.ready;
+      const row = node.parentElement.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(node.parentElement);
+      const fits = [...range.getClientRects()].every(r => r.left >= row.left - 1 && r.right <= row.right + 1);
+      const count = node.nextElementSibling;
+      if (!count) return { fits };
+      range.selectNodeContents(count);
+      return { fits, label: count.textContent, lines: range.getClientRects().length };
+    });
+  }
+  expect.soft(await layout('#el-canvas-card')).toEqual({ fits: true });
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  expect(await layout('#el-preview-container')).toEqual({ fits: true, label: 'Stap 1 van 7', lines: 1 });
+});
+
+test('corner markers stay visible, clickable and centered on the saved coordinates', async ({ academyOrigin, browser, request }) => {
+  const positions = [[2, 2], [98, 2], [50, 50], [98, 98], [2, 98]];
+  const steps = ['samen-op-pad-met-route.png', 'xped-brein-mascotte-met-gloeilamp.png'].map(file => [block('hotspot', {
+    media: { kind: 'xped', staticPath: '/static/images/xped/' + file },
+    pins: positions.map(([x, y], i) => ({ id: 'pin_' + i, x, y, label: text('Punt ' + i), detail: text('Uitleg ' + i) })),
+  })]);
+  const course = await shareCourse(request, academyOrigin, [{ steps }]);
+  const { context, page } = await phone(browser, { width: 375, height: 667 });
+  try {
+    await startCourse(page, academyOrigin, course);
+    for (const [index, [picture]] of steps.entries()) {
+      if (index) await page.locator('.el-player-nav .xped-btn-primary').click();
+      const stage = page.locator('[data-block-id="' + picture.id + '"] .xped-hotspot-stage');
+      await stage.locator('img').evaluate(img => img.decode());
+      const visible = await stage.evaluate((node, coords) => {
+        node.scrollIntoView({ block: 'center' });
+        const image = node.querySelector('img').getBoundingClientRect();
+        return [...node.querySelectorAll('circle')].map((circle, i) => {
+          const rect = circle.getBoundingClientRect();
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          return Math.abs(x - image.left - image.width * coords[i][0] / 100) < 1
+            && Math.abs(y - image.top - image.height * coords[i][1] / 100) < 1
+            && [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dy]) =>
+              document.elementFromPoint(x + dx * (rect.width / 2 - 2), y + dy * (rect.height / 2 - 2)) === circle);
+        });
+      }, positions);
+      expect(visible).toEqual(positions.map(() => true));
+      await stage.locator('circle').last().tap();
+      await expect(page.locator('.xped-hotspot-fallback button').last()).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('.xped-hotspot-fallback button').first().press('Enter');
+      await expect(page.locator('.xped-pin-detail')).toHaveText('Uitleg 0');
+    }
+  } finally { await context.close(); }
+});
+
+test('a word cloud keeps a long entry for correction and reports all forty characters', async ({ academyOrigin, browser, request }) => {
+  const cloud = block('wordcloud', { question: text('Wat helpt?', 'Was hilft?') });
+  const course = await shareCourse(request, academyOrigin, [{ steps: [[cloud]] }], bilingual, true);
+  const exact = 'a'.repeat(39) + '🌱';
+  for (const [language, help] of [['nl', 'Gebruik maximaal 40 tekens per woord.'], ['de', 'Verwenden Sie höchstens 40 Zeichen pro Wort.']]) {
+    const { context, page } = await phone(browser, { language, scheme: language === 'nl' ? 'light' : 'dark' });
+    try {
+      await page.goto(academyOrigin + '/start/' + course.token + '?lang=' + language);
+      await page.locator('.xped-hero-cta-row button').click();
+      await page.locator('.el-consent-card input[value=share]').check();
+      await page.locator('.el-consent-card [type=submit]').click();
+      const field = page.locator('.xped-block-wordcloud input');
+      const chips = page.locator('.xped-word-chip > span');
+      await expect(field).toHaveAccessibleDescription(new RegExp(help));
+      await field.fill(exact + 'a');
+      await field.press('Enter');
+      await expect(chips).toHaveCount(0);
+      await expect(field).toHaveValue(exact + 'a');
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('.xped-block-wordcloud [aria-live="polite"]')).toHaveText(help);
+      await page.locator('.xped-input-actions button').tap();
+      await expect(field).toBeFocused();
+      await field.press('Backspace');
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      const recorded = page.waitForResponse(response => response.url().endsWith('/responses')
+        && response.request().postDataJSON()?.answers?.[cloud.id]?.[0] === exact);
+      await field.press('Enter');
+      await expect(chips).toHaveText([exact]);
+      expect((await recorded).ok()).toBe(true);
+    } finally { await context.close(); }
+  }
+  await expect.poll(async () => {
+    const data = await (await request.get(academyOrigin + '/api/elearning/expeditions/' + course.id + '/responses', { headers: AUTH })).json();
+    return data.blockStats[cloud.id].words;
+  }).toEqual([{ word: exact, count: 2 }]);
+});
+
+test('resuming a ranking keeps the remaining order and appends the replacement without answering again', async ({ academyOrigin, browser, request }) => {
+  const rank = block('ranking', { question: text('Wat is belangrijk?') });
+  const course = await shareCourse(request, academyOrigin, [{ steps: [[rank]] }]);
+  const api = academyOrigin + '/api/elearning/expeditions/' + course.id;
+  const { context, page } = await phone(browser);
+  try {
+    const key = 'xped_el_progress_' + course.token + ':group:default';
+    const savedOrder = () => page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key)).answers[id], [key, rank.id]);
+    await startCourse(page, academyOrigin, course);
+    await page.locator('[data-rank-dir="up"]').last().tap();
+    await page.locator('[data-rank-dir="down"]').first().tap();
+    const [one, two, three] = rank.data.items;
+    expect(await savedOrder()).toEqual([three.id, one.id, two.id]);
+    const headers = { ...AUTH, 'X-Elearning-Session': 'ranking-changes' };
+    const { lease_token } = await (await request.post(api + '/lease', { headers, data: { action: 'acquire' } })).json();
+    const { expedition } = await (await request.get(api, { headers })).json();
+    expedition.modules[0].steps[0].blocks[0].data.items = [two, three, { id: 'new_item', label: text('Nieuw') }];
+    const saved = await request.put(api, { headers, data: { ...expedition, base_revision: expedition.revision, lease_token } });
+    expect(saved.ok(), await saved.text()).toBe(true);
+    await page.reload();
+    await page.locator('.xped-hero-cta-row button').click();
+    await expect(page.locator('.xped-rank-pos')).toHaveText(['1', '2', '3']);
+    await expect(page.locator('.xped-rank-item')).toContainText(['Item 3', 'Item 2', 'Nieuw']);
+    expect(await savedOrder()).toEqual([three.id, one.id, two.id]);
+    await page.locator('[data-rank-dir="up"]').last().tap();
+    expect(await savedOrder()).toEqual([three.id, 'new_item', two.id]);
+  } finally { await context.close(); }
 });
 
 test('a translator sees the edge of every field to fill in light and dark', async ({ academyPage: page, academyOrigin, request }) => {

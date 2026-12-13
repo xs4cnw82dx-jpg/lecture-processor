@@ -52,3 +52,26 @@ test('the Lecture Processor player keeps its own choices, scale, balance and clo
   await expect(card.getByRole('button', { name: 'Kopieer tekst', exact: true })).toBeVisible();
   await expect(card.locator('.xped-btn-sun')).toHaveText(Model.ui('nl', 'restart'));
 });
+
+test('Lecture Processor keeps its own station header, word field and ranking controls', async ({ page }) => {
+  const course = Model.createExpeditionPreset('blank', 'Op weg', 'nl');
+  const cloud = Model.createBlock('wordcloud');
+  cloud.data.question = text('Wat helpt?');
+  const rank = Model.createBlock('ranking');
+  course.modules[0].steps[0].blocks = [cloud, rank];
+  course.modules[0].steps.push(Model.createStep('Verder'));
+  await page.route('https://**', route => route.abort());
+  await page.route('**/api/elearning/public/words', route => route.fulfill({ json: { expedition: course } }));
+  await page.goto('/elearning/p/words?lang=nl');
+  await page.locator('.xped-hero-cta-row button').click();
+  await expect(page.locator('.xped-step-kicker-row')).toHaveCSS('flex-wrap', 'nowrap');
+  await expect(page.locator('.el-step-segments')).toHaveCSS('gap', '5px');
+  const field = page.getByRole('textbox', { name: 'Wat helpt?' });
+  const entry = 'Ik wil een stukje wandelen en misschien weer gaan fietsen';
+  await field.fill(entry);
+  await field.press('Enter');
+  await expect(page.locator('.xped-word-chip > span')).toHaveText(entry);
+  await expect(page.locator('.xped-limit-meta')).toHaveText(Model.ui('nl', 'wordsRemaining', { n: 1, max: 3 }));
+  await page.locator('[data-rank-dir="down"]').first().click();
+  await expect(page.locator('.xped-rank-item')).toContainText(['Item 2', 'Item 1', 'Item 3']);
+});
