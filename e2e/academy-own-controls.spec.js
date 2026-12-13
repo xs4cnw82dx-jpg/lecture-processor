@@ -46,10 +46,13 @@ test('no screen of an author or a participant shows a control with the look of t
   expect(await page.evaluate(() => [...document.querySelectorAll('main h2, main h3, main dd, main th, main td')].filter(node => node.getClientRects().length && getComputedStyle(node).fontFamily.startsWith('Nohemi')).map(node => node.textContent.trim().slice(0, 40)))).toEqual([]);
 
   await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken');
+  const settings = page.locator('[data-insp=block]');
   for (let index = 0; index < types.length; index++) {
     await page.locator('.el-step-row').nth(index).click();
-    await page.locator('#el-canvas-card [data-wrap-block-id="blk_own' + index + '"]').click({ position: { x: 4, y: 4 } });
-    await page.locator('[data-insp=block]').click();
+    // Each step selects its only block. Its top edge can move behind the toolbar as a picture loads.
+    await expect(page.locator('#el-canvas-card .is-selected[data-wrap-block-id="blk_own' + index + '"]')).toBeVisible();
+    await settings.click();
+    await expect(settings).toHaveAttribute('aria-selected', 'true');
     await check('editor ' + types[index]);
   }
   await page.getByRole('button', { name: 'Instellingen van deze stap' }).click();
