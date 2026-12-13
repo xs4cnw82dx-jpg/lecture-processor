@@ -207,6 +207,8 @@
 .xp-lobby {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 432px;
+  /* One row, as high as the screen: a card that needs more room shows it (refit) instead of making the row taller. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 56px;
   align-items: center;
   box-sizing: border-box;
@@ -242,8 +244,20 @@
   box-shadow: var(--ac-shadow-dialog);
   text-align: center;
 }
-.xp-qr-heading { font-size: 28px; line-height: 1.2; }
+.xp-qr-heading { font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
 p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--xp-mint); font-size: 20px; font-weight: var(--xped-weight-semibold); line-height: 1.3; }
+.xp-anonymous-text { overflow-wrap: anywhere; }
+/* A course's own heading or promise that needs more lines makes the card step down until it fits on the screen
+   (academy-slide-view.js): the heading gets smaller, the promise a little, and the QR code makes room. */
+.xp-lobby { --card-heading: 1; --card-promise: 1; --card-qr: 100%; }
+.xp-lobby[data-card="95"] { --card-heading: .95; --card-promise: 1; --card-qr: 94%; }
+.xp-lobby[data-card="90"] { --card-heading: .9; --card-promise: .95; --card-qr: 88%; }
+.xp-lobby[data-card="85"] { --card-heading: .86; --card-promise: .95; --card-qr: 82%; }
+.xp-lobby[data-card="80"] { --card-heading: .82; --card-promise: .9; --card-qr: 76%; }
+.xp-lobby[data-card="75"] { --card-heading: .79; --card-promise: .9; --card-qr: 70%; }
+.xp-lobby[data-card="70"] { --card-heading: .76; --card-promise: .85; --card-qr: 64%; }
+.xp-lobby-qr-card > .xp-qr-heading { font-size: calc(28px * var(--card-heading)); }
+.xp-lobby-qr-card > .xp-anonymous { font-size: calc(20px * var(--card-promise)); }
 .xp-qr-box {
   box-sizing: border-box;
   width: 320px;
@@ -255,7 +269,7 @@ p.xp-anonymous { display: inline-flex; align-items: center; gap: 8px; margin: 0;
 .xp-qr-box svg { display: block; width: 100%; height: auto; }
 /* On the start screen the QR code takes the width of its card, and the code below it the same width, so the
    two read as one. */
-.xp-lobby-qr-card > .xp-qr-box { width: 100%; }
+.xp-lobby-qr-card > .xp-qr-box { width: var(--card-qr); }
 .xp-lobby-qr-card > .xp-qr-code-big { align-self: stretch; padding-block: .5em; }
 .xp-qr-url { margin: 0; font-size: 20px; font-weight: var(--xped-weight-semibold); color: var(--xp-ink); }
 .xp-qr-code-big {

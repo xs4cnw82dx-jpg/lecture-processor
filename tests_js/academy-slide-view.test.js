@@ -156,3 +156,25 @@ test('a picture that stays unavailable is left alone after a few tries and asked
   await settle();
   assert.equal(asked, 6);
 });
+
+test('a course\'s join line is split around the place of the address, and stored with that place marked', () => {
+  const { joinLineParts, joinLineText } = globalThis.XpedSlideView;
+  assert.deepEqual(joinLineParts('Of ga naar {address} en vul deze code in.'), { before: 'Of ga naar', after: 'en vul deze code in.' });
+  // Without the mark, as a translation could arrive, every word comes before the address, so it is still shown.
+  assert.deepEqual(joinLineParts('Open de website en vul de code in:'), { before: 'Open de website en vul de code in:', after: '' });
+  // A second mark is no second address.
+  assert.deepEqual(joinLineParts('{address} of {address}.'), { before: '', after: 'of .' });
+  assert.equal(joinLineText('Of ga naar', 'en vul deze code in.'), 'Of ga naar {address} en vul deze code in.');
+  // No space after an opening bracket or quote, nor before a punctuation mark or a closing one.
+  assert.equal(joinLineText('Ga naar (', ').'), 'Ga naar ({address}).');
+  assert.equal(joinLineText('Öffnen Sie „', '“ und geben Sie den Code ein.'), 'Öffnen Sie „{address}“ und geben Sie den Code ein.');
+  assert.equal(joinLineText('', 'is waar je meedoet.'), '{address} is waar je meedoet.');
+  assert.equal(joinLineText('Ga naar', ''), 'Ga naar {address}');
+  // Typed spaces at the sides are the line's own spaces; a typed mark is no second address.
+  assert.equal(joinLineText(' Ga naar  ', '  {address}en doe mee '), 'Ga naar {address} en doe mee');
+  // Without words the line is the room's own again.
+  assert.equal(joinLineText(' ', ''), '');
+  // What is stored reads back as the same two sides.
+  const stored = joinLineText('Of open', 'en typ de code.');
+  assert.deepEqual(joinLineParts(stored), { before: 'Of open', after: 'en typ de code.' });
+});

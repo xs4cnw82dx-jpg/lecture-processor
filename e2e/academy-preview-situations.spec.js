@@ -236,7 +236,7 @@ test('the editor shows the settings that the type of the course uses, and keeps 
     if (live && alone) await expect(note).toHaveText('Bij een presentatie toont de beamer de titel, de ondertitel en de afbeelding als wachtscherm.'
       + ' De rest van deze pagina zien alleen mensen die de expeditie zelf volgen.');
     else await expect(note).toHaveCount(0);
-    if (live && !alone) await expect(panel).toContainText('Schrijf de titel en de ondertitel op het wachtscherm zelf.');
+    if (live && !alone) await expect(panel).toContainText('Schrijf de teksten op het wachtscherm zelf.');
   }
   await check('elearning', false, true);
   await check('presentation', true, false);

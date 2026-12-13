@@ -47,6 +47,7 @@
     uiText,
     lang: slideLanguage,
     courseLang: courseLanguage,
+    course: () => expedition,
     assetUrl: id => courseApi + '/assets/' + encodeURIComponent(id),
     setMediaSource: View.mediaSource(() => client),
     onHideReflection: () => {},

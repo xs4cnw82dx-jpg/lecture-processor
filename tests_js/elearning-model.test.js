@@ -277,3 +277,22 @@ test('text limits name the most characters each field keeps, and nothing for a f
   assert.equal(Model.textLimit('no_such_block', 'title'), 0);
   assert.equal(Model.textLimit('tableCell', 'value'), 0);
 });
+
+test('a course\'s own words for a built-in text come from the shown language or the course\'s own, never a third', () => {
+  assert.equal(Model.ownLocalized({ nl: 'Onze route', de: 'Unsere Route', en: '' }, 'de', 'nl'), 'Unsere Route');
+  // A language without its own words shows those of the course's language, as other texts do.
+  assert.equal(Model.ownLocalized({ nl: 'Onze route', de: '', en: '' }, 'de', 'nl'), 'Onze route');
+  // Words written only for another language leave the built-in words of this one.
+  assert.equal(Model.ownLocalized({ nl: '', de: 'Unsere Route', en: '' }, 'nl', 'nl'), '');
+  assert.equal(Model.ownLocalized({ nl: '', de: 'Unsere Route', en: '' }, 'en', 'nl'), '');
+  assert.equal(Model.ownLocalized({ nl: '  ', de: '' }, 'nl', 'nl'), '');
+  assert.equal(Model.ownLocalized(undefined, 'nl', 'nl'), '');
+  // The translation list names where these texts stand, and leaves out those without words.
+  const exp = Model.createExpeditionPreset('blank', 'Pijn', 'nl');
+  Object.assign(exp.startPage, { routeTitle: { nl: 'Onze route', en: '', de: '' }, joinLine: { nl: 'Of open {address}.', en: '', de: '' },
+    scanToJoin: { nl: '', en: '', de: '' } });
+  const rows = Object.fromEntries(Model.extractTranslationRows(exp, 'nl', 'de').map(row => [row.key, row.location]));
+  assert.equal(rows['startPage.routeTitle'], 'Start Page · Route heading');
+  assert.equal(rows['startPage.joinLine'], 'Waiting Screen · Join line');
+  assert.equal(rows['startPage.scanToJoin'], undefined);
+});

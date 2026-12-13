@@ -82,10 +82,13 @@ test('an empty title or subtitle of the waiting screen says what goes there', as
   // and keeps it out of the course.
   await expect(lobby(page).locator('.xp-lobby-sub')).toHaveAttribute('data-placeholder', 'Pak je telefoon erbij en scan de QR-code!');
   await expect(lobby(page).locator('.xp-lobby-sub')).toHaveText('');
-  // How to join without the camera stands below it, and is not written on.
+  // How to join without the camera stands below it. Its words are hints as well; the address between them is not
+  // written on.
   const join = lobby(page).locator('.xp-lobby-join');
-  await expect(join).toHaveText('Of ga naar ' + new URL(academyOrigin).host + '/doe-mee en vul deze code in.');
-  await expect(join).not.toHaveAttribute('contenteditable', /.*/);
+  await expect(join.locator('.xp-join-words').first()).toHaveAttribute('data-placeholder', 'Of ga naar');
+  await expect(join.locator('.xp-join-words').last()).toHaveAttribute('data-placeholder', 'en vul deze code in.');
+  await expect(join.locator('strong')).toHaveText(new URL(academyOrigin).host + '/doe-mee');
+  await expect(join.locator('strong')).not.toHaveAttribute('contenteditable', /.*/);
   expect((await saved()).startPage.subtitle.nl).toBe('');
 });
 

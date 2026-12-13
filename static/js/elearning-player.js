@@ -1192,7 +1192,7 @@
   homeBtn.addEventListener('click', function () { state.view = 'start'; showCurrentView(); });
   mapBtn.addEventListener('click', function () {
     if (!state.exp) return;
-    document.getElementById('el-player-route-title').textContent = Model.ui(state.lang, 'routeTitle');
+    document.getElementById('el-player-route-title').textContent = RouteMap.routeTitle(state.exp, state.lang);
     RouteMap.renderRouteMap(routeBody, {
       modules: state.exp.modules || [],
       lang: state.lang,

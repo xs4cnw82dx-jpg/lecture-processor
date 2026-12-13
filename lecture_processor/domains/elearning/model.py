@@ -110,6 +110,17 @@ BLOCK_LOCATION_LABELS = {
     'custom_visual': 'Custom Visual / Animation',
 }
 
+# Texts of the start page and the waiting screen that an Academy course can word itself, with their limits. A course
+# holds one only once an author has written it; empty is the built-in text in the shown language. The join line marks
+# with {address} where the address to join goes (academy-slide-view.js).
+START_PAGE_OWN_TEXTS = {'routeTitle': 120, 'routeCount': 120, 'highlightsTitle': 120,
+                        'scanToJoin': 80, 'anonymousNotice': 120, 'joinLine': 300}
+START_PAGE_TEXT_LOCATIONS = {
+    'routeTitle': 'Start Page · Route heading', 'routeCount': 'Start Page · Route length',
+    'highlightsTitle': 'Start Page · Highlights heading', 'scanToJoin': 'Waiting Screen · QR code heading',
+    'anonymousNotice': 'Waiting Screen · Anonymous notice', 'joinLine': 'Waiting Screen · Join line',
+}
+
 FIELD_LOCATION_LABELS = {
     'summaryTitle': 'Title', 'summaryIntro': 'Introduction', 'summaryPlanHeading': 'Mini-plan heading', 'summaryClosing': 'Closing text',
     'heading': 'Heading',
@@ -1436,6 +1447,9 @@ def normalize_expedition_payload(raw: object) -> dict:
     for key in ('summaryTitle', 'summaryIntro', 'summaryPlanHeading', 'summaryClosing'):
         if key in raw_start:
             start_page[key] = normalize_localized(raw_start[key], 1000, default_lang)
+    for key, limit in START_PAGE_OWN_TEXTS.items():
+        if key in raw_start:
+            start_page[key] = normalize_localized(raw_start[key], limit, default_lang)
     if isinstance(raw_start.get('takeaway'), dict):
         start_page['takeaway'] = _normalize_takeaway(raw_start['takeaway'], default_lang)
 
@@ -1604,6 +1618,9 @@ def _walk_localized_fields(expedition: dict, *, notes: bool = True):
             yield (f'startPage.takeaway.titles.{key}', 'Completion · Card title', title)
     for idx, hl in enumerate(expedition['startPage'].get('highlights', [])):
         yield (f"startPage.highlights.{hl['id']}", f'Start Page · Highlight {idx + 1}', hl['text'])
+    for key, location in START_PAGE_TEXT_LOCATIONS.items():
+        if key in expedition['startPage']:
+            yield (f'startPage.{key}', location, expedition['startPage'][key])
 
     for m_idx, mod in enumerate(expedition.get('modules', [])):
         # An old item without an ID has no translation key. Saving it supplies a new ID.

@@ -14,6 +14,24 @@
     return node;
   }
 
+  function isAcademyPage() {
+    return document.documentElement.hasAttribute('data-academy-player') || document.documentElement.dataset.product === 'academy';
+  }
+
+  /* An Academy course can word the headings of its start page and the line about its route itself (startPage.routeTitle,
+     routeCount, highlightsTitle): the course's text in `lang`, else in the course's own language, else ''. Lecture
+     Processor keeps the built-in texts. */
+  function ownStartText(exp, field, lang) {
+    var Model = root.XpedElearningModel;
+    var sp = (exp && exp.startPage) || {};
+    return isAcademyPage() ? Model.ownLocalized(sp[field], lang, (exp && exp.defaultLanguage) || 'nl') : '';
+  }
+
+  // The heading of the route, on the start page and above the route in the player's dialog.
+  function routeTitle(exp, lang) {
+    return ownStartText(exp, 'routeTitle', lang) || root.XpedElearningModel.ui(lang, 'routeTitle');
+  }
+
   function renderConsent(container, lang, modules, options, onChoose) {
     var Model = root.XpedElearningModel;
     var form = document.createElement('form');
@@ -141,7 +159,22 @@
     col.className = 'xped-hero-copy';
 
     var eyText = Model.getLocalized(sp.eyebrow, lang, defLang);
-    var isAcademy = document.documentElement.hasAttribute('data-academy-player') || document.documentElement.dataset.product === 'academy';
+    var isAcademy = isAcademyPage();
+    /* The Academy's editor writes the headings and the route line on the page too. Empty, the page shows the built-in
+       text, and the editor shows that text as the hint. */
+    var writesOwnTexts = editable && isAcademy;
+    function ownText(node, field, builtIn) {
+      node.textContent = ownStartText(exp, field, lang) || (writesOwnTexts ? '' : builtIn);
+      if (!isAcademy) return node;
+      // What the node shows when the language has no text of its own: the course's text, or nothing.
+      if (options.onLocalizedField) options.onLocalizedField(node, sp[field], node.textContent);
+      var name = writesOwnTexts && options.labels && options.labels[field];
+      if (name) {
+        node.setAttribute('role', 'textbox');
+        node.setAttribute('aria-label', name);
+      }
+      return makeEditable(node, builtIn, writesOwnTexts, function (v) { onEditField(field, v); });
+    }
     // The Academy has no small line above a title; Lecture Processor keeps its kicker.
     if ((eyText || editable) && !isAcademy) {
       var kicker = document.createElement('div');
@@ -228,8 +261,7 @@
       if (ul.children.length) {
         highlights = document.createElement('section');
         highlights.className = 'xped-highlights-section';
-        var heading = document.createElement('h2');
-        heading.textContent = Model.ui(lang, 'courseHighlights');
+        var heading = ownText(document.createElement('h2'), 'highlightsTitle', Model.ui(lang, 'courseHighlights'));
         highlights.append(heading, ul);
       }
     }
@@ -294,12 +326,11 @@
 
       var intro = document.createElement('div');
       intro.className = 'xped-route-intro';
-      var rh2 = document.createElement('h2');
-      rh2.textContent = Model.ui(lang, 'routeTitle');
-      intro.appendChild(rh2);
+      intro.appendChild(ownText(document.createElement('h2'), 'routeTitle', Model.ui(lang, 'routeTitle')));
       var rSub = document.createElement('span');
       rSub.className = 'xped-route-count';
-      rSub.textContent = visibleMods.length + ' ' + Model.ui(lang, visibleMods.length === 1 ? 'station' : 'stations') + ' · ~' + totalMin + ' ' + Model.ui(lang, 'minutes');
+      // Without a line of its own, the route says how many stations it has and how long they take.
+      ownText(rSub, 'routeCount', visibleMods.length + ' ' + Model.ui(lang, visibleMods.length === 1 ? 'station' : 'stations') + ' · ~' + totalMin + ' ' + Model.ui(lang, 'minutes'));
       intro.appendChild(rSub);
       rSec.appendChild(intro);
 
@@ -648,5 +679,6 @@
     renderSummaryCard: renderSummaryCard,
     renderRouteMap: renderRouteMap,
     renderStartPage: renderStartPage,
+    routeTitle: routeTitle,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

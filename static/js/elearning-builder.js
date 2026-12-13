@@ -2992,6 +2992,7 @@
     uiText: uiText,
     lang: function () { return beamerLang || state.editLang; },
     courseLang: function () { return state.exp.defaultLanguage || 'nl'; },
+    course: function () { return state.exp; },
     assetUrl: assetUrl,
     setMediaSource: setMediaSource,
   });
@@ -3529,12 +3530,14 @@
   /* Academy: a slide text with no text of its own in the language being edited shows the text the course falls
      back to, as participants see it, marked as not translated yet. Leaving it as it is keeps the translation empty
      (Model.markUntranslated). */
-  function markFallback(node, localized) {
+  function markFallback(node, localized, shown) {
     var lang = state.editLang;
     var defLang = state.exp.defaultLanguage || 'nl';
     if (!academyUi || !canChange() || lang === defLang || !localized || typeof localized !== 'object') return;
     if (String(localized[lang] || '').trim()) return;
-    Model.markUntranslated(node, Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
+    // `shown` is what the node shows in its place, when that is not the text of the course's language: a part of it,
+    // or nothing for a text that has built-in words (Model.ownLocalized).
+    Model.markUntranslated(node, shown !== undefined ? shown : Model.getLocalized(localized, lang, defLang), uiText('builder.untranslatedText'));
   }
 
   function renderAuthorBlock(blk, pair) {
@@ -3593,6 +3596,8 @@
         exp: state.exp,
         lang: lang,
         editable: canChange(),
+        // The line about the route is a field of its own, not a heading, so it is named for screen readers.
+        labels: academyUi ? { routeCount: uiText('builder.routeLength') } : null,
         onLocalizedField: markFallback,
         assetUrl: assetUrl, setMediaSource: setMediaSource,
         onEditField: function (key, val) {
@@ -3916,8 +3921,9 @@
     return characters.length <= limit ? String(text) : characters.slice(0, limit).join('');
   }
 
-  // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out.
-  function keepWithin(text, limit) {
+  // A text written on the slide keeps at most `limit` characters; the rest of a paste is left out. `told` is the limit
+  // to name, when the text is part of a longer one.
+  function keepWithin(text, limit, told) {
     if (typeof text !== 'string' || !limit) return text;
     var kept = clipText(text, limit);
     if (kept === text) return text;
@@ -3930,7 +3936,7 @@
       window.getSelection().removeAllRanges();
       window.getSelection().addRange(range);
     }
-    tellLimit(limit);
+    tellLimit(told || limit);
     return kept;
   }
 
@@ -7354,7 +7360,14 @@
   function translationLocation(location) {
     var i18n = window.ElearningHost.i18n;
     if (!i18n) return location;
-    var known = academyUi ? { Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight') } : {};
+    var known = academyUi ? {
+      Eyebrow: uiText('Eyebrow'), Button: uiText('Button'), Highlight: uiText('Highlight'),
+      // The texts of the start page and the waiting screen that a course words itself (Model START_PAGE_TEXT_LOCATIONS).
+      'Route heading': uiText('builder.routeHeading'), 'Route length': uiText('builder.routeLength'),
+      'Highlights heading': uiText('builder.highlightsHeading'), 'Waiting Screen': uiText('preview.lobby'),
+      'QR code heading': uiText('builder.qrHeading'), 'Anonymous notice': uiText('builder.anonymousNotice'),
+      'Join line': uiText('builder.joinLine'),
+    } : {};
     return location.split(' · ').map(function (part) {
       var number = part.match(/^(.*?) (#[0-9]+|[0-9]+)$/);
       if (number) return (known[number[1]] || i18n.t(number[1])) + ' ' + number[2];
@@ -10336,8 +10349,9 @@
   }
 
   /* A presentation has no start page of its own: what the room sees before the first slide is the waiting screen.
-     The editor shows it as the beamer does, with the presenter's own renderer, and the title and subtitle are
-     written on it; the picture is chosen in the panel. */
+     The editor shows it as the beamer does, with the presenter's own renderer, and its texts are written on it: the
+     title, the subtitle, the words around the address, and the heading and the promise above the QR code. The
+     picture is chosen in the panel. */
   var canvasLobbyMount = null;
   function renderWaitingScreen(lang) {
     canvasCrumbEl.textContent = uiText('preview.lobby') + ' · ' + lang.toUpperCase();
@@ -10376,29 +10390,39 @@
       var mounted = SlideView.mount(measureHost());
       var measured = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE);
       mounted.show(measured);
-      var size = measured.dataset.fit;
+      var full = measured.dataset.fit === '100' && measured.dataset.card === '100';
       var fits = measured.dataset.fits === 'true';
       mounted.destroy();
       beamerCheckHost.replaceChildren();
-      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : size === '100' ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
-      fitNote.classList.toggle('is-split', !fits || size !== '100');
+      fitNote.textContent = !fits ? uiText('preview.lobbyTooLong') : full ? uiText('builder.beamerFits') : uiText('preview.lobbyShrunk');
+      fitNote.classList.toggle('is-split', !fits || !full);
     }
     function showFitSoon() {
       clearTimeout(fitTimer);
       fitTimer = setTimeout(showFit, 150);
     }
     var writable = canChange() ? {
-      // An empty subtitle shows the text the beamer shows in its place (academy-slide-view.js).
-      edit: function (field, node, placeholder) {
-        markFallback(node, sp[field]);
+      /* An empty text shows the text the beamer shows in its place (academy-slide-view.js). The join line is written
+         on either side of the address: `read` says what the whole line holds, and each side shows its own words when
+         the language being edited has none yet. */
+      edit: function (field, node, placeholder, read) {
+        markFallback(node, sp[field], node.textContent);
         Model.bindEditableText(node, placeholder || hints[field], true, function (value) {
-          value = keepWithin(value, Model.textLimit('startPage', field));
+          var limit = Model.textLimit('startPage', field);
+          if (read) {
+            // The side being typed in gives up what takes the whole line over its limit.
+            var over = Array.from(read()).length - limit;
+            if (over > 0) keepWithin(node.textContent, Math.max(1, Array.from(node.textContent).length - over), limit);
+            value = read();
+          } else {
+            value = keepWithin(value, limit);
+          }
           mutate(function () { sp[field] = Model.setLocalized(sp[field], lang, value); }, { recordUndo: false, rerender: false });
           lobby.refit();
           afterTyping(showFitSoon);
         });
-        // A title is one line: Enter finishes it, as on the start page.
-        if (field === 'title') {
+        // A title, a heading and a line are one line each: Enter finishes them, as on the start page.
+        if (field !== 'subtitle') {
           node.addEventListener('keydown', function (event) {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
@@ -10408,6 +10432,10 @@
         }
       },
     } : null;
+    if (writable) {
+      writable.labels = { anonymousNotice: uiText('builder.anonymousNotice'), joinBefore: uiText('builder.joinBefore'),
+        joinAfter: uiText('builder.joinAfter'), joinAddress: uiText('builder.joinAddress') };
+    }
     lobby = beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE, writable);
     canvasLobbyMount.show(lobby);
     showFit();
