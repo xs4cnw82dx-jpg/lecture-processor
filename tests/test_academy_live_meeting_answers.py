@@ -228,6 +228,15 @@ def test_an_answer_submitted_during_erasure_cannot_restore_the_meeting(academy, 
         return atomic(operation)
 
     monkeypatch.setattr(store, 'atomic', slow_save)
+    # A projector can poll between closing the room and removing the first page of rows.
+    close = elearning_live.close_erased_meeting
+    counts = []
+
+    def poll_after_close(*args, **kwargs):
+        close(*args, **kwargs)
+        counts.append(_presenter(client.application.test_client(), code)['answeredCount'])
+
+    monkeypatch.setattr(elearning_live, 'close_erased_meeting', poll_after_close)
     sent = {}
     phone = threading.Thread(target=lambda: sent.update(response=late('mf1', 'fact')), name='late-phone')
     phone.start()
@@ -252,6 +261,7 @@ def test_an_answer_submitted_during_erasure_cannot_restore_the_meeting(academy, 
     author.join(10)
     assert sent['response'].status_code == 200 and sent['response'].json['stored'] is False
     assert done['response'].status_code == 200 and done['response'].json == {'erased': 1}
+    assert counts == [0]
     assert _rows(store, course) == [] and _meetings(client, course) == []
     assert _presenter(client, code)['answeredCount'] == 0
 

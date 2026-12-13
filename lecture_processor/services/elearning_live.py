@@ -491,6 +491,11 @@ def _course(db, entry: dict, exp: dict | None = None, *, stamp: tuple | None = N
 
 def _hydrate_answers(db, exp: dict, entry: dict) -> None:
     """After a restart, restore the answers this session already saved to the course results."""
+    academy = current_app.config.get('XPED_ACADEMY')
+    if academy and entry['session'].get('answersErasedAt'):
+        # A first join can land between closing the room and deleting the results pages.
+        entry['hydrated'] = True
+        return
     code = entry['session']['code']
     scope_field, scope_val = reporting.response_scope(exp)
     rows = db.list('elearning_responses', 'liveSessionCode', code, limit=None,
@@ -503,6 +508,9 @@ def _hydrate_answers(db, exp: dict, entry: dict) -> None:
         for bid, val in (row.get('answers') or {}).items():
             answers.setdefault(bid, {})[key] = val
     with _LIVE_LOCK:
+        # The erase may have committed while the query was reading the old answers.
+        if academy and entry['session'].get('answersErasedAt'):
+            return
         for bid, by_key in answers.items():
             merged = entry['answers'].setdefault(bid, {})
             for key, val in by_key.items():
