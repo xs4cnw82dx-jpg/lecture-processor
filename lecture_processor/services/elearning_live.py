@@ -1484,7 +1484,7 @@ def update_live_session(runtime, raw_code: str):
                 tx.update_fields(studio._exp_path(expedition_id), {'share': {**share, 'meetings': links}})
         changes = {field: updated[field] for field in _PRESENTER_FIELDS if field in updated}
         if current_app.config.get('XPED_ACADEMY'):
-            timing = presentation_time.advance(stub, shown, updated, LIVE_IDLE_LIMIT_SECONDS)
+            timing = presentation_time.advance(stub, shown, updated, course['slides'], LIVE_IDLE_LIMIT_SECONDS)
             if timing != current.get('presentationTime'):
                 changes['presentationTime'] = updated['presentationTime'] = timing
         tx.update_fields(path, changes)

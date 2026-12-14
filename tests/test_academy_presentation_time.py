@@ -1,7 +1,7 @@
 """Presentation time belongs to the whole meeting, measured only between presenter actions."""
 import pytest
 
-from lecture_processor.domains.elearning import reporting
+from lecture_processor.domains.elearning import model, reporting
 from lecture_processor.services import elearning_live as live
 from tests.support.strict_transactions import StrictTransactionStore
 from tests.test_elearning_live_lifecycle import COURSE, START, studio_with as studio_fixture
@@ -97,6 +97,31 @@ def test_no_guesses_for_older_rooms_backwards_clocks_or_idle_sessions(room):
     assert _times(db) == expected
     change(live.LIVE_IDLE_LIMIT_SECONDS + 1, status='ended')
     assert _times(db) == expected
+
+
+def test_a_clock_correction_while_paused_cannot_repeat_an_interval(room):
+    client, db, code, change = room
+    _vote(client, code)
+    change(20, timer='pause')
+    change(-10, timer='start')
+    change(15, status='ended')
+    assert _times(db) == {reporting.meeting_id(_responses(db)[0]): {'stp_1': 25}}
+
+
+def test_a_full_room_keeps_timing_the_current_course_after_edits(room, monkeypatch):
+    client, db, code, change = room
+    _vote(client, code)
+    # Model a course at its size limit without steering through 1,200 slides.
+    monkeypatch.setattr(model, 'MAX_MODULES', 1)
+    monkeypatch.setattr(model, 'MAX_STEPS_PER_MODULE', 3)
+    change(2, currentSlideIndex=2)
+    change(3, currentSlideIndex=3)
+    change(4, currentSlideIndex=1)
+    _edit_course(db, db.get(COURSE_PATH), lambda steps: steps[1].update(id='replacement'))
+    change(5, currentSlideIndex=2)
+    change(6, status='ended')
+    meeting = reporting.meeting_id(_responses(db)[0])
+    assert _times(db) == {meeting: {'stp_1': 7, 'stp_3': 4, 'replacement': 6}}
 
 
 def test_collection_changes_do_not_time_a_gap_and_reset_starts_fresh(room):

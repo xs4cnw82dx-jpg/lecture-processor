@@ -11,7 +11,7 @@ def _running_step(session):
     return ''
 
 
-def advance(course, current, updated, idle_limit):
+def advance(course, current, updated, slides, idle_limit):
     """Close the previous interval when the presenter steers the room, in the same transaction.
 
     Only two observations of a running clock establish time on screen. Never reconstruct
@@ -32,13 +32,19 @@ def advance(course, current, updated, idle_limit):
         # Prefix user-defined step IDs so none can be interpreted as a reserved field name.
         key = 's_' + step
         totals = {**totals, key: totals.get(key, 0) + now - last}
+        # A long-running room can outlive many revisions. Only make space when
+        # the history grows beyond a full course, keeping every current slide.
+        if len(totals) > model.MAX_MODULES * model.MAX_STEPS_PER_MODULE:
+            kept = {'s_' + slide['stepId'] for slide in slides}
+            totals = {key: value for key, value in totals.items() if key in kept}
     following = _running_step(updated) if version else ''
     if not totals and not following:
         return None
-    timing = {'scope': scope, 'milliseconds': totals}
+    # Keep the latest observed time across pauses too. If the server clock is
+    # corrected backwards before it resumes, those seconds already counted.
+    timing = {'scope': scope, 'milliseconds': totals, 'through': max(last, now) if version else last}
     if following:
-        # A backwards clock must not account for the same interval twice.
-        timing.update(step=following, through=max(last, now), version=version)
+        timing.update(step=following, version=version)
     return timing
 
 
