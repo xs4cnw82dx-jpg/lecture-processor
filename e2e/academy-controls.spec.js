@@ -113,6 +113,11 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   const glossary = page.locator('#el-tr-glossary');
   const summary = glossary.locator('summary');
   const search = glossary.getByRole('searchbox');
+  // The down arrow turns up when the panel opens. Read its vertical direction in the rendered view.
+  const arrowDirection = () => summary.locator('.app-disclosure-chevron').evaluate(arrow => {
+    const transform = getComputedStyle(arrow).transform;
+    return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).d;
+  });
   await expect(summary).toBeVisible();
   // Chromium animates the native details content. WebKit animates the element itself.
   async function toggle() {
@@ -134,17 +139,28 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   }
   await summary.focus();
   const native = await page.evaluate(() => CSS.supports('interpolate-size', 'allow-keywords'));
+  expect(await arrowDirection()).toBe(1);
   expect(await toggle()).toBe(native ? 180 : 240);
   await expect(search).toBeVisible();
+  await expect.poll(arrowDirection).toBeCloseTo(-1, 4);
   await expect(summary).toBeFocused();
   await glossary.evaluate(async details => { await Promise.all(details.getAnimations().map(a => a.finished)); });
   expect(await toggle()).toBe(180);
+  if (!native) {
+    // The fallback keeps the panel open during collapse. Its arrow should already be turning.
+    const synced = await glossary.evaluate(details => !details.open ||
+      details.querySelector('.app-disclosure-chevron').getAnimations().length > 0);
+    expect(synced).toBe(true);
+  }
   await expect(search).toBeHidden();
+  await expect.poll(arrowDirection).toBeCloseTo(1, 4);
   await expect(glossary).not.toHaveAttribute('open', '');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await toggle()).toBe(0);
+  expect(await arrowDirection()).toBeCloseTo(-1, 4);
   await expect(search).toBeVisible();
   expect(await toggle()).toBe(0);
+  expect(await arrowDirection()).toBeCloseTo(1, 4);
   await expect(search).toBeHidden();
   await expect(summary).toBeFocused();
   // The rounded panel clips its contents. A focused summary can still have an invisible outline.

@@ -111,8 +111,14 @@ body:has(> .ac-rail) .el-dash {
   gap: 8px;
 }
 .ac-settings-trigger.ac-has-account .ac-settings-glyph { display: none; }
-.ac-settings-trigger .ac-settings-caret { transition: transform var(--ac-motion-medium) var(--ac-ease, ease); }
-.ac-settings-trigger[aria-expanded="true"] .ac-settings-caret { transform: rotate(180deg); }
+.ac-settings-trigger .ac-settings-caret,
+[data-product="academy"] details.app-disclosure:not([data-app-menu]) > summary > .app-disclosure-chevron {
+  transition: transform var(--ac-motion-medium) var(--ac-ease, ease);
+}
+.ac-settings-trigger[aria-expanded="true"] .ac-settings-caret,
+[data-product="academy"] details.app-disclosure[open]:not([data-app-menu], .app-details-animating.ac-panel-closing) > summary > .app-disclosure-chevron {
+  transform: rotate(180deg);
+}
 .ac-settings-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-icon:hover,.ac-search-trigger:hover,.ac-settings-trigger:hover,.ac-settings-trigger[aria-expanded="true"] { background: var(--ac-selected); color: var(--ac-selected-ink); border-color: var(--ac-coast); }
 .ac-bar-public .ac-brand { flex-direction: row; align-items: center; gap: 12px; }
