@@ -4,23 +4,16 @@ from __future__ import annotations
 from functools import lru_cache
 import hashlib
 import json
-from pathlib import Path
 import re
 
 from flask import Blueprint, Response, abort, g, jsonify, request, url_for
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.locales.academy import LANGUAGES, catalog
 from lecture_processor.services import elearning_service
 from lecture_processor.runtime.container import get_runtime
 
 academy_language_bp = Blueprint('academy_language', __name__)
-LANGUAGES = ('nl', 'de')
-_CATALOGS = Path(__file__).resolve().parents[1] / 'locales' / 'academy'
-
-
-@lru_cache(maxsize=2)
-def catalog(language):
-    return json.loads((_CATALOGS / (language + '.json')).read_text(encoding='utf-8'))
 
 
 @lru_cache(maxsize=2)

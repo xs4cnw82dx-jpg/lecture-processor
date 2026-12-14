@@ -1,0 +1,146 @@
+"""Write styled Academy tables in one pass, within the export's cell budget."""
+from datetime import datetime
+from itertools import chain, islice
+from textwrap import wrap
+
+from openpyxl.cell import Cell, WriteOnlyCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter, quote_sheetname
+from openpyxl.worksheet.hyperlink import Hyperlink
+
+from lecture_processor.domains.elearning.workbook import Share, _EXCEL_COLUMNS, _EXCEL_ROWS, _too_large
+
+
+_NAVY = PatternFill('solid', fgColor='062940')
+_MINT = PatternFill('solid', fgColor='EDF7F3')
+_HEADER = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
+_LABEL = Font(name='Calibri', size=11, bold=True, color='075C4C')
+_LINK = Font(name='Calibri', size=11, bold=True, underline='single', color='004F94')
+_WRAPPED = Alignment(vertical='center', horizontal='left', wrap_text=True, indent=1)
+_CENTER = Alignment(vertical='center', horizontal='center', wrap_text=True)
+_RIGHT = Alignment(vertical='center', horizontal='right', indent=1, wrap_text=True)
+
+
+def _height(line, widths, *, header=False):
+    """Estimate wrapped lines, allowing room for the AutoFilter button in headers."""
+    lines = 1
+    for value, width in zip(line, widths):
+        if isinstance(value, str):
+            capacity = max(6, int(width * .92) - (6 if header else 4))
+            if len(value) > capacity or '\n' in value:
+                lines = max(lines, sum(max(1, len(wrap(part, width=capacity))) for part in value.split('\n')))
+    return min(400, max(36 if header else 23, 16 * lines + 8))
+
+
+def _cell(sheet, value):
+    if isinstance(value, str):
+        result = WriteOnlyCell(sheet, ILLEGAL_CHARACTERS_RE.sub('', value))
+        result.data_type = 's'
+        return result
+    result = WriteOnlyCell(sheet, value)
+    if isinstance(value, datetime):
+        result.number_format = 'dd-mm-yyyy'
+    elif isinstance(value, Share):
+        result.number_format = '0%'
+    return result
+
+
+class Tables:
+    def __init__(self, book, limit):
+        self.book = book
+        self.remaining = limit
+
+    def charge(self, width, height=1):
+        self.remaining -= width * height
+        if self.remaining < 0 or width > _EXCEL_COLUMNS or height > _EXCEL_ROWS:
+            raise _too_large()
+
+    def fill(self, name, lines, *, empty='', freeze='A2', hidden=False, guide=False):
+        """Omit unused tables entirely. Sample a bounded prefix before writing widths."""
+        lines = iter(lines)
+        headers = next(lines)
+        width = len(headers)
+        if width > _EXCEL_COLUMNS:
+            raise _too_large()
+        sample = list(islice(lines, min(198, max(1, 8192 // max(1, width)))))
+        if not sample and not hidden:
+            if not empty:
+                return False
+            sample = [[empty]]
+        self.charge(width)
+        sheet = self.book.create_sheet(name, index=1 if guide else None)
+        if hidden:
+            sheet.sheet_state = 'hidden'
+        sheet.freeze_panes = freeze
+        sheet.sheet_view.showGridLines = False
+        sheet.sheet_properties.tabColor = '126550' if guide else '19746A'
+        sheet.print_title_rows = '1:1'
+        sheet.page_setup.orientation = 'landscape'
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+        sheet.page_setup.fitToWidth = max(1, (width + 9) // 10)
+        sheet.page_setup.fitToHeight = 0
+
+        widths = [min(46, max(13, len(str(label)) + 8)) for label in headers]
+        alignments = [_WRAPPED] * width
+        for line in sample:
+            for i, value in enumerate(line):
+                if isinstance(value, datetime):
+                    alignments[i] = _CENTER
+                elif isinstance(value, (int, float)):
+                    alignments[i] = _RIGHT
+                size = 12 if isinstance(value, datetime) else len(str(value))
+                widths[i] = max(widths[i], min(46, size + 6))
+        if guide:
+            widths = [30, 94]
+        for index, size in enumerate(widths, 1):
+            sheet.column_dimensions[get_column_letter(index)].width = size
+
+        sheet.row_dimensions[1].height = _height(headers, widths, header=True)
+        title = [_cell(sheet, label) for label in headers]
+        for heading, alignment in zip(title, alignments):
+            heading.fill, heading.font, heading.alignment = _NAVY, _HEADER, alignment
+        sheet.append(title)
+        count = 1
+        for line in chain(sample, lines):
+            count += 1
+            if count > _EXCEL_ROWS:
+                raise _too_large()
+            self.charge(len(line))
+            values = []
+            if not hidden:
+                sheet.row_dimensions[count].height = _height(line, widths)
+            for i, value in enumerate(line):
+                cell = _cell(sheet, value)
+                if not hidden:
+                    if count % 2 == 0:
+                        cell.fill = _MINT
+                    cell.alignment = _WRAPPED if isinstance(value, str) else _CENTER if isinstance(value, datetime) else _RIGHT
+                    if guide and i == 0:
+                        if value in self.book.sheetnames:
+                            cell.hyperlink = Hyperlink(ref=f'A{count}', location=f'{quote_sheetname(value)}!A1')
+                            cell.font = _LINK
+                        else:
+                            cell.font = _LABEL
+                values.append(cell)
+            sheet.append(values)
+        if not guide:
+            sheet.auto_filter.ref = f'A1:{get_column_letter(width)}{count}'
+        return True
+
+    def summary(self, source):
+        """Build the small chart page with cell references, then stream it like the tables."""
+        self.charge(source.max_column, source.max_row)
+        target = self.book.create_sheet(source.title)
+        target.merged_cells = source.merged_cells
+        target.views = source.views
+        target.sheet_properties = source.sheet_properties
+        target.sheet_properties.tabColor = '062940'
+        for key, dim in source.column_dimensions.items():
+            target.column_dimensions[key].width = dim.width
+        for key, dim in source.row_dimensions.items():
+            target.row_dimensions[key].height = dim.height
+        for chart in source._charts:
+            target.add_chart(chart)
+        for line in source.rows:
+            target.append([c if isinstance(c, Cell) else None for c in line])

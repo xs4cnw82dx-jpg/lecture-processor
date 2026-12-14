@@ -95,11 +95,17 @@ def _factors(block: dict) -> list[dict]:
     return [factor for factor in factors or [] if isinstance(factor, dict) and isinstance(factor.get('id'), str)]
 
 
-def points(block: dict, answer: object) -> tuple[int, int]:
-    """(Belasting, Belastbaarheid): the scores of one answer added up per side."""
-    found = scores(answer)
+def points(block: dict, answer: object, *, complete_only=False) -> tuple[int, int] | None:
+    """Scores per side. Academy reports leave incomplete totals blank."""
+    return _points(_factors(block), scores(answer), complete_only)
+
+
+def _points(factors, found, complete_only):
+    # A hidden factor keeps its side. A deleted one only has a stored score.
+    if complete_only and found['factors'].keys() - {factor['id'] for factor in factors}:
+        return None
     totals = {'load': 0, 'resource': 0}
-    for factor in _factors(block):
+    for factor in factors:
         if factor['id'] in found['factors']:
             totals[side_of(factor.get('category'))] += found['factors'][factor['id']]
     for own in found['own']:
@@ -107,30 +113,33 @@ def points(block: dict, answer: object) -> tuple[int, int]:
     return totals['load'], totals['resource']
 
 
-def aggregate(block: dict, values: list) -> dict:
+def aggregate(block: dict, values: list, *, complete_only=False) -> dict:
     """What a group put on the scale.
 
     `avgLoad` and `avgResource` are the points per person per side, `factors` holds per factor the
     number of people who gave it a score and the sum of those scores, and `ownFactors` counts the
     items people added themselves. What people typed is never part of it."""
-    ids = [factor['id'] for factor in _factors(block)]
+    factors = _factors(block)
+    ids = [factor['id'] for factor in factors]
     people, total = dict.fromkeys(ids, 0), dict.fromkeys(ids, 0)
-    load, resource, own = [], [], 0
+    load, resource, own, count = [], [], 0, 0
     for value in values:
         if not isinstance(value, dict):
             continue
+        count += 1
         found = scores(value)
         for fid in ids:
             if fid in found['factors']:
                 people[fid] += 1
                 total[fid] += found['factors'][fid]
         own += len(found['own'])
-        side_load, side_resource = points(block, value)
-        load.append(side_load)
-        resource.append(side_resource)
+        totals = _points(factors, found, complete_only)
+        if totals is not None:
+            load.append(totals[0])
+            resource.append(totals[1])
     return {
         'type': 'balance_scale',
-        'count': len(load),
+        'count': count,
         'avgLoad': round(sum(load) / len(load), 1) if load else None,
         'avgResource': round(sum(resource) / len(resource), 1) if resource else None,
         'factors': {fid: {'people': people[fid], 'total': total[fid]} for fid in ids if people[fid]},

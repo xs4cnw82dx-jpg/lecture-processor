@@ -47,3 +47,27 @@ test('the report shows the average score of every balance item, also for older a
   await expect(lines.first().locator('.ac-sr').last()).toHaveText('Gemiddelde score 3,5 van 5');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('a remaining balance factor keeps its scores when another scored item was removed', async ({ academyPage: page, academyOrigin, request }) => {
+  const { id } = await balanceMeetings(request, academyOrigin);
+  const api = academyOrigin + '/api/elearning/expeditions/' + id;
+  const headers = { ...AUTH, 'X-Elearning-Session': 'edit-balance' };
+  const turn = await (await request.post(api + '/lease', { headers, data: { action: 'acquire' } })).json();
+  const { expedition } = await (await request.get(api, { headers })).json();
+  const block = expedition.modules.flatMap(mod => mod.steps).flatMap(step => step.blocks)
+    .find(item => item.type === 'balance_scale');
+  block.data.factors = block.data.factors.filter(factor => factor.id !== 'fac_geld');
+  const saved = await request.put(api, {
+    headers, data: { ...expedition, lease_token: turn.lease_token, base_revision: expedition.revision, editedLanguage: 'nl' },
+  });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto(academyOrigin + '/expedities/' + id + '/resultaten');
+  const card = page.locator('#el-resp-blocks [data-block="' + block.id + '"]');
+  // All three respondents rated the removed item. Two also rated support, with scores 1 and 4.
+  const support = card.locator('.el-chart-row').filter({ hasText: 'Steun van mensen om je heen' });
+  await expect(support.locator('.el-chart-value')).toHaveText('2 67% · Gemiddelde score: 2,5');
+  await expect(card).not.toContainText('Zorgen over geld');
+  await expect(card).not.toContainText('Gemiddelde belasting:');
+  await expect(card).not.toContainText('Gemiddelde belastbaarheid:');
+});

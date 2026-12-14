@@ -2,6 +2,7 @@
 from flask import Blueprint
 from google.api_core.exceptions import GoogleAPICallError
 
+from lecture_processor.blueprints.academy_language import language
 from lecture_processor.blueprints.elearning import _handle_elearning_error, _handle_unavailable
 from lecture_processor.domains.elearning.model import ElearningError
 from lecture_processor.runtime.container import get_runtime
@@ -15,7 +16,7 @@ academy_reports.register_error_handler(RuntimeError, _handle_unavailable)
 
 @academy_reports.get('/<expedition_id>/responses/export.xlsx')
 def response_workbook(expedition_id):
-    return elearning_service.export_responses_csv(get_runtime(), expedition_id, 'xlsx')
+    return elearning_service.export_responses_csv(get_runtime(), expedition_id, 'xlsx', locale=language())
 
 
 @academy_reports.post('/<expedition_id>/responses/reset')
