@@ -1459,7 +1459,11 @@
             jump.className = 'el-action-link';
             var qJump = new URLSearchParams({ step: item.stepId, from: 'responses' });
             qJump.set('module', station.id);
-            if (qs.size) qJump.set('filters', qs.toString());
+            // The link is rendered before the author opens Comments. Its return always belongs to that tab.
+            var returnView = new URLSearchParams(qs);
+            if (openCourse) returnView.set('van', 'resultaten');
+            returnView.set('tab', 'comments');
+            qJump.set('filters', returnView.toString());
             jump.href = Model.coursePaths(expeditionId).edit + '?' + qJump.toString();
             jump.textContent = uiText('Open in builder →');
             c.appendChild(jump);
