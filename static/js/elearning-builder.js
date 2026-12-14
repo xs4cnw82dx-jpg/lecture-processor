@@ -8666,11 +8666,13 @@
   }
 
   function updatePreviewWidth() {
-    var simulatePhone = state.previewViewport === 'mobile' && !window.matchMedia('(max-width: 720px)').matches;
+    var narrow = window.matchMedia('(max-width: 720px)').matches;
+    var simulatePhone = state.previewViewport === 'mobile' && !narrow;
+    var phoneWidth = simulatePhone || (academyUi && narrow);
     previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
     previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
     previewContainerEl.setAttribute('aria-label', state.previewViewport === 'beamer' ? uiText('Learner preview on the beamer')
-      : simulatePhone ? uiText('Learner preview at phone width') : academyUi ? uiText('preview.laptopLabel') : uiText('Learner preview at available width'));
+      : phoneWidth ? uiText('Learner preview at phone width') : academyUi ? uiText('preview.laptopLabel') : uiText('Learner preview at available width'));
     return simulatePhone;
   }
 

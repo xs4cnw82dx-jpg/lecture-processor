@@ -25,7 +25,10 @@ const preview = page => page.locator('#el-preview-container');
 const phone = page => page.frameLocator('.ac-phone-device iframe');
 const radio = (page, name) => page.getByRole('radio', { name, exact: true });
 // The names of the visible choices of a group of switches above the preview.
-const choices = (page, label) => page.getByRole('radiogroup', { name: label }).getByRole('radio').allInnerTexts();
+const choices = async (page, label) => {
+  const labels = await page.getByRole('radiogroup', { name: label }).getByRole('radio').allInnerTexts();
+  return labels.map(text => text.trim());
+};
 const situations = page => page.locator('#el-pv-situation');
 
 async function showPreview(page) {
