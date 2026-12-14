@@ -221,12 +221,7 @@
     row.classList.toggle('academy-tabs-start', max > 1 && start > 1);
     row.classList.toggle('academy-tabs-end', max > 1 && start < max - 1);
   }
-  function watchTabRow(row) {
-    if (row.hasAttribute('data-academy-tabs')) return;
-    row.dataset.academyTabs = '';
-    row.classList.add('academy-tab-row');
-    row.addEventListener('scroll', () => syncTabEdges(row), { passive: true });
-    if (root.ResizeObserver) new root.ResizeObserver(() => syncTabEdges(row)).observe(row);
+  function revealCurrentTab(row) {
     // Only the row scrolls: a tab row near the bottom of the screen never moves the page while it loads.
     const current = row.querySelector('[aria-current], [aria-selected="true"], .is-active');
     if (current && row.scrollWidth > row.clientWidth) {
@@ -235,6 +230,19 @@
       else if (tab.right > box.right - padding) row.scrollLeft += tab.right - box.right + padding;
     }
     syncTabEdges(row);
+  }
+  function watchTabRow(row) {
+    if (row.hasAttribute('data-academy-tabs')) return;
+    row.dataset.academyTabs = '';
+    row.classList.add('academy-tab-row');
+    row.addEventListener('scroll', () => syncTabEdges(row), { passive: true });
+    if (root.ResizeObserver) new root.ResizeObserver(() => revealCurrentTab(row)).observe(row);
+    if (root.MutationObserver) {
+      new root.MutationObserver(() => revealCurrentTab(row)).observe(row, {
+        subtree: true, attributeFilter: ['aria-selected', 'aria-current']
+      });
+    }
+    revealCurrentTab(row);
   }
   function initTabRows(scope) {
     if (!studio) return;

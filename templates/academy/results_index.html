@@ -18,8 +18,14 @@
         <button type="button" id="ao-custom" aria-controls="ao-dates" aria-expanded="false" aria-pressed="false">{{ xped_t('overview.custom') }}</button>
       </div>
       <div id="ao-dates" class="ao-dates" hidden>
-        <label>{{ xped_t('overview.from') }}<input type="date" id="ao-from"></label>
-        <label>{{ xped_t('overview.until') }}<input type="date" id="ao-to"></label>
+        <div class="ao-date-field">
+          <label for="ao-from">{{ xped_t('overview.from') }}</label>
+          <input type="date" id="ao-from">
+        </div>
+        <div class="ao-date-field">
+          <label for="ao-to">{{ xped_t('overview.until') }}</label>
+          <input type="date" id="ao-to">
+        </div>
         <button class="btn primary" type="submit">{{ xped_t('overview.apply') }}</button>
         <p id="ao-date-error" class="ac-notice ac-notice-inline" role="alert" hidden>{{ xped_t('overview.invalidRange') }}</p>
       </div>
