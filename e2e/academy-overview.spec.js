@@ -293,6 +293,29 @@ test('the mobile comparison remembers the chosen group and local search without 
   await expect(page.locator('#ao-rows tr')).toHaveCount(2);
 });
 
+test('browser Back restores a search and metric after selecting the group before the period', async ({page,academyOrigin}) => {
+  await page.route('**/api/academy/overview*',route =>
+    route.fulfill({ json: overview([course('a','De eerste stap'),course('b','Ruimte voor adem')]) }));
+  await page.goto(academyOrigin + '/resultaten');
+  await page.locator('#ao-filters .app-select-button').click();
+  await page.getByRole('option',{name:'onderzoek'}).click();
+  await page.locator('#ao-filters button[data-kind=self]').click();
+  await page.locator('#ao-filters button[data-days="7"]').click();
+  const search = page.locator('#ao-search');
+  await search.fill('adem');
+  const sessions = page.locator('[data-metric="sessions"]');
+  await sessions.click();
+  const report = page.locator('#ao-rows .ao-course-link');
+  await expect(report).toHaveCount(1);
+  await report.click();
+  await expect(page).toHaveURL(/\/expedities\/b\/resultaten/);
+  await page.goBack();
+  await expect(sessions).toHaveAttribute('aria-pressed','true');
+  await expect(search).toHaveValue('adem');
+  await expect(report).toHaveCount(1);
+  await expect(report).toHaveText('Ruimte voor adem');
+});
+
 test('completion highlights only a group whose self-paced sessions all finished', async ({page,academyOrigin}) => {
   let completed = 0;
   await page.route('**/api/academy/overview*',route => {

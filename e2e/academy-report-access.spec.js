@@ -8,6 +8,22 @@ async function createCourse(origin, request) {
   return (await response.json()).expedition.id;
 }
 
+test('a fast overview still shows Team when the navigation loads last', async ({academyPage: page, academyOrigin, request}) => {
+  await createCourse(academyOrigin, request);
+  // Simulate the cached work list arriving before a slow navigation script.
+  await page.route(/\/static\/js\/academy-finder(\.min)?\.js(\?.*)?$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 450));
+    await route.continue();
+  }, {times: 1});
+  await page.goto(academyOrigin + '/');
+  await expect(page.locator('#ao-rows tr').first()).toBeVisible();
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await expect(team).toHaveJSProperty('inert', false, {timeout:3000});
+  await expect(team).toBeVisible();
+  await team.click();
+  await expect(page).toHaveURL(academyOrigin + '/team');
+});
+
 test('the comparison date field keeps the calendar open after a month change', async ({academyPage: page, academyOrigin, request}) => {
   await createCourse(academyOrigin, request);
   await page.setViewportSize({width:375, height:667});

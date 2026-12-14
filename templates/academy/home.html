@@ -88,5 +88,6 @@
 {% include 'academy/runtime.html' %}
 <script src="{{ academy_script('js/elearning-model.js') }}"></script>
 <script src="{{ academy_script('js/academy-course-cover.js') }}"></script>
-<script src="{{ academy_script('js/academy-overview.js') }}"></script>
+{# The sidebar must be listening before a fast work list announces the member's role. #}
+<script defer src="{{ academy_script('js/academy-overview.js') }}"></script>
 {% endblock %}

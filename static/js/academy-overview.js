@@ -76,9 +76,10 @@
     let saved;
     try { saved = JSON.parse(sessionStorage.getItem('xped.results.' + user.uid)); }
     catch (_) { /* A fresh view without storage. */ }
-    filters = bookmarked.size ? new URLSearchParams(bookmarked) : readFilters(new URLSearchParams(saved?.query));
+    const savedFilters = readFilters(new URLSearchParams(saved?.query));
+    filters = bookmarked.size ? new URLSearchParams(bookmarked) : savedFilters;
     customDatesOpen = bookmarked.has('from');
-    if (!bookmarked.size || filters.toString() === saved?.query) {
+    if (!bookmarked.size || filters.toString() === savedFilters.toString()) {
       if (typeof saved?.search === 'string') el('search').value = saved.search.slice(0,160);
       if (typeof saved?.metricFilter === 'string' && Object.hasOwn(metrics,saved.metricFilter)) metricFilter = saved.metricFilter;
     }
@@ -385,11 +386,16 @@
   function shortDate(value) {
     return date(new Date(value),{dateStyle:'medium'});
   }
+  function deadline({ dueDate }) {
+    if (!dueDate) return uiText('overview.noDeadline');
+    const display = node('time',shortDate(dueDate + 'T12:00:00'));
+    display.dateTime = dueDate;
+    return display;
+  }
   function updated({ updatedAt }) {
     if (!updatedAt) return '—';
     const recent = Date.now() / 1000 - updatedAt < 604800;
-    const display = node('time',recent ? relative(updatedAt) : shortDate(updatedAt * 1000));
-    display.dateTime = new Date(updatedAt * 1000).toISOString();
+    const display = node('span',recent ? relative(updatedAt) : shortDate(updatedAt * 1000));
     display.title = shortDate(updatedAt * 1000);
     return display;
   }
@@ -432,7 +438,7 @@
     } else {
       columns.push(['languages',translationCell]);
       if (data.courses.some(course => course.dueDate)) {
-        columns.push(['dueDate',course => course.dueDate ? shortDate(course.dueDate + 'T12:00:00') : uiText('overview.noDeadline')]);
+        columns.push(['dueDate',deadline]);
       }
       columns.push(['updatedAt',updated]);
       const me = user.email?.toLowerCase();
