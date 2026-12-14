@@ -1008,7 +1008,8 @@
     var title = document.createElement('h2');
     title.id = 'el-resp-kpis-title';
     title.textContent = uiText('report.participation');
-    if (!everyone) {
+    // The course tab keeps its zero count so an author can verify a reset.
+    if (!everyone && openCourse) {
       kpisEl.replaceChildren(title, emptyReport());
       return;
     }
@@ -1035,6 +1036,7 @@
       tiles.append(splitFigure(rating[1], uiText('{value} / 5', { value: formatScore(value) }), false, true, rating[2]));
     });
     kpisEl.replaceChildren(title, tiles);
+    if (!everyone) kpisEl.append(emptyReport());
   }
 
   // An empty part of the report is a short card, not a grey line.
