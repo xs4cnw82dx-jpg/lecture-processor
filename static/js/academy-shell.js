@@ -12,6 +12,15 @@
   var searchTrigger = document.getElementById('ac-search-trigger');
   var compact = window.matchMedia('(max-width: 1023px)');
   var inerted = [];
+  // The height fallback keeps [open] until the panel finishes closing.
+  // Use its requested direction only while that animation is running.
+  document.addEventListener('app:disclosurechange', function (event) {
+    if (event.target.matches('details.app-disclosure')) {
+      var closing = !event.detail.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      event.target.classList.toggle('ac-panel-closing', closing);
+    }
+  }, true);
+
   var courseCrumb = document.querySelector('[data-ac-course-name]');
   if (courseCrumb) {
     document.addEventListener('academy:course-title', function (event) {

@@ -101,6 +101,14 @@ test('a long-running create action shows one announced busy state and returns to
   await expect(confirm).toBeEnabled();
 });
 
+// The down arrow turns up when the panel opens. Read its vertical direction in the rendered view.
+function panelArrowDirection(summary) {
+  return summary.locator('.app-disclosure-chevron').evaluate(arrow => {
+    const transform = getComputedStyle(arrow).transform;
+    return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).d;
+  });
+}
+
 test('Academy disclosures animate normally and open immediately with reduced motion', async ({ page, request }) => {
   const created = await request.post(origin + '/api/elearning/expeditions', {
     headers: { Authorization: 'Bearer academy-preview-token' },
@@ -113,6 +121,7 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   const glossary = page.locator('#el-tr-glossary');
   const summary = glossary.locator('summary');
   const search = glossary.getByRole('searchbox');
+  const arrowDirection = () => panelArrowDirection(summary);
   await expect(summary).toBeVisible();
   // Chromium animates the native details content. WebKit animates the element itself.
   async function toggle() {
@@ -134,17 +143,28 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   }
   await summary.focus();
   const native = await page.evaluate(() => CSS.supports('interpolate-size', 'allow-keywords'));
+  expect(await arrowDirection()).toBe(1);
   expect(await toggle()).toBe(native ? 180 : 240);
   await expect(search).toBeVisible();
+  await expect.poll(arrowDirection).toBeCloseTo(-1, 4);
   await expect(summary).toBeFocused();
   await glossary.evaluate(async details => { await Promise.all(details.getAnimations().map(a => a.finished)); });
   expect(await toggle()).toBe(180);
+  if (!native) {
+    // The fallback keeps the panel open during collapse. Its arrow should already be turning.
+    const synced = await glossary.evaluate(details => !details.open ||
+      details.querySelector('.app-disclosure-chevron').getAnimations().length > 0);
+    expect(synced).toBe(true);
+  }
   await expect(search).toBeHidden();
+  await expect.poll(arrowDirection).toBeCloseTo(1, 4);
   await expect(glossary).not.toHaveAttribute('open', '');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await toggle()).toBe(0);
+  expect(await arrowDirection()).toBeCloseTo(-1, 4);
   await expect(search).toBeVisible();
   expect(await toggle()).toBe(0);
+  expect(await arrowDirection()).toBeCloseTo(1, 4);
   await expect(search).toBeHidden();
   await expect(summary).toBeFocused();
   // The rounded panel clips its contents. A focused summary can still have an invisible outline.
@@ -162,6 +182,32 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   expect(ring.visible).toBe(true);
   expect(ring.width).toBeGreaterThanOrEqual(2);
   expect(ring.fits).toBe(true);
+});
+
+test('changing reduced motion mid-animation keeps the trash arrow in sync when filtering', async ({ page, request }) => {
+  const headers = { Authorization: 'Bearer academy-preview-token' };
+  const created = await request.post(origin + '/api/elearning/expeditions', { headers, data: { title: 'Oud werk' } });
+  expect(created.status()).toBe(201);
+  const { expedition } = await created.json();
+  expect((await request.post(origin + '/api/academy/courses/' + expedition.id + '/trash', { headers, data: {} })).ok()).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(origin + '/expedities');
+  const panel = page.locator('#ac-trash');
+  const summary = panel.locator('summary');
+  await summary.press('Enter');
+  // Hold WebKit's opening animation while changing the preference, even on a busy runner.
+  await panel.evaluate(details => details.getAnimations()
+    .filter(a => a.effect.getKeyframes().some(frame => frame.height)).forEach(a => a.pause()));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('Space');
+  await expect(panel).not.toHaveAttribute('open', '');
+  for (const name of ['Prullenbak', 'Actieve expedities']) {
+    await page.locator('#ac-library-archived-button').click();
+    await page.locator('#ac-library-archived-menu').getByRole('option', { name, exact: true }).click();
+  }
+  await expect(panel.getByRole('button', { name: 'Terugzetten · Oud werk' })).toBeVisible();
+  await expect(summary.locator('.app-disclosure-chevron')).toBeVisible();
+  expect(await panelArrowDirection(summary)).toBeCloseTo(-1, 4);
 });
 
 test('an editor value picker opens as a listbox on the chosen value and jumps by typing', async ({ page }) => {
