@@ -1273,6 +1273,9 @@
               balRow.appendChild(lc);
               balRow.appendChild(rc);
               card.appendChild(balRow);
+            }
+            // Removing an item can make the side totals unknown. Other scores still stand.
+            if (blk.type === 'balance_scale') {
               ['load', 'resource'].forEach(function (side) {
                 // How many people gave each factor a score, and their average score from 1 to 5.
                 var chosen = (blk.data.factors || []).filter(function (factor) {
