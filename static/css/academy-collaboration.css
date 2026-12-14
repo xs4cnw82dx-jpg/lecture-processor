@@ -710,37 +710,8 @@
 #xc-response-dependency { margin:8px 0; color:var(--xc-muted); font-size:var(--ac-type-label); }
 
 /* Team status filter (the segmented switch of academy-base.css), clickable identity, and inline role popover */
-.xc-team-filters {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ac-segment-pad);
-  padding: var(--ac-segment-pad);
-  margin: 0 0 14px;
-  border-radius: var(--ac-radius-control);
-  background: var(--ac-segment-track);
-}
-.xc-filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--ac-segment-item-h);
-  padding: 4px 12px 4px 14px;
-  border: 0;
-  border-radius: var(--ac-radius-control);
-  background: transparent;
-  color: var(--ac-segment-ink);
-  font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font);
-  cursor: pointer;
-  transition: background-color 140ms var(--ac-ease), color 140ms var(--ac-ease), box-shadow 140ms var(--ac-ease);
-}
-.xc-filter-pill:hover { color: var(--ac-segment-active-ink); }
-.xc-filter-pill.is-active {
-  background: var(--ac-segment-active-bg);
-  color: var(--ac-segment-active-ink);
-  box-shadow: var(--ac-segment-active-shadow);
-}
-.xc-filter-pill:focus-visible { outline-offset: -2px; }
+.xc-team-filters { align-items: center; margin: 0 0 14px; }
+.xc-filter-pill { display: inline-flex; align-items: center; gap: 8px; }
 .xc-filter-count {
   display: inline-grid;
   place-items: center;
@@ -754,11 +725,10 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.xc-filter-pill.is-active .xc-filter-count {
+.xc-filter-pill[aria-pressed="true"] .xc-filter-count {
   background: var(--ac-segment-track);
   color: var(--ac-segment-active-ink);
 }
-@media (prefers-reduced-motion: reduce) { .xc-filter-pill { transition: none; } }
 .xc-identity-btn {
   display: flex;
   align-items: center;

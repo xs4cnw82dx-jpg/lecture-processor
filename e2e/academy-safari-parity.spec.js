@@ -11,6 +11,41 @@ async function course(request, origin, deliveryMode) {
   return expedition;
 }
 
+test('after choosing a block category the keyboard continues at that category', async ({ academyPage: page, academyOrigin, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Blok kiezen', 'nl');
+  const response = await request.post(academyOrigin + '/api/elearning/expeditions', { headers: AUTH, data: draft });
+  const { expedition } = await response.json();
+  const station = expedition.modules[0];
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/bewerken?module=' + station.id + '&step=' + station.steps[0].id);
+  await page.getByRole('button', { name: /^Deze stap opbouwen/ }).click();
+  const categories = page.getByRole('group', { name: 'Blokcategorieën' }).getByRole('button');
+  await categories.nth(1).click();
+  await expect(categories.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(categories.nth(1)).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(categories.nth(1)).toBeFocused();
+});
+
+test('the calendar accepts a month and day click before returning focus to the date field', async ({ academyPage: page, academyOrigin, request }) => {
+  const expedition = await course(request, academyOrigin, 'elearning');
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+  await page.locator('#el-resp-period-button').press('ArrowUp');
+  await page.keyboard.press('Enter');
+  const dates = page.locator('#academy-date-filter');
+  const trigger = dates.locator('.app-date-trigger').first();
+  await trigger.click();
+  const next = dates.getByRole('button', { name: 'Volgende maand' });
+  await next.click();
+  await expect(next).toBeFocused();
+  const day = dates.locator('[data-date]').first();
+  const value = await day.getAttribute('data-date');
+  await day.click();
+  await expect(dates.locator('[name=from]')).toHaveValue(value);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('a choice in a menu of the editor sticks, and focus that the page moves elsewhere closes the menu', async ({ academyPage: page, academyOrigin, request }) => {
   const expedition = await course(request, academyOrigin, 'presentation');
   const saved = async () => (await (await request.get(academyOrigin + '/api/elearning/expeditions/' + expedition.id, { headers: AUTH })).json()).expedition;

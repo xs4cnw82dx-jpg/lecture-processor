@@ -765,6 +765,7 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
    height, the chosen item raised on the surface colour. */
 .ac-segments { display: inline-flex; flex-wrap: wrap; gap: var(--ac-segment-pad); padding: var(--ac-segment-pad); border-radius: var(--ac-radius-control); background: var(--ac-segment-track); }
 .ac-segments[hidden] { display: none; }
+.ac-segments > .academy-segment-thumb { border: 0; background: var(--ac-segment-active-bg); box-shadow: var(--ac-segment-active-shadow); }
 .ac-segments button { min-height: var(--ac-segment-item-h); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--ac-segment-ink); font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
 .ac-segments button:hover { color: var(--ac-segment-active-ink); }
 .ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--ac-segment-active-bg); color: var(--ac-segment-active-ink); box-shadow: var(--ac-segment-active-shadow); }

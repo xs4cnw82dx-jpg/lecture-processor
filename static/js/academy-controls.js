@@ -3,9 +3,9 @@
 
   const doc = document;
   const studio = doc.documentElement.dataset.product === 'academy';
-  // Item 35: comfort, preview-width, preview-appearance, period and preference switches share one sliding control.
+  // Comfort and preview controls are radio groups. Filters and tabs keep their own keyboard behaviour.
   const segmentSelector = '.el-text-scale-group, .el-theme-toggle-group, .el-vp-switch';
-  const slidingTrackSelector = '.el-mode-tabs, .ac-choice, .ao-pills';
+  const trackSelector = segmentSelector + ', .el-mode-tabs, .ac-choice, .ao-pills, .ac-segments';
   const optionSelector = 'select:not([multiple]):not([size]):not([data-app-select]):not([hidden])';
 
   function enhanceSelects(scope) {
@@ -58,15 +58,19 @@
     }
   }
 
-  const segmentPositions = [];
+  const tracks = new Map();
+  let thumbNumber = 0;
   function repositionSegments() {
-    for (const fn of segmentPositions) fn();
+    for (const track of tracks.values()) track.position();
   }
 
-  function initSegments() {
+  function initSegments(scope) {
+    const groups = [...scope.querySelectorAll(trackSelector)];
+    if (scope.matches?.(trackSelector)) groups.push(scope);
+    if (!groups.length) return;
     const sheet = (doc.querySelector('link[data-elearning-styles]') || doc.querySelector('link[href*="academy-base.css"]'))?.sheet;
-    let thumbNumber = 0;
-    for (const group of doc.querySelectorAll(segmentSelector + ', ' + slidingTrackSelector)) {
+    for (const group of groups) {
+      if (tracks.has(group)) continue;
       const isRadioGroup = group.matches(segmentSelector);
       const thumb = doc.createElement('span');
       thumb.className = 'academy-segment-thumb';
@@ -76,10 +80,9 @@
       thumb.setAttribute('aria-hidden', 'true');
       thumb.hidden = true;
       group.classList.add('academy-segment-track');
-      group.prepend(thumb);
       // The selected label can change size after showing a panel, loading fonts or resizing.
       function positionThumb() {
-        const active = group.querySelector('button.is-active, button[aria-expanded="true"], button[aria-pressed="true"]');
+        const active = group.querySelector(':scope > button:is(.is-active, [aria-expanded="true"], [aria-pressed="true"], [aria-selected="true"])');
         const visible = Boolean(geometry && active?.offsetWidth);
         group.toggleAttribute('data-segment-ready', visible);
         thumb.hidden = !visible;
@@ -96,21 +99,23 @@
           });
         }
       }
-      segmentPositions.push(positionThumb);
-      function update() {
+      const resize = root.ResizeObserver && new root.ResizeObserver(positionThumb);
+      function update(changes) {
+        // Language and folder options can arrive after the row, or replace its previous buttons.
+        if (!changes || changes.some(change => change.type === 'childList' && change.target === group)) {
+          if (thumb.parentElement !== group) group.prepend(thumb);
+          resize?.disconnect();
+          resize?.observe(group);
+          for (const button of group.querySelectorAll('button')) resize?.observe(button);
+        }
         if (isRadioGroup) syncSegments(group);
         positionThumb();
       }
       update();
       const observer = new MutationObserver(update);
-      observer.observe(group, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-pressed', 'aria-expanded'] });
-      if (root.ResizeObserver) {
-        const resize = new root.ResizeObserver(positionThumb);
-        resize.observe(group);
-        for (const button of group.querySelectorAll('button')) resize.observe(button);
-      }
-      if (!isRadioGroup) continue;
-      group.addEventListener('keydown', function (event) {
+      observer.observe(group, { childList: true, subtree: true, attributes: true,
+        attributeFilter: ['class', 'aria-pressed', 'aria-expanded', 'aria-selected'] });
+      function onKey(event) {
         const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
         if (!keys.includes(event.key)) return;
         const buttons = [...group.querySelectorAll('button:not(:disabled)')];
@@ -122,9 +127,24 @@
         event.preventDefault();
         buttons[next].click();
         buttons[next].focus();
+      }
+      if (isRadioGroup) group.addEventListener('keydown', onKey);
+      tracks.set(group, {
+        position: positionThumb,
+        dispose() {
+          observer.disconnect();
+          resize?.disconnect();
+          group.removeEventListener('keydown', onKey);
+          thumb.remove();
+          group.removeAttribute('data-segment-ready');
+          group.removeAttribute('data-segment-animated');
+          if (geometry) {
+            const index = Array.from(sheet.cssRules).indexOf(geometry.parentRule);
+            if (index >= 0) sheet.deleteRule(index);
+          }
+        },
       });
     }
-    if (doc.fonts?.ready) doc.fonts.ready.then(repositionSegments);
   }
 
   function initTips() {
@@ -293,22 +313,36 @@
   function init() {
     enhanceSelects(doc);
     if (studio) {
+      // Safari moves focus out of the calendar on mouse down. Keep it open until the
+      // click chooses the day or month and the calendar moves focus to the next control.
+      doc.addEventListener('mousedown', event => {
+        if (event.button === 0 && event.target.closest?.('.app-date button')) event.preventDefault();
+      });
       initSelectTypeahead();
       initMenuTypeahead();
       initTabRows(doc);
-      // Editors redraw large parts of the page while typing. Most added nodes contain neither a
-      // select nor a tab row, so one combined lookup lets them through without further work.
-      const enhanced = optionSelector + ', ' + tabRowSelector;
+      // A drawing dialog can open many times. Its observers and measured rule live only while it is open.
+      // Most editor changes need no enhancement, so use one combined lookup for newly added nodes.
+      const enhanced = optionSelector + ', ' + tabRowSelector + ', ' + trackSelector;
       new MutationObserver(changes => {
+        if (changes.some(change => change.removedNodes.length)) {
+          for (const [group, track] of tracks) {
+            if (group.isConnected) continue;
+            track.dispose();
+            tracks.delete(group);
+          }
+        }
         for (const change of changes) for (const node of change.addedNodes) {
           if (node.nodeType !== 1 || !node.isConnected) continue;
           if (!node.matches(enhanced) && !node.querySelector(enhanced)) continue;
           if (!node.closest('.app-select-upgraded')) enhanceSelects(node);
           initTabRows(node);
+          initSegments(node);
         }
       }).observe(doc.body, { childList: true, subtree: true });
     }
-    initSegments();
+    initSegments(doc);
+    if (doc.fonts?.ready) doc.fonts.ready.then(repositionSegments);
     initTips();
   }
   function initials(name, email) {
