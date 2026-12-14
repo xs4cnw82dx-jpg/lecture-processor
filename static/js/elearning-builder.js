@@ -11112,9 +11112,16 @@
       }
       var way = document.createElement('a');
       way.className = options.retry ? 'btn' : 'btn primary';
-      way.href = signIn ? platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash)
-        : (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
-      way.textContent = signIn ? uiText('Sign in') : uiText('builder.toExpeditions');
+      if (signIn) {
+        way.href = platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash);
+        way.textContent = uiText('Sign in');
+      } else if (backLink.pathname === '/vertalingen') {
+        way.href = '/vertalingen';
+        way.textContent = uiText('builder.returnTo', { course: uiText('shell.translations') });
+      } else {
+        way.href = (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
+        way.textContent = uiText('builder.toExpeditions');
+      }
       // A translator's link has no library to go back to.
       if (!grantToken) {
         if (actions.childElementCount) actions.append(' ');

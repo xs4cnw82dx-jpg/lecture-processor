@@ -107,3 +107,12 @@ test('editing a commented step returns to Comments in the same report and period
   await expect(comments).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#el-resp-comments')).toContainText('Kun je dit toelichten?');
 });
+
+test('an unavailable translation task sends the author back to the translation list', async ({ academyPage: page, academyOrigin }) => {
+  await page.goto(academyOrigin + '/expedities/exp_missing/bewerken?modus=vertalen&van=vertalingen');
+  const action = page.locator('.el-editor-unavailable a');
+  await expect(action).toHaveAttribute('href', '/vertalingen');
+  await expect(action).toHaveAccessibleName('Terug naar Vertalingen');
+  await action.click();
+  await expect(page).toHaveURL(academyOrigin + '/vertalingen');
+});
