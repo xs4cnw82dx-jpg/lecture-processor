@@ -5,21 +5,18 @@ participant number only counts within one download.
 """
 from collections import Counter
 from datetime import datetime
-from itertools import chain, islice
 from pathlib import Path
+from statistics import median
 
 from lecture_processor.domains.elearning import balance, model, reporting
+from lecture_processor.locales.academy import catalog
 
 MAX_XLSX_CELLS = 500_000
 _EXCEL_COLUMNS = 16_384
 _EXCEL_ROWS = 1_048_576
 
-YES, NO = 'Ja', 'Nee'
-SIDE_NAMES = {'load': 'Belasting', 'resource': 'Belastbaarheid'}
-GROUP_NAMES = {'bio': 'Lichaam', 'psycho': 'Gedachten en gevoel', 'social': 'Omgeving en werk', 'other': 'Overige'}
 
-
-def _questions(course):
+def _questions(course, language, fallback):
     """Every question in course order, numbered the way people meet them."""
     number = 0
     for module in course.get('modules', []):
@@ -29,24 +26,33 @@ def _questions(course):
                     continue
                 number += 1
                 data = block.get('data') or {}
-                text = next((found for found in (reporting._local_label(data.get(key), course.get('defaultLanguage', 'nl'))
+                text = next((found for found in (reporting._local_label(data.get(key), language)
                                                  for key in ('question', 'statement', 'prompt', 'title', 'instruction')) if found), '')
-                yield number, block, text or reporting._local_label(step.get('title'), course.get('defaultLanguage', 'nl')) or 'Vraag'
+                yield number, block, text or reporting._local_label(step.get('title'), language) or fallback
 
 
 class _Reader:
-    def __init__(self, course):
+    def __init__(self, course, locale=None):
         self.course = course
-        self.language = course.get('defaultLanguage', 'nl')
-        self.questions = list(_questions(course))
+        # CSV keeps its original Dutch column names and the primary course language.
+        self.language = locale or course.get('defaultLanguage', 'nl')
+        self.messages = catalog(locale or 'nl')['workbook']
+        self.questions = list(_questions(course, self.language, self.t('workbook.question')))
+        self.myth_options = {'myth': self.t('workbook.myth'), 'fact': self.t('workbook.fact')}
+        self.kinds = {block['type'] for _, block, _ in self.questions}
+        self.graded = [block for _, block, _ in self.questions if _graded(block)]
         self.groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups'))}
+
+    def t(self, key, **values):
+        message = self.messages[key]
+        return message.format(**values) if values else message
 
     def label(self, value, fallback=''):
         return reporting._local_label(value, self.language) or fallback
 
     def group(self, row):
         slug = row.get('cohort') or 'default'
-        return self.groups.get(slug) or ('Zonder groep' if slug == 'default' else slug)
+        return self.groups.get(slug) or (self.t('workbook.noGroup') if slug == 'default' else slug)
 
     def options(self, block, field='options'):
         return {option['id']: self.label(option.get('label'), option['id']) for option in (block.get('data') or {}).get(field, [])}
@@ -60,7 +66,7 @@ class _Reader:
             if kind == 'profile_form':
                 options = self.options(block)
                 for question in data.get('questions', []):
-                    name = f"{number}. {self.label(question.get('label'), 'Vraag')}"
+                    name = f"{number}. {self.label(question.get('label'), self.t('workbook.question'))}"
                     yield name, self._profile(bid, question['id'], options)
                     if question.get('multiple'):
                         for option in data.get('options', []):
@@ -73,11 +79,11 @@ class _Reader:
                     for option, name in options.items():
                         yield f'{heading}: {name}', self._picked(bid, option)
             elif kind == 'myth_fact':
-                yield heading, lambda row, bid=bid: {'myth': 'Fabel', 'fact': 'Feit'}.get(_answer(row, bid), '')
+                yield heading, lambda row, bid=bid: self.myth_options.get(_answer(row, bid), '')
             elif kind == 'balance_scale':
-                yield f'{heading}: belasting', self._balance_total(block, 'load')
-                yield f'{heading}: belastbaarheid', self._balance_total(block, 'resource')
-                yield f'{heading}: gekozen', self._balance_names(block)
+                yield self.t('workbook.loadHeading', heading=heading), self._balance_total(block, 'load')
+                yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource')
+                yield self.t('workbook.pickedHeading', heading=heading), self._balance_names(block)
             elif kind == 'mini_plan':
                 yield heading, self._plan(bid, self.options(block, 'suggestions'))
             else:
@@ -90,15 +96,14 @@ class _Reader:
             return joiner.join(options.get(item, '') for item in (answer if isinstance(answer, list) else [answer]) if options.get(item))
         return read
 
-    @staticmethod
-    def _picked(bid, option, question=None):
+    def _picked(self, bid, option, question=None):
         def read(row):
             answer = _answer(row, bid)
             if question is not None:
                 answer = answer.get(question) if isinstance(answer, dict) else None
             if answer in (None, '', []):
                 return ''
-            return YES if option in (answer if isinstance(answer, list) else [answer]) else NO
+            return self.t('workbook.yes') if option in (answer if isinstance(answer, list) else [answer]) else self.t('workbook.no')
         return read
 
     @staticmethod
@@ -140,54 +145,78 @@ class _Reader:
     def _balance_names(self, block):
         return lambda row: ', '.join(f'{name} ({score})' for _, name, _, _, score in self.scored(block, _answer(row, block['id'])))
 
-    def people(self, rows):
-        """The heading row and one row per participant."""
+    def people(self, rows, metrics=None):
+        """One row per participant, preserving the fixed column contract for CSV."""
+        t = self.t
         columns = list(self.columns())
-        fixed = ['Nr', 'Groep', 'Soort', 'Datum', 'Taal', 'Voltooid', 'Actieve tijd (min)', 'Duidelijkheid (1-5)', 'Betrokkenheid (1-5)', 'Opmerking bij de expeditie']
-        yield fixed + [heading for heading, _ in columns]
+        csv = metrics is None
+        show_completion = csv or any(not row.get('meeting') for row in rows)
+        show_time = csv or metrics.timed
+        show_meeting = not csv and bool(metrics.meeting_numbers)
+        feedback = [('clarity', t('workbook.clarity')), ('engagement', t('workbook.engagement')), ('comment', t('workbook.feedback'))]
+        extras = [(key, title) for key, title in feedback if csv or any((row.get('pilotFeedback') or {}).get(key) for row in rows)]
+        fixed = [t('workbook.nr'), t('workbook.group'), t('workbook.mode'), t('workbook.date'), t('workbook.language')]
+        if show_completion:
+            fixed.append(t('workbook.completed'))
+        if show_time:
+            fixed.append(t('workbook.minutes'))
+        if show_meeting:
+            fixed.append(t('workbook.meetingNumber'))
+        if not csv and self.graded:
+            fixed += [t('workbook.scored'), t('workbook.correct'), t('workbook.accuracy')]
+        yield fixed + [title for _, title in extras] + [heading for heading, _ in columns]
         for number, row in enumerate(rows, start=1):
-            feedback = row.get('pilotFeedback') or {}
-            active = sum(reporting.measured_seconds(row).values())
-            yield [number, self.group(row), 'Bijeenkomst' if row.get('meeting') else 'Zelfstandig', day(row.get('started_at') or row.get('updated_at')),
-                   (row.get('language') or 'nl').upper(), 'n.v.t.' if row.get('meeting') else YES if row.get('completed') else NO,
-                   round(active / 60, 1) if active else '', feedback.get('clarity') or '', feedback.get('engagement') or '', feedback.get('comment') or '',
-                   ] + [read(row) for _, read in columns]
+            meeting = row.get('meeting')
+            contents = [number, self.group(row), t('workbook.meeting') if meeting else t('workbook.independent'),
+                        day(row.get('started_at') or row.get('updated_at')), (row.get('language') or 'nl').upper()]
+            if show_completion:
+                contents.append(t('workbook.na') if meeting else t('workbook.yes') if row.get('completed') else t('workbook.no'))
+            if show_time:
+                active = sum(reporting.measured_seconds(row).values()) if csv else metrics.active_seconds(row)
+                contents.append(round(active / 60, 1 if csv else 3) if active else '')
+            if show_meeting:
+                contents.append(metrics.meeting_numbers.get(meeting, ''))
+            if not csv and self.graded:
+                results = [reporting._grade(block, _answer(row, block['id'])) for block in self.graded]
+                contents.extend(_grade_totals(results))
+            comments = row.get('pilotFeedback') or {}
+            yield contents + [comments.get(key) or '' for key, _ in extras] + [read(row) for _, read in columns]
 
     def per_question(self, rows):
-        yield ['Vraag', 'Antwoord', 'Aantal', 'Percentage', 'Antwoorden op deze vraag']
+        t = self.t
+        yield [t('workbook.question'), t('workbook.answer'), t('workbook.count'), t('workbook.percentage'), t('workbook.responseCount')]
         for number, block, text in self.questions:
             heading = f'{number}. {text}'
-            answers = [answer for answer in (_answer(row, block['id']) for row in rows) if answer not in (None, '', [], {})]
+            if block['type'] not in ('profile_form', 'scale', 'myth_fact', 'mcq', 'image_choice', 'mini_plan', 'hotspot'):
+                continue
+            answers = [answer for answer in (_answer(row, block['id']) for row in rows) if _present(block, answer)]
             if block['type'] == 'profile_form':
                 for question in block['data'].get('questions', []):
                     chosen = [answer[question['id']] for answer in answers if isinstance(answer, dict) and answer.get(question['id'])]
                     counts = Counter(item for items in chosen for item in items)
-                    name = f"{number}. {self.label(question.get('label'), 'Vraag')}"
+                    name = f"{number}. {self.label(question.get('label'), self.t('workbook.question'))}"
                     for option in block['data'].get('options', []):
                         if option.get('question') == question['id'] and (not option.get('retired') or counts[option['id']]):
                             yield [name, self.label(option.get('label'), option['id']), counts[option['id']], _share(counts[option['id']], len(chosen)), len(chosen)]
                 continue
             if block['type'] == 'scale':
-                numbers = [answer for answer in answers if isinstance(answer, (int, float))]
-                yield [heading, 'Gemiddelde', round(sum(numbers) / len(numbers), 2) if numbers else '', '', len(numbers)]
+                numbers = [answer for answer in answers if type(answer) in (int, float)]
                 for value, people in sorted(Counter(numbers).items()):
-                    yield [heading, str(value), people, _share(people, len(numbers)), len(numbers)]
+                    yield [heading, value, people, _share(people, len(numbers)), len(numbers)]
                 continue
-            options = ({'myth': 'Fabel', 'fact': 'Feit'} if block['type'] == 'myth_fact'
-                       else self.options(block, {'mini_plan': 'suggestions', 'hotspot': 'pins'}.get(block['type'], 'options'))
-                       if block['type'] in ('mcq', 'image_choice', 'mini_plan', 'hotspot') else {})
+            field = {'mini_plan': 'suggestions', 'hotspot': 'pins'}.get(block['type'], 'options')
+            options = self.myth_options if block['type'] == 'myth_fact' else self.options(block, field)
             counts = Counter(item for answer in answers for item in (
                 answer.get('ids') or [] if isinstance(answer, dict) else answer if isinstance(answer, list) else [answer]) if isinstance(item, str))
-            if block['type'] == 'wordcloud':
-                counts = Counter(word.strip().lower() for answer in answers for word in (answer if isinstance(answer, list) else [answer]) if isinstance(word, str) and word.strip())
-                options = {word: word for word, _ in counts.most_common(50)}
             for option, name in options.items():
                 yield [heading, name, counts[option], _share(counts[option], len(answers)), len(answers)]
 
     def split(self, rows):
         """Every background answer with the average of every scale question, next to the number of people."""
         scales = [(f'{number}. {text}', block['id']) for number, block, text in self.questions if block['type'] == 'scale']
-        yield ['Achtergrondvraag', 'Antwoord', 'Aantal mensen', 'Percentage'] + [cell for heading, _ in scales for cell in ('Gemiddelde: ' + heading, 'Aantal: ' + heading)]
+        t = self.t
+        yield [t('workbook.background'), t('workbook.answer'), t('workbook.peopleCount'), t('workbook.percentage')] + [
+            cell for heading, _ in scales for cell in (t('workbook.meanOf', heading=heading), t('workbook.countOf', heading=heading))]
         for number, block, _ in self.questions:
             if block['type'] != 'profile_form':
                 continue
@@ -205,11 +234,13 @@ class _Reader:
                     yield [f"{number}. {self.label(question.get('label'))}", self.label(option.get('label')), len(people), _share(len(people), answered)] + cells
 
     def check_ups(self, rows):
-        yield ['Vraag', 'Antwoord', 'Begin: aantal', 'Begin: percentage', 'Nu: aantal', 'Nu: percentage']
+        t = self.t
+        yield [t('workbook.question'), t('workbook.answer'), t('workbook.beforeCount'), t('workbook.beforeShare'),
+               t('workbook.afterCount'), t('workbook.afterShare')]
         by_id = {block['id']: block for _, block, _ in self.questions}
         for number, block, text in self.questions:
             first = by_id.get((block.get('data') or {}).get('checkupOf') or '')
-            if not first:
+            if not first or first['type'] != 'image_choice':
                 continue
             totals = []
             for source in (first, block):
@@ -221,7 +252,11 @@ class _Reader:
 
     def scales(self, rows):
         """Every item of a balance with the number of people who gave it a score, their average score and their points together."""
-        yield ['Vraag', 'Factor', 'Kant', 'Groep', 'Aantal mensen', 'Percentage', 'Gemiddelde score (1–5)', 'Totaal punten']
+        t = self.t
+        sides = {'load': t('workbook.load'), 'resource': t('workbook.resource')}
+        groups = {'bio': t('workbook.body'), 'psycho': t('workbook.mind'), 'social': t('workbook.social'), 'other': t('workbook.other')}
+        yield [t('workbook.question'), t('workbook.factor'), t('workbook.side'), t('workbook.group'), t('workbook.peopleCount'),
+               t('workbook.percentage'), t('workbook.meanScore'), t('workbook.totalPoints')]
         for number, block, text in self.questions:
             if block['type'] != 'balance_scale':
                 continue
@@ -238,29 +273,152 @@ class _Reader:
                     line[3] += 1
                     line[4] += score
             for name, side, group, people, points in lines.values():
-                yield [f'{number}. {text}', name, SIDE_NAMES[side], GROUP_NAMES[group], people, _share(people, answered),
+                yield [f'{number}. {text}', name, sides[side], groups[group], people, _share(people, answered),
                        round(points / people, 2) if people else '', points]
 
     def open_answers(self, rows):
-        yield ['Vraag', 'Antwoord', 'Groep', 'Datum']
+        t = self.t
+        yield [t('workbook.question'), t('workbook.answer'), t('workbook.group'), t('workbook.date'), t('workbook.nr')]
         for number, block, text in self.questions:
-            for row in rows:
+            if block['type'] not in ('reflection', 'mini_plan', 'balance_scale'):
+                continue
+            for ordinal, row in enumerate(rows, 1):
                 answer = _answer(row, block['id'])
                 # On a balance only own items with a score count, as in the report.
                 own = ([answer] if block['type'] == 'reflection' else (answer.get('custom') or []) if block['type'] == 'mini_plan' and isinstance(answer, dict)
                        else [item['label'] for item in balance.scores(answer)['own']] if block['type'] == 'balance_scale' else [])
                 for value in own:
                     if isinstance(value, str) and value.strip():
-                        yield [f'{number}. {text}', value, self.group(row), day(row.get('started_at') or row.get('updated_at'))]
+                        yield [f'{number}. {text}', value, self.group(row), day(row.get('started_at') or row.get('updated_at')), ordinal]
 
     def comments(self, rows):
         titles = {step['id']: (module, step) for module in self.course.get('modules', []) for step in module.get('steps', [])}
-        yield ['Station', 'Stap', 'Opmerking', 'Groep', 'Taal', 'Datum']
+        t = self.t
+        yield [t('workbook.station'), t('workbook.step'), t('workbook.comment'), t('workbook.group'), t('workbook.language'), t('workbook.date')]
         for row in rows:
             for note in reporting._step_comments(row):
                 module, step = titles.get(note.get('stepId'), ({}, {}))
                 yield [note.get('moduleTitle') or self.label(module.get('title')), note.get('stepTitle') or self.label(step.get('title')) or note.get('stepId', ''),
                        note['comment'], self.group(row), (row.get('language') or 'nl').upper(), day(note.get('createdAt'))]
+
+    def analysis(self, rows):
+        """Map every question to the route and separate answers from correct answers."""
+        t = self.t
+        names = {
+            'profile_form': t('workbook.profile'), 'mcq': t('workbook.choice'), 'image_choice': t('workbook.image'),
+            'myth_fact': t('workbook.statement'), 'reflection': t('workbook.reflection'), 'scale': t('workbook.scale'),
+            'balance_scale': t('workbook.balance'), 'wordcloud': t('workbook.cloud'), 'ranking': t('workbook.ranking'),
+            'mini_plan': t('workbook.plan'), 'hotspot': t('workbook.hotspot'),
+        }
+        modes = {bool(row.get('meeting')) for row in rows}
+        heading = [t('workbook.question'), t('workbook.type'), t('workbook.station'), t('workbook.step'), t('workbook.answered')]
+        if len(modes) == 2:
+            heading.extend([t('workbook.independent'), t('workbook.meeting')])
+        if self.graded:
+            heading.extend([t('workbook.scored'), t('workbook.correct'), t('workbook.accuracy'), t('workbook.key')])
+        yield heading
+        locations = {block['id']: (self.label(module.get('title')), self.label(step.get('title')))
+                     for module in self.course.get('modules', []) for step in module.get('steps', [])
+                     for block in step.get('blocks', [])}
+        for number, block, text in self.questions:
+            answers = [row for row in rows if _present(block, _answer(row, block['id']))]
+            line = [f'{number}. {text}', names[block['type']], *locations[block['id']], len(answers)]
+            if len(modes) == 2:
+                at_meeting = sum(bool(row.get('meeting')) for row in answers)
+                line.extend([len(answers) - at_meeting, at_meeting])
+            if self.graded:
+                if _graded(block):
+                    grades = [reporting._grade(block, _answer(row, block['id'])) for row in answers]
+                    line.extend(_grade_totals(grades))
+                    data = block.get('data') or {}
+                    if block['type'] == 'myth_fact':
+                        line.append(self.myth_options.get(data.get('correctAnswer', 'myth')))
+                    else:
+                        line.append(', '.join(self.label(o.get('label')) for o in data.get('options', []) if o.get('isCorrect')))
+                else:
+                    line.extend(['', '', '', ''])
+            yield line
+
+    def ratings(self, rows):
+        t = self.t
+        yield [t('workbook.question'), t('workbook.answered'), t('workbook.mean'), t('workbook.median'),
+               t('workbook.lowAnswer'), t('workbook.highAnswer'), t('workbook.min'), t('workbook.minLabel'),
+               t('workbook.max'), t('workbook.maxLabel')]
+        for number, block, text in self.questions:
+            if block['type'] != 'scale':
+                continue
+            data = block.get('data') or {}
+            values = [value for row in rows if type(value := _answer(row, block['id'])) in (int, float)]
+            stats = [round(sum(values) / len(values), 2), median(values), min(values), max(values)] if values else ['', '', '', '']
+            yield [f'{number}. {text}', len(values), *stats, data.get('min'), self.label(data.get('minLabel')),
+                   data.get('max'), self.label(data.get('maxLabel'))]
+
+    def words(self, rows):
+        """A repeated term is several mentions by one person. Include even the long tail."""
+        t = self.t
+        yield [t('workbook.question'), t('workbook.word'), t('workbook.mentions'), t('workbook.people'),
+               t('workbook.wordShare'), t('workbook.responseCount')]
+        for number, block, text in self.questions:
+            if block['type'] != 'wordcloud':
+                continue
+            mentions, participants = Counter(), Counter()
+            answered = 0
+            for row in rows:
+                answer = _answer(row, block['id'])
+                terms = answer if isinstance(answer, list) else str(answer or '').split(',')
+                words = [model.safe_text(term, 40).strip().lower() for term in terms]
+                words = [word for word in words if word]
+                if words:
+                    answered += 1
+                    mentions.update(words)
+                    participants.update(set(words))
+            for word, count in mentions.most_common():
+                yield [f'{number}. {text}', word, count, participants[word], _share(participants[word], answered), answered]
+
+    def rankings(self, rows):
+        """The top choice earns as many points as there are choices in this answer."""
+        t = self.t
+        questions = [(f'{n}. {text}', block) for n, block, text in self.questions if block['type'] == 'ranking']
+        width = max((len(self.options(block, 'items')) for _, block in questions), default=0)
+        yield [t('workbook.question'), t('workbook.item'), t('workbook.points'), t('workbook.meanRank'),
+               t('workbook.ranked'), *[t('workbook.position', n=pos) for pos in range(1, width + 1)]]
+        for heading, block in questions:
+            items = self.options(block, 'items')
+            points, ranks = Counter(), {key: Counter() for key in items}
+            for row in rows:
+                order = _answer(row, block['id'])
+                if not isinstance(order, list):
+                    continue
+                for pos, key in enumerate(order, 1):
+                    if key in items:
+                        points[key] += len(order) + 1 - pos
+                        ranks[key][pos] += 1
+            for key in sorted(items, key=lambda k: -points[k]):
+                count = sum(ranks[key].values())
+                average = round(sum(pos * n for pos, n in ranks[key].items()) / count, 2) if count else ''
+                distribution = [ranks[key][pos] if pos <= len(items) else '' for pos in range(1, width + 1)]
+                yield [heading, items[key], points[key], average, count, *distribution]
+
+
+def _graded(block):
+    data = block.get('data') or {}
+    if block['type'] not in ('mcq', 'image_choice'):
+        return block['type'] == 'myth_fact'
+    return bool(data.get('graded', block['type'] == 'mcq') and any(option.get('isCorrect') for option in data.get('options', [])))
+
+
+def _grade_totals(grades):
+    scored = sum(grade is not None for grade in grades)
+    correct = sum(grade is True for grade in grades)
+    return [scored, correct if scored else '', _share(correct, scored) if scored else '']
+
+
+def _present(block, value):
+    if block['type'] == 'mini_plan' and isinstance(value, dict):
+        return bool(value.get('ids') or value.get('custom'))
+    if block['type'] == 'balance_scale' and isinstance(value, dict):
+        return any(balance.points(block, value))
+    return value not in (None, '', [], {})
 
 
 def _answer(row, block_id):
@@ -271,14 +429,12 @@ def _plain(answer):
     return ', '.join(str(item) for item in answer) if isinstance(answer, list) else '' if answer is None or isinstance(answer, dict) else answer
 
 
+class Share(float):
+    """A numeric share, formatted independently of the caption and its language."""
+
+
 def _share(count, total):
-    return round(count / total, 3) if total else 0.0
-
-
-def _is_share_column(header):
-    """Only the columns this file names as a share; a question that mentions a percentage keeps its numbers."""
-    header = str(header or '').lower()
-    return header == 'percentage' or header.endswith(': percentage')
+    return Share(round(count / total, 3) if total else 0.0)
 
 
 def day(stamp):
@@ -301,13 +457,13 @@ def _too_large():
                                 422, code='workbook_too_large')
 
 
-def write(course, rows, now, chosen, destination):
+def write(course, rows, now, chosen, destination, *, locale='nl'):
     from openpyxl import Workbook
 
-    reader = _Reader(course)
-    # These two sheets always have one row per participant. Reject a wide export before
-    # constructing it. The writer also counts the actual rows of the optional detail sheets.
-    main_width = len(next(reader.people(())))
+    reader = _Reader(course, locale)
+    # Five fixed participant columns and the technical sheet give a lower bound before
+    # computing the metrics. The writer charges every actual column, including optional ones.
+    main_width = 5 + sum(1 for _ in reader.columns())
     technical_width = len(next(reporting._export_rows(course, ())))
     if max(main_width, technical_width) > _EXCEL_COLUMNS or (1 + len(rows)) * (main_width + technical_width) > MAX_XLSX_CELLS:
         raise _too_large()
@@ -327,133 +483,47 @@ def write(course, rows, now, chosen, destination):
 
 
 def _write_sheets(book, reader, course, rows, now, chosen):
-    from openpyxl.cell import Cell, WriteOnlyCell
-    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.worksheet import Worksheet
 
-    remaining = MAX_XLSX_CELLS
-    navy = PatternFill('solid', fgColor='062940')
-    white = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
-    header_alignment = Alignment(vertical='center', wrap_text=True)
+    from lecture_processor.domains.elearning.workbook_layout import Tables
+    from lecture_processor.domains.elearning.workbook_metrics import Metrics
 
-    def charge(width, height=1):
-        nonlocal remaining
-        remaining -= width * height
-        if remaining < 0 or width > _EXCEL_COLUMNS or height > _EXCEL_ROWS:
-            raise _too_large()
+    t = reader.t
+    metrics = Metrics(reader, rows)
+    chosen = metrics.filter_caption(chosen)
+    tables = Tables(book, MAX_XLSX_CELLS)
+    charts = Worksheet(book, t('workbook.overview'))
+    reporting._add_charts(charts, course, rows, now, metrics, chosen)
+    tables.summary(charts)
+    guide = [[t('workbook.sheet'), t('workbook.explanation')], [charts.title, t('workbook.guide.overview')]]
 
-    def fill(name, lines, *, empty=True, freeze='A2', hidden=False):
-        sheet = book.create_sheet(name)
-        if hidden:
-            sheet.sheet_state = 'hidden'
-        sheet.freeze_panes = freeze
-        sheet.row_dimensions[1].height = 32
-        headers = next(lines)
-        width = len(headers)
-        charge(width)
-        # Excel writes column widths before the first row. Sample at most 199 rows
-        # and a bounded number of cells before streaming the rest straight to disk.
-        sample = list(islice(lines, min(198, 8192 // max(1, width))))
-        widths = [min(46, len(str(label))) for label in headers]
-        percentage_columns = {i for i, label in enumerate(headers) if _is_share_column(label)}
-        for line in sample:
-            for i, value in enumerate(line):
-                widths[i] = max(widths[i], min(46, 11 if isinstance(value, datetime) else len(str(value))))
-        for i, size in enumerate(widths, 1):
-            sheet.column_dimensions[get_column_letter(i)].width = max(10, min(46, size + 3))
+    def add(name, lines, description, freeze='B2', *, required=False):
+        if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else ''):
+            guide.append([name, description])
 
-        def cell(value):
-            if isinstance(value, str):
-                written = WriteOnlyCell(sheet, ILLEGAL_CHARACTERS_RE.sub('', value))
-                written.data_type = 's'
-                return written
-            return WriteOnlyCell(sheet, value)
-
-        title = [cell(label) for label in headers]
-        for heading in title:
-            heading.fill, heading.font, heading.alignment = navy, white, header_alignment
-        sheet.append(title)
-        count = 1
-        for line in chain(sample, lines):
-            count += 1
-            if count > _EXCEL_ROWS:
-                raise _too_large()
-            charge(len(line))
-            values = []
-            for i, value in enumerate(line):
-                if isinstance(value, str):
-                    value = cell(value)
-                elif isinstance(value, datetime):
-                    value = cell(value)
-                    value.number_format = 'dd-mm-yyyy'
-                elif isinstance(value, float) and i in percentage_columns:
-                    value = cell(value)
-                    value.number_format = '0%'
-                values.append(value)
-            sheet.append(values)
-        if count == 1 and empty:
-            charge(1)
-            sheet.append(['Nog geen antwoorden'])
-            count += 1
-        sheet.auto_filter.ref = f'A1:{get_column_letter(width)}{count}'
-
-    def append_summary(source):
-        # The small introduction and chart tables need merged cells and column references
-        # while being laid out. They share the workbook styles with the streamed sheets.
-        charge(source.max_column, source.max_row)
-        target = book.create_sheet(source.title)
-        target.merged_cells = source.merged_cells
-        target.views = source.views
-        for key, dim in source.column_dimensions.items():
-            target.column_dimensions[key].width = dim.width
-        for key, dim in source.row_dimensions.items():
-            target.row_dimensions[key].height = dim.height
-        for chart in source._charts:
-            target.add_chart(chart)
-        for line in source.rows:
-            target.append([c if isinstance(c, Cell) else None for c in line])
-
-    info = Worksheet(book, 'Uitleg')
-    for line in [
-        ['Expeditie', str(course.get('title') or '')], ['Gemaakt op', day(now)], ['Keuzes op de pagina', chosen or 'alle deelnemers'], ['Aantal deelnemers', len(rows)], [],
-        ['Werkblad', 'Wat staat erin?'],
-        ['Deelnemers', 'Eén rij per deelnemer, één kolom per vraag. Bij vragen met meer antwoorden staat er ook een kolom per antwoord met Ja of Nee.'],
-        ['Per vraag', 'Hoe vaak elk antwoord is gekozen, en welk percentage van de mensen die de vraag beantwoordden dat is.'],
-        ['Uitsplitsing', 'De gemiddelde scores per antwoord op de achtergrondvragen, bijvoorbeeld per opleiding, met het aantal en het percentage mensen per antwoord.'],
-        ['Begin en nu', 'Dezelfde vraag aan het begin en aan het eind, als de expeditie zo’n vraag heeft.'],
-        ['Weegschaal', 'Per factor: hoeveel mensen er een score van 1 tot 5 aan gaven, welk percentage van de mensen die de weegschaal invulden dat is, hun gemiddelde score en hun punten samen. '
-                       'Op het werkblad Deelnemers staat de score van elke keuze tussen haakjes. Antwoorden van vóór de scores van 1 tot 5 '
-                       'zijn omgerekend: een beetje telt als 1, gemiddeld als 3 en veel als 5.'],
-        ['Open antwoorden', 'Alles wat deelnemers zelf typten.'],
-        ['Opmerkingen', 'Opmerkingen van meelezers per stap.'], ['Grafieken & Overzicht', 'Kerncijfers en grafieken.'], [],
-        ['Anoniem', 'In dit bestand staan geen namen, telefoons of tijden. Het nummer van een deelnemer geldt alleen in dit bestand.'],
-        ['Voltooid', 'Bij een bijeenkomst staat n.v.t., want daar loopt niemand de expeditie zelf door.'],
-    ]:
-        info.append([ILLEGAL_CHARACTERS_RE.sub('', cell) if isinstance(cell, str) else cell for cell in line])
-        for cell in info[info.max_row]:
-            cell.alignment = Alignment(vertical='top', wrap_text=True)
-            if isinstance(cell.value, str):
-                cell.data_type = 's'
-    for cell in info['A']:
-        cell.font = Font(name='Calibri', size=11, bold=True, color='062940')
-    info['B2'].number_format = 'dd-mm-yyyy'
-    info.column_dimensions['A'].width = 26
-    info.column_dimensions['B'].width = 90
-
-    append_summary(info)
-    fill('Deelnemers', reader.people(rows), freeze='C2')
-    fill('Per vraag', reader.per_question(rows))
-    if any(block['type'] == 'profile_form' for _, block, _ in reader.questions):
-        fill('Uitsplitsing', reader.split(rows))
-    if any((block.get('data') or {}).get('checkupOf') for _, block, _ in reader.questions):
-        fill('Begin en nu', reader.check_ups(rows))
-    if any(block['type'] == 'balance_scale' for _, block, _ in reader.questions):
-        fill('Weegschaal', reader.scales(rows))
-    fill('Open antwoorden', reader.open_answers(rows))
-    fill('Opmerkingen', reader.comments(rows), empty=False)
-    charts = Worksheet(book, 'Grafieken & Overzicht')
-    reporting._add_charts(charts, course, rows, now)
-    append_summary(charts)
-    fill('Technisch', reporting._export_rows(course, rows), empty=False, hidden=True)
+    add(t('workbook.people'), reader.people(rows, metrics), t('workbook.guide.people'), 'C2', required=True)
+    for name, lines, description, freeze in metrics.sheets():
+        add(name, lines, description, freeze)
+    if reader.questions:
+        analysis_note = t('workbook.guide.analysis') if reader.graded else t('workbook.guide.simple')
+        add(t('workbook.analysis'), reader.analysis(rows), analysis_note)
+        add(t('workbook.answers'), reader.per_question(rows), t('workbook.guide.answers'))
+    if 'scale' in reader.kinds:
+        add(t('workbook.ratings'), reader.ratings(rows), t('workbook.guide.ratings'))
+        if 'profile_form' in reader.kinds:
+            add(t('workbook.split'), reader.split(rows), t('workbook.guide.split'), 'C2')
+    if 'image_choice' in reader.kinds:
+        add(t('workbook.check'), reader.check_ups(rows), t('workbook.guide.check'))
+    if 'balance_scale' in reader.kinds:
+        add(t('workbook.balance'), reader.scales(rows), t('workbook.guide.balance'))
+    if 'wordcloud' in reader.kinds:
+        add(t('workbook.clouds'), reader.words(rows), t('workbook.guide.clouds'))
+    if 'ranking' in reader.kinds:
+        add(t('workbook.ranking'), reader.rankings(rows), t('workbook.guide.ranking'))
+    add(t('workbook.open'), reader.open_answers(rows), t('workbook.guide.open'))
+    add(t('workbook.comments'), reader.comments(rows), t('workbook.guide.comments'))
+    if metrics.meetings:
+        guide.append([t('workbook.liveTime'), t('workbook.guide.liveTime')])
+    guide.append([t('workbook.anonymous'), t('workbook.guide.anonymous')])
+    tables.fill(t('workbook.guide'), iter(guide), guide=True)
+    tables.fill('Technisch', reporting._export_rows(course, rows), hidden=True)

@@ -316,12 +316,13 @@ def test_cohort_groups_limit_comparison_and_excel_visualizers(setup):
     assert summary_by_slug[slug_b]['completionRate'] == 0.0
     assert summary_by_slug[slug_c]['sessions'] == 0
 
-    # The file opens on its explanation; every sheet has readable headings.
+    # The file opens on results, with a guide covering only the available sheets.
     xlsx = client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner'))
     assert xlsx.status_code == 200
     book = load_workbook(io.BytesIO(xlsx.data))
-    assert book.sheetnames == ['Uitleg', 'Deelnemers', 'Per vraag', 'Open antwoorden', 'Opmerkingen', 'Grafieken & Overzicht', 'Technisch']
-    assert book.active.title == 'Uitleg'
+    assert book.active.title == 'Grafieken & Overzicht'
+    assert {'Uitleg', 'Deelnemers', 'Per vraag', 'Technisch', 'Stappen', 'Stations', 'Groepen'} <= set(book.sheetnames)
+    assert not {'Opmerkingen', 'Open antwoorden', 'Weegschaal', 'Schaalvragen'} & set(book.sheetnames)
     assert len(book['Grafieken & Overzicht']._charts) >= 3
     assert [row[:4] for row in book['Per vraag'].values][1:] == [('1. Rust helpt altijd', 'Fabel', 2, 0.667), ('1. Rust helpt altijd', 'Feit', 1, 0.333)]
 
@@ -443,8 +444,9 @@ def test_the_workbook_reads_like_the_lecture(setup):
                                                                'b_check': ['o_none']}},
                {'answers': {'b_start': ['o_damage'], 'b_profile': {'q_work': ['w_no']}, 'b_scale': 4}})
     book = load_workbook(io.BytesIO(client.get(f'/api/elearning/expeditions/{cid}/responses/export.xlsx', headers=auth_headers('owner')).data))
-    assert book.sheetnames == ['Uitleg', 'Deelnemers', 'Per vraag', 'Uitsplitsing', 'Begin en nu', 'Weegschaal', 'Open antwoorden', 'Opmerkingen',
-                               'Grafieken & Overzicht', 'Technisch']
+    assert {'Uitleg', 'Deelnemers', 'Per vraag', 'Uitsplitsing', 'Begin en nu', 'Weegschaal', 'Open antwoorden',
+            'Schaalvragen', 'Bijeenkomsten', 'Grafieken & Overzicht', 'Technisch'} <= set(book.sheetnames)
+    assert 'Opmerkingen' not in book.sheetnames
     heading, first, second = list(book['Deelnemers'].values)
     person = dict(zip(heading, first))
     assert person['1. Waarom voel je pijn?'] == 'Schade, Geen schade' and person['1. Waarom voel je pijn?: Schade'] == 'Ja'
@@ -488,14 +490,3 @@ def test_erasing_one_meeting_leaves_every_other_answer(setup):
     report = _report(client, course_id)
     assert [meeting['id'] for meeting in report['meetings']] == ['live-20261203-xyz567']
     assert report['summary']['totalSessions'] == alone + 1
-
-
-def test_only_share_columns_are_shown_as_a_percentage():
-    from lecture_processor.domains.elearning.workbook import _is_share_column, _share
-
-    assert _is_share_column('Percentage') and _is_share_column('Begin: percentage') and _is_share_column('Nu: percentage')
-    # A question that mentions a percentage keeps its own numbers.
-    assert not _is_share_column('Gemiddelde: 2. Welk percentage van je dag zit je?')
-    assert not _is_share_column('3. Welk percentage van je dag zit je?') and not _is_share_column(None)
-    # Nobody answered: the share is still a number Excel shows as 0%.
-    assert _share(0, 0) == 0.0 and isinstance(_share(0, 0), float)

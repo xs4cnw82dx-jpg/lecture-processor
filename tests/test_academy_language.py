@@ -217,6 +217,8 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
     error_sources = (
         'lecture_processor/domains/elearning/model.py',
         'lecture_processor/domains/elearning/workbook.py',
+        'lecture_processor/domains/elearning/workbook_metrics.py',
+        'lecture_processor/domains/elearning/reporting.py',
         'lecture_processor/blueprints/academy_collaboration.py',
         'lecture_processor/blueprints/academy_folders.py',
         'lecture_processor/services/academy_accounts.py',
@@ -227,6 +229,10 @@ def test_every_academy_catalog_key_is_used_and_preserves_its_placeholders():
     )
     for path in (root / name for name in error_sources):
         for call in ast.walk(ast.parse(path.read_text())):
+            # Workbook captions live in a server-only catalog section. This includes
+            # literal keys in mappings used to select the applicable label at export.
+            if isinstance(call, ast.Constant) and isinstance(call.value, str) and call.value.startswith('workbook.'):
+                expected.add(call.value)
             if not isinstance(call, ast.Call):
                 continue
             if getattr(call.func, 'id', None) == 'jsonify':
