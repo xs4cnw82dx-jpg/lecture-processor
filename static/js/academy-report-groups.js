@@ -438,7 +438,11 @@
       });
       return rows;
     }
-    if (block.type === 'wordcloud') return [[uiText('report.topWords')].concat(each(function (total) { return (total.words || []).slice(0, 5).map(function (word) { return word.word + ' (' + word.count + ')'; }).join(', ') || null; }))];
+    if (block.type === 'wordcloud') {
+      return [[uiText('report.topWords')].concat(each(function (total) {
+        return (total.words || []).slice(0, 5).map(function (word) { return uiText('report.wordMentions', word); }).join(', ') || null;
+      }))];
+    }
     if (block.type === 'profile_form') {
       return (block.data.options || []).filter(function (option) { return option.question === question.id && !option.retired; }).map(function (option) {
         return [loc(option.label)].concat(each(function (total) { var people = ((total.questions || {})[question.id] || {})[option.id] || 0; return { share: 100 * people / total.count, count: people }; }));

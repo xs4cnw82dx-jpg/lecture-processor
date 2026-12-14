@@ -1006,7 +1006,7 @@
     var tiles = document.createElement('dl');
     tiles.className = 'ac-tiles';
     var active = summary.activeSeconds;
-    tiles.append(splitFigure(uiText('Testers'), String(everyone), false, false, uiText('Shared sessions within your filters. Private sessions are never counted.')));
+    tiles.append(splitFigure(uiText('report.sessionsColumn'), String(everyone), false, false, uiText('Shared sessions within your filters. Private sessions are never counted.')));
     if (live) {
       tiles.append(splitFigure(uiText('report.inMeetings'), String(live), false, false, uiText('report.inMeetingsHelp')),
         splitFigure(uiText('report.answered'), formatPercent(100 * (Number(summary.answeredSessions) || 0) / everyone), false, false, uiText('report.answeredHelp')));
@@ -1366,7 +1366,9 @@
                 var ch = document.createElement('span');
                 ch.className = 'xped-word-chip';
                 ch.setAttribute('translate', 'no');
-                ch.textContent = w.word + ' (' + w.count + ')';
+                var label = document.createElement('span');
+                label.textContent = uiText('report.wordMentions', w);
+                ch.appendChild(label);
                 tags.appendChild(ch);
               });
               card.appendChild(tags);

@@ -1796,6 +1796,7 @@
     "report.average": "Gemiddelde",
     "report.averageOf": "Gemiddelde {name}",
     "report.topWords": "Meest genoemde woorden",
+    "report.wordMentions": "{count, plural, one {{word} (1 vermelding)} other {{word} (# vermeldingen)}}",
     "report.countMeetings": "{count, plural, one {1 bijeenkomst} other {# bijeenkomsten}}",
     "report.countPeople": "{count, plural, one {1 deelnemer} other {# deelnemers}}",
     "report.customPeriod": "Eigen periode…",

@@ -708,6 +708,15 @@
     showTranslations();
     $('pause')?.addEventListener('submit', event => event.preventDefault());
     showView();
+    if (location.hash === '#omslag') {
+      // Consume the report link once. Only authors receive the cover button from the server.
+      window.history.replaceState(window.history.state, '', role === 'translate' ? '#vertalingen' : '#overzicht');
+      const opener = $('cover-edit');
+      if (opener) {
+        opener.focus({ preventScroll: true });
+        coverDialog();
+      }
+    }
   }
   function showTranslations() {
     const rows = workspace.translations.filter(row => !$('review-only').checked || row.status !== 'translated');

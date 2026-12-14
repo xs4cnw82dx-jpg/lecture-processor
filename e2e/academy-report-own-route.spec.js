@@ -47,9 +47,16 @@ for (const [language, help] of [
   test('weekly completion and its definition agree with independent participation in ' + language, async ({ academyPage: page, academyOrigin, request }) => {
     const course = await mixedCourse(request, academyOrigin);
     await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
-    if (language === 'de') await page.setViewportSize({ width: 360, height: 800 });
+    if (language === 'de') {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.emulateMedia({ colorScheme: 'dark' });
+    }
     const url = academyOrigin + '/expedities/' + course.id + '/resultaten';
     await page.goto(url);
+    const people = page.locator('#el-resp-kpis dt').first();
+    await expect(people).toContainText(language === 'nl' ? 'Deelnemers' : 'Teilnehmende');
+    expect(await people.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(people.getByRole('button')).toHaveAccessibleName(language === 'nl' ? 'Uitleg bij Deelnemers' : 'Erklärung zu „Teilnehmende“');
     const completion = page.locator('#el-resp-kpis .el-split-figure').filter({ has: page.locator('.ac-tile-of') });
     await completion.getByRole('button').click();
     await expect.soft(completion).toContainText(help);
@@ -104,3 +111,56 @@ test('a course whose removal has started shows that in the trash instead of a re
   await expect(item('Wordt gewist')).toContainText('Wordt verwijderd');
   await expect(item('Wordt gewist').getByRole('button', { name: /^Terugzetten/ })).toHaveCount(0);
 });
+
+for (const language of ['nl', 'de']) {
+  test('word cloud mentions and participant counts stay distinct in ' + language, async ({ academyPage: page, academyOrigin, request }) => {
+    const api = academyOrigin + '/api/elearning/expeditions';
+    const steps = ['s1', 's2'].map(id => ({
+      id, title: loc(id), blocks: [{ id: 'q' + id, type: 'wordcloud', data: { question: loc('Woord bij ' + id) } }],
+    }));
+    const { expedition } = await (await request.post(api, { headers: AUTH, data: {
+      title: 'Woordwolken', defaultLanguage: 'nl', modules: [{ id: 'mod_a', title: loc('Station'), domain: 'bio', steps }],
+    } })).json();
+    const { share } = await (await request.post(api + '/' + expedition.id + '/sharing', { headers: AUTH,
+      data: { action: 'update_public', enabled: true, collectResponses: true, groups: [{ name: 'Oost' }, { name: 'West' }] } })).json();
+    const learner = academyOrigin + '/api/elearning/public/' + share.token;
+    const { collectionVersion } = (await (await request.get(learner)).json()).expedition.shareOptions;
+    // The first question has one participant repeating a word, the second has two people entering it once each.
+    for (const [cohort, answers] of [
+      ['oost', { qs1: ['Pijn', 'pijn', 'slaap'], qs2: ['pijn'] }],
+      ['west', { qs2: ['Pijn'] }],
+    ]) {
+      const sent = await request.post(learner + '/responses', { data: {
+        sessionId: 'lrn_cloud_' + cohort, cohort, consent: true, collectionVersion, visitedStepIds: ['s1', 's2'], answers,
+      } });
+      expect(sent.ok()).toBe(true);
+    }
+    await page.context().addCookies([{ name: 'xped-language', value: language, url: academyOrigin }]);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ colorScheme: language === 'de' ? 'dark' : 'light' });
+    await page.goto(academyOrigin + '/expedities/' + expedition.id + '/resultaten');
+    await page.getByRole('tab', { name: language === 'nl' ? 'Vragen' : 'Fragen' }).click();
+    const first = page.getByRole('article').filter({ hasText: 'Woord bij s1' });
+    const second = page.getByRole('article').filter({ hasText: 'Woord bij s2' });
+    await expect(first).toContainText(language === 'nl' ? '1 deelnemer' : '1 Person');
+    await expect(second).toContainText(language === 'nl' ? '2 deelnemers' : '2 Personen');
+    const repeated = language === 'nl' ? 'pijn (2 vermeldingen)' : 'pijn (2 Nennungen)';
+    await expect(first).toContainText(repeated);
+    const contrast = await first.locator('.xped-word-chip').first().evaluate(chip => {
+      const luminance = colour => colour.match(/\d+/g).slice(0, 3).map(c => Number(c) / 255)
+        .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+      const style = getComputedStyle(chip);
+      const [dark, light] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => a - b);
+      return (light + 0.05) / (dark + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    await expect(second).toContainText(repeated);
+    await expect(first).toContainText(language === 'nl' ? 'slaap (1 vermelding)' : 'slaap (1 Nennung)');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('tab', { name: language === 'nl' ? 'Vergelijken' : 'Vergleichen' }).click();
+    const comparison = page.locator('.ac-compare-card').filter({ hasText: 'Woord bij s1' });
+    await expect(comparison).toContainText(repeated);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
