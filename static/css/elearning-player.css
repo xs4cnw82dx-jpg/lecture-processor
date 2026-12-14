@@ -394,6 +394,30 @@ body.el-player-body[data-active-domain="social"] {
 }
 [data-academy-player] .el-route-dialog-foot .xped-btn { min-height: var(--ac-touch-target); }
 
+/* Keep the route ready for Cancel without showing two restart buttons or two backdrops. */
+[data-academy-player] #el-player-route-dialog:has(+ .el-restart-dialog[open]),
+[data-academy-player] #el-player-route-dialog:has(+ .el-restart-dialog[open])::backdrop { opacity: 0; }
+[data-academy-player] dialog.el-restart-dialog {
+  width: min(28rem, calc(100vw - 32px));
+  padding: clamp(18px, 5vw, 26px);
+  overflow-wrap: anywhere;
+}
+[data-academy-player] .el-restart-dialog h2 { font-size: 1.375rem; }
+[data-academy-player] .el-restart-dialog p {
+  margin: 10px 0 22px;
+  color: var(--xped-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+[data-academy-player] .el-restart-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+/* A second tap where the route's restart button was should never confirm. */
+@media (max-width: 640px) {
+  [data-academy-player] dialog.el-restart-dialog { margin-block: clamp(16px, 50dvh - 15rem, 20dvh) auto; }
+}
+@media (max-width: 460px) {
+  [data-academy-player] .el-restart-actions .xped-btn { width: 100%; }
+}
+
 /* Pilot Feedback Card */
 .el-pilot-card {
   margin-top: 24px;
