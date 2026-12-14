@@ -1908,7 +1908,7 @@
     return base;
   }
 
-  function extractTranslationRows(exp, sourceLang, targetLang) {
+  function extractTranslationRows(exp, sourceLang, targetLang, includeEmptyKeys) {
     var src = sourceLang || 'nl';
     var tgt = targetLang || 'de';
     var canRequireReview = !root.Xped || tgt !== (exp.defaultLanguage || 'nl');
@@ -1920,7 +1920,9 @@
       var altVal = altLang !== tgt ? String(locObj[altLang] || '') : '';
       var tgtVal = String(locObj[tgt] || '');
       var anyVal = String(locObj.nl || '') + String(locObj.en || '') + String(locObj.de || '');
-      if (!anyVal.trim()) return;
+      // A cleared field drops out of the list, but Academy can still need that
+      // particular field for undo or a pending edit. Never recreate removed fields.
+      if (!anyVal.trim() && !(root.Xped && includeEmptyKeys?.has(key))) return;
       var needsReview = canRequireReview && !!(locObj._review && locObj._review[tgt]);
       var status = needsReview ? 'needs_review' : (tgtVal.trim() ? 'translated' : 'untranslated');
       rows.push({

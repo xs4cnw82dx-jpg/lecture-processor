@@ -61,6 +61,35 @@ def test_translation_sheet_includes_the_source_and_imports_the_edited_target(aca
     assert client.get(public).json['expedition']['modules'][0]['steps'][0]['title'] == TITLES
 
 
+@pytest.mark.parametrize('primary,reference', [('de', 'nl'), ('nl', 'de')])
+def test_reversed_sheet_checks_the_visible_reference_before_replacing_the_course_text(academy, primary, reference):
+    client = academy.client
+    eid, _ = _publish(client, source=primary)
+    endpoint = f'{LIBRARY}/{eid}/translations'
+    rows = _sheet(client, eid, reference, primary)
+    step = next(row for row in rows if row['field_key'] == STEP_TITLE)
+    assert step[reference] == TITLES[reference] and step['target_' + primary] == TITLES[primary]
+    step['target_' + primary] = 'A'
+    _import_sheet(client, eid, primary, rows)
+
+    before = _sheet(client, eid, reference, primary)
+    changed = client.post(endpoint, headers=ADMIN, json={
+        'targetLanguage': reference, 'textUpdates': {STEP_TITLE: 'B'},
+        'originals': {'text': {STEP_TITLE: {'source': 'A', 'target': TITLES[reference], 'needsReview': True}}},
+    })
+    assert changed.status_code == 200
+    old_row = next(row for row in before if row['field_key'] == STEP_TITLE)
+    old_row['target_' + primary] = 'C'
+    sheet = io.StringIO()
+    writer = csv.DictWriter(sheet, fieldnames=old_row.keys())
+    writer.writeheader()
+    writer.writerow(old_row)
+    refused = client.post(endpoint + '/import?target=' + primary, headers=ADMIN, json={'csv': sheet.getvalue()})
+    assert refused.status_code == 409
+    saved = client.get(f'{LIBRARY}/{eid}', headers=ADMIN).json['expedition']
+    assert saved['modules'][0]['steps'][0]['title'][primary] == 'A'
+
+
 def test_the_german_reference_column_cannot_be_imported_as_the_target(academy):
     client = academy.client
     eid, _ = _publish(client, source='de', title={'de': TITLES['de']})

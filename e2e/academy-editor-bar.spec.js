@@ -93,9 +93,14 @@ for (const [width, language] of [[1024, 'nl'], [1024, 'de'], [1280, 'de'], [1512
       where.push(await tabsAt());
     }
     expect(new Set(where).size, where.join()).toBe(1);
-    // Outside Maken its tools keep their room unseen, out of reach of the keyboard.
+    // Translation has an independent history. Preview leaves these tools out of the keyboard order.
     await page.locator('.el-mode-tab[data-mode="translate"]').click();
-    await expect(page.locator('#el-undo-btn')).toBeHidden();
+    const undo = page.locator('#el-undo-btn');
+    await expect(undo).toBeVisible();
+    await expect(undo).toBeDisabled();
+    expect(await undo.evaluate(node => node.inert)).toBe(false);
+    await page.locator('.el-mode-tab[data-mode="preview"]').click();
+    await expect(undo).toBeHidden();
     expect(await page.locator('#el-undo-btn').evaluate(node => node.inert)).toBe(true);
   });
 }

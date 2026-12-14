@@ -112,7 +112,7 @@ test('the content-language selector follows the saved fields of the active cours
   await expect(page.locator('#el-exp-title')).toBeVisible();
 });
 
-test('editor toolbar values open named selection lists in each work mode', async ({academyPage: page, academyOrigin, request}) => {
+test('the editor toolbar supports keyboard selection and reversing the translation languages', async ({academyPage: page, academyOrigin, request}) => {
   const created = await request.post(academyOrigin + '/api/elearning/expeditions', {
     headers:{Authorization:'Bearer academy-preview-token'}, data:Model.createExpeditionPreset('blank','Keuzelijsten','nl')
   });
@@ -133,7 +133,16 @@ test('editor toolbar values open named selection lists in each work mode', async
   }
   await check('#el-edit-lang-host');
   await page.locator('[data-mode=translate]').click();
-  for (const key of ['source','target','filter']) await check('#el-tr-' + key + '-host');
+  await check('#el-tr-filter-host');
+  const swap = page.getByRole('button', { name: 'Talen omwisselen' });
+  const source = page.locator('#el-tr-source-host');
+  const target = page.locator('#el-tr-target-host');
+  await expect(source).toHaveText('Nederlands');
+  await expect(target).toHaveText('Duits');
+  await swap.press('Enter');
+  await expect(source).toHaveText('Duits');
+  await expect(target).toHaveText('Nederlands');
+  await expect(swap).toBeFocused();
   await page.locator('[data-mode=preview]').click();
   await check('#el-preview-lang-host');
 });

@@ -127,6 +127,27 @@ for (const change of ['unchanged', 'translated', 'edited elsewhere']) {
   });
 }
 
+test('clearing a field in a reversed CSV survives undo of an unrelated rename', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await course(request, academyOrigin, draft => {
+    draft.startPage.subtitle = { nl: 'Ondertitel', de: '' };
+  });
+  await page.goto(editor);
+  await page.locator('#el-exp-title').fill('Hernoemd');
+  await page.locator('#el-mode-tab-translate').click();
+  await page.locator('#el-tr-swap').click();
+  const csv = await exportCsv(page);
+  expect(csv).toContain('target_nl');
+  expect(csv).toContain('Hallo');
+  await importCsv(page, csv.replace(/,Ondertitel,translated,/, ',,translated,'), 1);
+  expect((await read()).startPage.subtitle.nl).toBe('');
+  await page.locator('#el-mode-tab-edit').click();
+  await page.locator('#el-undo-btn').click();
+  await expect(page.locator('#el-exp-title')).toHaveValue('Bron');
+  await page.locator('#el-mode-tab-translate').click();
+  await expect.poll(async () => (await read()).title).toBe('Bron');
+  expect((await read()).startPage.subtitle.nl).toBe('');
+});
+
 function withDrawing(draft) {
   const block = Model.createBlock('custom_visual');
   Object.assign(block.data, { preset: 'custom-svg', svgMarkup: sun, alt: { nl: 'Zon', de: 'Sonne' } });
@@ -155,8 +176,8 @@ test('switching the default language keeps both drawings through CSV import, Und
   await page.getByRole('button', { name: 'Standaardtaal bij ontbrekende vertaling' }).click();
   await page.getByRole('option', { name: 'Deutsch (DE)' }).click();
   await page.locator('#el-mode-tab-translate').click();
-  await page.locator('#el-tr-target-host .el-dd-trigger').click();
-  await page.getByRole('option', { name: 'Nederlands (NL)' }).click();
+  // The target follows the new course language automatically.
+  await expect(page.locator('#el-tr-target-host')).toHaveText('Nederlands');
   await expect(page.locator(titleField)).toHaveValue('Welkom');
   await importCsv(page, await exportCsv(page), 0);
   await expectDrawings('Bron', 'de');
@@ -309,9 +330,10 @@ for (const lang of ['nl', 'de']) {
     for (const [width, height] of [[360, 800], [375, 667], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       const box = await notice.boundingBox();
-      const status = await page.locator('#el-tr-autosave').boundingBox();
+      await expect(page.locator('#el-tr-autosave')).toBeHidden();
+      const progress = await page.locator('#el-tr-progress').boundingBox();
       expect(box.x + box.width).toBeLessThanOrEqual(width);
-      expect(box.y).toBeGreaterThanOrEqual(status.y + status.height);
+      expect(box.y).toBeGreaterThanOrEqual(progress.y + progress.height);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
   });

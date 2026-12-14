@@ -3,10 +3,10 @@ const Model = require('../static/js/elearning-model');
 
 const headers = { Authorization: 'Bearer academy-preview-token' };
 
-for (const filter of ['Nog te vertalen', 'Te beoordelen']) {
+for (const filter of ['Nog te vertalen', 'Te controleren']) {
   test('typing continues in a focused field after a concurrent save under ' + filter, async ({ academyPage: page, academyOrigin, request }) => {
     const draft = Model.createExpeditionPreset('blank', 'Taal', 'nl', { academy: true });
-    const review = filter === 'Te beoordelen';
+    const review = filter === 'Te controleren';
     draft.startPage.title = { nl: 'Titel', de: 'Titel' };
     draft.startPage.subtitle = { nl: 'Ondertitel', de: review ? 'Alt' : '', _review: review ? { de: true } : {} };
     const created = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
@@ -46,12 +46,12 @@ for (const { source, target } of [{ source: 'de', target: 'nl' }, { source: 'nl'
       await route.fulfill({ response, json: body });
     });
     await page.goto(academyOrigin + '/expedities/' + id + '/bewerken');
-    const picker = page.locator('#el-tr-target-host');
-    await expect(picker).toContainText(target.toUpperCase());
-    await picker.getByRole('button').or(picker.getByRole('combobox')).first().click();
-    const options = page.getByRole('option');
-    await expect(options).toHaveCount(1);
-    await expect(options.first()).toContainText(target.toUpperCase());
+    await expect(page.locator('#el-tr-target-host')).toHaveText(target === 'de' ? 'Duits' : 'Nederlands');
+    await expect(page.locator('.el-tr-row textarea').first()).toHaveAttribute('lang', target);
+    await expect(page.locator('.el-tr-row .el-tr-source').first()).toHaveAttribute('lang', source);
+    await expect(page.locator('.el-tr-pairing')).toBeVisible();
+    await expect(page.locator('.el-tr-pairing').getByRole('button')).toHaveCount(0);
+    await expect(page.locator('.el-tr-pairing').getByRole('combobox')).toHaveCount(0);
   });
 }
 

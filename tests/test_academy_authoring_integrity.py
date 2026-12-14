@@ -764,3 +764,53 @@ def test_old_translation_tab_gets_localized_recovery_before_reloading(academy, l
     assert response.json['conflicts']['text'] == ['startPage.title']
     stored = client.get(url, headers=ADMIN).json['expedition']
     assert stored['revision'] == course['revision'] and stored['startPage']['title']['de'] == 'Hallo'
+
+
+@pytest.mark.parametrize('academy', ['retried'], indirect=True)
+def test_translation_review_changes_are_scoped_checked_and_repeatable(academy):
+    url, _ = create(academy.client)
+    title = 'startPage.title'
+
+    def save(text, review, *, original='Hallo', baseline=False, language='de'):
+        return academy.client.post(url + '/translations', headers=ADMIN, json={
+            'targetLanguage': language, 'textUpdates': {title: text}, 'reviewUpdates': {title: review},
+            'originals': {'text': {title: {'source': 'Welkom', 'target': original, 'needsReview': baseline}}},
+        })
+
+    flagged = save('Hallo', True)
+    assert flagged.status_code == 200
+    assert flagged.json['expedition']['startPage']['title']['_review'] == {'de': True}
+    assert save('Hallo', True).json['unchanged']
+    # A pending edit from a tab that did not see the flag must not silently clear it.
+    stale = save('Neue Fassung', False)
+    assert stale.status_code == 409
+    assert stale.json['conflicts']['text'] == [title]
+    assert save('Hallo', False, baseline=True).status_code == 200
+    assert save('Hallo', False, baseline=True).json['unchanged']
+    assert save('Neue Fassung', True).status_code == 200
+    assert save('Hallo', False, baseline=True).status_code == 409
+    assert save('Welkom', True, original='Welkom', language='nl').status_code == 400
+    assert save(' ', True, original='Neue Fassung', baseline=True).status_code == 400
+    assert save('Text', 'yes', original='Neue Fassung', baseline=True).status_code == 400
+    assert academy.client.post(url + '/translations', headers=ADMIN, json={
+        'targetLanguage': 'de', 'reviewUpdates': {title: False},
+    }).status_code == 400
+    saved = academy.client.get(url, headers=ADMIN).json['expedition']['startPage']['title']
+    assert saved['de'] == 'Neue Fassung' and saved['_review'] == {'de': True}
+
+
+def test_reversed_editor_checks_the_visible_reference_before_replacing_the_original_text(academy):
+    url, _ = create(academy.client)
+    title = 'startPage.title'
+    changed = academy.client.post(url + '/translations', headers=ADMIN, json={
+        'targetLanguage': 'de', 'textUpdates': {title: 'Guten Tag'},
+        'originals': {'text': {title: {'source': 'Welkom', 'target': 'Hallo'}}},
+    })
+    assert changed.status_code == 200
+    stale = academy.client.post(url + '/translations', headers=ADMIN, json={
+        'targetLanguage': 'nl', 'textUpdates': {title: 'Hallo daar'},
+        'originals': {'text': {title: {'source': 'Welkom', 'target': 'Welkom', 'reference': 'Hallo'}}},
+    })
+    assert stale.status_code == 409
+    assert stale.json['conflicts']['text'] == [title]
+    assert stale.json['expedition']['startPage']['title']['nl'] == 'Welkom'
