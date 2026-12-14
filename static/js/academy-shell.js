@@ -12,7 +12,6 @@
   var searchTrigger = document.getElementById('ac-search-trigger');
   var compact = window.matchMedia('(max-width: 1023px)');
   var inerted = [];
-  var previousFocus;
   var courseCrumb = document.querySelector('[data-ac-course-name]');
   if (courseCrumb) {
     document.addEventListener('academy:course-title', function (event) {
@@ -48,7 +47,6 @@
     inerted = [];
     if (open && compact.matches) {
       closeSettings(false);
-      previousFocus = document.activeElement;
       frame.dataset.acDrawer = 'open';
       rail.inert = false;
       rail.setAttribute('role', 'dialog');
@@ -69,7 +67,7 @@
       rail.inert = compact.matches;
       backdrop.hidden = true;
       menu.setAttribute('aria-expanded', 'false');
-      if (focusTrigger && previousFocus && previousFocus.isConnected) previousFocus.focus();
+      if (focusTrigger) menu.focus();
     }
   }
 
@@ -95,8 +93,7 @@
     });
   }
   if (fold) {
-    try { setFolded(localStorage.getItem('xped.sidebar.compact') === '1'); }
-    catch (_) { setFolded(false); }
+    setFolded(frame.hasAttribute('data-ac-folded'));
     fold.addEventListener('click', function () {
       var next = !frame.hasAttribute('data-ac-folded');
       setFolded(next);
@@ -176,10 +173,16 @@
       if (frame.dataset.acDrawer === 'open') { event.preventDefault(); setDrawer(false, true); }
       else closeSettings(true);
     }
-    if (event.key === 'Tab' && frame.dataset.acDrawer === 'open') {
-      var links = Array.from(rail.querySelectorAll('a,button')).filter(function (link) { return link.getClientRects().length; });
-      if (event.shiftKey && document.activeElement === links[0]) { event.preventDefault(); links.at(-1).focus(); }
-      else if (!event.shiftKey && document.activeElement === links.at(-1)) { event.preventDefault(); links[0].focus(); }
+    if (event.key === 'Tab' && frame.dataset.acDrawer === 'open' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      // Safari may skip links when tabbing. Move between the available drawer controls directly.
+      var links = Array.from(rail.querySelectorAll('a[href],button:enabled')).filter(function (link) {
+        return !link.inert && link.getClientRects().length;
+      });
+      var current = links.indexOf(document.activeElement);
+      var next = current + (event.shiftKey ? -1 : 1);
+      if (next < 0) next = links.length - 1;
+      event.preventDefault();
+      (links[next] || links[0]).focus();
     }
     // Autofill can dispatch a keydown without a key.
     if (search && (event.metaKey || event.ctrlKey) && !event.altKey && typeof event.key === 'string' && event.key.toLowerCase() === 'k') {

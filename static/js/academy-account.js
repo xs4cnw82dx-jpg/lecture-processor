@@ -140,6 +140,9 @@
       try { sessionStorage.setItem(checkedKey, saved || locale.language); } catch (_) { /* Optional. */ }
       if (saved && saved !== locale.language && !interacted) locale.setLanguage(saved);
     } catch (_) { /* The language cookie still works while offline. */ }
+    finally {
+      if (checksTeamAccess && !window.Xped.accountAccess?.studioAdmin) window.Xped.sidebar.clearPreview();
+    }
   });
   if (!button) return;
   button.addEventListener('click', async function () {

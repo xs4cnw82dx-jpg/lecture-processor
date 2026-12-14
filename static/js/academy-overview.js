@@ -415,6 +415,7 @@
       if (keepFilters && focused?.isConnected && document.activeElement !== focused && !focused.closest('[hidden]')) focused.focus({preventScroll:true});
     } catch (_) {
       if (request !== generation) return;
+      xped.sidebar.clearPreview();
       const hadFocus = keepFilters && el('stats').contains(document.activeElement);
       hideContent(); el('loading').hidden=true; el('retry').hidden=false;
       notice(uiText('overview.loadFailed'), 'error');

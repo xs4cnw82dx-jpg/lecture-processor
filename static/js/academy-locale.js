@@ -146,6 +146,42 @@
   root.Xped = root.Xped || {};
   root.ElearningHost = root.Xped;
   root.Xped.siteTitle = 'xPED Academy';
+  // Restore the sidebar at first paint. Its Team row stays inert until the
+  // new document confirms access, even if an old hint is stale or incorrect.
+  if (document.documentElement.dataset.product === 'academy') {
+    const frame = document.documentElement;
+    try { frame.toggleAttribute('data-ac-folded', localStorage.getItem('xped.sidebar.compact') === '1'); }
+    catch (_) { /* Keep the expanded sidebar. */ }
+    const key = 'xped.sidebar.transition';
+    const lifetime = 10000;
+    let preview;
+    function clearPreview() {
+      preview = null;
+      frame.removeAttribute('data-ac-team-pending');
+    }
+    try {
+      const transfer = JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.removeItem(key);
+      const remaining = transfer?.expires - Date.now();
+      if (transfer?.path === location.pathname && transfer.uid && remaining > 0 && remaining <= lifetime &&
+          document.referrer && new URL(document.referrer).origin === location.origin) {
+        preview = transfer;
+        frame.setAttribute('data-ac-team-pending', '');
+        root.setTimeout(clearPreview, remaining);
+      }
+    } catch (_) { /* The sidebar works without session storage. */ }
+    root.Xped.sidebar = {
+      clearPreview,
+      continuing: uid => !!uid && uid === preview?.uid,
+      prepare(path, uid = preview?.uid) {
+        const now = Date.now();
+        const expires = preview?.expires ?? now + lifetime;
+        if (!uid || expires <= now) return;
+        try { sessionStorage.setItem(key, JSON.stringify({path, uid, expires})); }
+        catch (_) { /* Wait for the next page to load. */ }
+      },
+    };
+  }
   root.Xped.coursePaths = function (id) {
     const base = '/expedities/' + encodeURIComponent(id);
     return { overview: base, edit: base + '/bewerken', report: base + '/resultaten' };

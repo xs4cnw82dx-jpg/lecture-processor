@@ -8,9 +8,14 @@ test.beforeEach(async ({page, academyOrigin}) => {
   await page.addInitScript(() => {
     const observers = new Set();
     const user = uid => uid && ({uid, emailVerified:true, getIdToken:async () => uid});
+    const waiting = sessionStorage.getItem('fixture-delay-auth') === 'yes';
     const auth = {
-      currentUser:user(sessionStorage.getItem('fixture-member') || 'member-a'),
-      onAuthStateChanged(fn) { observers.add(fn); queueMicrotask(() => fn(this.currentUser)); return () => observers.delete(fn); },
+      currentUser:waiting ? null : user(sessionStorage.getItem('fixture-member') || 'member-a'),
+      onAuthStateChanged(fn) {
+        observers.add(fn);
+        if (!waiting) queueMicrotask(() => fn(this.currentUser));
+        return () => observers.delete(fn);
+      },
     };
     window.fixtureAuthObserverCount = () => observers.size;
     window.selectFixtureMember = uid => {
@@ -558,4 +563,104 @@ test('a failed account check keeps Team hidden until Finder confirms admin acces
   await expect(page.locator('#ac-search a[href="/team"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(team).toBeVisible();
+});
+
+test('Team stays in the sidebar between pages while access is being checked', async ({page, academyOrigin}) => {
+  await page.addInitScript(() => {
+    window.sidebarFrames = [];
+    function measure() {
+      const rail = document.getElementById('ac-rail');
+      const team = rail?.querySelector('a[href="/team"]');
+      if (team && rail.getClientRects().length) window.sidebarFrames.push(team.getBoundingClientRect().width);
+      if (window.sidebarFrames.length < 300) requestAnimationFrame(measure);
+    }
+    requestAnimationFrame(measure);
+  });
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await page.route('**/api/academy/preferences*', route => route.fulfill({json:{studioAdmin:true}}));
+  await page.goto(academyOrigin + '/instellingen');
+  await expect(team).toBeVisible();
+
+  for (const [path, endpoint] of [['/expedities', 'preferences'], ['/', 'overview']]) {
+    if (path === '/') {
+      await page.getByRole('button', {name:'Zijbalk inklappen'}).click();
+      await expect.poll(() => page.locator('#ac-rail').evaluate(rail => rail.getAnimations().length)).toBe(0);
+    }
+    const width = (await team.boundingBox()).width;
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const check = page.waitForRequest(req => new URL(req.url()).pathname === '/api/academy/' + endpoint);
+    await page.route('**/api/academy/' + endpoint + '*', async route => {
+      await pending;
+      return route.fulfill({json:{studioAdmin:true,canCreate:true,courses:[]}});
+    }, {times:1});
+    try {
+      await page.locator('#ac-rail a.ac-route[href="' + path + '"]').click();
+      await check;
+      await page.waitForLoadState('load');
+      const frames = await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.sidebarFrames)));
+      }));
+      expect(frames.length).toBeGreaterThan(0);
+      expect([...new Set(frames)]).toEqual([width]);
+      // A pending role check can keep the row painted without exposing a destination.
+      expect(await team.evaluate(link => { link.focus(); return link === document.activeElement; })).toBe(false);
+    } finally { release(); }
+    await expect.poll(() => team.evaluate(link => { link.focus(); return link === document.activeElement; })).toBe(true);
+  }
+});
+
+test('the Team row disappears on a denied check or an account change during navigation', async ({page, academyOrigin}) => {
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await page.route('**/api/academy/preferences*', route => route.fulfill({json:{studioAdmin:true}}));
+  for (const [path, endpoint, outcome] of [
+    ['/tekeningen', 'preferences', 'revoked'], ['/hulp', 'preferences', 'offline'],
+    ['/', 'overview', 'offline'], ['/team', 'team', 'denied'], ['/expedities', 'preferences', 'signout'],
+  ]) {
+    await page.goto(academyOrigin + '/instellingen');
+    await expect(team).toBeVisible();
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const checked = page.waitForRequest(req => new URL(req.url()).pathname === '/api/academy/' + endpoint);
+    await page.route('**/api/academy/' + endpoint + '*', async route => {
+      await pending;
+      if (outcome === 'offline') return route.abort();
+      if (outcome === 'denied') return route.fulfill({status:403, json:{}});
+      return route.fulfill({json:{studioAdmin:outcome === 'signout'}});
+    }, {times:1});
+    try {
+      await page.locator('#ac-rail a.ac-route[href="' + path + '"]').click();
+      await checked;
+      expect(await team.isVisible()).toBe(true);
+      if (outcome === 'signout') {
+        await page.evaluate(() => window.selectFixtureMember(null));
+        await expect(team).toBeHidden();
+      }
+    } finally { release(); }
+    await expect(team).toBeHidden();
+  }
+});
+
+test('rapid sidebar clicks before sign-in finishes keep the Team row for the original loading period', async ({page, academyOrigin}) => {
+  await page.clock.install();
+  await page.route('**/api/academy/preferences*', route => route.fulfill({json:{studioAdmin:true}}));
+  await page.goto(academyOrigin + '/instellingen');
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await expect(team).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('fixture-delay-auth', 'yes'));
+  for (const path of ['/hulp', '/tekeningen', '/expedities']) {
+    await page.locator('#ac-rail a[href="' + path + '"]').click();
+    await page.waitForLoadState('load');
+    expect(await team.isVisible()).toBe(true);
+    await team.focus();
+    await expect(team).not.toBeFocused();
+    if (path === '/hulp') await page.clock.fastForward(4000);
+  }
+  // Following another link must not restart the ten-second loading period.
+  await page.clock.fastForward(6500);
+  await expect(team).toBeHidden();
+  await page.evaluate(() => window.selectFixtureMember('member-a'));
+  await expect(team).toBeVisible();
+  await team.focus();
+  await expect(team).toBeFocused();
 });
