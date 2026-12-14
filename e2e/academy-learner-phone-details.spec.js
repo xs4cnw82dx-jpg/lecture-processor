@@ -111,6 +111,88 @@ test('a finished station keeps its route on one line, its time together and its 
   } finally { await context.close(); }
 });
 
+test('a learner can dismiss a restart or start fresh from the German route on a small phone', async ({ academyOrigin, browser, request }) => {
+  const reflection = block('reflection', { prompt: text('Wat helpt?', 'Was hilft?') });
+  const course = await shareCourse(request, academyOrigin, [{ steps: [[reflection]] }], bilingual);
+  const { context, page } = await phone(browser, { width: 360, height: 800, scheme: 'dark', language: 'de', origin: academyOrigin });
+  try {
+    await startCourse(page, academyOrigin, course, 'xPEDition starten');
+    const answer = page.getByRole('textbox', { name: 'Was hilft?' });
+    await answer.fill('Lesen');
+    await page.locator('#el-player-home-btn').tap();
+    const route = page.getByRole('button', { name: 'Route', exact: true });
+    const restart = page.getByRole('dialog', { name: /route/i }).getByRole('button', { name: 'Neu starten', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Neu starten?' });
+    await route.tap();
+    const firstTap = await restart.boundingBox();
+    await restart.tap();
+    await expect(dialog).toHaveAccessibleDescription(/Antworten.*Fortschritt.*diesem Gerät/);
+    await expect(dialog).not.toHaveAccessibleDescription(/teilen/);
+    const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
+    const confirm = dialog.getByRole('button', { name: 'Neu starten' });
+    await expect(cancel).toBeFocused();
+    // A second tap in the same place must never confirm the restart.
+    const target = await confirm.boundingBox();
+    expect(target.y + target.height).toBeLessThanOrEqual(firstTap.y);
+    for (const button of [cancel, confirm]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await height(button)).toBeGreaterThanOrEqual(44);
+      expect(await contrast(button)).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.keyboard.press('Escape');
+    await expect(restart).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await page.locator('.xped-hero-cta-row button').tap();
+    await expect(answer).toHaveValue('Lesen');
+    await route.tap();
+    await restart.tap();
+    // Holding Enter while confirming must not open another prompt during the route's exit.
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(route).toBeHidden();
+    await page.reload();
+    await page.getByRole('button', { name: 'xPEDition starten' }).tap();
+    await expect(answer).toHaveValue('');
+  } finally { await context.close(); }
+});
+
+test('a double tap on restart keeps a private draft on a short screen with large text', async ({ academyOrigin, browser, request }) => {
+  const reflection = block('reflection', { prompt: text('Kleur', 'Farbe') });
+  const course = await shareCourse(request, academyOrigin, [{ steps: [[reflection]] }], bilingual, true);
+  const { context, page } = await phone(browser, { width: 320, height: 430, language: 'de', origin: academyOrigin });
+  try {
+    await startCourse(page, academyOrigin, course, 'xPEDition starten');
+    await page.locator('.el-consent-card input[value=private]').check();
+    await page.locator('.el-consent-card [type=submit]').tap();
+    const answer = page.getByRole('textbox', { name: 'Farbe' });
+    await answer.fill('Violet');
+    await page.locator('#el-comfort-trigger').tap();
+    await page.locator('[data-scale=lg]').tap();
+    await page.locator('#el-theme-contrast-btn').tap();
+    const route = page.getByRole('button', { name: 'Route', exact: true });
+    const restart = page.getByRole('dialog', { name: /route/i }).getByRole('button', { name: 'Neu starten', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Neu starten?' });
+    await route.tap();
+    // On a short screen the confirmation can appear directly under the finger.
+    const box = await restart.boundingBox();
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await tap();
+    await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+    await page.reload();
+    await page.locator('.xped-hero-cta-row button').tap();
+    await expect(answer).toHaveValue('Violet');
+    // A deliberate tap on the new button should still work the first time.
+    await route.tap();
+    await restart.tap();
+    await dialog.getByRole('button', { name: 'Neu starten' }).tap();
+    await expect(page.getByRole('button', { name: 'xPEDition starten' })).toBeVisible();
+  } finally { await context.close(); }
+});
+
 test('a long route of nine stations still fits one line on a small phone', async ({ academyOrigin, browser, request }) => {
   const course = await shareCourse(request, academyOrigin, Array.from({ length: 9 }, () => ({})));
   const { context, page } = await phone(browser, { width: 360, height: 800 });

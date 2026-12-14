@@ -400,3 +400,46 @@ for (const language of ['nl', 'de']) {
     expect((await course.report()).pilotFeedback[0].comment).toBe(full);
   });
 }
+
+test('restarting asks first, keeps shared answers on cancel and resets only this device on confirmation', async ({ academyPage: page, academyOrigin }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const course = await open(page, academyOrigin, { twoSteps: true });
+  const scored = submit(page, body => body.answers[course.score] === 7);
+  await page.getByRole('radio', { name: '7', exact: true }).click();
+  expect((await scored).ok()).toBe(true);
+  await advance(page);
+  await saveColour(page, course, 'Rood');
+  const route = page.getByRole('button', { name: 'Route', exact: true });
+  const restart = page.getByRole('dialog', { name: /route/i }).getByRole('button', { name: 'Opnieuw beginnen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Opnieuw beginnen?' });
+  await route.click();
+  await restart.click();
+  await expect(dialog).toHaveAccessibleDescription(/voortgang.*dit apparaat.*delen.*gedeelde antwoorden/i);
+  await expect(dialog.getByRole('button', { name: 'Annuleren' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(restart).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(answer(page)).toHaveValue('Rood');
+  await page.reload();
+  await resume(page);
+  await expect(answer(page)).toHaveValue('Rood');
+
+  const done = submit(page, body => body.completed);
+  await advance(page);
+  expect((await done).ok()).toBe(true);
+  await expect(page.locator('.el-summary-finish')).toBeVisible();
+  await route.click();
+  await restart.click();
+  await dialog.getByRole('button', { name: 'Opnieuw beginnen', exact: true }).click();
+  await expect(route).toBeHidden();
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.reload();
+  await resume(page);
+  await choose(page, 'private');
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await advance(page);
+  await expect(answer(page)).toHaveValue('');
+  const report = await course.report();
+  expect(report.summary).toMatchObject({ totalSessions: 1, completedSessions: 1 });
+  expect(report.blockStats[course.colour].samples).toEqual(['Rood']);
+});
