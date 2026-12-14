@@ -15,11 +15,24 @@
   const normalize = value => String(value || '').trim().toLocaleLowerCase(language)
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const historyKey = 'xped.finder.history';
+  const sidebar = window.Xped.sidebar;
+  const team = document.querySelector('#ac-rail a[href="/team"]');
   let optionSerial = 0;
   let account, client, uid, workspaceAccess, salt = '', history = [], entries = [], pending, ready = false, failed = false;
   let directoryAccessKnown = false;
   let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
   let recoveryScroll = 0;
+
+  // Observe after page handlers so cancelled navigations do not leave a hint.
+  window.addEventListener('click', event => {
+    const link = event.target.closest('#ac-rail a');
+    if (!team || !link || link.origin !== location.origin || event.defaultPrevented || event.button ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const user = account?.currentUser;
+    if (user?.emailVerified && user.uid === uid && (!team.inert || sidebar.continuing(uid))) {
+      sidebar.prepare(link.pathname, uid);
+    }
+  });
 
   function writeHistory() {
     try {
@@ -46,6 +59,7 @@
   function changeMember(nextUid) {
     const previousUid = uid;
     uid = nextUid;
+    if (!sidebar.continuing(uid) || !account.currentUser?.emailVerified) sidebar.clearPreview();
     clearResults(!previousUid);
     workspaceAccess = null;
     directoryAccessKnown = false;
@@ -66,6 +80,10 @@
     document.querySelectorAll('#ac-rail .ac-route, #ac-search [data-ac-pages] > a').forEach(link => {
       if (Object.hasOwn(allowed, link.pathname)) {
         link.toggleAttribute('data-ac-unavailable', !allowed[link.pathname]);
+        if (link === team) {
+          sidebar.clearPreview();
+          link.inert = !allowed[link.pathname];
+        }
         if (!link.closest('dialog')) link.hidden = !allowed[link.pathname];
       }
     });
@@ -317,7 +335,7 @@
       changeMember(user?.uid || null);
       if (dialog.open) load();
     });
-  } catch (_) { /* Signed-out visitors can still use the local page shortcuts. */ }
+  } catch (_) { sidebar.clearPreview(); }
 
   new MutationObserver(() => {
     if (dialog.open) load(); else clearResults();

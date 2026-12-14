@@ -68,6 +68,8 @@ body:has(> .ac-rail) .el-dash {
   font: 500 15px/1.4 var(--ac-font); cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, padding 220ms var(--ac-ease, ease), gap 220ms var(--ac-ease, ease);
 }
+/* The previous page can keep the Team row painted while the new page checks access. */
+:root:not([data-ac-team-pending]) .ac-rail-nav a[href="/team"][inert] { display: none; }
 .ac-route svg { flex: none; }
 .ac-route span { overflow: hidden; opacity: 1; max-width: 180px; transition: opacity 160ms var(--ac-ease, ease), max-width 220ms var(--ac-ease, ease); }
 .ac-route:where(:hover,:focus-visible) { background: var(--ac-rail-hover); color: var(--ac-rail-ink); }

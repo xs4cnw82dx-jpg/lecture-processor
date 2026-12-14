@@ -35,7 +35,7 @@
 <aside class="ac-rail" id="ac-rail" aria-label="{{ xped_t('shell.workspace') }}"{% if academy_view|default('') not in ('home', 'course', 'team') %} data-ac-check-team{% endif %}>
   <div class="ac-rail-top">{{ brand() }}<button class="ac-mobile-close ac-icon" type="button" data-ac-close-nav aria-label="{{ xped_t('shell.closeNav') }}">{{ icon('close') }}</button></div>
   <nav class="ac-rail-nav" aria-label="{{ xped_t('shell.mainNav') }}">
-    {% for href, glyph, label in sections %}<a class="ac-route" href="{{ href }}"{% if href == '/team' %} data-ac-unavailable hidden{% endif %} {% if current == href %}aria-current="{{ 'location' if courses else 'page' }}"{% endif %} title="{{ label }}">{{ icon(glyph) }}<span>{{ label }}</span></a>{% endfor %}
+    {% for href, glyph, label in sections %}<a class="ac-route" href="{{ href }}"{% if href == '/team' %} data-ac-unavailable inert{% endif %} {% if current == href %}aria-current="{{ 'location' if courses else 'page' }}"{% endif %} title="{{ label }}">{{ icon(glyph) }}<span>{{ label }}</span></a>{% endfor %}
   </nav>
   <div class="ac-rail-bottom">
     {% for href, glyph, label in utility_links %}

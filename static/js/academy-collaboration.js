@@ -2132,6 +2132,7 @@
       $('state').hidden = true; content.setAttribute('aria-busy','false');
     } catch (error) {
       if (!isCurrent(version)) return;
+      window.Xped.sidebar.clearPreview();
       // A course that no longer exists says so once and offers the way back, not a retry.
       if (error.status === 404 && !teamPage) state(uiText('workspace.courseGone'), { courses: true, tone: 'warning' });
       else state(error.status === 403 ? uiText('workspace.forbidden') : error.message,
