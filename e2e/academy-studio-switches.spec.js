@@ -36,7 +36,13 @@ test('the Team filter keeps keyboard focus and moves the selection even when its
   await page.goto(academyOrigin + '/team');
   const filter = page.locator('.xc-team-filters');
   const invited = filter.getByRole('button').last();
+  await expect(invited).toHaveCSS('font-weight', '500');
+  await page.evaluate(() => document.fonts.ready);
+  const widths = () => filter.getByRole('button').evaluateAll(buttons => buttons.map(button => button.offsetWidth));
+  const initial = await widths();
   await useSwitch(filter, invited);
+  await expect(invited).toHaveCSS('font-weight', '600');
+  expect(await widths()).toEqual(initial);
   await page.setViewportSize({ width: 1512, height: 982 });
   await expectAligned(filter, invited);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -115,4 +121,45 @@ test('reordering questions keeps the answered-only filter and the selected order
   await expect(cards).toHaveCount(3);
   await expectAligned(order, order.getByRole('button').first());
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('the sidebar clears the title immediately on resize and still slides when folded', async ({ academyPage: page, academyOrigin }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 768, height: 768 });
+  await page.goto(academyOrigin + '/team');
+  await expect(page.locator('.xc-team-filters')).toBeVisible();
+  const rail = page.locator('#ac-rail');
+  const fold = page.locator('#ac-fold');
+  for (const folded of [false, true]) {
+    await expect(rail).toBeHidden();
+    await page.evaluate(() => {
+      const rail = document.getElementById('ac-rail');
+      const heading = document.querySelector('main h1');
+      window.railOverlap = new Promise(resolve => {
+        window.addEventListener('resize', () => {
+          const samples = [];
+          function sample() {
+            samples.push(rail.getBoundingClientRect().right - heading.getBoundingClientRect().left);
+            if (document.body.getAnimations().length) requestAnimationFrame(sample);
+            else resolve(Math.max(...samples));
+          }
+          sample();
+        }, { once: true });
+      });
+    });
+    await page.setViewportSize({ width: 1280, height: 768 });
+    await expect(rail).toBeVisible();
+    expect(await page.evaluate(() => window.railOverlap)).toBeLessThanOrEqual(0);
+    await rail.evaluate(node => node.addEventListener('transitionrun', event => {
+      if (event.target === node && event.propertyName === 'width') node.dataset.moved = 'yes';
+    }));
+    await fold.press('Enter');
+    await expect(fold).toHaveAttribute('aria-expanded', String(folded));
+    await expect(rail).toHaveAttribute('data-moved', 'yes');
+    await rail.evaluate(async node => {
+      await Promise.all(node.getAnimations().map(movement => movement.finished));
+      delete node.dataset.moved;
+    });
+    if (!folded) await page.setViewportSize({ width: 768, height: 768 });
+  }
 });

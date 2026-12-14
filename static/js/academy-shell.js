@@ -86,16 +86,25 @@
     document.querySelectorAll('[data-ac-close-nav]').forEach(function (button) {
       button.addEventListener('click', function () { setDrawer(false, true); });
     });
-    compact.addEventListener('change', function () { setDrawer(false, false); closeSettings(false); });
+    function resetNavigation() {
+      frame.removeAttribute('data-ac-fold-motion');
+      setDrawer(false, false);
+      closeSettings(false);
+    }
+    rail.addEventListener('transitionend', function (event) {
+      if (event.target === rail && event.propertyName === 'width') frame.removeAttribute('data-ac-fold-motion');
+    });
+    compact.addEventListener('change', resetNavigation);
     setDrawer(false, false);
     window.addEventListener('pageshow', function (event) {
-      if (event.persisted) { setDrawer(false, false); closeSettings(false); }
+      if (event.persisted) resetNavigation();
     });
   }
   if (fold) {
     setFolded(frame.hasAttribute('data-ac-folded'));
     fold.addEventListener('click', function () {
       var next = !frame.hasAttribute('data-ac-folded');
+      frame.setAttribute('data-ac-fold-motion', '');
       setFolded(next);
       try { localStorage.setItem('xped.sidebar.compact', next ? '1' : '0'); }
       catch (_) { /* The preference still applies on this page. */ }

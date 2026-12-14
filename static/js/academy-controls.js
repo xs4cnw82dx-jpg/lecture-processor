@@ -102,11 +102,18 @@
       const resize = root.ResizeObserver && new root.ResizeObserver(positionThumb);
       function update(changes) {
         // Language and folder options can arrive after the row, or replace its previous buttons.
-        if (!changes || changes.some(change => change.type === 'childList' && change.target === group)) {
+        if (!changes || changes.some(change => change.type === 'childList')) {
           if (thumb.parentElement !== group) group.prepend(thumb);
           resize?.disconnect();
           resize?.observe(group);
-          for (const button of group.querySelectorAll('button')) resize?.observe(button);
+          for (const button of group.querySelectorAll('button')) {
+            resize?.observe(button);
+            if (!group.matches('.ac-segments')) continue;
+            // Drawing options have a separate count next to the label.
+            const label = button.firstElementChild || button;
+            if (label !== button) delete button.dataset.segmentLabel;
+            if (!label.childElementCount) label.dataset.segmentLabel = label.textContent;
+          }
         }
         if (isRadioGroup) syncSegments(group);
         positionThumb();

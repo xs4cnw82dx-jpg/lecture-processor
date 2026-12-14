@@ -36,6 +36,8 @@ test('the calendar accepts a month and day click before returning focus to the d
   const trigger = dates.locator('.app-date-trigger').first();
   await trigger.click();
   const next = dates.getByRole('button', { name: 'Volgende maand' });
+  await expect(next).toBeVisible();
+  expect((await next.boundingBox()).width).toBeGreaterThanOrEqual(32);
   await next.click();
   await expect(next).toBeFocused();
   const day = dates.locator('[data-date]').first();
@@ -44,6 +46,14 @@ test('the calendar accepts a month and day click before returning focus to the d
   await expect(dates.locator('[name=from]')).toHaveValue(value);
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.click();
+  await dates.getByRole('button', { name: 'Wissen', exact: true }).click();
+  await expect(dates.locator('[name=from]')).toHaveValue('');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dates.getByRole('button', { name: 'Vandaag', exact: true }).click();
+  await expect(dates.locator('[name=from]')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(trigger).toBeFocused();
 });
 
 test('a choice in a menu of the editor sticks, and focus that the page moves elsewhere closes the menu', async ({ academyPage: page, academyOrigin, request }) => {

@@ -647,6 +647,7 @@ button:disabled { cursor: default; }
 .app-date-heading, .app-date-footer { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
 .app-date-heading { margin-bottom: .5rem; }
 .app-date-panel button { min-height: 2rem; min-width: 0; border: 0; border-radius: var(--ac-radius-control); padding: .25rem; color: inherit; background: transparent; }
+.app-date-heading button { min-width: var(--ac-control-h-sm); min-height: var(--ac-control-h-sm); font-size: var(--ac-type-section); line-height: 1; cursor: pointer; }
 .app-date-panel button:hover { background: var(--theme-surface-soft); }
 .app-date-panel button:disabled { opacity: .45; }
 .app-date-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
@@ -766,9 +767,14 @@ dialog:modal > .ac-toast-stack { inset-block: max(16px, env(safe-area-inset-top)
 .ac-segments { display: inline-flex; flex-wrap: wrap; gap: var(--ac-segment-pad); padding: var(--ac-segment-pad); border-radius: var(--ac-radius-control); background: var(--ac-segment-track); }
 .ac-segments[hidden] { display: none; }
 .ac-segments > .academy-segment-thumb { border: 0; background: var(--ac-segment-active-bg); box-shadow: var(--ac-segment-active-shadow); }
-.ac-segments button { min-height: var(--ac-segment-item-h); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--ac-segment-ink); font: var(--xped-weight-semibold) var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
+.ac-segments button { min-height: var(--ac-segment-item-h); padding: 4px 14px; border: 0; border-radius: var(--ac-radius-control); background: transparent; color: var(--ac-segment-ink); font: var(--xped-weight-medium) var(--ac-type-control)/1.2 var(--ac-font); cursor: pointer; }
+/* Reserve the semibold label width so a change of weight never shifts the other options. */
+.ac-segments [data-segment-label]::after {
+  content: attr(data-segment-label); display: block; visibility: hidden; overflow: hidden;
+  height: 0; font-weight: var(--xped-weight-semibold);
+}
 .ac-segments button:hover { color: var(--ac-segment-active-ink); }
-.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--ac-segment-active-bg); color: var(--ac-segment-active-ink); box-shadow: var(--ac-segment-active-shadow); }
+.ac-segments button:is([aria-pressed="true"], [aria-selected="true"]) { font-weight: var(--xped-weight-semibold); background: var(--ac-segment-active-bg); color: var(--ac-segment-active-ink); box-shadow: var(--ac-segment-active-shadow); }
 .ac-segments button:focus-visible { outline: var(--ac-focus-width) solid var(--focus-ring); outline-offset: -2px; }
 .ac-index-kinds { margin: 16px 20px; }
 
