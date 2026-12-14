@@ -58,6 +58,8 @@
   var signinLink = document.getElementById('el-signin');
   var coursesLink = document.getElementById('el-resp-courses');
   var partTabs = document.getElementById('ac-report-tabs');
+  // Only a report opened in the course has its authoring controls and live status.
+  var openCourse = document.getElementById('ac-open-course');
   var subheading = document.querySelector('.xc-report-subheading');
   /* Until the first answer, the hero's buttons and picture, the course tabs and the filters keep their place
      without showing (data-reserve in the template), so nothing moves when they appear. Hiding one of them in that
@@ -244,8 +246,8 @@
     askOwnPresentation().then(function (running) { if (running) window.location.assign(target); });
   }
   var presentLink = document.getElementById('academy-report-present');
-  presentLink.addEventListener('click', continuePresenting);
-  presentLink.addEventListener('auxclick', continuePresenting);
+  presentLink?.addEventListener('click', continuePresenting);
+  presentLink?.addEventListener('auxclick', continuePresenting);
   function renderHero(course) {
     var mark = document.getElementById('academy-report-status');
     mark.textContent = i18n.courseStatus(course)[1];
@@ -310,7 +312,8 @@
   var shell = document.querySelector('.xc-report-shell');
   function showUnavailable(text, tone) {
     show(actions, false);
-    partTabs.hidden = subheading.hidden = true;
+    partTabs.hidden = true;
+    if (subheading) subheading.hidden = true;
     shell.classList.add('is-unavailable');
     showNotice(text, { tone: tone, courses: true });
   }
@@ -418,12 +421,14 @@
   function syncAddress() {
     var qs = filterQuery();
     var address = new URLSearchParams(qs);
+    if (openCourse) address.set('van', 'resultaten');
     // The view (tab, question order, comparison, table sort) stays in the address next to the filters.
     var current = new URLSearchParams(window.location.search);
     ['tab', 'order', 'compare', 'pick', 'sort', 'desc'].forEach(function (key) {
       current.getAll(key).forEach(function (value) { address.append(key, value); });
     });
     window.history.replaceState(window.history.state, '', window.location.pathname + (address.size ? '?' + address : '') + window.location.hash);
+    if (openCourse) return;
     var editorLink = document.getElementById('academy-report-editor');
     var editorQuery = new URLSearchParams({ from: 'responses' });
     if (qs.size) editorQuery.set('filters', qs.toString());
@@ -1003,6 +1008,10 @@
     var title = document.createElement('h2');
     title.id = 'el-resp-kpis-title';
     title.textContent = uiText('report.participation');
+    if (!everyone) {
+      kpisEl.replaceChildren(title, emptyReport());
+      return;
+    }
     var tiles = document.createElement('dl');
     tiles.className = 'ac-tiles';
     var active = summary.activeSeconds;
@@ -1026,7 +1035,6 @@
       tiles.append(splitFigure(rating[1], uiText('{value} / 5', { value: formatScore(value) }), false, true, rating[2]));
     });
     kpisEl.replaceChildren(title, tiles);
-    if (!everyone) kpisEl.append(emptyReport());
   }
 
   // An empty part of the report is a short card, not a grey line.
@@ -1120,13 +1128,18 @@
         }
         throw new Error(serverError(data, uiText('Could not load responses.')));
       }
-      show(document.getElementById('academy-report-actions'), true);
-      show(document.getElementById('academy-report-tabs'), true);
-      partTabs.hidden = subheading.hidden = false;
+      partTabs.hidden = false;
+      if (subheading) subheading.hidden = false;
       shell.classList.remove('is-unavailable');
-      showHeroRoute(data.expedition.modules || []);
-      renderHero(data.expedition);
-      document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
+      if (openCourse) {
+        show(openCourse, true);
+      } else {
+        show(document.getElementById('academy-report-actions'), true);
+        show(document.getElementById('academy-report-tabs'), true);
+        showHeroRoute(data.expedition.modules || []);
+        renderHero(data.expedition);
+        document.getElementById('academy-report-settings').hidden = !data.statisticsReset;
+      }
       updateReset(data.statisticsReset, data.expedition.title);
       var courseLang = data.expedition.defaultLanguage || 'nl';
       var reportLang = langSelect.value || i18n.language;
@@ -1650,13 +1663,17 @@
   });
 
   function clearReport() {
-    clearHero();
     displayedQuery = null;
     exportFilteredBtn.disabled = exportXlsxBtn.disabled = true;
-    show(document.getElementById('academy-report-actions'), false);
-    show(document.getElementById('academy-report-tabs'), false);
-    document.getElementById('academy-report-settings').hidden = true;
-    document.getElementById('academy-report-versions').hidden = true;
+    if (openCourse) {
+      show(openCourse, false);
+    } else {
+      clearHero();
+      show(document.getElementById('academy-report-actions'), false);
+      show(document.getElementById('academy-report-tabs'), false);
+      document.getElementById('academy-report-settings').hidden = true;
+      document.getElementById('academy-report-versions').hidden = true;
+    }
     report.setAttribute('aria-busy', 'false');
     report.hidden = true;
     report.classList.remove('el-resp-updating');

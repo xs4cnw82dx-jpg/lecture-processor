@@ -6,9 +6,10 @@
 {% block body_attrs %} class="el-library-body academy-body" data-expedition-id="{{ expedition_id }}"{% endblock %}
 {% block title %}{{ tr('report.title') }} · xPED Academy{% endblock %}
 {% block body %}
-  {% set shell_title = 'Responses & Pilot Analytics' %}
+  {% set from_results = request.args.get('van') == 'resultaten' %}
   {% include '_academy_header.html' %}
     <main class="app-shell-page el-dash xc-report-shell" id="main-content" tabindex="-1">
+      {% if not from_results %}
       {# The same hero as the other course tabs, so the tab row stays where it is. Until the first answer, the parts
          marked data-reserve keep their place without showing, so nothing moves when the page fills in. #}
       <header class="xc-page-heading xc-course-heading xc-report-hero">
@@ -32,8 +33,17 @@
         <a id="academy-report-versions" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#versies">{{ xped_t('workspace.history.tab') }}</a>
         <a id="academy-report-settings" hidden href="{{ url_for('academy.course', expedition_id=expedition_id) }}#instellingen">{{ xped_t('workspace.settings') }}</a>
       </nav>
-      <div class="ac-report-top">
+      {% endif %}
+      <div class="ac-report-top{% if from_results %} ac-results-detail{% endif %}">
+        {% if from_results %}
+        {% from 'academy/_shell_icons.html' import icon %}
+        <header class="ac-results-heading">
+          <h1 id="el-resp-title" tabindex="-1" translate="no"><span id="el-resp-expedition">{{ tr('report.title') }}</span></h1>
+          <a id="ac-open-course" href="{{ url_for('academy.course', expedition_id=expedition_id) }}" data-reserve>{{ xped_t('report.openCourse') }}{{ icon('chevron',14) }}</a>
+        </header>
+        {% else %}
         <h2 class="xc-report-subheading">{{ tr('report.title') }}</h2>
+        {% endif %}
         <div id="el-response-actions" data-reserve>
           <div class="ac-report-actions">
             <button type="button" class="btn" id="ac-groups-open" aria-haspopup="dialog">{{ xped_t('report.manageGroups') }}</button>
@@ -101,7 +111,7 @@
         <div class="ac-notice-actions">
           <button class="btn small" id="el-resp-retry" type="button" hidden>{{ tr("Try again") }}</button>
           <a class="btn small primary" id="el-signin" href="{{ url_for('academy.signin', next=request.full_path.rstrip('?')) }}" data-sign-in-return hidden>{{ tr("Sign in") }}</a>
-          <a class="btn small" id="el-resp-courses" href="{{ url_for('academy.library') }}" hidden>{{ xped_t('workspace.toCourses') }}</a>
+          <a class="btn small" id="el-resp-courses" href="{{ '/resultaten' if from_results else url_for('academy.library') }}" hidden>{{ xped_t('shell.results') if from_results else xped_t('workspace.toCourses') }}</a>
         </div>
       </div>
       <div class="xc-report-stack">

@@ -95,7 +95,7 @@
   function resultRows(courses) {
     return courses.filter(course => course.role !== 'translate').map(course => {
       const kind = ['presentation', 'hybrid'].includes(course.deliveryMode) ? course.deliveryMode : 'elearning';
-      const href = courseUrl(course.id) + '/resultaten';
+      const href = courseUrl(course.id) + '/resultaten?van=resultaten';
       const badge = node('span', kindNames[kind], 'ac-kind-badge');
       badge.dataset.kind = kind;
       const [state, label] = courseStatus(course);
@@ -126,7 +126,7 @@
         const total = Number(coverage.total) || 0;
         const ready = Math.max(0, (Number(coverage.translated) || 0) - (Number(coverage.needsReview) || 0));
         const review = Number(coverage.needsReview) || 0;
-        const href = courseUrl(course.id) + '/bewerken?modus=vertalen&taal=' + language;
+        const href = courseUrl(course.id) + '/bewerken?modus=vertalen&taal=' + language + '&van=vertalingen';
         const reviewCell = review ? node('span', uiText('count.needsReview', { count: review }), 'ac-review-flag') : node('span', '—');
         let due = node('span', '—');
         if (course.dueDate) {

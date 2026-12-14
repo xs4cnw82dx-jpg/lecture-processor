@@ -1680,6 +1680,7 @@
     "report.noGroupsText": "Fügen Sie oben eine Gruppe hinzu. Jede Gruppe erhält einen eigenen Teilnahmelink, sodass Sie die Ergebnisse pro Klasse oder Team sehen.",
     "report.noSharedAnswers": "Für diesen Schritt wurden keine Antworten geteilt.",
     "report.noStepTime": "Für diesen Schritt wurde noch keine Zeit gemessen.",
+    "report.openCourse": "Expedition öffnen",
     "report.openEditor": "Im Editor öffnen",
     "report.previous": "Zurück",
     "report.previousReached": "Vorherigen Schritt erreicht",
