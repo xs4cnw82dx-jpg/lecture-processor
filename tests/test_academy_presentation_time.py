@@ -99,6 +99,21 @@ def test_no_guesses_for_older_rooms_backwards_clocks_or_idle_sessions(room):
     assert _times(db) == expected
 
 
+def test_a_late_end_before_cleanup_cannot_restore_expired_presentation_time(room):
+    client, db, code, change = room
+    _vote(client, code)
+    change(10, status='ended')
+    expected = {reporting.meeting_id(_responses(db)[0]): {'stp_1': 10}}
+    assert _times(db) == expected
+    change(live.ENDED_SESSION_DAYS * 86400, status='ended')
+    assert _times(db) == expected
+    change(live.ENDED_SESSION_DAYS * 86400 + 1, status='ended')
+    assert _times(db) == {}
+    change(1, status='ended')
+    assert _times(db) == {}
+    assert len(_responses(db)) == 1
+
+
 def test_a_clock_correction_while_paused_cannot_repeat_an_interval(room):
     client, db, code, change = room
     _vote(client, code)

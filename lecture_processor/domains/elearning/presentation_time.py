@@ -11,7 +11,7 @@ def _running_step(session):
     return ''
 
 
-def advance(course, current, updated, slides, idle_limit):
+def advance(course, current, updated, slides, *, idle_limit, cutoff):
     """Close the previous interval when the presenter steers the room, in the same transaction.
 
     Only two observations of a running clock establish time on screen. Never reconstruct
@@ -19,7 +19,9 @@ def advance(course, current, updated, slides, idle_limit):
     """
     scope = reporting.response_scope(course)[1]
     previous = current.get('presentationTime') or {}
-    if previous.get('scope') != scope:
+    # A late action can refresh the room's timestamp before cleanup runs.
+    # Use its timestamp before the action to keep expired totals out of reports.
+    if previous.get('scope') != scope or (current.get('updatedAt') or 0) < cutoff:
         previous = {}
     share = course.get('share') or {}
     version = (share.get('collectionVersion') or '1') if model.collects_responses(share) else None
