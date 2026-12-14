@@ -1404,8 +1404,17 @@
   if (academyPlayer) {
     var restartDialog = document.getElementById('el-restart-dialog');
     var restartConfirm = document.getElementById('el-restart-confirm');
-    restartConfirm.addEventListener('click', function () {
+    var restartTap = null;
+    restartConfirm.addEventListener('click', function (event) {
       if (!restartDialog.open || restartDialog.hasAttribute('data-closing')) return;
+      // Large text can put Confirm under the opening finger. WebKit reports both taps as single clicks.
+      // Ignore a rapid repeat within half a touch target, never a keyboard or assistive activation.
+      if (restartTap && event.detail && event.timeStamp - restartTap.at < 500 &&
+          Math.hypot(event.clientX - restartTap.x, event.clientY - restartTap.y) <= 24) {
+        restartTap.at = event.timeStamp;
+        restartDialog.querySelector('[autofocus]').focus({ preventScroll: true });
+        return;
+      }
       restartCourse();
       // Close the hidden route first. Otherwise a held Enter can reopen the prompt as the route fades.
       routeDialog.close();
@@ -1447,8 +1456,9 @@
       resetB.appendChild(document.createTextNode(Model.ui(state.lang, 'replayFresh')));
       if (academyPlayer) {
         resetB.setAttribute('aria-haspopup', 'dialog');
-        resetB.addEventListener('click', function () {
+        resetB.addEventListener('click', function (event) {
           if (routeDialog.hasAttribute('data-closing')) return;
+          restartTap = event.detail ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
           restartDialog.querySelector('[data-restart-sharing]').hidden = !state.exp.shareOptions?.collectResponses;
           restartConfirm.textContent = Model.ui(state.lang, 'replayFresh');
           // Safari does not focus a tapped button. Give Cancel and Escape a consistent place to return.
