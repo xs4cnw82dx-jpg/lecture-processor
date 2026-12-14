@@ -222,3 +222,27 @@ test('saving never moves the active field on a small phone', async ({ academyPag
   expect(Math.abs(await top() - before)).toBeLessThan(1);
   await expect(field).toBeFocused();
 });
+
+test('undo restores the last text in a field even after clearing and saving it in reverse', async ({academyPage: page, academyOrigin, request}) => {
+  const { editor, read } = await openCourse(academyOrigin, request);
+  await page.goto(editor);
+  await page.getByRole('button', { name: 'Talen omwisselen' }).click();
+  const field = page.locator(subtitle + ' textarea');
+  await expect(field).toHaveValue('Ondertitel');
+  await field.fill('');
+  await expect.poll(async () => (await read()).startPage.subtitle.nl || '').toBe('');
+  await page.keyboard.press('Meta+z');
+  await expect(field).toHaveValue('Ondertitel');
+  await expect.poll(async () => (await read()).startPage.subtitle.nl).toBe('Ondertitel');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(field).toHaveValue('');
+});
+
+test('the first visible back link already returns to the translations tab', async ({academyPage: page, academyOrigin, request}) => {
+  const { editor } = await openCourse(academyOrigin, request);
+  await page.route(/\/static\/js\/elearning-builder(\.min)?\.js(\?.*)?$/, route => route.abort());
+  await page.goto(editor + '&tab=vertalingen');
+  await page.locator('#el-back-link').click();
+  await expect(page).toHaveURL(editor.split('/bewerken')[0] + '#vertalingen');
+  await expect(page.locator('#xc-vertalingen')).toBeVisible();
+});

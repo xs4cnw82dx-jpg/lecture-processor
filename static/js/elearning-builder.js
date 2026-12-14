@@ -7791,7 +7791,8 @@
   }
 
   function applyPendingTranslations(course, target) {
-    Model.extractTranslationRows(course, state.trSource, target).forEach(function (row) {
+    var pending = academyUi ? new Set(Object.keys(state.trPendingTexts)) : null;
+    Model.extractTranslationRows(course, state.trSource, target, pending).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingTexts, row.key)) return;
       if (academyUi) window.XpedTranslation.apply(row, target, state.trPendingTexts[row.key], state.trPendingReviews[row.key]);
       else row.locObj[target] = state.trPendingTexts[row.key];
@@ -8555,7 +8556,9 @@
         var rowExp = state.exp;
         var targetLang = state.trTarget;
         function updateLocalizedText(value, review, event) {
-          var activeRow = rowExp === state.exp ? row : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).find(function (item) { return item.key === row.key; });
+          var activeRow = rowExp === state.exp ? row : Model.extractTranslationRows(
+            state.exp, state.trSource, state.trTarget, academyUi ? new Set([row.key]) : null
+          ).find(function (item) { return item.key === row.key; });
           if (academyUi) {
             if (!activeRow || targetLang !== state.trTarget) return;
             translationEdits.edit(activeRow, value, review, event);
@@ -11436,8 +11439,6 @@
   }
 
   if (academyUi && !grantToken) {
-    var originTab = urlParams.get('tab');
-    if (backLink.pathname !== '/vertalingen' && ['overzicht', 'delen', 'vertalingen', 'instellingen', 'versies'].includes(originTab)) backLink.hash = originTab;
   }
   // Escape closes what is open, or lets go of the chosen block. It never leaves the editor.
   var menuWasOpen = false;

@@ -14,6 +14,8 @@
 {% block title %}{% if initial_mode == 'translate' %}{{ 'Übersetzen' if academy_locale == 'de' else 'Vertalen' }}{% else %}{{ 'Expedition bearbeiten' if academy_locale == 'de' else 'Expeditie bewerken' }}{% endif %} · xPED Academy{% endblock %}
 {% block body %}
   {% set back_to_course = expedition_id and not grant_token %}
+  {% set tab = request.args.get('tab') %}
+  {% set course_tab = tab if tab in ['overzicht', 'delen', 'vertalingen', 'instellingen', 'versies'] else none %}
   {% set from_translations = back_to_course and initial_mode == 'translate' and request.args.get('van') == 'vertalingen' and request.args.get('from') != 'responses' %}
   {% if not grant_token %}
     {% set academy_editor_focus = true %}
@@ -31,7 +33,7 @@
         <a href="/vertalingen" class="el-icon-btn" id="el-back-link" aria-label="{{ xped_t('builder.returnTo', course=xped_t('shell.translations')) }}"><span>{{ xped_t('shell.translations') }}</span></a>
         {% else %}
         {% if back_to_course %}<a class="ac-editor-library" href="{{ url_for('academy.library') }}">{{ tr("Expeditions") }}</a>{{ icon('chevron',12) }}{% endif %}
-        <a href="{{ url_for('academy.course', expedition_id=expedition_id) if back_to_course else url_for('academy.library') }}" class="el-icon-btn" id="el-back-link" aria-label="{{ back_label }}" title="{{ back_label }}"><span>{{ xped_copy('Expeditie','Expedition') if back_to_course else tr("Expeditions") }}</span></a>
+        <a href="{{ url_for('academy.course', expedition_id=expedition_id, _anchor=course_tab) if back_to_course else url_for('academy.library') }}" class="el-icon-btn" id="el-back-link" aria-label="{{ back_label }}" title="{{ back_label }}"><span>{{ xped_copy('Expeditie','Expedition') if back_to_course else tr("Expeditions") }}</span></a>
         {% endif %}
         {% if back_to_course %}<span class="ac-editor-view" aria-current="page">{{ tr("Translate") if initial_mode == 'translate' else tr("Preview") if initial_mode == 'preview' else tr("shell.edit") }}</span>{% endif %}
       </nav>

@@ -84,7 +84,7 @@
       const from = redo ? stack.redo : stack.undo;
       const entry = from.pop();
       if (!entry) return;
-      const row = root.XpedElearningModel.extractTranslationRows(state.exp, state.trSource, state.trTarget)
+      const row = root.XpedElearningModel.extractTranslationRows(state.exp, state.trSource, state.trTarget, new Set([entry.key]))
         .find(item => item.key === entry.key);
       if (!row || row.source !== entry.source || entry.primary !== state.exp.defaultLanguage
           || !same(field(row), redo ? entry.before : entry.after)) {
