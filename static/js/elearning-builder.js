@@ -302,6 +302,13 @@
     },
   });
   if (academyUi) {
+    // In WebKit a mouse press can blur the text before the click reaches a
+    // glossary suggestion or review button. Keep the filtered row in place.
+    translateRowsEl.addEventListener('mousedown', function (event) {
+      if (event.button !== 0 || state.trFilter === 'all') return;
+      var row = event.target.closest('.el-tr-row');
+      if (row && row.contains(document.activeElement) && event.target.closest('button')) event.preventDefault();
+    });
     var swapLanguages = document.getElementById('el-tr-swap');
     swapLanguages.addEventListener('click', async function () {
       if (!canEditStructure() || !state.exp || state.grantTargetLang || state.mode !== 'translate' || swapLanguages.disabled) return;
@@ -8058,7 +8065,54 @@
     }
   }
 
+  // Keep the dialog's changes out of the draft until the revision-checked save succeeds.
+  // A translator can have submitted work between opening the dialog and saving the terms.
+  function saveGlossary(before, next) {
+    writing = writing.then(async function () {
+      if (leavingAccount || !canEditStructure() || !state.leaseToken) return uiText('glossary.noTurn');
+      if (resolveConflict || state.trConflict || savedVersion !== saveVersion) return uiText('glossary.resolve');
+      if (hasPendingTranslations()) {
+        clearTimeout(state.trSaveTimer);
+        if (!await persistTranslations() || hasPendingTranslations()) return uiText('glossary.resolve');
+      }
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (leavingAccount || !state.leaseToken) return uiText('glossary.noTurn');
+        if (JSON.stringify(before) !== JSON.stringify(state.exp.glossary || [])) return uiText('glossary.changed');
+        var body = JSON.stringify(Object.assign({}, acceptedCourse, {
+          glossary: next, lease_token: state.leaseToken, base_revision: acceptedCourse.revision,
+        }));
+        try {
+          var res = await api(courseUrl(), { method: 'PUT', body: body });
+          acceptedCourse = res.expedition;
+          var saved = acceptedCourse.glossary;
+          state.exp.glossary = clone(saved);
+          state.exp.revision = acceptedCourse.revision;
+          state.exp.updated_at = acceptedCourse.updated_at;
+          // Undoing a slide change in Maken must not undo the glossary agreement.
+          state.undoStack.concat(state.redoStack).forEach(function (entry) {
+            entry.snapshot.glossary = clone(saved);
+          });
+          showCourseSize(res);
+          renderTranslateGlossary();
+          return '';
+        } catch (err) {
+          if (err.status !== 409 || attempt) return uiText('glossary.failed');
+          // Re-read the course only when our revision went stale. Never take another editor's turn.
+          await acquireLease(false);
+        }
+      }
+    }).catch(function () { return uiText('glossary.failed'); });
+    return writing;
+  }
+
   function renderTranslateGlossary() {
+    if (academyUi && window.XpedCourseGlossary) {
+      window.XpedCourseGlossary.render({
+        entries: state.exp.glossary || [], source: state.trSource, target: state.trTarget,
+        editable: canEditStructure() && !!state.leaseToken, save: saveGlossary, notify: showToast,
+      });
+      return;
+    }
     var body = document.getElementById('el-tr-glossary-body');
     var sum = document.getElementById('el-tr-glossary-summary');
     if (!body) return;
@@ -8407,8 +8461,6 @@
     document.getElementById('el-tr-toggle-preview').setAttribute('aria-pressed', String(state.trShowPreview));
     translatePreviewPane.hidden = !state.trShowPreview;
     translateSplit.classList.toggle('no-preview', !state.trShowPreview);
-    renderTranslateGlossary();
-
     var rows = Model.extractTranslationRows(state.exp, state.trSource, state.trTarget);
     updateTranslationProgress(rows);
     if (academyUi) {
@@ -8450,6 +8502,7 @@
       box.append(stg, desc);
       if (state.trFilter !== 'all') box.appendChild(showAllBtn);
       translateRowsEl.appendChild(box);
+      renderTranslateGlossary();
       renderTranslateMediaOverrides();
       renderTranslatePreview();
       return;
@@ -8661,6 +8714,7 @@
       translateRowsEl.appendChild(det);
     });
 
+    renderTranslateGlossary();
     renderTranslateMediaOverrides();
     renderTranslatePreview();
   }
@@ -9935,6 +9989,7 @@
     readOnlyShown = reading;
     watchTurn();
     if (changed && reading) closeEditingDialogs();
+    if (changed && drawn && state.mode === 'translate') renderTranslateGlossary();
     return changed;
   }
   /* When the editing turn goes elsewhere, what was open to change the course closes: adding a block or a station,

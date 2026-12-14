@@ -64,10 +64,14 @@
     {% endif %}
     {% if not academy_mode %}<p class="el-tr-shortcut-hint"><kbd>{{ tr("Ctrl") }}</kbd>/<kbd>{{ tr("Cmd") }}</kbd> + <kbd>{{ tr("Enter") }}</kbd> {{ tr("moves to the next missing translation.") }}</p>{% endif %}
 
+    {% if academy_mode %}
+    {% include 'academy/builder_glossary.html' %}
+    {% else %}
     <details class="el-tr-glossary" id="el-tr-glossary">
       <summary><span>{{ tr("Pain-Education Glossary") }}</span><span class="xped-caption" id="el-tr-glossary-summary">{{ tr("Shared key terms") }}</span></summary>
       <div class="el-tr-glossary-body" id="el-tr-glossary-body"></div>
     </details>
+    {% endif %}
 
     <div class="el-translate-split" id="el-translate-split">
       <div>
