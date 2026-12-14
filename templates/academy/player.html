@@ -21,6 +21,14 @@
   <footer class="academy-player-footer"><a href="{{ url_for('academy.player_privacy', share_token=share_token, lang=academy_locale, cohort=group) }}">{{ tr("Privacy") }}</a></footer>
 
   {% include 'elearning/player_route_dialog.html' %}
+  <dialog class="el-dialog el-restart-dialog" id="el-restart-dialog" aria-labelledby="el-restart-title" aria-describedby="el-restart-description">
+    <h2 id="el-restart-title">{{ xped_t('learnerProgress.restartTitle') }}</h2>
+    <p id="el-restart-description">{{ xped_t('learnerProgress.restartBody') }} <span data-restart-sharing hidden>{{ xped_t('learnerProgress.restartSharing') }}</span></p>
+    <form method="dialog" class="el-restart-actions">
+      <button type="button" class="xped-btn xped-btn-primary" id="el-restart-confirm"></button>
+      <button type="submit" class="xped-btn xped-btn-secondary" autofocus>{{ tr("Cancel") }}</button>
+    </form>
+  </dialog>
   {% if academy_initial_course %}<script type="application/json" id="academy-initial-course">{{ academy_initial_course|tojson }}</script>{% endif %}
   {% if phone_preview|default(false) %}<script src="{{ academy_script('js/academy-phone-frame.js') }}"></script>{% endif %}
   <script src="{{ url_for('static', filename=elearning_model_js) }}"></script>

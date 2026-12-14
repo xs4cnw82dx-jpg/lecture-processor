@@ -1384,6 +1384,36 @@
     updateProgressBar();
   }
 
+  function restartCourse() {
+    setConsent(null);
+    state.answers = Object.create(null);
+    state.peerDisclosureTypes = Object.create(null);
+    state.stepComments = [];
+    state.pilotSent = false;
+    state.navHistory = [];
+    state.visitedStepIds = [];
+    state.completedModuleIds = [];
+    state.modIdx = 0;
+    state.stepIdx = 0;
+    state.lastModIdx = 0;
+    state.lastStepIdx = 0;
+    state.view = 'start';
+    saveLocalProgress();
+  }
+
+  if (academyPlayer) {
+    var restartDialog = document.getElementById('el-restart-dialog');
+    var restartConfirm = document.getElementById('el-restart-confirm');
+    restartConfirm.addEventListener('click', function () {
+      if (!restartDialog.open || restartDialog.hasAttribute('data-closing')) return;
+      restartCourse();
+      // Close the hidden route first. Otherwise a held Enter can reopen the prompt as the route fades.
+      routeDialog.close();
+      restartDialog.close();
+      showCurrentView();
+    });
+  }
+
   homeBtn.addEventListener('click', function () { state.view = 'start'; showCurrentView(); });
   mapBtn.addEventListener('click', function () {
     if (!state.exp) return;
@@ -1415,23 +1445,22 @@
       resetB.className = 'xped-btn xped-btn-ghost';
       resetB.appendChild(Icons.icon('refresh', 15));
       resetB.appendChild(document.createTextNode(Model.ui(state.lang, 'replayFresh')));
-      resetB.addEventListener('click', function () {
-        setConsent(null);
-        state.answers = Object.create(null);
-        state.peerDisclosureTypes = Object.create(null);
-        state.stepComments = [];
-        state.pilotSent = false;
-        state.navHistory = [];
-        state.visitedStepIds = [];
-        state.completedModuleIds = [];
-        state.modIdx = 0;
-        state.stepIdx = 0;
-        state.lastModIdx = 0;
-        state.lastStepIdx = 0;
-        state.view = 'start';
-        saveLocalProgress();
-        Icons.closeDialogAnimated(routeDialog).then(showCurrentView);
-      });
+      if (academyPlayer) {
+        resetB.setAttribute('aria-haspopup', 'dialog');
+        resetB.addEventListener('click', function () {
+          if (routeDialog.hasAttribute('data-closing')) return;
+          restartDialog.querySelector('[data-restart-sharing]').hidden = !state.exp.shareOptions?.collectResponses;
+          restartConfirm.textContent = Model.ui(state.lang, 'replayFresh');
+          // Safari does not focus a tapped button. Give Cancel and Escape a consistent place to return.
+          resetB.focus({ preventScroll: true });
+          restartDialog.showModal();
+        });
+      } else {
+        resetB.addEventListener('click', function () {
+          restartCourse();
+          Icons.closeDialogAnimated(routeDialog).then(showCurrentView);
+        });
+      }
       foot.appendChild(resetB);
       routeBody.appendChild(foot);
     }
