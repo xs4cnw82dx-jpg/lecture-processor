@@ -10,6 +10,9 @@
   ('/resultaten', 'chart',xped_t('shell.results')),
   ('/vertalingen', 'translate',xped_t('shell.translations')),
   ('/team', 'team', 'Team')] %}
+{% set utility_links = [
+  ('/hulp', 'help', xped_t('shell.help')),
+  ('/instellingen', 'settings', xped_t('shell.settings'))] %}
 {% set current = '/expedities' if courses or path == '/physio/elearning' else '/instellingen' if path in ['/account','/instellingen'] else path %}
 {% set labels = {'/':xped_t('shell.home'),'/expedities':xped_t('shell.courses'),'/resultaten':xped_t('shell.results'),'/vertalingen':xped_t('shell.translations'),'/tekeningen':xped_t('shell.drawings'),'/team':'Team','/hulp':xped_t('shell.help'),'/instellingen':xped_t('shell.settings')} %}
 {% macro brand(on_header=false) %}
@@ -35,8 +38,9 @@
     {% for href, glyph, label in sections %}<a class="ac-route" href="{{ href }}"{% if href == '/team' %} data-ac-unavailable hidden{% endif %} {% if current == href %}aria-current="{{ 'location' if courses else 'page' }}"{% endif %} title="{{ label }}">{{ icon(glyph) }}<span>{{ label }}</span></a>{% endfor %}
   </nav>
   <div class="ac-rail-bottom">
-    <a class="ac-route" href="/hulp" title="{{ xped_t('shell.help') }}" {% if current == '/hulp' %}aria-current="page"{% endif %}>{{ icon('help') }}<span>{{ xped_t('shell.help') }}</span></a>
-    <a class="ac-route" href="/instellingen" title="{{ xped_t('shell.settings') }}" {% if current == '/instellingen' %}aria-current="page"{% endif %}>{{ icon('settings') }}<span>{{ xped_t('shell.settings') }}</span></a>
+    {% for href, glyph, label in utility_links %}
+    <a class="ac-route" href="{{ href }}" title="{{ label }}" {% if current == href %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+    {% endfor %}
     <button class="ac-route ac-fold" id="ac-fold" type="button" aria-controls="ac-rail" aria-expanded="true" data-expand="{{ xped_t('shell.expand') }}" data-collapse="{{ xped_t('shell.collapse') }}">{{ icon('rail') }}<span>{{ xped_t('shell.collapse') }}</span></button>
   </div>
 </aside>
@@ -76,7 +80,7 @@
   <div class="ac-search-input">{{ icon('search') }}<label class="sr-only" for="ac-jump" id="ac-search-label">{{ xped_t('shell.search') }}</label><input id="ac-jump" type="text" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-finder-options" placeholder="{{ xped_t('shell.searchHint') }}" autocomplete="off"><button type="button" class="ac-icon" data-ac-close-search aria-label="{{ xped_t('shell.closeSearch') }}">{{ icon('close',16) }}</button></div>
   <div id="ac-finder-options" role="listbox" data-ac-pages class="ac-search-results" aria-label="{{ xped_t('shell.searchResults') }}">
     <div data-ac-recent hidden></div>
-    {% for href, glyph, label in sections + [('/instellingen','settings',xped_t('shell.settings'))] %}<a role="option" id="ac-page-choice-{{ loop.index }}" aria-selected="false" tabindex="-1" href="{{ href }}"{% if href in ('/team','/resultaten','/vertalingen') %} data-ac-unavailable hidden{% endif %}>{{ icon(glyph,18) }}<span>{{ label }}</span></a>{% endfor %}
+    {% for href, glyph, label in sections + utility_links %}<a role="option" id="ac-page-choice-{{ loop.index }}" aria-selected="false" tabindex="-1" href="{{ href }}"{% if href in ('/team','/resultaten','/vertalingen') %} data-ac-unavailable hidden{% endif %}>{{ icon(glyph,18) }}<span>{{ label }}</span></a>{% endfor %}
     <div data-ac-matches></div>
   </div>
   <p hidden role="status" data-ac-no-results>{{ xped_t('shell.noPages') }}</p>

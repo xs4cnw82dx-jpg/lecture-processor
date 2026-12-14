@@ -27,10 +27,10 @@ test.beforeEach(async ({page, academyOrigin}) => {
   });
 });
 
-async function showFinder(page) {
+async function showFinder(page, name = 'Zoek een pagina') {
   await page.waitForLoadState('load');
   await page.keyboard.press('Control+k');
-  const finder = page.getByRole('dialog', {name:'Zoek een pagina'});
+  const finder = page.getByRole('dialog', {name});
   await expect(finder).toBeVisible();
   return finder;
 }
@@ -38,6 +38,24 @@ async function showFinder(page) {
 function payload(title, admin = true) {
   return {canCreate:admin, studioAdmin:admin, items:title ? [{type:'course',course:courseId,title,role:'owner'}] : [],
     people:admin ? [memberEmail] : []};
+}
+
+for (const [language, search, help] of [['nl', 'Zoek een pagina', 'Hulp'], ['de', 'Seite suchen', 'Hilfe']]) {
+  test('Finder opens Help by keyboard in ' + language, async ({page, academyOrigin}) => {
+    await page.context().addCookies([{name:'xped-language', value:language, url:academyOrigin}]);
+    await page.route('**/api/academy/navigation', route => route.fulfill({json:payload('', false)}));
+    await page.goto(academyOrigin + '/instellingen');
+    const finder = await showFinder(page, search);
+    const query = finder.getByRole('combobox');
+    await query.fill(help.toLowerCase());
+    const option = finder.getByRole('option', {name:help, exact:true});
+    await expect(option).toBeVisible();
+    await query.press('ArrowDown');
+    await expect(option).toHaveAttribute('aria-selected', 'true');
+    await query.press('Enter');
+    await expect(page).toHaveURL(academyOrigin + '/hulp');
+    await expect(page.getByRole('heading', {name:help, level:1})).toBeVisible();
+  });
 }
 
 test('Finder explains an unavailable directory and retries the same search', async ({page, academyOrigin}) => {
