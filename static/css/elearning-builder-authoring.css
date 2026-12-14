@@ -313,6 +313,11 @@
   .ac-pv-head h2 { flex-basis: 100%; font-size: 1.05rem; }
   .ac-pv-tools { margin-inline-start: 0; }
 }
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  /* The 19px side margin fits the shorter Academy slide entrance in both directions. */
+  [data-product="academy"] #el-preview-container > .xped-card.anim-next { animation-name: xp-slide-in-next; }
+  [data-product="academy"] #el-preview-container > .xped-card.anim-prev { animation-name: xp-slide-in-prev; }
+}
 
 /* The preview keeps the phone's screen size and scales the whole drawing to the available space. */
 #el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }

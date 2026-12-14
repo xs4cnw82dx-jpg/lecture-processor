@@ -47,6 +47,16 @@ test('opening the preview on a phone still allows choosing a device after wideni
   const step = page.frameLocator('.ac-phone-device iframe').locator('.xped-step-title');
   await expect(page.locator('#el-preview-container .xped-step-title')).toBeVisible();
   await expect(devices).toBeHidden();
+  // Sample the start of the entrance too. An oversized first frame can leave a horizontal scrollbar.
+  const sideways = await page.locator('#el-preview-container > .xped-card').evaluate(card => {
+    const animations = card.getAnimations();
+    for (const animation of animations) animation.currentTime = 0;
+    const stage = card.closest('.el-stage');
+    const overflow = Math.max(stage.scrollWidth - stage.clientWidth, card.getBoundingClientRect().right - innerWidth);
+    for (const animation of animations) animation.finish();
+    return overflow;
+  });
+  expect(sideways).toBeLessThanOrEqual(1);
 
   await resize(1280);
   await expect(phone).toBeVisible();
