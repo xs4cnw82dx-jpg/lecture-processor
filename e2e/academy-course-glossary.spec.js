@@ -35,6 +35,27 @@ async function open(page) {
   return section;
 }
 
+test('a phone keeps both term fields and Save above the keyboard and browser bar', async ({ academyPage: page, academyOrigin, request }) => {
+  const { url, read } = await course(request, academyOrigin);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url);
+  const section = await open(page);
+  await button(section, 'Begrip toevoegen').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Nederlands').fill('Beweegpauze');
+  await dialog.getByLabel('Duits').fill('Bewegungspause');
+  const save = button(dialog, 'Opslaan');
+  // Mobile Safari keeps the layout viewport tall. With the keyboard open, 369 px
+  // remained visible in the simulator, including the floating browser controls.
+  await expect.poll(async () => {
+    const box = await save.boundingBox();
+    return box.y + box.height;
+  }).toBeLessThanOrEqual(369 - 44);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect((await read()).glossary).toContainEqual(expect.objectContaining({ nl: 'Beweegpauze', de: 'Bewegungspause' }));
+});
+
 test('terms are agreed for one course, searchable in both languages and absent from participant data', async ({ academyPage: page, academyOrigin, request }) => {
   const { url, read, share } = await course(request, academyOrigin);
   await page.goto(url);
