@@ -815,7 +815,9 @@
 
 /* The course's vocabulary stays searchable in both directions. */
 [data-product="academy"] .el-tr-glossary > summary { gap: 10px; }
-[data-product="academy"] .el-tr-glossary > summary:focus-visible { border-radius: inherit; outline-offset: -4px; }
+[data-product="academy"] #el-tr-glossary > summary:focus-visible {
+  border-radius: var(--ac-radius-surface); outline-offset: -4px;
+}
 [data-product="academy"] #el-tr-glossary-summary {
   margin-inline-end: auto; font-weight: var(--xped-weight-medium); color: var(--theme-muted-strong);
 }
