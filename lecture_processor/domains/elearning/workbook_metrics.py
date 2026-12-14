@@ -11,6 +11,7 @@ class Metrics:
         self.reader = reader
         self.rows = rows
         self.meetings = reporting.meeting_summary(rows)
+        self.live_selection = False
         self.meeting_numbers = {meeting['id']: n for n, meeting in enumerate(self.meetings, 1)}
         self.own = [row for row in rows if not row.get('meeting')]
         self.completed = sum(bool(row.get('completed')) for row in self.own)
@@ -34,10 +35,12 @@ class Metrics:
         visits = Counter(sid for row in rows for sid in set(row.get('visitedStepIds') or []))
         self.steps = []
         self.step_numbers = {}
-        self.station_steps = {}
-        for m, module in enumerate(reporting.visible_modules(reader.course), 1):
-            ids = self.station_steps[module['id']] = []
-            for s, step in enumerate(module.get('steps', []), 1):
+        self.station_steps = []
+        route = reporting.route_steps(reporting.visible_modules(reader.course))
+        for m, (module, steps) in enumerate(route, 1):
+            ids = []
+            self.station_steps.append(ids)
+            for s, step in enumerate(steps, 1):
                 sid = step['id']
                 ids.append(sid)
                 self.step_numbers[sid] = f'{m}.{s}'
@@ -86,6 +89,7 @@ class Metrics:
                 labels.append(self.reader.t('workbook.summary.groupChoice', name=self.reader.group({'cohort': slug})))
         if len(labels) > 5:
             labels = [f"{self.reader.t('workbook.summary.groups')} ({len(labels)})"]
+        self.live_selection = bool(meetings) or args.get('kind') == 'live'
         if meetings:
             labels.append(self.reader.t('workbook.summary.meetingChoice', count=len(meetings)))
         if args.get('kind') in ('live', 'self'):
@@ -185,7 +189,7 @@ class Metrics:
             if self.timed:
                 times = reporting.measured_seconds(row) if not row.get('meeting') else {}
                 line.append(sum(times.get(sid, 0) for sid in self.step_numbers) or '')
-                line.extend(sum(times.get(sid, 0) for sid in ids) or '' for ids in self.station_steps.values())
+                line.extend(sum(times.get(sid, 0) for sid in ids) or '' for ids in self.station_steps)
                 line.extend(times.get(sid, '') for sid in self.step_numbers)
             yield line
 

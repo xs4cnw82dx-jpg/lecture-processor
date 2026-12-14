@@ -9,7 +9,7 @@ from tempfile import SpooledTemporaryFile
 from zoneinfo import ZoneInfo
 
 from werkzeug.utils import secure_filename
-from lecture_processor.domains.elearning import model
+from lecture_processor.domains.elearning import balance, model
 from lecture_processor.domains.shared import sanitize_csv_row
 
 
@@ -97,8 +97,36 @@ def iter_placed_rows(course, rows):
         yield {**row, 'cohort': group, 'meeting': meeting}
 
 
+def answer_present(block, value):
+    """Distinguish a cleared selection from a submitted answer, including a score of zero."""
+    if value in (None, '', [], {}):
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return any(isinstance(item, str) and item.strip() for item in value)
+    if isinstance(value, dict):
+        kind = block.get('type')
+        if kind == 'balance_scale':
+            return any(balance.points(block, value))
+        if kind == 'mini_plan':
+            return any(value.get(key) for key in ('ids', 'custom', 'selected', 'customGoal'))
+        if kind == 'profile_form':
+            return any(value.values())
+    return True
+
+
 def place_rows(course, rows):
-    return list(iter_placed_rows(course, rows))
+    """Remove cleared answers from the Academy report and its downloads, keeping attendance."""
+    blocks = {b['id']: b for mod in course.get('modules', []) for step in mod.get('steps', [])
+              for b in step.get('blocks', [])}
+    placed = list(iter_placed_rows(course, rows))
+    for row in placed:
+        answers = row.get('answers') or {}
+        cleared = {key for key, value in answers.items() if not answer_present(blocks.get(key, {}), value)}
+        if cleared:
+            row['answers'] = {key: value for key, value in answers.items() if key not in cleared}
+    return placed
 
 
 def meeting_summary(rows):
@@ -233,9 +261,11 @@ def _grade(block, answer):
     if block['type'] == 'myth_fact':
         return answer == data.get('correctAnswer', 'myth')
     if block['type'] in ('mcq', 'image_choice') and data.get('graded', block['type'] == 'mcq'):
-        correct = {opt['id'] for opt in data.get('options', []) if opt.get('isCorrect')}
+        options = {opt['id']: opt.get('isCorrect') for opt in data.get('options', [])}
+        correct = {key for key, right in options.items() if right}
         selected = answer if isinstance(answer, list) else [answer]
-        if not correct or not all(isinstance(choice, str) for choice in selected):
+        # An earlier version may have offered choices outside today's answer key.
+        if not correct or not all(isinstance(choice, str) and choice in options for choice in selected):
             return None
         if (block.get('settings') or {}).get('allowMultiple'):
             return set(selected) == correct
@@ -248,15 +278,35 @@ def visible_modules(course):
     return [module for module in course.get('modules', []) if module.get('visibleToLearners', True)]
 
 
+def route_steps(modules):
+    """Use the first occurrence of an old repeated step ID for progress and timing only."""
+    # The technical sheet also lists hidden steps. A hidden copy of a visible
+    # step cannot take the time assigned to it on the learner's route.
+    visible = {step['id'] for m in modules if m.get('visibleToLearners', True) for step in m.get('steps', [])}
+    seen = set()
+    for module in modules:
+        steps = []
+        for step in module.get('steps', []):
+            if step['id'] not in seen and (module.get('visibleToLearners', True) or step['id'] not in visible):
+                seen.add(step['id'])
+                steps.append(step)
+        yield module, steps
+
+
 def course_metrics(course, rows, funnel, block_stats):
     """Reach, progression and drop-off use sets of the same sessions, even when steps were skipped.
 
     Only stations learners can see are in the route. Someone in a live meeting reaches only the
     slides they answered, so they count for reach and answers but not for continuing or dropping off.
     """
-    modules = visible_modules(course)
-    order = [step for module in modules for step in module.get('steps', [])]
+    route = list(route_steps(visible_modules(course)))
+    order = [step for _, steps in route for step in steps]
     positions = {step['id']: n for n, step in enumerate(order)}
+    if len(funnel) > len(positions):
+        first = {}
+        for line in funnel:
+            first.setdefault(line['stepId'], line)
+        funnel[:] = first.values()
     visitors = {sid: set() for sid in positions}
     own_visitors = {sid: set() for sid in positions}
     continued = {sid: set() for sid in positions}
@@ -309,14 +359,16 @@ def course_metrics(course, rows, funnel, block_stats):
                     timeHistogram=[{'fromSeconds': start, 'sessionCount': bins[start]} for start in sorted(bins)])
         previous = own_visitors[sid]
     stations = []
-    for module in modules:
-        ids = [step['id'] for step in module.get('steps', [])]
+    for module, steps in route:
+        ids = [step['id'] for step in steps]
         reached = set().union(*(visitors[sid] for sid in ids))
-        advanced = continued[ids[-1]] if ids else set()
+        # An unfinished learner stops at just their furthest visited step. Someone
+        # can finish or reach a later station without visiting this station's last step.
+        stopped = sum(len(own_visitors[sid]) - len(continued[sid]) for sid in ids)
         totals = [sum(value.get(sid, 0) for sid in ids) for value in times]
         own_reached = set().union(*(own_visitors[sid] for sid in ids))
         stations.append(dict(activeSecondsTotal=sum(totals), moduleId=module['id'], moduleTitle=module.get('title', {}), reached=len(reached),
-                             continued=len(advanced), lost=len(own_reached - advanced), ownReached=len(own_reached),
+                             continued=len(own_reached) - stopped, lost=stopped, ownReached=len(own_reached),
                              comments=sum(comments[sid] for sid in ids), correctAnswers=sum(scores[sid] for sid in ids),
                              gradedAnswers=sum(graded[sid] for sid in ids), estimatedMinutes=module.get('estimatedMinutes'),
                              time=quartiles(totals)))
@@ -397,7 +449,7 @@ def _step_comments(row):
 
 
 def _export_rows(course, rows):
-    modules = [(module['id'], [s['id'] for s in module.get('steps', [])]) for module in course.get('modules', [])]
+    modules = [(module['id'], [s['id'] for s in steps]) for module, steps in route_steps(course.get('modules', []))]
     step_ids = [sid for _, ids in modules for sid in ids]
     block_ids = [b['id'] for m in course.get('modules', []) for s in m.get('steps', []) for b in s.get('blocks', [])
                  if b['type'] in ANSWERED_TYPES]
@@ -501,7 +553,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         kpi('workbook.summary.finishRate', _share(metrics.completed, own), '0.0%', t('workbook.summary.onlySelf') if metrics.meetings else '')
     # Distinguish a measurement shorter than three seconds from a missing value.
     minute_fmt = '[=0]"<0,1";0.0'
-    show_time = metrics.timed or (not rows and course.get('deliveryMode') != 'presentation')
+    show_time = metrics.timed or (not rows and not metrics.live_selection and course.get('deliveryMode') != 'presentation')
     if show_time:
         kpi('workbook.summary.time', minutes(metrics.summary['activeSeconds']), minute_fmt, t('workbook.summary.timesOnlySelf'))
         if metrics.timed:

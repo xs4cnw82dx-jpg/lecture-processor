@@ -4,8 +4,10 @@ import io
 from openpyxl import load_workbook
 import pytest
 
-from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, store_edit, who
-from tests.test_academy_statistics_and_data import _mixed_course, _row
+from lecture_processor.services import elearning_live
+from tests.test_academy_live_meeting_answers import _live, _phone
+from tests.test_academy_server_audit import ADMIN, LIBRARY, academy as academy_fixture, store_edit, submit, who
+from tests.test_academy_statistics_and_data import _mixed_course, _report, _row
 
 academy = academy_fixture
 MEETING = 'live-20261202-abc234'
@@ -104,3 +106,111 @@ def test_unmeasured_sessions_are_not_reported_as_zero_or_inferred_from_dates(aca
     assert 'Mediaan (s)' not in _records(book['Stappen'])[0]
     assert 'Actieve tijd (s)' not in _records(book['Route per deelnemer'])[0]
     assert 'Bijeenkomsten' not in _download(client, eid, '?kind=self').sheetnames
+
+
+def test_station_progress_counts_route_jumps_and_completion_once(academy):
+    client = academy.client
+    course = _mixed_course(client)
+    eid, token = course['id'], course['share']['token']
+    for name, visits, finished in (
+        ('completed_jump', ['s1', 's3'], True),
+        ('unfinished_jump', ['s1', 's3'], False),
+        ('finished_early', ['s1'], True),
+        ('still_in_first', ['s1', 's2'], False),
+    ):
+        assert submit(client, token, sessionId=name, visitedStepIds=visits, completed=finished).status_code == 200
+    _row(academy.store, eid, 'lrn_live', meeting=MEETING, visitedStepIds=['s1'], answers={'mf': 'myth'})
+    report = _report(client, eid)
+    stations = _records(_download(client, eid)['Stations'])
+    assert [(s['reached'], s['ownReached'], s['continued'], s['lost']) for s in report['stations']] == [
+        (5, 4, 3, 1), (2, 2, 1, 1)]
+    assert [(s['Doorgegaan'], s['Gestopt'], s['Gestopt (%)']) for s in stations] == [
+        (3, 1, 0.25), (1, 1, 0.5)]
+
+
+def test_clearing_last_balance_item_keeps_attendance_without_an_answer(academy, request):
+    elearning_live.reset_memory()
+    request.addfinalizer(elearning_live.reset_memory)
+    client = academy.client
+    course = _mixed_course(client)
+    eid = course['id']
+
+    def add_balance(exp):
+        exp['deliveryMode'] = 'hybrid'
+        exp['modules'][0]['steps'][0]['blocks'].append({
+            'id': 'scale', 'type': 'balance_scale', 'data': {'title': {'nl': 'Balans'}, 'factors': []}})
+
+    store_edit(academy.store, eid, add_balance)
+    _, answer = _phone(client, _live(client, course), 'lrn_' + 'x' * 32)
+    assert answer('scale', {'_v': 2, '_custom': [{'label': 'Tijd', 'category': 'load', 'score': 3}]}).json['stored']
+    assert _report(client, eid)['meetings'][0]['answered'] == 1
+    assert answer('scale', {'_v': 2}).json['stored']
+    report = _report(client, eid)
+    book = _download(client, eid, '?kind=live')
+    meeting, = _records(book['Bijeenkomsten'])
+    person, = _records(book['Deelnemers'])
+    balance = next(r for r in _records(book['Vraaganalyse']) if 'Balans' in r['Vraag'])
+    assert report['meetings'][0]['participants'] == meeting['Deelnemers'] == 1
+    assert report['meetings'][0]['answered'] == meeting['Met antwoord'] == balance['Beantwoord'] == 0
+    assert report['summary']['answeredSessions'] == report['blockStats']['scale']['count'] == 0
+    assert person['2. Balans: belasting'] is None and person['2. Balans: belastbaarheid'] is None
+
+
+@pytest.mark.parametrize('query', ['?kind=live', f'?meeting={MEETING}', f'?cohort={MEETING}'])
+def test_empty_hybrid_live_selection_has_no_self_paced_duration(academy, query):
+    client = academy.client
+    eid = _mixed_course(client)['id']
+    store_edit(academy.store, eid, lambda course: course.update(deliveryMode='hybrid'))
+    book = _download(client, eid, query)
+    labels = {row[0] for row in book['Grafieken & Overzicht'].values}
+    assert {'Mediane actieve tijd (min)', 'Actieve tijd per station (min)'}.isdisjoint(labels)
+
+
+@pytest.mark.parametrize('kind', ['mcq', 'image_choice'])
+def test_choice_answers_keep_their_count_but_removed_options_are_not_graded(academy, kind):
+    client, store = academy.client, academy.store
+    eid = _mixed_course(client)['id']
+
+    def add_choice(course):
+        course['modules'][0]['steps'][0]['blocks'] = [{
+            'id': 'choice', 'type': kind, 'settings': {'allowMultiple': True}, 'data': {
+                'question': {'nl': 'Kies'}, 'graded': True,
+                'options': [{'id': 'yes', 'label': {'nl': 'Ja'}, 'isCorrect': True},
+                            {'id': 'no', 'label': {'nl': 'Nee'}}]}}]
+
+    store_edit(store, eid, add_choice)
+    for n, value in enumerate((['yes'], ['no'], ['yes', 'removed'], 'removed')):
+        _row(store, eid, f'choice_{n}', answers={'choice': value}, visitedStepIds=['s1'])
+    report = _report(client, eid)
+    stats = report['blockStats']['choice']
+    assert (stats['count'], stats['gradedAnswers'], stats['correctAnswers']) == (4, 2, 1)
+    first = _records(_download(client, eid)['Stappen'])[0]
+    assert (first['Beoordeeld'], first['Goed'], first['Goed (%)']) == (2, 1, .5)
+
+
+def test_repeated_old_step_id_keeps_time_with_first_step_and_all_questions(academy):
+    client, store = academy.client, academy.store
+    eid = _mixed_course(client)['id']
+
+    def repeat_id(course):
+        duplicate = course['modules'][0]['steps'][1]
+        duplicate['id'] = 's1'
+        # An earlier hidden station with the same ID cannot take the visible step's time.
+        course['modules'][1]['steps'][0]['id'] = 's3'
+        duplicate['blocks'] = [{'id': 'rate', 'type': 'scale', 'data': {'question': {'nl': 'Geef een cijfer'}}}]
+
+    store_edit(store, eid, repeat_id)
+    _row(store, eid, 'lrn_time', completed=True, answers={'mf': 'myth', 'rate': 0}, visitedStepIds=['s1', 's3'],
+         activeTimeDisclosure=1, stepSeconds={'s1': 9, 's3': 12})
+    report = _report(client, eid)
+    book = _download(client, eid)
+    journey, = _records(book['Route per deelnemer'])
+    technical, = _records(book['Technisch'])
+    assert [s['activeSecondsTotal'] for s in report['stations']] == [9, 12]
+    assert [s['stepId'] for s in report['funnel']] == ['s1', 's3']
+    assert [s['Totaal (s)'] for s in _records(book['Stations'])] == [9, 12]
+    assert (journey['1.1 Vraag (s)'], journey['2.1 Plan (s)'], journey['Actieve tijd (s)']) == (9, 12, 21)
+    assert (technical['station_seconds_mod_a'], technical['seconds_s3'], technical['active_seconds']) == (9, 12, 21)
+    assert technical['station_seconds_mod_b'] == 12 and technical['station_seconds_mod_hidden'] is None
+    assert [cell.value for cell in book['Technisch'][1]].count('seconds_s1') == 1
+    assert [r['Beantwoord'] for r in _records(book['Vraaganalyse'])][:2] == [1, 1]
