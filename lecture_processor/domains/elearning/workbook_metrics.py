@@ -57,6 +57,8 @@ class Metrics:
         # Count each presentation once, even if several phones answered. Match the visible route.
         self.presentation_times = {}
         self.presented = Counter()
+        self.timed_meetings = Counter()
+        station_of = {sid: module for module, ids in self.station_steps.items() for sid in ids}
         for meeting, times in (presentation_times or {}).items():
             if meeting not in self.meeting_numbers:
                 continue
@@ -64,6 +66,11 @@ class Metrics:
             if visible:
                 self.presentation_times[meeting] = visible
                 self.presented.update(visible)
+                self.timed_meetings.update({station_of[sid] for sid in visible})
+        self.presented_by_station = {
+            module: round(sum(self.presented[sid] for sid in ids), 3)
+            for module, ids in self.station_steps.items() if self.timed_meetings[module]
+        }
         self.timed = bool(self.summary['timedSessions'])
         self.grades = any(s['gradedAnswers'] for s in self.steps)
         self.comments = any(s['comments'] for s in self.steps)
@@ -159,7 +166,8 @@ class Metrics:
             if station:
                 keys += ['workbook.summary.target']
             keys += ['workbook.summary.measured', 'workbook.summary.median', 'workbook.summary.mean',
-                     'workbook.summary.p25', 'workbook.summary.p75', 'workbook.summary.total']
+                     'workbook.summary.p25', 'workbook.summary.p75',
+                     'workbook.activeTotal' if self.presented else 'workbook.summary.total']
         if self.presented:
             keys.append('workbook.presentedSeconds')
         yield [self.reader.t(key) for key in keys]
@@ -185,8 +193,8 @@ class Metrics:
                 row.extend([q['count'], q['median'], round(total / q['count'], 1), q['p25'], q['p75'], total]
                            if q else [0, '', '', '', '', ''])
             if self.presented:
-                ids = self.station_steps[item['moduleId']] if station else (item['stepId'],)
-                row.append(round(sum(self.presented[sid] for sid in ids), 3) or '')
+                row.append(self.presented_by_station.get(item['moduleId'], '') if station
+                           else round(self.presented[item['stepId']], 3) or '')
             yield row
 
     def _time_columns(self):

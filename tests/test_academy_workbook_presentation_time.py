@@ -68,8 +68,22 @@ def test_revisits_are_added_once_per_meeting_and_pause_does_not_count(download):
     assert live[0]['Bijeenkomst nr.'] == timed['Bijeenkomst nr.']
     assert (live[0]['1. Station A (s)'], live[0]['1.1 Vraag (s)'], live[0]['1.2 Uitleg (s)']) == (40, 15, 25)
     station, = _records(book['Stations'])
-    assert station['Totaal (s)'] == 67 and station['Presentatietijd (s)'] == 40
+    assert station['Totaal actief (s)'] == 67 and station['Presentatietijd (s)'] == 40
     assert [r['Presentatietijd (s)'] for r in _records(book['Stappen'])] == [15, 25]
+    people = _records(book['Route per deelnemer'])
+    assert [r['Actieve tijd (s)'] for r in people if r['Actieve tijd (s)'] is not None] == [67]
+
+
+def test_overview_separates_measured_presentation_time_from_active_time(download):
+    dash = download().worksheets[0]
+    rows = list(dash.values)
+    assert ('Presentatietijd (s)', 40, 'Bijeenkomsten met meting · 1 van 2', None) in rows
+    index = next(i for i, row in enumerate(rows) if row[0] == 'Presentatietijd per station (s)')
+    assert rows[index + 1] == ('Station', 'Totaal (s)', 'Bijeenkomsten', 'Nr')
+    assert rows[index + 2] == ('Station A', 40, 1, 1)
+    assert len(dash._charts) == 3
+    assert len(download('?kind=self').worksheets[0]._charts) == 2
+    assert len(download('?kind=live').worksheets[0]._charts) == 2
 
 
 def test_export_scopes_the_clock_to_selected_meetings_and_language(download):
