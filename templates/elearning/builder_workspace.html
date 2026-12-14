@@ -22,7 +22,7 @@
   <div id="el-outline-live" class="sr-only" aria-live="polite"></div>
 
   <!-- Mode 1: Full-Viewport 3-Zone Mentimeter-Style Builder -->
-  <main class="el-workspace" id="el-mode-edit" tabindex="-1" data-pane="canvas"{% if academy_mode %} inert{% endif %}>
+  <main class="el-workspace" id="el-mode-edit" tabindex="-1" data-pane="canvas"{% if academy_mode %} inert{% if initial_mode != 'edit' %} hidden{% endif %}{% endif %}>
     <div class="el-pane-nav" role="group" aria-label="{{ tr("Workspace") }}">
       <button type="button" class="el-pane-btn" data-pane="outline" aria-controls="el-outline" aria-pressed="false">{{ tr("Outline") }}</button>
       <button type="button" class="el-pane-btn" data-pane="canvas" aria-controls="el-stage" aria-pressed="true">{{ tr("Canvas") }}</button>

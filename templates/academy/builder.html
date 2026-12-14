@@ -33,7 +33,7 @@
         {% if back_to_course %}<a class="ac-editor-library" href="{{ url_for('academy.library') }}">{{ tr("Expeditions") }}</a>{{ icon('chevron',12) }}{% endif %}
         <a href="{{ url_for('academy.course', expedition_id=expedition_id) if back_to_course else url_for('academy.library') }}" class="el-icon-btn" id="el-back-link" aria-label="{{ back_label }}" title="{{ back_label }}"><span>{{ xped_copy('Expeditie','Expedition') if back_to_course else tr("Expeditions") }}</span></a>
         {% endif %}
-        {% if back_to_course %}<span class="ac-editor-view" aria-current="page">{{ xped_copy('Bewerken','Bearbeiten') }}</span>{% endif %}
+        {% if back_to_course %}<span class="ac-editor-view" aria-current="page">{{ tr("Translate") if initial_mode == 'translate' else tr("Preview") if initial_mode == 'preview' else tr("shell.edit") }}</span>{% endif %}
       </nav>
       <div class="el-title-wrap">
         <textarea rows="1" class="el-title-input" id="el-exp-title" disabled aria-label="{{ tr("Expedition title") }}" maxlength="200"></textarea>
@@ -50,9 +50,11 @@
 
     <div class="el-topbar-center">
       <div class="el-mode-tabs" role="tablist" aria-label="{{ tr("Workspace mode") }}">
-        <button type="button" role="tab" class="el-mode-tab is-active" id="el-mode-tab-edit" data-mode="edit" aria-selected="true" aria-controls="el-mode-edit">{{ tr("Create") }}</button>
-        <button type="button" role="tab" class="el-mode-tab" id="el-mode-tab-translate" data-mode="translate" aria-selected="false" aria-controls="el-mode-translate" tabindex="-1">{{ tr("Translate") }}</button>
-        <button type="button" role="tab" class="el-mode-tab" id="el-mode-tab-preview" data-mode="preview" aria-selected="false" aria-controls="el-mode-preview" tabindex="-1">{{ tr("Preview") }}</button>
+        {% for mode, name in [('edit', tr("Create")), ('translate', tr("Translate")), ('preview', tr("Preview"))] %}
+        <button type="button" role="tab" class="el-mode-tab{% if mode == initial_mode %} is-active{% endif %}"
+          id="el-mode-tab-{{ mode }}" data-mode="{{ mode }}" aria-controls="el-mode-{{ mode }}"
+          aria-selected="{{ 'true' if mode == initial_mode else 'false' }}"{% if mode != initial_mode %} tabindex="-1"{% endif %}>{{ name }}</button>
+        {% endfor %}
       </div>
     </div>
 
@@ -147,5 +149,6 @@
   <script src="{{ academy_script('js/academy-phone-view.js') }}"></script>
   <script src="{{ academy_script('js/academy-summary-card.js') }}"></script>
   <script src="{{ academy_script('js/academy-end-cards.js') }}"></script>
+  <script src="{{ academy_script('js/academy-translation.js') }}"></script>
   <script src="{{ url_for('static', filename=elearning_builder_js) }}"></script>
 {% endblock %}

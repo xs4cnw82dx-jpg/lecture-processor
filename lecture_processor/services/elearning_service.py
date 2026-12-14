@@ -1345,12 +1345,15 @@ def save_translations(runtime, expedition_id: str):
         _check_translation_target(current, role, target_lang)
         text_updates = body.get('textUpdates') if isinstance(body.get('textUpdates'), dict) else {}
         media_updates = body.get('mediaUpdates') if isinstance(body.get('mediaUpdates'), dict) else {}
-        if current_app.config.get('XPED_ACADEMY'):
-            conflicts = model.translation_conflicts(current, target_lang, text_updates, media_updates, body.get('originals'))
+        academy = current_app.config.get('XPED_ACADEMY')
+        reviews = body.get('reviewUpdates') if academy else None
+        if academy:
+            conflicts = model.translation_conflicts(current, target_lang, text_updates, media_updates, body.get('originals'),
+                                                    reviews=reviews)
             if any(conflicts.values()):
                 return current, role, grant_lang, conflicts, False
         patched = model.apply_translation_patch(
-            current, target_lang, text_updates, media_updates, canonical_source=current_app.config.get('XPED_ACADEMY'),
+            current, target_lang, text_updates, media_updates, canonical_source=academy, reviews=reviews,
         )
         before.append(current)
         if current_app.config.get('XPED_ACADEMY') and patched == current:

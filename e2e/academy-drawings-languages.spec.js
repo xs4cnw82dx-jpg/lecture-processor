@@ -235,18 +235,18 @@ test('translating names drawings with Dutch words, and a German version made the
   await expect(builtInItem).toHaveAttribute('data-state', 'checking');
   await expect(builtInItem.locator('.el-tr-status')).toHaveText('Controleren…');
   await expect(sunItem).toHaveAttribute('data-state', 'checking');
-  const waiting = (await progress.textContent()).match(/(\d+) \/ (\d+)/).slice(1).map(Number);
+  const textProgress = (await progress.textContent()).split(' · ')[0];
+  await expect(progress).not.toContainText('Tekeningen:');
   answer();
   // The drawing that comes with the Academy has its German version; the other one says what to do.
   await expect(builtInItem).toHaveAttribute('data-state', 'builtIn');
   // All three drawings were being checked.
-  await expect(progress).toContainText(' / ' + (waiting[1] + 3));
+  await expect(progress).toContainText('Tekeningen: 1 / 3');
+  await expect(progress).toContainText(textProgress);
   await expect(builtInItem.locator('svg text').filter({ hasText: 'Weitergeben' })).toHaveCount(1);
   await expect(sunItem).toHaveAttribute('data-state', 'missing');
   await expect(sunItem).toContainText('Deze tekening bevat Nederlandse woorden. Kies of maak een Duitse versie.');
   await expect(progress).toContainText(/DE: (\d+) \/ (\d+)/);
-  const [done, total] = (await progress.textContent()).match(/(\d+) \/ (\d+)/).slice(1).map(Number);
-  expect(done).toBe(total - 2);
 
   await sunItem.getByRole('button', { name: 'Duitse versie maken' }).click();
   const editor = page.getByRole('dialog', { name: 'Duitse versie maken' });
@@ -256,7 +256,8 @@ test('translating names drawings with Dutch words, and a German version made the
   await editor.getByRole('button', { name: 'Op de dia zetten' }).click();
   expect(Object.keys((await saved).postDataJSON().mediaUpdates)).toEqual(['blk_sun']);
   await expect(sunItem).toHaveAttribute('data-state', 'own');
-  await expect(progress).toContainText((total - 1) + ' / ' + total);
+  await expect(progress).toContainText('Tekeningen: 2 / 3');
+  await expect(progress).toContainText(textProgress);
   await expect.poll(async () => ((await blockData(request, academyOrigin, made.id, 'blk_sun')).drawingOverrides || {}).de?.svgMarkup || '')
     .toContain('Sonne über dem Meer');
   // The Dutch drawing stays as it was.
@@ -278,7 +279,8 @@ test('translating names drawings with Dutch words, and a German version made the
   await library.getByLabel('Tekst 1').press('Tab');
   await library.getByRole('button', { name: 'Opslaan' }).click();
   await expect(seaItem).toHaveAttribute('data-state', 'own');
-  await expect(progress).toContainText(total + ' / ' + total);
+  await expect(progress).toContainText('Tekeningen: 3 / 3');
+  await expect(progress).toContainText(textProgress);
   const listed = await (await request.get(academyOrigin + '/api/academy/drawings?light=1', { headers: AUTH })).json();
   const version = listed.drawings.find(item => item.title === 'Meer ' + title);
   expect(version).toMatchObject({ language: 'de', linked: { nl: sea.id } });

@@ -1945,13 +1945,24 @@ def selected_translation_fields(course, keys):
     return fields
 
 
-def translation_conflicts(course, target, texts, media, originals):
+def translation_conflicts(course, target, texts, media, originals, *, reviews=None):
     """Compare only submitted fields, inside the transaction that will write them."""
     source = course.get('defaultLanguage', 'nl')
     conflicts = {'text': [], 'media': []}
 
     if originals is not None and (not isinstance(originals, dict) or any(not isinstance(group, dict) for group in originals.values())):
         raise ElearningError('Reload the translation editor and try saving again.', 400)
+    if reviews is not None:
+        # A review decision belongs to the exact text the translator saw. Never accept
+        # flags for untouched fields, blank translations or the course's source language.
+        if not isinstance(reviews, dict) or (reviews and target == source):
+            raise ElearningError('Reload the translation editor and try saving again.', 400)
+        for key, flagged in reviews.items():
+            baseline = (originals or {}).get('text', {}).get(key)
+            if (not isinstance(flagged, bool) or not isinstance(texts.get(key), str)
+                    or (flagged and not texts[key].strip()) or not isinstance(baseline, dict)
+                    or not isinstance(baseline.get('needsReview'), bool)):
+                raise ElearningError('Reload the translation editor and try saving again.', 400)
 
     def check(group, key, current_source, current_target, desired, needs_review=False, *, drawing=False):
         baselines = (originals or {}).get(group) or {}
@@ -1963,7 +1974,10 @@ def translation_conflicts(course, target, texts, media, originals):
 
         if isinstance(baseline, dict) and 'source' in baseline and 'target' in baseline:
             same_source = baseline['source'] == current_source or (group == 'text' and source == target and desired == current_source)
-            if same_source and (baseline['target'] == current_target or already_saved()):
+            checked = group == 'text' and reviews is not None and key in reviews
+            same_review = not checked or baseline['needsReview'] == bool(needs_review)
+            saved_review = not checked or reviews[key] == bool(needs_review)
+            if same_source and ((baseline['target'] == current_target and same_review) or (saved_review and already_saved())):
                 return
         elif originals is None or (drawing and key not in baselines):
             # Older editors sent originals for text and video only. They may fill an empty field or retry the same value.
@@ -1982,6 +1996,14 @@ def translation_conflicts(course, target, texts, media, originals):
                 conflicts['text'].append(key)
             else:
                 loc = fields[key]
+                # When an author reverses the pair, the editable text is now the
+                # original. The translation beside it may have changed separately.
+                baseline = (originals or {}).get('text', {}).get(key)
+                if target == source and isinstance(baseline, dict) and 'reference' in baseline:
+                    reference = 'de' if source == 'nl' else 'nl'
+                    if baseline['reference'] != loc.get(reference, ''):
+                        conflicts['text'].append(key)
+                        continue
                 check('text', key, loc.get(source, ''), loc.get(target, ''), value, (loc.get('_review') or {}).get(target))
     if media:
         start = course.get('startPage') or {}
@@ -2031,7 +2053,7 @@ def apply_translation_patch(
     target_lang: str,
     text_updates: dict[str, str],
     media_updates: dict[str, object] | None = None,
-    *, canonical_source=False,
+    *, canonical_source=False, reviews=None,
 ) -> dict:
     """Apply localized-only updates for target_lang without mutating structure or other languages."""
     tgt = normalize_lang(target_lang, '')
@@ -2051,6 +2073,8 @@ def apply_translation_patch(
         loc = field_index[key]
         value = str(raw_value or '').replace('\r\n', '\n').replace('\r', '\n')
         set_localized_text(loc, tgt, value, source_lang=updated.get('defaultLanguage') if canonical_source else None)
+        if canonical_source and reviews and reviews.get(key):
+            loc.setdefault('_review', {})[tgt] = True
 
     if text_updates:
         # Apply each destination field's existing structural limit. Compare

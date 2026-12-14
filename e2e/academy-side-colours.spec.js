@@ -70,7 +70,7 @@ test('the translation preview has no badges, and a missing translation is yellow
 
   const status = key => page.locator('.el-tr-row[data-field-key="' + key + '"] .el-tr-status');
   await expect(status('startPage.subtitle')).toHaveText('Ontbreekt');
-  await expect(status('startPage.title')).toHaveText('Te beoordelen');
+  await expect(status('startPage.title')).toHaveText('Te controleren');
   const done = page.locator('.el-tr-row[data-status="translated"] .el-tr-status').first();
   await expect(done).toHaveText('Klaar');
   const paint = node => node.evaluate(badge => ({ background: getComputedStyle(badge).backgroundColor, border: getComputedStyle(badge).borderTopColor }));

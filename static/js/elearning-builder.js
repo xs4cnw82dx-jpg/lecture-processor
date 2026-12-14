@@ -73,6 +73,7 @@
     trPreviewTimer: null,
     trActiveContext: { type: 'startPage', moduleId: '', stepId: '', blockId: '' },
     trPendingTexts: {},
+    trPendingReviews: {},
     trPendingMedia: {},
     trOriginals: { text: {}, media: {} },
     trConflict: null,
@@ -131,6 +132,7 @@
   var translatePreviewPane = document.getElementById('el-tr-preview-pane');
   var translateSplit = document.getElementById('el-translate-split');
   var translateAutosaveEl = document.getElementById('el-tr-autosave');
+  var translateSaveBtn = document.getElementById('el-tr-save-btn');
   var previewContainerEl = document.getElementById('el-preview-container');
   var leaseBanner = document.getElementById('el-lease-banner');
   var leaseMsg = document.getElementById('el-lease-message');
@@ -285,44 +287,66 @@
   });
   document.getElementById('el-more-menu-host').appendChild(moreMenuDD.el);
 
-  var trSourceDD = Icons.createDropdown({
-    select: !!academyUi,
-    ariaLabel: uiText('Source language'),
-    items: LANG_OPTIONS,
-    value: state.trSource,
-    onChange: function (val) {
-      if (val === state.trTarget) return;
-      state.trSource = val;
-      trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), val);
-      renderTranslateMode();
+  // The two Academy languages form one pair. Other editors still choose independently.
+  var trSourceDD, trTargetDD;
+  var translationEdits = academyUi && window.XpedTranslation.create(state, {
+    notify: showToast,
+    restore: function (key, value) {
+      var field = translateRowsEl.querySelector('[data-field-key="' + CSS.escape(key) + '"] textarea');
+      if (field) field.value = value;
+      jumpToTranslationField(key);
+      refreshTranslationStatuses();
+      scheduleTranslatePreview();
+      scheduleTranslateAutosave();
     },
   });
-  document.getElementById('el-tr-source-host').appendChild(trSourceDD.el);
-
-  // An Academy translator works on the translation, never on the course's own language.
-  function targetLanguages() {
-    if (!academyUi || state.role !== 'translate' || !state.exp) return LANG_OPTIONS;
-    return LANG_OPTIONS.filter(function (item) { return item.value !== state.exp.defaultLanguage; });
+  if (academyUi) {
+    var swapLanguages = document.getElementById('el-tr-swap');
+    swapLanguages.addEventListener('click', async function () {
+      if (!canEditStructure() || !state.exp || state.grantTargetLang || state.mode !== 'translate' || swapLanguages.disabled) return;
+      swapLanguages.disabled = true;
+      try {
+        clearTimeout(state.trSaveTimer);
+        if (hasPendingTranslations() && !(await saveTranslationsNow())) return;
+        if (hasPendingTranslations() || state.mode !== 'translate') return;
+        setTranslationDirection(state.trSource, 'all');
+        renderTranslateMode();
+      } finally {
+        swapLanguages.disabled = false;
+        if (document.activeElement === document.body) swapLanguages.focus({ preventScroll: true });
+      }
+    });
+  } else {
+    trSourceDD = Icons.createDropdown({
+      ariaLabel: uiText('Source language'),
+      items: LANG_OPTIONS,
+      value: state.trSource,
+      onChange: function (val) {
+        if (val === state.trTarget) return;
+        state.trSource = val;
+        trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), val);
+        renderTranslateMode();
+      },
+    });
+    document.getElementById('el-tr-source-host').appendChild(trSourceDD.el);
+    trTargetDD = Icons.createDropdown({
+      ariaLabel: uiText('Target language'),
+      items: LANG_OPTIONS,
+      value: state.trTarget,
+      onChange: async function (val) {
+        if (state.grantTargetLang || val === state.trTarget) return;
+        trTargetDD.setItems(LANG_OPTIONS, state.trTarget);
+        if (hasPendingTranslations() && !(await saveTranslationsNow())) return;
+        if (hasPendingTranslations()) return;
+        state.trTarget = val;
+        if (state.trSource === val) state.trSource = courseLanguages.find(function (lang) { return lang !== val; });
+        trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== val; }), state.trSource);
+        trTargetDD.setItems(LANG_OPTIONS, val);
+        renderTranslateMode();
+      },
+    });
+    document.getElementById('el-tr-target-host').appendChild(trTargetDD.el);
   }
-
-  var trTargetDD = Icons.createDropdown({
-    select: !!academyUi,
-    ariaLabel: uiText('Target language'),
-    items: LANG_OPTIONS,
-    value: state.trTarget,
-    onChange: async function (val) {
-      if (state.grantTargetLang || val === state.trTarget) return;
-      trTargetDD.setItems(targetLanguages(), state.trTarget);
-      if (hasPendingTranslations() && !(await saveTranslationsNow())) return;
-      if (hasPendingTranslations()) return;
-      state.trTarget = val;
-      if (state.trSource === val) state.trSource = courseLanguages.find(function (lang) { return lang !== val; });
-      trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== val; }), state.trSource);
-      trTargetDD.setItems(targetLanguages(), val);
-      renderTranslateMode();
-    },
-  });
-  document.getElementById('el-tr-target-host').appendChild(trTargetDD.el);
 
   var FILTER_OPTIONS = [
     { value: 'all', label: uiText('All fields') },
@@ -330,6 +354,35 @@
     { value: 'needs_review', label: uiText('Needs review') },
     { value: 'translated', label: uiText('Translated') },
   ];
+  function translationFilters() {
+    return academyUi && state.exp && state.trTarget === state.exp.defaultLanguage
+      ? FILTER_OPTIONS.filter(option => option.value !== 'needs_review') : FILTER_OPTIONS;
+  }
+
+  function setTranslationDirection(target, filter) {
+    var primary = state.exp.defaultLanguage;
+    var other = courseLanguages.find(code => code !== primary);
+    state.trTarget = state.grantTargetLang || (canEditStructure() && courseLanguages.includes(target) ? target : other);
+    state.trSource = courseLanguages.find(code => code !== state.trTarget);
+    state.trDefault = primary;
+    var options = translationFilters();
+    if (filter === 'controleren') filter = 'needs_review';
+    state.trFilter = options.some(option => option.value === filter) ? filter : 'all';
+    trFilterDD.setItems(options, state.trFilter);
+  }
+
+  function showTranslationDirection() {
+    if (state.trDefault !== state.exp.defaultLanguage && !hasPendingTranslations()) setTranslationDirection(null, 'all');
+    var locked = !canEditStructure() || !!state.grantTargetLang;
+    swapLanguages.hidden = locked;
+    trArrowHost.hidden = !locked;
+    document.getElementById('el-tr-source-host').textContent = uiText('builder.trLanguage.' + state.trSource);
+    document.getElementById('el-tr-target-host').textContent = uiText('builder.trLanguage.' + state.trTarget);
+    document.getElementById('el-tr-source-edit').hidden = state.trTarget !== state.exp.defaultLanguage;
+    updateUndoButtons();
+    document.querySelector('#el-mode-translate [role="main"]').removeAttribute('aria-busy');
+  }
+
   var trFilterDD = Icons.createDropdown({
     select: !!academyUi,
     ariaLabel: uiText('Filter translation rows'),
@@ -337,7 +390,7 @@
     value: state.trFilter,
     onChange: function (val) {
       state.trFilter = val;
-      trFilterDD.setItems(FILTER_OPTIONS, val);
+      trFilterDD.setItems(translationFilters(), val);
       renderTranslateMode();
     },
   });
@@ -648,6 +701,10 @@
   function updateUndoButtons() {
     var undoBtn = document.getElementById('el-undo-btn');
     var redoBtn = document.getElementById('el-redo-btn');
+    if (academyUi && state.mode === 'translate') {
+      translationEdits.syncButtons();
+      return;
+    }
     // Reading only, there is nothing to undo here: the changes wait for the editing turn.
     undoBtn.disabled = !state.undoStack.length || readOnlyView();
     redoBtn.disabled = !state.redoStack.length || readOnlyView();
@@ -7675,7 +7732,7 @@
     var rowEl = translateRowsEl.querySelector('.el-tr-row[data-field-key="' + CSS.escape(fieldKey) + '"]');
     if (!rowEl && state.trFilter !== 'all') {
       state.trFilter = 'all';
-      trFilterDD.setItems(FILTER_OPTIONS, 'all');
+      trFilterDD.setItems(translationFilters(), 'all');
       renderTranslateMode();
       rowEl = translateRowsEl.querySelector('.el-tr-row[data-field-key="' + CSS.escape(fieldKey) + '"]');
     }
@@ -7694,6 +7751,9 @@
 
   function scheduleTranslateAutosave() {
     if (state.trConflict) { renderTranslationConflict(); return; }
+    if (academyUi && !hasPendingTranslations()) return;
+    if (academyUi) translateSaveBtn.removeAttribute('aria-disabled');
+    translateAutosaveEl.hidden = false;
     translateAutosaveEl.textContent = uiText('Saving…');
     translateAutosaveEl.className = 'el-status-inline';
     clearTimeout(state.trSaveTimer);
@@ -7711,7 +7771,10 @@
 
   function translationPayload(target, texts, media) {
     var payload = { targetLanguage: target, textUpdates: texts, mediaUpdates: media };
-    if (academyUi) payload.originals = state.trOriginals;
+    if (academyUi) {
+      payload.originals = state.trOriginals;
+      payload.reviewUpdates = state.trPendingReviews;
+    }
     return payload;
   }
 
@@ -7729,7 +7792,9 @@
 
   function applyPendingTranslations(course, target) {
     Model.extractTranslationRows(course, state.trSource, target).forEach(function (row) {
-      if (Object.hasOwn(state.trPendingTexts, row.key)) row.locObj[target] = state.trPendingTexts[row.key];
+      if (!Object.hasOwn(state.trPendingTexts, row.key)) return;
+      if (academyUi) window.XpedTranslation.apply(row, target, state.trPendingTexts[row.key], state.trPendingReviews[row.key]);
+      else row.locObj[target] = state.trPendingTexts[row.key];
     });
     Model.extractMediaTranslationRows(course, target).forEach(function (row) {
       if (!Object.hasOwn(state.trPendingMedia, row.blockId) || isDrawingTranslation(row.blockId)) return;
@@ -7772,6 +7837,7 @@
       else {
         delete (group === 'text' ? state.trPendingTexts : state.trPendingMedia)[key];
         delete state.trOriginals[group][key];
+        if (group === 'text') delete state.trPendingReviews[key];
       }
       problem.conflicts[group] = problem.conflicts[group].filter(other => other !== key);
       if (problem.conflicts.text.length || problem.conflicts.media.length) {
@@ -7784,13 +7850,13 @@
       applyPendingTranslations(state.exp, target);
       state.undoStack = [];
       state.redoStack = [];
-      updateUndoButtons();
       state.trConflict = null;
+      translationEdits.clear();
+      updateUndoButtons();
       renderTranslationConflict();
       renderTranslateMode();
-      var save = document.getElementById('el-tr-save-btn');
-      save.textContent = uiText('Save now');
-      save.focus();
+      translateSaveBtn.textContent = uiText('Save now');
+      translateSaveBtn.focus();
       if (hasPendingTranslations()) {
         translateAutosaveEl.textContent = uiText('Saving…');
         translateAutosaveEl.className = 'el-status-inline';
@@ -7798,6 +7864,8 @@
       } else {
         translateAutosaveEl.textContent = uiText('Saved');
         translateAutosaveEl.className = 'el-status-inline is-live';
+        translateAutosaveEl.hidden = true;
+        translateSaveBtn.setAttribute('aria-disabled', 'true');
       }
     }
 
@@ -7829,7 +7897,7 @@
       });
       return;
     }
-    var textRows = new Map(Model.extractTranslationRows(latest, latest.defaultLanguage, target).map(row => [row.key, row]));
+    var textRows = new Map(Model.extractTranslationRows(latest, state.trSource, target).map(row => [row.key, row]));
     var mediaRows = new Map(Model.extractMediaTranslationRows(latest, target).map(row => [row.blockId, row]));
     function field(group, key) {
       var isText = group === 'text';
@@ -7849,10 +7917,14 @@
         values.appendChild(cell);
       }
       if (row) {
-        value(isText ? uiText('builder.translationSourceNow') : uiText('builder.translationSourceMedia'), isText ? row.source : row.sourceUrl, latest.defaultLanguage);
+        value(isText ? uiText('builder.translationSourceNow') : uiText('builder.translationSourceMedia'), isText ? row.source : row.sourceUrl, isText ? state.trSource : latest.defaultLanguage);
         value(uiText('builder.translationSavedNow'), isText ? row.target : row.targetUrl, target);
       }
       value(uiText('builder.translationYourDraft'), pending[key], target);
+      if (isText && row && (row.status === 'needs_review') !== !!state.trPendingReviews[key]) {
+        value(uiText('builder.translationSavedNow'), row.status === 'needs_review' ? uiText('Review') : uiText('Done'));
+        value(uiText('builder.translationYourDraft'), state.trPendingReviews[key] ? uiText('Review') : uiText('Done'));
+      }
       section.appendChild(values);
       var buttons = document.createElement('div');
       buttons.className = 'el-btn-row';
@@ -7862,7 +7934,7 @@
         button.className = 'el-btn el-btn-sm' + (keep ? ' el-btn-primary' : '');
         button.textContent = label;
         button.addEventListener('click', function () {
-          var original = !keep ? null : isText ? { source: row.source, target: row.target }
+          var original = !keep ? null : isText ? window.XpedTranslation.original(row, latest.defaultLanguage, target)
             : { source: row.sourceUrl, target: row.targetUrl || null };
           choose(group, key, original);
         });
@@ -7883,6 +7955,7 @@
     var target = state.trTarget;
     var previousRevision = state.exp.revision;
     var texts = Object.assign({}, state.trPendingTexts);
+    var reviews = Object.assign({}, state.trPendingReviews);
     var media = Object.assign({}, state.trPendingMedia);
     try {
       var body = JSON.stringify(translationPayload(target, texts, media));
@@ -7904,6 +7977,14 @@
         state.exp.revision = res.expedition.revision;
       }
       syncReviewFlags(res.expedition);
+      // A second keystroke or review decision can arrive before the first save returns.
+      if (academyUi && Object.keys(state.trPendingReviews).length) {
+        Model.extractTranslationRows(state.exp, state.trSource, target).forEach(function (row) {
+          if (Object.hasOwn(state.trPendingReviews, row.key)) {
+            window.XpedTranslation.apply(row, target, state.trPendingTexts[row.key], state.trPendingReviews[row.key]);
+          }
+        });
+      }
       if (academyUi && receivedOtherEdits) refreshTranslationContent();
       else refreshTranslationStatuses();
       // UX-066: Preserve structural undo history by rebasing localized strings instead of wiping undoStack
@@ -7911,10 +7992,15 @@
       rebaseUndoStacksWithTranslations(state.exp, target, texts, media);
       updateUndoButtons();
       Object.keys(texts).forEach(function (key) {
-        if (state.trPendingTexts[key] === texts[key]) {
+        if (state.trPendingTexts[key] === texts[key] && state.trPendingReviews[key] === reviews[key]) {
+          delete state.trPendingReviews[key];
           delete state.trPendingTexts[key];
           delete state.trOriginals.text[key];
-        } else if (state.trOriginals.text[key]) state.trOriginals.text[key].target = texts[key];
+        } else if (state.trOriginals.text[key]) {
+          state.trOriginals.text[key].target = texts[key];
+          state.trOriginals.text[key].needsReview = !!reviews[key];
+          if (target === state.exp.defaultLanguage) state.trOriginals.text[key].source = texts[key];
+        }
       });
       // A second edit may already be open. Its original must become the first save as stored by the server.
       if (academyUi && Object.keys(media).some(isDrawingTranslation)) {
@@ -7932,25 +8018,31 @@
       });
       if (!hasPendingTranslations()) {
         translateAutosaveEl.textContent = uiText('Saved');
-        document.getElementById('el-tr-save-btn').textContent = uiText('Save now');
+        translateSaveBtn.textContent = uiText('Save now');
         translateAutosaveEl.className = 'el-status-inline is-live';
+        if (academyUi) {
+          translateAutosaveEl.hidden = true;
+          translateSaveBtn.setAttribute('aria-disabled', 'true');
+        }
         if (saveVersion === savedVersion) setSaveStatus(uiText('Saved'), true, false);
       }
       return true;
     } catch (err) {
       translationsSentOnHide = '';
+      translateAutosaveEl.hidden = false;
       if (academyUi && err.status === 409 && err.data?.conflicts) {
         clearTimeout(state.trSaveTimer);
         state.trConflict = err.data;
+        updateUndoButtons();
         translateAutosaveEl.textContent = uiText('builder.translationDecisionNeeded');
         translateAutosaveEl.className = 'el-status-inline is-warn';
-        document.getElementById('el-tr-save-btn').textContent = uiText('builder.compareTranslations');
+        translateSaveBtn.textContent = uiText('builder.compareTranslations');
         renderTranslationConflict(true);
         return false;
       }
       translateAutosaveEl.textContent = uiText('Unsaved translation');
       translateAutosaveEl.className = 'el-status-inline is-warn';
-      document.getElementById('el-tr-save-btn').textContent = uiText('Retry save');
+      translateSaveBtn.textContent = uiText('Retry save');
       showToast(err.message, 'error');
       return false;
     }
@@ -8231,8 +8323,11 @@
     // One still being checked counts once the answer is in.
     var drawings = translationDrawings().map(drawingState).filter(function (kind) { return kind !== 'checking'; })
       .map(function (kind) { return { status: kind === 'missing' ? 'untranslated' : 'translated' }; });
-    var stats = Model.getTranslationStats(rows.concat(drawings));
+    var stats = Model.getTranslationStats(rows);
     translateProgressEl.textContent = state.trTarget.toUpperCase() + ': ' + stats.translated + ' / ' + stats.total + uiText(' translated') + (stats.review ? (' · ' + stats.review + uiText(' to review')) : '')
+      + (drawings.length ? ' · ' + uiText('builder.translationDrawings', {
+        ready: drawings.filter(row => row.status === 'translated').length, total: drawings.length,
+      }) : '')
       // Speaker notes have a count of their own: participants never see them.
       + (stats.notes.total ? ' · ' + uiText('Speaker notes') + ': ' + stats.notes.translated + ' / ' + stats.notes.total : '');
   }
@@ -8241,6 +8336,11 @@
      translations page. The Lecture Processor keeps its dot and text. */
   function updateTranslationBadge(rowElement, badge, status) {
     rowElement.dataset.status = status;
+    var review = academyUi && rowElement.querySelector('.el-tr-review');
+    if (review) {
+      review.hidden = status === 'untranslated' || state.trTarget === state.exp.defaultLanguage;
+      review.textContent = uiText(status === 'needs_review' ? 'builder.approveTranslation' : 'builder.flagTranslation');
+    }
     badge.className = academyUi
       ? 'el-tr-status ' + (status === 'translated' ? 'is-done' : (status === 'needs_review' ? 'is-review' : 'is-missing'))
       : 'el-status-inline ' + (status === 'translated' ? 'is-live' : (status === 'needs_review' ? 'is-warn' : ''));
@@ -8279,9 +8379,12 @@
 
   function renderTranslateMode(keepFieldKey) {
     if (!state.exp) return;
-    if (state.trSource === state.trTarget) state.trSource = courseLanguages.find(function (lang) { return lang !== state.trTarget; });
-    trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
-    document.querySelector('#el-tr-welcome p').hidden = (state.role !== 'translate' && !grantToken);
+    if (academyUi) showTranslationDirection();
+    else {
+      if (state.trSource === state.trTarget) state.trSource = courseLanguages.find(function (lang) { return lang !== state.trTarget; });
+      trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
+      document.querySelector('#el-tr-welcome p').hidden = (state.role !== 'translate' && !grantToken);
+    }
     var manageLangsBtn = document.getElementById('el-tr-manage-langs');
     if (manageLangsBtn) manageLangsBtn.hidden = !canEditStructure();
     var altBtn = document.getElementById('el-tr-alt-toggle');
@@ -8331,7 +8434,7 @@
       showAllBtn.textContent = uiText('Show all fields');
       showAllBtn.addEventListener('click', function () {
         state.trFilter = 'all';
-        trFilterDD.setItems(FILTER_OPTIONS, 'all');
+        trFilterDD.setItems(translationFilters(), 'all');
         renderTranslateMode();
       });
       box.append(stg, desc);
@@ -8396,7 +8499,6 @@
         var rightMeta = document.createElement('div');
         rightMeta.className = 'el-btn-row';
         var st = document.createElement('span');
-        updateTranslationBadge(rEl, st, row.status);
         // UX-057: Explicit "Use <SRC> text" button with undo when overwriting non-empty target
         var copySrc = document.createElement('button');
         copySrc.type = 'button';
@@ -8405,7 +8507,12 @@
         copySrc.title = uiText('Use ') + state.trSource.toUpperCase() + uiText(' text in the ') + state.trTarget.toUpperCase() + uiText(' translation');
         copySrc.appendChild(Icons.icon('copy', 13));
         var sourceNames = { nl: uiText('Use Dutch text'), de: uiText('Use German text'), en: uiText('Use English text') };
-        copySrc.appendChild(document.createTextNode(sourceNames[state.trSource]));
+        if (academyUi) {
+          copySrc.classList.add('el-tr-copy');
+          copySrc.setAttribute('aria-label', sourceNames[state.trSource]);
+          copySrc.dataset.academyTip = sourceNames[state.trSource];
+          copySrc.removeAttribute('title');
+        } else copySrc.appendChild(document.createTextNode(sourceNames[state.trSource]));
         rightMeta.appendChild(st);
         rightMeta.appendChild(copySrc);
         rHead.appendChild(locSpan);
@@ -8447,10 +8554,13 @@
 
         var rowExp = state.exp;
         var targetLang = state.trTarget;
-        function updateLocalizedText(value) {
+        function updateLocalizedText(value, review, event) {
           var activeRow = rowExp === state.exp ? row : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget).find(function (item) { return item.key === row.key; });
-          if (academyUi && activeRow && !Object.hasOwn(state.trOriginals.text, row.key)) {
-            state.trOriginals.text[row.key] = { source: activeRow.locObj[state.exp.defaultLanguage] || '', target: activeRow.locObj[targetLang] || '' };
+          if (academyUi) {
+            if (!activeRow || targetLang !== state.trTarget) return;
+            translationEdits.edit(activeRow, value, review, event);
+            updateTranslationBadge(rEl, st, !value.trim() ? 'untranslated' : review ? 'needs_review' : 'translated');
+            return;
           }
           if (activeRow) activeRow.locObj[targetLang] = value;
           state.trPendingTexts[row.key] = value;
@@ -8471,7 +8581,8 @@
         var previewField = document.createElement('button');
         previewField.type = 'button';
         previewField.className = 'el-btn el-btn-sm el-tr-field-preview';
-        previewField.textContent = uiText('Preview');
+        if (academyUi) previewField.appendChild(Icons.icon('eye', 17));
+        else previewField.textContent = uiText('Preview');
         previewField.setAttribute('aria-label', uiText('Preview ') + location);
         previewField.addEventListener('click', function () {
           focusContext();
@@ -8479,18 +8590,17 @@
           trSheetDialog.showModal();
         });
         rightMeta.appendChild(previewField);
-        if (academyUi && row.status === 'needs_review' && row.target.trim()) {
-          var approve = document.createElement('button');
-          approve.type = 'button';
-          approve.className = 'el-btn el-btn-sm';
-          approve.textContent = uiText('builder.approveTranslation');
-          approve.addEventListener('click', function () {
-            updateLocalizedText(ta.value);
-            updateTranslationBadge(rEl, st, 'translated');
-            approve.disabled = true;
+        if (academyUi) {
+          var review = document.createElement('button');
+          review.type = 'button';
+          review.className = 'el-btn el-btn-sm el-tr-review';
+          review.addEventListener('click', function () {
+            if (!ta.value.trim() || state.trTarget === state.exp.defaultLanguage) return;
+            updateLocalizedText(ta.value, rEl.dataset.status !== 'needs_review');
             scheduleTranslateAutosave();
+            refreshTranslationStatuses();
           });
-          rightMeta.appendChild(approve);
+          rightMeta.appendChild(review);
         }
         ta.addEventListener('keydown', function (ev) {
           if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
@@ -8498,10 +8608,10 @@
             focusNextMissingTranslation();
           }
         });
-        ta.addEventListener('input', function () {
+        ta.addEventListener('input', function (event) {
           state.trLastActiveKey = row.key;
-          updateLocalizedText(ta.value);
-          updateTranslationBadge(rEl, st, ta.value.trim() ? 'translated' : 'untranslated');
+          updateLocalizedText(ta.value, false, event);
+          if (!academyUi) updateTranslationBadge(rEl, st, ta.value.trim() ? 'translated' : 'untranslated');
           scheduleTranslatePreview();
           scheduleTranslateAutosave();
         });
@@ -8517,7 +8627,7 @@
           updateLocalizedText(ta.value);
           focusContext();
           scheduleTranslateAutosave();
-          if (prevVal.trim() && prevVal !== row.source) {
+          if (!academyUi && prevVal.trim() && prevVal !== row.source) {
             showToast(uiText('Replaced with ') + state.trSource.toUpperCase() + uiText(' text.'), function () {
               if (state.trTarget !== targetLang || state.mode !== 'translate') return;
               updateLocalizedText(prevVal);
@@ -8533,6 +8643,7 @@
         pair.appendChild(ta);
         rEl.appendChild(rHead);
         rEl.appendChild(pair);
+        updateTranslationBadge(rEl, st, row.status);
         det.appendChild(rEl);
       });
       translateRowsEl.appendChild(det);
@@ -9932,9 +10043,11 @@
     moreMenuDD.el.hidden = !canEditStructure();
     var editTab = document.querySelector('.el-mode-tab[data-mode="edit"]');
     if (editTab) editTab.hidden = !canEditStructure();
-    utilitiesButton.hidden = !canEditStructure();
-    showMakingTool(document.getElementById('el-undo-btn'), canEditStructure() && state.mode === 'edit');
-    showMakingTool(document.getElementById('el-redo-btn'), canEditStructure() && state.mode === 'edit');
+    var translating = academyUi && state.mode === 'translate';
+    utilitiesButton.hidden = !canEditStructure() && !translating;
+    showMakingTool(document.getElementById('el-undo-btn'), translating || (canEditStructure() && state.mode === 'edit'));
+    showMakingTool(document.getElementById('el-redo-btn'), translating || (canEditStructure() && state.mode === 'edit'));
+    if (translating) updateUndoButtons();
     refreshMoreMenu();
 
     if (state.mode === 'edit') {
@@ -10351,8 +10464,14 @@
     keepFocusAfterHistory(place);
     showToast(uiText('Redid {change}', { change: entry.label || uiText('change') }));
   }
-  document.getElementById('el-undo-btn').addEventListener('click', performUndo);
-  document.getElementById('el-redo-btn').addEventListener('click', performRedo);
+  document.getElementById('el-undo-btn').addEventListener('click', function () {
+    if (academyUi && state.mode === 'translate') translationEdits.move(false);
+    else performUndo();
+  });
+  document.getElementById('el-redo-btn').addEventListener('click', function () {
+    if (academyUi && state.mode === 'translate') translationEdits.move(true);
+    else performRedo();
+  });
   // S-09: Global Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z respecting native text input undo
   document.addEventListener('keydown', function (event) {
     if (state.mode !== 'edit' || !canEditStructure() || !state.leaseToken) return;
@@ -10412,7 +10531,7 @@
     manageLangsBtn.addEventListener('click', async function () {
       if (hasPendingTranslations()) {
         clearTimeout(state.trSaveTimer);
-        if (!(await saveTranslationsNow())) return;
+        if (!(await saveTranslationsNow()) || hasPendingTranslations()) return;
       }
       state.inspectorTab = 'languages';
       setMode('edit');
@@ -10925,7 +11044,9 @@
     });
   }
 
-  document.getElementById('el-tr-save-btn').addEventListener('click', function () {
+  translateSaveBtn.addEventListener('click', function () {
+    if (academyUi && !hasPendingTranslations()) return;
+    if (academyUi) clearTimeout(state.trSaveTimer);
     if (state.trConflict?.conflicts.media.some(isDrawingTranslation)) renderTranslationConflict(true);
     else if (state.trConflict) document.getElementById('el-tr-conflict-heading').focus();
     else saveTranslationsNow();
@@ -11047,6 +11168,7 @@
       csvInp.value = '';
       toolbar.inert = false;
       form.inert = false;
+      if (academyUi) updateUndoButtons();
       if (canceled) focusCsvMenu();
     }
   });
@@ -11220,35 +11342,22 @@
         expeditionId = ex.expeditionId;
         state.grantTargetLang = ex.targetLanguage || 'de';
         state.trTarget = state.grantTargetLang;
-        trTargetDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value === state.trTarget; }), state.trTarget);
+        if (!academyUi) trTargetDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value === state.trTarget; }), state.trTarget);
       }
       var res = await api('/api/elearning/expeditions/' + encodeURIComponent(expeditionId));
       state.exp = res.expedition;
       acceptedCourse = clone(state.exp);
       state.role = res.expedition.role || '';
       state.editLang = courseLanguages.includes(state.exp.defaultLanguage) ? state.exp.defaultLanguage : 'nl';
-      if (academyUi && !grantToken && urlParams.get('modus') === 'vertalen') {
-        state.mode = 'translate';
-        const target = urlParams.get('taal');
-        if (targetLanguages().some(item => item.value === target)) {
-          state.trTarget = target;
-          state.trSource = courseLanguages.find(code => code !== target);
-          state.trFilter = urlParams.get('filter') === 'controleren' ? 'needs_review' : 'all';
-          trTargetDD.setItems(targetLanguages(), state.trTarget);
-          trFilterDD.setItems(FILTER_OPTIONS, state.trFilter);
-        }
+      if (academyUi) {
+        var directTranslation = !grantToken && urlParams.get('modus') === 'vertalen';
+        if (directTranslation) state.mode = 'translate';
+        setTranslationDirection(directTranslation && urlParams.get('taal'), directTranslation && urlParams.get('filter'));
       }
       state.previewLang = state.editLang;
       if (!academyUi) refreshEditLanguages();
       previewLangDD.setItems(LANG_OPTIONS, state.previewLang);
       if (state.role === 'translate') state.mode = 'translate';
-      if (academyUi && state.role === 'translate' && !state.grantTargetLang) {
-        var targets = targetLanguages();
-        if (!targets.some(function (item) { return item.value === state.trTarget; })) state.trTarget = targets[0].value;
-        if (state.trSource === state.trTarget) state.trSource = state.exp.defaultLanguage;
-        trTargetDD.setItems(targets, state.trTarget);
-        trSourceDD.setItems(LANG_OPTIONS.filter(function (item) { return item.value !== state.trTarget; }), state.trSource);
-      }
 
       // UX-118: Support deep linking from Responses reviewer comments with archived-step fallback
       if (openedFromResponses) {
@@ -11423,7 +11532,7 @@
   // current editing turn and revision. Translation changes carry the original field values in Academy;
   // sending the same edit alongside an in-flight save would still create a redundant request.
   // Coming back, the editing turn is renewed, since timers sleep in a hidden tab.
-  function translationsMark(target, texts, media) { return JSON.stringify([target, texts, media]); }
+  function translationsMark(target, texts, media) { return JSON.stringify([target, texts, media, state.trPendingReviews]); }
   function sendPendingNow(goingAway) {
     if (leavingAccount || !state.exp) return;
     var base = '/api/elearning/expeditions/' + encodeURIComponent(expeditionId);
