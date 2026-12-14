@@ -469,7 +469,7 @@ def test_cardinal_messages_render_before_javascript_and_keep_inserted_text_liter
     client, _ = studio
     for locale, expected in [('nl', '7 dagen'), ('de', '7 Tage')]:
         client.set_cookie('xped-language', locale)
-        page = html.fromstring(client.get('/').data)
+        page = html.fromstring(client.get('/resultaten').data)
         assert page.xpath('string(//button[@data-days="7"])') == expected
         scoped = catalog_messages(client.get(f'/academy/messages/{locale}/overview.js').text)
         assert scoped['overview.days']['plural'] == 'count'

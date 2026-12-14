@@ -147,9 +147,9 @@ test('the results index never scrolls the page sideways between a phone and a wi
   for (const width of [768, 900, 1024, 1250]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(academyOrigin + '/resultaten');
-    await expect(page.locator('.ac-index-table')).toBeVisible();
+    await expect(page.locator('#ao-rows')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     // Every figure of a course is on screen, not behind a scrollbar.
-    expect(await page.locator('.ac-index-table-wrap').evaluate(wrap => wrap.scrollWidth <= wrap.clientWidth + 1)).toBe(true);
+    expect(await page.locator('.ao-table-wrap').evaluate(wrap => wrap.scrollWidth <= wrap.clientWidth + 1)).toBe(true);
   }
 });
