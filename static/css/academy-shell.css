@@ -34,7 +34,6 @@ body:has(> .ac-rail):not(.el-studio-body) {
   padding-inline-start: var(--ac-rail-width);
   box-sizing: border-box;
   background: var(--ac-paper);
-  transition: padding-inline-start 220ms var(--ac-ease, ease);
 }
 body:has(> .ac-rail) .el-dash {
   box-sizing: border-box; width: 100%; max-width: 1240px; margin: 0 auto;
@@ -44,7 +43,12 @@ body:has(> .ac-rail) .el-dash {
   position: fixed; inset: 0 auto 0 0; z-index: var(--z-rail); width: var(--ac-rail-width);
   display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   background: var(--ac-rail-bg); color: var(--ac-rail-ink); font-family: var(--ac-font);
-  transition: width 220ms var(--ac-ease, ease);
+}
+/* Only a deliberate fold should move the page. A drawer returning to a
+   sidebar at the desktop breakpoint must reserve its full width at once. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  html[data-ac-fold-motion] body:has(> .ac-rail):not(.el-studio-body) { transition: padding-inline-start 220ms var(--ac-ease, ease); }
+  html[data-ac-fold-motion] .ac-rail { transition: width 220ms var(--ac-ease, ease); }
 }
 .ac-rail-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 24px 20px 26px; transition: padding 220ms var(--ac-ease, ease); }
 .ac-brand {
@@ -184,14 +188,14 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
   html[data-ac-folded] .ac-fold svg { transform: scaleX(-1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  body:has(> .ac-rail):not(.el-studio-body), .ac-rail, .ac-rail-top, .ac-route, .ac-route span, .ac-fold svg { transition: none; }
+  .ac-rail-top, .ac-route, .ac-route span, .ac-fold svg { transition: none; }
 }
 :is([data-ac-drawer="open"],[data-ac-drawer="open"] body) { overflow: hidden; }
 .el-studio-body .ac-rail { display: none; }
 .el-studio-body .ac-fold { display: none; }
 .el-studio-body .ac-mobile-close { display: inline-flex; color: var(--ac-rail-ink); }
 @media (max-width: 1023px) {
-  body:has(> .ac-rail):not(.el-studio-body) { padding-inline-start: 0; transition: none; }
+  body:has(> .ac-rail):not(.el-studio-body) { padding-inline-start: 0; }
   .ac-nav-toggle,.ac-mobile-close { display: inline-flex; }
   .ac-mobile-close { color: var(--ac-rail-ink); }
   .ac-rail,.ac-fold { display: none; }

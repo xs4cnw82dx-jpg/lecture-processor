@@ -9396,6 +9396,7 @@
       btn.textContent = cat.label;
       btn.addEventListener('click', function () {
         pickerCategory = cat.key;
+        if (academyUi) btn.focus({ preventScroll: true });
         host.querySelectorAll('button').forEach(function (button) {
           button.classList.toggle('is-active', button === btn);
           button.setAttribute('aria-pressed', String(button === btn));

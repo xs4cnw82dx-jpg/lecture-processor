@@ -1807,14 +1807,16 @@
     (menu.querySelector('.is-selected') || menu.querySelector('button'))?.focus();
   }
 
+  function isActivePerson(person) { return !!(person.active || person.admin); }
+
   function showTeam() {
     const people = workspace.people;
-    const isActivePerson = person => !!(person.active || person.admin);
     const activeCount = people.filter(isActivePerson).length;
     const invitedCount = people.length - activeCount;
     $('team-count').textContent = uiText('workspace.people', { count: people.length });
 
-    const filters = node('div', null, 'xc-team-filters');
+    const filters = node('div', null, 'ac-segments xc-team-filters');
+    const card = node('div', null, 'xc-team-card');
     filters.setAttribute('role', 'group');
     filters.setAttribute('aria-label', uiText('workspace.filterByStatus'));
     [
@@ -1823,15 +1825,22 @@
       ['invited', uiText('workspace.invited'), invitedCount],
     ].forEach(([key, label, count]) => {
       const btn = action('', () => {
+        if (teamFilter === key) return;
         teamFilter = key;
-        showTeam();
-      }, 'xc-filter-pill' + (teamFilter === key ? ' is-active' : ''));
+        filters.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === btn)));
+        showTeamMembers(card);
+      }, 'xc-filter-pill');
       btn.setAttribute('aria-pressed', String(teamFilter === key));
       btn.append(node('span', label), node('span', number(count), 'xc-filter-count'));
       filters.append(btn);
     });
 
-    const filteredPeople = people.filter(person => {
+    $('team-list').replaceChildren(filters, card);
+    showTeamMembers(card);
+  }
+
+  function showTeamMembers(card) {
+    const filteredPeople = workspace.people.filter(person => {
       if (teamFilter === 'active') return isActivePerson(person);
       if (teamFilter === 'invited') return !isActivePerson(person);
       return true;
@@ -1927,9 +1936,7 @@
       actions.append(actionWrap);
       [...row.cells].forEach((cell, i) => { cell.dataset.column = labels[i]; });
     }
-    const card = node('div', null, 'xc-team-card');
-    card.append(table);
-    $('team-list').replaceChildren(filters, card);
+    card.replaceChildren(table);
     if (focusPerson) { table.querySelector('.is-selected')?.focus(); focusPerson = ''; }
   }
   // Whether a presentation of this course runs now, as the server knows it: on any device, and also when it

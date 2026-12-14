@@ -974,7 +974,7 @@
     name.className = 'el-resp-order-label';
     name.textContent = uiText('Question order');
     var group = document.createElement('div');
-    group.className = 'el-seg';
+    group.className = 'ac-segments';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-labelledby', name.id);
     [['course', uiText('Course order')], ['hardest', uiText('Least often correct first')]].forEach(function (choice) {
@@ -985,9 +985,9 @@
       button.addEventListener('click', function () {
         questionOrder = choice[0];
         rememberView('order', questionOrder, 'hardest');
-        renderOrderControl();
+        group.querySelectorAll('button').forEach(function (item) { item.setAttribute('aria-pressed', String(item === button)); });
         applyQuestionOrder();
-        orderEl.querySelector('[aria-pressed="true"]').focus();
+        button.focus();
       });
       group.appendChild(button);
     });

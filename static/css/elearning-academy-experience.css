@@ -158,7 +158,7 @@
 [data-academy-player] [data-learner-appearance="dark"] .academy-segment-thumb {
   background: var(--xped-surface); border-color: var(--xped-border-strong);
 }
-:is([data-product="academy"], [data-academy-player]) .academy-segment-track[data-segment-ready] > button:is(.is-active, [aria-checked="true"], [aria-pressed="true"], [aria-expanded="true"]) {
+:is([data-product="academy"], [data-academy-player]) .academy-segment-track[data-segment-ready] > button:is(.is-active, [aria-checked="true"], [aria-pressed="true"], [aria-expanded="true"], [aria-selected="true"]) {
   border-color: transparent; background: transparent; box-shadow: none;
 }
 @media (prefers-reduced-motion: no-preference) {

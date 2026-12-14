@@ -152,7 +152,7 @@
       tab.addEventListener('click', () => {
         if (lang === section) return;
         selectSection(lang);
-        sectionTabs.querySelector('[aria-pressed="true"]').focus();
+        tab.focus();
       });
       return tab;
     }));
@@ -161,7 +161,7 @@
     section = lang;
     view = ALL;
     search.value = '';
-    drawSections();
+    sectionTabs.querySelectorAll('button').forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.language === lang)));
     drawFolders();
     drawShelf();
   }
