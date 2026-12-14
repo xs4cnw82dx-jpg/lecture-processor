@@ -19,7 +19,7 @@ from collections import Counter
 from flask import current_app, g, jsonify, make_response, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from lecture_processor.domains.elearning import model, reporting
+from lecture_processor.domains.elearning import model, presentation_time, reporting
 from lecture_processor.domains.rate_limit import limiter
 from lecture_processor.runtime.environment import env_truthy
 from lecture_processor.services import academy_limits, elearning_service as studio
@@ -193,6 +193,39 @@ def _meeting_id(session: dict) -> str:
     return f"live-{reporting.local_day(session.get('createdAt') or _now()):%Y%m%d}-{session['code'].lower()}"
 
 
+def meeting_step_seconds(db, course, rows):
+    """Meeting-level seconds for the Academy workbook's already filtered response rows.
+
+    Only read rooms with a result in this selection. A short code on its own does
+    not identify a meeting, and results can outlive the room and its clock.
+    """
+    meetings = set()
+    paths = set()
+    for row in rows:
+        code = str(row.get('liveSessionCode') or '').upper()
+        if not _CODE_RE.fullmatch(code) or row.get('expedition_id', course['id']) != course['id']:
+            continue
+        meeting = reporting.meeting_id(row)
+        if model.MEETING_ID_RE.fullmatch(meeting) and meeting.endswith('-' + code.lower()):
+            paths.add(f'{LIVE_COLLECTION}/{code}')
+            meetings.add(meeting)
+    if not paths:
+        return {}
+    fields = ['code', 'expedition_id', 'createdAt', 'updatedAt', 'answersErasedAt',
+              'presentationTime.scope', 'presentationTime.milliseconds']
+    cutoff = _now() - ENDED_SESSION_DAYS * 86400
+    times = {}
+    for path, room in db.get_many(sorted(paths), fields=fields).items():
+        if (not room or room.get('answersErasedAt') or room.get('expedition_id') != course['id']
+                or not room.get('createdAt') or (room.get('updatedAt') or 0) < cutoff
+                or room.get('code') != path.rsplit('/', 1)[-1]):
+            continue
+        meeting = _meeting_id(room)
+        if meeting in meetings and (seconds := presentation_time.seconds(course, room)):
+            times[meeting] = seconds
+    return times
+
+
 _SLIDE_STATE = {'resultsVisible': False, 'votingLocked': False, 'revealCorrect': False, 'spotlightSessionId': '',
                 'slidePart': 0, 'slideParts': None, 'cardPage': 0, 'cardPages': None}
 
@@ -244,7 +277,9 @@ def _anchored(session: dict, slides: list) -> dict:
 
 
 def _shown_session(session: dict) -> dict:
-    return {**session, 'status': _status(session), 'meeting': _meeting_id(session)}
+    shown = {**session, 'status': _status(session), 'meeting': _meeting_id(session)}
+    shown.pop('presentationTime', None)
+    return shown
 
 
 def _stamp(exp: dict) -> tuple:
@@ -815,7 +850,8 @@ def close_erased_meeting(db, expedition_id: str, code: str, *, runtime, scope) -
         now_ts = _now()
         changes = {'status': 'ended', 'answersErasedAt': now_ts, 'updatedAt': now_ts,
                    'stateVersion': int(session.get('stateVersion') or 1) + 1}
-        unit.update_fields(path, changes)
+        unit.update_fields(path, changes, remove=('presentationTime',))
+        session.pop('presentationTime', None)
         return {**session, **changes}
 
     ended = db.atomic(end)
@@ -1432,7 +1468,8 @@ def update_live_session(runtime, raw_code: str):
         if 'language' in body:
             body = {**body, 'language': _session_language(body['language'], course['audience'])}
         # Changes start from where the room is now; the number of its slide may have moved with an edit.
-        updated = _apply_update(body, _anchored(current, course['slides']), entry, course['slides'])
+        shown = _anchored(current, course['slides'])
+        updated = _apply_update(body, shown, entry, course['slides'])
         if current_app.config.get('XPED_ACADEMY') and 'cohort' in body:
             # The assignment and the room move together, including people who have stopped voting.
             share = stub.get('share') or {}
@@ -1445,7 +1482,14 @@ def update_live_session(runtime, raw_code: str):
                 links[meeting] = updated['cohort']
                 studio.check_meeting_limit(links)
                 tx.update_fields(studio._exp_path(expedition_id), {'share': {**share, 'meetings': links}})
-        tx.update_fields(path, {field: updated[field] for field in _PRESENTER_FIELDS if field in updated})
+        changes = {field: updated[field] for field in _PRESENTER_FIELDS if field in updated}
+        if current_app.config.get('XPED_ACADEMY'):
+            timing = presentation_time.advance(stub, shown, updated, course['slides'],
+                                               idle_limit=LIVE_IDLE_LIMIT_SECONDS,
+                                               cutoff=updated['updatedAt'] - ENDED_SESSION_DAYS * 86400)
+            if timing != current.get('presentationTime'):
+                changes['presentationTime'] = updated['presentationTime'] = timing
+        tx.update_fields(path, changes)
         return course, updated
 
     with entry['update_lock']:

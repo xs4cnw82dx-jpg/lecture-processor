@@ -554,6 +554,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     if metrics.meetings:
         kpi('workbook.summary.meetings', len(metrics.meetings))
         kpi('workbook.summary.livePeople', len(rows) - own)
+        if metrics.presentation_times:
+            kpi('workbook.presentedSeconds', round(sum(metrics.presented.values()), 3), 'General',
+                t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
     if own:
         kpi('workbook.summary.self', own)
         kpi('workbook.summary.finished', metrics.completed)
@@ -614,9 +617,10 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
               ((metrics.reader.label(s['stepTitle'], t('workbook.summary.step')), s['reached'],
                 _share(s['reached'], len(rows)) if rows else None, metrics.step_numbers[s['stepId']]) for s in metrics.steps),
               (None, '0', '0.0%', None), ('126550',), categories=4)
-    if metrics.stations and show_time:
+    if metrics.stations:
         names = [metrics.reader.label(s['moduleTitle'], t('workbook.summary.station')) for s in metrics.stations]
         numbered = len(names) > 6 or any(len(name) > 16 for name in names) or len(set(names)) != len(names)
+    if metrics.stations and show_time:
         table('workbook.summary.timeStation',
               ('workbook.summary.station', 'workbook.summary.medianMinutes', 'workbook.summary.target',
                'workbook.summary.nr' if numbered else 'workbook.summary.measured'),
@@ -624,6 +628,12 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
                 n if numbered else (s['time'] or {}).get('count', 0))
                for n, (s, name) in enumerate(zip(metrics.stations, names), 1)),
               (None, minute_fmt, '0', '0'), ('007ACC', 'E5B800'), categories=4 if numbered else 1)
+    if metrics.stations and metrics.presentation_times:
+        table('workbook.presentedStations',
+              ('workbook.summary.station', 'workbook.summary.total', 'workbook.summary.meetings', 'workbook.summary.nr'),
+              ((name, metrics.presented_by_station.get(n), metrics.timed_meetings[n], n)
+               for n, name in enumerate(names, 1)),
+              (None, 'General', '0', '0'), ('007ACC',), categories=4 if numbered else 1)
     if len(metrics.groups) > 1:
         names = [metrics.reader.group({'cohort': g['slug']}) for g in metrics.groups]
         numbered = len(names) > 6 or any(len(name) > 16 for name in names)
@@ -651,7 +661,7 @@ def _file_name(course, rows, now):
     return '-'.join(['xPED'] + [part for part in parts if part] + [local_day(now).isoformat()])
 
 
-def export_file(course, rows, extension, now, chosen='', *, locale='nl'):
+def export_file(course, rows, extension, now, chosen='', *, locale='nl', presentation_times=None):
     from lecture_processor.domains.elearning import workbook
 
     payload = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
@@ -659,7 +669,7 @@ def export_file(course, rows, extension, now, chosen='', *, locale='nl'):
         if extension == 'xlsx':
             # Only independent learners share active time. Never use a meeting's duration as personal time.
             selected = [dict(row, stepSeconds={}) if row.get('meeting') and row.get('stepSeconds') else row for row in rows]
-            workbook.write(course, selected, now, chosen, payload, locale=locale)
+            workbook.write(course, selected, now, chosen, payload, locale=locale, presentation_times=presentation_times)
             media = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         else:
             text = io.TextIOWrapper(payload, encoding='utf-8-sig', newline='')

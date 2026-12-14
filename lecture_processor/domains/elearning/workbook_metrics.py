@@ -7,7 +7,7 @@ from lecture_processor.domains.elearning.workbook import _share, day
 
 
 class Metrics:
-    def __init__(self, reader, rows):
+    def __init__(self, reader, rows, presentation_times=None):
         self.reader = reader
         self.rows = rows
         self.meetings = reporting.meeting_summary(rows)
@@ -54,6 +54,23 @@ class Metrics:
             totals.update(reporting.measured_seconds(row))
         for step in self.steps:
             step['activeSecondsTotal'] = totals[step['stepId']]
+        # Count each presentation once, even if several phones answered. Match the visible route.
+        self.presentation_times = {}
+        self.presented = Counter()
+        self.timed_meetings = Counter()
+        station_of = {sid: n for n, ids in enumerate(self.station_steps, 1) for sid in ids}
+        for meeting, times in (presentation_times or {}).items():
+            if meeting not in self.meeting_numbers:
+                continue
+            visible = {sid: value for sid, value in times.items() if sid in self.step_numbers}
+            if visible:
+                self.presentation_times[meeting] = visible
+                self.presented.update(visible)
+                self.timed_meetings.update({station_of[sid] for sid in visible})
+        self.presented_by_station = {
+            n: round(sum(self.presented[sid] for sid in ids), 3)
+            for n, ids in enumerate(self.station_steps, 1) if self.timed_meetings[n]
+        }
         self.timed = bool(self.summary['timedSessions'])
         self.grades = any(s['gradedAnswers'] for s in self.steps)
         self.comments = any(s['comments'] for s in self.steps)
@@ -122,11 +139,14 @@ class Metrics:
             ('workbook.summary.steps', 'workbook.summary.stepsNote', self._progress(self.steps, station=False), 'C2'),
             ('workbook.summary.journey', journey_note, self._journey() if visits else None, 'B2'),
             ('workbook.summary.meetings', 'workbook.summary.meetingsNote', self._meetings() if self.meetings else None, 'B2'),
+            ('workbook.presentation', 'workbook.presentationNote', self._presentations() if self.presentation_times else None, 'B2'),
             ('workbook.summary.groups', 'workbook.summary.groupsNote', self._groups() if self.groups else None, 'B2'),
             ('workbook.summary.weekly', 'workbook.summary.weeklyNote', self._weekly() if len(self.weeks) > 1 else None, 'B2'),
         ):
             if lines is not None:
                 description = self.reader.t(note)
+                if key == 'workbook.summary.meetings' and len(self.presentation_times) < len(self.meetings):
+                    description += ' ' + self.reader.t('workbook.missingClock')
                 if self.timed and key == 'workbook.summary.steps':
                     description += ' ' + self.reader.t('workbook.summary.timeNote')
                 yield self.reader.t(key), lines, description, freeze
@@ -146,9 +166,12 @@ class Metrics:
             if station:
                 keys += ['workbook.summary.target']
             keys += ['workbook.summary.measured', 'workbook.summary.median', 'workbook.summary.mean',
-                     'workbook.summary.p25', 'workbook.summary.p75', 'workbook.summary.total']
+                     'workbook.summary.p25', 'workbook.summary.p75',
+                     'workbook.activeTotal' if self.presented else 'workbook.summary.total']
+        if self.presented:
+            keys.append('workbook.presentedSeconds')
         yield [self.reader.t(key) for key in keys]
-        for item in items:
+        for position, item in enumerate(items, 1):
             row = [self.reader.label(item['moduleTitle'], self.reader.t('workbook.summary.station'))]
             if not station:
                 row.append(self.reader.label(item['stepTitle'], self.reader.t('workbook.summary.step')))
@@ -169,37 +192,62 @@ class Metrics:
                 q, total = item['time'], item['activeSecondsTotal']
                 row.extend([q['count'], q['median'], round(total / q['count'], 1), q['p25'], q['p75'], total]
                            if q else [0, '', '', '', '', ''])
+            if self.presented:
+                row.append(self.presented_by_station.get(position, '') if station
+                           else round(self.presented[item['stepId']], 3) or '')
             yield row
+
+    def _time_columns(self):
+        for n, station in enumerate(self.stations, 1):
+            label = self.reader.label(station['moduleTitle'], self.reader.t('workbook.summary.station'))
+            yield f'{n}. {label} (s)'
+        for step in self.steps:
+            label = self.reader.label(step['stepTitle'], self.reader.t('workbook.summary.step'))
+            yield f"{self.step_numbers[step['stepId']]} {label} (s)"
+
+    def _time_cells(self, times):
+        yield round(sum(times.get(sid, 0) for sid in self.step_numbers), 3) or ''
+        for ids in self.station_steps:
+            yield round(sum(times.get(sid, 0) for sid in ids), 3) or ''
+        for sid in self.step_numbers:
+            yield times.get(sid, '')
 
     def _journey(self):
         # Wide so a single participant adds one row even on a long route.
         header = [self.reader.t('workbook.summary.nr'), self.reader.t('workbook.summary.group'), self.reader.t('workbook.summary.visits')]
         if self.timed:
             header.append(self.reader.t('workbook.summary.seconds'))
-            for n, station in enumerate(self.stations, 1):
-                label = self.reader.label(station['moduleTitle'], self.reader.t('workbook.summary.station'))
-                header.append(f'{n}. {label} (s)')
-            for step in self.steps:
-                label = self.reader.label(step['stepTitle'], self.reader.t('workbook.summary.step'))
-                header.append(f"{self.step_numbers[step['stepId']]} {label} (s)")
+            header.extend(self._time_columns())
         yield header
         for n, row in enumerate(self.rows, 1):
             visits = set(row.get('visitedStepIds') or [])
             line = [n, self.reader.group(row), ', '.join(code for sid, code in self.step_numbers.items() if sid in visits)]
             if self.timed:
                 times = reporting.measured_seconds(row) if not row.get('meeting') else {}
-                line.append(sum(times.get(sid, 0) for sid in self.step_numbers) or '')
-                line.extend(sum(times.get(sid, 0) for sid in ids) or '' for ids in self.station_steps)
-                line.extend(times.get(sid, '') for sid in self.step_numbers)
+                line.extend(self._time_cells(times))
             yield line
+
+    def _presentations(self):
+        t = self.reader.t
+        yield [t('workbook.summary.meetingNr'), t('workbook.presentedSeconds'), *self._time_columns()]
+        for meeting, number in self.meeting_numbers.items():
+            times = self.presentation_times.get(meeting)
+            if times:
+                yield [number, *self._time_cells(times)]
 
     def _meetings(self):
         keys = ('workbook.summary.meetingNr', 'workbook.summary.date', 'workbook.summary.group',
                 'workbook.summary.participants', 'workbook.summary.answered', 'workbook.summary.answeredShare')
+        if self.presentation_times:
+            keys += ('workbook.presentedSeconds',)
         yield [self.reader.t(key) for key in keys]
         for item in self.meetings:
-            yield [self.meeting_numbers[item['id']], day(item['at']), self.reader.group({'cohort': item['group']}),
-                   item['participants'], item['answered'], _share(item['answered'], item['participants'])]
+            line = [self.meeting_numbers[item['id']], day(item['at']), self.reader.group({'cohort': item['group']}),
+                    item['participants'], item['answered'], _share(item['answered'], item['participants'])]
+            if self.presentation_times:
+                times = self.presentation_times.get(item['id'])
+                line.append(round(sum(times.values()), 3) if times else '')
+            yield line
 
     def _groups(self):
         keys = ['workbook.summary.group', 'workbook.summary.participants']
