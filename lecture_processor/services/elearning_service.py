@@ -2811,20 +2811,7 @@ def erase_meeting(runtime, expedition_id: str):
     return jsonify(erased=len(found))
 
 
-def _chosen_filters(exp, args):
-    """The filters of the page in words, for the first sheet of a download."""
-    groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))}
-    parts = [f'groep {groups.get(slug, slug)}' for slug in args.getlist('cohort')]
-    parts += [f'bijeenkomst {meeting}' for meeting in args.getlist('meeting')]
-    parts += [{'live': 'alleen bijeenkomsten', 'self': 'alleen zelfstandig gevolgd'}[args['kind']]] if args.get('kind') in ('live', 'self') else []
-    parts += [f"taal {args['language'].upper()}"] if args.get('language') else []
-    parts += [f"vanaf {args['from']}"] if args.get('from') else []
-    parts += [f"tot en met {args['to']}"] if args.get('to') else []
-    parts += [{'1': 'vandaag', 'quarter': 'dit kwartaal'}.get(args['days'], f"laatste {args['days']} dagen")] if args.get('days') else []
-    return ', '.join(model.safe_text(part, 120) for part in parts)
-
-
-def export_responses_csv(runtime, expedition_id: str, extension='csv'):
+def export_responses_csv(runtime, expedition_id: str, extension='csv', *, locale='nl'):
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
     lang_filter = str(request.args.get('language') or '').strip().lower()
@@ -2836,7 +2823,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv'):
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
             scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, _chosen_filters(exp, request.args))
+            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args, locale=locale)
         finally:
             if extension == 'xlsx':
                 _excel_export.release()
