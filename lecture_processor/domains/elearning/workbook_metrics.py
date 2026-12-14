@@ -58,7 +58,7 @@ class Metrics:
         self.presentation_times = {}
         self.presented = Counter()
         self.timed_meetings = Counter()
-        station_of = {sid: module for module, ids in self.station_steps.items() for sid in ids}
+        station_of = {sid: n for n, ids in enumerate(self.station_steps, 1) for sid in ids}
         for meeting, times in (presentation_times or {}).items():
             if meeting not in self.meeting_numbers:
                 continue
@@ -68,8 +68,8 @@ class Metrics:
                 self.presented.update(visible)
                 self.timed_meetings.update({station_of[sid] for sid in visible})
         self.presented_by_station = {
-            module: round(sum(self.presented[sid] for sid in ids), 3)
-            for module, ids in self.station_steps.items() if self.timed_meetings[module]
+            n: round(sum(self.presented[sid] for sid in ids), 3)
+            for n, ids in enumerate(self.station_steps, 1) if self.timed_meetings[n]
         }
         self.timed = bool(self.summary['timedSessions'])
         self.grades = any(s['gradedAnswers'] for s in self.steps)
@@ -171,7 +171,7 @@ class Metrics:
         if self.presented:
             keys.append('workbook.presentedSeconds')
         yield [self.reader.t(key) for key in keys]
-        for item in items:
+        for position, item in enumerate(items, 1):
             row = [self.reader.label(item['moduleTitle'], self.reader.t('workbook.summary.station'))]
             if not station:
                 row.append(self.reader.label(item['stepTitle'], self.reader.t('workbook.summary.step')))
@@ -193,7 +193,7 @@ class Metrics:
                 row.extend([q['count'], q['median'], round(total / q['count'], 1), q['p25'], q['p75'], total]
                            if q else [0, '', '', '', '', ''])
             if self.presented:
-                row.append(self.presented_by_station.get(item['moduleId'], '') if station
+                row.append(self.presented_by_station.get(position, '') if station
                            else round(self.presented[item['stepId']], 3) or '')
             yield row
 

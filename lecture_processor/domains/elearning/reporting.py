@@ -631,8 +631,8 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     if metrics.stations and metrics.presentation_times:
         table('workbook.presentedStations',
               ('workbook.summary.station', 'workbook.summary.total', 'workbook.summary.meetings', 'workbook.summary.nr'),
-              ((name, metrics.presented_by_station.get(s['moduleId']), metrics.timed_meetings[s['moduleId']], n)
-               for n, (s, name) in enumerate(zip(metrics.stations, names), 1)),
+              ((name, metrics.presented_by_station.get(n), metrics.timed_meetings[n], n)
+               for n, name in enumerate(names, 1)),
               (None, '#,##0.000', '0', '0'), ('007ACC',), categories=4 if numbered else 1)
     if len(metrics.groups) > 1:
         names = [metrics.reader.group({'cohort': g['slug']}) for g in metrics.groups]
