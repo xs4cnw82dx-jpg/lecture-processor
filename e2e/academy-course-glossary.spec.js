@@ -7,10 +7,10 @@ const glossary = '#el-tr-glossary';
 const row = '[data-field-key="startPage.title"]';
 const button = (parent, name) => parent.getByRole('button', { name, exact: true });
 
-async function course(request, origin, { terms = [term], source = 'nl' } = {}) {
+async function course(request, origin, { terms = [term], source = 'nl', empty = false } = {}) {
   const draft = Model.createExpeditionPreset('blank', 'Taal', source, { academy: true });
   draft.enabledLanguages = ['nl', 'de'];
-  draft.startPage.title = { nl: 'Kies je tempo', de: 'Wählen Sie Ihre Geschwindigkeit' };
+  draft.startPage.title = { nl: 'Kies je tempo', de: empty ? '' : 'Wählen Sie Ihre Geschwindigkeit' };
   draft.startPage.subtitle = { nl: 'Tempowisseling', de: 'Tempowechsel' };
   draft.glossary = terms;
   const api = origin + '/api/elearning/expeditions';
@@ -56,6 +56,43 @@ test('a phone keeps both term fields and Save above the keyboard and browser bar
   expect((await read()).glossary).toContainEqual(expect.objectContaining({ nl: 'Beweegpauze', de: 'Bewegungspause' }));
 });
 
+test.describe('short touch screens', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 667, height: 320 } });
+
+  test('the action bar leaves both glossary inputs visible on rotation and resize', async ({ academyPage: page, academyOrigin, request }) => {
+    const { url, read } = await course(request, academyOrigin);
+    await page.goto(url);
+    const section = await open(page);
+    await button(section, 'Begrip toevoegen').tap();
+    const dialog = page.getByRole('dialog');
+    const first = dialog.getByLabel('Nederlands');
+    const second = dialog.getByLabel('Duits');
+    const save = button(dialog, 'Opslaan');
+    await first.fill('Pauze');
+    const fits = async () => {
+      const [a, b, action] = await Promise.all([first, second, save].map(input => input.boundingBox()));
+      return a && b && action && Math.min(a.y, b.y) >= 0
+        && Math.max(a.y + a.height, b.y + b.height) < action.y
+        && action.y + action.height <= page.viewportSize().height;
+    };
+    await expect.poll(fits).toBe(true);
+    await second.tap();
+    await second.fill('Geschwindigkeit');
+    await page.setViewportSize({ width: 375, height: 369 });
+    await first.fill('Tempo');
+    await save.tap();
+    await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await first.fill('Pauze');
+    await second.fill('Pause');
+    await page.setViewportSize({ width: 375, height: 300 });
+    await expect.poll(fits).toBe(true);
+    await expect(second).toBeFocused();
+    await save.tap();
+    await expect(dialog).toBeHidden();
+    expect((await read()).glossary).toContainEqual(expect.objectContaining({ nl: 'Pauze', de: 'Pause' }));
+  });
+});
+
 test('terms are agreed for one course, searchable in both languages and absent from participant data', async ({ academyPage: page, academyOrigin, request }) => {
   const { url, read, share } = await course(request, academyOrigin);
   await page.goto(url);
@@ -95,6 +132,19 @@ test('terms are agreed for one course, searchable in both languages and absent f
   const result = await request.get(academyOrigin + '/api/elearning/public/' + link.token);
   expect(result.ok()).toBe(true);
   expect((await result.json()).expedition).not.toHaveProperty('glossary');
+});
+
+test('a filtered field remains active until a mouse click inserts the agreed term', async ({ academyPage: page, academyOrigin, request }) => {
+  const { url, read } = await course(request, academyOrigin, { empty: true });
+  await page.goto(url + '&filter=untranslated');
+  const title = page.locator(row);
+  const field = title.locator('textarea');
+  await field.fill('Ihre ');
+  // WebKit can blur a field on mouse-down before the button receives the click.
+  await button(title, 'Geschwindigkeit invoegen').click({ delay: 100 });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Ihre Geschwindigkeit');
+  await expect.poll(async () => (await read()).startPage.title.de).toBe('Ihre Geschwindigkeit');
 });
 
 test('a translator inserts a matching term at the selection and cannot change the course glossary', async ({ page, academyOrigin, request }) => {

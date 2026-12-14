@@ -221,6 +221,9 @@
   add.addEventListener('click', () => edit(-1, false, add));
   examples.addEventListener('click', () => save(course.entries, DEFAULT_GLOSSARY));
   search.addEventListener('input', list);
+  form.addEventListener('input', () => {
+    if (form.querySelector('[aria-invalid="true"]')) showError('');
+  });
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   // WebKit does not always focus a button opened by pointer. A refresh can also replace the whole list.
   dialog.addEventListener('close', () => {

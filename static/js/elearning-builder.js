@@ -302,6 +302,13 @@
     },
   });
   if (academyUi) {
+    // In WebKit a mouse press can blur the text before the click reaches a
+    // glossary suggestion or review button. Keep the filtered row in place.
+    translateRowsEl.addEventListener('mousedown', function (event) {
+      if (event.button !== 0 || state.trFilter === 'all') return;
+      var row = event.target.closest('.el-tr-row');
+      if (row && row.contains(document.activeElement) && event.target.closest('button')) event.preventDefault();
+    });
     var swapLanguages = document.getElementById('el-tr-swap');
     swapLanguages.addEventListener('click', async function () {
       if (!canEditStructure() || !state.exp || state.grantTargetLang || state.mode !== 'translate' || swapLanguages.disabled) return;
