@@ -23,19 +23,6 @@
   let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
   let recoveryScroll = 0;
 
-  // Carry the current row on actual page departures, including course tabs,
-  // scripted navigation after saving, and history. Cancelled clicks stay here.
-  function prepareSidebar() {
-    if (!team) return;
-    const user = account?.currentUser;
-    if (team.inert && uid === undefined) {
-      // Before the first auth callback, only forward an existing, unexpired preview.
-      if (!user || (user.emailVerified && sidebar.continuing(user.uid))) sidebar.prepare();
-    } else if (user?.emailVerified && user.uid === uid && (!team.inert || sidebar.continuing(uid))) {
-      sidebar.prepare(uid);
-    }
-  }
-
   function writeHistory() {
     try {
       if (uid && history.length) sessionStorage.setItem(historyKey, JSON.stringify({uid, salt, history}));
@@ -61,7 +48,7 @@
   function changeMember(nextUid) {
     const previousUid = uid;
     uid = nextUid;
-    if (!sidebar.continuing(uid) || !account.currentUser?.emailVerified) sidebar.clearPreview();
+    sidebar.checkMember(account.currentUser);
     clearResults(!previousUid);
     workspaceAccess = null;
     directoryAccessKnown = false;
@@ -370,10 +357,19 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && dialog.open) load();
   });
-  window.addEventListener('pagehide', () => {
-    prepareSidebar();
-    clearResults();
-  });
+  // Actual departures include course tabs, links deferred for autosave and
+  // browser history. Same-document tabs and cancelled clicks stay here.
+  function prepareSidebar(event) {
+    const user = account?.currentUser;
+    if (!event.defaultPrevented && team && !team.inert && user?.emailVerified && user.uid === uid) sidebar.prepare(uid);
+  }
+  window.addEventListener('pagehide', prepareSidebar);
+  // WebKit can skip pagehide when the user leaves a partially loaded page.
+  if (document.readyState !== 'complete') {
+    window.addEventListener('beforeunload', prepareSidebar);
+    window.addEventListener('load', () => window.removeEventListener('beforeunload', prepareSidebar), {once:true});
+  }
+  window.addEventListener('pagehide', () => clearResults());
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     if (uid) readHistory();

@@ -214,3 +214,49 @@ test('Team keeps its place across course tabs, editor, reload and browser histor
   await check(() => page.locator('#xc-edit').click());
   await check(() => page.locator('#el-back-link').click());
 });
+
+for (const [stage, resource, confirmed] of [
+  ['during the account lookup'],
+  ['before Finder loads', /\/static\/js\/academy-finder(\.min)?\.js(\?.*)?$/],
+  ['after confirmation with images still loading', /\/static\/images\/xped\/logo[^/]*\.svg(\?.*)?$/, true],
+]) {
+  test('a second navigation ' + stage + ' preserves the Team row', async ({academyPage: page, academyOrigin}) => {
+    const team = page.locator('#ac-rail a[href="/team"]');
+    await page.goto(academyOrigin + '/instellingen');
+    await expect(team).toBeVisible();
+
+    const wait = gate();
+    const file = gate();
+    const preferences = '**/api/academy/preferences*';
+    if (resource) await page.route(resource, async route => {
+      await file.pending;
+      return route.continue();
+    }, {times: 1});
+    const holdAccount = () => page.route(preferences, async route => {
+      await wait.pending;
+      return route.continue();
+    });
+    try {
+      if (!confirmed) await holdAccount();
+      const first = page.waitForRequest(resource || preferences);
+      await page.locator('#ac-rail a[href="/hulp"]').click({noWaitAfter: true});
+      await page.waitForURL(academyOrigin + '/hulp', {waitUntil: 'commit'});
+      await first;
+      await expect(team).toBeVisible();
+      if (confirmed) {
+        await expect(team).toHaveJSProperty('inert', false);
+        await holdAccount();
+      }
+      const second = page.waitForRequest(preferences);
+      await page.locator('#ac-rail a[href="/tekeningen"]').click({noWaitAfter: true});
+      await page.waitForURL(academyOrigin + '/tekeningen', {waitUntil: 'commit'});
+      file.release();
+      await second;
+      await page.waitForLoadState('load');
+      expect(await team.isVisible()).toBe(true);
+      await team.focus();
+      await expect(team).not.toBeFocused();
+    } finally { file.release(); wait.release(); }
+    await expect.poll(() => team.evaluate(link => { link.focus(); return link === document.activeElement; })).toBe(true);
+  });
+}
