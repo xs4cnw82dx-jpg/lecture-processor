@@ -147,6 +147,21 @@ test('Academy disclosures animate normally and open immediately with reduced mot
   expect(await toggle()).toBe(0);
   await expect(search).toBeHidden();
   await expect(summary).toBeFocused();
+  // The rounded panel clips its contents. A focused summary can still have an invisible outline.
+  const ring = await summary.evaluate(label => {
+    const panel = label.parentElement;
+    const style = getComputedStyle(label);
+    const width = parseFloat(style.outlineWidth);
+    const outside = width + parseFloat(style.outlineOffset);
+    const box = label.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    const space = Math.min(box.top - bounds.top, bounds.bottom - box.bottom,
+      box.left - bounds.left, bounds.right - box.right);
+    return { visible: label.matches(':focus-visible'), width, fits: outside <= space };
+  });
+  expect(ring.visible).toBe(true);
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(ring.fits).toBe(true);
 });
 
 test('an editor value picker opens as a listbox on the chosen value and jumps by typing', async ({ page }) => {
