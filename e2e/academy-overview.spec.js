@@ -273,6 +273,7 @@ test('the mobile comparison remembers the chosen group and local search without 
   await expect(page.locator('#ao-rows .ao-course-link').first()).toHaveAttribute('href',/cohort=onderzoek/);
   const search = page.locator('#ao-search');
   const controls = page.locator('.ao-order');
+  expect(await search.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
   expect(Math.abs((await search.boundingBox()).width - (await controls.boundingBox()).width)).toBeLessThan(2);
   await search.fill('adem');
   await expect(page.locator('#ao-rows tr')).toHaveCount(1);

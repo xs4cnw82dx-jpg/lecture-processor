@@ -261,7 +261,7 @@
   .ao #ao-rows [data-column=drop] { grid-column: 1 / -1; }
   .ao:lang(de) .ao-figures button > span:first-child, .ao:lang(de) .ao-no-completion span:first-child { min-height: 2.7em; }
   .ao .ao-figures .ao-metric-big { font-size: 24px; }
-  [data-product=academy] #ao-search { min-height: 44px; }
+  [data-product=academy] #ao-search { min-height: 44px; font-size: 16px; }
 }
 @media (max-width: 620px) {
   .ao { padding-top: var(--ac-space-6); }
