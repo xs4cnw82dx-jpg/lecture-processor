@@ -16,7 +16,8 @@
   // Use its requested direction only while that animation is running.
   document.addEventListener('app:disclosurechange', function (event) {
     if (event.target.matches('details.app-disclosure')) {
-      event.target.classList.toggle('ac-panel-closing', !event.detail.open);
+      var closing = !event.detail.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      event.target.classList.toggle('ac-panel-closing', closing);
     }
   }, true);
 
