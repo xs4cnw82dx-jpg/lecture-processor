@@ -1188,13 +1188,8 @@
     "indexes.results": "Ergebnisse",
     "indexes.resultsEmpty": "Noch keine Ergebnisse",
     "indexes.resultsEmptyHelp": "Sobald Sie Zugriff auf die Ergebnisse einer Expedition haben, finden Sie diese hier.",
-    "indexes.resultsHelp": "Sehen Sie den Fortschritt und die geteilten Antworten der Teilnehmenden.",
     "indexes.retry": "Erneut versuchen",
-    "indexes.periodNote": "Zahlen der letzten 30 Tage, wie in der Übersicht.",
     "indexes.course": "Expedition",
-    "indexes.participants": "Teilnehmende",
-    "indexes.completed": "Abgeschlossen",
-    "indexes.medianTime": "Mittlere Zeit",
     "indexes.language": "Sprache",
     "indexes.progress": "Fortschritt",
     "indexes.readyOf": "{count, plural, one {{ready} von # Text fertig} other {{ready} von # Texten fertig}}",
@@ -1223,7 +1218,6 @@
     "indexes.translations": "Übersetzungen",
     "indexes.translationsEmpty": "Noch keine Übersetzungen",
     "indexes.translationsEmptyHelp": "Expeditionen, die Sie übersetzen können, erscheinen hier.",
-    "indexes.translationsHelp": "Öffnen Sie eine Expedition, um eine Übersetzung zu bearbeiten oder zu prüfen.",
     "indexes.untitled": "Unbenannte Expedition"
   },
   "library": {

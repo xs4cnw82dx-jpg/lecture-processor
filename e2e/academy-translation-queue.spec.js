@@ -76,14 +76,18 @@ test('an owner can pick, correct and clear a deadline on the list without openin
   expect(await read()).toBe(today);
   await expect(calendar).toBeFocused();
   await expect(page).toHaveURL(hub);
-  await page.reload();
-  await expect(calendar).not.toContainText('Kies een datum');
+  const todayLabel = await calendar.innerText();
+  await page.goto(academyOrigin + '/expedities/' + id + '#vertalingen');
+  await expect(page.locator('#xc-deadline')).toHaveValue(today);
+  await page.goto(hub);
+  await expect(calendar).toHaveText(todayLabel);
   await page.route(endpoint + '/translation-date', route => route.abort(), {times:1});
   await calendar.click();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(row.getByRole('alert')).toBeVisible();
   await expect(row.locator('input[type=date]')).toHaveValue(today);
+  await expect(calendar).toHaveText(todayLabel);
   await calendar.click();
   await page.keyboard.press('ArrowRight');
   const tomorrow = await active.locator('[data-date]:focus').getAttribute('data-date');
@@ -98,19 +102,72 @@ test('an owner can pick, correct and clear a deadline on the list without openin
   await expect(page).toHaveURL(hub);
 });
 
-test('a failed translation list can be retried on a German phone without losing the narrow layout', async ({academyPage: page, academyOrigin}) => {
-  await page.setViewportSize({width:375,height:667});
-  await page.emulateMedia({colorScheme:'dark'});
-  await page.context().addCookies([{name:'xped-language', value:'de', url:academyOrigin}]);
-  let pending = true;
-  await page.route('**/api/academy/translations', route => route.fulfill(pending ? {status:503} : {json:{courses:work}}));
-  await page.goto(academyOrigin + '/vertalingen');
-  await expect(page.getByRole('alert')).toContainText('Expeditionen');
-  pending = false;
-  await page.getByRole('button', {name:'Erneut versuchen'}).click();
-  await page.getByRole('button', {name:'Zu prüfen',exact:true}).click();
-  await expect(page.getByRole('row').filter({hasText:'Über Schmerzen'})).toBeVisible();
-  await expect(page.getByRole('row').filter({hasText:'Eerste stap'})).toHaveCount(0);
-  await expect(page.getByRole('link',{name:/2 Texte/})).toHaveAttribute('href', /filter=needs_review/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+test.describe('translation list on a phone', () => {
+  test.use({viewport:{width:375,height:667}, hasTouch:true, isMobile:true});
+
+  test('a failed translation list can be retried on a German phone without losing the narrow layout', async ({academyPage: page, academyOrigin}) => {
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.context().addCookies([{name:'xped-language', value:'de', url:academyOrigin}]);
+    let pending = true;
+    await page.route('**/api/academy/translations', route => route.fulfill(pending ? {status:503} : {json:{courses:work}}));
+    await page.goto(academyOrigin + '/vertalingen');
+    await expect(page.getByRole('alert')).toContainText('Expeditionen');
+    pending = false;
+    await page.getByRole('button', {name:'Erneut versuchen'}).click();
+    const search = page.getByRole('searchbox');
+    await search.tap();
+    await expect(search).toBeFocused();
+    expect(await search.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
+    await page.getByRole('button', {name:'Zu prüfen',exact:true}).tap();
+    await expect(page.getByRole('row').filter({hasText:'Über Schmerzen'})).toBeVisible();
+    await expect(page.getByRole('row').filter({hasText:'Eerste stap'})).toHaveCount(0);
+    await expect(page.getByRole('link',{name:/2 Texte/})).toHaveAttribute('href', /filter=needs_review/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+});
+
+test('the worklist tracks review and approval in the translation workspace', async ({academyPage: page, academyOrigin, request}) => {
+  const title = 'Op weg naar werk';
+  const create = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers, data: {title, defaultLanguage: 'nl', enabledLanguages: ['nl','de'],
+      startPage: { title: {nl: 'Welkom', de: 'Hallo'}, subtitle: {nl: 'Eerste stap'} }},
+  });
+  expect(create.status()).toBe(201);
+  const {id} = (await create.json()).expedition;
+  const endpoint = academyOrigin + '/api/elearning/expeditions/' + id + '/translations';
+  const hub = academyOrigin + '/vertalingen';
+  await page.goto(hub);
+  const row = page.getByRole('row').filter({ hasText: title });
+  const back = page.getByRole('link', {name:'Terug naar Vertalingen'});
+  const field = page.locator('[data-field-key="startPage.title"]');
+  const review = page.getByRole('button', {name:'Te controleren', exact:true});
+  await expect(row).toContainText('1 van 2 teksten klaar');
+  await expect.poll(() => row.locator('img').evaluateAll(images => images.some(image => image.naturalWidth > 0))).toBe(true);
+  await row.getByRole('link', {name:title, exact:true}).click();
+  await expect(field.locator('textarea')).toHaveValue('Hallo');
+  const progress = page.locator('#el-tr-progress');
+  await expect(progress).toContainText('1 / 2');
+  const flag = page.waitForResponse(endpoint);
+  await field.getByRole('button', {name:'Laten controleren'}).click();
+  expect((await flag).ok()).toBeTruthy();
+  await expect(progress).toContainText('0 / 2');
+  await back.click();
+  await expect(page).toHaveURL(hub);
+  await review.click();
+  await expect(row).toContainText('0 van 2 teksten klaar');
+  await row.getByRole('link', {name:/1 tekst te controleren/}).click();
+  await expect(page.locator('.el-tr-row')).toHaveCount(1);
+  await expect(field).toHaveAttribute('data-status', 'needs_review');
+  const approve = page.waitForResponse(endpoint);
+  await field.getByRole('button', {name:'Vertaling goedkeuren'}).click();
+  expect((await approve).ok()).toBeTruthy();
+  await expect(progress).toContainText('1 / 2');
+  await back.click();
+  await expect(review).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', {name:'Alle', exact:true}).click();
+  await expect(row).toContainText('1 van 2 teksten klaar');
+  await row.getByRole('link', {name:/1 tekst te vertalen/}).click();
+  await expect(page.locator('.el-tr-row')).toHaveCount(1);
+  await expect(page.locator('[data-field-key="startPage.subtitle"]')).toHaveAttribute('data-status', 'untranslated');
 });

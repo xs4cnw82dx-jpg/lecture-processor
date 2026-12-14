@@ -1188,13 +1188,8 @@
     "indexes.results": "Resultaten",
     "indexes.resultsEmpty": "Nog geen resultaten",
     "indexes.resultsEmptyHelp": "Zodra je toegang hebt tot resultaten van een expeditie, vind je ze hier.",
-    "indexes.resultsHelp": "Bekijk de voortgang en gedeelde antwoorden van deelnemers.",
     "indexes.retry": "Opnieuw proberen",
-    "indexes.periodNote": "Cijfers over de laatste 30 dagen, zoals in het overzicht.",
     "indexes.course": "Expeditie",
-    "indexes.participants": "Deelnemers",
-    "indexes.completed": "Voltooid",
-    "indexes.medianTime": "Mediane tijd",
     "indexes.language": "Taal",
     "indexes.progress": "Voortgang",
     "indexes.readyOf": "{count, plural, one {{ready} van # tekst klaar} other {{ready} van # teksten klaar}}",
@@ -1223,7 +1218,6 @@
     "indexes.translations": "Vertalingen",
     "indexes.translationsEmpty": "Nog geen vertalingen",
     "indexes.translationsEmptyHelp": "Expedities die je kunt vertalen, verschijnen hier.",
-    "indexes.translationsHelp": "Open een expeditie om een vertaling te bewerken of te controleren.",
     "indexes.untitled": "Naamloze expeditie"
   },
   "library": {

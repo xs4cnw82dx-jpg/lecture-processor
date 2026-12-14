@@ -2,11 +2,12 @@
 {% set academy_runtime_in_body = true %}
 {% set academy_style = 'home' %}
 {% from 'academy/_loading.html' import loading %}
+{% from 'academy/_shell_icons.html' import icon %}
 {% block title %}{{ xped_t('indexes.translations') }} · xPED Academy{% endblock %}
 {% block body_attrs %} class="academy-body"{% endblock %}
 {% block body %}
   {% include '_academy_header.html' %}
-  <main class="ac-index ac-queue" id="main-content" tabindex="-1" data-index-kind="translations">
+  <main class="ac-index ac-queue" id="main-content" tabindex="-1">
     <h1>{{ xped_t('indexes.translations') }}</h1>
     <div class="ac-index-toolbar" id="ac-queue-toolbar" hidden>
       <div class="ac-segments" id="ac-queue-filters" role="group" aria-label="{{ xped_t('queue.filter') }}">
@@ -15,10 +16,11 @@
         <button type="button" data-filter="needs_review" aria-pressed="false">{{ xped_t('indexes.toReview') }}</button>
         <button type="button" data-filter="ready" aria-pressed="false">{{ xped_t('queue.ready') }}</button>
       </div>
-      <div class="el-field">
-        <input type="search" class="xped-input" id="ac-queue-search" maxlength="200" autocomplete="off"
+      <label class="ao-search">
+        {{ icon('search',16) }}
+        <input type="search" class="xped-input" id="ao-search" maxlength="200" autocomplete="off"
                aria-label="{{ xped_t('Search expeditions') }}" placeholder="{{ xped_t('Search expeditions…') }}">
-      </div>
+      </label>
     </div>
     <div class="ac-queue-info">
       <p role="status" class="ac-index-status" id="ac-index-status">{{ xped_t('indexes.loading') }}</p>
@@ -52,5 +54,6 @@
   </main>
   {% include '_academy_footer.html' %}
   {% include 'academy/runtime.html' %}
+  <script src="{{ academy_script('js/academy-course-cover.js') }}"></script>
   <script src="{{ academy_script('js/academy-indexes.js') }}"></script>
 {% endblock %}

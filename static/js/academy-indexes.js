@@ -1,18 +1,15 @@
 (function () {
   'use strict';
 
-  const main = document.querySelector('[data-index-kind]');
-  if (!main) return;
+  if (!document.querySelector('.ac-queue')) return;
   const xped = window.Xped;
-  const { t: uiText, locale, number, percent, duration, date, courseStatus, searchKey, localizeCalendars } = xped.i18n;
-  const isResults = main.dataset.indexKind === 'results';
+  const { t: uiText, locale, number, date, searchKey, localizeCalendars } = xped.i18n;
   const status = document.getElementById('ac-index-status');
   const host = document.getElementById('ac-index-table');
   const empty = document.getElementById('ac-index-empty');
   const notice = document.getElementById('ac-index-notice');
   const signIn = document.getElementById('ac-index-signin');
   const retry = document.getElementById('ac-index-retry');
-  const period = document.getElementById('ac-index-period');
   const courseUrl = id => '/expedities/' + encodeURIComponent(id);
   const kindNames = { elearning: uiText('kind.elearning'), presentation: uiText('kind.presentation'), hybrid: uiText('kind.hybrid') };
   const languageNames = { nl: 'Nederlands', de: 'Deutsch' };
@@ -39,16 +36,8 @@
     return;
   }
   const api = xped.auth.createAuthClient(auth);
-  const covers = xped.courseCovers?.(api);
+  const covers = xped.courseCovers(api);
   let revision = 0;
-  // Results of courses people follow on their own, or of live presentations. A course for both is in both.
-  const kinds = document.getElementById('ac-index-kinds');
-  kinds?.addEventListener('click', event => {
-    const chosen = event.target.closest('button');
-    if (!chosen) return;
-    kinds.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === chosen)));
-    host.querySelectorAll('tbody tr').forEach(row => { row.hidden = Boolean(chosen.dataset.kind) && ![chosen.dataset.kind, 'hybrid'].includes(row.dataset.kind); });
-  });
 
   // The whole row opens the translation, except for task links and date controls.
   function openOnClick(row, href) {
@@ -68,10 +57,9 @@
     });
     const body = element.createTBody();
     rows.forEach(entry => {
-      const { cells, kind, href } = entry;
+      const { cells, href } = entry;
       const row = body.insertRow();
       entry.element = row;
-      if (kind) row.dataset.kind = kind;
       cells.forEach((value, index) => {
         const cell = index ? row.insertCell() : node('th');
         if (!index) { cell.scope = 'row'; row.append(cell); }
@@ -81,12 +69,6 @@
       openOnClick(row, href);
     });
     return element;
-  }
-  function titleLink(course, href) {
-    const link = node('a', course.title || uiText('indexes.untitled'), 'ac-index-course');
-    link.href = href;
-    link.translate = false;
-    return link;
   }
   function progress(value, max, label) {
     const wrap = node('span', null, 'ac-index-progress');
@@ -98,31 +80,9 @@
     return wrap;
   }
 
-  // Per course: status, participants, completion and time of the overview's period.
-  function resultRows(courses) {
-    return courses.filter(course => course.role !== 'translate').map(course => {
-      const kind = ['presentation', 'hybrid'].includes(course.deliveryMode) ? course.deliveryMode : 'elearning';
-      const href = courseUrl(course.id) + '/resultaten?van=resultaten';
-      const badge = node('span', kindNames[kind], 'ac-kind-badge');
-      badge.dataset.kind = kind;
-      const [state, label] = courseStatus(course);
-      const pill = node('span', label, 'ao-status-pill');
-      pill.dataset.state = state;
-      const metrics = course.metrics || {};
-      const sessions = Number(metrics.sessions) || 0;
-      const done = sessions && metrics.completion != null
-        ? progress(Number(metrics.completed) || 0, metrics.ownPaceSessions, percent(metrics.completion)) : node('span', '—');
-      const open = node('a', uiText('indexes.open'), 'btn small');
-      open.href = href;
-      open.setAttribute('aria-label', uiText('indexes.seeResults') + ' · ' + (course.title || ''));
-      return { kind, href, cells: [titleLink(course, href), badge, pill, node('span', number(sessions)), done,
-        node('span', metrics.medianSeconds != null ? duration(metrics.medianSeconds, 'compact') : '—'), open] };
-    });
-  }
-
   const queue = id => document.getElementById('ac-queue-' + id);
   const filters = queue('filters');
-  const search = queue('search');
+  const search = document.getElementById('ao-search');
   const other = queue('other');
   const ownerHint = queue('owners');
   const list = queue('list');
@@ -133,14 +93,15 @@
   let active = 'all';
 
   function courseName(course, href) {
-    const cell = node('span', null, 'ac-queue-name');
-    const text = node('span');
+    const cell = node('span', null, 'ao-identity');
+    const title = node('a', course.title || uiText('indexes.untitled'), 'ao-course-link');
+    title.href = href;
+    title.translate = false;
+    title.prepend(covers.create(course));
     const kind = ['presentation', 'hybrid'].includes(course.deliveryMode) ? course.deliveryMode : 'elearning';
     const badge = node('span', kindNames[kind], 'ac-kind-badge');
     badge.dataset.kind = kind;
-    text.append(titleLink(course, href), badge);
-    if (covers) cell.append(covers.create(course));
-    cell.append(text);
+    cell.append(title, badge);
     return cell;
   }
 
@@ -303,66 +264,55 @@
     } catch (_) { /* They still work until the next navigation. */ }
   }
 
-  if (!isResults) {
-    filters.addEventListener('click', event => {
-      const button = event.target.closest('button');
-      if (!button) return;
-      active = button.dataset.filter;
-      changeFilters();
-    });
-    search.addEventListener('input', changeFilters);
-    queue('clear').addEventListener('click', () => {
-      active = 'all';
-      search.value = '';
-      changeFilters();
-      search.focus();
-    });
-    window.addEventListener('pageshow', event => {
-      if (event.persisted) load(auth.currentUser);
-    });
-  }
+  filters.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    active = button.dataset.filter;
+    changeFilters();
+  });
+  search.addEventListener('input', changeFilters);
+  queue('clear').addEventListener('click', () => {
+    active = 'all';
+    search.value = '';
+    changeFilters();
+    search.focus();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) load(auth.currentUser);
+  });
 
   async function load(user) {
     const request = ++revision;
-    if (!isResults) {
-      covers?.reset();
-      entries = [];
-      list.replaceChildren();
-      toolbar.hidden = other.hidden = none.hidden = ownerHint.hidden = true;
-      search.value = '';
-      if (!user) {
-        try { sessionStorage.removeItem(storageKey); } catch (_) { /* Optional. */ }
-      }
-    }
+    covers.reset();
+    entries = [];
+    list.replaceChildren();
+    toolbar.hidden = other.hidden = none.hidden = ownerHint.hidden = true;
+    search.value = '';
     host.replaceChildren();
     host.hidden = true;
     empty.hidden = true;
     notice.hidden = true;
-    if (period) period.hidden = true;
     if (!user) {
+      try { sessionStorage.removeItem(storageKey); } catch (_) { /* Optional. */ }
       show(uiText('indexes.signInPrompt'), 'info', { signIn: true });
       return;
     }
     status.hidden = false;
     status.textContent = uiText('indexes.loading');
     try {
-      const response = await api.authFetch(isResults ? '/api/academy/overview' : '/api/academy/translations');
+      const response = await api.authFetch('/api/academy/translations');
       if (!response.ok) throw new Error('list');
       const data = await response.json();
       if (revision !== request || auth.currentUser?.uid !== user.uid) return;
       const available = (data.courses || []).filter(course => !course.deletionPending && !course.archived && course.id);
       available.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), locale));
-      const rows = isResults ? resultRows(available) : translationRows(available);
-      const headings = isResults
-        ? [uiText('indexes.course'), uiText('kind.label'), 'Status', uiText('indexes.participants'), uiText('indexes.completed'), uiText('indexes.medianTime'), uiText('indexes.seeResults')]
-        : [uiText('indexes.course'), uiText('indexes.language'), uiText('indexes.progress'), uiText('queue.missing'), uiText('indexes.toReview'), uiText('indexes.dueDate'), uiText('indexes.translate')];
+      const rows = translationRows(available);
+      const headings = [uiText('indexes.course'), uiText('indexes.language'), uiText('indexes.progress'),
+        uiText('queue.missing'), uiText('indexes.toReview'), uiText('indexes.dueDate'), uiText('indexes.translate')];
       if (rows.length) host.replaceChildren(table(headings, rows));
-      if (kinds) kinds.hidden = new Set(rows.map(row => row.kind)).size < 2;
-      if (period) period.hidden = !rows.length;
-      host.hidden = rows.length === 0;
-      empty.hidden = isResults ? rows.length > 0 : entries.length > 0;
-      status.hidden = isResults || !entries.length;
-      if (!isResults && entries.length) {
+      empty.hidden = entries.length > 0;
+      status.hidden = !entries.length;
+      if (entries.length) {
         filters.hidden = !rows.length;
         toolbar.hidden = false;
         localizeCalendars(host);
