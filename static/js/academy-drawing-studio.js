@@ -858,6 +858,64 @@
     });
   }
 
+  // The comparison is read-only. Closing it leaves both versions available.
+  function compareTranslations(options) {
+    return new Promise(function (resolve) {
+      var saved = options.saved, mine = options.mine;
+      var view = dialog(uiText(saved ? 'drawing.changed' : 'drawing.removedFromStep'));
+      view.box.classList.add('xd-compare');
+      var pair = el('div', 'xd-compare-pair');
+      pair.id = view.box.getAttribute('aria-labelledby') + '-pictures';
+      view.box.setAttribute('aria-describedby', pair.id);
+      function picture(label, version, shape) {
+        var column = el('div');
+        var card = el('figure');
+        if (version) {
+          var markup = shape === 'upright' && version.svgMarkupMobile || version.svgMarkup;
+          var svg = render(markup);
+          if (svg) {
+            var words = Array.from(svg.querySelectorAll('text'), text => text.textContent.trim()).filter(Boolean);
+            svg.setAttribute('aria-hidden', 'true');
+            card.append(svg);
+            if (words.length) {
+              var caption = el('figcaption', 'sr-only', words.join(' · '));
+              caption.lang = version === options.source ? options.sourceLanguage : options.language;
+              card.append(caption);
+            }
+          } else card.append(el('span', '', uiText('drawing.loadFailed')));
+          if (version === options.source) card.append(el('span', '', uiText('drawing.sourceVersion')));
+        } else card.append(el('span', '', uiText('drawing.removedView')));
+        column.append(el('strong', '', label), card);
+        return column;
+      }
+      function draw(shape) {
+        pair.replaceChildren(picture(uiText('Saved'), saved, shape), picture(uiText('drawing.yours'), mine, shape));
+        texts.hidden = !pair.querySelector('figcaption');
+        texts.setAttribute('aria-expanded', 'false');
+      }
+      // Full-size captions are useful when a drawing contains small labels, particularly on a phone.
+      var texts = button(uiText('drawing.texts'), 'small', function () {
+        var show = texts.getAttribute('aria-expanded') !== 'true';
+        texts.setAttribute('aria-expanded', String(show));
+        pair.querySelectorAll('figcaption').forEach(node => node.classList.toggle('sr-only', !show));
+      });
+      texts.setAttribute('aria-controls', pair.id);
+      texts.append(root.XpedElearningIcons.icon('chevronDown', 15));
+      var initial = saved && saved.svgMarkup === mine.svgMarkup && saved.svgMarkupMobile !== mine.svgMarkupMobile ? 'upright' : 'wide';
+      if (saved?.svgMarkupMobile || mine.svgMarkupMobile) {
+        view.body.append(segments(uiText('drawing.preview'), [
+          ['wide', uiText('drawing.previewWide')], ['upright', uiText('drawing.previewUpright')],
+        ], initial, draw));
+      }
+      draw(initial);
+      var keep = button(uiText(saved ? 'drawing.keepSaved' : 'drawing.acceptRemoval'), 'primary', function () { view.box.close('saved'); });
+      view.body.append(pair, texts, keep);
+      if (saved) view.body.append(button(uiText('drawing.useMine'), '', function () { view.box.close('mine'); }));
+      view.box.addEventListener('close', function () { resolve(view.box.returnValue); });
+      view.box.showModal();
+    });
+  }
+
   /* Opens the editor in a dialog. Resolves with what onSave returned, or null when closed.
      options.onExisting (with versionLanguage): a new version in that language whose save finds one made in the
      meantime offers to open that one; the editor then resolves with { existing: true }. */
@@ -1081,5 +1139,5 @@
   root.XpedDrawingStudio = { editor: editor, openEditor: openEditor, pick: pick, keep: keep, card: card, swatchButton: swatchButton,
     closePopover: closePopover, library: library, full: full, colourName: colourName, render: render,
     LANGUAGES: LANGUAGES, SECTION_NAMES: SECTION_NAMES, languageOf: languageOf, sections: sections, watchVersions: watchVersions,
-    versionPending: versionPending, makeLinkedVersion: makeLinkedVersion };
+    versionPending: versionPending, makeLinkedVersion: makeLinkedVersion, compareTranslations: compareTranslations };
 })(window);
