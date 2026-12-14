@@ -60,6 +60,14 @@ test('opening the preview on a phone still allows choosing a device after wideni
 
   await resize(1280);
   await expect(phone).toBeVisible();
+  // The header changes layout before the phone switch disappears.
+  await resize(721);
+  await expect.poll(() => page.evaluate(() => {
+    const title = document.querySelector('.el-title-shown').getBoundingClientRect();
+    const tabs = document.querySelector('.el-mode-tabs').getBoundingClientRect();
+    return document.documentElement.scrollWidth <= innerWidth && (title.bottom <= tabs.top || title.right <= tabs.left);
+  })).toBe(true);
+  await resize(1280);
   await phone.click();
   await expect(step).toBeVisible();
   await resize(720);

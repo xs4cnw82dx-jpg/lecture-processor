@@ -10447,9 +10447,14 @@
     updateCanvasWidth();
     if (phoneView && state.mode === 'preview' && state.previewViewport === 'mobile') renderPreviewMode();
     else updatePreviewWidth();
-    // Measure the editor switches before the resize observers lay out the toolbar at its new width.
-    if (academyUi) window.XpedAcademyControls?.repositionSegments?.();
   });
+  if (academyUi) {
+    // The title, sidebar and device picker change at different widths. In WebKit, waiting
+    // for the switch observers alone can leave the toolbar laid out at the previous width.
+    window.addEventListener('resize', function () {
+      if (state.mode === 'preview') window.XpedAcademyControls?.repositionSegments?.();
+    });
+  }
   var pvSamplePeers = document.getElementById('el-pv-sample-peers');
   if (pvSamplePeers) {
     pvSamplePeers.addEventListener('change', function () {
