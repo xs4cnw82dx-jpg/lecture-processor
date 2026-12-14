@@ -303,6 +303,8 @@
 .ac-pv-head h2 { margin: 0; font-size: 1.3rem; line-height: 1.3; letter-spacing: -.025em; }
 .ac-pv-tools { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 [data-product="academy"] .ac-pv-bar .el-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+/* WebKit can keep the previous media rule after a resize. The switch follows the preview's width check. */
+[data-product="academy"] .el-vp-width-switch:not([hidden]) { display: inline-flex; }
 [data-product="academy"] .ac-pv-bar .el-pv-peer-toggle { margin: 0 0 0 2px; }
 /* The pages of a presentation are its waiting and closing screens; the other names are hidden. */
 #el-mode-preview:not([data-situation="live"]) [data-situation-text="live"],

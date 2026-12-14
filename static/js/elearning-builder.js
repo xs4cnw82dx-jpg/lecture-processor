@@ -8730,6 +8730,7 @@
     var narrow = window.matchMedia('(max-width: 720px)').matches;
     var simulatePhone = state.previewViewport === 'mobile' && !narrow;
     var phoneWidth = simulatePhone || (academyUi && narrow);
+    if (academyUi && pvMob) pvMob.parentNode.hidden = narrow;
     previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
     previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
     previewContainerEl.setAttribute('aria-label', state.previewViewport === 'beamer' ? uiText('Learner preview on the beamer')
@@ -10446,6 +10447,8 @@
     updateCanvasWidth();
     if (phoneView && state.mode === 'preview' && state.previewViewport === 'mobile') renderPreviewMode();
     else updatePreviewWidth();
+    // Measure the editor switches before the resize observers lay out the toolbar at its new width.
+    if (academyUi) window.XpedAcademyControls?.repositionSegments?.();
   });
   var pvSamplePeers = document.getElementById('el-pv-sample-peers');
   if (pvSamplePeers) {

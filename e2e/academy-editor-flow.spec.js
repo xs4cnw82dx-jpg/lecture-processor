@@ -34,6 +34,41 @@ async function openStep(page, origin, course, step = 0) {
   await expect(page.locator('#el-exp-title')).toBeEnabled();
 }
 
+test('opening the preview on a phone still allows choosing a device after widening the window', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Voorbeeld');
+  const resize = width => page.setViewportSize({ width, height: 844 });
+  await resize(390);
+  await page.goto(editorUrl(academyOrigin, course));
+  await page.locator('#ac-small-go').click();
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  const devices = page.getByRole('radiogroup', { name: 'Scherm' });
+  const laptop = devices.getByRole('radio', { name: 'Laptop' });
+  const phone = devices.getByRole('radio', { name: 'Telefoon' });
+  const step = page.frameLocator('.ac-phone-device iframe').locator('.xped-step-title');
+  await expect(page.locator('#el-preview-container .xped-step-title')).toBeVisible();
+  await expect(devices).toBeHidden();
+
+  await resize(1280);
+  await expect(phone).toBeVisible();
+  await phone.click();
+  await expect(step).toBeVisible();
+  await resize(720);
+  await expect(devices).toBeHidden();
+  await expect(page.locator('.ac-phone-device iframe')).toHaveCount(0);
+  await resize(721);
+  await expect(laptop).toBeVisible();
+  await expect(phone).toBeChecked();
+  await expect(step).toBeVisible();
+
+  await laptop.click();
+  await expect(page.locator('#el-preview-container .xped-step-title')).toBeVisible();
+  await resize(375);
+  await expect(devices).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await resize(1280);
+  await expect(laptop).toBeChecked();
+});
+
 test('an emptied course name comes back when the author leaves the field', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Titeltest');
   await openStep(page, academyOrigin, course);
