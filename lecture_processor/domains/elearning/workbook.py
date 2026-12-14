@@ -3,7 +3,7 @@
 Nothing in these files points to a person: no session or phone id and no time of day, and the
 participant number only counts within one download.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 from statistics import median
@@ -31,10 +31,11 @@ def _questions(course, language, fallback):
                 yield number, block, text or reporting._local_label(step.get('title'), language) or fallback
 
 
-def _choice_keys(answer, options):
-    """Keep the original order, counting removed choices once per answer."""
+def _choice_keys(answer, options, *, ranked=False):
+    """Count a removed choice once per person, except when every position matters."""
     items = answer if isinstance(answer, list) else [answer]
-    return dict.fromkeys(item if item in options else None for item in items if isinstance(item, str) and item).keys()
+    keys = [item if item in options else None for item in items if isinstance(item, str) and item]
+    return keys if ranked else dict.fromkeys(keys).keys()
 
 
 def _plan_choices(block):
@@ -106,28 +107,30 @@ class _Reader:
                                 yield f"{name}: {options[option['id']]}", self._picked(bid, option['id'], question['id'])
             elif kind in ('mcq', 'image_choice', 'ranking', 'hotspot'):
                 options = self.options(block, {'ranking': 'items', 'hotspot': 'pins'}.get(kind, 'options'))
-                removed = self.t('workbook.removedChoice') if not csv and kind != 'ranking' else ''
-                yield heading, self._choices(bid, options, ' > ' if kind == 'ranking' else ', ', removed)
+                removed = self.t('workbook.removedChoice') if not csv else ''
+                yield heading, self._choices(bid, options, removed, ranked=kind == 'ranking')
                 if kind in ('mcq', 'image_choice') and (block.get('settings') or {}).get('allowMultiple'):
                     for option, name in options.items():
                         yield f'{heading}: {name}', self._picked(bid, option)
             elif kind == 'myth_fact':
                 yield heading, lambda row, bid=bid: self.myth_options.get(_answer(row, bid), '')
             elif kind == 'balance_scale':
-                yield self.t('workbook.loadHeading', heading=heading), self._balance_total(block, 'load')
-                yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource')
-                yield self.t('workbook.pickedHeading', heading=heading), self._balance_names(block)
+                yield self.t('workbook.loadHeading', heading=heading), self._balance_total(block, 'load', csv=csv)
+                yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource', csv=csv)
+                yield self.t('workbook.pickedHeading', heading=heading), self._balance_names(block, csv=csv)
             elif kind == 'mini_plan':
                 yield heading, self._plan(bid, self.options(block, 'suggestions'), csv=csv)
             else:
                 yield heading, lambda row, bid=bid: _plain(_answer(row, bid))
 
     @staticmethod
-    def _choices(bid, options, joiner, removed):
+    def _choices(bid, options, removed, *, ranked):
+        joiner = ' > ' if ranked else ', '
+
         def read(row):
             answer = _answer(row, bid)
             if removed:
-                return joiner.join(options.get(item, removed) for item in _choice_keys(answer, options))
+                return joiner.join(options.get(item, removed) for item in _choice_keys(answer, options, ranked=ranked))
             return joiner.join(options.get(item, '') for item in (answer if isinstance(answer, list) else [answer]) if options.get(item))
         return read
 
@@ -168,9 +171,10 @@ class _Reader:
                 return _plain(answer)
             if csv:
                 selected, custom = answer.get('ids') or [], [str(text) for text in answer.get('custom') or []]
-            else:
-                selected, custom = _plan_fields(answer)
-            return ', '.join([suggestions[item] for item in selected if item in suggestions] + custom)
+                return ', '.join([suggestions[item] for item in selected if item in suggestions] + custom)
+            selected, custom = _plan_fields(answer)
+            removed = self.t('workbook.removedChoice')
+            return ', '.join([suggestions.get(item, removed) for item in _choice_keys(selected, suggestions)] + custom)
         return read
 
     def scored(self, block, answer):
@@ -181,19 +185,25 @@ class _Reader:
         for factor in (block.get('data') or {}).get('factors', []):
             if factor['id'] in found['factors']:
                 yield (('factor', factor['id']), self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
-                       balance.group_of(factor.get('domain')), found['factors'][factor['id']])
+                       balance.group_of(factor.get('domain')), found['factors'].pop(factor['id']))
+        for score in found['factors'].values():
+            yield ('removed',), self.t('workbook.removedFactor'), None, None, score
         for own in found['own']:
             yield ('own', own['label'], own['category'], own['domain']), own['label'], own['category'], own['domain'], own['score']
 
     @staticmethod
-    def _balance_total(block, side):
+    def _balance_total(block, side, *, csv):
         def read(row):
             answer = _answer(row, block['id'])
-            return balance.points(block, answer)[balance.SIDES.index(side)] if isinstance(answer, dict) else ''
+            if not isinstance(answer, dict):
+                return ''
+            totals = balance.points(block, answer, complete_only=not csv)
+            return totals[balance.SIDES.index(side)] if totals and any(totals) else ''
         return read
 
-    def _balance_names(self, block):
-        return lambda row: ', '.join(f'{name} ({score})' for _, name, _, _, score in self.scored(block, _answer(row, block['id'])))
+    def _balance_names(self, block, *, csv):
+        return lambda row: ', '.join(f'{name} ({score})' for _, name, side, _, score in self.scored(block, _answer(row, block['id']))
+                                    if side or not csv)
 
     def people(self, rows, metrics=None):
         """One row per participant, preserving the fixed column contract for CSV."""
@@ -264,7 +274,7 @@ class _Reader:
                         counts.update({aliases[item] for item in answer if isinstance(item, str) and aliases.get(item)})
                     elif isinstance(answer, dict):
                         selected, _ = _plan_fields(answer)
-                        counts.update(set(selected))
+                        counts.update(_choice_keys(selected, options))
                 else:
                     counts.update(_choice_keys(answer, options))
             if counts[None]:
@@ -339,7 +349,7 @@ class _Reader:
                     ratings[key] += 1
                     points[key] += score
             for key, (name, side, group) in labels.items():
-                yield [f'{number}. {text}', name, sides[side], groups[group], people[key], _share(people[key], answered),
+                yield [f'{number}. {text}', name, sides.get(side), groups.get(group), people[key], _share(people[key], answered),
                        round(points[key] / ratings[key], 2) if ratings[key] else '', points[key]]
 
     def open_answers(self, rows):
@@ -452,27 +462,30 @@ class _Reader:
     def rankings(self, rows):
         """The top choice earns as many points as there are choices in this answer."""
         t = self.t
-        questions = [(f'{n}. {text}', block) for n, block, text in self.questions if block['type'] == 'ranking']
-        width = max((len(self.options(block, 'items')) for _, block in questions), default=0)
+        questions = []
+        for number, block, text in self.questions:
+            if block['type'] != 'ranking':
+                continue
+            items = self.options(block, 'items')
+            size = len(items)
+            points, ranks = Counter(), defaultdict(Counter)
+            for row in rows:
+                order = _choice_keys(_answer(row, block['id']), items, ranked=True)
+                size = max(size, len(order))
+                for pos, key in enumerate(order, 1):
+                    points[key] += len(order) + 1 - pos
+                    ranks[key][pos] += 1
+            if None in ranks:
+                items[None] = t('workbook.removedChoice')
+            questions.append((f'{number}. {text}', items, points, ranks, size))
+        width = max((size for _, _, _, _, size in questions), default=0)
         yield [t('workbook.question'), t('workbook.item'), t('workbook.points'), t('workbook.meanRank'),
                t('workbook.ranked'), *[t('workbook.position', n=pos) for pos in range(1, width + 1)]]
-        for heading, block in questions:
-            items = self.options(block, 'items')
-            points, ranks = Counter(), {key: Counter() for key in items}
-            for row in rows:
-                order = _answer(row, block['id'])
-                if isinstance(order, str) and order:
-                    order = [order]
-                if not isinstance(order, list):
-                    continue
-                for pos, key in enumerate(order, 1):
-                    if key in items:
-                        points[key] += len(order) + 1 - pos
-                        ranks[key][pos] += 1
+        for heading, items, points, ranks, size in questions:
             for key in sorted(items, key=lambda k: -points[k]):
                 count = sum(ranks[key].values())
                 average = round(sum(pos * n for pos, n in ranks[key].items()) / count, 2) if count else ''
-                distribution = [ranks[key][pos] if pos <= len(items) else '' for pos in range(1, width + 1)]
+                distribution = [ranks[key][pos] if pos <= size else '' for pos in range(1, width + 1)]
                 yield [heading, items[key], points[key], average, count, *distribution]
 
 

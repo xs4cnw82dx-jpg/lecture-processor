@@ -108,7 +108,9 @@ def answer_present(block, value):
     if isinstance(value, dict):
         kind = block.get('type')
         if kind == 'balance_scale':
-            return any(balance.points(block, value))
+            # A stored score survives removal of its factor from the current course.
+            scores = balance.scores(value)
+            return bool(scores['factors'] or scores['own'])
         if kind == 'mini_plan':
             return any(value.get(key) for key in ('ids', 'custom', 'selected', 'customGoal'))
         if kind == 'profile_form':
@@ -269,6 +271,10 @@ def _grade(block, answer):
             return None
         if (block.get('settings') or {}).get('allowMultiple'):
             return set(selected) == correct
+        # A previous version may have allowed several choices. No single
+        # selection represents that answer, regardless of the stored order.
+        if len(set(selected)) != 1:
+            return None
         return selected[0] in correct
     return None
 
@@ -524,7 +530,8 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         lines = sum(max(1, len(wrap(part, width))) for part in text.splitlines())
         dash.row_dimensions[r].height = min(400, size + (max(1, lines) - 1) * 24)
 
-    banner(1, str(course.get('title') or t('workbook.summary.title')), title, navy, 38)
+    course_title = metrics.reader.label(course.get('localizedTitle')) or metrics.reader.label(course.get('title'))
+    banner(1, course_title or t('workbook.summary.title'), title, navy, 38)
     banner(2, f"{local_day(now):%d-%m-%Y}   ·   {chosen or t('workbook.summary.all')}", label, pale, 26)
     banner(4, t('workbook.summary.keyFigures') if rows else t('workbook.summary.empty'), heading, mint)
     r = 5

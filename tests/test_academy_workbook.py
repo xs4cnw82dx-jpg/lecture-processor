@@ -1,6 +1,7 @@
 """Read back the actual workbooks an Academy author downloads."""
 import csv
 import io
+import json
 import time
 
 from openpyxl import load_workbook
@@ -19,9 +20,9 @@ def _block(kind, **data):
     return {'type': kind, 'id': 'q_' + kind, 'data': data}
 
 
-def _create(client, blocks, mode):
+def _create(client, blocks, mode, *, title='Bewegen'):
     payload = {
-        'title': 'Bewegen', 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'], 'deliveryMode': mode,
+        'title': title, 'defaultLanguage': 'nl', 'enabledLanguages': ['nl', 'de'], 'deliveryMode': mode,
         'modules': [{'id': 'm1', 'title': _text('Beweging', 'Bewegung'), 'domain': 'bio',
                      'steps': [{'id': 's1', 'title': _text('Start', 'Anfang'), 'blocks': blocks}]}],
     }
@@ -224,13 +225,30 @@ def test_single_choice_ranking_is_one_first_place_and_one_point(academy):
     assert second['Punten'] == 0
 
 
+def _edit_and_download(client, base, change, *, language='nl'):
+    from tests.test_academy_authoring_integrity import edit
+
+    course_url = base.removesuffix('/responses/export.')
+    course = client.get(course_url, headers=ADMIN).json['expedition']
+    lease = client.post(course_url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
+    change(course['modules'][0]['steps'][0]['blocks'][0])
+    saved = edit(client, course_url, course, lease)
+    assert saved.status_code == 200, saved.json
+    client.set_cookie('xped-language', language)
+    return load_workbook(io.BytesIO(client.get(base + 'xlsx', headers=ADMIN).data))
+
+
+def _remove_and_download(client, base, field, removed, *, language='nl'):
+    def remove(block):
+        del block['data'][field][removed]
+    return _edit_and_download(client, base, remove, language=language)
+
+
 @pytest.mark.parametrize('kind,language,participants,per_question,removed', [
     ('mcq', 'nl', 'Deelnemers', 'Per vraag', 'Verwijderde keuze'),
     ('image_choice', 'de', 'Teilnehmende', 'Je Frage', 'Entfernte Antwortoption'),
 ])
 def test_removed_choices_keep_the_answer_on_the_person_and_question_sheets(academy, kind, language, participants, per_question, removed):
-    from tests.test_academy_authoring_integrity import edit
-
     client = academy.client
     block = _block(kind, question=_text('Kies', 'Auswahl'), graded=True, options=[
         {'id': 'opt_1', 'label': _text('Lopen', 'Gehen'), 'isCorrect': True},
@@ -240,14 +258,7 @@ def test_removed_choices_keep_the_answer_on_the_person_and_question_sheets(acade
     ])
     block['settings'] = {'allowMultiple': True}
     _, base = _shared_answers(academy, block, 'opt_2', ['opt_1', 'opt_2', 'opt_3'])
-    course_url = base.removesuffix('/responses/export.')
-    course = client.get(course_url, headers=ADMIN).json['expedition']
-    lease = client.post(course_url + '/lease', headers=ADMIN, json={'action': 'acquire'}).json['lease_token']
-    del course['modules'][0]['steps'][0]['blocks'][0]['data']['options'][1:3]
-    saved = edit(client, course_url, course, lease)
-    assert saved.status_code == 200, saved.json
-    client.set_cookie('xped-language', language)
-    book = load_workbook(io.BytesIO(client.get(base + 'xlsx', headers=ADMIN).data))
+    book = _remove_and_download(client, base, 'options', slice(1, 3), language=language)
     chosen = [r[next(k for k in r if k.startswith('1. '))] for r in _rows(book[participants])]
     first = 'Lopen' if language == 'nl' else 'Gehen'
     assert set(chosen) == {removed, f'{first}, {removed}'}
@@ -275,3 +286,110 @@ def test_older_live_plan_uses_stored_selection_and_original_custom_goal(academy)
     assert _rows(book['Open antwoorden'])[0]['Antwoord'] == 'Vaker dansen'
     assert _rows(book['Per vraag'])[0]['Aantal'] == 1
     assert _rows(book['Vraaganalyse'])[0]['Beantwoord'] == 1
+
+
+def _options():
+    return [{'id': f'opt_{i}', 'label': _text(label)} for i, label in enumerate('ABCD', 1)]
+
+
+def test_removing_ranked_items_preserves_all_positions_and_points(academy):
+    block = _block('ranking', question=_text('Volgorde'), items=_options())
+    _, base = _shared_answers(academy, block, ['opt_1', 'opt_2', 'opt_3', 'opt_4'], ['opt_4', 'opt_3'])
+    book = _remove_and_download(academy.client, base, 'items', slice(0, 2))
+    assert {r['1. Volgorde'] for r in _rows(book['Deelnemers'])} == {
+        'Verwijderde keuze > Verwijderde keuze > C > D', 'D > C',
+    }
+    ranks = {r['Keuze']: r for r in _rows(book['Rangschikking'])}
+    for item, counts, mean, points in [('Verwijderde keuze', [1, 1, 0, 0], 1.5, 7),
+                                      ('C', [0, 1, 1, 0], 2.5, 3), ('D', [1, 0, 0, 1], 2.5, 3)]:
+        row = ranks[item]
+        assert [row[f'Positie {i}'] for i in range(1, 5)] == counts
+        assert (row['Aantal keer gerangschikt'], row['Gemiddelde positie'], row['Punten']) == (sum(counts), mean, points)
+    assert 'opt_1' not in _visible_text(book)
+
+
+def test_removing_plan_suggestions_preserves_the_choice_and_custom_goal(academy):
+    block = _block('mini_plan', title=_text('Plan'), maxSelect=4, suggestions=_options())
+    _, base = _shared_answers(academy, block, {'ids': ['opt_2']},
+                              {'ids': ['opt_1', 'opt_2', 'opt_3'], 'custom': ['Zwemmen']})
+    book = _remove_and_download(academy.client, base, 'suggestions', slice(1, 3))
+    assert {r['1. Plan'] for r in _rows(book['Deelnemers'])} == {
+        'Verwijderde keuze', 'A, Verwijderde keuze, Zwemmen',
+    }
+    options = {r['Antwoord']: (r['Aantal'], r['Percentage']) for r in _rows(book['Per vraag'])}
+    assert options == {'A': (1, .5), 'D': (0, 0), 'Verwijderde keuze': (2, 1)}
+    assert [r['Antwoord'] for r in _rows(book['Open antwoorden'])] == ['Zwemmen']
+    assert _rows(book['Vraaganalyse'])[0]['Beantwoord'] == 2
+
+
+def test_removed_balance_factors_keep_their_scores_without_guessing_a_side(academy):
+    client = academy.client
+    block = _block('balance_scale', title=_text('Balans'),
+                   factors=[dict(option, category='load', domain='bio') for option in _options()])
+    _, base = _shared_answers(academy, block, {'_v': 2, 'opt_1': 5}, {'opt_1': 2, 'opt_2': 1},
+                              {'_v': 2, 'opt_2': 4}, {'_v': 2}, {'opt_1': 0})
+    book = _remove_and_download(client, base, 'factors', 0)
+    assert _rows(book['Vraaganalyse'])[0]['Beantwoord'] == 3
+    assert sum(bool(r['q_balance_scale']) for r in _rows(book['Technisch'])) == 3
+    assert any(json.loads(r['q_balance_scale'] or '{}').get('opt_1') == 5 for r in _rows(book['Technisch']))
+    columns = ['1. Balans: belasting', '1. Balans: belastbaarheid']
+    totals = {r['1. Balans: gekozen']: tuple(r[c] for c in columns) for r in _rows(book['Deelnemers'])}
+    assert totals == {'B (4)': (4, 0), 'Verwijderde factor (5)': (None, None),
+                      'B (1), Verwijderde factor (3)': (None, None), None: (None, None)}
+    factors = {r['Factor']: r for r in _rows(book['Weegschaal'])}
+    removed = factors['Verwijderde factor']
+    assert removed['Kant'] is None and removed['Groep'] is None
+    assert (removed['Aantal mensen'], removed['Percentage'], removed['Gemiddelde score (1–5)'], removed['Totaal punten']) == (2, .667, 4, 8)
+    assert (factors['B']['Aantal mensen'], factors['B']['Totaal punten']) == (2, 5)
+    stats = client.get(base.removesuffix('/export.'), headers=ADMIN).json['blockStats']['q_balance_scale']
+    assert (stats['count'], stats['avgLoad'], stats['avgResource']) == (3, 4, 0)
+    assert stats['factors']['opt_2'] == {'people': 2, 'total': 5}
+    assert 'opt_1' not in _visible_text(book)
+    csv_bytes = client.get(base + 'csv', headers=ADMIN).data
+    records = csv.DictReader(io.StringIO(csv_bytes.decode('utf-8-sig')), delimiter=';')
+    assert sorted(r[columns[0]] for r in records) == ['', '', '', '1', '4']
+
+
+@pytest.mark.parametrize('title, expected', [(_text('Bewegen', 'Bewegung'), 'Bewegung'), ('Bewegen', 'Bewegen')])
+def test_summary_uses_the_studio_translation_of_the_title_if_available(academy, title, expected):
+    client = academy.client
+    eid = _create(client, [], 'elearning', title=title)
+    client.set_cookie('xped-language', 'de')
+    book = load_workbook(io.BytesIO(client.get(f'{LIBRARY}/{eid}/responses/export.xlsx', headers=ADMIN).data))
+    assert book.active['A1'].value == expected
+
+
+@pytest.mark.parametrize('kind', ['mcq', 'image_choice'])
+def test_multiple_selections_stay_ungraded_after_switching_to_single_choice(academy, kind):
+    block = _block(kind, question=_text('Kies'), graded=True, options=[
+        {'id': 'opt_1', 'label': _text('Ja'), 'isCorrect': True},
+        {'id': 'opt_2', 'label': _text('Nee')},
+    ])
+    block['settings'] = {'allowMultiple': True}
+    original, base = _shared_answers(academy, block, ['opt_1', 'opt_2'], ['opt_2', 'opt_1'], ['opt_1'], ['opt_2'])
+    assert _rows(original['Vraaganalyse'])[0]['Beoordeeld'] == 4
+    book = _edit_and_download(academy.client, base, lambda question: question['settings'].update(allowMultiple=False))
+    analysis, = _rows(book['Vraaganalyse'])
+    assert (analysis['Beantwoord'], analysis['Beoordeeld'], analysis['Goed'], analysis['Goed (%)']) == (4, 2, 1, .5)
+    results = {r['1. Kies']: (r['Beoordeeld'], r['Goed']) for r in _rows(book['Deelnemers'])}
+    assert results == {'Ja, Nee': (0, None), 'Nee, Ja': (0, None), 'Ja': (1, 1), 'Nee': (1, 0)}
+    report = academy.client.get(base.removesuffix('/export.'), headers=ADMIN).json
+    counts = report['blockStats'][block['id']]
+    assert (counts['count'], counts['gradedAnswers'], counts['correctAnswers']) == (4, 2, 1)
+
+
+def test_hidden_balance_factor_keeps_its_side_while_deleted_factor_has_none(academy):
+    block = _block('balance_scale', title=_text('Balans', 'Waage'),
+                   factors=[dict(option, category='resource', domain='social') for option in _options()])
+    _, base = _shared_answers(academy, block, {'_v': 2, 'opt_1': 3}, {'_v': 2, 'opt_2': 5})
+
+    def change(question):
+        factors = question['data']['factors']
+        factors[0]['hidden'] = True
+        del factors[1]
+
+    book = _edit_and_download(academy.client, base, change, language='de')
+    people = {r['1. Waage: Auswahl']: r['1. Waage: Belastbarkeit'] for r in _rows(book['Teilnehmende'])}
+    assert people == {'A (3)': 3, 'Entfernter Faktor (5)': None}
+    stats = academy.client.get(base.removesuffix('/export.'), headers=ADMIN).json['blockStats']['q_balance_scale']
+    assert (stats['count'], stats['avgLoad'], stats['avgResource']) == (2, 0, 3)

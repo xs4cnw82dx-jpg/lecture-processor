@@ -2481,7 +2481,10 @@ def get_responses(runtime, expedition_id: str):
                 if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
                     values = [r['answers'][bid] for r in rows if bid in (r.get('answers') or {})]
-                    agg = _aggregate_block(blk, values)
+                    if academy and blk['type'] == 'balance_scale':
+                        agg = balance.aggregate(blk, values, complete_only=True)
+                    else:
+                        agg = _aggregate_block(blk, values)
                     if blk['type'] == 'reflection':
                         reflections = [value for value in values if isinstance(value, str) and value.strip()]
                         agg['sampleTotal'] = len(reflections)
