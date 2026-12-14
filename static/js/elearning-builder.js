@@ -7707,15 +7707,30 @@
     return payload;
   }
 
+  // Videos remember URLs. A drawing needs both versions of the SVG and its optional library reference.
+  function drawingOriginals(row) {
+    var data = row.block.data;
+    var source = { svgMarkup: data.svgMarkup, svgMarkupMobile: data.svgMarkupMobile || '' };
+    if (data.libraryId) source.libraryId = data.libraryId;
+    return { source: source, target: row.own };
+  }
+
+  function isDrawingTranslation(key) {
+    return !!state.trOriginals.media[key]?.source?.svgMarkup;
+  }
+
   function applyPendingTranslations(course, target) {
     Model.extractTranslationRows(course, state.trSource, target).forEach(function (row) {
       if (Object.hasOwn(state.trPendingTexts, row.key)) row.locObj[target] = state.trPendingTexts[row.key];
     });
     Model.extractMediaTranslationRows(course, target).forEach(function (row) {
-      if (!Object.hasOwn(state.trPendingMedia, row.blockId)) return;
+      if (!Object.hasOwn(state.trPendingMedia, row.blockId) || isDrawingTranslation(row.blockId)) return;
       var url = state.trPendingMedia[row.blockId];
       if (url) (row.block.data.mediaOverrides ||= {})[target] = Object.assign({ url: url }, Model.parseVideoUrl(url));
       else if (row.block.data.mediaOverrides) delete row.block.data.mediaOverrides[target];
+    });
+    if (academyUi) Model.extractDrawingTranslationRows(course, target).forEach(function (row) {
+      if (isDrawingTranslation(row.blockId)) applyDrawingVersion(row.block.data, target, state.trPendingMedia[row.blockId]);
     });
   }
 
@@ -7734,7 +7749,7 @@
     }
   }
 
-  function renderTranslationConflict() {
+  function renderTranslationConflict(show) {
     var problem = state.trConflict;
     var panel = document.getElementById('el-tr-conflict');
     if (!panel) return;
@@ -7744,6 +7759,68 @@
     host.replaceChildren();
     var latest = problem.expedition;
     var target = state.trTarget;
+    function choose(group, key, original) {
+      if (original) state.trOriginals[group][key] = original;
+      else {
+        delete (group === 'text' ? state.trPendingTexts : state.trPendingMedia)[key];
+        delete state.trOriginals[group][key];
+      }
+      problem.conflicts[group] = problem.conflicts[group].filter(other => other !== key);
+      if (problem.conflicts.text.length || problem.conflicts.media.length) {
+        renderTranslationConflict(true);
+        if (!panel.hidden) host.querySelector('button').focus();
+        return;
+      }
+      acceptedCourse = clone(latest);
+      state.exp = latest;
+      applyPendingTranslations(state.exp, target);
+      state.undoStack = [];
+      state.redoStack = [];
+      updateUndoButtons();
+      state.trConflict = null;
+      renderTranslationConflict();
+      renderTranslateMode();
+      var save = document.getElementById('el-tr-save-btn');
+      save.textContent = uiText('Save now');
+      save.focus();
+      if (hasPendingTranslations()) {
+        translateAutosaveEl.textContent = uiText('Saving…');
+        translateAutosaveEl.className = 'el-status-inline';
+        saveTranslationsNow();
+      } else {
+        translateAutosaveEl.textContent = uiText('Saved');
+        translateAutosaveEl.className = 'el-status-inline is-live';
+      }
+    }
+
+    var drawingKey = problem.conflicts.media.find(isDrawingTranslation);
+    if (drawingKey) {
+      panel.hidden = true;
+      if (!show) return;
+      // A slow save can finish while the translator is editing the next drawing.
+      var open = document.querySelector('dialog[open]');
+      if (open) {
+        open.addEventListener('close', function () {
+          if (state.trConflict === problem) renderTranslationConflict(true);
+        }, { once: true });
+        return;
+      }
+      var drawing = Model.extractDrawingTranslationRows(latest, target).find(row => row.blockId === drawingKey);
+      var data = drawing?.block.data;
+      var source = Object.assign({}, data || state.trOriginals.media[drawingKey].source, { drawingOverrides: null });
+      var fallback = Model.drawingFor(source, target);
+      window.XpedDrawingStudio.compareTranslations({
+        saved: drawing && (drawing.own || fallback),
+        mine: state.trPendingMedia[drawingKey] || fallback,
+        source: source, sourceLanguage: latest.defaultLanguage, language: target,
+      }).then(function (answer) {
+        // Closing the comparison leaves the draft and the Compare button intact.
+        if (answer === 'mine') choose('media', drawingKey, drawingOriginals(drawing));
+        else if (answer === 'saved') choose('media', drawingKey, null);
+        else document.getElementById('el-tr-save-btn').focus();
+      });
+      return;
+    }
     var textRows = new Map(Model.extractTranslationRows(latest, latest.defaultLanguage, target).map(row => [row.key, row]));
     var mediaRows = new Map(Model.extractMediaTranslationRows(latest, target).map(row => [row.blockId, row]));
     function field(group, key) {
@@ -7777,36 +7854,9 @@
         button.className = 'el-btn el-btn-sm' + (keep ? ' el-btn-primary' : '');
         button.textContent = label;
         button.addEventListener('click', function () {
-          if (keep) {
-            state.trOriginals[group][key] = isText ? { source: row.source, target: row.target }
-              : { source: row.sourceUrl, target: row.targetUrl || null };
-          } else {
-            delete pending[key];
-            delete state.trOriginals[group][key];
-          }
-          problem.conflicts[group] = problem.conflicts[group].filter(other => other !== key);
-          if (problem.conflicts.text.length || problem.conflicts.media.length) {
-            renderTranslationConflict();
-            host.querySelector('button').focus();
-            return;
-          }
-          acceptedCourse = clone(latest);
-          state.exp = latest;
-          applyPendingTranslations(state.exp, target);
-          state.undoStack = [];
-          state.redoStack = [];
-          updateUndoButtons();
-          state.trConflict = null;
-          renderTranslationConflict();
-          renderTranslateMode();
-          var save = document.getElementById('el-tr-save-btn');
-          save.focus();
-          if (hasPendingTranslations()) saveTranslationsNow();
-          else {
-            save.textContent = uiText('Save now');
-            translateAutosaveEl.textContent = uiText('Saved');
-            translateAutosaveEl.className = 'el-status-inline is-live';
-          }
+          var original = !keep ? null : isText ? { source: row.source, target: row.target }
+            : { source: row.sourceUrl, target: row.targetUrl || null };
+          choose(group, key, original);
         });
         buttons.appendChild(button);
       }
@@ -7858,11 +7908,19 @@
           delete state.trOriginals.text[key];
         } else if (state.trOriginals.text[key]) state.trOriginals.text[key].target = texts[key];
       });
+      // A second edit may already be open. Its original must become the first save as stored by the server.
+      if (academyUi && Object.keys(media).some(isDrawingTranslation)) {
+        Model.extractDrawingTranslationRows(acceptedCourse, target).forEach(function (row) {
+          if (Object.hasOwn(media, row.blockId) && isDrawingTranslation(row.blockId)) {
+            Object.assign(state.trOriginals.media[row.blockId], drawingOriginals(row));
+          }
+        });
+      }
       Object.keys(media).forEach(function (key) {
         if (state.trPendingMedia[key] === media[key]) {
           delete state.trPendingMedia[key];
           delete state.trOriginals.media[key];
-        } else if (state.trOriginals.media[key]) state.trOriginals.media[key].target = media[key] || null;
+        } else if (state.trOriginals.media[key] && !isDrawingTranslation(key)) state.trOriginals.media[key].target = media[key] || null;
       });
       if (!hasPendingTranslations()) {
         translateAutosaveEl.textContent = uiText('Saved');
@@ -7879,7 +7937,7 @@
         translateAutosaveEl.textContent = uiText('builder.translationDecisionNeeded');
         translateAutosaveEl.className = 'el-status-inline is-warn';
         document.getElementById('el-tr-save-btn').textContent = uiText('builder.compareTranslations');
-        renderTranslationConflict();
+        renderTranslationConflict(true);
         return false;
       }
       translateAutosaveEl.textContent = uiText('Unsaved translation');
@@ -8004,10 +8062,10 @@
       else showToast(uiText('drawing.actionFailed'), 'error');
     });
   }
-  function setTranslatedDrawing(blockId, version) {
+  function setTranslatedDrawing(blockId, version, original) {
     var row = Model.extractDrawingTranslationRows(state.exp, state.trTarget).find(function (entry) { return entry.blockId === blockId; });
-    if (!row) return;
-    applyDrawingVersion(row.block.data, state.trTarget, version);
+    if (row) applyDrawingVersion(row.block.data, state.trTarget, version);
+    state.trOriginals.media[blockId] ||= original;
     state.trPendingMedia[blockId] = version || null;
     scheduleTranslateAutosave();
     renderTranslateMode();
@@ -8032,9 +8090,12 @@
     var list = document.createElement('ul');
     list.className = 'el-tr-drawing-list';
     card.append(title, hint, list);
+    var stored = new Map(Model.extractDrawingTranslationRows(acceptedCourse, target).map(row => [row.blockId, row]));
     rows.forEach(function (row) {
       var data = row.block.data;
       var shown = Model.drawingFor(data, target);
+      // Remember what was displayed, even if a different save refreshes the course while the editor is open.
+      var original = state.trOriginals.media[row.blockId] || drawingOriginals(stored.get(row.blockId) || row);
       var kind = drawingState(row);
       var item = document.createElement('li');
       item.className = 'el-tr-drawing';
@@ -8085,14 +8146,14 @@
             if (!drawing) return;
             var made = { svgMarkup: drawing.svgMarkup || '', svgMarkupMobile: drawing.svgMarkupMobile || '' };
             if (drawing.id) made.libraryId = drawing.id;
-            setTranslatedDrawing(row.blockId, made);
+            setTranslatedDrawing(row.blockId, made, original);
           });
         });
       }
       if (kind === 'missing') {
         action(makeDrawingVersion(target), false, function () {
           makeLanguageVersion(data, shown, target, function (made) {
-            setTranslatedDrawing(row.blockId, { svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, libraryId: made.libraryId });
+            setTranslatedDrawing(row.blockId, { svgMarkup: made.svgMarkup, svgMarkupMobile: made.svgMarkupMobile, libraryId: made.libraryId }, original);
           });
         });
       } else if (kind !== 'checking') {
@@ -8102,12 +8163,12 @@
           }, onSave: function (fields) {
             var made = { svgMarkup: fields.svgMarkup, svgMarkupMobile: fields.svgMarkupMobile || '' };
             if (row.own && row.own.libraryId) made.libraryId = row.own.libraryId;
-            setTranslatedDrawing(row.blockId, made);
+            setTranslatedDrawing(row.blockId, made, original);
             return Promise.resolve(true);
           } });
         });
       }
-      if (kind === 'own') action(uiText('drawing.useSource'), false, function () { setTranslatedDrawing(row.blockId, null); });
+      if (kind === 'own') action(uiText('drawing.useSource'), false, function () { setTranslatedDrawing(row.blockId, null, original); });
       body.append(head, where, message, actions);
       item.append(art, body);
       list.appendChild(item);
@@ -10848,7 +10909,8 @@
   }
 
   document.getElementById('el-tr-save-btn').addEventListener('click', function () {
-    if (state.trConflict) document.getElementById('el-tr-conflict-heading').focus();
+    if (state.trConflict?.conflicts.media.some(isDrawingTranslation)) renderTranslationConflict(true);
+    else if (state.trConflict) document.getElementById('el-tr-conflict-heading').focus();
     else saveTranslationsNow();
   });
   document.getElementById('el-tr-export-csv').addEventListener('click', async function () {

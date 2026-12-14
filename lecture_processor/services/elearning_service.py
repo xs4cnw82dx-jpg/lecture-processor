@@ -1370,9 +1370,10 @@ def save_translations(runtime, expedition_id: str):
         # is no author: the authors keep such a drawing themselves.
         _keep_drawings(_store(runtime), {**saved, 'id': expedition_id}, before[-1])
     if conflicts:
-        details = {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}
-        if payload().get('originals') is None:
-            # Older tabs show the response in a toast and have neither a comparison view nor the new catalog.
+        # Tabs without drawing baselines cannot compare drawings. Let them show the reload warning and keep their draft.
+        legacy_drawing = 'legacyDrawing' in conflicts
+        details = {} if legacy_drawing else {'conflicts': conflicts, 'expedition': _public_studio_view(saved, role, grant_lang)}
+        if legacy_drawing or payload().get('originals') is None:
             from lecture_processor.blueprints.academy_language import translate as academy_translate
             return jsonify(error=academy_translate('builder.legacyTranslationReload'), **details), 409
         return jsonify(error='Another editor changed this translation. Compare both versions before saving.', **details), 409

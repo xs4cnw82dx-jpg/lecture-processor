@@ -5,7 +5,7 @@ from pathlib import Path
 
 from lecture_processor.domains.elearning import model
 from lecture_processor.services import academy_drawing_library as library
-from tests.test_academy_drawing_library import create, drawing_block, edit, from_courses
+from tests.test_academy_drawing_library import create, drawing_block, edit, from_courses, twice
 from tests.test_academy_drawing_library import setup as setup_fixture  # noqa: F401
 from tests.test_academy_drawings import API, FOLDERS, MANIFEST, WIDE, headers, library as library_fixture, listing  # noqa: F401
 from tests.test_academy_server_audit import ADMIN, LIBRARY, academy  # noqa: F401
@@ -326,6 +326,118 @@ def test_a_german_course_with_a_dutch_drawing_that_comes_with_the_academy_shows_
     assert public['blk_builtin']['drawingOverrides']['de']['svgMarkup'] == code(entry('klap-op-straat-de')['wide'])
 
 
+def translator_link(client, store, course):
+    url = f"{LIBRARY}/{course['id']}"
+    grant = client.post(url + '/sharing', headers=ADMIN, json={
+        'action': 'create_grant', 'role': 'translate', 'targetLanguage': 'de'}).json['grant']
+    token = store.get('elearning_grants/' + grant['id'])['token']
+    session = client.post('/api/elearning/grant-session', json={'token': token}).json
+    return {'X-Elearning-Access': session['accessToken']}
+
+
+def drawing_baseline(course, block='blk_zon'):
+    data = shown(course)[block]
+    source = {key: data[key] for key in ('svgMarkup', 'svgMarkupMobile', 'libraryId') if key in data}
+    return {'source': source, 'target': data.get('drawingOverrides', {}).get('de')}
+
+
+def submit_drawing(client, course, version, *, headers=ADMIN, block='blk_zon', **extra):
+    return client.post(f"{LIBRARY}/{course['id']}/translations", headers=headers, json={
+        'targetLanguage': 'de', 'mediaUpdates': {block: version},
+        'originals': {'media': {block: drawing_baseline(course, block)}}, **extra,
+    })
+
+
+@twice
+def test_author_and_invited_translator_compare_the_same_drawing_before_replacing_it(academy):  # noqa: F811
+    client, store = academy.client, academy.store
+    course = create(client, [drawing_block(agentBrief='Voor de auteur'), drawing_block('blk_lucht')])
+    url = f"{LIBRARY}/{course['id']}"
+    link = translator_link(client, store, course)
+    guest = client.get(url, headers=link).json['expedition']
+    first = {'svgMarkup': GERMAN, 'libraryId': 'tek_sonne'}
+    second = {'svgMarkup': GERMAN.replace('Sonne', 'Goldene Sonne')}
+    author = submit_drawing(client, course, first)
+    assert author.status_code == 200
+    # A different drawing can still be translated from the original revision.
+    other = submit_drawing(client, guest, second, headers=link, block='blk_lucht')
+    assert other.status_code == 200
+    retry = submit_drawing(client, course, first)
+    assert retry.status_code == 200 and retry.json['unchanged']
+    assert retry.json['expedition']['revision'] == other.json['expedition']['revision']
+
+    before = store.get('elearning_expeditions/' + course['id'])
+    refused = submit_drawing(client, guest, second, headers=link, textUpdates={'mod.mod_a.title': 'Station B'},
+                             originals={'media': {'blk_zon': drawing_baseline(guest)},
+                                        'text': {'mod.mod_a.title': {'source': 'Station A', 'target': ''}}})
+    assert refused.status_code == 409
+    assert refused.json['conflicts'] == {'text': [], 'media': ['blk_zon']}
+    current = refused.json['expedition']
+    assert current['role'] == 'translate' and 'agentBrief' not in shown(current)['blk_zon']
+    assert drawing_baseline(current)['target'] == drawing_baseline(author.json['expedition'])['target']
+    assert store.get('elearning_expeditions/' + course['id']) == before
+    # Choosing the draft is valid against this version, but cannot overwrite another later edit.
+    saved = submit_drawing(client, current, second, headers=link)
+    assert saved.status_code == 200 and 'Goldene Sonne' in drawing_baseline(saved.json['expedition'])['target']['svgMarkup']
+    assert submit_drawing(client, current, first, headers=link).status_code == 409
+
+
+def test_a_drawing_changes_if_only_the_phone_or_library_version_changes(academy):  # noqa: F811
+    client = academy.client
+    drawn = {'svgMarkup': GERMAN, 'svgMarkupMobile': GERMAN, 'libraryId': 'tek_sonne'}
+    course = create(client, [drawing_block(libraryId='tek_zon', drawingOverrides={'de': drawn})])
+    mobile = {**drawn, 'svgMarkupMobile': GERMAN.replace('Sonne', 'Morgensonne')}
+    first = submit_drawing(client, course, mobile)
+    assert first.status_code == 200
+    assert submit_drawing(client, course, None).status_code == 409
+    linked = submit_drawing(client, first.json['expedition'], {**mobile, 'libraryId': 'tek_morgen'})
+    assert linked.status_code == 200
+    assert submit_drawing(client, first.json['expedition'], drawn).status_code == 409
+    removed = submit_drawing(client, linked.json['expedition'], None)
+    assert removed.status_code == 200 and drawing_baseline(removed.json['expedition'])['target'] is None
+    assert submit_drawing(client, linked.json['expedition'], None).json['unchanged']
+    assert submit_drawing(client, linked.json['expedition'], drawn).status_code == 409
+
+
+def test_changed_source_and_removed_drawings_do_not_take_a_stale_translation(academy):  # noqa: F811
+    client = academy.client
+    course = create(client, [drawing_block()])
+    changed = edit(client, course['id'], lambda draft: shown(draft)['blk_zon'].update(svgMarkupMobile=WIDE))
+    refused = submit_drawing(client, course, {'svgMarkup': GERMAN})
+    assert refused.status_code == 409 and refused.json['conflicts']['media'] == ['blk_zon']
+    assert drawing_baseline(refused.json['expedition']) == drawing_baseline(changed)
+    edit(client, course['id'], lambda draft: shown(draft)['blk_zon'].update(preset='breathing-circle'))
+    gone = submit_drawing(client, changed, {'svgMarkup': GERMAN})
+    assert gone.status_code == 409 and gone.json['conflicts']['media'] == ['blk_zon']
+
+
+def test_older_drawing_editor_can_retry_but_needs_to_reload_before_replacing_a_drawing(academy):  # noqa: F811
+    client = academy.client
+    course = create(client, [drawing_block()])
+    old = {'text': {}, 'media': {}}
+    first = {'svgMarkup': GERMAN}
+    saved = submit_drawing(client, course, first, originals=old)
+    assert saved.status_code == 200
+    assert submit_drawing(client, course, first, originals=old).json['unchanged']
+    for version in (None, {'svgMarkup': GERMAN.replace('Sonne', 'Wolke')}):
+        for lang, prompt in [('nl', 'Kopieer eerst'), ('de', 'Kopieren Sie zuerst')]:
+            client.set_cookie('xped-language', lang)
+            refused = submit_drawing(client, course, version, originals=old)
+            assert refused.status_code == 409 and prompt in refused.json['error']
+            # No comparison payload. Older tabs would show only a discard button for a drawing.
+            assert 'conflicts' not in refused.json
+    current = client.get(f"{LIBRARY}/{course['id']}", headers=ADMIN).json['expedition']
+    assert current['revision'] == saved.json['expedition']['revision']
+
+
+def test_lecture_processor_keeps_its_drawing_translation_api(setup_fixture):  # noqa: F811
+    client, _ = setup_fixture
+    course = create(client, [drawing_block(drawingOverrides={'de': {'svgMarkup': GERMAN}})])
+    saved = client.post(f"{LIBRARY}/{course['id']}/translations", headers=ADMIN, json={
+        'targetLanguage': 'de', 'mediaUpdates': {'blk_zon': None}})
+    assert saved.status_code == 200 and 'drawingOverrides' not in shown(saved.json['expedition'])['blk_zon']
+
+
 def test_a_drawing_chosen_while_translating_is_kept_for_that_language_only(academy):  # noqa: F811
     client = academy.client
     course, _ = published(client, [drawing_block('blk_zon', WIDE)])
@@ -345,8 +457,7 @@ def test_a_drawing_chosen_while_translating_is_kept_for_that_language_only(acade
                                                     'mediaUpdates': {'blk_zon': {'svgMarkup': 'no drawing'}}})
     assert refused.status_code == 400
     # Back to the course's own drawing.
-    back = client.post(url, headers=ADMIN, json={'targetLanguage': 'de', 'originals': {'text': {}, 'media': {}},
-                                                 'mediaUpdates': {'blk_zon': None}})
+    back = submit_drawing(client, saved.json['expedition'], None)
     assert back.status_code == 200 and 'drawingOverrides' not in shown(back.json['expedition'])['blk_zon']
     # The course's own language shows the step's drawing: no drawing for it.
     own = client.post(url, headers=ADMIN, json={'targetLanguage': 'nl', 'originals': {'text': {}, 'media': {}},
@@ -415,11 +526,7 @@ def test_a_version_made_on_saving_goes_to_the_folder_the_author_chose(library_cl
 def test_a_drawing_from_a_translator_link_is_not_kept_in_the_authors_library(academy):  # noqa: F811
     client, store = academy.client, academy.store
     course, _ = published(client, [drawing_block('blk_zon', WIDE)])
-    sharing = f"{LIBRARY}/{course['id']}/sharing"
-    grant = client.post(sharing, headers=ADMIN, json={'action': 'create_grant', 'role': 'translate', 'targetLanguage': 'de'}).json['grant']
-    token = store.get('elearning_grants/' + grant['id'])['token']
-    session = client.post('/api/elearning/grant-session', json={'token': token}).json
-    link = {'X-Elearning-Access': session['accessToken']}
+    link = translator_link(client, store, course)
     saved = client.post(f"{LIBRARY}/{course['id']}/translations", headers=link, json={
         'targetLanguage': 'de', 'originals': {'text': {}, 'media': {}}, 'mediaUpdates': {'blk_zon': {'svgMarkup': GERMAN}}})
     assert saved.status_code == 200, saved.json
