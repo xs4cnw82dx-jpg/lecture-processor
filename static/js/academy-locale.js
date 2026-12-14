@@ -154,26 +154,30 @@
     catch (_) { /* Keep the expanded sidebar. */ }
     const key = 'xped.sidebar.transition';
     const lifetime = 10000;
-    let previousMember;
+    let preview;
     function clearPreview() {
-      previousMember = null;
+      preview = null;
       frame.removeAttribute('data-ac-team-pending');
     }
     try {
       const transfer = JSON.parse(sessionStorage.getItem(key));
       sessionStorage.removeItem(key);
-      if (transfer?.path === location.pathname && transfer.expires > Date.now() &&
+      const remaining = transfer?.expires - Date.now();
+      if (transfer?.path === location.pathname && transfer.uid && remaining > 0 && remaining <= lifetime &&
           document.referrer && new URL(document.referrer).origin === location.origin) {
-        previousMember = transfer.uid;
+        preview = transfer;
         frame.setAttribute('data-ac-team-pending', '');
-        root.setTimeout(clearPreview, lifetime);
+        root.setTimeout(clearPreview, remaining);
       }
     } catch (_) { /* The sidebar works without session storage. */ }
     root.Xped.sidebar = {
       clearPreview,
-      continuing: uid => !!uid && uid === previousMember,
-      prepare(path, uid) {
-        try { sessionStorage.setItem(key, JSON.stringify({path, uid, expires:Date.now() + lifetime})); }
+      continuing: uid => !!uid && uid === preview?.uid,
+      prepare(path, uid = preview?.uid) {
+        const now = Date.now();
+        const expires = preview?.expires ?? now + lifetime;
+        if (!uid || expires <= now) return;
+        try { sessionStorage.setItem(key, JSON.stringify({path, uid, expires})); }
         catch (_) { /* Wait for the next page to load. */ }
       },
     };

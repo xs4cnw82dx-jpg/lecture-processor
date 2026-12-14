@@ -8,9 +8,14 @@ test.beforeEach(async ({page, academyOrigin}) => {
   await page.addInitScript(() => {
     const observers = new Set();
     const user = uid => uid && ({uid, emailVerified:true, getIdToken:async () => uid});
+    const waiting = sessionStorage.getItem('fixture-delay-auth') === 'yes';
     const auth = {
-      currentUser:user(sessionStorage.getItem('fixture-member') || 'member-a'),
-      onAuthStateChanged(fn) { observers.add(fn); queueMicrotask(() => fn(this.currentUser)); return () => observers.delete(fn); },
+      currentUser:waiting ? null : user(sessionStorage.getItem('fixture-member') || 'member-a'),
+      onAuthStateChanged(fn) {
+        observers.add(fn);
+        if (!waiting) queueMicrotask(() => fn(this.currentUser));
+        return () => observers.delete(fn);
+      },
     };
     window.fixtureAuthObserverCount = () => observers.size;
     window.selectFixtureMember = uid => {
@@ -634,4 +639,28 @@ test('the Team row disappears on a denied check or an account change during navi
     } finally { release(); }
     await expect(team).toBeHidden();
   }
+});
+
+test('rapid sidebar clicks before sign-in finishes keep the Team row for the original loading period', async ({page, academyOrigin}) => {
+  await page.clock.install();
+  await page.route('**/api/academy/preferences*', route => route.fulfill({json:{studioAdmin:true}}));
+  await page.goto(academyOrigin + '/instellingen');
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await expect(team).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('fixture-delay-auth', 'yes'));
+  for (const path of ['/hulp', '/tekeningen', '/expedities']) {
+    await page.locator('#ac-rail a[href="' + path + '"]').click();
+    await page.waitForLoadState('load');
+    expect(await team.isVisible()).toBe(true);
+    await team.focus();
+    await expect(team).not.toBeFocused();
+    if (path === '/hulp') await page.clock.fastForward(4000);
+  }
+  // Following another link must not restart the ten-second loading period.
+  await page.clock.fastForward(6500);
+  await expect(team).toBeHidden();
+  await page.evaluate(() => window.selectFixtureMember('member-a'));
+  await expect(team).toBeVisible();
+  await team.focus();
+  await expect(team).toBeFocused();
 });

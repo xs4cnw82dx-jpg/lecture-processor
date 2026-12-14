@@ -29,7 +29,10 @@
     if (!team || !link || link.origin !== location.origin || event.defaultPrevented || event.button ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const user = account?.currentUser;
-    if (user?.emailVerified && user.uid === uid && (!team.inert || sidebar.continuing(uid))) {
+    if (team.inert && uid === undefined) {
+      // Before the first auth callback, only forward an existing, unexpired preview.
+      if (!user || (user.emailVerified && sidebar.continuing(user.uid))) sidebar.prepare(link.pathname);
+    } else if (user?.emailVerified && user.uid === uid && (!team.inert || sidebar.continuing(uid))) {
       sidebar.prepare(link.pathname, uid);
     }
   });
