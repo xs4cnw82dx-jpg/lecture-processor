@@ -113,7 +113,7 @@ test('the results and translation indexes show the courses available to each rol
   await page.goto(academyOrigin + '/resultaten');
   const rows = page.locator('.ac-index-table tbody tr');
   await expect(rows).toHaveCount(1);
-  await expect(rows.first().getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/resultaten');
+  await expect(rows.first().getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/resultaten?van=resultaten');
   await expect(rows.first()).toContainText('Verzamelt resultaten');
   await expect(rows.first()).toContainText('16');
   await expect(rows.first().locator('progress')).toHaveAttribute('max','12');
@@ -123,9 +123,9 @@ test('the results and translation indexes show the courses available to each rol
   const owned = rows.filter({ hasText: 'Een route' });
   await expect(owned).toContainText('10 van 20 teksten klaar');
   await expect(owned).toContainText('2 teksten te controleren');
-  await expect(owned.getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/bewerken?modus=vertalen&taal=de');
+  await expect(owned.getByRole('link', { name: 'Een route', exact: true })).toHaveAttribute('href','/expedities/one/bewerken?modus=vertalen&taal=de&van=vertalingen');
   const translated = rows.filter({ hasText: 'Eine Route' });
-  await expect(translated.getByRole('link', { name: 'Eine Route', exact: true })).toHaveAttribute('href','/expedities/two/bewerken?modus=vertalen&taal=nl');
+  await expect(translated.getByRole('link', { name: 'Eine Route', exact: true })).toHaveAttribute('href','/expedities/two/bewerken?modus=vertalen&taal=nl&van=vertalingen');
   await expect(translated).toContainText('20 dec 2026');
 });
 

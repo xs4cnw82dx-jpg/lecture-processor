@@ -217,7 +217,7 @@ html[data-ac-drawer="open"] .ac-nav-backdrop { display: block; position: fixed; 
   .ac-search-trigger { width: 32px; padding: 0; }
   /* A phone has room for one step back and the page itself; the initials stand for the name. */
   .ac-crumbs > :not(:nth-last-child(-n+3)) { display: none; }
-  .ac-crumbs a[data-ac-course-name] ~ span, .ac-crumbs a[href="/expedities"] { flex: none; }
+  .ac-crumbs a[data-ac-course-name] ~ span, .ac-crumbs a[href="/expedities"], .ac-crumbs a[href="/resultaten"] { flex: none; }
   .ac-avatar:not([hidden]) + .ac-settings-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body:has(> .ac-rail) .el-dash { padding: var(--ac-space-6) var(--ac-page-gutter); }
 }

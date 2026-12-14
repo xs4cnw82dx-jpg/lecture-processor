@@ -14,6 +14,8 @@
   ('/hulp', 'help', xped_t('shell.help')),
   ('/instellingen', 'settings', xped_t('shell.settings'))] %}
 {% set current = '/expedities' if courses or path == '/physio/elearning' else '/instellingen' if path in ['/account','/instellingen'] else path %}
+{% if from_results|default(false) %}{% set current = '/resultaten' %}
+{% elif initial_mode|default('') == 'translate' %}{% set current = '/vertalingen' %}{% endif %}
 {% set labels = {'/':xped_t('shell.home'),'/expedities':xped_t('shell.courses'),'/resultaten':xped_t('shell.results'),'/vertalingen':xped_t('shell.translations'),'/tekeningen':xped_t('shell.drawings'),'/team':'Team','/hulp':xped_t('shell.help'),'/instellingen':xped_t('shell.settings')} %}
 {% macro brand(on_header=false) %}
 <a class="ac-brand" href="/" aria-label="{{ xped_t('shell.brandHome') }}">
@@ -53,7 +55,10 @@
       <button type="button" class="ac-icon ac-nav-toggle" id="ac-nav-toggle" aria-label="{{ xped_t('shell.openNav') }}" aria-controls="ac-rail" aria-expanded="false">{{ icon('menu') }}</button>
       <a class="ac-mobile-brand" href="/" aria-label="{{ xped_t('shell.homeLink') }}"><img src="{{ url_for('static',filename='images/xped/xped-beeldmerk-kleur-96.webp') }}" alt="xPED"></a>
       <nav class="ac-crumbs" aria-label="{{ xped_t('shell.breadcrumbs') }}"><a href="/">{{ product_name }}</a>{{ icon('chevron',13) }}
-        {% if courses %}<a href="/expedities">{{ labels['/expedities'] }}</a>{{ icon('chevron',13) }}
+        {% if from_results|default(false) %}
+          <a href="/resultaten">{{ labels['/resultaten'] }}</a>{{ icon('chevron',13) }}
+          <span data-ac-course-name data-default="{{ xped_t('shell.course') }}" aria-current="page">{{ xped_t('shell.course') }}</span>
+        {% elif courses %}<a href="/expedities">{{ labels['/expedities'] }}</a>{{ icon('chevron',13) }}
           {% if path.endswith(('/resultaten','/responses','/bewerken','/edit')) %}
             <a data-ac-course-name data-default="{{ xped_t('shell.course') }}" href="{{ url_for('academy.course',expedition_id=expedition_id) }}">{{ xped_t('shell.course') }}</a>{{ icon('chevron',13) }}
             <span aria-current="page">{{ xped_t('shell.results') if path.endswith(('/resultaten','/responses')) else xped_t('shell.edit') }}</span>

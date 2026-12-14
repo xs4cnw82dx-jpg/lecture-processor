@@ -1977,9 +1977,17 @@
     document.title = [mode, course, 'xPED Academy'].filter(Boolean).join(' · ');
     if (grantToken) return;
     document.querySelector('.ac-editor-view').textContent = mode;
-    var courseLabel = course || uiText('shell.course');
-    backLink.querySelector('span').textContent = uiText('shell.course');
-    var description = uiText('builder.returnTo', { course: courseLabel });
+    var translations = state.mode === 'translate';
+    var rail = document.getElementById('ac-rail');
+    var section = rail?.querySelector(translations ? 'a[href="/vertalingen"]' : 'a[href="/expedities"]');
+    if (section && !section.hasAttribute('aria-current')) {
+      rail.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      section.setAttribute('aria-current', 'location');
+    }
+    var destination = backLink.pathname === '/vertalingen' ? uiText('shell.translations')
+      : openedFromResponses ? uiText('shell.results') : '';
+    backLink.querySelector('span').textContent = destination || uiText('shell.course');
+    var description = uiText('builder.returnTo', { course: destination || course || uiText('shell.course') });
     backLink.setAttribute('aria-label', description);
     backLink.dataset.academyTip = description;
     backLink.removeAttribute('title');
@@ -11104,9 +11112,16 @@
       }
       var way = document.createElement('a');
       way.className = options.retry ? 'btn' : 'btn primary';
-      way.href = signIn ? platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash)
-        : (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
-      way.textContent = signIn ? uiText('Sign in') : uiText('builder.toExpeditions');
+      if (signIn) {
+        way.href = platformAuth.buildSignInUrl(window.location.pathname + window.location.search + window.location.hash);
+        way.textContent = uiText('Sign in');
+      } else if (backLink.pathname === '/vertalingen') {
+        way.href = '/vertalingen';
+        way.textContent = uiText('builder.returnTo', { course: uiText('shell.translations') });
+      } else {
+        way.href = (document.querySelector('.el-mobile-expeditions') || {}).href || '/expedities';
+        way.textContent = uiText('builder.toExpeditions');
+      }
       // A translator's link has no library to go back to.
       if (!grantToken) {
         if (actions.childElementCount) actions.append(' ');
@@ -11312,7 +11327,7 @@
 
   if (academyUi && !grantToken) {
     var originTab = urlParams.get('tab');
-    if (['overzicht', 'delen', 'vertalingen', 'instellingen', 'versies'].includes(originTab)) backLink.hash = originTab;
+    if (backLink.pathname !== '/vertalingen' && ['overzicht', 'delen', 'vertalingen', 'instellingen', 'versies'].includes(originTab)) backLink.hash = originTab;
   }
   // Escape closes what is open, or lets go of the chosen block. It never leaves the editor.
   var menuWasOpen = false;
