@@ -862,7 +862,7 @@
   function compareTranslations(options) {
     return new Promise(function (resolve) {
       var saved = options.saved, mine = options.mine;
-      var view = dialog(uiText(saved ? 'drawing.changed' : 'drawing.removedFromStep'));
+      var view = dialog(saved ? uiText('drawing.changed') : uiText('drawing.removedFromStep'));
       view.box.classList.add('xd-compare');
       var pair = el('div', 'xd-compare-pair');
       pair.id = view.box.getAttribute('aria-labelledby') + '-pictures';
@@ -908,7 +908,7 @@
         ], initial, draw));
       }
       draw(initial);
-      var keep = button(uiText(saved ? 'drawing.keepSaved' : 'drawing.acceptRemoval'), 'primary', function () { view.box.close('saved'); });
+      var keep = button(saved ? uiText('drawing.keepSaved') : uiText('drawing.acceptRemoval'), 'primary', function () { view.box.close('saved'); });
       view.body.append(pair, texts, keep);
       if (saved) view.body.append(button(uiText('drawing.useMine'), '', function () { view.box.close('mine'); }));
       view.box.addEventListener('close', function () { resolve(view.box.returnValue); });
