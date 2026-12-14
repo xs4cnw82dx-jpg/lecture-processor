@@ -242,13 +242,18 @@ def translations(runtime):
             continue
         # Without a current summary the listing has read the whole course already.
         full = None if summary else course
-        # A deadline or an invitation by email starts the same work for the whole course team.
-        if role == 'translate' or item['dueDate'] or 'translate' in (course.get('members') or {}).values():
+        if role == 'translate' or 'translate' in (course.get('members') or {}).values():
             assigned[eid] = item, target, full
         else:
             waiting[eid] = item, target, full
-    for eid in _translator_links(db, waiting):
-        assigned[eid] = waiting[eid]
+    linked = set(_translator_links(db, waiting))
+    for eid, task in waiting.items():
+        item = task[0]
+        if eid in linked or item['dueDate']:
+            assigned[eid] = task
+            # Clearing the date only moves unassigned work back to the optional list.
+            if eid not in linked and item['role'] == 'owner':
+                item['deadlineOnly'] = True
     _waiting_languages(db, assigned)
     return dict(courses=items)
 

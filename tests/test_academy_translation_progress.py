@@ -114,12 +114,16 @@ def test_owner_can_track_a_translation_before_its_language_is_enabled(academy):
         'date': '2030-10-12', 'language': 'de'}).status_code == 200
     scheduled = _listed(client)[eid]
     assert scheduled['pendingLanguages'] == ['de'] and scheduled['languageCoverage']['de'] == expected
+    assert scheduled['deadlineOnly'] is True
     assert client.post(path + '/translation-date', headers=ADMIN, json={
         'date': None, 'language': 'de'}).status_code == 200
     assert 'pendingLanguages' not in _listed(client)[eid]
     assert client.post(f'{LIBRARY}/{eid}/sharing', headers=ADMIN, json={
         'action': 'add_member', 'email': 'vertaler@example.test', 'role': 'translate'}).status_code == 200
+    assert client.post(path + '/translation-date', headers=ADMIN, json={
+        'date': '2030-10-12', 'language': 'de'}).status_code == 200
     assigned = _listed(client)[eid]
+    assert not assigned.get('deadlineOnly')
     assert assigned['pendingLanguages'] == ['de'] and assigned['languageCoverage']['de'] == expected
     assert assigned['enabledLanguages'] == ['nl']
     assert 'members' not in assigned and 'share' not in assigned

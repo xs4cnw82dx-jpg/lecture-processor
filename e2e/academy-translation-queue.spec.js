@@ -102,6 +102,59 @@ test('an owner can pick, correct and clear a deadline on the list without openin
   await expect(page).toHaveURL(hub);
 });
 
+test('clearing a deadline only moves unassigned, unpublished work out of the active list', async ({academyPage: page, academyOrigin, request}) => {
+  const library = academyOrigin + '/api/elearning/expeditions';
+  async function schedule(title, linked) {
+    const response = await request.post(library, {headers, data: {
+      title, defaultLanguage: 'de', enabledLanguages: ['de'], startPage: { title: {de: 'Hallo'} },
+    }});
+    expect(response.status()).toBe(201);
+    const {id} = (await response.json()).expedition;
+    if (linked) {
+      const link = await request.post(library + '/' + id + '/sharing', {
+        headers, data: {action: 'create_grant', targetLanguage: 'nl'},
+      });
+      expect(link.status()).toBe(201);
+    }
+    const endpoint = academyOrigin + '/api/academy/courses/' + id + '/translation-date';
+    const saved = await request.post(endpoint, {headers, data: {language: 'nl', date: '2030-01-02'}});
+    expect(saved.ok()).toBeTruthy();
+    return async () => {
+      const row = page.getByRole('row').filter({ hasText: title });
+      await row.getByRole('button', {name: /Streefdatum/}).click();
+      const cleared = page.waitForResponse(endpoint);
+      await row.getByRole('button', {name: 'Wissen', exact: true}).click();
+      expect((await cleared).ok()).toBeTruthy();
+    };
+  }
+  const project = 'Taalweek ' + test.info().repeatEachIndex;
+  const clearLinked = await schedule(project + ' samen', true);
+  const clearOnlyDate = await schedule(project + ' letterlijk', false);
+  const clearFiltered = await schedule(project + ' op afstand', false);
+  await page.goto(academyOrigin + '/vertalingen');
+  await page.getByRole('searchbox', {name:'Expedities zoeken'}).fill(project);
+  await expect(page.getByText('3 vertalingen', {exact:true})).toBeVisible();
+  await clearLinked();
+  const linked = page.getByRole('row').filter({hasText: project + ' samen'});
+  await expect(linked.getByRole('button', {name:/Streefdatum/})).toContainText('Kies een datum');
+  await clearOnlyDate();
+  const other = page.getByRole('region', {name: 'Ook te vertalen'});
+  await expect(other.getByRole('link', {name: project + ' letterlijk', exact: true})).toBeFocused();
+  await expect(page.getByText('2 vertalingen · 1 andere expeditie')).toBeVisible();
+  const missing = page.getByRole('button', {name:'Te vertalen', exact:true});
+  await missing.click();
+  await clearFiltered();
+  await expect(missing).toBeFocused();
+  await expect(page.getByText('1 vertaling', {exact: true})).toBeVisible();
+  await expect(other).toBeHidden();
+  await page.getByRole('button', {name:'Alle', exact:true}).click();
+  await expect(other.getByRole('listitem')).toHaveCount(2);
+  await expect(linked).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('1 vertaling · 2 andere expedities')).toBeVisible();
+  await expect(linked).toBeVisible();
+});
+
 test.describe('translation list on a phone', () => {
   test.use({viewport:{width:375,height:667}, hasTouch:true, isMobile:true});
 

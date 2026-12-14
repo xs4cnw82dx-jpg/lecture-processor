@@ -115,7 +115,7 @@
     return pair;
   }
 
-  function deadline(course, language) {
+  function deadline(course, language, onUnscheduled) {
     if (course.role !== 'owner') {
       const time = course.dueDate ? node('time', date(new Date(course.dueDate + 'T12:00:00'), { dateStyle: 'medium' }))
         : node('span', uiText('queue.noDate'), 'ac-queue-quiet');
@@ -158,10 +158,12 @@
       } catch (_) {
         input.value = course.dueDate || '';
         error.hidden = false;
+        return;
       } finally {
         trigger?.removeAttribute('aria-disabled');
         wrap.removeAttribute('aria-busy');
       }
+      if (!value && course.deadlineOnly && wrap.isConnected) onUnscheduled();
     });
     return wrap;
   }
@@ -175,6 +177,32 @@
     return link;
   }
 
+  function optionalCourse(title, name, language, open) {
+    const element = node('li');
+    element.append(name, direction(language, false), open);
+    openOnClick(element, open.href);
+    return {element, title, other: true};
+  }
+
+  function unschedule(entry, replacement) {
+    // Keep the other calendars, in-flight saves and the original course order intact.
+    const focused = entry.element.contains(document.activeElement);
+    const index = entries.indexOf(entry);
+    entry.element.remove();
+    entries[index] = replacement;
+    const next = entries.slice(index + 1).find(item => item.other);
+    list.insertBefore(replacement.element, next?.element || null);
+    if (entries.every(item => item.other)) {
+      filters.hidden = true;
+      active = 'all';
+    }
+    changeFilters();
+    if (focused) {
+      const target = replacement.element.hidden ? filters.querySelector('[aria-pressed="true"]') : replacement.element.querySelector('a');
+      target.focus();
+    }
+  }
+
   function translationRows(courses) {
     const rows = [];
     for (const course of courses) {
@@ -185,16 +213,13 @@
       open.href = href;
       open.setAttribute('aria-label', uiText('indexes.translate') + ' · ' + course.title + ' · ' + languageNames[language]);
       const name = courseName(course, href);
-      const pair = direction(language, pending);
       const title = searchKey(course.title);
       if (!pending && !course.enabledLanguages?.includes(language)) {
         // Editors can also start work without publishing a language or creating a translator link.
         if (course.role === 'owner' || course.role === 'edit') {
-          const element = node('li');
-          element.append(name, pair, open);
-          openOnClick(element, href);
-          list.append(element);
-          entries.push({ element, title, other: true });
+          const item = optionalCourse(title, name, language, open);
+          list.append(item.element);
+          entries.push(item);
         }
         continue;
       }
@@ -208,10 +233,10 @@
         title, href, readOnly: course.role !== 'owner',
         ready: total > 0 && ready === total, untranslated: missing, needs_review: needsReview,
         cells: [
-          name, pair, total ? progress(ready, total, uiText('indexes.readyOf', { ready: number(ready), count: total }))
+          name, direction(language, pending), total ? progress(ready, total, uiText('indexes.readyOf', { ready: number(ready), count: total }))
             : node('span', uiText('queue.noText'), 'ac-queue-quiet'),
           taskLink(missing, 'untranslated', href, course.title), taskLink(needsReview, 'needs_review', href, course.title),
-          deadline(course, language), open,
+          deadline(course, language, () => unschedule(entry, optionalCourse(title, name, language, open))), open,
         ],
       };
       entries.push(entry);
