@@ -73,3 +73,64 @@ def test_workspace_search_respects_course_membership_and_team_access(studio):
     assert not other['people'] and not other['canCreate']
     assert {r['course'] for r in other['items']} == {exp['id']}
     assert all('shareToken' not in r for r in other['items'])
+
+
+def test_work_view_only_requests_course_summaries_and_keeps_translation_tasks(studio, monkeypatch):
+    own = create_course(studio, ADMIN)
+    path = '/api/elearning/expeditions/' + own['id']
+    assert studio.post(path + '/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'other@example.test', 'role': 'translate',
+    }).status_code == 200
+    assert studio.post('/api/academy/courses/' + own['id'] + '/translation-date', headers=ADMIN,
+                       json={'language': 'de', 'date': '2027-01-03'}).status_code == 200
+    scans = []
+    monkeypatch.setattr(service._store(None), 'dashboard_sessions', lambda *args, **kwargs: scans.append(args[0]) or [])
+    assert studio.get(URL + '?view=work').status_code == 401
+    for headers in (ADMIN, OTHER):
+        summary = studio.get(URL + '?view=work', headers=headers).json
+        assert 'current' not in summary and 'feedback' not in summary
+        course, = summary['courses']
+        assert 'metrics' not in course and 'shareToken' not in course and 'stations' not in course
+        assert (course['id'], course['dueDate']) == (own['id'], '2027-01-03')
+    assert not studio.get(URL + '?view=results', headers=OTHER).json['courses']
+    assert not scans
+
+
+def test_results_views_count_hybrid_sessions_and_feedback_by_how_people_joined(studio, monkeypatch):
+    now = datetime(2026, 11, 28, 12, tzinfo=ZONE).timestamp()
+    monkeypatch.setattr(service, 'now', lambda: now)
+    own = create_course(studio, ADMIN)
+    first_step = own['modules'][0]['steps'][0]['id']
+    store = service._store(None)
+    archived = create_course(studio, ADMIN)
+    for course, changes in ((own, {'deliveryMode': 'hybrid'}), (archived, {'archivedAt': now})):
+        store.update_fields('elearning_expeditions/' + course['id'], changes)
+    scans = []
+
+    def records(eid, *args, **kwargs):
+        scans.append(eid)
+        for group, meeting, seconds in [('west', 'live-20261128-aabbcc', 60), ('west', '', 120), ('east', '', 40)]:
+            yield dict(started_at=now, cohort=group, meeting=meeting, stepSeconds={first_step: seconds},
+                       activeTimeDisclosure=1, completed=True, pilotFeedback={'comment': str(seconds)})
+        yield dict(started_at=now - 8 * 86400, cohort='west', meeting='live-20261120-bbccdd')
+
+    monkeypatch.setattr(store, 'dashboard_sessions', records)
+
+    def report(query=''):
+        result = studio.get(URL + '?view=results&days=7' + query, headers=ADMIN).json
+        course, = result['courses']
+        assert course['id'] == own['id'] and course['metrics'] == result['current']
+        return result
+
+    both = report()
+    assert both['current']['sessions'] == 3 and both['current']['ownPaceSessions'] == 2
+    assert both['current']['medianSeconds'] == 60 and both['current']['completion'] == 100
+    live = report('&kind=live')
+    assert live['current']['sessions'] == live['previous']['sessions'] == 1
+    assert live['current']['completion'] is None and live['current']['medianSeconds'] == 60
+    assert [item['comment'] for item in live['feedback']] == ['60']
+    own_pace = report('&kind=self&cohort=west')
+    assert own_pace['current']['sessions'] == 1 and own_pace['previous']['sessions'] == 0
+    assert own_pace['current']['completion'] == 100 and own_pace['current']['medianSeconds'] == 120
+    assert [item['comment'] for item in own_pace['feedback']] == ['120']
+    assert scans == [own['id']]

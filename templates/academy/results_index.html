@@ -1,2 +1,59 @@
-{% extends 'academy/course_index.html' %}
-{% set index_kind = 'results' %}
+{% extends 'academy/home.html' %}
+{% set results = true %}
+{% block start %}
+  <div id="ao-no-results" class="ac-empty" hidden>
+    <p class="ac-empty-title">{{ xped_t('indexes.resultsEmpty') }}</p>
+    <p class="ac-empty-text">{{ xped_t('indexes.resultsEmptyHelp') }}</p>
+    <div class="ac-empty-actions"><a class="btn small" href="/expedities">{{ xped_t('indexes.backToCourses') }}</a></div>
+  </div>
+  <div id="ao-signin" class="ac-notice" data-tone="info" hidden>
+    <p class="ac-notice-text">{{ xped_t('indexes.signInPrompt') }}</p>
+    <div class="ac-notice-actions"><a href="/inloggen?next=/resultaten" class="btn small primary">{{ xped_t('overview.signIn') }}</a></div>
+  </div>
+  <form id="ao-filters" class="ao-filters" hidden>
+    <fieldset class="ao-period-field">
+      <legend>{{ xped_t('overview.period') }}</legend>
+      <div class="ac-segments ao-pills">
+        {% for n in [7,30,90] %}<button type="button" data-days="{{ n }}" aria-pressed="{{ 'true' if n == 30 else 'false' }}">{{ xped_t('overview.days', count=n) }}</button>{% endfor %}
+        <button type="button" id="ao-custom" aria-controls="ao-dates" aria-expanded="false" aria-pressed="false">{{ xped_t('overview.custom') }}</button>
+      </div>
+      <div id="ao-dates" class="ao-dates" hidden>
+        <label>{{ xped_t('overview.from') }}<input type="date" id="ao-from"></label>
+        <label>{{ xped_t('overview.until') }}<input type="date" id="ao-to"></label>
+        <button class="btn primary" type="submit">{{ xped_t('overview.apply') }}</button>
+        <p id="ao-date-error" class="ac-notice ac-notice-inline" role="alert" hidden>{{ xped_t('overview.invalidRange') }}</p>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>{{ xped_t('overview.participationMode') }}</legend>
+      <div class="ac-segments" id="ac-index-kinds">
+        <button type="button" data-kind="" aria-pressed="true">{{ xped_t('kind.all') }}</button>
+        <button type="button" data-kind="self" aria-pressed="false">{{ xped_t('kind.elearning') }}</button>
+        <button type="button" data-kind="live" aria-pressed="false">{{ xped_t('kind.presentation') }}</button>
+      </div>
+    </fieldset>
+    <label>{{ xped_t('overview.group') }}<select id="ao-cohort" data-app-select><option value="">{{ xped_t('overview.allGroups') }}</option></select></label>
+  </form>
+  <section id="ao-stats" hidden aria-label="{{ xped_t('overview.participation') }}">
+    <div class="ac-empty" id="ao-no-sessions" hidden>
+      <p class="ac-empty-title">{{ xped_t('overview.noSessions') }}</p>
+      <p class="ac-empty-text">{{ xped_t('overview.noSessionsHelp') }}</p>
+    </div>
+    <div class="ao-figures" id="ao-figures">
+      <div id="ao-kpis"></div>
+      <div id="ao-completion"></div>
+    </div>
+    <p id="ao-kpis-note" class="ao-caption" hidden>{{ xped_t('overview.noComparison') }}</p>
+    <p id="ao-progress" class="ao-caption" role="status"></p>
+  </section>
+{% endblock %}
+{% block after_courses %}
+  <section id="ao-feedback" hidden>
+    <h2>{{ xped_t('overview.feedback') }}</h2>
+    <ul class="ao-card" id="ao-feedback-list"></ul>
+    <div class="ac-empty" id="ao-feedback-empty">
+      <p class="ac-empty-title">{{ xped_t('overview.noFeedback') }}</p>
+      <p class="ac-empty-text">{{ xped_t('overview.noFeedbackHelp') }}</p>
+    </div>
+  </section>
+{% endblock %}

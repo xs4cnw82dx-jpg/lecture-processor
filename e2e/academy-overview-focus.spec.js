@@ -22,7 +22,7 @@ test('changing the period keeps the filters on screen and focus on the chosen pe
     }
     return route.fulfill({json:overview});
   });
-  await page.goto(academyOrigin);
+  await page.goto(academyOrigin + '/resultaten');
   const week = page.getByRole('button', {name:'7 dagen', exact:true});
   await expect(week).toBeVisible();
   await week.focus();
@@ -30,6 +30,7 @@ test('changing the period keeps the filters on screen and focus on the chosen pe
   await expect.poll(() => typeof answer).toBe('function');
   await expect(week).toBeVisible();
   await expect(week).toBeFocused();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#ao-stats')).toHaveAttribute('aria-busy', 'true');
   answer();
   await expect(page.locator('#ao-stats')).toHaveAttribute('aria-busy', 'false');
@@ -42,7 +43,7 @@ test('a failed period change moves focus to the retry button', async ({page, aca
   await page.route('**/api/academy/overview*', route => new URL(route.request().url()).searchParams.get('days') === '90'
     ? route.fulfill({status:504, contentType:'text/html', body:'<html>Gateway timeout</html>'})
     : route.fulfill({json:overview}));
-  await page.goto(academyOrigin);
+  await page.goto(academyOrigin + '/resultaten');
   await page.getByRole('button', {name:'90 dagen', exact:true}).click();
   await expect(page.getByRole('button', {name:'Opnieuw proberen'})).toBeFocused();
 });

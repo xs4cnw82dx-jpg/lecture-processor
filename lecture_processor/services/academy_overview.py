@@ -118,10 +118,12 @@ def _read_period(db, exp, previous, begin, stop):
     groups = {}
     rows = db.dashboard_sessions(eid, previous, stop, FIELDS, generation=reporting.response_generation(exp))
     for row in reporting.iter_placed_rows(exp, rows):
-        name = row['cohort']
-        if name not in groups:
-            groups[name] = CoursePeriod()
-        group = groups[name]
+        # A hybrid course can have both kinds in the same group. Keep them separate
+        # while scanning once, so changing either filter can reuse this period.
+        key = (row['cohort'], 'live' if row.get('meeting') else 'self')
+        if key not in groups:
+            groups[key] = CoursePeriod()
+        group = groups[key]
         seconds = sum(t for sid, t in reporting.measured_seconds(row).items() if sid in stations)
         if row['started_at'] < begin:
             group.previous.add(eid, row, seconds)
@@ -136,10 +138,7 @@ def _read_period(db, exp, previous, begin, stop):
             group.lost.update(sid for sid in targets if sid not in visited)
         for item in _feedback(eid, exp.get('title', ''), row):
             group.feedback = nlargest(6, (*group.feedback, item), key=lambda entry: entry['at'])
-    total = CoursePeriod()
-    for group in groups.values():
-        total.merge(group)
-    return total, groups
+    return groups
 
 
 def _course_period(db, exp, previous, begin, stop, configured):
@@ -157,8 +156,7 @@ def _course_period(db, exp, previous, begin, stop, configured):
                 _periods.move_to_end(key)
                 return entry[2]
         value = _read_period(db, exp, previous, begin, stop)
-        total, groups = value
-        size = total.size() + sum(group.size() for group in groups.values())
+        size = 1 + sum(group.size() for group in value.values())
         with _session_lock:
             now = time.monotonic()
             for old in [old for old, (until, _, _) in _periods.items() if until <= now]:
@@ -276,36 +274,47 @@ def _translator_links(db, waiting):
 
 def dashboard(runtime, args):
     user, db, can_create, courses = studio.accessible_expeditions(runtime)
-    start, end = _period(args, reporting.local_day(studio.now()))
+    view = args.get('view')
+    work, results = view == 'work', view == 'results'
+    kind = args.get('kind') if results else None
+    if kind and kind not in ('self', 'live'):
+        raise model.ElearningError('Choose a valid session type.', 400)
+    today = reporting.local_day(studio.now())
+    start, end = _period(args, today)
     days = (end - start).days + 1
     begin, stop, previous = _midnight(start), _midnight(end + timedelta(days=1)), _midnight(start - timedelta(days=days))
     cohort = args.get('cohort', '')
     current, prior = PeriodStatistics(), PeriodStatistics()
     feedback, entries, options = [], [], set()
     for eid, exp, role in courses:
-        if exp.get('deleted'):
+        if exp.get('deleted') or ((work or results) and exp.get('archivedAt')) or (results and role == 'translate'):
             continue
         entry = studio._summary_card(exp, role)
         entry.pop('shareToken', None)
-        entry['stations'] = _stations(exp)
-        entry['estimate'] = sum(m.get('estimatedMinutes') or 0 for m in exp.get('modules') or [] if m.get('visibleToLearners', True))
-        entry['owner'] = exp.get('owner_email', '') if role == 'owner' else ''
-        if role == 'owner' and exp.get('owner_uid') == user.get('uid'):
-            entry['ownerName'] = (user.get('name') or '').strip()
         entries.append(entry)
-        entry['dueDate'] = _translation_date(exp)
+        if not results:
+            entry['owner'] = exp.get('owner_email', '') if role == 'owner' else ''
+            if role == 'owner' and exp.get('owner_uid') == user.get('uid'):
+                entry['ownerName'] = (user.get('name') or '').strip()
+            entry['dueDate'] = _translation_date(exp)
+        if work:
+            continue  # Resuming work never needs participant data or a course outline.
+        if not results:
+            entry['stations'] = _stations(exp)
+        entry['estimate'] = sum(m.get('estimatedMinutes') or 0 for m in exp.get('modules') or [] if m.get('visibleToLearners', True))
         if role == 'translate':
             continue
         configured = model.normalize_cohort_groups((exp.get('share') or {}).get('groups'))
         options.update(g['slug'] for g in configured if not g.get('archived') and not g.get('mergedInto'))
-        total, groups = _course_period(db, exp, previous, begin, stop, configured)
-        options.update(groups)
-        group = groups.get(cohort) if cohort else total
-        if group is None:
-            group = CoursePeriod()
+        groups = _course_period(db, exp, previous, begin, stop, configured)
+        group = CoursePeriod()
+        for (name, mode), counts in groups.items():
+            options.add(name)
+            if (not cohort or name == cohort) and (not kind or mode == kind):
+                group.merge(counts)
         current.merge(group.current)
         prior.merge(group.previous)
-        if group.current.total:
+        if not results and group.current.total:
             for station, summary in zip(exp.get('modules') or [], entry['stations']):
                 if station.get('visibleToLearners', True) and station.get('steps'):
                     summary['reached'] = group.reached[station['id']] / group.current.total
@@ -313,7 +322,9 @@ def dashboard(runtime, args):
         entry['drop'] = _drop(exp, group.incoming, group.lost)
         feedback = nlargest(6, (*feedback, *group.feedback), key=lambda item: item['at'])
 
-    return dict(canCreate=can_create, studioAdmin=studio._is_studio_admin(runtime, user),
-                courses=sorted(entries, key=lambda c: c['updatedAt'], reverse=True),
-                period={'from': start.isoformat(), 'to': end.isoformat()}, cohorts=sorted(options),
-                current=current.summary(), previous=prior.summary(), feedback=feedback)
+    response = dict(canCreate=can_create, studioAdmin=studio._is_studio_admin(runtime, user),
+                    courses=sorted(entries, key=lambda c: c['updatedAt'], reverse=True))
+    if not work:
+        response.update(period={'from': start.isoformat(), 'to': end.isoformat()}, cohorts=sorted(options),
+                        current=current.summary(), previous=prior.summary(), feedback=feedback)
+    return response

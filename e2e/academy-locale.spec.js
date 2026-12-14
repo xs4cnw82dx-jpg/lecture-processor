@@ -47,7 +47,7 @@ for (const lang of ['nl', 'de']) {
 test('German week starts on Monday and choosing a date submits the real filter', async ({academyPage: page, academyOrigin, request}) => {
   await seedCourse(request, academyOrigin);
   await page.context().addCookies([{name:'xped-language', value:'de', url:academyOrigin}]);
-  await page.goto(academyOrigin+'/?from=2026-11-01&to=2026-11-28');
+  await page.goto(academyOrigin+'/resultaten?from=2026-11-01&to=2026-11-28');
   const trigger = page.locator('#ao-dates .app-date-trigger').first();
   await expect(trigger).toContainText('2026');
   await trigger.click();
@@ -85,8 +85,8 @@ test('pseudo-locale marks dynamic messages and preserves course titles in real l
   await expect(row.locator('h2')).toHaveText(course.title);
   await expect(row.locator('[data-column=stepCount]')).toContainText('⟦1 státion⟧⟦1 stáp⟧');
   await page.goto(academyOrigin+'/resultaten');
-  const entry = page.locator('.ac-index-table tbody tr').filter({hasText:course.title}).first();
-  await expect(entry.locator('.ac-index-course')).toHaveText(course.title);
+  const entry = page.locator('#ao-rows tr').filter({hasText:course.title}).first();
+  await expect(entry.locator('.ao-course-link')).toHaveText(course.title);
   await expect(entry.getByRole('link', {name:/⟦Rësultátën bëkijkën⟧/})).toHaveText('⟦Opënën⟧');
   await testInfo.attach('pseudo-results',{body:await page.screenshot(),contentType:'image/png'});
 });
@@ -111,7 +111,7 @@ for (const width of [390, 1440]) {
     await page.context().addCookies([{name:'xped-language',value:'de',url:academyOrigin}]);
     for (const [name, path, ready] of [
       ['overview','/','#ao-rows tr'], ['library','/expedities','[data-expedition-row]'],
-      ['results','/resultaten','.ac-index-table tbody tr'], ['translations','/vertalingen','.ac-index-table tbody tr'],
+      ['results','/resultaten','#ao-rows tr'], ['translations','/vertalingen','.ac-index-table tbody tr'],
       ['team','/team','#xc-team-count'], ['settings','/instellingen','#ac-preferences-title'],
       ['course',root,'#xc-overzicht'], ['sharing',root+'#delen','#xc-sharing-settings'],
       ['course-translations',root+'#vertalingen','#xc-translation-heading'], ['course-settings',root+'#instellingen','#xc-instellingen'],

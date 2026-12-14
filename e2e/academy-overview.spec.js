@@ -31,7 +31,7 @@ test('first-run templates create a private Dutch expedition and open its editor'
   expect(bodies[0].modules).toHaveLength(3);
 });
 
-test('dashboard filters, statistics and keyboard course links use one overview request per period', async ({page,academyOrigin}) => {
+test('results filters, statistics and keyboard course links use one overview request per period', async ({page,academyOrigin}) => {
   const reads=[];
   await page.route('**/api/academy/overview*',route => {
     const params = new URL(route.request().url()).searchParams;
@@ -39,9 +39,9 @@ test('dashboard filters, statistics and keyboard course links use one overview r
     const week = params.get('days') === '7' ? {current:{...totals,sessions:3,medianSeconds:null},previous:{...totals,sessions:1,medianSeconds:null}} : {};
     return route.fulfill({json:overview([course('pijn','Pijn begrijpen'),course('bewegen','Weer bewegen')],week)});
   });
-  await page.goto(academyOrigin);
-  await expect(page.locator('.ao-metric-big')).toHaveText('58%');
-  await expect(page.locator('.ao-split-counts')).toContainText('nog bezig');
+  await page.goto(academyOrigin + '/resultaten');
+  await expect(page.locator('#ao-completion .ao-metric-big')).toHaveText('58%');
+  await expect(page.locator('#ao-completion .ao-split-counts')).toContainText('nog bezig');
   const cards = page.locator('#ao-kpis');
   // The completion rate has its own card, so it is not repeated among the figures beside it.
   await expect(cards.getByRole('button')).toHaveCount(3);
@@ -58,19 +58,20 @@ test('dashboard filters, statistics and keyboard course links use one overview r
   // A figure without an earlier value has no comparison line instead of a repeated "no data" text.
   await expect(cards.getByRole('button',{name:/Mediane actieve tijd/})).not.toContainText('t.o.v.');
   await expect(page.getByText('Geen vergelijkingsgegevens')).toHaveCount(0);
-  await page.getByRole('button',{name:'Routes tonen'}).click();
-  await expect(page.locator('#ao-rows [role="img"]')).toHaveCount(2);
+  await expect(page.getByRole('button',{name:'Routes tonen'})).toHaveCount(0);
+  await expect(page.locator('#ao-rows .ao-distribution progress')).toHaveCount(2);
   const links=page.locator('#ao-rows .ao-course-link');
   await links.first().focus();
   await page.keyboard.press('j');
   await expect(links.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/expedities\/bewegen$/);
+  await expect(page).toHaveURL(/\/expedities\/bewegen\/resultaten\?van=resultaten&days=7$/);
 });
 
-test('the custom period stays selected when its date picker closes', async ({page,academyOrigin}) => {
+test('a saved overview link opens results and a custom period stays selected after closing its date picker', async ({page,academyOrigin}) => {
   await page.route('**/api/academy/overview*', route => route.fulfill({json:overview([course('pilot','Pilot')])}));
   await page.goto(academyOrigin + '/?from=2026-11-01&to=2026-11-28');
+  await expect(page).toHaveURL(/\/resultaten\?from=/);
   const custom = page.getByRole('button', {name:'Aangepast'});
   const week = page.getByRole('button', {name:'7 dagen', exact:true});
   await expect(custom).toHaveAttribute('aria-expanded', 'true');
@@ -139,10 +140,12 @@ test('authors can review pending translations and see their own private cover af
   courses[0].coverMedia = {kind:'asset',assetId:'uploaded-cover'};
   courses[2].languageCoverage.de.needsReview = 0;
   const requests = [];
+  // WebKit sends our own blob URLs through the network filter as well.
+  await page.route('blob:' + academyOrigin + '/**',route => route.continue());
   await page.route('**/api/academy/overview*',route=>route.fulfill({json:overview(courses)}));
   await page.route('**/api/elearning/expeditions/alpha/assets/uploaded-cover',route=>{
     requests.push(route.request().headers().authorization);
-    return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3xUAAAAASUVORK5CYII=','base64')});
+    return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgXSX/HwADVAHOnf4d3gAAAABJRU5ErkJggg==','base64')});
   });
   await page.goto(academyOrigin);
   for (const {id,title} of courses.slice(0,2)) {
@@ -157,7 +160,7 @@ test('authors can review pending translations and see their own private cover af
   expect(requests).toEqual(['Bearer academy-preview-token']);
 });
 
-test('five populated course rows fit beneath the summary at desktop size', async ({page,academyOrigin}) => {
+test('five recent expeditions fit with their actions at desktop size', async ({page,academyOrigin}) => {
   await page.setViewportSize({width:1440,height:900});
   const courses = ['Pijn begrijpen','Bewegen met vertrouwen','Slapen en rust','Herstelmomenten','Ruimte voor adem']
     .map((title,i) => course(String(i),title));
@@ -176,7 +179,7 @@ test('completion counts self-paced sessions and includes zero completion in the 
   let courses = [mixed, zero, live];
   let current = { ...totals, sessions: 13, ownPaceSessions: 4, completed: 1, completion: 25 };
   await page.route('**/api/academy/overview*', route => route.fulfill({ json: overview(courses, { current }) }));
-  await page.goto(academyOrigin);
+  await page.goto(academyOrigin + '/resultaten');
   await expect(page.locator('#ao-completion')).toContainText('3 nog bezig');
   await page.locator('[data-metric="completion"]').click();
   await expect(page.locator('#ao-rows')).toContainText('Net gestart');
@@ -184,18 +187,124 @@ test('completion counts self-paced sessions and includes zero completion in the 
   courses = [live];
   current = live.metrics;
   await page.reload();
-  await expect(page.locator('#ao-completion')).toContainText('geen zelfstandig gestarte sessies');
+  await expect(page.locator('#ao-completion')).toContainText('Geen zelfstandige sessies');
 });
 
-test('a long course name in the participation chart keeps its count on the first line', async ({page,academyOrigin}) => {
+test('a long course name wraps without pushing the participation count off screen', async ({page,academyOrigin}) => {
   const long = { ...course('lang', 'Rugklachten op de werkvloer en wat een team samen kan doen om weer goed te bewegen'), metrics: { ...totals, sessions: 6 } };
   const short = { ...course('kort', 'Pijn'), metrics: { ...totals, sessions: 7 } };
   await page.setViewportSize({ width: 1512, height: 982 });
   await page.route('**/api/academy/overview*', route => route.fulfill({ json: overview([short, long]) }));
-  await page.goto(academyOrigin);
-  const label = page.locator('.ao-distribution-label').filter({ hasText: 'Rugklachten' });
-  const [name, count] = await label.evaluate(row => [...row.children].map(part => part.getBoundingClientRect().toJSON()));
+  await page.goto(academyOrigin + '/resultaten');
+  const label = page.getByRole('row').filter({ hasText: 'Rugklachten' });
+  const name = await label.locator('.ao-course-link').boundingBox();
+  const count = await label.locator('.ao-distribution').boundingBox();
   expect(name.height).toBeGreaterThan(count.height * 1.5);
-  expect(Math.abs(name.top - count.top)).toBeLessThan(4);
-  expect(count.left).toBeGreaterThanOrEqual(name.right);
+  expect(count.x).toBeGreaterThanOrEqual(name.x + name.width);
+  expect(count.x + count.width).toBeLessThan(1512);
+  await expect(label.locator('.ao-distribution')).toHaveText('6');
+});
+
+test('home opens work directly without loading a period, analytics or a duplicate library link', async ({page,academyOrigin}) => {
+  const author = course('a','De eerste stap');
+  const translator = course('b','Naar buiten','translate');
+  const reads=[];
+  await page.route('**/api/academy/overview*',route => {
+    reads.push(new URL(route.request().url()).searchParams.get('view'));
+    return route.fulfill({ json: overview([author, translator]) });
+  });
+  await page.goto(academyOrigin);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link',{name:'De eerste stap',exact:true})).toBeVisible();
+  expect(reads).toEqual(['work']);
+  await expect(main.getByRole('link',{name:'Alle expedities',exact:true})).toHaveCount(0);
+  await expect(main.getByRole('button',{name:/Routes tonen|30 dagen/})).toHaveCount(0);
+  await expect(main.getByText('Gestarte sessies')).toHaveCount(0);
+  await expect(main.getByRole('link',{name:'Editor openen · De eerste stap'})).toHaveAttribute('href','/expedities/a/bewerken');
+  await expect(main.getByRole('link',{name:'Vertalen · Naar buiten'})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de');
+  await expect(main.getByRole('link',{name:'Editor openen · Naar buiten'})).toHaveCount(0);
+});
+
+test('results keep selected filters in this tab, pass them to reports and discard slow older responses', async ({page,academyOrigin}) => {
+  const hybrid = {...course('hybrid','Vrij bewegen'),deliveryMode:'hybrid'};
+  const self = course('self','Eigen tempo');
+  let release;
+  await page.route('**/api/academy/overview*',async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('days') === '7') await new Promise(resolve => { release = resolve; });
+    const courses = params.get('kind') === 'live' ? [hybrid, {...self,metrics:{sessions:0}}] : [hybrid,self];
+    const current = {...totals,sessions:params.get('days') === '7' ? 77 : params.get('days') === '90' ? 90 : 30};
+    return route.fulfill({json:overview(courses,{current})});
+  });
+  await page.goto(academyOrigin+'/resultaten');
+  const week = page.getByRole('button',{name:'7 dagen',exact:true});
+  await expect(week).toBeVisible();
+  await week.click();
+  await expect.poll(() => typeof release).toBe('function');
+  try {
+    await expect(week).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'90 dagen',exact:true}).click();
+    await expect(page.locator('[data-metric=sessions] strong')).toHaveText('90');
+  } finally { release(); }
+  await page.getByRole('button',{name:'Interactieve presentatie',exact:true}).click();
+  await expect(page.locator('#ao-rows tr')).toHaveCount(1);
+  await expect(page.locator('[data-metric=sessions] strong')).toHaveText('90');
+  const route = page.getByRole('link',{name:'Vrij bewegen',exact:true});
+  const href = new URL(await route.getAttribute('href'), academyOrigin);
+  expect(href.pathname).toBe('/expedities/hybrid/resultaten');
+  expect(Object.fromEntries(href.searchParams)).toEqual({van:'resultaten',days:'90',kind:'live'});
+  await page.goto(academyOrigin+'/resultaten');
+  await expect(week).toHaveAttribute('aria-pressed','false');
+  await expect(page.getByRole('button',{name:'90 dagen',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Interactieve presentatie',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#ao-rows tr')).toHaveCount(1);
+});
+
+test('the mobile comparison remembers the chosen group and local search without sending the search term', async ({page,academyOrigin}) => {
+  await page.setViewportSize({width:360,height:800});
+  const reads=[];
+  await page.route('**/api/academy/overview*',route => {
+    reads.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: overview([course('a','De eerste stap'),course('b','Ruimte voor adem')]) });
+  });
+  await page.goto(academyOrigin + '/resultaten');
+  await page.locator('#ao-filters .app-select-button').click();
+  await page.getByRole('option',{name:'onderzoek'}).click();
+  await expect(page.locator('#ao-rows .ao-course-link').first()).toHaveAttribute('href',/cohort=onderzoek/);
+  const search = page.locator('#ao-search');
+  const controls = page.locator('.ao-order');
+  expect(Math.abs((await search.boundingBox()).width - (await controls.boundingBox()).width)).toBeLessThan(2);
+  await search.fill('adem');
+  await expect(page.locator('#ao-rows tr')).toHaveCount(1);
+  await page.locator('[data-metric="medianSeconds"]').click();
+  await page.goto(academyOrigin + '/resultaten');
+  await expect(search).toHaveValue('adem');
+  await expect(page.locator('#ao-filters .app-select-button')).toHaveText('onderzoek');
+  await expect(page.locator('[data-metric="medianSeconds"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#ao-rows tr')).toHaveCount(1);
+  await expect(page.locator('#ao-rows')).toContainText('Ruimte voor adem');
+  expect(reads.map(query => query.get('cohort'))).toEqual([null,'onderzoek','onderzoek']);
+  expect(reads.join()).not.toContain('adem');
+  await page.locator('#ao-clear-metric').click();
+  await search.fill('geen enkele titel');
+  await page.locator('#ao-show-all').click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.locator('#ao-rows tr')).toHaveCount(2);
+});
+
+test('completion highlights only a group whose self-paced sessions all finished', async ({page,academyOrigin}) => {
+  let completed = 0;
+  await page.route('**/api/academy/overview*',route => {
+    const current = {...totals,completed,completion:100 * completed / totals.ownPaceSessions};
+    return route.fulfill({ json: overview([{...course('a','Start'),metrics:current}],{current}) });
+  });
+  for (completed of [0,6,12]) {
+    await page.goto(academyOrigin + '/resultaten');
+    const card = page.locator('#ao-completion button');
+    await expect(card.locator('strong')).toHaveText((100 * completed / totals.ownPaceSessions) + '%');
+    const neutral = await page.locator('[data-metric="sessions"]').evaluate(button => getComputedStyle(button).backgroundColor);
+    const background = await card.evaluate(button => getComputedStyle(button).backgroundColor);
+    expect(background === neutral).toBe(completed !== totals.ownPaceSessions);
+  }
 });
