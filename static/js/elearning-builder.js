@@ -8730,6 +8730,7 @@
     var narrow = window.matchMedia('(max-width: 720px)').matches;
     var simulatePhone = state.previewViewport === 'mobile' && !narrow;
     var phoneWidth = simulatePhone || (academyUi && narrow);
+    if (academyUi && pvMob) pvMob.parentNode.hidden = narrow;
     previewContainerEl.classList.toggle('is-mobile', simulatePhone && !phoneView);
     previewContainerEl.classList.toggle('is-phone', simulatePhone && !!phoneView);
     previewContainerEl.setAttribute('aria-label', state.previewViewport === 'beamer' ? uiText('Learner preview on the beamer')
@@ -10447,6 +10448,13 @@
     if (phoneView && state.mode === 'preview' && state.previewViewport === 'mobile') renderPreviewMode();
     else updatePreviewWidth();
   });
+  if (academyUi) {
+    // The title, sidebar and device picker change at different widths. In WebKit, waiting
+    // for the switch observers alone can leave the toolbar laid out at the previous width.
+    window.addEventListener('resize', function () {
+      if (state.mode === 'preview') window.XpedAcademyControls?.repositionSegments?.();
+    });
+  }
   var pvSamplePeers = document.getElementById('el-pv-sample-peers');
   if (pvSamplePeers) {
     pvSamplePeers.addEventListener('change', function () {

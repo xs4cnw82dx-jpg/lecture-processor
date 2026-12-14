@@ -34,6 +34,59 @@ async function openStep(page, origin, course, step = 0) {
   await expect(page.locator('#el-exp-title')).toBeEnabled();
 }
 
+test('opening the preview on a phone still allows choosing a device after widening the window', async ({ academyPage: page, academyOrigin, request }) => {
+  const course = await createCourse(request, academyOrigin, 'Voorbeeld');
+  const resize = width => page.setViewportSize({ width, height: 844 });
+  await resize(390);
+  await page.goto(editorUrl(academyOrigin, course));
+  await page.locator('#ac-small-go').click();
+  await page.getByRole('tab', { name: 'Voorbeeld' }).click();
+  const devices = page.getByRole('radiogroup', { name: 'Scherm' });
+  const laptop = devices.getByRole('radio', { name: 'Laptop' });
+  const phone = devices.getByRole('radio', { name: 'Telefoon' });
+  const step = page.frameLocator('.ac-phone-device iframe').locator('.xped-step-title');
+  await expect(page.locator('#el-preview-container .xped-step-title')).toBeVisible();
+  await expect(devices).toBeHidden();
+  // Sample the start of the entrance too. An oversized first frame can leave a horizontal scrollbar.
+  const sideways = await page.locator('#el-preview-container > .xped-card').evaluate(card => {
+    const animations = card.getAnimations();
+    for (const animation of animations) animation.currentTime = 0;
+    const stage = card.closest('.el-stage');
+    const overflow = Math.max(stage.scrollWidth - stage.clientWidth, card.getBoundingClientRect().right - innerWidth);
+    for (const animation of animations) animation.finish();
+    return overflow;
+  });
+  expect(sideways).toBeLessThanOrEqual(1);
+
+  await resize(1280);
+  await expect(phone).toBeVisible();
+  // The header changes layout before the phone switch disappears.
+  await resize(721);
+  await expect.poll(() => page.evaluate(() => {
+    const title = document.querySelector('.el-title-shown').getBoundingClientRect();
+    const tabs = document.querySelector('.el-mode-tabs').getBoundingClientRect();
+    return document.documentElement.scrollWidth <= innerWidth && (title.bottom <= tabs.top || title.right <= tabs.left);
+  })).toBe(true);
+  await resize(1280);
+  await phone.click();
+  await expect(step).toBeVisible();
+  await resize(720);
+  await expect(devices).toBeHidden();
+  await expect(page.locator('.ac-phone-device iframe')).toHaveCount(0);
+  await resize(721);
+  await expect(laptop).toBeVisible();
+  await expect(phone).toBeChecked();
+  await expect(step).toBeVisible();
+
+  await laptop.click();
+  await expect(page.locator('#el-preview-container .xped-step-title')).toBeVisible();
+  await resize(375);
+  await expect(devices).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await resize(1280);
+  await expect(laptop).toBeChecked();
+});
+
 test('an emptied course name comes back when the author leaves the field', async ({ academyPage: page, academyOrigin, request }) => {
   const course = await createCourse(request, academyOrigin, 'Titeltest');
   await openStep(page, academyOrigin, course);
