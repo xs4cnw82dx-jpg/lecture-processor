@@ -155,32 +155,45 @@
     const key = 'xped.sidebar.transition';
     const lifetime = 10000;
     let preview;
+    function prepare(uid, expires = Date.now() + lifetime) {
+      if (root !== root.top || !uid || expires <= Date.now()) return;
+      try { sessionStorage.setItem(key, JSON.stringify({uid, expires})); }
+      catch (_) { /* Wait for the next page to load. */ }
+    }
     function clearPreview() {
       preview = null;
       frame.removeAttribute('data-ac-team-pending');
+      root.removeEventListener('beforeunload', forwardPreview);
+      root.removeEventListener('pagehide', forwardPreview);
+    }
+    function checkMember(user) {
+      if (!user?.emailVerified || user.uid !== preview?.uid) clearPreview();
+    }
+    function forwardPreview(event) {
+      if (event.defaultPrevented || !preview) return;
+      const link = document.querySelector('#ac-rail a[href="/team"]');
+      if (link?.inert && !link.hidden) prepare(preview.uid, preview.expires);
     }
     try {
-      const transfer = JSON.parse(sessionStorage.getItem(key));
-      sessionStorage.removeItem(key);
+      const transfer = root === root.top && JSON.parse(sessionStorage.getItem(key));
+      if (transfer) sessionStorage.removeItem(key);
       const remaining = transfer?.expires - Date.now();
-      if (transfer?.path === location.pathname && transfer.uid && remaining > 0 && remaining <= lifetime &&
-          document.referrer && new URL(document.referrer).origin === location.origin) {
+      // History and reload reuse the original referrer, which can be empty.
+      const navigation = root.performance.getEntriesByType('navigation')[0]?.type;
+      const internal = document.referrer && new URL(document.referrer).origin === location.origin;
+      if (transfer?.uid && remaining > 0 && remaining <= lifetime &&
+          (internal || navigation === 'back_forward' || navigation === 'reload')) {
         preview = transfer;
         frame.setAttribute('data-ac-team-pending', '');
+        // A second navigation can start before the deferred sidebar scripts load.
+        // WebKit can cancel the lookup or skip pagehide on a partial load.
+        // Forward only the original, expiring paint hint in that case too.
+        root.addEventListener('beforeunload', forwardPreview);
+        root.addEventListener('pagehide', forwardPreview);
         root.setTimeout(clearPreview, remaining);
       }
     } catch (_) { /* The sidebar works without session storage. */ }
-    root.Xped.sidebar = {
-      clearPreview,
-      continuing: uid => !!uid && uid === preview?.uid,
-      prepare(path, uid = preview?.uid) {
-        const now = Date.now();
-        const expires = preview?.expires ?? now + lifetime;
-        if (!uid || expires <= now) return;
-        try { sessionStorage.setItem(key, JSON.stringify({path, uid, expires})); }
-        catch (_) { /* Wait for the next page to load. */ }
-      },
-    };
+    root.Xped.sidebar = { clearPreview, checkMember, prepare };
   }
   root.Xped.coursePaths = function (id) {
     const base = '/expedities/' + encodeURIComponent(id);

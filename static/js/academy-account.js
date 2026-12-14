@@ -110,6 +110,7 @@
   var actor;
   const checksTeamAccess = !!document.querySelector('#ac-rail[data-ac-check-team]');
   bootstrap.onAuthStateReady(auth, async function (user) {
+    window.Xped.sidebar.checkMember(user);
     const nextActor = user?.uid || null;
     if (actor !== undefined && actor !== nextActor) window.Xped.ux.clearToasts();
     window.Xped.accountAccess = null;
