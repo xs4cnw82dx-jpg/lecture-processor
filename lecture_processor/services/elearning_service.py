@@ -2826,7 +2826,12 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv', *, locale
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
             scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args, locale=locale)
+            presentation_times = None
+            if extension == 'xlsx' and any(row.get('meeting') for row in scoped):
+                from lecture_processor.services import elearning_live
+                presentation_times = elearning_live.meeting_step_seconds(db, exp, scoped)
+            buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args,
+                                                         locale=locale, presentation_times=presentation_times)
         finally:
             if extension == 'xlsx':
                 _excel_export.release()

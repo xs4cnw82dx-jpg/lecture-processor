@@ -538,7 +538,7 @@ def _too_large():
                                 422, code='workbook_too_large')
 
 
-def write(course, rows, now, chosen, destination, *, locale='nl'):
+def write(course, rows, now, chosen, destination, *, locale='nl', presentation_times=None):
     from openpyxl import Workbook
 
     reader = _Reader(course, locale)
@@ -550,7 +550,7 @@ def write(course, rows, now, chosen, destination, *, locale='nl'):
         raise _too_large()
     book = Workbook(write_only=True)
     try:
-        _write_sheets(book, reader, course, rows, now, chosen)
+        _write_sheets(book, reader, course, rows, now, chosen, presentation_times)
         book.save(destination)
     finally:
         # openpyxl deletes its temporary worksheet files on a successful save. Remove
@@ -563,14 +563,14 @@ def write(course, rows, now, chosen, destination, *, locale='nl'):
                 writer.cleanup()
 
 
-def _write_sheets(book, reader, course, rows, now, chosen):
+def _write_sheets(book, reader, course, rows, now, chosen, presentation_times):
     from openpyxl.worksheet.worksheet import Worksheet
 
     from lecture_processor.domains.elearning.workbook_layout import Tables
     from lecture_processor.domains.elearning.workbook_metrics import Metrics
 
     t = reader.t
-    metrics = Metrics(reader, rows)
+    metrics = Metrics(reader, rows, presentation_times)
     chosen = metrics.filter_caption(chosen)
     tables = Tables(book, MAX_XLSX_CELLS)
     charts = Worksheet(book, t('workbook.overview'))

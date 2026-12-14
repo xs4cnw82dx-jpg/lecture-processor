@@ -554,6 +554,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     if metrics.meetings:
         kpi('workbook.summary.meetings', len(metrics.meetings))
         kpi('workbook.summary.livePeople', len(rows) - own)
+        if metrics.presentation_times:
+            kpi('workbook.presentedSeconds', round(sum(metrics.presented.values()), 3), '#,##0.000',
+                t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
     if own:
         kpi('workbook.summary.self', own)
         kpi('workbook.summary.finished', metrics.completed)
@@ -651,7 +654,7 @@ def _file_name(course, rows, now):
     return '-'.join(['xPED'] + [part for part in parts if part] + [local_day(now).isoformat()])
 
 
-def export_file(course, rows, extension, now, chosen='', *, locale='nl'):
+def export_file(course, rows, extension, now, chosen='', *, locale='nl', presentation_times=None):
     from lecture_processor.domains.elearning import workbook
 
     payload = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
@@ -659,7 +662,7 @@ def export_file(course, rows, extension, now, chosen='', *, locale='nl'):
         if extension == 'xlsx':
             # Only independent learners share active time. Never use a meeting's duration as personal time.
             selected = [dict(row, stepSeconds={}) if row.get('meeting') and row.get('stepSeconds') else row for row in rows]
-            workbook.write(course, selected, now, chosen, payload, locale=locale)
+            workbook.write(course, selected, now, chosen, payload, locale=locale, presentation_times=presentation_times)
             media = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         else:
             text = io.TextIOWrapper(payload, encoding='utf-8-sig', newline='')
