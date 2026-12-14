@@ -236,7 +236,12 @@
     row.dataset.academyTabs = '';
     row.classList.add('academy-tab-row');
     row.addEventListener('scroll', () => syncTabEdges(row), { passive: true });
-    if (root.ResizeObserver) new root.ResizeObserver(() => revealCurrentTab(row)).observe(row);
+    if (root.ResizeObserver) {
+      // Loading a translated label or web font can widen tabs without resizing the row.
+      const resize = new root.ResizeObserver(() => revealCurrentTab(row));
+      resize.observe(row);
+      for (const tab of row.querySelectorAll('[role="tab"], a')) resize.observe(tab);
+    }
     if (root.MutationObserver) {
       new root.MutationObserver(() => revealCurrentTab(row)).observe(row, {
         subtree: true, attributeFilter: ['aria-selected', 'aria-current']
