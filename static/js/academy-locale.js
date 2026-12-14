@@ -160,11 +160,14 @@
       frame.removeAttribute('data-ac-team-pending');
     }
     try {
-      const transfer = JSON.parse(sessionStorage.getItem(key));
-      sessionStorage.removeItem(key);
+      const transfer = root === root.top && JSON.parse(sessionStorage.getItem(key));
+      if (transfer) sessionStorage.removeItem(key);
       const remaining = transfer?.expires - Date.now();
-      if (transfer?.path === location.pathname && transfer.uid && remaining > 0 && remaining <= lifetime &&
-          document.referrer && new URL(document.referrer).origin === location.origin) {
+      // History and reload reuse the original referrer, which can be empty.
+      const navigation = root.performance.getEntriesByType('navigation')[0]?.type;
+      const internal = document.referrer && new URL(document.referrer).origin === location.origin;
+      if (transfer?.uid && remaining > 0 && remaining <= lifetime &&
+          (internal || navigation === 'back_forward' || navigation === 'reload')) {
         preview = transfer;
         frame.setAttribute('data-ac-team-pending', '');
         root.setTimeout(clearPreview, remaining);
@@ -173,11 +176,11 @@
     root.Xped.sidebar = {
       clearPreview,
       continuing: uid => !!uid && uid === preview?.uid,
-      prepare(path, uid = preview?.uid) {
+      prepare(uid = preview?.uid) {
         const now = Date.now();
         const expires = preview?.expires ?? now + lifetime;
-        if (!uid || expires <= now) return;
-        try { sessionStorage.setItem(key, JSON.stringify({path, uid, expires})); }
+        if (root !== root.top || !uid || expires <= now) return;
+        try { sessionStorage.setItem(key, JSON.stringify({uid, expires})); }
         catch (_) { /* Wait for the next page to load. */ }
       },
     };

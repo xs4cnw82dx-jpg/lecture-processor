@@ -163,3 +163,54 @@ test('opening Finder while the actual overview loads shares the in-flight direct
     expect(requests).toBe(1);
   } finally { overview.release(); directory.release(); }
 });
+
+test('Team keeps its place across course tabs, editor, reload and browser history while access is pending', async ({academyPage: page, academyOrigin, request}) => {
+  const created = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: owner, data: {title: 'Navigatie'},
+  });
+  expect(created.status()).toBe(201);
+  const {expedition} = await created.json();
+  const course = academyOrigin + '/expedities/' + expedition.id;
+  const team = page.locator('#ac-rail a[href="/team"]');
+  await page.addInitScript(() => {
+    window.teamFrames = [];
+    function measure() {
+      const rail = document.getElementById('ac-rail');
+      const link = rail?.querySelector('a[href="/team"]');
+      if (link && rail.getClientRects().length) window.teamFrames.push(link.getBoundingClientRect().width);
+      if (window.teamFrames.length < 300) requestAnimationFrame(measure);
+    }
+    requestAnimationFrame(measure);
+  });
+  await page.goto(course);
+  await expect(team).toBeVisible();
+
+  const tab = suffix => page.locator('.xc-tabs a[href$="' + suffix + '"]').click();
+  async function check(navigate) {
+    const wait = gate();
+    await page.route(/\/api\/academy\/(preferences|courses\/[^/]+\/workspace)(\?.*)?$/, async route => {
+      await wait.pending;
+      return route.continue();
+    }, {times: 1});
+    try {
+      await navigate();
+      await page.waitForLoadState('load');
+      const frames = await page.evaluate(() => new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.teamFrames)));
+      }));
+      expect(frames.length).toBeGreaterThan(0);
+      expect(Math.min(...frames)).toBeGreaterThan(0);
+      await team.focus();
+      await expect(team).not.toBeFocused();
+    } finally { wait.release(); }
+    await expect.poll(() => team.evaluate(link => { link.focus(); return link === document.activeElement; })).toBe(true);
+  }
+
+  await check(() => tab('/resultaten'));
+  await check(() => page.goBack());
+  await check(() => page.goForward());
+  await check(() => tab('#delen'));
+  await check(() => page.reload());
+  await check(() => page.locator('#xc-edit').click());
+  await check(() => page.locator('#el-back-link').click());
+});

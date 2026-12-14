@@ -23,19 +23,18 @@
   let highlighted = '';  // The destination to mark again when a refresh rebuilds the options.
   let recoveryScroll = 0;
 
-  // Observe after page handlers so cancelled navigations do not leave a hint.
-  window.addEventListener('click', event => {
-    const link = event.target.closest('#ac-rail a');
-    if (!team || !link || link.origin !== location.origin || event.defaultPrevented || event.button ||
-        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  // Carry the current row on actual page departures, including course tabs,
+  // scripted navigation after saving, and history. Cancelled clicks stay here.
+  function prepareSidebar() {
+    if (!team) return;
     const user = account?.currentUser;
     if (team.inert && uid === undefined) {
       // Before the first auth callback, only forward an existing, unexpired preview.
-      if (!user || (user.emailVerified && sidebar.continuing(user.uid))) sidebar.prepare(link.pathname);
+      if (!user || (user.emailVerified && sidebar.continuing(user.uid))) sidebar.prepare();
     } else if (user?.emailVerified && user.uid === uid && (!team.inert || sidebar.continuing(uid))) {
-      sidebar.prepare(link.pathname, uid);
+      sidebar.prepare(uid);
     }
-  });
+  }
 
   function writeHistory() {
     try {
@@ -371,7 +370,10 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && dialog.open) load();
   });
-  window.addEventListener('pagehide', () => clearResults());
+  window.addEventListener('pagehide', () => {
+    prepareSidebar();
+    clearResults();
+  });
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     if (uid) readHistory();
