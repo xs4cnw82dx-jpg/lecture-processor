@@ -31,6 +31,36 @@ def _questions(course, language, fallback):
                 yield number, block, text or reporting._local_label(step.get('title'), language) or fallback
 
 
+def _choice_keys(answer, options):
+    """Keep the original order, counting removed choices once per answer."""
+    items = answer if isinstance(answer, list) else [answer]
+    return dict.fromkeys(item if item in options else None for item in items if isinstance(item, str) and item).keys()
+
+
+def _plan_choices(block):
+    """Older phones sent the displayed labels. Only an unambiguous label identifies a choice."""
+    suggestions = (block.get('data') or {}).get('suggestions', [])
+    aliases = {}
+    for item in suggestions:
+        label = item.get('label') or {}
+        names = [label.get(lang) for lang in ('nl', 'de', 'en')] if isinstance(label, dict) else [label]
+        for text in names:
+            if isinstance(text, str) and text and aliases.setdefault(text, item['id']) != item['id']:
+                aliases[text] = None
+    aliases.update({item['id']: item['id'] for item in suggestions})
+    return aliases
+
+
+def _plan_fields(answer):
+    """Previous live sessions used one custom goal and a list of selected IDs."""
+    selected = answer.get('ids') if isinstance(answer.get('ids'), list) else answer.get('selected') or []
+    custom = [item for item in answer.get('custom') or [] if isinstance(item, str) and item.strip()]
+    goal = answer.get('customGoal')
+    if isinstance(goal, str) and goal.strip() and goal not in custom:
+        custom.append(goal)
+    return [item for item in selected if isinstance(item, str)], custom
+
+
 class _Reader:
     def __init__(self, course, locale=None):
         self.course = course
@@ -41,6 +71,8 @@ class _Reader:
         self.myth_options = {'myth': self.t('workbook.myth'), 'fact': self.t('workbook.fact')}
         self.kinds = {block['type'] for _, block, _ in self.questions}
         self.graded = [block for _, block, _ in self.questions if _graded(block)]
+        self.plan_choices = {block['id']: _plan_choices(block) for _, block, _ in self.questions
+                             if block['type'] == 'mini_plan'}
         self.groups = {group['slug']: group['name'] for group in model.normalize_cohort_groups((course.get('share') or {}).get('groups'))}
 
     def t(self, key, **values):
@@ -57,7 +89,7 @@ class _Reader:
     def options(self, block, field='options'):
         return {option['id']: self.label(option.get('label'), option['id']) for option in (block.get('data') or {}).get(field, [])}
 
-    def columns(self):
+    def columns(self, *, csv=False):
         """One (heading, function) pair per column; the function turns a stored answer into a readable value."""
         for number, block, text in self.questions:
             kind, data = block['type'], block.get('data') or {}
@@ -74,7 +106,8 @@ class _Reader:
                                 yield f"{name}: {options[option['id']]}", self._picked(bid, option['id'], question['id'])
             elif kind in ('mcq', 'image_choice', 'ranking', 'hotspot'):
                 options = self.options(block, {'ranking': 'items', 'hotspot': 'pins'}.get(kind, 'options'))
-                yield heading, self._choices(bid, options, ' > ' if kind == 'ranking' else ', ')
+                removed = self.t('workbook.removedChoice') if not csv and kind != 'ranking' else ''
+                yield heading, self._choices(bid, options, ' > ' if kind == 'ranking' else ', ', removed)
                 if kind in ('mcq', 'image_choice') and (block.get('settings') or {}).get('allowMultiple'):
                     for option, name in options.items():
                         yield f'{heading}: {name}', self._picked(bid, option)
@@ -85,14 +118,16 @@ class _Reader:
                 yield self.t('workbook.resourceHeading', heading=heading), self._balance_total(block, 'resource')
                 yield self.t('workbook.pickedHeading', heading=heading), self._balance_names(block)
             elif kind == 'mini_plan':
-                yield heading, self._plan(bid, self.options(block, 'suggestions'))
+                yield heading, self._plan(bid, self.options(block, 'suggestions'), csv=csv)
             else:
                 yield heading, lambda row, bid=bid: _plain(_answer(row, bid))
 
     @staticmethod
-    def _choices(bid, options, joiner):
+    def _choices(bid, options, joiner, removed):
         def read(row):
             answer = _answer(row, bid)
+            if removed:
+                return joiner.join(options.get(item, removed) for item in _choice_keys(answer, options))
             return joiner.join(options.get(item, '') for item in (answer if isinstance(answer, list) else [answer]) if options.get(item))
         return read
 
@@ -114,13 +149,28 @@ class _Reader:
             return ', '.join(options.get(item, item) for item in chosen or [])
         return read
 
-    @staticmethod
-    def _plan(bid, suggestions):
+    def _plan(self, bid, suggestions, *, csv):
         def read(row):
             answer = _answer(row, bid)
+            if isinstance(answer, list) and not csv:
+                values, selected = [], set()
+                for item in answer:
+                    if not isinstance(item, str):
+                        continue
+                    key = self.plan_choices[bid].get(item)
+                    if not key:
+                        values.append(item)
+                    elif key not in selected:
+                        values.append(suggestions[key])
+                        selected.add(key)
+                return ', '.join(values)
             if not isinstance(answer, dict):
                 return _plain(answer)
-            return ', '.join([suggestions[item] for item in answer.get('ids') or [] if item in suggestions] + [str(text) for text in answer.get('custom') or []])
+            if csv:
+                selected, custom = answer.get('ids') or [], [str(text) for text in answer.get('custom') or []]
+            else:
+                selected, custom = _plan_fields(answer)
+            return ', '.join([suggestions[item] for item in selected if item in suggestions] + custom)
         return read
 
     def scored(self, block, answer):
@@ -148,8 +198,8 @@ class _Reader:
     def people(self, rows, metrics=None):
         """One row per participant, preserving the fixed column contract for CSV."""
         t = self.t
-        columns = list(self.columns())
         csv = metrics is None
+        columns = list(self.columns(csv=csv))
         show_completion = csv or any(not row.get('meeting') for row in rows)
         show_time = csv or metrics.timed
         show_meeting = not csv and bool(metrics.meeting_numbers)
@@ -189,7 +239,7 @@ class _Reader:
             heading = f'{number}. {text}'
             if block['type'] not in ('profile_form', 'scale', 'myth_fact', 'mcq', 'image_choice', 'mini_plan', 'hotspot'):
                 continue
-            answers = [answer for answer in (_answer(row, block['id']) for row in rows) if _present(block, answer)]
+            answers = [answer for answer in (_answer(row, block['id']) for row in rows) if reporting.answer_present(block, answer)]
             if block['type'] == 'profile_form':
                 for question in block['data'].get('questions', []):
                     chosen = [answer[question['id']] for answer in answers if isinstance(answer, dict) and answer.get(question['id'])]
@@ -206,8 +256,19 @@ class _Reader:
                 continue
             field = {'mini_plan': 'suggestions', 'hotspot': 'pins'}.get(block['type'], 'options')
             options = self.myth_options if block['type'] == 'myth_fact' else self.options(block, field)
-            counts = Counter(item for answer in answers for item in (
-                answer.get('ids') or [] if isinstance(answer, dict) else answer if isinstance(answer, list) else [answer]) if isinstance(item, str))
+            counts = Counter()
+            for answer in answers:
+                if block['type'] == 'mini_plan':
+                    if isinstance(answer, list):
+                        aliases = self.plan_choices[block['id']]
+                        counts.update({aliases[item] for item in answer if isinstance(item, str) and aliases.get(item)})
+                    elif isinstance(answer, dict):
+                        selected, _ = _plan_fields(answer)
+                        counts.update(set(selected))
+                else:
+                    counts.update(_choice_keys(answer, options))
+            if counts[None]:
+                options = {**options, None: self.t('workbook.removedChoice')}
             for option, name in options.items():
                 yield [heading, name, counts[option], _share(counts[option], len(answers)), len(answers)]
 
@@ -242,12 +303,14 @@ class _Reader:
             first = by_id.get((block.get('data') or {}).get('checkupOf') or '')
             if not first or first['type'] != 'image_choice':
                 continue
-            totals = []
+            totals, options = [], self.options(block)
             for source in (first, block):
                 answers = [answer for answer in (_answer(row, source['id']) for row in rows) if answer]
-                counts = Counter(item for answer in answers for item in (answer if isinstance(answer, list) else [answer]))
+                counts = Counter(item for answer in answers for item in _choice_keys(answer, options))
                 totals.append((counts, len(answers)))
-            for option, name in self.options(block).items():
+            if any(counts[None] for counts, _ in totals):
+                options[None] = self.t('workbook.removedChoice')
+            for option, name in options.items():
                 yield [f'{number}. {text}', name] + [cell for counts, people in totals for cell in (counts[option], _share(counts[option], people))]
 
     def scales(self, rows):
@@ -262,19 +325,22 @@ class _Reader:
                 continue
             # The percentage is of the people who gave this balance at least one score.
             answered = 0
-            lines = {('factor', factor['id']): [self.label(factor.get('label'), factor['id']), balance.side_of(factor.get('category')),
-                                                balance.group_of(factor.get('domain')), 0, 0]
-                     for factor in block['data'].get('factors', [])}
+            labels = {('factor', factor['id']): (self.label(factor.get('label'), factor['id']),
+                                                 balance.side_of(factor.get('category')), balance.group_of(factor.get('domain')))
+                      for factor in block['data'].get('factors', [])}
+            people, ratings, points = Counter(), Counter(), Counter()
             for row in rows:
                 scored = list(self.scored(block, _answer(row, block['id'])))
                 answered += bool(scored)
+                # A participant can give several personal items the same name.
+                people.update({item[0] for item in scored})
                 for key, name, side, group, score in scored:
-                    line = lines.setdefault(key, [name, side, group, 0, 0])
-                    line[3] += 1
-                    line[4] += score
-            for name, side, group, people, points in lines.values():
-                yield [f'{number}. {text}', name, sides[side], groups[group], people, _share(people, answered),
-                       round(points / people, 2) if people else '', points]
+                    labels.setdefault(key, (name, side, group))
+                    ratings[key] += 1
+                    points[key] += score
+            for key, (name, side, group) in labels.items():
+                yield [f'{number}. {text}', name, sides[side], groups[group], people[key], _share(people[key], answered),
+                       round(points[key] / ratings[key], 2) if ratings[key] else '', points[key]]
 
     def open_answers(self, rows):
         t = self.t
@@ -284,9 +350,17 @@ class _Reader:
                 continue
             for ordinal, row in enumerate(rows, 1):
                 answer = _answer(row, block['id'])
-                # On a balance only own items with a score count, as in the report.
-                own = ([answer] if block['type'] == 'reflection' else (answer.get('custom') or []) if block['type'] == 'mini_plan' and isinstance(answer, dict)
-                       else [item['label'] for item in balance.scores(answer)['own']] if block['type'] == 'balance_scale' else [])
+                if block['type'] == 'reflection':
+                    own = [answer]
+                elif block['type'] == 'balance_scale':
+                    own = [item['label'] for item in balance.scores(answer)['own']]
+                elif isinstance(answer, dict):
+                    _, own = _plan_fields(answer)
+                elif isinstance(answer, list) and block['data'].get('allowCustom', True):
+                    # An ambiguous suggestion label is still a suggestion, not a written response.
+                    own = [item for item in answer if isinstance(item, str) and item not in self.plan_choices[block['id']]]
+                else:
+                    continue
                 for value in own:
                     if isinstance(value, str) and value.strip():
                         yield [f'{number}. {text}', value, self.group(row), day(row.get('started_at') or row.get('updated_at')), ordinal]
@@ -321,7 +395,7 @@ class _Reader:
                      for module in self.course.get('modules', []) for step in module.get('steps', [])
                      for block in step.get('blocks', [])}
         for number, block, text in self.questions:
-            answers = [row for row in rows if _present(block, _answer(row, block['id']))]
+            answers = [row for row in rows if reporting.answer_present(block, _answer(row, block['id']))]
             line = [f'{number}. {text}', names[block['type']], *locations[block['id']], len(answers)]
             if len(modes) == 2:
                 at_meeting = sum(bool(row.get('meeting')) for row in answers)
@@ -387,6 +461,8 @@ class _Reader:
             points, ranks = Counter(), {key: Counter() for key in items}
             for row in rows:
                 order = _answer(row, block['id'])
+                if isinstance(order, str) and order:
+                    order = [order]
                 if not isinstance(order, list):
                     continue
                 for pos, key in enumerate(order, 1):
@@ -411,14 +487,6 @@ def _grade_totals(grades):
     scored = sum(grade is not None for grade in grades)
     correct = sum(grade is True for grade in grades)
     return [scored, correct if scored else '', _share(correct, scored) if scored else '']
-
-
-def _present(block, value):
-    if block['type'] == 'mini_plan' and isinstance(value, dict):
-        return bool(value.get('ids') or value.get('custom'))
-    if block['type'] == 'balance_scale' and isinstance(value, dict):
-        return any(balance.points(block, value))
-    return value not in (None, '', [], {})
 
 
 def _answer(row, block_id):
