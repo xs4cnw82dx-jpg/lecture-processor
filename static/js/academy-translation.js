@@ -20,7 +20,7 @@
 
   function create(state, hooks) {
     const history = new Map();
-    const text = root.Xped.i18n.t;
+    const uiText = root.Xped.i18n.t;
     const valid = () => state.mode === 'translate' && state.exp && !state.trConflict
       && !document.getElementById('el-mode-translate').inert;
     function stacks() {
@@ -91,7 +91,7 @@
         // A refresh, a CSV import or another author might have changed this field.
         for (const side of ['undo', 'redo']) stack[side] = stack[side].filter(item => item.key !== entry.key);
         syncButtons();
-        hooks.notify(text('builder.translationHistoryChanged'));
+        hooks.notify(uiText('builder.translationHistoryChanged'));
         return;
       }
       (redo ? stack.undo : stack.redo).push(entry);

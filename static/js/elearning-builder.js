@@ -8344,7 +8344,7 @@
     var review = academyUi && rowElement.querySelector('.el-tr-review');
     if (review) {
       review.hidden = status === 'untranslated' || state.trTarget === state.exp.defaultLanguage;
-      review.textContent = uiText(status === 'needs_review' ? 'builder.approveTranslation' : 'builder.flagTranslation');
+      review.textContent = status === 'needs_review' ? uiText('builder.approveTranslation') : uiText('builder.flagTranslation');
     }
     badge.className = academyUi
       ? 'el-tr-status ' + (status === 'translated' ? 'is-done' : (status === 'needs_review' ? 'is-review' : 'is-missing'))
