@@ -99,24 +99,46 @@ test('a long-running create action shows one announced busy state and returns to
   await expect(confirm).toBeEnabled();
 });
 
-test('Academy disclosures share one animated open state and keep native keyboard behaviour', async ({ page }) => {
-  await page.goto(origin + '/expedities');
-  const timing = await page.evaluate(() => {
-    const details = document.createElement('details');
-    details.id = 'probe';
-    details.innerHTML = '<summary>Meer uitleg</summary><p>Uitleg</p>';
-    document.querySelector('main').append(details);
-    const content = getComputedStyle(details, '::details-content');
-    return { duration: content.transitionDuration, property: content.transitionProperty };
-  });
-  expect(timing.property).toContain('block-size');
-  expect(timing.duration.split(',')[0].trim()).toBe('0.18s');
-  const summary = page.locator('#probe > summary');
+test('Academy disclosures animate normally and open immediately with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(origin + '/expedities/' + course.id + '/bewerken?modus=vertalen&taal=de');
+  const glossary = page.locator('#el-tr-glossary');
+  const summary = glossary.locator('summary');
+  const search = glossary.getByRole('searchbox');
+  await expect(summary).toBeVisible();
+  // Chromium animates the native details content. WebKit animates the element itself.
+  async function toggle() {
+    await glossary.evaluate(details => {
+      details.firstFrame = new Promise(resolve => {
+        details.addEventListener('click', () => requestAnimationFrame(() => {
+          if (CSS.supports('interpolate-size', 'allow-keywords')) {
+            const content = getComputedStyle(details, '::details-content');
+            resolve(content.transitionProperty.includes('block-size') ? parseFloat(content.transitionDuration) * 1000 : 0);
+          } else {
+            const resize = details.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.height));
+            resolve(resize?.effect.getTiming().duration || 0);
+          }
+        }), { once: true });
+      });
+    });
+    await summary.press('Enter');
+    return glossary.evaluate(details => details.firstFrame);
+  }
   await summary.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#probe')).toHaveAttribute('open', '');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#probe')).not.toHaveAttribute('open', '');
+  const native = await page.evaluate(() => CSS.supports('interpolate-size', 'allow-keywords'));
+  expect(await toggle()).toBe(native ? 180 : 240);
+  await expect(search).toBeVisible();
+  await expect(summary).toBeFocused();
+  await glossary.evaluate(async details => { await Promise.all(details.getAnimations().map(a => a.finished)); });
+  expect(await toggle()).toBe(180);
+  await expect(search).toBeHidden();
+  await expect(glossary).not.toHaveAttribute('open', '');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await toggle()).toBe(0);
+  await expect(search).toBeVisible();
+  expect(await toggle()).toBe(0);
+  await expect(search).toBeHidden();
+  await expect(summary).toBeFocused();
 });
 
 test('an editor value picker opens as a listbox on the chosen value and jumps by typing', async ({ page }) => {
