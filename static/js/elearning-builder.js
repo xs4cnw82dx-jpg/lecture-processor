@@ -371,13 +371,17 @@
     trFilterDD.setItems(options, state.trFilter);
   }
 
+  function translationLanguageName(code) {
+    return code === 'nl' ? uiText('builder.trLanguage.nl') : uiText('builder.trLanguage.de');
+  }
+
   function showTranslationDirection() {
     if (state.trDefault !== state.exp.defaultLanguage && !hasPendingTranslations()) setTranslationDirection(null, 'all');
     var locked = !canEditStructure() || !!state.grantTargetLang;
     swapLanguages.hidden = locked;
     trArrowHost.hidden = !locked;
-    document.getElementById('el-tr-source-host').textContent = uiText('builder.trLanguage.' + state.trSource);
-    document.getElementById('el-tr-target-host').textContent = uiText('builder.trLanguage.' + state.trTarget);
+    document.getElementById('el-tr-source-host').textContent = translationLanguageName(state.trSource);
+    document.getElementById('el-tr-target-host').textContent = translationLanguageName(state.trTarget);
     document.getElementById('el-tr-source-edit').hidden = state.trTarget !== state.exp.defaultLanguage;
     updateUndoButtons();
     document.querySelector('#el-mode-translate [role="main"]').removeAttribute('aria-busy');
@@ -8087,7 +8091,7 @@
     var hint = document.createElement('p');
     hint.className = 'xped-caption';
     hint.textContent = academyUi ? uiText('builder.trMediaHint', {
-      languageName: state.trTarget === 'nl' ? uiText('builder.trLanguage.nl') : uiText('builder.trLanguage.de'),
+      languageName: translationLanguageName(state.trTarget),
     }) : uiText('Optional: keep the original video or paste a ') + language + uiText('-subtitled YouTube/Vimeo link.');
     card.appendChild(hint);
 
