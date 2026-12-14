@@ -101,3 +101,63 @@ def test_lecture_processor_keeps_the_course_summaries_it_already_stored():
             # Lecture Processor never refills older summaries, so its first version stays the current one.
             assert (studio.current_summary(stored) is not None) is (not academy)
             assert studio.course_summary({'revision': 1, 'defaultLanguage': 'nl', 'modules': []})['v'] == version
+
+
+def test_owner_can_track_a_translation_before_its_language_is_enabled(academy):
+    client = academy.client
+    eid = _course(client, ['nl'])
+    path = f'/api/academy/courses/{eid}'
+    # A deadline or an invitation by email puts this language in the worklist just like a translator link.
+    expected = client.get(path + '/workspace', headers=ADMIN).json['coverage']['de']
+    assert expected['total'] > 0
+    assert client.post(path + '/translation-date', headers=ADMIN, json={
+        'date': '2030-10-12', 'language': 'de'}).status_code == 200
+    scheduled = _listed(client)[eid]
+    assert scheduled['pendingLanguages'] == ['de'] and scheduled['languageCoverage']['de'] == expected
+    assert scheduled['deadlineOnly'] is True
+    assert client.post(path + '/translation-date', headers=ADMIN, json={
+        'date': None, 'language': 'de'}).status_code == 200
+    assert 'pendingLanguages' not in _listed(client)[eid]
+    assert client.post(f'{LIBRARY}/{eid}/sharing', headers=ADMIN, json={
+        'action': 'add_member', 'email': 'vertaler@example.test', 'role': 'translate'}).status_code == 200
+    assert client.post(path + '/translation-date', headers=ADMIN, json={
+        'date': '2030-10-12', 'language': 'de'}).status_code == 200
+    assigned = _listed(client)[eid]
+    assert not assigned.get('deadlineOnly')
+    assert assigned['pendingLanguages'] == ['de'] and assigned['languageCoverage']['de'] == expected
+    assert assigned['enabledLanguages'] == ['nl']
+    assert 'members' not in assigned and 'share' not in assigned
+
+
+def test_translations_identify_courses_by_their_delivery_mode_and_cover(academy):
+    client = academy.client
+    cover = {'kind': 'xped', 'staticPath': '/static/images/xped/academy-rest.webp'}
+    response = client.post(LIBRARY, headers=ADMIN, json={
+        'title': 'Samen aan de slag', 'deliveryMode': 'presentation', 'enabledLanguages': ['nl', 'de'],
+        'startPage': {'title': {'nl': 'Start'}, 'heroMedia': cover},
+    })
+    assert response.status_code == 201
+    item = _listed(client)[response.json['expedition']['id']]
+    assert item['deliveryMode'] == 'presentation'
+    assert item['coverMedia']['staticPath'] == cover['staticPath']
+
+
+def test_pending_work_reads_only_assigned_courses_together(academy, monkeypatch):
+    client = academy.client
+    assigned, scheduled, unassigned = (_course(client, ['nl']) for _ in range(3))
+    _translator_link(client, assigned)
+    _translator_link(client, assigned)
+    assert client.post(f'/api/academy/courses/{scheduled}/translation-date', headers=ADMIN, json={
+        'date': '2030-10-12', 'language': 'de'}).status_code == 200
+    reads = []
+    get_many = academy.store.get_many
+
+    def track(paths, *, fields=None):
+        reads.append(set(paths))
+        return get_many(paths, fields=fields)
+
+    monkeypatch.setattr(academy.store, 'get_many', track)
+    listed = _listed(client)
+    assert listed[assigned]['languageCoverage']['de'] == listed[scheduled]['languageCoverage']['de']
+    assert 'pendingLanguages' not in listed[unassigned]
+    assert reads == [{f'elearning_expeditions/{eid}' for eid in (assigned, scheduled)}]

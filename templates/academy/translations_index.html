@@ -1,2 +1,59 @@
-{% extends 'academy/course_index.html' %}
-{% set index_kind = 'translations' %}
+{% extends 'academy/base.html' %}
+{% set academy_runtime_in_body = true %}
+{% set academy_style = 'home' %}
+{% from 'academy/_loading.html' import loading %}
+{% from 'academy/_shell_icons.html' import icon %}
+{% block title %}{{ xped_t('indexes.translations') }} · xPED Academy{% endblock %}
+{% block body_attrs %} class="academy-body"{% endblock %}
+{% block body %}
+  {% include '_academy_header.html' %}
+  <main class="ac-index ac-queue" id="main-content" tabindex="-1">
+    <h1>{{ xped_t('indexes.translations') }}</h1>
+    <div class="ac-index-toolbar" id="ac-queue-toolbar" hidden>
+      <div class="ac-segments" id="ac-queue-filters" role="group" aria-label="{{ xped_t('queue.filter') }}">
+        <button type="button" data-filter="all" aria-pressed="true">{{ xped_t('queue.all') }}</button>
+        <button type="button" data-filter="untranslated" aria-pressed="false">{{ xped_t('queue.missing') }}</button>
+        <button type="button" data-filter="needs_review" aria-pressed="false">{{ xped_t('indexes.toReview') }}</button>
+        <button type="button" data-filter="ready" aria-pressed="false">{{ xped_t('queue.ready') }}</button>
+      </div>
+      <label class="ao-search">
+        {{ icon('search',16) }}
+        <input type="search" class="xped-input" id="ao-search" maxlength="200" autocomplete="off"
+               aria-label="{{ xped_t('Search expeditions') }}" placeholder="{{ xped_t('Search expeditions…') }}">
+      </label>
+    </div>
+    <div class="ac-queue-info">
+      <p role="status" class="ac-index-status" id="ac-index-status">{{ xped_t('indexes.loading') }}</p>
+      <p id="ac-queue-owners" hidden>{{ xped_t('queue.owners') }}</p>
+    </div>
+    {{ loading('queue') }}
+    <div class="ac-index-surface ac-index-table-wrap" id="ac-index-table" hidden></div>
+    <section class="ac-queue-other" id="ac-queue-other" aria-labelledby="ac-queue-other-title" hidden>
+      <h2 id="ac-queue-other-title">{{ xped_t('queue.other') }}</h2>
+      <p>{{ xped_t('queue.otherHelp') }}</p>
+      <ul class="ac-index-surface" id="ac-queue-list"></ul>
+    </section>
+    <div class="ac-empty" id="ac-queue-none" hidden>
+      <p class="ac-empty-title">{{ xped_t('queue.noMatch') }}</p>
+      <div class="ac-empty-actions">
+        <button type="button" id="ac-queue-clear" class="btn small">{{ xped_t('queue.reset') }}</button>
+      </div>
+    </div>
+    <div class="ac-empty" id="ac-index-empty" hidden>
+      <p class="ac-empty-title">{{ xped_t('indexes.translationsEmpty') }}</p>
+      <p class="ac-empty-text">{{ xped_t('indexes.translationsEmptyHelp') }}</p>
+      <div class="ac-empty-actions"><a class="btn small" href="/expedities">{{ xped_t('indexes.backToCourses') }}</a></div>
+    </div>
+    <div class="ac-notice" id="ac-index-notice" data-tone="info" role="status" hidden>
+      <p class="ac-notice-text" id="ac-index-notice-text"></p>
+      <div class="ac-notice-actions">
+        <a class="btn small primary" id="ac-index-signin" href="/inloggen?next={{ request.path|urlencode }}" hidden>{{ xped_t('indexes.signIn') }}</a>
+        <button class="btn small" id="ac-index-retry" type="button" hidden>{{ xped_t('indexes.retry') }}</button>
+      </div>
+    </div>
+  </main>
+  {% include '_academy_footer.html' %}
+  {% include 'academy/runtime.html' %}
+  <script src="{{ academy_script('js/academy-course-cover.js') }}"></script>
+  <script src="{{ academy_script('js/academy-indexes.js') }}"></script>
+{% endblock %}

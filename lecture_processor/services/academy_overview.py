@@ -225,12 +225,14 @@ def _translation_date(course):
 
 def translations(runtime):
     _, db, _, courses = studio.accessible_expeditions(runtime)
-    items, waiting = [], {}
+    items, assigned, waiting = [], {}, {}
     for eid, course, role in courses:
         if course.get('deleted') or course.get('archivedAt'):
             continue
         summary = studio.current_summary(course)
         item = dict(id=eid, title=course.get('title', ''), role=role,
+                    deliveryMode=course.get('deliveryMode', 'elearning'),
+                    coverMedia=summary['coverMedia'] if summary else model.course_cover(course),
                     defaultLanguage=course.get('defaultLanguage', 'nl'), enabledLanguages=course.get('enabledLanguages') or ['nl'],
                     languageCoverage=summary['languageCoverage'] if summary else studio._coverage(course),
                     dueDate=_translation_date(course))
@@ -240,36 +242,46 @@ def translations(runtime):
             continue
         # Without a current summary the listing has read the whole course already.
         full = None if summary else course
-        if role == 'translate':
-            # A translator added by email works on the language before it is switched on, as a link does.
-            _waiting_language(db, eid, item, target, full)
+        if role == 'translate' or 'translate' in (course.get('members') or {}).values():
+            assigned[eid] = item, target, full
         else:
             waiting[eid] = item, target, full
-    _translator_links(db, waiting)
+    linked = set(_translator_links(db, waiting))
+    for eid, task in waiting.items():
+        item = task[0]
+        if eid in linked or item['dueDate']:
+            assigned[eid] = task
+            # Clearing the date only moves unassigned work back to the optional list.
+            if eid not in linked and item['role'] == 'owner':
+                item['deadlineOnly'] = True
+    _waiting_languages(db, assigned)
     return dict(courses=items)
 
 
-def _waiting_language(db, eid, item, target, full):
-    """List a language that is not switched on yet, marked as not yet visible to participants, and count it
-    the way the translator view counts it."""
-    course = full or db.get(studio._exp_path(eid))
-    if not course:
-        return
-    item['pendingLanguages'] = [target]
-    item['languageCoverage'] = model.compute_language_coverage(course, canonical_source=True, extra_languages=(target,))
+def _waiting_languages(db, assigned):
+    """Stored summaries count enabled languages. Read the missing texts together, only for pending work."""
+    ids = list(assigned)
+    for start in range(0, len(ids), 30):
+        batch = ids[start:start + 30]
+        paths = [studio._exp_path(eid) for eid in batch if assigned[eid][2] is None]
+        texts = db.get_many(paths, fields=['defaultLanguage', 'enabledLanguages', 'startPage', 'modules']) if paths else {}
+        for eid in batch:
+            item, target, full = assigned[eid]
+            course = full or texts.get(studio._exp_path(eid))
+            if course:
+                item['pendingLanguages'] = [target]
+                item['languageCoverage'] = model.compute_language_coverage(course, canonical_source=True, extra_languages=(target,))
 
 
 def _translator_links(db, waiting):
-    """A translator link can be at work before its language is switched on; such a course is listed with it."""
+    """A translator link can be at work before its language is switched on."""
     ids = list(waiting)
     for start in range(0, len(ids), 30):
         for grant in db.list('elearning_grants', 'expedition_id', ids[start:start + 30], 'in', limit=None,
                              fields=['expedition_id', 'target_language', 'revoked']):
             eid = grant.get('expedition_id')
-            item, target, full = waiting.get(eid, (None, None, None))
-            if item is None or grant.get('revoked') or grant.get('target_language') != target or item.get('pendingLanguages'):
-                continue
-            _waiting_language(db, eid, item, target, full)
+            if eid in waiting and not grant.get('revoked') and grant.get('target_language') == waiting[eid][1]:
+                yield eid
 
 
 def dashboard(runtime, args):
