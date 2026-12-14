@@ -46,7 +46,7 @@ test('the phone preview is the page of a participant at the width of a real phon
   await expect(frame.locator('.xl-anonymous')).toBeVisible();
   await frame.getByRole('button', { name: 'Doe mee' }).click();
   await expect(frame.locator('.xl-word-form input[type="text"]')).toBeVisible();
-  expect(await frame.locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 664]);
+  expect(await frame.locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 797]);
   await frame.locator('.xl-word-form input[type="text"]').fill('voorbeeldwoord');
   await frame.locator('.xl-word-form button[type="submit"]').click();
   await expect(frame.locator('.xl-word-chip')).toContainText('voorbeeldwoord');

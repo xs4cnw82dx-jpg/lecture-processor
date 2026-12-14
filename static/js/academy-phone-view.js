@@ -5,17 +5,14 @@
 
   const { el } = root.Xped.dom;
   const NS = 'http://www.w3.org/2000/svg';
-  // The part of the screen a page gets in the phone's browser, below and above its bars.
+  // Screen sizes in CSS pixels. Safari floats above the page, so its space is reserved at the end of
+  // the document. The Android drawing keeps its separate browser row and 360 × 640 page.
   const PHONES = [
-    ['iphone', 'iPhone 13, 14, 15, 16', 390, 664],
-    ['iphone-max', 'iPhone Pro Max', 430, 739],
-    ['iphone-se', 'iPhone SE', 375, 553],
-    ['android', 'Android 360 px', 360, 640],
+    { id: 'iphone', name: 'iPhone 13, 14, 15, 16', width: 390, height: 844, status: 47, safari: 98 },
+    { id: 'iphone-max', name: 'iPhone Pro Max', width: 430, height: 932, status: 59, safari: 98 },
+    { id: 'iphone-se', name: 'iPhone SE', width: 375, height: 667, status: 20, safari: 74 },
+    { id: 'android', name: 'Android 360 px', width: 360, height: 820, status: 50, bar: 130 },
   ];
-  // The drawing around the page: the status bar above it, the browser's bars below it and the edge of the phone.
-  // Together with the page of the first phone they make a screen of 390 × 844, as on that phone.
-  const ABOVE = 50;
-  const BELOW = 130;
   const EDGE = 12;
   // The drawing is never made smaller than this; below it the editor scrolls instead.
   const SMALLEST_SCALE = 0.6;
@@ -58,6 +55,58 @@
     return Icons ? Icons.icon(name, size) : el('span');
   }
 
+  function androidBar(browser, address) {
+    const bar = el('div', 'ac-phone-address');
+    const where = el('span', 'ac-phone-where');
+    where.append(icon('lock', 12), address);
+    bar.append(el('span', 'ac-phone-aa', 'aA'), where, icon('refresh', 15));
+    const tools = el('div', 'ac-phone-toolbar');
+    const back = icon('chevronRight', 21);
+    back.classList.add('is-back');
+    const forward = icon('chevronRight', 21);
+    forward.classList.add('is-off');
+    tools.append(back, forward, icon('share', 20), icon('book', 20), icon('copy', 19));
+    browser.append(bar, tools, el('span', 'ac-phone-home'));
+  }
+
+  function safariBar(browser, address) {
+    const stroke = { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    const back = el('span', 'ac-safari-back');
+    back.append(glyph(24, 24, [['path', { ...stroke, d: 'M15.5 3.5 7 12l8.5 8.5' }]]));
+    const bar = el('div', 'ac-phone-address');
+    bar.append(
+      glyph(20, 20, [['path', { ...stroke, 'stroke-width': 1.7, d: 'M2.5 5h15m-15 5h15m-15 5h10' }]]),
+      address,
+      glyph(20, 20, [['path', { ...stroke, 'stroke-width': 1.7, d: 'M13.5 5H10a6.7 6.7 0 1 0 6.7 6.7M10 1.5 13.5 5 10 8.5' }]]),
+    );
+    const tabs = el('span', 'ac-safari-tabs');
+    tabs.append(glyph(24, 24, [
+      ['path', { ...stroke, d: 'M6.5 17.5H4A2.5 2.5 0 0 1 1.5 15V4A2.5 2.5 0 0 1 4 1.5h11A2.5 2.5 0 0 1 17.5 4v2.5' }],
+      ['rect', { ...stroke, x: 6.5, y: 6.5, width: 16, height: 16, rx: 2.5 }],
+    ]));
+    browser.append(back, bar, tabs);
+  }
+
+  // Follow the document inside this phone only. Ignore small reversals and rubber-banding at either edge.
+  function followScroll(view, browser) {
+    const threshold = 12;
+    let compact = false;
+    let anchor = 0;
+    const update = () => {
+      const end = view.document.documentElement.scrollHeight - view.innerHeight;
+      const y = Math.max(0, Math.min(view.scrollY, end));
+      const next = y > 0 && (compact ? y > anchor - threshold : y >= anchor + threshold);
+      if (next !== compact) {
+        compact = next;
+        browser.classList.toggle('is-compact', compact);
+        anchor = y;
+      }
+      anchor = compact ? Math.max(anchor, y) : Math.min(anchor, y);
+    };
+    view.addEventListener('scroll', update, { passive: true });
+    update();
+  }
+
   function create(options) {
     const { uiText, container } = options;
     let phone = 'iphone';
@@ -95,6 +144,7 @@
       };
     }
     const host = {
+      get safariInset() { return size().safari || 0; },
       assetUrl: options.assetUrl,
       setMediaSource: options.setMediaSource,
       // A key the page in the frame leaves alone, such as an arrow key that turns the preview's pages.
@@ -160,7 +210,8 @@
       const page = frame?.contentDocument;
       if (!page?.body || !notes?.isConnected) return;
       const found = [];
-      const screens = page.documentElement.scrollHeight / frame.clientHeight;
+      const inset = host.safariInset;
+      const screens = (page.documentElement.scrollHeight - inset) / (frame.clientHeight - inset);
       if (screens > 1.15) found.push(uiText('phonePreview.scrolls', { count: screens.toFixed(1).replace('.', ',') }));
       const small = [...page.querySelectorAll('svg')].map(smallestLetters).filter(size => size < SMALLEST);
       if (small.length) found.push(uiText('phonePreview.smallLetters', { size: Math.round(Math.min(...small)), needed: SMALLEST }));
@@ -180,6 +231,10 @@
     function watch() {
       watching?.disconnect();
       if (!frame?.contentDocument?.body) return;
+      if (size().safari) {
+        followScroll(frame.contentWindow, device.querySelector('.ac-phone-browser'));
+        tint();
+      }
       let waiting;
       watching = new MutationObserver(() => { clearTimeout(waiting); waiting = setTimeout(() => { check(); tint(); }, 300); });
       watching.observe(frame.contentDocument.body, { childList: true, subtree: true });
@@ -210,18 +265,20 @@
 
     const sheet = new CSSStyleSheet();
     document.adoptedStyleSheets = document.adoptedStyleSheets.concat(sheet);
-    function size() { return PHONES.find(entry => entry[0] === phone) || PHONES[0]; }
+    function size() { return PHONES.find(entry => entry.id === phone) || PHONES[0]; }
     function fit() {
-      const [, , width, height] = size();
+      const { width, height, status, safari } = size();
       const stage = device?.parentNode;
       let scale = 1;
       if (stage?.isConnected) {
         const scroller = stage.closest('.el-stage') || document.documentElement;
-        const bottom = Math.min(innerHeight, scroller.getBoundingClientRect().bottom) - 24;
-        const room = bottom - stage.getBoundingClientRect().top;
-        scale = Math.max(SMALLEST_SCALE, Math.min(1, room / (height + ABOVE + BELOW + EDGE * 2)));
+        // The stage follows the drawing's height. Measuring the previous drawing after a resize
+        // would trap the iPhone at the size of the smallest window the author had used.
+        const bottom = safari ? innerHeight : Math.min(innerHeight, scroller.getBoundingClientRect().bottom);
+        const room = bottom - stage.getBoundingClientRect().top - 24;
+        scale = Math.max(SMALLEST_SCALE, Math.min(1, room / (height + EDGE * 2)));
       }
-      sheet.replaceSync('.ac-phone-preview{--page-w:' + width + 'px;--page-h:' + height + 'px;--phone-scale:' + scale.toFixed(4) + '}'
+      sheet.replaceSync('.ac-phone-preview{--page-w:' + width + 'px;--screen-h:' + height + 'px;--status-h:' + status + 'px;--phone-scale:' + scale.toFixed(4) + '}'
         + (tinted ? '.ac-phone-screen{' + tinted + '}' : ''));
     }
     root.addEventListener('resize', () => { if (device?.isConnected) fit(); });
@@ -229,9 +286,16 @@
     /* --- The panel --- */
 
     function openPage() {
-      const [, , width, height] = size();
-      frame.width = width;
-      frame.height = height;
+      const model = size();
+      device.dataset.phone = model.id;
+      const browser = device.querySelector('.ac-phone-browser');
+      browser.className = 'ac-phone-browser ' + (model.safari ? 'is-safari' : 'is-android');
+      browser.replaceChildren();
+      address.textContent = model.safari ? location.hostname : address.title;
+      if (model.safari) safariBar(browser, address);
+      else androidBar(browser, address);
+      frame.width = model.width;
+      frame.height = model.height - model.status - (model.bar || 0);
       schemes = new Set();
       player = null;
       frame.src = '/telefoonvoorbeeld/' + (situation === 'live' ? 'presentatie' : 'zelf') + '?lang=' + options.language();
@@ -280,19 +344,8 @@
       frame.addEventListener('load', watch);
       const browser = el('div', 'ac-phone-browser');
       browser.setAttribute('aria-hidden', 'true');
-      const bar = el('div', 'ac-phone-address');
       address = el('span', 'ac-phone-url');
       address.translate = false;
-      const where = el('span', 'ac-phone-where');
-      where.append(icon('lock', 12), address);
-      bar.append(el('span', 'ac-phone-aa', 'aA'), where, icon('refresh', 15));
-      const tools = el('div', 'ac-phone-toolbar');
-      const back = icon('chevronRight', 21);
-      back.classList.add('is-back');
-      const forward = icon('chevronRight', 21);
-      forward.classList.add('is-off');
-      tools.append(back, forward, icon('share', 20), icon('book', 20), icon('copy', 19));
-      browser.append(bar, tools, el('span', 'ac-phone-home'));
       screen.append(status, frame, browser);
       device.append(screen, el('span', 'ac-phone-key is-silent'), el('span', 'ac-phone-key is-louder'), el('span', 'ac-phone-key is-softer'), el('span', 'ac-phone-key is-side'));
       const stage = el('div', 'ac-phone-stage');
@@ -308,8 +361,8 @@
       const label = el('label', '', uiText('phonePreview.model'));
       const select = el('select');
       select.id = label.htmlFor = 'ac-phone-model';
-      PHONES.forEach(entry => select.add(new Option(entry[1], entry[0])));
-      select.value = PHONES.some(entry => entry[0] === phone) ? phone : PHONES[0][0];
+      PHONES.forEach(entry => select.add(new Option(entry.name, entry.id)));
+      select.value = size().id;
       select.dataset.appSelect = '';
       select.addEventListener('change', () => {
         phone = select.value;
@@ -359,7 +412,7 @@
         const found = data.slides.findIndex(slide => slide.stepId === position.stepId) + 1;
         at = { view: position.view, slide: found || 1 };
         build();
-        address.textContent = position.address || '';
+        address.title = position.address || '';
         openPage();
       },
       // The editor's arrow keys: the steps of the presentation here, or the participant's own pages in the frame.
@@ -382,6 +435,7 @@
         appearance = value === 'dark' && situation === 'zelf' ? 'dark' : 'light';
         if (device) device.dataset.appearance = appearance;
         schemes.forEach(list => list.dispatchEvent(new Event('change')));
+        if (device?.isConnected) requestAnimationFrame(tint);
       },
       // "Voorbeeld resetten": the participant has not answered or joined anything yet.
       reset() {

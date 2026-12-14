@@ -312,12 +312,10 @@
   .ac-pv-tools { margin-inline-start: 0; }
 }
 
-/* The participant's own page at the size of a real phone, in a drawing of a phone with its browser: the status bar
-   above the page, the address and tool bars below it. The page keeps its own size; only the drawing is scaled to
-   the room that is left (academy-phone-view.js sets --phone-scale). */
+/* The preview keeps the phone's screen size and scales the whole drawing to the available space. */
 #el-preview-container.is-phone { width: min(100%, 860px); max-width: none; margin-inline: auto; padding: 0; border: 0; background: none; box-shadow: none; }
-.ac-phone-preview { --page-w: 390px; --page-h: 664px; --phone-scale: 1; --phone-edge: 12px; display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
-.ac-phone-stage { width: calc((var(--page-w) + 2 * var(--phone-edge)) * var(--phone-scale)); height: calc((var(--page-h) + 180px + 2 * var(--phone-edge)) * var(--phone-scale)); }
+.ac-phone-preview { --page-w: 390px; --screen-h: 844px; --status-h: 47px; --phone-scale: 1; --phone-edge: 12px; display: grid; grid-template-columns: auto minmax(260px, 340px); gap: 40px; justify-content: center; align-items: start; }
+.ac-phone-stage { width: calc((var(--page-w) + 2 * var(--phone-edge)) * var(--phone-scale)); height: calc((var(--screen-h) + 2 * var(--phone-edge)) * var(--phone-scale)); }
 .ac-phone-device {
   /* A phone looks the same in the Studio's light and dark themes; its screen follows the participant's page. */
   --phone-metal: #2b3238;
@@ -347,14 +345,14 @@
 :root[data-theme="dark"] .ac-phone-device { --phone-outline: rgb(255 255 255 / 16%); }
 .ac-phone-device[data-appearance="dark"] { --phone-paper: #000000; --phone-ink: #f5f5f7; --phone-bar: rgb(28 28 30 / 94%); --phone-field: #3a3a3c; --phone-glyph: #4aa3ff; }
 .ac-phone-screen { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 52px; background: var(--page-tint, var(--phone-paper)); }
-.ac-phone-status { position: relative; display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 4px 28px 0 44px; color: var(--page-tint-ink, var(--phone-ink)); font: 600 16px/1 system-ui, sans-serif; letter-spacing: -.01em; }
+.ac-phone-status { position: relative; display: flex; align-items: center; justify-content: space-between; height: var(--status-h); padding: 4px 28px 0 44px; color: var(--page-tint-ink, var(--phone-ink)); font: 600 16px/1 system-ui, sans-serif; letter-spacing: -.01em; }
 .ac-phone-island { position: absolute; top: 11px; left: 50%; width: 122px; height: 35px; border-radius: 20px; background: var(--phone-black); transform: translateX(-50%); }
 .ac-phone-signals { display: inline-flex; align-items: center; gap: 6px; }
 .ac-phone-signals svg { display: block; }
 .ac-phone-device iframe { display: block; flex: none; border: 0; background: var(--xped-card-paper); }
-.ac-phone-browser { display: flex; flex-direction: column; height: 130px; padding: 9px 12px 0; border-top: .5px solid rgb(0 0 0 / 12%); background: var(--phone-bar); color: var(--phone-ink); }
-.ac-phone-device[data-appearance="dark"] .ac-phone-browser { border-top-color: rgb(255 255 255 / 10%); }
-.ac-phone-address { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; height: 46px; padding: 0 10px; border-radius: 14px; background: var(--phone-field); box-shadow: 0 1px 4px rgb(0 0 0 / 9%), 0 0 0 .5px rgb(0 0 0 / 7%); font: 400 16px/1.2 system-ui, sans-serif; }
+.ac-phone-browser.is-android { display: flex; flex-direction: column; height: 130px; padding: 9px 12px 0; border-top: .5px solid rgb(0 0 0 / 12%); background: var(--phone-bar); color: var(--phone-ink); }
+.ac-phone-device[data-appearance="dark"] .ac-phone-browser.is-android { border-top-color: rgb(255 255 255 / 10%); }
+.ac-phone-browser.is-android .ac-phone-address { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; height: 46px; padding: 0 10px; border-radius: 14px; background: var(--phone-field); box-shadow: 0 1px 4px rgb(0 0 0 / 9%), 0 0 0 .5px rgb(0 0 0 / 7%); font: 400 16px/1.2 system-ui, sans-serif; }
 .ac-phone-aa { font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
 .ac-phone-where { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
 .ac-phone-where svg { flex: none; opacity: .7; }
@@ -365,6 +363,92 @@
 .ac-phone-toolbar .is-back { transform: scaleX(-1); }
 .ac-phone-toolbar .is-off { opacity: .32; }
 .ac-phone-home { width: 136px; height: 5px; margin: auto auto 8px; border-radius: 3px; background: var(--phone-ink); }
+/* Safari's controls float above the page. Only the glass changes size, so a change of scroll direction
+   leaves the document in place. The frame reserves space below the last control (academy-phone-frame.js). */
+.ac-phone-device[data-phone^="iphone"] {
+  --phone-metal: #38383c;
+  --phone-rim: #66676a;
+  --phone-metal-deep: #101013;
+  --phone-glass: #050507;
+  --safari-bottom: 34px;
+  --safari-glass: rgb(255 255 255 / 54%);
+  --safari-rim: inset 0 1px 1px rgb(255 255 255 / 94%), inset 0 -1px 1px rgb(255 255 255 / 75%), inset 0 1px 10px rgb(6 6 8 / 4%);
+  --safari-edge: rgb(0 0 0 / 30%);
+}
+.ac-phone-device[data-appearance="dark"] {
+  --safari-glass: rgb(34 34 36 / 75%);
+  --safari-rim: inset 0 1px 1px rgb(255 255 255 / 23%), inset 0 -1px 1px rgb(255 255 255 / 10%);
+  --safari-edge: rgb(0 0 0 / 44%);
+}
+.ac-phone-device[data-phone^="iphone"] .ac-phone-status {
+  /* Cover the subpixel seam above a sticky header when the drawing is scaled. */
+  z-index: 1;
+  background: var(--page-tint, var(--phone-paper));
+  box-shadow: 0 2px var(--page-tint, var(--phone-paper));
+  padding: 5px 26px 0 40px;
+  font: 600 17px/1 system-ui, sans-serif;
+  letter-spacing: -.025em;
+}
+.ac-phone-device[data-phone="iphone"] .ac-phone-island {
+  top: 0; width: 160px; height: 33px;
+  border-radius: 0 0 20px 20px;
+}
+.ac-phone-device[data-phone="iphone"] .ac-phone-island::before,
+.ac-phone-device[data-phone="iphone"] .ac-phone-island::after {
+  content: ""; position: absolute; top: 0; right: 100%; width: 8px; height: 8px;
+  background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--phone-black) 8px);
+}
+.ac-phone-device[data-phone="iphone"] .ac-phone-island::after { left: 100%; transform: scaleX(-1); }
+.ac-phone-device[data-phone="iphone-se"] { --safari-bottom: 10px; border-radius: 36px; }
+.ac-phone-device[data-phone="iphone-se"] .ac-phone-screen { border-radius: 24px; }
+.ac-phone-device[data-phone="iphone-se"] .ac-phone-status { padding: 0 18px; font-size: 13px; }
+.ac-phone-device[data-phone="iphone-se"] .ac-phone-time { position: absolute; left: 50%; transform: translateX(-50%); }
+.ac-phone-device[data-phone="iphone-se"] .ac-phone-signals { margin-inline-start: auto; }
+.ac-phone-device[data-phone="iphone-se"] .ac-phone-island { display: none; }
+.ac-phone-browser.is-safari {
+  position: absolute; inset: auto 34px var(--safari-bottom); height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  font: 500 17px/1 system-ui, sans-serif; letter-spacing: -.015em;
+  color: var(--phone-ink); pointer-events: none; user-select: none;
+}
+.ac-phone-browser.is-safari::before {
+  content: ""; position: absolute; inset: -20px -34px -34px;
+  background: linear-gradient(transparent, var(--phone-paper));
+}
+.ac-phone-browser.is-safari > * {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; border-radius: 100px;
+  background: var(--safari-glass);
+  box-shadow: var(--safari-rim), 0 0 0 .5px var(--safari-edge), 0 5px 10px rgb(0 0 0 / 4%);
+  backdrop-filter: blur(12px) saturate(1.45);
+  pointer-events: auto;
+}
+.ac-safari-back { left: 0; }
+.ac-safari-tabs { right: 0; }
+.ac-phone-browser.is-safari .ac-phone-address {
+  width: max-content; min-width: calc(100% - 112px); max-width: calc(100% - 112px); padding: 0 40px;
+}
+.ac-phone-browser.is-safari .ac-phone-address > svg { position: absolute; }
+.ac-phone-browser.is-safari .ac-phone-address > svg:first-child { left: 15px; }
+.ac-phone-browser.is-safari .ac-phone-address > svg:last-child { right: 12px; }
+.ac-phone-browser.is-safari.is-compact { bottom: min(14px, var(--safari-bottom)); height: 32px; }
+.ac-phone-browser.is-compact .ac-phone-address { min-width: 86px; height: 32px; padding: 0 16px; font-size: 12px; font-weight: 600; }
+.ac-phone-browser.is-compact .ac-phone-address > svg,
+.ac-phone-browser.is-compact > span { opacity: 0; pointer-events: none; }
+.ac-phone-browser.is-compact .ac-safari-back { transform: translateX(68px) scale(.5); }
+.ac-phone-browser.is-compact .ac-safari-tabs { transform: translateX(-68px) scale(.5); }
+@media (prefers-reduced-motion: no-preference) {
+  .ac-phone-browser.is-safari {
+    --bar-move: 260ms cubic-bezier(.22, .76, .25, 1);
+    transition: bottom var(--bar-move), height var(--bar-move);
+  }
+  .ac-phone-browser.is-safari .ac-phone-address {
+    transition: min-width var(--bar-move), height var(--bar-move), padding var(--bar-move), font-size var(--bar-move);
+  }
+  .ac-phone-browser.is-safari .ac-phone-address > svg { transition: opacity 100ms ease 70ms; }
+  .ac-phone-browser.is-compact .ac-phone-address > svg { transition-delay: 0s; }
+  .ac-phone-browser.is-safari > span { transition: opacity 140ms ease, transform var(--bar-move); }
+}
 .ac-phone-key { position: absolute; width: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--phone-metal-deep), var(--phone-rim)); }
 .ac-phone-key:not(.is-side) { left: -3px; }
 .ac-phone-key.is-silent { top: 128px; height: 30px; }

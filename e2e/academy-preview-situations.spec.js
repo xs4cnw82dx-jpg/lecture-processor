@@ -184,23 +184,109 @@ test('the phone is drawn with its browser, at the real size of its page, with th
   await radio(page, 'Telefoon').click();
   const device = page.locator('.ac-phone-device');
   const host = new URL(academyOrigin).host;
-  await expect(device.locator('.ac-phone-url')).toHaveText(new RegExp('^' + host.replace(/\./g, '\\.') + '/start/'));
+  await expect(device.locator('.ac-phone-url')).toHaveText(new URL(academyOrigin).hostname);
+  await expect(device.locator('.ac-phone-url')).toHaveAttribute('title', new RegExp('^' + host.replace(/\./g, '\\.') + '/start/'));
   await expect(device.locator('.ac-phone-time')).toHaveText('9:41');
   await expect(phone(page).locator('.xped-step-title')).toBeVisible();
-  expect(await phone(page).locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 664]);
+  expect(await phone(page).locator('body').evaluate(() => [innerWidth, innerHeight])).toEqual([390, 797]);
   // The whole phone fits in the room below the switches.
   const box = await device.boundingBox();
   expect(box.y + box.height).toBeLessThanOrEqual(900);
   expect(box.width).toBeGreaterThan(250);
+  // Growing the editor should recover all available space even after a short laptop screen.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(async () => (await device.boundingBox()).width).toBeLessThan(box.width);
+  await page.setViewportSize({ width: 1512, height: 982 });
+  await expect.poll(async () => (await device.boundingBox()).width).toBeGreaterThan(box.width);
   await radio(page, 'Tijdens de presentatie').click();
   await radio(page, 'Telefoon').click();
-  await expect(device.locator('.ac-phone-url')).toHaveText(host + '/doe-mee');
+  await expect(device.locator('.ac-phone-url')).toHaveAttribute('title', host + '/doe-mee');
   // Dark as on a phone set to dark: only on their own, where the page follows it.
   await radio(page, 'Zelf volgen').click();
   await radio(page, 'Telefoon').click();
   await radio(page, 'Donker').click();
   await expect(device).toHaveAttribute('data-appearance', 'dark');
   await expect(phone(page).locator('body')).toHaveAttribute('data-learner-appearance', 'dark');
+});
+
+test('the iPhone browser shrinks on scroll and returns without moving the page or hiding the footer', async ({ academyPage: page, academyOrigin, request }) => {
+  await openCourse(page, request, academyOrigin, 'elearning', { change(course) {
+    const step = course.modules.flatMap(module => module.steps).find(step => step.id === 'stp_2');
+    step.blocks[0].data.body.nl = step.blocks[0].data.body.nl.repeat(8);
+  } });
+  await showPreview(page);
+  await radio(page, 'Telefoon').click();
+  const body = phone(page).locator('body');
+  await expect(phone(page).locator('.xped-step-title')).toBeVisible();
+  const device = page.locator('.ac-phone-device');
+  const bar = device.locator('.ac-phone-address');
+  const size = () => bar.evaluate(element => [element.offsetWidth, element.offsetHeight]);
+  const dimensions = () => body.evaluate(() => [innerWidth, innerHeight, document.documentElement.scrollHeight]);
+  const expanded = await size();
+  expect(expanded).toEqual([210, 48]);
+  const initial = await dimensions();
+  const scroll = y => body.evaluate((_, offset) => scrollTo(0, offset), y);
+  // Only movement inside the phone counts. Reverse direction well away from the top.
+  await scroll(280);
+  await expect.poll(async () => (await size())[1]).toBe(32);
+  expect((await size())[0]).toBeLessThan(expanded[0]);
+  expect(await dimensions()).toEqual(initial);
+  expect(await body.evaluate(() => scrollY)).toBe(280);
+  await scroll(277);
+  expect((await size())[1]).toBe(32);
+  await scroll(195);
+  await expect.poll(size).toEqual(expanded);
+  expect(await dimensions()).toEqual(initial);
+  expect(await body.evaluate(() => scrollY)).toBe(195);
+  await scroll(100000);
+  await expect.poll(async () => (await size())[1]).toBe(32);
+  const footer = await phone(page).locator('.academy-player-footer').boundingBox();
+  expect(footer.y + footer.height).toBeLessThan((await bar.boundingBox()).y);
+  await scroll(0);
+  await expect.poll(size).toEqual(expanded);
+  // A full route must still be usable between the status bar and the glass.
+  await phone(page).getByRole('button', { name: 'Route', exact: true }).click();
+  const route = phone(page).getByRole('dialog');
+  await expect(route).toBeVisible();
+  const bounds = await route.boundingBox();
+  expect(bounds.y).toBeGreaterThan((await device.locator('iframe').boundingBox()).y);
+  expect(bounds.y + bounds.height).toBeLessThan((await bar.boundingBox()).y);
+});
+
+test('phone models keep their own screen and browser across switches and reduced motion', async ({ academyPage: page, academyOrigin, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openCourse(page, request, academyOrigin, 'presentation', { stepId: 'stp_1', change(course) {
+    course.modules[0].steps[0].blocks[0].data.question.nl = 'Een vraag met veel toelichting. '.repeat(18);
+  } });
+  await showPreview(page);
+  await radio(page, 'Telefoon').click();
+  const device = page.locator('.ac-phone-device');
+  const screen = device.locator('.ac-phone-screen');
+  const body = phone(page).locator('body');
+  const bar = device.locator('.ac-phone-address');
+  for (const [model, width, height] of [['iPhone SE', 375, 667], ['Android 360 px', 360, 820], ['iPhone Pro Max', 430, 932]]) {
+    await page.locator('.ac-phone-panel .el-field').getByRole('button').click();
+    await page.getByRole('option', { name: model, exact: true }).click();
+    await expect(phone(page).locator('.xl-anonymous')).toBeVisible();
+    expect(await screen.evaluate(element => [element.offsetWidth, element.offsetHeight])).toEqual([width, height]);
+    expect(await body.evaluate(() => innerWidth)).toBe(width);
+    if (model === 'Android 360 px') {
+      expect(await body.evaluate(() => innerHeight)).toBe(640);
+      await expect(bar).toHaveText(/doe-mee/);
+      expect(await bar.evaluate(element => element.offsetHeight)).toBe(46);
+    } else {
+      expect(await bar.evaluate(element => element.offsetHeight)).toBe(48);
+      expect(await bar.evaluate(element => getComputedStyle(element).transitionDuration)).toBe('0s');
+    }
+  }
+  await phone(page).getByRole('button', { name: 'Doe mee' }).click();
+  const answer = phone(page).locator('.xl-word-form input[type="text"]');
+  await answer.fill('voorbeeld');
+  await body.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => bar.evaluate(element => element.offsetHeight)).toBe(32);
+  await body.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => bar.evaluate(element => element.offsetHeight)).toBe(48);
+  await expect(answer).toHaveValue('voorbeeld');
 });
 
 test('the editor shows the settings that the type of the course uses, and keeps the others', async ({ academyPage: page, academyOrigin, request }) => {
