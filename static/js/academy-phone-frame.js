@@ -9,6 +9,19 @@
     location.replace('/');
     return;
   }
+  // The preview's Safari bar floats over the course. Keep a constant viewport while it moves and
+  // leave the last control, a dialog and the live connection notice above even the expanded bar.
+  if (host.safariInset) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`
+      :root { --browser-inset: ${host.safariInset}px; scroll-padding-bottom: var(--browser-inset); }
+      body { box-sizing: border-box; padding-bottom: var(--browser-inset); }
+      .xl-status.ac-notice { bottom: var(--browser-inset); }
+      dialog.el-dialog[open] { bottom: var(--browser-inset); max-height: calc(100dvh - var(--browser-inset) - 40px); }
+      .xl-viewer[open] { height: calc(100% - var(--browser-inset)); }
+    `);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
   const kept = new Map(Object.entries(host.storage()));
   // What the page keeps, such as the participant's consent or the session they joined, the editor hears of.
   const storage = {

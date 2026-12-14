@@ -115,11 +115,17 @@ for (const lang of ['nl', 'de']) test('the workspace and preview use their full 
   await expect(preview).toHaveAttribute('aria-label', previewPhone);
   await page.setViewportSize({width:375,height:812});
   await expect(canvas).toHaveAttribute('aria-label', canvasWide);
-  await expect(preview).toHaveAttribute('aria-label', previewWide);
+  await expect(preview).toHaveAttribute('aria-label', previewPhone);
+  await expect(preview.locator('.ac-phone-device')).toHaveCount(0);
   await expect(page.locator('#el-pv-mobile')).toBeHidden();
   await page.setViewportSize({width:1280,height:812});
   await expect(preview).toHaveAttribute('aria-label', previewPhone);
   await page.locator('#el-pv-desktop').click();
+  await expect(preview).toHaveAttribute('aria-label', previewWide);
+  // On a phone the real page fills the available width, independent of the last desktop selection.
+  await page.setViewportSize({width:390,height:844});
+  await expect(preview).toHaveAttribute('aria-label', previewPhone);
+  await page.setViewportSize({width:1280,height:812});
   await expect(preview).toHaveAttribute('aria-label', previewWide);
 });
 
