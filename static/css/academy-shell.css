@@ -163,6 +163,10 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
 .ac-finder-error .ac-notice { margin: 0; width: 100%; }
 .ac-search-input { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--theme-line); }
 .ac-search-input input { flex: 1; min-width: 0; min-height: var(--ac-control-h-md); border: 0; background: transparent; color: inherit; }
+@media (any-pointer: coarse) {
+  /* Keep the whole dialog in view when Safari focuses the search field. */
+  .ac-search-input input { font-size: max(1em, var(--ac-type-body)); }
+}
 .ac-search-results { display: grid; gap: 2px; padding: 8px; }
 .ac-search-results a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--ac-radius-control); text-decoration: none; color: inherit; font: 500 14px/1.5 var(--ac-font); }
 .ac-search-results a svg:last-child { margin-inline-start: auto; color: var(--theme-muted); }

@@ -58,6 +58,25 @@ for (const [language, search, help] of [['nl', 'Zoek een pagina', 'Hulp'], ['de'
   });
 }
 
+test.describe('Touch search', () => {
+  test.use({viewport:{width:375, height:667}, hasTouch:true, isMobile:true});
+
+  test('Help fits alongside the close button without triggering phone input zoom', async ({page, academyOrigin}) => {
+    await page.route('**/api/academy/navigation', route => route.fulfill({json:payload('', false)}));
+    await page.goto(academyOrigin + '/instellingen');
+    await page.getByRole('button', {name:/Zoek een pagina/}).tap();
+    const finder = page.getByRole('dialog', {name:'Zoek een pagina'});
+    const query = finder.getByRole('combobox');
+    await expect(query).toBeFocused();
+    // iOS Safari zooms in when a focused input renders below 16 CSS pixels.
+    expect(await query.evaluate(input => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
+    await query.fill('Hulp');
+    await expect(finder.getByRole('button')).toBeInViewport({ratio:1});
+    await finder.getByRole('option', {name:'Hulp', exact:true}).tap();
+    await expect(page).toHaveURL(academyOrigin + '/hulp');
+  });
+});
+
 test('Finder explains an unavailable directory and retries the same search', async ({page, academyOrigin}) => {
   let available = false;
   await page.route('**/api/academy/navigation', route => available
