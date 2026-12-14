@@ -1953,15 +1953,26 @@ def translation_conflicts(course, target, texts, media, originals):
     if originals is not None and (not isinstance(originals, dict) or any(not isinstance(group, dict) for group in originals.values())):
         raise ElearningError('Reload the translation editor and try saving again.', 400)
 
-    def check(group, key, current_source, current_target, desired, needs_review=False):
-        baseline = ((originals or {}).get(group) or {}).get(key)
+    def check(group, key, current_source, current_target, desired, needs_review=False, *, drawing=False):
+        baselines = (originals or {}).get(group) or {}
+        baseline = baselines.get(key)
+
+        def already_saved():
+            # Only parse SVG here on a potential retry. A normal edit is cleaned once when applied.
+            return (_translated_drawing_version(desired) if drawing else desired) == current_target
+
         if isinstance(baseline, dict) and 'source' in baseline and 'target' in baseline:
             same_source = baseline['source'] == current_source or (group == 'text' and source == target and desired == current_source)
-            if same_source and (baseline['target'] == current_target or desired == current_target):
+            if same_source and (baseline['target'] == current_target or already_saved()):
                 return
-        elif originals is None and (not current_target or (desired == current_target and not needs_review)):
-            # A legacy translator can fill an empty field or retry the same value.
-            return
+        elif originals is None or (drawing and key not in baselines):
+            # Older editors sent originals for text and video only. They may fill an empty field or retry the same value.
+            if not current_target or (not needs_review and already_saved()):
+                return
+            if drawing:
+                # The older comparison panel would present this drawing as a removed field.
+                conflicts.setdefault('legacyDrawing', []).append(key)
+                return
         conflicts[group].append(key)
 
     if texts:
@@ -1983,8 +1994,7 @@ def translation_conflicts(course, target, texts, media, originals):
                             raise ElearningError('This translation refers to more than one course item. Ask an author to correct the duplicated items.', 409)
                         data = block['data']
                         if block['type'] == 'custom_visual':
-                            # The drawing chosen last for a language counts.
-                            assets[block['id']] = None
+                            assets[block['id']] = (block['type'], data, data.get('drawingOverrides') or {})
                             continue
                         assets[block['id']] = (block['type'], data.get('url') if block['type'] == 'video' else data.get('media'),
                                               data.get('mediaOverrides') or {})
@@ -1992,10 +2002,20 @@ def translation_conflicts(course, target, texts, media, originals):
             if key not in assets:
                 conflicts['media'].append(key)
                 continue
-            if assets[key] is None:
-                continue
             kind, original, overrides = assets[key]
             saved = overrides.get(target)
+            if kind == 'custom_visual':
+                if target == source:
+                    continue  # apply_translation_patch rejects overrides for the source language.
+                if original.get('preset') != 'custom-svg' or not original.get('svgMarkup'):
+                    conflicts['media'].append(key)
+                    continue
+                # Only the step's explicit wide, phone and library choices belong to the drawing version.
+                drawing = {'svgMarkup': original['svgMarkup'], 'svgMarkupMobile': original.get('svgMarkupMobile', '')}
+                if original.get('libraryId'):
+                    drawing['libraryId'] = original['libraryId']
+                check('media', key, drawing, saved, value, drawing=True)
+                continue
             if kind == 'video':
                 saved = (saved.get('url') if isinstance(saved, dict) else saved) or None
                 desired = (value.get('url') if isinstance(value, dict) else value) or None
@@ -2096,8 +2116,7 @@ def apply_translation_patch(
     return updated
 
 
-def _translate_drawing(data: dict, lang: str, raw: object) -> None:
-    """Sets or removes a drawing step's own drawing for one language. Without one, the step shows its source drawing."""
+def _translated_drawing_version(raw: object) -> dict | None:
     if isinstance(raw, dict) and isinstance(raw.get('svgMarkup'), str) and len(raw['svgMarkup'].strip()) > 2 * MAX_SVG_CHARS:
         raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
     version = normalize_drawing_version(raw) if raw else {}
@@ -2105,6 +2124,12 @@ def _translate_drawing(data: dict, lang: str, raw: object) -> None:
         raise ElearningError('This code is not a drawing. Choose another drawing.', 400)
     if any(len(code) > MAX_SVG_CHARS for code in version.values()):
         raise ElearningError(f'A drawing can have at most {MAX_SVG_CHARS} characters.', 400)
+    return version or None
+
+
+def _translate_drawing(data: dict, lang: str, raw: object) -> None:
+    """Sets or removes a drawing step's own drawing for one language. Without one, the step shows its source drawing."""
+    version = _translated_drawing_version(raw)
     overrides = {key: value for key, value in (data.get('drawingOverrides') or {}).items() if key != lang}
     if version:
         overrides[lang] = version
