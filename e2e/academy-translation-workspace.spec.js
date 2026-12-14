@@ -238,6 +238,62 @@ test('undo restores the last text in a field even after clearing and saving it i
   await expect(field).toHaveValue('');
 });
 
+test('undo after switching languages restores a cleared row and focuses it', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await openCourse(academyOrigin, request);
+  await page.goto(editor);
+  const swap = page.locator('#el-tr-swap');
+  await swap.click();
+  const field = page.locator(subtitle + ' textarea');
+  await expect(field).toHaveValue('Ondertitel');
+  await field.fill('');
+  await expect.poll(async () => (await read()).startPage.subtitle.nl).toBe('');
+  await swap.click();
+  await swap.click();
+  await page.locator('#el-undo-btn').click();
+  await expect(field).toHaveValue('Ondertitel');
+  await expect(field).toBeFocused();
+  await expect.poll(async () => (await read()).startPage.subtitle.nl).toBe('Ondertitel');
+});
+
+test('undoing a rename in Maken keeps the last text cleared in Vertalen', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await openCourse(academyOrigin, request);
+  await page.goto(editor.split('?')[0]);
+  await page.locator('#el-exp-title').fill('Hernoemd');
+  await page.locator('#el-mode-tab-translate').click();
+  await page.locator('#el-tr-swap').click();
+  const field = page.locator(subtitle + ' textarea');
+  await expect(field).toHaveValue('Ondertitel');
+  await field.fill('');
+  await expect.poll(async () => (await read()).startPage.subtitle.nl).toBe('');
+  await page.locator('#el-mode-tab-edit').click();
+  await page.locator('#el-undo-btn').click();
+  await expect(page.locator('#el-exp-title')).toHaveValue('Vertaalproef');
+  await page.locator('#el-mode-tab-translate').click();
+  await expect.poll(async () => (await read()).title).toBe('Vertaalproef');
+  expect((await read()).startPage.subtitle.nl).toBe('');
+});
+
+test('a concurrent clear still lets an author compare and keep their draft', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, api, read } = await openCourse(academyOrigin, request);
+  await page.goto(editor);
+  await page.locator('#el-tr-swap').click();
+  const field = page.locator(subtitle + ' textarea');
+  await expect(field).toHaveValue('Ondertitel');
+  const cleared = await request.post(api + '/translations', { headers, data: {
+    targetLanguage: 'nl', textUpdates: { 'startPage.subtitle': '' },
+    originals: { text: { 'startPage.subtitle': { source: 'Ondertitel', target: 'Ondertitel', reference: '' } } }
+  } });
+  expect(cleared.status()).toBe(200);
+  await field.fill('Mijn ondertitel');
+  const panel = page.getByRole('region', { name: 'Vertalingen vergelijken' });
+  await expect(panel).toBeVisible();
+  const keep = panel.getByRole('button', { name: 'Mijn vertaling opslaan' });
+  await expect(keep).toBeVisible();
+  await keep.click();
+  await expect(field).toHaveValue('Mijn ondertitel');
+  await expect.poll(async () => (await read()).startPage.subtitle.nl).toBe('Mijn ondertitel');
+});
+
 test('the first visible back link already returns to the translations tab', async ({academyPage: page, academyOrigin, request}) => {
   const { editor } = await openCourse(academyOrigin, request);
   await page.route(/\/static\/js\/elearning-builder(\.min)?\.js(\?.*)?$/, route => route.abort());

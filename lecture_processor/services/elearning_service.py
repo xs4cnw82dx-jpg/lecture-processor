@@ -1387,13 +1387,21 @@ def media_updates_of(body):
     return body.get('mediaUpdates') if isinstance(body, dict) and isinstance(body.get('mediaUpdates'), dict) else {}
 
 
+def _sheet_reference(exp, target_lang, academy):
+    primary = exp.get('defaultLanguage', 'nl')
+    if academy and target_lang == primary:
+        # A reversed sheet must compare the reference the author actually saw.
+        return 'de' if primary == 'nl' else 'nl'
+    return primary
+
+
 def export_translations_csv(runtime, expedition_id: str):
     _, exp, _, _, grant_lang = access(runtime, expedition_id, required='translate')
     source_lang = model.normalize_lang(request.args.get('source', exp.get('defaultLanguage', 'nl')))
     academy = current_app.config.get('XPED_ACADEMY')
-    if academy:
-        source_lang = exp.get('defaultLanguage', 'nl')
     target_lang = model.normalize_lang(request.args.get('target', grant_lang or 'de'))
+    if academy:
+        source_lang = _sheet_reference(exp, target_lang, academy)
     rows = model.extract_translation_rows(exp, source_lang=source_lang, target_lang=target_lang, canonical_source=academy)
     csv_data = model.translation_rows_to_csv(rows, target_lang=target_lang, with_versions=academy,
                                               include_german_source=academy and source_lang == 'de')
@@ -1453,7 +1461,8 @@ def import_translations_csv(runtime, expedition_id: str):
             raise model.ElearningError('No translation rows found for the target language.', 400)
         current_rows = {}
         ambiguous = set()
-        for row in model.extract_translation_rows(current, source_lang=current.get('defaultLanguage', 'nl'), target_lang=target_lang):
+        source_lang = _sheet_reference(current, target_lang, academy)
+        for row in model.extract_translation_rows(current, source_lang=source_lang, target_lang=target_lang):
             if row['key'] in current_rows:
                 ambiguous.add(row['key'])
             current_rows[row['key']] = row
@@ -1478,7 +1487,7 @@ def import_translations_csv(runtime, expedition_id: str):
         if not current_rows.keys() & updates.keys():
             raise model.ElearningError('No matching translation keys found in this CSV.', 400)
         if not filtered:
-            return current, 0, role, grant_lang
+            return current, [], role, grant_lang
         if academy:
             # A second item may still be blank in every language and absent from exported rows.
             model.selected_translation_fields(current, filtered)
@@ -1491,10 +1500,12 @@ def import_translations_csv(runtime, expedition_id: str):
             reporting.record_public_revision(patched, patched['updated_at'])
         _keep_version(unit, expedition_id, current, patched)
         unit.put(_exp_path(expedition_id), with_summary(patched))
-        return patched, len(filtered), role, grant_lang
+        return patched, list(filtered), role, grant_lang
 
-    saved, applied_count, role, grant_lang = _store(runtime).atomic(txn)
-    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), appliedCount=applied_count)
+    saved, applied_keys, role, grant_lang = _store(runtime).atomic(txn)
+    # Older clients use the count. Academy can also refresh just these fields in undo history.
+    details = {'appliedKeys': applied_keys} if current_app.config.get('XPED_ACADEMY') else {}
+    return jsonify(expedition=_public_studio_view(saved, role, grant_lang), appliedCount=len(applied_keys), **details)
 
 
 def upload_asset(runtime, expedition_id: str):

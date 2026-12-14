@@ -294,6 +294,7 @@
     restore: function (key, value) {
       var field = translateRowsEl.querySelector('[data-field-key="' + CSS.escape(key) + '"] textarea');
       if (field) field.value = value;
+      else if (state.trFilter === 'all') renderTranslateMode(key);
       jumpToTranslationField(key);
       refreshTranslationStatuses();
       scheduleTranslatePreview();
@@ -674,16 +675,19 @@
     });
   }
 
-  function rebaseUndoStacksWithTranslations(latestExp, langCode, texts, media) {
-    var latestRows = Model.extractTranslationRows(latestExp, state.trSource, langCode);
+  function rebaseUndoStacksWithTranslations(latestExp, langCode, textKeys, media) {
+    // A field can disappear from the worklist after its last text is cleared.
+    // Keep an unrelated undo in Maken from bringing the old text back.
+    var includeEmpty = academyUi ? textKeys : null;
+    var latestRows = Model.extractTranslationRows(latestExp, state.trSource, langCode, includeEmpty);
     var latestRowsByKey = new Map(latestRows.map(function (r) { return [r.key, r]; }));
     var byBlock = new Map(Model.extractMediaTranslationRows(latestExp, langCode).map(function (r) { return [r.blockId, r.block.data.mediaOverrides?.[langCode]]; }));
     function patchStack(stack) {
       stack.forEach(function (entry) {
         var snap = entry && entry.snapshot;
         if (!snap) return;
-        Model.extractTranslationRows(snap, state.trSource, langCode).forEach(function (row) {
-          if ((!texts || Object.hasOwn(texts, row.key)) && latestRowsByKey.has(row.key)) {
+        Model.extractTranslationRows(snap, state.trSource, langCode, includeEmpty).forEach(function (row) {
+          if ((!textKeys || textKeys.has(row.key)) && latestRowsByKey.has(row.key)) {
             row.locObj[langCode] = latestRowsByKey.get(row.key).locObj[langCode];
             var live = latestRowsByKey.get(row.key).locObj._review || {};
             if (live[langCode]) (row.locObj._review ||= {})[langCode] = true;
@@ -7902,7 +7906,8 @@
       });
       return;
     }
-    var textRows = new Map(Model.extractTranslationRows(latest, state.trSource, target).map(row => [row.key, row]));
+    var compareKeys = academyUi ? new Set(problem.conflicts.text) : null;
+    var textRows = new Map(Model.extractTranslationRows(latest, state.trSource, target, compareKeys).map(row => [row.key, row]));
     var mediaRows = new Map(Model.extractMediaTranslationRows(latest, target).map(row => [row.blockId, row]));
     function field(group, key) {
       var isText = group === 'text';
@@ -7994,7 +7999,7 @@
       else refreshTranslationStatuses();
       // UX-066: Preserve structural undo history by rebasing localized strings instead of wiping undoStack
       if (academyUi && Object.keys(media).length) rebaseDrawingHistory(target, media);
-      rebaseUndoStacksWithTranslations(state.exp, target, texts, media);
+      rebaseUndoStacksWithTranslations(state.exp, target, new Set(Object.keys(texts)), media);
       updateUndoButtons();
       Object.keys(texts).forEach(function (key) {
         if (state.trPendingTexts[key] === texts[key] && state.trPendingReviews[key] === reviews[key]) {
@@ -10538,7 +10543,7 @@
     manageLangsBtn.addEventListener('click', async function () {
       if (hasPendingTranslations()) {
         clearTimeout(state.trSaveTimer);
-        if (!(await saveTranslationsNow()) || hasPendingTranslations()) return;
+        if (!(await saveTranslationsNow()) || (academyUi && hasPendingTranslations())) return;
       }
       state.inspectorTab = 'languages';
       setMode('edit');
@@ -11165,7 +11170,10 @@
       if (changedElsewhere) {
         state.undoStack = [];
         state.redoStack = [];
-      } else if (!unchanged) rebaseUndoStacksWithTranslations(state.exp, state.trTarget);
+      } else if (!unchanged) {
+        var fields = academyUi && res.appliedKeys ? new Set(res.appliedKeys) : null;
+        rebaseUndoStacksWithTranslations(state.exp, state.trTarget, fields);
+      }
       updateUndoButtons();
       showToast(uiText('Imported ') + (res.appliedCount || 0) + uiText(' translated fields!'));
       renderTranslateMode();

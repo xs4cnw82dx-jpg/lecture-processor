@@ -127,6 +127,27 @@ for (const change of ['unchanged', 'translated', 'edited elsewhere']) {
   });
 }
 
+test('clearing a field in a reversed CSV survives undo of an unrelated rename', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, read } = await course(request, academyOrigin, draft => {
+    draft.startPage.subtitle = { nl: 'Ondertitel', de: '' };
+  });
+  await page.goto(editor);
+  await page.locator('#el-exp-title').fill('Hernoemd');
+  await page.locator('#el-mode-tab-translate').click();
+  await page.locator('#el-tr-swap').click();
+  const csv = await exportCsv(page);
+  expect(csv).toContain('target_nl');
+  expect(csv).toContain('Hallo');
+  await importCsv(page, csv.replace(/,Ondertitel,translated,/, ',,translated,'), 1);
+  expect((await read()).startPage.subtitle.nl).toBe('');
+  await page.locator('#el-mode-tab-edit').click();
+  await page.locator('#el-undo-btn').click();
+  await expect(page.locator('#el-exp-title')).toHaveValue('Bron');
+  await page.locator('#el-mode-tab-translate').click();
+  await expect.poll(async () => (await read()).title).toBe('Bron');
+  expect((await read()).startPage.subtitle.nl).toBe('');
+});
+
 function withDrawing(draft) {
   const block = Model.createBlock('custom_visual');
   Object.assign(block.data, { preset: 'custom-svg', svgMarkup: sun, alt: { nl: 'Zon', de: 'Sonne' } });
