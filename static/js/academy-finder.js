@@ -48,7 +48,7 @@
   function changeMember(nextUid) {
     const previousUid = uid;
     uid = nextUid;
-    sidebar.checkMember(account.currentUser);
+    sidebar.checkMember(account?.currentUser);
     clearResults(!previousUid);
     workspaceAccess = null;
     directoryAccessKnown = false;

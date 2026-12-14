@@ -260,3 +260,18 @@ for (const [stage, resource, confirmed] of [
     await expect.poll(() => team.evaluate(link => { link.focus(); return link === document.activeElement; })).toBe(true);
   });
 }
+
+test('opening Finder with the sign-in library unavailable hides member-only links', async ({page, academyOrigin}) => {
+  await page.route('**/*', route => new URL(route.request().url()).origin === academyOrigin ? route.continue() : route.abort());
+  await page.goto(academyOrigin + '/hulp');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.locator('#ac-search-trigger').click();
+  await expect(page.locator('#ac-jump')).toBeFocused();
+  for (const destination of ['/team', '/resultaten', '/vertalingen']) {
+    await expect(page.locator('#ac-rail a[href="' + destination + '"]')).toBeHidden({timeout:1500});
+  }
+  expect(errors).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#ac-search')).toBeHidden();
+});
