@@ -54,13 +54,15 @@ test('typing in an open action menu jumps to the matching item', async ({ page }
   await expect(menu.getByRole('menuitem', { name: target, exact: true })).toBeFocused();
 });
 
-test('every keyboard stop on the overview shows the shared focus ring', async ({ page }) => {
+test('every keyboard stop on the overview shows the shared focus ring', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(origin + '/');
   await page.locator('main').waitFor();
+  // On macOS WebKit, Option+Tab includes links and buttons in keyboard navigation.
+  const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   const seen = [];
   for (let stop = 0; stop < 18; stop++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(next);
     const state = await page.evaluate(() => {
       const node = document.activeElement;
       if (!node || node === document.body) return null;
@@ -99,9 +101,15 @@ test('a long-running create action shows one announced busy state and returns to
   await expect(confirm).toBeEnabled();
 });
 
-test('Academy disclosures animate normally and open immediately with reduced motion', async ({ page }) => {
+test('Academy disclosures animate normally and open immediately with reduced motion', async ({ page, request }) => {
+  const created = await request.post(origin + '/api/elearning/expeditions', {
+    headers: { Authorization: 'Bearer academy-preview-token' },
+    data: { title: 'Begrippen', enabledLanguages: ['nl', 'de'], startPage: { title: { nl: 'Start' } } },
+  });
+  expect(created.status()).toBe(201);
+  const { expedition } = await created.json();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto(origin + '/expedities/' + course.id + '/bewerken?modus=vertalen&taal=de');
+  await page.goto(origin + '/expedities/' + expedition.id + '/bewerken?modus=vertalen&taal=de');
   const glossary = page.locator('#el-tr-glossary');
   const summary = glossary.locator('summary');
   const search = glossary.getByRole('searchbox');
