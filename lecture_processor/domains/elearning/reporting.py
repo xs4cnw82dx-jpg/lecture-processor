@@ -555,7 +555,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         kpi('workbook.summary.meetings', len(metrics.meetings))
         kpi('workbook.summary.livePeople', len(rows) - own)
         if metrics.presentation_times:
-            kpi('workbook.presentedSeconds', round(sum(metrics.presented.values()), 3), '#,##0.000',
+            kpi('workbook.presentedSeconds', round(sum(metrics.presented.values()), 3), 'General',
                 t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
     if own:
         kpi('workbook.summary.self', own)
@@ -633,7 +633,7 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
               ('workbook.summary.station', 'workbook.summary.total', 'workbook.summary.meetings', 'workbook.summary.nr'),
               ((name, metrics.presented_by_station.get(n), metrics.timed_meetings[n], n)
                for n, name in enumerate(names, 1)),
-              (None, '#,##0.000', '0', '0'), ('007ACC',), categories=4 if numbered else 1)
+              (None, 'General', '0', '0'), ('007ACC',), categories=4 if numbered else 1)
     if len(metrics.groups) > 1:
         names = [metrics.reader.group({'cohort': g['slug']}) for g in metrics.groups]
         numbered = len(names) > 6 or any(len(name) > 16 for name in names)
