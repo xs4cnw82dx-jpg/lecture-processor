@@ -54,13 +54,15 @@ test('typing in an open action menu jumps to the matching item', async ({ page }
   await expect(menu.getByRole('menuitem', { name: target, exact: true })).toBeFocused();
 });
 
-test('every keyboard stop on the overview shows the shared focus ring', async ({ page }) => {
+test('every keyboard stop on the overview shows the shared focus ring', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(origin + '/');
   await page.locator('main').waitFor();
+  // On macOS WebKit, Option+Tab includes links and buttons in keyboard navigation.
+  const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   const seen = [];
   for (let stop = 0; stop < 18; stop++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(next);
     const state = await page.evaluate(() => {
       const node = document.activeElement;
       if (!node || node === document.body) return null;
@@ -99,24 +101,67 @@ test('a long-running create action shows one announced busy state and returns to
   await expect(confirm).toBeEnabled();
 });
 
-test('Academy disclosures share one animated open state and keep native keyboard behaviour', async ({ page }) => {
-  await page.goto(origin + '/expedities');
-  const timing = await page.evaluate(() => {
-    const details = document.createElement('details');
-    details.id = 'probe';
-    details.innerHTML = '<summary>Meer uitleg</summary><p>Uitleg</p>';
-    document.querySelector('main').append(details);
-    const content = getComputedStyle(details, '::details-content');
-    return { duration: content.transitionDuration, property: content.transitionProperty };
+test('Academy disclosures animate normally and open immediately with reduced motion', async ({ page, request }) => {
+  const created = await request.post(origin + '/api/elearning/expeditions', {
+    headers: { Authorization: 'Bearer academy-preview-token' },
+    data: { title: 'Begrippen', enabledLanguages: ['nl', 'de'], startPage: { title: { nl: 'Start' } } },
   });
-  expect(timing.property).toContain('block-size');
-  expect(timing.duration.split(',')[0].trim()).toBe('0.18s');
-  const summary = page.locator('#probe > summary');
+  expect(created.status()).toBe(201);
+  const { expedition } = await created.json();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(origin + '/expedities/' + expedition.id + '/bewerken?modus=vertalen&taal=de');
+  const glossary = page.locator('#el-tr-glossary');
+  const summary = glossary.locator('summary');
+  const search = glossary.getByRole('searchbox');
+  await expect(summary).toBeVisible();
+  // Chromium animates the native details content. WebKit animates the element itself.
+  async function toggle() {
+    await glossary.evaluate(details => {
+      details.firstFrame = new Promise(resolve => {
+        details.addEventListener('click', () => requestAnimationFrame(() => {
+          if (CSS.supports('interpolate-size', 'allow-keywords')) {
+            const content = getComputedStyle(details, '::details-content');
+            resolve(content.transitionProperty.includes('block-size') ? parseFloat(content.transitionDuration) * 1000 : 0);
+          } else {
+            const resize = details.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.height));
+            resolve(resize?.effect.getTiming().duration || 0);
+          }
+        }), { once: true });
+      });
+    });
+    await summary.press('Enter');
+    return glossary.evaluate(details => details.firstFrame);
+  }
   await summary.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#probe')).toHaveAttribute('open', '');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#probe')).not.toHaveAttribute('open', '');
+  const native = await page.evaluate(() => CSS.supports('interpolate-size', 'allow-keywords'));
+  expect(await toggle()).toBe(native ? 180 : 240);
+  await expect(search).toBeVisible();
+  await expect(summary).toBeFocused();
+  await glossary.evaluate(async details => { await Promise.all(details.getAnimations().map(a => a.finished)); });
+  expect(await toggle()).toBe(180);
+  await expect(search).toBeHidden();
+  await expect(glossary).not.toHaveAttribute('open', '');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await toggle()).toBe(0);
+  await expect(search).toBeVisible();
+  expect(await toggle()).toBe(0);
+  await expect(search).toBeHidden();
+  await expect(summary).toBeFocused();
+  // The rounded panel clips its contents. A focused summary can still have an invisible outline.
+  const ring = await summary.evaluate(label => {
+    const panel = label.parentElement;
+    const style = getComputedStyle(label);
+    const width = parseFloat(style.outlineWidth);
+    const outside = width + parseFloat(style.outlineOffset);
+    const box = label.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    const space = Math.min(box.top - bounds.top, bounds.bottom - box.bottom,
+      box.left - bounds.left, bounds.right - box.right);
+    return { visible: label.matches(':focus-visible'), width, fits: outside <= space };
+  });
+  expect(ring.visible).toBe(true);
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(ring.fits).toBe(true);
 });
 
 test('an editor value picker opens as a listbox on the chosen value and jumps by typing', async ({ page }) => {

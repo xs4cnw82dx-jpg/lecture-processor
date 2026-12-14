@@ -189,6 +189,11 @@ html[lang="nl"] .ac-brand-signature { width: 129px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-rail-top, .ac-route, .ac-route span, .ac-fold svg { transition: none; }
+  /* The summary arrow and the expanding panel use different motion durations. */
+  [data-product="academy"] details {
+    --ac-motion-fast: 0s;
+    --ac-motion-medium: 0s;
+  }
 }
 :is([data-ac-drawer="open"],[data-ac-drawer="open"] body) { overflow: hidden; }
 .el-studio-body .ac-rail { display: none; }
