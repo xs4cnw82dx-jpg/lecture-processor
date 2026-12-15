@@ -10,7 +10,7 @@ const items = [
   ...row
 }));
 
-test('an author navigates the visible courses, opens permitted actions and reaches translation review', async ({page,academyOrigin}) => {
+test('an author navigates the visible courses, opens permitted actions and checks translated totals', async ({page,academyOrigin}) => {
   await prepareAcademyPage(page,academyOrigin);
   await page.route('**/api/elearning/expeditions',r => r.fulfill({json:{expeditions:items,canCreate:true,studioAdmin:false,folders:[]}}));
   await page.setViewportSize({width:1440,height:900});
@@ -47,10 +47,14 @@ test('an author navigates the visible courses, opens permitted actions and reach
   await expect(table).toHaveCount(0);
   await search.fill('Tweede');
   await expect(table.locator('tbody tr')).toHaveCount(1);
-  await expect(second.getByRole('link',{name:/DE · te controleren/})).toHaveAttribute('href','/expedities/b/bewerken?modus=vertalen&taal=de&filter=controleren');
+  const coverage = second.getByRole('button',{name:'DE 60%'});
+  await coverage.click();
+  await expect(second).toContainText('6 van 10 teksten vertaald');
+  await expect(second).not.toContainText('te controleren');
+  await coverage.click();
   await page.setViewportSize({width:390,height:844});
   await expect(second).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await title(second).press('Enter');
   await expect(page).toHaveURL(academyOrigin+'/expedities/b');
 });

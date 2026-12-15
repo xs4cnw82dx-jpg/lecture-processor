@@ -28,10 +28,6 @@
   --xc-av-navy-ink: #ffffff;
   --xc-pill-missing-bg: #fcf1d4;
   --xc-pill-missing-ink: #6e4e06;
-  --xc-pill-review-bg: #e0f0fb;
-  --xc-pill-review-ink: #0c4d7a;
-  --xc-pill-done-bg: #dff2e5;
-  --xc-pill-done-ink: #0f4c42;
   --xc-group-0: #116c59;
   --xc-group-1: #0c4d7a;
   --xc-group-2: #c9860a;
@@ -157,10 +153,6 @@
   --xc-av-navy-ink: #f2f8fc;
   --xc-pill-missing-bg: #453512;
   --xc-pill-missing-ink: #f7d77e;
-  --xc-pill-review-bg: #15344f;
-  --xc-pill-review-ink: #9ad0f8;
-  --xc-pill-done-bg: #14433a;
-  --xc-pill-done-ink: #8ce5c9;
   --xc-group-0: #5fd0ad;
   --xc-group-1: #7dc2f5;
   --xc-group-2: #f4c65c;
@@ -328,10 +320,7 @@
   border-bottom: 1px solid var(--xc-line);
   text-align: start;
 }
-.xc-translation-table th:nth-child(1) { width: 38%; }
-.xc-translation-table th:nth-child(2) { width: 36%; }
-.xc-translation-table th:nth-child(3) { width: 14%; }
-.xc-translation-table th:nth-child(4) { width: 12%; text-align: end; }
+.xc-translation-table th:last-child { width: 144px; text-align: end; }
 .xc-translation-table td {
   padding: 12px 14px;
   border-bottom: 1px solid var(--xc-line);
@@ -365,18 +354,6 @@
   line-clamp: 4;
   overflow: hidden;
 }
-.xc-tr-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 9px;
-  border-radius: var(--ac-radius-round);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.xc-tr-pill.is-missing { background: var(--xc-pill-missing-bg); color: var(--xc-pill-missing-ink); }
-.xc-tr-pill.is-review { background: var(--xc-pill-review-bg); color: var(--xc-pill-review-ink); }
-.xc-tr-pill.is-done { background: var(--xc-pill-done-bg); color: var(--xc-pill-done-ink); }
 .xc-translation-action { text-align: end; white-space: nowrap; }
 .xc-tr-edit-btn {
   display: inline-flex;
@@ -673,7 +650,6 @@
   .xc-translation-table td::before { content: attr(data-column); color: var(--xc-muted); font-size: var(--ac-type-caption); font-weight: 600; }
   .xc-translation-action { align-items: flex-start; }
   /* A status stays a chip, not a bar across the card. */
-  .xc-tr-pill { align-self: flex-start; }
 }
 /* The team table needs about 1100 px for its six columns on one line each. In a narrower panel (a phone, a
    tablet, a laptop with the navigation open) every person becomes a card, so names and addresses keep their room. */

@@ -277,13 +277,14 @@ test.describe('a phone', () => {
     expect(rows).toBe(1);
   });
 
-  test('a translation status stays a chip and the group explanation uses the full width', async ({ academyPage: page, academyOrigin, request }) => {
+  test('a translation action stays compact and the group explanation uses the full width', async ({ academyPage: page, academyOrigin, request }) => {
     const id = await createCourse(request, academyOrigin, 'Vertalen op de telefoon ' + Date.now());
     await page.goto(academyOrigin + '/expedities/' + id + '#vertalingen');
-    const pill = page.locator('.xc-tr-pill').first();
-    await expect(pill).toBeVisible();
-    const cell = await pill.evaluate(node => node.parentElement.getBoundingClientRect().width);
-    expect((await pill.boundingBox()).width).toBeLessThan(cell / 2);
+    const edit = page.locator('.xc-translation-row').first().getByRole('link');
+    await expect(edit).toHaveText('Vertalen');
+    const cell = await edit.evaluate(node => node.parentElement.getBoundingClientRect().width);
+    expect((await edit.boundingBox()).width).toBeLessThan(cell / 2);
+    await expect(page.getByRole('columnheader',{name:'Status'})).toHaveCount(0);
 
     await page.goto(academyOrigin + '/expedities/' + id + '#delen');
     const intro = page.getByText('Maak voor elke groep een eigen deelnemerslink');

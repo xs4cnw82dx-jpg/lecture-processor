@@ -61,6 +61,21 @@ def test_translation_sheet_includes_the_source_and_imports_the_edited_target(aca
     assert client.get(public).json['expedition']['modules'][0]['steps'][0]['title'] == TITLES
 
 
+@pytest.mark.parametrize('source,target', [('de', 'nl'), ('nl', 'de')])
+def test_translation_sheet_keeps_an_old_suggestion_without_counting_it_as_done(academy, source, target):
+    client = academy.client
+    eid, public = _publish(client, source=source)
+    original = _sheet(client, eid, target, source)
+    next(row for row in original if row['field_key'] == STEP_TITLE)['target_' + source] = 'A'
+    _import_sheet(client, eid, source, original)
+    after = _sheet(client, eid, source, target)
+    step = next(row for row in after if row['field_key'] == STEP_TITLE)
+    assert step['target_' + target] == TITLES[target]
+    assert step['status'] == 'untranslated'
+    assert {row['status'] for row in after} <= {'translated', 'untranslated'}
+    assert client.get(public).json['expedition']['enabledLanguages'] == [source]
+
+
 @pytest.mark.parametrize('primary,reference', [('de', 'nl'), ('nl', 'de')])
 def test_reversed_sheet_checks_the_visible_reference_before_replacing_the_course_text(academy, primary, reference):
     client = academy.client
