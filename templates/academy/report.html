@@ -154,6 +154,24 @@
   <script src="{{ url_for('static', filename=elearning_icons_js) }}"></script>
   <script src="{{ url_for('static', filename=elearning_report_charts_js) }}"></script>
 
+  <dialog class="el-dialog ac-time-target" id="academy-time-target" aria-labelledby="ac-target-title" aria-describedby="ac-target-description">
+    <div class="el-dialog-header">
+      <h2 id="ac-target-title"></h2>
+      <button type="button" class="xc-close" data-target-cancel aria-label="{{ tr('report.close') }}">×</button>
+    </div>
+    <form class="el-dialog-body">
+      <label for="ac-target-minutes">{{ tr('report.estimateMinutes') }}</label>
+      <input id="ac-target-minutes" type="number" inputmode="numeric" min="1" max="120" required autofocus aria-describedby="ac-target-description">
+      <p id="ac-target-description">{{ tr('report.estimateScope') }}</p>
+      <p role="alert" hidden></p>
+      <div class="ac-target-actions">
+        <button type="button" class="btn" data-target-remove>{{ tr('report.estimateRemove') }}</button>
+        <button type="button" class="btn" data-target-cancel>{{ xped_t('workspace.cancel') }}</button>
+        <button type="submit" class="btn primary">{{ tr('report.save') }}</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="el-dialog ac-reset-dialog" id="academy-reset-dialog" aria-labelledby="academy-reset-title" aria-describedby="academy-reset-course academy-reset-count academy-reset-description">
     <div class="el-dialog-header ac-reset-dialog-header">
       <h2 id="academy-reset-title"></h2>

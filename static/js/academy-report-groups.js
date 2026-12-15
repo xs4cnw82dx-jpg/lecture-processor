@@ -75,6 +75,7 @@
     var url = new URL(window.location.href);
     if (tab === 'overview') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab);
     window.history.replaceState(window.history.state, '', url);
+    if (options) options.showPart(tab);
     if (tab === 'compare') renderCompare();
     var moved = tabsEl.getBoundingClientRect().top - before;
     if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: 'instant' });
@@ -92,25 +93,38 @@
   showTab(new URLSearchParams(window.location.search).get('tab'));
 
   /* ---- Names ---- */
-  // Takes a meeting of the report, or only its id from an address. (Text has a built-in `at` of its own.)
+  // Format each date once per response. Formatting every other meeting for
+  // every row made the first paint quadratic on courses run frequently.
+  const meetingNames = new Map();
+  function indexMeetings(meetings) {
+    meetingNames.clear();
+    const labels = i18n.meetingLabels(meetings);
+    const byDate = new Map();
+    for (const meeting of meetings) {
+      const base = meetingBase(meeting);
+      if (!byDate.has(base)) byDate.set(base, []);
+      byDate.get(base).push(meeting);
+    }
+    for (const [base, sameMinute] of byDate) {
+      for (const meeting of sameMinute) {
+        const name = meeting.group && meeting.group !== 'default' ? options.groupName(meeting.group) : '';
+        const parts = name ? [name] : [];
+        if (labels.has(meeting.id)) parts.push(labels.get(meeting.id));
+        if (!parts.length) parts.push(uiText('report.countPeople', { count: Number(meeting.participants) || 0 }));
+        const label = sameMinute.length > 1 ? uiText('report.meetingWith', { name: base, detail: parts.join(' · ') }) : base;
+        meetingNames.set(meeting.id, label);
+      }
+    }
+  }
   function meetingName(given) {
-    var meeting = typeof given === 'string' ? ((data && data.meetings) || []).find(function (entry) { return entry.id === given; }) || { id: given } : given;
-    var base = meetingBase(meeting);
-    // Meetings that started in the same minute are told apart by their group or their size.
-    var same = ((data && data.meetings) || []).filter(function (entry) { return entry.id !== meeting.id && meetingBase(entry) === base; });
-    if (!same.length) return base;
-    var group = meeting.group && meeting.group !== 'default' ? options.groupName(meeting.group) : '';
-    var sameGroup = same.some(function (entry) { return (entry.group || 'default') === (meeting.group || 'default'); });
-    if (group && !sameGroup) return uiText('report.meetingWith', { name: base, detail: group });
-    var detail = uiText('report.countPeople', { count: Number(meeting.participants) || 0 });
-    if (group) detail = group + ' · ' + detail;
-    return uiText('report.meetingWith', { name: base, detail: detail });
+    const meeting = typeof given === 'string' ? { id: given } : given;
+    return meetingNames.get(meeting.id) || meetingBase(meeting);
   }
   function meetingBase(meeting) {
     var day = /^live-(\d{4})(\d{2})(\d{2})-/.exec(meeting.id);
     var at = meeting.at ? new Date(meeting.at * 1000) : day && new Date(day[1] + '-' + day[2] + '-' + day[3] + 'T12:00:00');
     if (!at) return String(meeting.id);
-    var format = { day: 'numeric', month: 'long', year: 'numeric' };
+    var format = { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' };
     if (meeting.at) Object.assign(format, { hour: '2-digit', minute: '2-digit' });
     return uiText('report.meetingOn', { date: i18n.date(at, format) });
   }
@@ -625,6 +639,7 @@
     questions: layoutQuestions,
     render: function (fresh) {
       data = fresh;
+      indexMeetings(data.meetings || []);
       columnCache.clear();
       renderMeetings();
       if (dialog.open) renderGroups();
@@ -632,6 +647,7 @@
     },
     reset: function () {
       data = null;
+      meetingNames.clear();
       compare = { by: 'group', chosen: null, ask: compare.ask + 1, colours: {} };
       columnCache.clear();
       meetingsEl.hidden = true;

@@ -10,14 +10,16 @@
   const local = value => root.XpedElearningModel.getLocalized(value, i18n.language, state.expedition.defaultLanguage);
   const host = document.getElementById('academy-station-report');
   const dialog = document.getElementById('academy-step-details');
+  const target = document.getElementById('academy-time-target');
   const columns = [
     ['name', uiText('report.stationOrStep')],
     ['reached', uiText('report.reached')],
     ['continued', uiText('report.continued')],
     ['lost', uiText('report.stopped')],
-    ['time', uiText('report.medianTime')],
+    ['time', uiText('Median active time')],
     ['estimatedMinutes', uiText('report.estimate')],
     ['delta', uiText('report.difference')],
+    ['presentationSeconds', uiText('report.roomTime')],
     ['score', uiText('report.correct')],
     ['comments', uiText('report.comments')],
   ];
@@ -122,10 +124,13 @@
     const add = (k, v) => { metrics.append(el('dt', '', k), el('dd', '', v)); };
     add(uiText('report.reached'), num(current.reached) + ' / ' + num(state.summary.totalSessions) + ' (' + pct(current.reached, state.summary.totalSessions) + ')');
     if (current.previousReached != null) add(dropLabel, drop(current));
-    add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.ownReached ?? current.reached));
-    add(uiText('Median active time'), current.time ? duration(current.time.median) + ' · P25–P75 ' + duration(current.time.p25) + '–' + duration(current.time.p75) + ' · n = ' + num(current.time.count) : '—');
+    if (callbacks.mode.self) add(uiText('report.continued'), num(current.continued) + ' / ' + num(current.ownReached ?? current.reached));
+    if (callbacks.mode.self) add(uiText('Median active time'), current.time ? duration(current.time.median) + ' · P25–P75 ' + duration(current.time.p25) + '–' + duration(current.time.p75) + ' · n = ' + num(current.time.count) : '—');
     add(uiText('report.correct'), num(current.correctAnswers) + ' / ' + num(current.gradedAnswers));
-    body.append(metrics, timeDistribution(current));
+    if (callbacks.mode.live) add(uiText('report.roomTime'), duration(current.presentationSeconds));
+    body.append(metrics);
+    if (callbacks.mode.self) body.append(timeDistribution(current));
+    callbacks.ensureQuestions();
     const results = Array.from(document.querySelectorAll('#el-resp-blocks > [data-step]')).filter(card => card.dataset.step === id);
     if (results.length) {
       body.append(el('h3', '', uiText('Responses')));
@@ -164,105 +169,115 @@
     return row[key];
   }
 
-  function cells(tr, row, name, isStation) {
+  function cells(tr, row, name, visibleColumns) {
     tr.insertCell().append(name);
     const diff = sortValue(row, 'delta');
-    const values = [
-      num(row.reached),
-      num(row.continued),
-      num(row.lost ?? (row.reached - row.continued)),
-      duration(row.time?.median),
-      row.estimatedMinutes ? num(row.estimatedMinutes) + ' min' : '—',
-      diff == null ? '—' : (diff < 0 ? '−' : '+') + duration(Math.abs(diff)),
-      pct(row.correctAnswers, row.gradedAnswers),
-      num(row.comments),
-    ];
-    values.forEach((value, idx) => {
+    const values = {
+      reached: num(row.reached),
+      continued: num(row.continued),
+      lost: num(row.lost ?? (row.reached - row.continued)),
+      time: duration(row.time?.median),
+      presentationSeconds: duration(row.presentationSeconds),
+      estimatedMinutes: row.estimatedMinutes ? i18n.duration(row.estimatedMinutes * 60) : '—',
+      delta: diff == null ? '—' : (diff < 0 ? '−' : diff > 0 ? '+' : '') + duration(Math.abs(diff)),
+      score: pct(row.correctAnswers, row.gradedAnswers),
+      comments: num(row.comments),
+    };
+    visibleColumns.slice(1).forEach(([key, label]) => {
       const td = tr.insertCell();
-      if (idx === 4 && isStation && typeof callbacks.onUpdateEstimate === 'function') {
+      td.dataset.label = label;
+      td.dataset.column = key;
+      if (key === 'estimatedMinutes') {
         const btn = el('button');
         btn.type = 'button';
-        btn.className = 'ac-estimate-btn';
-        btn.dataset.focusKey = 'est-' + row.moduleId;
-        btn.title = uiText('report.editEstimate');
-        btn.setAttribute('aria-label', uiText('report.editEstimate') + ' · ' + local(row.moduleTitle));
-        btn.append(el('span', '', value));
-        const svgNS = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('viewBox', '0 0 16 16');
-        svg.setAttribute('width', '12');
-        svg.setAttribute('height', '12');
-        svg.setAttribute('aria-hidden', 'true');
-        svg.setAttribute('fill', 'none');
-        svg.setAttribute('stroke', 'currentColor');
-        svg.setAttribute('stroke-width', '1.6');
-        svg.setAttribute('stroke-linecap', 'round');
-        svg.setAttribute('stroke-linejoin', 'round');
-        const p1 = document.createElementNS(svgNS, 'path');
-        p1.setAttribute('d', 'M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6l-3 .8.8-3 7.9-7.7Z');
-        svg.append(p1);
-        btn.append(svg);
-        btn.addEventListener('click', () => startEstimateEdit(td, row));
+        btn.className = 'ac-estimate-btn' + (row.estimatedMinutes ? '' : ' is-unset');
+        btn.dataset.focusKey = row.stepId ? 'step-est-' + row.stepId : 'est-' + row.moduleId;
+        const action = row.estimatedMinutes ? uiText('report.editEstimate') : uiText('report.estimateAdd');
+        const title = action + ' · ' + local(row.stepTitle || row.moduleTitle);
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-label', title + (row.estimatedMinutes ? ' · ' + values[key] : ''));
+        btn.append(el('span', '', row.estimatedMinutes ? values[key] : uiText('report.setMinutes')),
+          root.XpedElearningIcons.icon(row.estimatedMinutes ? 'pencil' : 'plus', 14));
+        btn.addEventListener('click', () => startEstimateEdit(row, title, btn.dataset.focusKey));
         td.append(btn);
       } else {
-        td.textContent = value;
+        td.textContent = values[key];
       }
     });
   }
 
-  function startEstimateEdit(td, row) {
-    const form = el('form');
-    form.className = 'ac-inline-estimate';
-    const input = el('input');
-    input.type = 'number';
-    input.min = '1';
-    input.max = '120';
-    input.step = '1';
-    input.required = true;
-    input.value = String(row.estimatedMinutes || 5);
-    input.setAttribute('aria-label', uiText('report.estimateMinutes'));
-    const save = el('button', '', uiText('report.save'));
-    save.type = 'submit';
-    save.className = 'btn small primary';
-    const cancel = button('×', () => stations('est-' + row.moduleId));
-    cancel.className = 'btn small';
-    cancel.setAttribute('aria-label', uiText('Cancel'));
-    form.append(input, save, cancel);
-    form.addEventListener('keydown', event => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        stations('est-' + row.moduleId);
-      }
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const minutes = parseInt(input.value, 10);
-      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
-        input.focus();
-        return;
-      }
-      input.disabled = save.disabled = cancel.disabled = true;
+  target.addEventListener('close', () => {
+    if (target.open) return;
+    target.querySelector('h2').textContent = '';
+    target.querySelector('input').value = '';
+    target.querySelector('[role=alert]').textContent = '';
+    target.querySelector('form').onsubmit = null;
+    target.querySelector('[data-target-remove]').onclick = null;
+  });
+
+  function startEstimateEdit(row, title, focusKey) {
+    const form = target.querySelector('form');
+    const input = form.querySelector('input');
+    const clear = form.querySelector('[data-target-remove]');
+    const error = form.querySelector('[role=alert]');
+    const original = state;
+    target.querySelector('h2').textContent = title;
+    input.value = String(row.estimatedMinutes || '');
+    clear.hidden = !row.stepId || !row.estimatedMinutes;
+    error.hidden = true;
+    const busy = saving => {
+      target.querySelectorAll('input, button').forEach(control => { control.disabled = saving; });
+      target.oncancel = saving ? event => event.preventDefault() : null;
+    };
+    busy(false);
+    async function apply(minutes) {
+      busy(true);
       try {
-        const saved = await callbacks.onUpdateEstimate(row.moduleId, minutes);
-        row.estimatedMinutes = saved;
-        stations('est-' + row.moduleId);
+        await callbacks.onUpdateEstimate(row, minutes);
+        if (state !== original) return;
+        target.close();
+        stations(focusKey);
       } catch (err) {
-        input.disabled = save.disabled = cancel.disabled = false;
-        if (root.Xped?.ux?.toast) root.Xped.ux.toast(err.message, { type: 'error' });
+        if (state !== original) return;
+        busy(false);
+        error.textContent = err.message;
+        error.hidden = false;
         input.focus();
       }
-    });
-    td.replaceChildren(form);
-    input.focus();
+    }
+    target.querySelectorAll('[data-target-cancel]').forEach(control => { control.onclick = () => target.close(); });
+    clear.onclick = () => apply(null);
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!input.disabled && form.reportValidity()) apply(input.valueAsNumber);
+    };
+    target.showModal();
     input.select();
   }
 
   function stations(focusKey) {
     const title = el('h2', '', uiText('report.compareStations'));
-    const data = table(columns.map(entry => entry[1]));
-    data.createCaption().textContent = uiText('report.stationResults');
-    columns.forEach(([key, label], index) => {
+    const { self, live, targets } = callbacks.mode;
+    const visible = columns.filter(([key]) => {
+      if (key === 'presentationSeconds') return live;
+      if (key === 'time' || key === 'continued' || key === 'lost') return self;
+      if (key === 'delta' || key === 'estimatedMinutes') return targets;
+      return true;
+    });
+    const data = table(visible.map(entry => entry[1]));
+    const sorted = visible.find(([key]) => key === sort);
+    const sortLabel = uiText('report.sortStations') + (sorted ? ' · ' + sorted[1] + (descending ? ' ↓' : ' ↑') : '');
+    const mobileSort = button(sortLabel, () => {
+      mobileSort.setAttribute('aria-expanded', String(mobileSort.getAttribute('aria-expanded') !== 'true'));
+    });
+    mobileSort.className = 'btn small ac-table-sort';
+    mobileSort.setAttribute('aria-expanded', String(!!focusKey?.startsWith('sort-')));
+    mobileSort.setAttribute('aria-controls', 'ac-station-headers');
+    data.tHead.id = 'ac-station-headers';
+    data.setAttribute('aria-label', uiText('report.stationResults'));
+    visible.forEach(([key, label], index) => {
       const th = data.tHead.rows[0].cells[index];
+      th.dataset.column = key;
       const trigger = button(label, () => {
         descending = sort === key ? !descending : !['name', 'time','estimatedMinutes'].includes(key);
         sort = key;
@@ -275,7 +290,7 @@
       if (sort === key) th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
     });
     const items = [...state.stations];
-    if (sort) items.sort((a, b) => {
+    if (visible.some(([key]) => key === sort)) items.sort((a, b) => {
       const x = sortValue(a, sort), y = sortValue(b, sort);
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
       return (typeof x === 'string' ? x.localeCompare(y, i18n.language) : x - y) * (descending ? -1 : 1);
@@ -288,39 +303,56 @@
       trigger.setAttribute('aria-label', local(row.moduleTitle));
       trigger.dataset.focusKey = row.moduleId;
       trigger.setAttribute('aria-expanded', String(expanded.has(row.moduleId)));
-      cells(data.tBodies[0].insertRow(), row, trigger, true);
+      cells(data.tBodies[0].insertRow(), row, trigger, visible);
       if (expanded.has(row.moduleId)) {
-        state.funnel.filter(step => step.moduleId === row.moduleId).forEach(step => {
+        state.funnel.filter(step => step.moduleId === row.moduleId).forEach((step, index) => {
           const tr = data.tBodies[0].insertRow();
           tr.className = 'academy-step-line';
-          cells(tr, step, button(local(step.stepTitle), () => openStep(step.stepId)), false);
+          const title = local(step.stepTitle);
+          const open = button(title, () => openStep(step.stepId));
+          open.setAttribute('aria-label', title);
+          open.setAttribute('aria-haspopup', 'dialog');
+          const number = el('span', 'ac-step-number', num(index + 1));
+          number.setAttribute('aria-hidden', 'true');
+          open.prepend(number);
+          cells(tr, step, open, visible);
         });
       }
     }
     const scroller = el('div');
     scroller.className = 'academy-report-scroll';
-    scroller.tabIndex = 0;
     scroller.setAttribute('role','region');
     scroller.setAttribute('aria-label',title.textContent);
-    scroller.append(data);
+    scroller.append(mobileSort, data);
     const definitions = el('details');
     definitions.append(el('summary', '', uiText('report.definitionTitle')),
       el('p', '', uiText('report.reachDefinition')));
-    host.replaceChildren(title, scroller, definitions);
+    const prior = host.querySelector('.academy-report-scroll')?.scrollLeft;
+    host.replaceChildren(title);
+    if (targets) host.append(el('p', 'ac-target-note', uiText('report.targetNote')));
+    host.append(scroller, definitions);
+    if (prior && focusKey) scroller.scrollLeft = prior;
     host.hidden = !items.length;
     if (focusKey) Array.from(host.querySelectorAll('[data-focus-key]')).find(n=>n.dataset.focusKey===focusKey)?.focus();
   }
 
-  function render(data, opts) {
+  function setData(data, opts) {
+    if (dialog.open) dialog.close();
+    if (target.open) target.close();
     state = data;
-    callbacks = opts || {};
+    callbacks = opts;
+    host.replaceChildren();
+  }
+  function renderProgress() {
     stations();
     const funnel = document.getElementById('el-resp-funnel');
     const reachTable = tableToggle(uiText('report.stepReach'),
       [uiText('Step'), uiText('report.allSessionsShare'), uiText('report.previousReached'), dropLabel],
-      data.funnel.map(step => [local(step.stepTitle), withShare(step.reached, data.summary.totalSessions),
+      state.funnel.map(step => [local(step.stepTitle), withShare(step.reached, state.summary.totalSessions),
         step.previousReached == null ? '—' : num(step.previousReached), drop(step)]));
     funnel.append(reachTable);
+  }
+  function decorateQuestions() {
     for (const card of document.querySelectorAll('#el-resp-blocks > [data-step]')) {
       const rows = Array.from(card.querySelectorAll('.el-chart-row'), r => [r.querySelector('.el-chart-label')?.textContent || '',r.querySelector('.el-chart-value')?.textContent || '']);
       if (rows.length) card.append(tableToggle(card.querySelector('h2, h3')?.textContent || '',[uiText('report.answer'),uiText('report.answerShare')],rows));
@@ -332,8 +364,10 @@
     host.hidden = true;
     host.replaceChildren();
     dialog.querySelector('[data-detail-body]').replaceChildren();
+    if (target.open) target.close();
+    callbacks = {};
     expanded.clear();
     state = null;
   }
-  root.Xped.reportDetails = { render, openStep, reset };
+  root.Xped.reportDetails = { setData, renderProgress, decorateQuestions, openStep, reset };
 })(window);
