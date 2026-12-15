@@ -256,10 +256,10 @@ def _within(prefix, raw, skip, normalize, *args):
         raise
 
 
-def _normalize_with_size_policy(raw, policy):
+def _normalize_with_size_policy(raw, policy, step_estimates):
     token = _size_policy.set(policy)
     try:
-        return _within([], raw, ('modules',), normalize_expedition_payload, raw)
+        return _within([], raw, ('modules',), normalize_expedition_payload, raw, step_estimates)
     finally:
         _size_policy.reset(token)
 
@@ -358,7 +358,8 @@ def _kept_title(raw: dict, stored: object) -> str:
     return safe_text(start_title, 200).strip() or UNTITLED_COURSE[lang]
 
 
-def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False) -> dict:
+def validate_authored_expedition(raw: object, stored: object = None, *, unique_ids=False, keep_title=False,
+                                 step_estimates=False) -> dict:
     """Check a save against the authoring limits. Drawing code the stored course already holds is kept as it is.
 
     With `keep_title` (Academy), a course sent without a name keeps the name it had instead of an English
@@ -376,7 +377,7 @@ def validate_authored_expedition(raw: object, stored: object = None, *, unique_i
             raw = {**raw, 'localizedTitle': titles}
         if isinstance(raw, dict) and isinstance(stored, dict):
             raw = _with_stored_notes(raw, stored)
-        course = _normalize_with_size_policy(raw, 'write')
+        course = _normalize_with_size_policy(raw, 'write', step_estimates)
         if unique_ids:
             require_unique_structure(course, stored)
         return course
@@ -413,8 +414,8 @@ def _with_stored_notes(raw: dict, stored: dict) -> dict:
         for module in raw['modules']]}
 
 
-def normalize_stored_for_export(raw: object) -> dict:
-    return _normalize_with_size_policy(raw, 'export')
+def normalize_stored_for_export(raw: object, *, step_estimates=False) -> dict:
+    return _normalize_with_size_policy(raw, 'export', step_estimates)
 
 
 def _apply_size_limit(value, limit, message, *, truncate_on_read=True, source=None, kind=None):
@@ -1304,7 +1305,13 @@ def slide_options(step: dict) -> dict:
     return {key: step[key] for key, choices in SLIDE_OPTIONS.items() if step.get(key) in choices}
 
 
-def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
+def validated_estimate(minutes: object) -> int:
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 120:
+        raise ElearningError('Choose an estimated time between 1 and 120 minutes.', 400)
+    return minutes
+
+
+def normalize_step(raw: object, default_lang: str = 'nl', step_estimates=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each step must be an object.', 400)
     sid = str(raw.get('id') or '').strip()
@@ -1348,6 +1355,9 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
         'blocks': blocks,
         'branching': branching,
     }
+    # Step targets are optional and independent of the station's estimate. Keep them through mode changes.
+    if step_estimates and raw.get('estimatedMinutes') is not None:
+        step_doc['estimatedMinutes'] = validated_estimate(raw['estimatedMinutes'])
     # Speaker notes per language. A plain text, as older courses store it, is in the course's language.
     notes = normalize_localized(raw.get('presenterNotes'), 4000, default_lang)
     if any(str(notes.get(lang) or '').strip() for lang in SUPPORTED_LANGUAGES):
@@ -1366,7 +1376,7 @@ def normalize_step(raw: object, default_lang: str = 'nl') -> dict:
     return step_doc
 
 
-def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
+def normalize_module(raw: object, default_lang: str = 'nl', step_estimates=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Each module must be an object.', 400)
     mid = str(raw.get('id') or '').strip()
@@ -1382,7 +1392,8 @@ def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
     raw_steps = raw.get('steps') if isinstance(raw.get('steps'), list) else []
     _apply_size_limit(raw_steps, MAX_STEPS_PER_MODULE, f'A module can hold at most {MAX_STEPS_PER_MODULE} steps.',
                       truncate_on_read=False)
-    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang) for index, s in enumerate(raw_steps)]
+    steps = [_within(['steps', index], s, ('blocks',), normalize_step, s, default_lang, step_estimates)
+             for index, s in enumerate(raw_steps)]
     return {
         'id': mid,
         'title': normalize_localized(raw.get('title'), 300, default_lang),
@@ -1396,7 +1407,7 @@ def normalize_module(raw: object, default_lang: str = 'nl') -> dict:
     }
 
 
-def normalize_expedition_payload(raw: object) -> dict:
+def normalize_expedition_payload(raw: object, step_estimates=False) -> dict:
     if not isinstance(raw, dict):
         raise ElearningError('Expedition payload must be a JSON object.', 400)
     default_lang = normalize_lang(raw.get('defaultLanguage', 'nl'))
@@ -1462,7 +1473,7 @@ def normalize_expedition_payload(raw: object) -> dict:
                       truncate_on_read=False)
     token = _other_languages.set(tuple(lang for lang in enabled if lang != default_lang))
     try:
-        modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang)
+        modules = [_within(['modules', index], m, ('steps',), normalize_module, m, default_lang, step_estimates)
                    for index, m in enumerate(raw_modules)]
     finally:
         _other_languages.reset(token)

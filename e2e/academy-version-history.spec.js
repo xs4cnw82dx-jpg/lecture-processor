@@ -46,6 +46,25 @@ async function courseWithHistory(request, origin, title) {
   return id;
 }
 
+test('adding and clearing a step target never suggests a zero-minute target in history', async ({ academyPage: page, academyOrigin, request }) => {
+  const made = await request.post(academyOrigin + '/api/elearning/expeditions', {
+    headers: AUTH,
+    data: { title: 'Tocht', modules: [{ id: 'm1', title: 'Begin', steps: [{ id: 's1', title: 'Vraag' }] }] },
+  });
+  expect(made.ok()).toBe(true);
+  const { expedition: { id } } = await made.json();
+  const url = academyOrigin + '/api/academy/courses/' + id + '/stations/m1/steps/s1/estimate';
+  await daysBack(request, academyOrigin, id, 2);
+  expect((await request.post(url, { headers: AUTH, data: { estimatedMinutes: 3 } })).ok()).toBe(true);
+  await daysBack(request, academyOrigin, id, 1);
+  expect((await request.post(url, { headers: AUTH, data: { estimatedMinutes: null } })).ok()).toBe(true);
+  await page.goto(academyOrigin + '/expedities/' + id + '#versies');
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toContainText('Geschatte tijd: 3 → — min.');
+  await page.getByRole('tablist', { name: 'Bewaarde dagen' }).getByRole('tab').nth(1).click();
+  await expect(panel).toContainText('Geschatte tijd: — → 3 min.');
+});
+
 test('the course page keeps a version per edited day, shows what changed per step and copies a version', async ({ academyPage: page, academyOrigin, request }) => {
   const id = await courseWithHistory(request, academyOrigin, 'Pijn in de wijk');
   await page.setViewportSize({ width: 1280, height: 900 });

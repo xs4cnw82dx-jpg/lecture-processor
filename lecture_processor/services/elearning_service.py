@@ -660,7 +660,7 @@ def preview_import(runtime):
         for step in module['steps']:
             if not isinstance(step, dict) or not isinstance(step.get('blocks'), list):
                 raise model.ElearningError('Each imported step must contain a list of blocks.', 400)
-    course = model.validate_authored_expedition(raw, unique_ids=True)
+    course = model.validate_authored_expedition(raw, unique_ids=True, step_estimates=current_app.config.get('XPED_ACADEMY'))
     if model.media_ids(course):
         raise model.ElearningError('This JSON references uploaded files. Duplicate the original expedition to include its media, or remove these references before importing.', 400)
     return jsonify(title=course['title'], enabledLanguages=course['enabledLanguages'],
@@ -673,7 +673,7 @@ def create_expedition(runtime):
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
         academy = current_app.config.get('XPED_ACADEMY')
-        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy)
+        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, step_estimates=academy)
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -832,7 +832,7 @@ def save_expedition(runtime, expedition_id: str):
         body = payload()
         academy = current_app.config.get('XPED_ACADEMY')
         normalized = _once(validated, lambda: model.validate_authored_expedition(
-            body, current, unique_ids=academy, keep_title=academy))
+            body, current, unique_ids=academy, keep_title=academy, step_estimates=academy))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -900,8 +900,8 @@ def duplicate_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
     _require_author(runtime, user)
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
-    copy_payload = model.normalize_expedition_payload(exp)
     academy = current_app.config.get('XPED_ACADEMY')
+    copy_payload = model.normalize_expedition_payload(exp, step_estimates=academy)
     if academy:
         model.require_unique_structure(copy_payload)
         options = request_json()
@@ -1048,11 +1048,12 @@ def export_course_content(runtime, expedition_id: str):
     lang = course.get('defaultLanguage', 'nl')
     titles[lang] = course.get('title') or titles.get(lang) or 'Untitled Expedition'
     raw = {**course, 'title': titles}
+    academy = current_app.config.get('XPED_ACADEMY')
     try:
-        content = model.validate_authored_expedition(raw)
+        content = model.validate_authored_expedition(raw, step_estimates=academy)
         exceeds_limits = False
     except model.CourseSizeLimit:
-        content = model.normalize_stored_for_export(raw)
+        content = model.normalize_stored_for_export(raw, step_estimates=academy)
         exceeds_limits = True
     excluded_uploads = len(model.media_ids(content))
     for ref in model.media_refs(content):
@@ -1071,7 +1072,7 @@ def export_course_content(runtime, expedition_id: str):
         # An oversized author note or design brief was removed from this download.
         # Only flag the material if its portable fields still exceed an import limit.
         try:
-            model.validate_authored_expedition(content)
+            model.validate_authored_expedition(content, step_estimates=academy)
             exceeds_limits = False
         except model.CourseSizeLimit:
             pass
