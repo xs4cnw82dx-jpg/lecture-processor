@@ -460,6 +460,69 @@ test('reverse editing retires an outdated reference and copy action on save with
   await expect(row.locator('.el-tr-source')).toHaveText('Mijn wijziging');
 });
 
+test('the room uses the same current anonymity notice in the lobby and on a profile slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const draft = Model.createExpeditionPreset('blank', 'Bijeenkomst', 'nl', { academy: true });
+  draft.deliveryMode = 'presentation';
+  draft.enabledLanguages = ['nl', 'de'];
+  draft.startPage.anonymousNotice = { nl: 'Huidige uitleg', de: 'OLD NOTICE', _review: { de: true } };
+  draft.modules[0].steps[0].blocks = [Model.createBlock('profile_form')];
+  const response = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
+  expect(response.status()).toBe(201);
+  const { id } = (await response.json()).expedition;
+  await page.goto(academyOrigin + '/expedities/' + id + '/bewerken?modus=voorbeeld');
+  await page.locator('#el-preview-lang-host [aria-haspopup]').first().click();
+  await page.getByRole('option', { name: /DE/ }).first().click();
+  await page.getByRole('radio', { name: 'Wachtscherm' }).click();
+  const container = page.locator('#el-preview-container');
+  await expect(container.locator('.xp-anonymous-text')).toHaveText('Huidige uitleg');
+  await page.locator('.el-beamer-bar').getByRole('button', { name: 'Weiter' }).click();
+  await expect(container.locator('.xp-slide .xp-anonymous-text')).toHaveText('Huidige uitleg');
+});
+
+for (const primary of ['nl', 'de']) {
+  test('clearing an original retires the earlier translation in the open preview after autosave in ' + primary, async ({ academyPage: page, academyOrigin, request }) => {
+    const other = primary === 'nl' ? 'de' : 'nl';
+    if (primary === 'de') await page.setViewportSize({ width: 375, height: 667 });
+    const draft = Model.createExpeditionPreset('blank', 'Origineel', primary, { academy: true });
+    draft.enabledLanguages = ['nl', 'de'];
+    draft.startPage.subtitle = { [primary]: 'Eigen tekst', [other]: 'Earlier wording' };
+    const response = await request.post(academyOrigin + '/api/elearning/expeditions', { headers, data: draft });
+    expect(response.status()).toBe(201);
+    const { id } = (await response.json()).expedition;
+    await page.goto(academyOrigin + '/expedities/' + id + '/bewerken?modus=vertalen&taal=' + other);
+    await page.locator('#el-tr-swap').click();
+    const input = page.locator(subtitle + ' textarea');
+    const preview = page.locator('#el-tr-preview-pane');
+    await input.focus();
+    if (primary === 'nl') await expect(preview).toContainText('Eigen tekst');
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    const sheet = page.locator('#el-tr-preview-dialog');
+    if (primary === 'de') await page.route('**/' + id + '/translations', async route => {
+      await hold;
+      await route.continue();
+    });
+    const saved = page.waitForResponse('**/' + id + '/translations');
+    await input.fill('');
+    if (primary === 'de') {
+      try {
+        await page.locator(subtitle + ' .el-tr-field-preview').click();
+        await expect(sheet.locator('#el-tr-sheet-stage')).toBeVisible();
+      } finally { release(); }
+    }
+    expect((await saved).ok()).toBeTruthy();
+    await expect(page.locator(subtitle + ' .el-tr-copy')).toBeHidden();
+    if (primary === 'de') {
+      await expect(sheet).not.toContainText('Earlier wording');
+      await page.keyboard.press('Escape');
+    }
+    await expect(input).toBeFocused();
+    if (primary === 'nl') await expect(preview).not.toContainText('Earlier wording');
+    await page.locator('#el-tr-swap').click();
+    await expect(page.locator(subtitle + ' .ac-tr-suggestion')).toContainText('Earlier wording');
+  });
+}
+
 test('the editor reserves 100% for fully translated courses', async ({ academyPage: page, academyOrigin, request }) => {
   const modules = Array.from({ length: 5 }, (_, i) => ({
     id: 'm' + i, title: { nl: 'Station', de: 'Modul' },

@@ -3155,7 +3155,10 @@
     uiText: uiText,
     lang: function () { return beamerLang || state.editLang; },
     courseLang: function () { return state.exp.defaultLanguage || 'nl'; },
-    course: function () { return state.exp; },
+    // Profile slides read the course notice separately from the step and lobby.
+    course: function () {
+      return academyUi && state.mode === 'preview' && state.exp ? window.XpedTranslation.preview(state.exp) : state.exp;
+    },
     assetUrl: assetUrl,
     setMediaSource: setMediaSource,
   });
@@ -8054,6 +8057,11 @@
       }
       if (academyUi && receivedOtherEdits) refreshTranslationContent();
       else refreshTranslationStatuses();
+      // Saving an original may retire the fallback already on screen. Leave the focused field in place.
+      if (academyUi && state.mode === 'translate' && target === state.exp.defaultLanguage) {
+        if (!receivedOtherEdits) renderTranslatePreview();
+        if (trSheetDialog?.open) renderTranslatePreviewInto(trSheetStage);
+      }
       // UX-066: Preserve structural undo history by rebasing localized strings instead of wiping undoStack
       if (academyUi && Object.keys(media).length) rebaseDrawingHistory(target, media);
       rebaseUndoStacksWithTranslations(state.exp, target, new Set(Object.keys(texts)), media);
