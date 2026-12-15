@@ -227,7 +227,6 @@
   .ac-planning td[data-label]::before, .academy-report-scroll td button.ac-cell-label { display: block; color: var(--theme-muted-strong); font: 500 .8rem/1.25 var(--ac-font); white-space: normal; overflow-wrap: anywhere; }
   .academy-report-scroll td button.ac-cell-label { min-height: 1.65rem; text-decoration: underline dotted var(--theme-control-border); text-underline-offset: .24em; }
   .ac-planning td[data-label]::before, .ac-cell-label::before { content: attr(data-label); }
-  .academy-report-scroll td .academy-metric-definition { white-space: normal; }
   .ac-planning tbody tr td[data-column=estimatedMinutes] { grid-column: 1 / -1; flex-direction: column; align-items: stretch; }
   .ac-planning .ac-plan-value { width: 100%; gap: .75rem; }
   .ac-planning .ac-plan-value button { min-height: 2.5rem; }

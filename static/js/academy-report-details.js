@@ -60,7 +60,7 @@
     if (!label || label.hasAttribute('aria-describedby')) return;
     const cell = label.parentElement;
     const { tip } = callbacks.metricHelp(cell.dataset.label, explanation(cell.dataset.column), 'span', label);
-    label.after(tip);
+    host.append(tip);
   }
   for (const event of ['focus', 'pointerenter', 'click']) host.addEventListener(event, prepareHint, true);
 
@@ -339,6 +339,8 @@
     mobileSort.setAttribute('aria-controls', 'ac-station-headers');
     data.tHead.id = 'ac-station-headers';
     data.setAttribute('aria-label', uiText('report.stationResults'));
+    // Keep descriptions separate from the sortable headings and copied table values.
+    const tips = document.createDocumentFragment();
     visible.forEach(([key, label], index) => {
       const th = data.tHead.rows[0].cells[index];
       th.dataset.column = key;
@@ -353,7 +355,7 @@
       th.replaceChildren(trigger);
       if (hints[key]) {
         const { tip } = callbacks.metricHelp(label, explanation(key), 'span', trigger);
-        th.append(tip);
+        tips.append(tip);
       }
       if (sort === key) th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
     });
@@ -408,7 +410,7 @@
         el('strong', '', uiText('report.planTotal', { time: i18n.duration(minutes * 60) })));
       host.append(intro);
     } else if (targets) host.append(el('p', 'ac-target-note', uiText('report.targetNote')));
-    host.append(scroller);
+    host.append(scroller, tips);
     if (prior && focusKey) scroller.scrollLeft = prior;
     host.hidden = !items.length;
     if (focusKey) Array.from(host.querySelectorAll('[data-focus-key]')).find(n=>n.dataset.focusKey===focusKey)?.focus();

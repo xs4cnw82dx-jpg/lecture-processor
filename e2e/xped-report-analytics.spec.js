@@ -169,7 +169,7 @@ for (const size of [{width:390,height:844},{width:1280,height:900}]) {
     await tab('Verloop');
     await page.locator('#academy-station-report').scrollIntoViewIfNeeded();
     if (size.width < 600) {
-      const scroller = page.getByRole('region', {name:'Vergelijk de stations'});
+      const scroller = page.getByRole('region', {name:'Stations en stappen'});
       // Every labelled value and its action fit on the phone without sideways scrolling.
       await scroller.getByRole('button', { name: 'Opening', exact: true }).click();
       const step = scroller.getByRole('row').filter({ hasText: 'Question' });
