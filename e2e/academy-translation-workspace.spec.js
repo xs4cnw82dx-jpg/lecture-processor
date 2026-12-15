@@ -392,3 +392,85 @@ test('the first visible back link already returns to the translations tab', asyn
   await expect(page).toHaveURL(editor.split('/bewerken')[0] + '#vertalingen');
   await expect(page.locator('#xc-vertalingen')).toBeVisible();
 });
+
+async function revisedCourse(origin, request, modules) {
+  const draft = {
+    title: 'Twee talen', deliveryMode: 'hybrid', defaultLanguage: 'nl', enabledLanguages: ['nl', 'de'],
+    startPage: {
+      title: { nl: 'Nieuwe titel', de: 'OLD TITLE', _review: { de: true } },
+      subtitle: { nl: '', de: 'OLD SUBTITLE', _review: { de: true } }
+    },
+    modules: modules || [{
+      id: 'm1', title: { nl: 'Nieuw station', de: 'OLD STATION', _review: { de: true } },
+      steps: [
+        { id: 's1', title: { nl: 'Eerste stap', de: 'Erster Schritt' }, blocks: [] },
+        { id: 's2', title: { nl: 'Tweede stap', de: 'OLD STEP', _review: { de: true } }, blocks: [] }
+      ]
+    }]
+  };
+  if (modules) delete draft.startPage;
+  const made = await request.post(origin + '/api/elearning/expeditions', { headers, data: draft });
+  expect(made.status()).toBe(201);
+  const { id } = (await made.json()).expedition;
+  return { editor: origin + '/expedities/' + id + '/bewerken', api: origin + '/api/elearning/expeditions/' + id };
+}
+
+test('full and live previews use current text in both languages and keep the selected slide', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor } = await revisedCourse(academyOrigin, request);
+  await page.goto(editor + '?modus=voorbeeld');
+  const preview = page.locator('#el-preview-container');
+  await expect(preview).toContainText('Nieuwe titel');
+  await expect(preview).not.toContainText('OLD');
+  await page.locator('#el-preview-lang-host [aria-haspopup]').first().click();
+  await page.getByRole('option', { name: /DE/ }).first().click();
+  await expect(preview).toContainText('Nieuw station');
+  await expect(preview).not.toContainText('OLD');
+  await page.getByRole('radio', { name: 'Tijdens de presentatie' }).click();
+  await page.getByRole('radio', { name: 'Wachtscherm' }).click();
+  await expect(preview.locator('.xp-lobby-title')).toHaveText('Nieuwe titel');
+  const next = page.locator('.el-beamer-bar').getByRole('button', { name: 'Weiter' });
+  await next.click();
+  await expect(preview.locator('.xp-slide-counter')).toHaveText('1 / 2');
+  await expect(preview).toContainText('Erster Schritt');
+  await next.click();
+  await expect(preview.locator('.xp-slide-counter')).toHaveText('2 / 2');
+  await expect(preview).toContainText('Tweede stap');
+  await expect(preview).not.toContainText('OLD');
+});
+
+test('reverse editing retires an outdated reference and copy action on save without losing the text', async ({ academyPage: page, academyOrigin, request }) => {
+  const { editor, api } = await revisedCourse(academyOrigin, request);
+  await page.goto(editor + '?modus=vertalen&taal=de');
+  await page.locator('#el-tr-swap').click();
+  await expect(page.locator('#el-tr-preview-stage')).toContainText('Nieuwe titel');
+  await expect(page.locator('#el-tr-preview-stage')).not.toContainText('OLD');
+  await expect(page.locator('[data-group-key="mod.m1"] summary')).toContainText('Nieuw station');
+  const row = page.locator('[data-field-key="mod.m1.stp.s1.title"]');
+  await expect(row.locator('.el-tr-source')).toHaveText('Erster Schritt');
+  const saved = page.waitForResponse(api + '/translations');
+  await row.locator('textarea').fill('Mijn wijziging');
+  await row.locator('textarea').press('Control+s');
+  expect((await saved).ok()).toBeTruthy();
+  await expect(row.locator('.el-tr-source')).toContainText('Nog geen vertaling');
+  await expect(row.locator('.el-tr-copy')).toBeHidden();
+  await expect(row.locator('textarea')).toHaveValue('Mijn wijziging');
+  await expect(row.locator('textarea')).toBeFocused();
+  await page.locator('#el-tr-swap').click();
+  await expect(row.locator('.ac-tr-suggestion')).toContainText('Erster Schritt');
+  await expect(row.locator('.el-tr-source')).toHaveText('Mijn wijziging');
+});
+
+test('the editor reserves 100% for fully translated courses', async ({ academyPage: page, academyOrigin, request }) => {
+  const modules = Array.from({ length: 5 }, (_, i) => ({
+    id: 'm' + i, title: { nl: 'Station', de: 'Modul' },
+    steps: Array.from({ length: 40 }, (_, j) => ({
+      id: 's' + i + '-' + j, blocks: [], title: i || j ? { nl: 'Stap', de: 'Schritt' }
+        : { nl: 'Nieuwe stap', de: 'Schritt', _review: { de: true } }
+    }))
+  }));
+  const { editor } = await revisedCourse(academyOrigin, request, modules);
+  await page.goto(editor);
+  await page.locator('#el-edit-lang-host [aria-haspopup]').first().click();
+  await expect(page.getByRole('option', { name: /Deutsch/ })).toContainText('99%');
+  await expect(page.getByRole('option', { name: /Nederlands/ })).toContainText('100%');
+});

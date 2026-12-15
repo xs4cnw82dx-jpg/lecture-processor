@@ -257,7 +257,7 @@
     var items = LANG_OPTIONS.map(function (item) {
       var other = item.value === 'nl' ? 'de' : 'nl';
       var stats = Model.getTranslationStats(Model.extractTranslationRows(state.exp, other, item.value));
-      var percent = stats.total ? academyUi.number(stats.translated / stats.total, {style:'percent'}) : '—';
+      var percent = stats.total ? academyUi.number(academyUi.translationPercent(stats.translated, stats.total) / 100, {style:'percent'}) : '—';
       var name = item.value.toUpperCase() + ' · ' + percent;
       return {value: item.value, label: item.label + ' · ' + percent, shortLabel: compact ? item.value.toUpperCase() : roomy ? contentLabel + ': ' + name : name, fullLabel: contentLabel + ': ' + name};
     });
@@ -7662,7 +7662,7 @@
     stageEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
 
     var ctx = state.trActiveContext;
-    var previewCourse = academyUi && state.trHasPrevious ? window.XpedTranslation.preview(state.exp, state.trTarget) : state.exp;
+    var previewCourse = academyUi && state.trHasPrevious ? window.XpedTranslation.preview(state.exp) : state.exp;
     var fallback = academyUi && stageEl.parentElement.querySelector('.ac-tr-fallback');
     if (fallback) fallback.hidden = true;
     // Only the Lecture Processor's interactive badges need to find fields by data object.
@@ -8438,7 +8438,7 @@
   function updateTranslationProgress(rows) {
     // Original text is not a completed translation. Keep the same course total in both directions.
     var reverse = academyUi && state.trTarget === state.exp.defaultLanguage;
-    if (academyUi) state.trHasPrevious = !reverse && rows.some(row => row.previous);
+    if (academyUi) state.trHasPrevious = rows.some(row => row.locObj._review);
     var language = reverse ? state.trSource : state.trTarget;
     if (reverse) rows = Model.extractTranslationRows(state.exp, state.trTarget, language);
     // A drawing with words counts once: done when it has a drawing for this language.
@@ -8471,15 +8471,41 @@
     badge.textContent = status === 'needs_review' ? uiText('Review') : (status === 'translated' ? uiText('Done') : uiText('Missing'));
   }
 
+  function translationGroupTitle(modId) {
+    var mod = state.exp.modules.find(m => m.id === modId);
+    var title = mod?.title;
+    if (academyUi && title?._review) {
+      title = window.XpedTranslation.preview({ defaultLanguage: state.exp.defaultLanguage, title }).title;
+    }
+    return Model.getLocalized(title, state.trSource, state.exp.defaultLanguage) || uiText('Station');
+  }
+
+  function emptyTranslationSource(source, copy) {
+    source.textContent = state.trSource === state.exp.defaultLanguage ? uiText('builder.noOriginal') : uiText('builder.noTranslation');
+    source.className = 'ac-tr-empty';
+    source.lang = academyUi.language;
+    copy.hidden = copy.disabled = true;
+  }
+
   function refreshTranslationStatuses() {
     var rows = academyUi ? window.XpedTranslation.fields(state, state.trLastActiveKey) : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget);
-    var byKey = new Map(rows.map(function (row) { return [row.key, row.status]; }));
+    var reverse = academyUi && state.trTarget === state.exp.defaultLanguage;
+    var byKey = new Map(rows.map(row => [row.key, row]));
     translateRowsEl.querySelectorAll('.el-tr-row').forEach(function (node) {
-      var status = byKey.get(node.dataset.fieldKey) || 'untranslated';
+      var row = byKey.get(node.dataset.fieldKey);
+      var status = row?.status || 'untranslated';
+      // Saving the original can retire the reference. Keep the active textarea and its selection intact.
+      if (reverse && !row?.source.trim()) {
+        emptyTranslationSource(node.querySelector('.el-tr-source > div'), node.querySelector('.el-tr-copy'));
+        node.querySelector('.ac-term-suggestions')?.remove();
+      }
       updateTranslationBadge(node, node.querySelector('.el-tr-status, .el-status-inline'), status);
       if (state.trFilter !== 'all' && status !== state.trFilter && !node.contains(document.activeElement)) node.remove();
     });
     translateRowsEl.querySelectorAll('.el-tr-group').forEach(function (group) {
+      if (reverse && group.dataset.groupKey !== 'startPage') {
+        group.querySelector('summary > span').textContent = translationGroupTitle(group.dataset.groupKey.split('.')[1]);
+      }
       var count = group.querySelectorAll('.el-tr-row').length;
       if (!count) group.remove();
       else group.querySelector('summary .xped-caption').textContent = count + (count === 1 ? uiText(' field') : uiText(' fields'));
@@ -8586,8 +8612,7 @@
         var modId = '';
         if (gKey !== 'startPage') {
           modId = gKey.split('.')[1];
-          var mod = (state.exp.modules || []).find(function (m) { return m.id === modId; });
-          title = mod ? (Model.getLocalized(mod.title, state.trSource, state.exp.defaultLanguage) || uiText('Station')) : uiText('Station');
+          title = translationGroupTitle(modId);
         }
         groupMap[gKey] = { key: gKey, title: title, modId: modId, rows: [] };
         groups.push(groupMap[gKey]);
@@ -8658,10 +8683,7 @@
         srcBox.className = 'el-tr-source';
         var srcPrimary = document.createElement('div');
         if (academyUi && !row.source.trim()) {
-          srcPrimary.textContent = state.trSource === state.exp.defaultLanguage ? uiText('builder.noOriginal') : uiText('builder.noTranslation');
-          srcPrimary.className = 'ac-tr-empty';
-          srcPrimary.lang = academyUi.language;
-          copySrc.hidden = true;
+          emptyTranslationSource(srcPrimary, copySrc);
         } else srcPrimary.textContent = row.source || uiText('(empty)');
         srcBox.appendChild(srcPrimary);
         // UX-064: Show 3rd-language reference only when enabled
@@ -8996,8 +9018,9 @@
 
   function renderPreviewMode() {
     if (!state.exp) return;
+    var course = academyUi ? window.XpedTranslation.preview(state.exp) : state.exp;
     var pLang = state.previewLang || state.editLang;
-    var defLang = state.exp.defaultLanguage || 'nl';
+    var defLang = course.defaultLanguage || 'nl';
     if (academyUi) {
       adoptPhonePosition();
       syncPreviewSituation();
@@ -9005,10 +9028,10 @@
     }
     var live = academyUi && previewSituation() === 'live';
     previewContainerEl.lang = pLang;
-    previewContainerEl.setAttribute('data-xped-theme', (state.exp.theme && state.exp.theme.preset) || 'xped-warm-sand');
+    previewContainerEl.setAttribute('data-xped-theme', (course.theme && course.theme.preset) || 'xped-warm-sand');
     var simulatePhone = updatePreviewWidth();
     previewContainerEl.textContent = '';
-    var visibleMods = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
+    var visibleMods = (course.modules || []).filter(function (m) { return m.visibleToLearners !== false; });
     previewTurn = { prev: null, next: null };
     if (phoneView) phoneView.hide();
     if (simulatePhone && phoneView) {
@@ -9043,7 +9066,7 @@
       return;
     }
     if (live) {
-      renderLivePreview(visibleMods, pLang);
+      renderLivePreview(course, visibleMods, pLang);
       return;
     }
 
@@ -9058,7 +9081,7 @@
       };
       if (visibleMods.length) previewTurn.next = startRoute;
       RouteMap.renderStartPage(previewContainerEl, {
-        exp: state.exp,
+        exp: course,
         lang: pLang,
         editable: false,
         completedModuleIds: state.previewPos.completedIds || [],
@@ -9076,7 +9099,7 @@
       return;
     }
 
-    var share = state.exp.share || {};
+    var share = course.share || {};
     // Before the first step, as in the participant's own page; in the Academy once for the laptop and the phone.
     if (state.previewPos.view === 'step' && share.collectResponses && !previewConsentChoice()) {
       RouteMap.renderConsent(previewContainerEl, pLang, visibleMods, { ...share, activeTimeDisclosure: !!academyUi }, function (choice) {
@@ -9100,7 +9123,7 @@
           renderPreviewMode();
         };
       }
-      var sumCard = RouteMap.renderSummaryCard(state.exp, state.previewPos.answers, pLang);
+      var sumCard = RouteMap.renderSummaryCard(course, state.previewPos.answers, pLang);
       sumCard.classList.add('anim-next');
       var sNav = document.createElement('div');
       sNav.className = 'el-player-nav';
@@ -10792,7 +10815,7 @@
   /* The bar the room sees above the slide on the beamer, as it stands there: the station, an example code,
      the participants of the example results and the number of the slide. On the waiting screen it names the
      programme and says so; on the closing screen it names the course. */
-  function beamerRoomBar(mod, step, language, view) {
+  function beamerRoomBar(mod, step, language, view, course, position) {
     var bar = document.createElement('header');
     bar.className = 'xp-stage-topbar';
     bar.setAttribute('aria-hidden', 'true');
@@ -10810,10 +10833,10 @@
     var station = document.createElement('span');
     station.className = 'xp-station-pill';
     station.dataset.domain = step ? Model.effectiveStepDomain(mod, step) || 'general' : 'general';
-    var courseTitle = Model.getLocalized(state.exp.startPage && state.exp.startPage.title, language, state.exp.defaultLanguage) || state.exp.title;
+    var courseTitle = Model.getLocalized(course.startPage && course.startPage.title, language, course.defaultLanguage) || course.title;
     station.textContent = view === 'start' ? uiText('presenter.brandTitle')
       : view === 'summary' ? courseTitle || uiText('presenter.brandTitle')
-        : Model.getLocalized(mod.title, language, state.exp.defaultLanguage) || state.exp.title || '';
+        : Model.getLocalized(mod.title, language, course.defaultLanguage) || course.title || '';
     brand.append(home, station);
     var meta = document.createElement('div');
     meta.className = 'xp-stage-meta';
@@ -10835,10 +10858,9 @@
       var people = document.createElement('span');
       people.className = 'xp-count-pill';
       people.textContent = uiText('presenter.participantsShort', { count: LIVE_PEOPLE });
-      var steps = liveRoute().map(function (entry) { return entry.step; });
       var counter = document.createElement('span');
       counter.className = 'xp-slide-counter';
-      counter.textContent = (steps.indexOf(step) + 1) + ' / ' + steps.length;
+      counter.textContent = position;
       meta.append(join, people, counter);
     }
     bar.append(brand, meta);
@@ -10848,18 +10870,11 @@
   // The example code of the preview's session. Real codes never have a B, so it never leads to someone's session.
   var LIVE_CODE = 'ABC234';
   var LIVE_PEOPLE = 24;
-  // The slides of the presentation, in the presenter's order: the steps of the stations participants see.
-  function liveRoute() {
-    return (state.exp.modules || []).reduce(function (list, mod) {
-      if (mod.visibleToLearners === false) return list;
-      return list.concat((mod.steps || []).map(function (step) { return { mod: mod, step: step }; }));
-    }, []);
-  }
-
   /* During the presentation the beamer goes from the waiting screen through every slide to the closing screen, as
-     the presenter does: no jumps after answers and no milestones in between. */
-  function renderLivePreview(visibleMods, language) {
-    var route = liveRoute();
+     the presenter does: no jumps after answers and no milestones in between. Use this same route for the slide
+     counter and adjacent pictures, including when a language fallback changes a slide. */
+  function renderLivePreview(course, visibleMods, language) {
+    var route = visibleMods.flatMap(mod => (mod.steps || []).map(step => ({ mod, step })));
     var pos = state.previewPos;
     var view = !route.length ? 'start' : pos.view === 'summary' || pos.view === 'start' ? pos.view : 'step';
     var mod = visibleMods[pos.modIdx];
@@ -10897,8 +10912,8 @@
       prev: function () { if (!prevBtn.disabled) prevBtn.click(); },
       next: function () { if (!nextBtn.disabled) nextBtn.click(); },
     };
-    if (view === 'step') renderBeamerPreview(route[at].mod, route[at].step, language, prevBtn, nextBtn);
-    else renderBeamerScreen(view, language, prevBtn, nextBtn);
+    if (view === 'step') renderBeamerPreview(course, route, at, language, prevBtn, nextBtn);
+    else renderBeamerScreen(course, view, language, prevBtn, nextBtn);
   }
 
   /* A presentation has no start page of its own: what the room sees before the first slide is the waiting screen.
@@ -10917,7 +10932,7 @@
     screen.className = 'xp-room el-beamer-screen';
     var host = document.createElement('div');
     host.className = 'el-beamer-host';
-    screen.append(beamerRoomBar(null, null, lang, 'start'), host);
+    screen.append(beamerRoomBar(null, null, lang, 'start', state.exp), host);
     // Whether the texts fit beside the QR code, as the bar below a slide says whether a step fits the beamer.
     var fitNote = document.createElement('span');
     fitNote.className = 'el-beamer-fit';
@@ -11016,13 +11031,13 @@
   }
 
   // The waiting screen with the code and the QR code, or the closing screen, as the presenter shows them.
-  function renderBeamerScreen(view, language, prevBtn, nextBtn) {
+  function renderBeamerScreen(course, view, language, prevBtn, nextBtn) {
     beamerLang = language;
     var screen = document.createElement('div');
     screen.className = 'xp-room el-beamer-screen';
     var host = document.createElement('div');
     host.className = 'el-beamer-host';
-    screen.append(beamerRoomBar(null, null, language, view), host);
+    screen.append(beamerRoomBar(null, null, language, view, course), host);
     var bar = document.createElement('div');
     bar.className = 'el-beamer-bar';
     bar.append(prevBtn, nextBtn);
@@ -11034,8 +11049,8 @@
       loadQR().then(function () { if (screen.isConnected) renderPreviewMode(); }, function () { /* The bar below still works. */ });
       return;
     }
-    var share = state.exp.share || {};
-    var node = view === 'start' ? beamerSlides.renderLobby(state.exp, { code: LIVE_CODE }, LIVE_PEOPLE)
+    var share = course.share || {};
+    var node = view === 'start' ? beamerSlides.renderLobby(course, { code: LIVE_CODE }, LIVE_PEOPLE)
       : beamerSlides.renderEnded({ resultsUrl: share.collectResponses ? Model.coursePaths(expeditionId).report : '' });
     // The presenter's buttons on the closing screen belong to the presenter, not to the preview.
     var actions = node.querySelector('.xp-ended-actions');
@@ -11044,14 +11059,15 @@
   }
 
   // The slide exactly as the beamer shows it. A slide that needs two screens shows them one after the other.
-  function renderBeamerPreview(mod, step, language, prevBtn, nextBtn) {
+  function renderBeamerPreview(course, route, at, language, prevBtn, nextBtn) {
+    var { mod, step } = route[at];
     beamerLang = language;
     // What the room sees on a 16:9 beamer: the bar above the slide, and the slide as wide as that screen makes it.
     var screen = document.createElement('div');
     screen.className = 'xp-room el-beamer-screen';
     var host = document.createElement('div');
     host.className = 'el-beamer-host';
-    screen.append(beamerRoomBar(mod, step, language), host);
+    screen.append(beamerRoomBar(mod, step, language, 'step', course, (at + 1) + ' / ' + route.length), host);
     var bar = document.createElement('div');
     bar.className = 'el-beamer-bar';
     var results = document.createElement('button');
@@ -11102,11 +11118,7 @@
     bar.append(prevBtn, results, nextBtn);
     results.hidden = !node.querySelector('.xp-live-chart-card');
     // The pictures of the step before and the two after are fetched and decoded before the author goes there.
-    var route = (state.exp.modules || []).filter(function (m) { return m.visibleToLearners !== false; }).reduce(function (list, m) {
-      return list.concat((m.steps || []).map(function (s) { return { mod: m, step: s }; }));
-    }, []);
-    var at = route.findIndex(function (entry) { return entry.step === step; });
-    beamerPictures.keep((at < 0 ? [] : [at - 1, at, at + 1, at + 2]).reduce(function (urls, i) {
+    beamerPictures.keep([at - 1, at, at + 1, at + 2].reduce(function (urls, i) {
       return i >= 0 && i < route.length ? urls.concat(beamerSlides.picturesOf(beamerSlide(route[i].mod, route[i].step))) : urls;
     }, []));
   }

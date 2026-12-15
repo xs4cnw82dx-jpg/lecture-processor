@@ -55,20 +55,22 @@
 
   // Never write a placeholder to the live course. Most courses have no stale
   // field and can be previewed as-is. On older courses copy only affected paths.
-  function preview(exp, target) {
+  function preview(exp) {
+    const primary = exp.defaultLanguage || 'nl';
     function current(value) {
       if (!value || typeof value !== 'object') return value;
-      if (value._review?.[target] && value[target]) return { ...value, [target]: '' };
       let copy = value;
       for (const key of Object.keys(value)) {
-        const child = current(value[key]);
+        // The player can fall back to another language when the original is empty.
+        const stale = key !== primary && value._review?.[key] && typeof value[key] === 'string';
+        const child = stale ? '' : current(value[key]);
         if (value[key] === child) continue;
         if (copy === value) copy = Array.isArray(value) ? value.slice() : { ...value };
         copy[key] = child;
       }
       return copy;
     }
-    return target === exp.defaultLanguage ? exp : current(exp);
+    return current(exp);
   }
 
   function create(state, hooks) {

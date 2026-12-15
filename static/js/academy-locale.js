@@ -72,6 +72,12 @@
   function number(value, options) { return new Intl.NumberFormat(locale, options).format(value); }
   // One date that cannot be read must not take the rest of the page with it.
   function date(value, options) { return Number.isNaN(new Date(value).getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hourCycle: 'h23', ...options }).format(value); }
+  // A rounded 100% should never conceal a remaining translation.
+  function translationPercent(done, total) {
+    if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0 || done <= 0) return 0;
+    return done >= total ? 100 : Math.min(99, Math.round(100 * done / total));
+  }
+
   function percent(value) {
     return Number.isFinite(value) ? number(value / 100, { style: 'percent', maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0 }) : '—';
   }
@@ -211,6 +217,6 @@
   };
   root.Xped.learnerPath = token => '/start/' + encodeURIComponent(token);
   root.Xped.translatorPath = token => '/vertalen/' + encodeURIComponent(token);
-  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
+  root.Xped.i18n = Object.freeze({ language, locale, copy, t, tIn, has, courseStatus, number, date, relative, percent, translationPercent, duration, searchKey, localizeCalendars, selectLabels, validationMessage, theme: () => selectedTheme, setLanguage, setTheme });
   root.Xped.dom = Object.freeze({ el });
 })(window);
