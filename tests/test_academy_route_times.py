@@ -135,7 +135,9 @@ def test_course_clock_uses_the_selected_meetings_once_each_and_never_uses_phone_
         result = _report(client, eid)
         assert result['summary']['ownPaceSessions'] == 1 and result['summary']['liveSessions'] == 5
         assert result['summary']['activeSeconds']['median'] == result['stations'][0]['time']['median'] == 67
-        assert result['funnel'][0]['time']['median'] == 67
+        assert result['funnel'][0]['time']['median'] == result['summary']['medianSeconds'] == 67
+        outline = client.get(f'{LIBRARY}/{eid}/outline-results', headers=ADMIN).json
+        assert outline['steps']['s1']['time']['median'] == 67
         for line in (result['summary'], result['stations'][0]):
             assert (line['presentationSeconds'], line['timedMeetings']) == (25.125, 2)
         assert [(step['presentationSeconds'], step['timedMeetings']) for step in result['funnel']] == [(20.125, 2), (5, 1)]
@@ -146,6 +148,7 @@ def test_course_clock_uses_the_selected_meetings_once_each_and_never_uses_phone_
         live = _report(client, eid, '?kind=live')
         assert live['summary']['presentationSeconds'] == 25.125
         assert live['summary']['timedSessions'] == 0 and live['stations'][0]['time'] is None
+        assert live['summary']['medianSeconds'] is None
         meeting = next(m['id'] for m in result['meetings'] if m['id'].endswith(code.lower()))
         single = _report(client, eid, '?meeting=' + meeting)
         assert single['summary']['presentationSeconds'] == 8 and single['funnel'][1]['presentationSeconds'] is None

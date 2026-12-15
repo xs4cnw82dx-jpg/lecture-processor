@@ -124,10 +124,10 @@ def test_results_views_count_hybrid_sessions_and_feedback_by_how_people_joined(s
 
     both = report()
     assert both['current']['sessions'] == 3 and both['current']['ownPaceSessions'] == 2
-    assert both['current']['medianSeconds'] == 60 and both['current']['completion'] == 100
+    assert both['current']['medianSeconds'] == 80 and both['current']['completion'] == 100
     live = report('&kind=live')
     assert live['current']['sessions'] == live['previous']['sessions'] == 1
-    assert live['current']['completion'] is None and live['current']['medianSeconds'] == 60
+    assert live['current']['completion'] is None and live['current']['medianSeconds'] is None
     assert [item['comment'] for item in live['feedback']] == ['60']
     own_pace = report('&kind=self&cohort=west')
     assert own_pace['current']['sessions'] == 1 and own_pace['previous']['sessions'] == 0

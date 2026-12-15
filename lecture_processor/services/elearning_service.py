@@ -2479,12 +2479,6 @@ def get_responses(runtime, expedition_id: str):
     # Someone in a live meeting answers questions but never finishes the course on their own.
     own_pace = [r for r in rows if not r.get('meeting')] if academy else rows
     completed_count = sum(1 for r in own_pace if r.get('completed'))
-    durations = [
-        max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
-        for r in rows
-        if r.get('started_at') and r.get('updated_at')
-    ]
-    median_sec = round(median(durations)) if durations else 0
 
     funnel = []
     block_stats = {}
@@ -2548,6 +2542,7 @@ def get_responses(runtime, expedition_id: str):
     if academy:
         summary_metrics, stations, _ = reporting.course_metrics(
             exp, rows, funnel, block_stats, _presentation_times(db, exp, rows))
+        median_sec = (summary_metrics['activeSeconds'] or {}).get('median')
         cohort_comparison = reporting.cohort_summary(exp, all_rows, request.args, stamp)
         extra = {
             'stations': stations,
@@ -2569,6 +2564,13 @@ def get_responses(runtime, expedition_id: str):
                 'pending': bool(reset.get('pending')),
                 'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
+    else:
+        durations = [
+            max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
+            for r in rows
+            if r.get('started_at') and r.get('updated_at')
+        ]
+        median_sec = round(median(durations)) if durations else 0
     course = {'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])}
     if academy:
         share = exp.get('share') or {}
@@ -2942,11 +2944,13 @@ def outline_results(runtime, expedition_id):
                                    for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
-                      fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds'))
+                      fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds', 'cohort', 'meeting', 'liveSessionCode'))
     visits = Counter()
     samples = {sid: [] for sid in ids}
     for row in rows:
         visits.update(set(row.get('visitedStepIds') or []))
+        if reporting.meeting_id(row):
+            continue
         for sid, seconds in reporting.measured_seconds(row).items():
             if sid in samples:
                 samples[sid].append(seconds)
