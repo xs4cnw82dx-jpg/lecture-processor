@@ -150,6 +150,15 @@
   // new document confirms access, even if an old hint is stale or incorrect.
   if (document.documentElement.dataset.product === 'academy') {
     const frame = document.documentElement;
+    // The head script runs before the optional Studio stylesheet, even on a
+    // cache hit. Neither the parser nor Firebase should wait for a font service.
+    if (document.querySelector('meta[name="academy-signin"]')) {
+      document.addEventListener('load', function enableWeights(event) {
+        if (event.target.id !== 'ac-studio-weights') return;
+        event.target.media = 'all';
+        document.removeEventListener('load', enableWeights, true);
+      }, true);
+    }
     try { frame.toggleAttribute('data-ac-folded', localStorage.getItem('xped.sidebar.compact') === '1'); }
     catch (_) { /* Keep the expanded sidebar. */ }
     const key = 'xped.sidebar.transition';
@@ -178,9 +187,10 @@
       const transfer = root === root.top && JSON.parse(sessionStorage.getItem(key));
       if (transfer) sessionStorage.removeItem(key);
       const remaining = transfer?.expires - Date.now();
-      // History and reload reuse the original referrer, which can be empty.
+      // Privacy settings can suppress the referrer even on a sidebar click.
+      // Reject known external referrals. History and reload reuse old referrers.
       const navigation = root.performance.getEntriesByType('navigation')[0]?.type;
-      const internal = document.referrer && new URL(document.referrer).origin === location.origin;
+      const internal = !document.referrer || new URL(document.referrer).origin === location.origin;
       if (transfer?.uid && remaining > 0 && remaining <= lifetime &&
           (internal || navigation === 'back_forward' || navigation === 'reload')) {
         preview = transfer;
