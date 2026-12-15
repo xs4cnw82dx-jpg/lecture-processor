@@ -16,6 +16,7 @@
       </div>
       <span class="el-status-inline is-live" role="status" id="el-tr-autosave"{% if academy_mode %} hidden{% endif %}>{{ tr("Saved") }}</span>
       {% if config.XPED_ACADEMY %}
+      <button type="button" class="el-btn el-btn-sm" id="el-tr-save-btn" hidden>{{ tr("Retry save") }}</button>
       <div class="ac-notice" id="academy-legacy-language" data-tone="info" hidden>
         <span class="ac-notice-text">{{ tr("builder.legacyEnglish") }}</span>
       </div>
@@ -28,7 +29,6 @@
         <div class="el-tr-pairing" role="group" aria-label="{{ tr('builder.translationDirection') }}">
           <div class="ac-tr-language">
             <span id="ac-tr-source-role"></span>
-            <button type="button" id="el-tr-open-edit" hidden>{{ tr('builder.originalInEditor') }}</button>
             <strong id="el-tr-source-host"></strong>
           </div>
           <span class="el-tr-arrow-host" id="el-tr-arrow-host" aria-hidden="true"></span>
@@ -58,7 +58,16 @@
         {% endif %}
         {% block reference_language %}{% endblock %}
         <button type="button" class="el-btn el-btn-sm{% if academy_mode %} el-btn-primary{% endif %}" id="el-tr-next-missing"{% if academy_mode %} aria-keyshortcuts="Control+Enter Meta+Enter" title="{{ tr('builder.nextTranslationShortcut') }}"{% endif %}>{{ tr("Next missing") }}</button>
+        {% if academy_mode %}
+        <button type="button" class="el-btn el-btn-sm" id="el-tr-toggle-preview" aria-expanded="true" aria-controls="el-tr-preview-pane">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M14 4v16"/><path class="ac-preview-arrow" d="m8 9 3 3-3 3"/>
+          </svg>
+          <span>{{ tr('builder.hidePreview') }}</span>
+        </button>
+        {% else %}
         <button type="button" class="el-btn el-btn-sm" id="el-tr-toggle-preview" aria-pressed="true">{{ tr("Live Preview") }}</button>
+        {% endif %}
         <details class="el-tr-transfer">
           <summary class="el-btn el-btn-sm">{% if academy_mode %}<span>{{ tr("builder.moreOptions") }}</span>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>{% else %}{{ tr("CSV files") }}{% endif %}</summary>
@@ -70,7 +79,7 @@
             <button type="button" class="el-btn el-btn-sm" id="el-tr-import-csv-btn">{{ tr("Import CSV") }}</button>
             <input type="file" id="el-tr-import-csv-input" accept=".csv,text/csv" hidden>
             {% if academy_mode %}
-            <button type="button" class="el-btn el-btn-sm" id="el-tr-save-btn" aria-keyshortcuts="Control+S Meta+S" aria-disabled="true">{{ tr("Save Now") }}</button>
+            <button type="button" class="el-btn el-btn-sm" id="el-tr-open-edit" hidden>{{ tr("builder.originalInEditor") }}</button>
             {% endif %}
           </div>
         </details>

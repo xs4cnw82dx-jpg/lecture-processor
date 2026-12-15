@@ -66,6 +66,22 @@ def test_target_requires_a_real_step_an_editor_and_valid_minutes(academy):
     assert view['stations'][0]['estimatedMinutes'] == 5 and view['funnel'][0]['estimatedMinutes'] == 8
 
 
+def test_presentation_plan_never_creates_a_measurement(academy):
+    client = academy.client
+    eid = make_course(client)['id']
+    store_edit(academy.store, eid, lambda course: course.update(deliveryMode='presentation'))
+    for path, previous, minutes in ((station(eid) + '/estimate', 5, 9), (estimate(eid), None, 3)):
+        payload = {'planning': True, 'estimatedMinutes': minutes, 'previousMinutes': previous}
+        assert client.post(path, headers=ADMIN, json=payload).status_code == 200
+        assert client.post(path, headers=ADMIN, json={**payload, 'estimatedMinutes': 4}).status_code == 409
+    view = _report(client, eid)
+    assert view['stations'][0]['estimatedMinutes'] == 9
+    assert [step['estimatedMinutes'] for step in view['funnel']] == [3, None]
+    assert view['funnel'][0]['time'] is None and view['funnel'][0].get('presentationSeconds') is None
+    assert client.post(estimate(eid), headers=ADMIN, json={'planning': True, 'estimatedMinutes': None}).status_code == 200
+    assert _report(client, eid)['funnel'][0]['estimatedMinutes'] is None
+
+
 def test_target_rejects_an_ambiguous_step_or_an_invalid_course_import(academy):
     client, store = academy.client, academy.store
     eid = make_course(client)['id']

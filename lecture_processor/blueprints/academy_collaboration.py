@@ -330,7 +330,8 @@ def update_estimate(expedition_id, module_id, step_id=None):
         return matches[0] if matches else None
 
     def changes(course):
-        if course.get('deliveryMode') == 'presentation':
+        # A stale e-learning window must not change a presentation's plan.
+        if course.get('deliveryMode') == 'presentation' and body.get('planning') is not True:
             raise model.ElearningError('Estimated times apply only to e-learning.', 409)
         modules = deepcopy(course.get('modules') or [])
         target = item(modules, module_id)

@@ -398,9 +398,7 @@
     var translatedLabel = uiText('builder.translatedText');
     sourceLabel.textContent = reverse ? translatedLabel : originalLabel;
     targetLabel.textContent = reverse ? originalLabel : translatedLabel;
-    sourceLabel.hidden = !reverse && !openOriginal.hidden;
-    targetLabel.hidden = reverse && !openOriginal.hidden;
-    (reverse ? targetLabel : sourceLabel).after(openOriginal);
+    document.querySelector('.el-tr-pairing').classList.toggle('is-reversed', reverse);
     document.getElementById('el-tr-source-host').textContent = translationLanguageName(state.trSource);
     document.getElementById('el-tr-target-host').textContent = translationLanguageName(state.trTarget);
     document.getElementById('el-tr-source-edit').hidden = state.trTarget !== state.exp.defaultLanguage;
@@ -7808,19 +7806,12 @@
     }
   }
 
-  // Keep the manual save in More. Only an action the author needs to take
-  // (retry or resolve a conflict) belongs beside the warning in the header.
+  // Autosave needs an action only when the author can retry or resolve a conflict.
   function showTranslationWarning(warning) {
     if (!academyUi) return;
-    if (warning) {
-      translateAutosaveEl.after(translateSaveBtn);
-      translateSaveBtn.removeAttribute('aria-disabled');
-    } else if (!trTransfer.contains(translateSaveBtn)) {
-      var focused = document.activeElement === translateSaveBtn;
-      trTransfer.querySelector('.el-tr-transfer-actions').append(translateSaveBtn);
-      translateSaveBtn.textContent = uiText('Save now');
-      if (focused) trTransfer.querySelector('summary').focus({ preventScroll: true });
-    }
+    if (!warning && document.activeElement === translateSaveBtn) trTransfer.querySelector('summary').focus({ preventScroll: true });
+    translateSaveBtn.hidden = !warning;
+    if (warning) translateSaveBtn.removeAttribute('aria-disabled');
   }
 
   function scheduleTranslateAutosave() {
@@ -8556,9 +8547,7 @@
       altBtn.textContent = altLanguage.toUpperCase() + uiText(' reference');
       altBtn.setAttribute('aria-pressed', String(!!state.trShowAltLang));
     }
-    document.getElementById('el-tr-toggle-preview').setAttribute('aria-pressed', String(state.trShowPreview));
-    translatePreviewPane.hidden = !state.trShowPreview;
-    translateSplit.classList.toggle('no-preview', !state.trShowPreview);
+    syncTranslationPreview();
     var rows = academyUi ? window.XpedTranslation.fields(state, keepFieldKey) : Model.extractTranslationRows(state.exp, state.trSource, state.trTarget);
     updateTranslationProgress(rows);
     if (academyUi) {
@@ -9833,6 +9822,9 @@
   // Close the translation tools on outside click, Escape or an action.
   var trTransfer = academyUi && document.querySelector('details.el-tr-transfer');
   if (trTransfer) {
+    [['el-tr-manage-langs', 'globe'], ['el-tr-export-csv', 'external'], ['el-tr-import-csv-btn', 'upload'], ['el-tr-open-edit', 'pencil']].forEach(function (item) {
+      document.getElementById(item[0]).prepend(Icons.icon(item[1], 16));
+    });
     document.addEventListener('click', function (event) {
       if (trTransfer.open && !trTransfer.contains(event.target)) trTransfer.open = false;
     });
@@ -11209,6 +11201,18 @@
   // UX-098: On narrow screens, Live Preview opens a field-scoped dialog sheet and returns focus to the active field
   var trSheetDialog = document.getElementById('el-tr-preview-dialog');
   var trSheetStage = document.getElementById('el-tr-sheet-stage');
+  function syncTranslationPreview() {
+    var toggle = document.getElementById('el-tr-toggle-preview');
+    var visible = state.trShowPreview;
+    if (academyUi) {
+      toggle.setAttribute('aria-expanded', String(visible));
+      toggle.querySelector('span').textContent = visible ? uiText('builder.hidePreview') : uiText('builder.showPreview');
+    } else {
+      toggle.setAttribute('aria-pressed', String(visible));
+    }
+    translatePreviewPane.hidden = !visible;
+    translateSplit.classList.toggle('no-preview', !visible);
+  }
   document.getElementById('el-tr-toggle-preview').addEventListener('click', function () {
     if (window.matchMedia('(max-width: 720px)').matches && trSheetDialog && trSheetStage) {
       renderTranslatePreviewInto(trSheetStage);
@@ -11216,8 +11220,12 @@
       return;
     }
     state.trShowPreview = !state.trShowPreview;
-    this.setAttribute('aria-pressed', state.trShowPreview ? 'true' : 'false');
-    renderTranslateMode();
+    if (academyUi) {
+      syncTranslationPreview();
+      if (state.trShowPreview) renderTranslatePreviewInto(translatePreviewStage);
+    } else {
+      renderTranslateMode();
+    }
   });
   if (trSheetDialog) {
     trSheetDialog.addEventListener('close', function () {

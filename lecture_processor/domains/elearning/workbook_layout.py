@@ -207,7 +207,7 @@ class Tables:
         sheet.page_setup.fitToHeight = 0
         widths = [9, 38] + [max(11, min(19, len(t(key)) + 3)) for key in keys[2:]]
         colors = {'workbook.comparison.active': _ACTIVE, 'workbook.summary.measured': _ACTIVE,
-                  'workbook.comparison.target': _TARGET, 'workbook.comparison.delta': _TARGET,
+                  'workbook.comparison.target': _TARGET, 'workbook.comparison.delta': _TARGET, 'workbook.comparison.planned': _TARGET,
                   'workbook.comparison.presented': _LIVE, 'workbook.comparison.timedMeetings': _LIVE}
         # Excel stores durations in days. Active time and target use the same scale, the room clock its own.
         maximum = 0
@@ -217,7 +217,7 @@ class Tables:
                 maximum = max(maximum, (item.get('estimatedMinutes') or 0) * 60)
         scale = maximum / 86400
         bars = {'workbook.comparison.active': ('B4DDF6', scale), 'workbook.comparison.presented': ('95DBBD', None),
-                'workbook.comparison.target': ('F7DE8C', scale)}
+                'workbook.comparison.target': ('F7DE8C', scale), 'workbook.comparison.planned': ('F7DE8C', None)}
         headers = []
         for i, key in enumerate(keys, 1):
             column = get_column_letter(i)

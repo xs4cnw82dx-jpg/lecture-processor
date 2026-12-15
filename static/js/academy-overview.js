@@ -273,6 +273,14 @@
     const emptyPeriod = !current.sessions && !previous.sessions;
     el('comparison').hidden = el('figures').hidden = emptyPeriod;
     el('no-sessions').hidden = !!current.sessions;
+    if (!current.sessions) {
+      const filtered = filters.size > 0;
+      const collecting = data.courses.some(course => course.shareEnabled && course.collectResponses);
+      el('empty-heading').textContent = filtered ? uiText('overview.filteredEmpty') : uiText('overview.noSessions');
+      el('empty-description').textContent = filtered ? uiText('overview.filteredHelp') :
+        collecting ? uiText('overview.collectingEmpty') : uiText('overview.noSessionsHelp');
+      el('reset-filters').hidden = !filtered;
+    }
     el('kpis-note').hidden = data.period.all || !!previous.sessions || !current.sessions;
     if (emptyPeriod) return;
     const own = current.ownPaceSessions || 0;
@@ -356,7 +364,7 @@
       ? ['from','to'].map(key => shortDate(filters.get(key) + 'T12:00:00')).join(' – ')
       : days ? uiText('overview.days',{count:Number(days)}) : uiText('overview.allTime');
     el('range').textContent = selectedRange;
-    el('period-toggle').setAttribute('aria-expanded', String(!el('period').hidden));
+    el('period-toggle').setAttribute('aria-expanded', String(!el('period').hidden && !el('period').inert));
     const kind = filters.get('kind') || '';
     kinds.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.kind === kind)));
     el('dates').hidden = !customDatesOpen;
@@ -800,10 +808,41 @@
   }
 
   function bindFilters() {
+    el('reset-filters').addEventListener('click', () => {
+      filters = new URLSearchParams();
+      el('search').value = '';
+      el('period-toggle').focus();
+      changeFilter();
+    });
+    let motion;
     el('period-toggle').addEventListener('click',() => {
-      el('period').hidden = !el('period').hidden;
+      const row = el('period');
+      const open = row.hidden || row.inert;
+      const height = row.getBoundingClientRect().height;
+      motion?.cancel();
+      row.hidden = false;
+      row.inert = !open;
       customDatesOpen = false;
       updateSelection();
+      const finish = () => {
+        row.hidden = !open;
+        row.inert = false;
+        delete row.dataset.changing;
+        motion = null;
+        if (open) window.XpedAcademyControls?.repositionSegments?.();
+      };
+      if (!row.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+      const full = row.getBoundingClientRect().height;
+      const gap = parseFloat(getComputedStyle(el('filters')).rowGap) || 0;
+      const frame = size => ({
+        height: size + 'px', opacity: Math.min(1, size / Math.max(full, 1)),
+        marginTop: size ? '0px' : -gap + 'px', paddingTop: size ? getComputedStyle(row).paddingTop : '0px',
+      });
+      row.dataset.changing = '';
+      motion = row.animate([frame(height), frame(open ? full : 0)], {
+        duration: open ? 210 : 160, easing: 'cubic-bezier(.22,.7,.25,1)',
+      });
+      motion.onfinish = finish;
     });
     el('cohort').addEventListener('change',event => {
       if (event.target.value) filters.set('cohort',event.target.value);

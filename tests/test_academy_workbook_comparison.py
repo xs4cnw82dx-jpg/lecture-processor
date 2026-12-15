@@ -87,12 +87,18 @@ def test_presentation_mode_keeps_earlier_active_times_without_target_comparisons
     eid = _mixed_course(client)['id']
     _row(store, eid, 'lrn_1', visitedStepIds=['s1'], stepSeconds={'s1': 40}, activeTimeDisclosure=1)
     store_edit(store, eid, lambda course: course.update(deliveryMode='presentation'))
+    first = store.get('elearning_expeditions/' + eid)['modules'][0]
+    path = f"/api/academy/courses/{eid}/stations/{first['id']}/steps/{first['steps'][0]['id']}/estimate"
+    assert client.post(path, headers=ADMIN, json={'planning': True, 'estimatedMinutes': 3}).status_code == 200
     response = client.get(f'{LIBRARY}/{eid}/responses/export.xlsx', headers=ADMIN)
     assert response.status_code == 200
     book = load_workbook(io.BytesIO(response.data))
     assert 'Actieve tijd per station (min)' in [row[0] for row in book.active.values]
     route = book['Stations en stappen']
     assert _records(route)[0]['Mediane actieve tijd (m:ss)'] == timedelta(seconds=40)
+    assert _records(route)[1]['Geplande tijd (m:ss)'] == timedelta(minutes=3)
+    assert _records(book['Stappen'])[0]['Geplande tijd (min)'] == 3
+    assert 'Verschil (m:ss)' not in _records(route)[0]
     assert {'Richttijd (min)', 'Richttijd (m:ss)'}.isdisjoint(cell.value for sheet in book for row in sheet for cell in row)
     rule, = list(route.conditional_formatting)[0].rules
     assert rule.dataBar.cfvo[-1].val == pytest.approx(40 / 86400)

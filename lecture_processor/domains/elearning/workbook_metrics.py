@@ -134,6 +134,11 @@ class Metrics:
         return (self.reader.course.get('deliveryMode') != 'presentation' and not self.live_selection
                 and (bool(self.own) or not self.rows))
 
+    @property
+    def presentation_plan(self):
+        # A presenter's plan is independent of historical learner activity.
+        return self.reader.course.get('deliveryMode') == 'presentation'
+
     @staticmethod
     def _difference(item):
         target = item.get('estimatedMinutes')
@@ -156,9 +161,9 @@ class Metrics:
             keys += ['workbook.comparison.continued', 'workbook.comparison.stopped']
         if self.timed:
             keys += ['workbook.comparison.active', 'workbook.summary.measured']
-        if self.targets:
-            keys.append('workbook.comparison.target')
-            if self.timed:
+        if self.targets or self.presentation_plan:
+            keys.append('workbook.comparison.planned' if self.presentation_plan else 'workbook.comparison.target')
+            if self.timed and self.targets:
                 keys.append('workbook.comparison.delta')
         if self.presentation_times:
             keys += ['workbook.comparison.presented', 'workbook.comparison.timedMeetings']
@@ -177,10 +182,10 @@ class Metrics:
             if self.timed:
                 time = item['time']
                 values += [timedelta(seconds=time['median']) if time else None, time['count'] if time else 0]
-            if self.targets:
+            if self.targets or self.presentation_plan:
                 target = item.get('estimatedMinutes')
                 values.append(timedelta(minutes=target) if target else None)
-                if self.timed:
+                if self.timed and self.targets:
                     values.append(self._signed_clock(item))
             if self.presentation_times:
                 seconds = item['presentationSeconds']
@@ -198,7 +203,7 @@ class Metrics:
                 yield line(self.step_numbers[sid], next(steps), False)
 
     def _progress(self, items, *, station):
-        targets = self.targets and any(item.get('estimatedMinutes') for item in items)
+        planned = (self.targets or self.presentation_plan) and any(item.get('estimatedMinutes') for item in items)
         keys = ['workbook.summary.station'] if station else ['workbook.summary.station', 'workbook.summary.step']
         keys += ['workbook.summary.reached', 'workbook.summary.reachShare']
         if self.own and self.meetings:
@@ -209,9 +214,9 @@ class Metrics:
             keys += ['workbook.summary.graded', 'workbook.summary.correct', 'workbook.summary.correctShare']
         if self.comments:
             keys += ['workbook.summary.comments']
-        if targets:
-            keys.append('workbook.summary.target')
-            if self.timed:
+        if planned:
+            keys.append('workbook.summary.planned' if self.presentation_plan else 'workbook.summary.target')
+            if self.timed and self.targets:
                 keys.append('workbook.comparison.difference')
         if self.timed:
             keys += ['workbook.summary.measured', 'workbook.summary.median', 'workbook.summary.mean',
@@ -235,9 +240,9 @@ class Metrics:
                 row.extend([n, good, _share(good, n) if n else ''])
             if self.comments:
                 row.append(item['comments'])
-            if targets:
+            if planned:
                 row.append(item.get('estimatedMinutes') or None)
-                if self.timed:
+                if self.timed and self.targets:
                     row.append(self._difference(item))
             if self.timed:
                 q, total = item['time'], item['activeSecondsTotal']

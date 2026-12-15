@@ -18,7 +18,7 @@
 .xc-report-subheading { margin: 0; font: 600 var(--ac-type-section)/1.3 var(--xped-font-body, sans-serif); color: var(--theme-ink); }
 .xc-report-shell .el-dash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .academy-report-exports, .academy-filter-menu { position: relative; }
-.academy-chart-table summary,#academy-station-report details summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+.academy-chart-table summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
 [data-product="academy"] :is(.academy-filter-menu, .academy-report-exports)::details-content {
   block-size: 0;
   overflow: visible;
@@ -130,6 +130,26 @@
 
 /* Station rows are summaries. Indented, numbered steps are links to their details. */
 #academy-station-report { container: station-report / inline-size; min-width: 0; }
+.ac-station-heading, .ac-plan-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+#academy-station-report .ac-station-heading h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.025em; }
+.ac-station-heading { margin-block-end: 1rem; }
+.ac-station-heading button { display: inline-flex; align-items: center; gap: .5rem; }
+.ac-plan-summary { color: var(--theme-muted-strong); font-size: .94rem; line-height: 1.5; margin-block-end: 1rem; }
+.ac-plan-summary strong { color: var(--theme-ink); padding: .3rem .7rem; border-radius: var(--ac-radius-control); background: var(--theme-surface-soft); font-variant-numeric: tabular-nums; }
+.ac-plan-value { display: grid; grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; gap: 1.25rem; }
+.ac-plan-value progress { width: 100%; height: .6rem; border: 0; border-radius: var(--ac-radius-round); background: var(--ac-track); appearance: none; overflow: hidden; }
+.ac-plan-value progress::-webkit-progress-bar { background: var(--ac-track); }
+.ac-plan-value progress::-webkit-progress-value { background: var(--ac-pine); border-radius: var(--ac-radius-round); }
+.ac-plan-value progress::-moz-progress-bar { background: var(--ac-pine); border-radius: var(--ac-radius-round); }
+.academy-step-line .ac-plan-value progress { height: .4rem; }
+.academy-step-line .ac-plan-value progress::-webkit-progress-value { background: var(--ac-series-1); }
+.academy-step-line .ac-plan-value progress::-moz-progress-bar { background: var(--ac-series-1); }
+.ac-planning table tr :is(td,th):first-child { width: 53%; }
+.ac-planning td .ac-plan-value .ac-estimate-btn { min-height: 2.25rem; justify-content: space-between; padding-inline: .8rem; }
+.ac-planning td .ac-plan-value button.ac-estimate-btn.is-unset span { display: inline; }
+.ac-planning td .ac-plan-value .is-unset { color: var(--theme-accent-ink); }
+.academy-report-scroll th button[aria-describedby] { text-decoration: underline dotted var(--theme-control-border); text-underline-offset: .26em; }
+.academy-report-scroll th button[data-explaining] { color: var(--theme-ink); }
 .ac-target-note { margin: 0 0 1rem; color: var(--theme-muted-strong); font-size: .9rem; }
 .academy-report-scroll { margin-bottom: .75rem; }
 .academy-report-scroll .ac-table-sort { display: none; }
@@ -152,7 +172,8 @@
   border: solid var(--ac-pine); border-width: 0 2px 2px 0; transform: rotate(-45deg);
 }
 .academy-report-scroll td:first-child button[aria-expanded=true]::before { transform: rotate(45deg); }
-.academy-report-scroll tr:has([aria-expanded=true]) { background: var(--ac-selected); }
+.academy-report-scroll tr:has(td:first-child [aria-expanded=true]) { background: var(--ac-selected); }
+.academy-report-scroll .ac-cell-label { display: none; }
 .academy-report-scroll tr:not(.academy-step-line) td { font-weight: 600; }
 .academy-report-scroll td[data-column="time"] { color: var(--theme-accent-ink); }
 .academy-report-scroll td[data-column="presentationSeconds"] { color: var(--ac-pine); }
@@ -203,7 +224,13 @@
   .academy-report-scroll tbody tr.academy-step-line { margin-inline-start: .8rem; border-inline-start: 3px solid var(--theme-line); }
   .academy-report-scroll tbody tr td { display: flex; flex-direction: column; align-items: start; justify-content: space-between; gap: .2rem; width: auto; padding: 0; text-align: start; border: none; }
   .academy-report-scroll tbody tr.academy-step-line td:first-child, .academy-report-scroll tbody tr td:first-child { grid-column: 1 / -1; width: 100%; padding: 0 0 .45rem; border-bottom: 1px solid var(--theme-line); }
-  .academy-report-scroll td[data-label]::before { content: attr(data-label); color: var(--theme-muted-strong); font: 500 .77rem/1.25 var(--ac-font); white-space: normal; overflow-wrap: anywhere; }
+  .ac-planning td[data-label]::before, .academy-report-scroll td button.ac-cell-label { display: block; color: var(--theme-muted-strong); font: 500 .8rem/1.25 var(--ac-font); white-space: normal; overflow-wrap: anywhere; }
+  .academy-report-scroll td button.ac-cell-label { min-height: 1.65rem; text-decoration: underline dotted var(--theme-control-border); text-underline-offset: .24em; }
+  .ac-planning td[data-label]::before, .ac-cell-label::before { content: attr(data-label); }
+  .academy-report-scroll td .academy-metric-definition { white-space: normal; }
+  .ac-planning tbody tr td[data-column=estimatedMinutes] { grid-column: 1 / -1; flex-direction: column; align-items: stretch; }
+  .ac-planning .ac-plan-value { width: 100%; gap: .75rem; }
+  .ac-planning .ac-plan-value button { min-height: 2.5rem; }
 }
 @container station-report (max-width: 39rem) {
   .academy-report-scroll tbody tr { grid-template-columns: 1fr 1fr; }
@@ -324,7 +351,7 @@ span.academy-time-segment { display: inline-block; vertical-align: middle; width
   background: var(--journey-ink); color: var(--journey-white); font: 500 .84rem/1.45 var(--ac-font); box-shadow: var(--ac-shadow-popover);
 }
 @supports (position-area: top) {
-  .academy-metric-info[aria-expanded=true] { anchor-name: --ac-metric-tip; }
+  #el-response-report button[data-explaining] { anchor-name: --ac-metric-tip; }
   .academy-control-tip.academy-metric-definition { position-anchor: --ac-metric-tip; }
 }
 .academy-metric-info { display: inline-grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--theme-control-border); border-radius: 50%; background: var(--theme-surface); color: var(--theme-muted-strong); font: 600 13px/1 var(--ac-font); cursor: pointer; }
