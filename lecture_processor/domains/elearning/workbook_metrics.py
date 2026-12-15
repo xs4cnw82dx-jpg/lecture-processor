@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime
 
 from lecture_processor.domains.elearning import model, reporting
-from lecture_processor.domains.elearning.workbook import _share, day
+from lecture_processor.domains.elearning.workbook import Difference, _share, day
 
 
 class Metrics:
@@ -47,10 +47,8 @@ class Metrics:
         blocks = {block['id']: {} for _, block, _ in reader.questions}
         self.summary, self.stations, room = reporting.course_metrics(reader.course, rows, self.steps, blocks, presentation_times)
         self.presentation_times = room.by_meeting
-        self.presented = room.seconds
-        self.timed_meetings = room.station_counts
-        self.presented_by_station = {n: item['presentationSeconds'] for n, item in enumerate(self.stations, 1)
-                                     if item['timedMeetings']}
+        self.meeting_seconds = {meeting: round(sum(times.values()), 3)
+                                for meeting, times in self.presentation_times.items()}
         self.timed = bool(self.summary['timedSessions'])
         self.grades = any(s['gradedAnswers'] for s in self.steps)
         self.comments = any(s['comments'] for s in self.steps)
@@ -139,7 +137,7 @@ class Metrics:
     @staticmethod
     def _difference(item):
         target = item.get('estimatedMinutes')
-        return item['time']['median'] - 60 * target if target and item['time'] else None
+        return Difference(item['time']['median'] - 60 * target) if target and item['time'] else None
 
     def comparison(self):
         """One summary row per station, followed by its steps in report order."""
@@ -206,11 +204,11 @@ class Metrics:
         if self.timed:
             keys += ['workbook.summary.measured', 'workbook.summary.median', 'workbook.summary.mean',
                      'workbook.summary.p25', 'workbook.summary.p75',
-                     'workbook.activeTotal' if self.presented else 'workbook.summary.total']
-        if self.presented:
+                     'workbook.activeTotal' if self.presentation_times else 'workbook.summary.total']
+        if self.presentation_times:
             keys.append('workbook.presentedSeconds')
         yield [self.reader.t(key) for key in keys]
-        for position, item in enumerate(items, 1):
+        for item in items:
             row = [self.reader.label(item['moduleTitle'], self.reader.t('workbook.summary.station'))]
             if not station:
                 row.append(self.reader.label(item['stepTitle'], self.reader.t('workbook.summary.step')))
@@ -233,9 +231,8 @@ class Metrics:
                 q, total = item['time'], item['activeSecondsTotal']
                 row.extend([q['count'], q['median'], round(total / q['count'], 1), q['p25'], q['p75'], total]
                            if q else [0, '', '', '', '', ''])
-            if self.presented:
-                row.append(self.presented_by_station.get(position, '') if station
-                           else round(self.presented[item['stepId']], 3) or '')
+            if self.presentation_times:
+                row.append(item['presentationSeconds'])
             yield row
 
     def _time_columns(self):
@@ -286,8 +283,7 @@ class Metrics:
             line = [self.meeting_numbers[item['id']], day(item['at']), self.reader.group({'cohort': item['group']}),
                     item['participants'], item['answered'], _share(item['answered'], item['participants'])]
             if self.presentation_times:
-                times = self.presentation_times.get(item['id'])
-                line.append(round(sum(times.values()), 3) if times else '')
+                line.append(self.meeting_seconds.get(item['id']))
             yield line
 
     def _groups(self):

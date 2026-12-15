@@ -5,12 +5,17 @@ from textwrap import wrap
 
 from openpyxl.cell import Cell, WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.chart import BarChart, Reference
+from openpyxl.chart.axis import ChartLines
+from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.drawing.line import LineProperties
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.hyperlink import Hyperlink
 
-from lecture_processor.domains.elearning.workbook import Share, _EXCEL_COLUMNS, _EXCEL_ROWS, _too_large
+from lecture_processor.domains.elearning.workbook import Difference, Share, _EXCEL_COLUMNS, _EXCEL_ROWS, _too_large
 
 
 _NAVY = PatternFill('solid', fgColor='062940')
@@ -21,13 +26,51 @@ _LINK = Font(name='Calibri', size=11, bold=True, underline='single', color='004F
 _WRAPPED = Alignment(vertical='center', horizontal='left', wrap_text=True, indent=1)
 _CENTER = Alignment(vertical='center', horizontal='center', wrap_text=True)
 _RIGHT = Alignment(vertical='center', horizontal='right', indent=1, wrap_text=True)
-_SIGNED = '+0;-0;0'
 _ACTIVE = PatternFill('solid', fgColor='005F99')
 _LIVE = PatternFill('solid', fgColor='126550')
 _TARGET = PatternFill('solid', fgColor='735500')
 _STATION = PatternFill('solid', fgColor='D5F3E9')
 _HEADING = Font(name='Calibri', size=11, bold=True, color='062940')
 _STEP = Alignment(vertical='center', horizontal='left', wrap_text=True, indent=2)
+
+
+def navigation(sheet, names):
+    """Keep the useful results for this selection one click from the first sheet."""
+    sheet.row_dimensions[3].height = 30
+    for i, name in enumerate(names, 1):
+        cell = sheet.cell(3, i, name)
+        cell.font, cell.alignment = _LINK, _WRAPPED if i == 1 else _CENTER
+        cell.hyperlink = Hyperlink(ref=cell.coordinate, location=f'{quote_sheetname(name)}!A1')
+
+
+def chart_for(sheet, title, first, last, colors, categories):
+    """Horizontal labels for short lists and compact columns for long course routes."""
+    count = last - first
+    chart = BarChart(gapWidth=65 if len(colors) == 1 else 90)
+    chart.title = title
+    chart.width, chart.height = 15.5, max(6.6, min(9, 5 + count * .65))
+    chart.y_axis.scaling.min = 0
+    chart.y_axis.majorGridlines = ChartLines(spPr=GraphicalProperties(ln=LineProperties(solidFill='DCE7E2', w=8500)))
+    if count <= 7:
+        chart.type = 'bar'
+        chart.x_axis.scaling.orientation = 'maxMin'
+        chart.y_axis.crosses = 'max'
+        if len(colors) == 1:
+            chart.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False, showLegendKey=False,
+                                            dLblPos='outEnd')
+    else:
+        chart.type = 'col'
+    chart.add_data(Reference(sheet, min_col=2, max_col=1 + len(colors), min_row=first, max_row=last),
+                   titles_from_data=True)
+    chart.set_categories(Reference(sheet, min_col=categories, min_row=first + 1, max_row=last))
+    if len(colors) == 1:
+        chart.legend = None
+    else:
+        chart.legend.position = 'b'
+    for series, color in zip(chart.series, colors):
+        series.graphicalProperties.solidFill = color
+        series.graphicalProperties.line.noFill = True
+    return chart
 
 
 def _height(line, widths, *, header=False):
@@ -51,6 +94,8 @@ def _cell(sheet, value):
         result.number_format = 'dd-mm-yyyy'
     elif isinstance(value, Share):
         result.number_format = '0%'
+    elif isinstance(value, Difference):
+        result.number_format = '+0;-0;0'
     return result
 
 
@@ -64,7 +109,7 @@ class Tables:
         if self.remaining < 0 or width > _EXCEL_COLUMNS or height > _EXCEL_ROWS:
             raise _too_large()
 
-    def fill(self, name, lines, *, empty='', freeze='A2', hidden=False, guide=False, signed=None):
+    def fill(self, name, lines, *, empty='', freeze='A2', hidden=False, guide=False):
         """Omit unused tables entirely. Sample a bounded prefix before writing widths."""
         lines = iter(lines)
         headers = next(lines)
@@ -123,8 +168,6 @@ class Tables:
                 if not hidden:
                     if count % 2 == 0:
                         cell.fill = _MINT
-                    if signed and headers[i] == signed and isinstance(value, (int, float)):
-                        cell.number_format = _SIGNED
                     cell.alignment = _WRAPPED if isinstance(value, str) else _CENTER if isinstance(value, datetime) else _RIGHT
                     if guide and i == 0:
                         if value in self.book.sheetnames:
@@ -184,10 +227,8 @@ class Tables:
             dim.outlineLevel = int(step)
             dim.height = max(25 if step else 32, _height(row, widths))
             cells = []
-            for i, (key, value) in enumerate(zip(keys, row)):
+            for i, value in enumerate(row):
                 cell = _cell(sheet, value)
-                if key == 'workbook.comparison.difference':
-                    cell.number_format = _SIGNED
                 if not step:
                     cell.fill, cell.font = _STATION, _HEADING
                 if i == 1:
@@ -205,6 +246,10 @@ class Tables:
         target.views = source.views
         target.sheet_properties = source.sheet_properties
         target.sheet_properties.tabColor = '062940'
+        target.page_setup.orientation = 'landscape'
+        target.sheet_properties.pageSetUpPr.fitToPage = True
+        target.page_setup.fitToWidth = 1
+        target.page_setup.fitToHeight = 0
         for key, dim in source.column_dimensions.items():
             target.column_dimensions[key].width = dim.width
         for key, dim in source.row_dimensions.items():
@@ -212,4 +257,9 @@ class Tables:
         for chart in source._charts:
             target.add_chart(chart)
         for line in source.rows:
-            target.append([c if isinstance(c, Cell) else None for c in line])
+            cells = [c if isinstance(c, Cell) else None for c in line]
+            for cell in cells:
+                if cell is not None:
+                    # The writer records internal links on the cell's owning sheet.
+                    cell.parent = target
+            target.append(cells)

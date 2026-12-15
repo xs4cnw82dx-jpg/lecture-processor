@@ -84,8 +84,11 @@ def test_clock_is_a_single_total_for_each_visible_meeting_and_has_no_target_in_l
     labels = [r[0] for r in book.active.values]
     assert labels.index('Recente bijeenkomsten') < labels.index('Bereik per stap')
     live = download('?kind=live')
-    for sheet in ('Stations en stappen', 'Stations', 'Stappen'):
-        row = _records(live[sheet])[0]
-        assert row['Presentatietijd (s)'] == 40
-        assert {'Richttijd (min)', 'Verschil (s)', 'Mediane actieve tijd (s)'}.isdisjoint(row)
+    for sheet, expected in [('Stations en stappen', [40, 15, 25]), ('Stations', [40]), ('Stappen', [15, 25])]:
+        rows = _records(live[sheet])
+        assert [row['Presentatietijd (s)'] for row in rows] == expected
+        assert {'Richttijd (min)', 'Verschil (s)', 'Mediane actieve tijd (s)'}.isdisjoint(rows[0])
+    german = download('?kind=live', language='de')
+    assert 'Treffen' in german.sheetnames
+    assert [r['Präsentationszeit (s)'] for r in _records(german['Stationen und Schritte'])] == [40, 15, 25]
     assert 'Presentatietijd (s)' not in _records(download('?meeting=live-20261202-abc234')['Stations en stappen'])[0]

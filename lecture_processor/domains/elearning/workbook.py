@@ -514,6 +514,10 @@ class Share(float):
     """A numeric share, formatted independently of the caption and its language."""
 
 
+class Difference(int):
+    """Signed seconds between the median active time and a target."""
+
+
 def _share(count, total):
     return Share(round(count / total, 3) if total else 0.0)
 
@@ -578,8 +582,8 @@ def _write_sheets(book, reader, course, rows, now, chosen, presentation_times):
     tables.summary(charts)
     guide = [[t('workbook.sheet'), t('workbook.explanation')], [charts.title, t('workbook.guide.overview')]]
 
-    def add(name, lines, description, freeze='B2', *, required=False, signed=None):
-        if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else '', signed=signed):
+    def add(name, lines, description, freeze='B2', *, required=False):
+        if tables.fill(name, lines, freeze=freeze, empty=t('workbook.empty') if required else ''):
             guide.append([name, description])
 
     if metrics.stations and rows:
@@ -591,7 +595,7 @@ def _write_sheets(book, reader, course, rows, now, chosen, presentation_times):
             notes.append(t('workbook.guide.presentations'))
         guide.append([t('workbook.comparison'), ' '.join(notes)])
     for name, lines, description, freeze in metrics.sheets():
-        add(name, lines, description, freeze, signed=t('workbook.comparison.difference'))
+        add(name, lines, description, freeze)
     add(t('workbook.people'), reader.people(rows, metrics), t('workbook.guide.people'), 'C2', required=True)
     if reader.questions:
         analysis_note = t('workbook.guide.analysis') if reader.graded else t('workbook.guide.simple')
