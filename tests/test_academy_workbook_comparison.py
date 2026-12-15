@@ -71,6 +71,8 @@ def test_overview_starts_with_selected_groups_and_links_to_comparison(independen
     book = independent(language='de')
     overview = book.active
     labels = [r[0] for r in overview.values]
+    # The two measured sessions lasted 460 and 20 seconds.
+    assert next(row[1] for row in overview.values if row[0] == 'Mediane aktive Zeit (m:ss)') == timedelta(seconds=240)
     assert labels.index('Noord') < labels.index('Vraag') and labels.index('Zuid') < labels.index('Vraag')
     assert any(c.hyperlink and c.hyperlink.location == "'Stationen und Schritte'!A1"
                for row in overview for c in row)

@@ -603,8 +603,8 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
         kpi('workbook.summary.meetings', len(metrics.meetings))
         kpi('workbook.summary.livePeople', len(rows) - own)
         if metrics.presentation_times:
-            kpi('workbook.presentedSeconds', metrics.summary['presentationSeconds'], 'General',
-                t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
+            kpi('workbook.comparison.presented', timedelta(seconds=metrics.summary['presentationSeconds']),
+                note=t('workbook.timedMeetings', count=len(metrics.presentation_times), total=len(metrics.meetings)))
     if own:
         kpi('workbook.summary.self', own)
         kpi('workbook.summary.finished', metrics.completed)
@@ -613,7 +613,9 @@ def _add_charts(dash, course, rows, now, metrics, chosen):
     minute_fmt = '[=0]"<0,1";0.0'
     show_time = metrics.timed or (not rows and not metrics.live_selection and course.get('deliveryMode') != 'presentation')
     if show_time:
-        kpi('workbook.summary.time', minutes(metrics.summary['activeSeconds']), minute_fmt, t('workbook.summary.timesOnlySelf'))
+        active = metrics.summary['activeSeconds']
+        kpi('workbook.comparison.active', timedelta(seconds=active['median']) if active else None,
+            note=t('workbook.summary.timesOnlySelf'))
         if metrics.timed:
             kpi('workbook.summary.measurements', metrics.summary['timedSessions'])
     for field, key in (('clarity', 'workbook.summary.avgClarity'), ('engagement', 'workbook.summary.avgEngagement')):

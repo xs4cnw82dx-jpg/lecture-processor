@@ -78,7 +78,7 @@ def test_live_selection_uses_local_meeting_numbers_and_no_completion_or_duration
     assert _records(book['Technisch'])[0]['active_seconds'] is None
     assert all(MEETING not in str(c.value) for sheet in book for row in sheet for c in row)
     card = {row[0]: row[1] for row in book['Grafieken & Overzicht'].values}
-    assert 'Voltooiingspercentage' not in card and 'Mediane actieve tijd (min)' not in card
+    assert 'Voltooiingspercentage' not in card and 'Mediane actieve tijd (m:ss)' not in card
     for name in ('Stappen', 'Stations'):
         assert {'Gestopt', 'Met tijd', 'Mediaan (s)'}.isdisjoint(_records(book[name])[0])
 
@@ -163,7 +163,7 @@ def test_empty_hybrid_live_selection_has_no_self_paced_duration(academy, query):
     store_edit(academy.store, eid, lambda course: course.update(deliveryMode='hybrid'))
     book = _download(client, eid, query)
     labels = {row[0] for row in book['Grafieken & Overzicht'].values}
-    assert {'Mediane actieve tijd (min)', 'Actieve tijd per station (min)'}.isdisjoint(labels)
+    assert {'Mediane actieve tijd (m:ss)', 'Actieve tijd per station (min)'}.isdisjoint(labels)
 
 
 @pytest.mark.parametrize('kind', ['mcq', 'image_choice'])

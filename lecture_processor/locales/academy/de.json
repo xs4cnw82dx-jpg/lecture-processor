@@ -3392,7 +3392,6 @@
     "workbook.summary.livePeople": "Bei Treffen",
     "workbook.summary.finished": "Abgeschlossene Teilnahmen",
     "workbook.summary.finishRate": "Abschlussquote",
-    "workbook.summary.time": "Aktive Zeit im Median (Min.)",
     "workbook.summary.measurements": "Mit aktiver Zeit",
     "workbook.summary.reach": "Reichweite je Schritt",
     "workbook.summary.reachLive": "Live zählt ein Schritt, sobald jemand antwortet.",
