@@ -926,7 +926,7 @@
     switch (row.setting) {
       case 'kind': return uiText('workspace.history.setting.kind', { before: kinds[row.before] || row.before, after: kinds[row.after] || row.after });
       case 'language': return uiText('workspace.history.setting.language', { before: String(row.before).toUpperCase(), after: String(row.after).toUpperCase() });
-      case 'minutes': return uiText('workspace.history.setting.minutes', { before: number(row.before), after: number(row.after) });
+      case 'minutes': return uiText('workspace.history.setting.minutes', { before: row.before == null ? '—' : number(row.before), after: row.after == null ? '—' : number(row.after) });
       default: return uiText('workspace.history.setting.visible', { before: yesNo(row.before), after: yesNo(row.after) });
     }
   }

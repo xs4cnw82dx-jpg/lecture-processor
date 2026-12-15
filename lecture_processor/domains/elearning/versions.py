@@ -387,13 +387,18 @@ class _Comparison:
     def module_title(self, module_id, modules):
         return self.text(modules[module_id][1].get('title'))
 
+    @staticmethod
+    def estimate_changes(old, new):
+        if old.get('estimatedMinutes') == new.get('estimatedMinutes'):
+            return []
+        return [{'type': 'setting', 'setting': 'minutes', 'before': old.get('estimatedMinutes'),
+                 'after': new.get('estimatedMinutes')}]
+
     def station_fields(self, old, new):
         counter, rows = Counter(), []
         for key in ('title', 'subtitle', 'milestoneMessage'):
             rows += self.text_change(old.get(key) or {}, new.get(key) or {}, {'field': key}, counter)
-        if old.get('estimatedMinutes') != new.get('estimatedMinutes'):
-            rows.append({'type': 'setting', 'setting': 'minutes', 'before': old.get('estimatedMinutes'),
-                         'after': new.get('estimatedMinutes')})
+        rows += self.estimate_changes(old, new)
         if bool(old.get('visibleToLearners', True)) != bool(new.get('visibleToLearners', True)):
             rows.append({'type': 'setting', 'setting': 'visible', 'before': bool(old.get('visibleToLearners', True)),
                          'after': bool(new.get('visibleToLearners', True))})
@@ -462,6 +467,7 @@ class _Comparison:
                  for step, lang in zip((old, new), self.notes_languages)]
         rows += self.text_change(*notes, {'field': 'presenterNotes'}, counter)
         rows += self.text_change(old.get('authorNotes') or '', new.get('authorNotes') or '', {'field': 'authorNotes'}, counter)
+        rows += self.estimate_changes(old, new)
         if any(old.get(key) != new.get(key) for key in _SLIDE_FIELDS):
             rows.append({'type': 'settings', 'field': 'slide'})
         if (old.get('branching') or []) != (new.get('branching') or []):

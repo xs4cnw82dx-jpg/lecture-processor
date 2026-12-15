@@ -42,7 +42,7 @@ def starter_template(starter_key):
     if not starter_path.is_file():
         raise model.ElearningError('Starter template not found.', 404)
     raw = json.loads(starter_path.read_text(encoding='utf-8'))
-    return jsonify(expedition=model.normalize_expedition_payload(raw))
+    return jsonify(expedition=model.normalize_expedition_payload(raw, step_estimates=True))
 
 
 @collaboration.get('/courses/<expedition_id>/workspace')
@@ -312,24 +312,49 @@ def update_course_cover(expedition_id):
 
 
 @collaboration.post('/courses/<expedition_id>/stations/<module_id>/estimate')
-def update_station_estimate(expedition_id, module_id):
-    body = _signed_in_body()
-    raw = body.get('estimatedMinutes') if isinstance(body, dict) else None
-    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1 or raw > 120:
-        raise model.ElearningError('Choose an estimated time between 1 and 120 minutes.', 400)
+@collaboration.post('/courses/<expedition_id>/stations/<module_id>/steps/<step_id>/estimate')
+def update_estimate(expedition_id, module_id, step_id=None):
+    body = _signed_in_body() or {}
+    # Only an explicit null can remove a step target. Station estimates are required.
+    minutes = body.get('estimatedMinutes')
+    if step_id is None or 'estimatedMinutes' not in body or minutes is not None:
+        model.validated_estimate(minutes)
+    if body.get('previousMinutes') is not None:
+        model.validated_estimate(body['previousMinutes'])
+
+    def item(items, key):
+        matches = [entry for entry in items if entry.get('id') == key]
+        if len(matches) > 1:
+            raise model.ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 409)
+        return matches[0] if matches else None
 
     def changes(course):
+        if course.get('deliveryMode') == 'presentation':
+            raise model.ElearningError('Estimated times apply only to e-learning.', 409)
         modules = deepcopy(course.get('modules') or [])
-        target = next((mod for mod in modules if mod.get('id') == module_id), None)
+        target = item(modules, module_id)
         if target is None:
             raise model.ElearningError('Station not found.', 404)
-        if target.get('estimatedMinutes') == raw:
+        if step_id is not None:
+            target = item(target.get('steps') or [], step_id)
+            if target is None:
+                raise model.ElearningError('Step not found.', 404)
+        current = target.get('estimatedMinutes')
+        if current == minutes:
             return {}
-        target['estimatedMinutes'] = raw
+        if 'previousMinutes' in body and body['previousMinutes'] != current:
+            raise model.ElearningError('A newer version was saved by a collaborator. Reload before saving.', 409)
+        if minutes is None:
+            target.pop('estimatedMinutes', None)
+        else:
+            target['estimatedMinutes'] = minutes
         return {'modules': modules}
 
-    _quick_edit(expedition_id, changes, extra_fields=('modules',))
-    return jsonify(moduleId=module_id, estimatedMinutes=raw)
+    _quick_edit(expedition_id, changes, extra_fields=('modules', 'deliveryMode'))
+    result = {'moduleId': module_id, 'estimatedMinutes': minutes}
+    if step_id is not None:
+        result['stepId'] = step_id
+    return jsonify(result)
 
 
 def _team_snapshot(runtime, admin):

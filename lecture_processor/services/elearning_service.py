@@ -660,7 +660,7 @@ def preview_import(runtime):
         for step in module['steps']:
             if not isinstance(step, dict) or not isinstance(step.get('blocks'), list):
                 raise model.ElearningError('Each imported step must contain a list of blocks.', 400)
-    course = model.validate_authored_expedition(raw, unique_ids=True)
+    course = model.validate_authored_expedition(raw, unique_ids=True, step_estimates=current_app.config.get('XPED_ACADEMY'))
     if model.media_ids(course):
         raise model.ElearningError('This JSON references uploaded files. Duplicate the original expedition to include its media, or remove these references before importing.', 400)
     return jsonify(title=course['title'], enabledLanguages=course['enabledLanguages'],
@@ -673,7 +673,7 @@ def create_expedition(runtime):
     raw = payload()
     if raw.get('modules') is not None or raw.get('startPage') is not None:
         academy = current_app.config.get('XPED_ACADEMY')
-        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy)
+        normalized = model.validate_authored_expedition(raw, unique_ids=academy, keep_title=academy, step_estimates=academy)
     else:
         title = str(raw.get('title') or 'xPEDitie Pijn — Nieuw ontwerp')
         if len(title.strip()) > 200:
@@ -832,7 +832,7 @@ def save_expedition(runtime, expedition_id: str):
         body = payload()
         academy = current_app.config.get('XPED_ACADEMY')
         normalized = _once(validated, lambda: model.validate_authored_expedition(
-            body, current, unique_ids=academy, keep_title=academy))
+            body, current, unique_ids=academy, keep_title=academy, step_estimates=academy))
         edited_lang = model.normalize_lang(body.get('editedLanguage') or normalized['defaultLanguage'])
         _assert_lease(current, who, body)
         next_exp = deepcopy(current)
@@ -900,8 +900,8 @@ def duplicate_expedition(runtime, expedition_id: str):
     user = identity(runtime, required=True)
     _require_author(runtime, user)
     db, exp, _, _, _ = access(runtime, expedition_id, required='edit')
-    copy_payload = model.normalize_expedition_payload(exp)
     academy = current_app.config.get('XPED_ACADEMY')
+    copy_payload = model.normalize_expedition_payload(exp, step_estimates=academy)
     if academy:
         model.require_unique_structure(copy_payload)
         options = request_json()
@@ -1048,11 +1048,12 @@ def export_course_content(runtime, expedition_id: str):
     lang = course.get('defaultLanguage', 'nl')
     titles[lang] = course.get('title') or titles.get(lang) or 'Untitled Expedition'
     raw = {**course, 'title': titles}
+    academy = current_app.config.get('XPED_ACADEMY')
     try:
-        content = model.validate_authored_expedition(raw)
+        content = model.validate_authored_expedition(raw, step_estimates=academy)
         exceeds_limits = False
     except model.CourseSizeLimit:
-        content = model.normalize_stored_for_export(raw)
+        content = model.normalize_stored_for_export(raw, step_estimates=academy)
         exceeds_limits = True
     excluded_uploads = len(model.media_ids(content))
     for ref in model.media_refs(content):
@@ -1071,7 +1072,7 @@ def export_course_content(runtime, expedition_id: str):
         # An oversized author note or design brief was removed from this download.
         # Only flag the material if its portable fields still exceed an import limit.
         try:
-            model.validate_authored_expedition(content)
+            model.validate_authored_expedition(content, step_estimates=academy)
             exceeds_limits = False
         except model.CourseSizeLimit:
             pass
@@ -2441,6 +2442,13 @@ def _report_rows(db, exp, args, stamp):
     return reporting.place_rows(exp, _clean_report_rows(exp, rows))
 
 
+def _presentation_times(db, exp, rows):
+    if not any(row.get('meeting') for row in rows):
+        return {}
+    from lecture_processor.services import elearning_live
+    return elearning_live.meeting_step_seconds(db, exp, rows)
+
+
 def get_responses(runtime, expedition_id: str):
     db, exp, role, _, _ = access(runtime, expedition_id, required='edit')
     cohort_filter = str(request.args.get('cohort') or '').strip()
@@ -2459,24 +2467,18 @@ def get_responses(runtime, expedition_id: str):
         g['slug']: {'name': g['name'], 'tone': idx, 'configured': True, 'archived': bool(g.get('archived'))}
         for idx, g in enumerate(configured_groups)
     }
-    rows = [
-        r for r in all_rows
-        if (not cohort_filter or r.get('cohort') == cohort_filter)
-        and (not lang_filter or r.get('language') == lang_filter)
-    ]
-
     if academy:
         rows = reporting.filter_responses(all_rows, request.args, stamp)
+    else:
+        rows = [
+            r for r in all_rows
+            if (not cohort_filter or r.get('cohort') == cohort_filter)
+            and (not lang_filter or r.get('language') == lang_filter)
+        ]
 
     # Someone in a live meeting answers questions but never finishes the course on their own.
     own_pace = [r for r in rows if not r.get('meeting')] if academy else rows
     completed_count = sum(1 for r in own_pace if r.get('completed'))
-    durations = [
-        max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
-        for r in rows
-        if r.get('started_at') and r.get('updated_at')
-    ]
-    median_sec = round(median(durations)) if durations else 0
 
     funnel = []
     block_stats = {}
@@ -2489,8 +2491,10 @@ def get_responses(runtime, expedition_id: str):
                     'moduleTitle': mod.get('title', {}),
                     'stepId': step['id'],
                     'stepTitle': step.get('title', {}),
-                    'reached': sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or [])),
                 })
+                # The Academy counts visits once alongside active time and drop-off.
+                if not academy:
+                    funnel[-1]['reached'] = sum(1 for r in rows if step['id'] in (r.get('visitedStepIds') or []))
             for blk in step.get('blocks', []):
                 if blk['type'] in reporting.REPORTED_TYPES:
                     bid = blk['id']
@@ -2536,7 +2540,9 @@ def get_responses(runtime, expedition_id: str):
 
     summary_metrics, extra = {}, {}
     if academy:
-        summary_metrics, stations = reporting.course_metrics(exp, rows, funnel, block_stats)
+        summary_metrics, stations, _ = reporting.course_metrics(
+            exp, rows, funnel, block_stats, _presentation_times(db, exp, rows))
+        median_sec = (summary_metrics['activeSeconds'] or {}).get('median')
         cohort_comparison = reporting.cohort_summary(exp, all_rows, request.args, stamp)
         extra = {
             'stations': stations,
@@ -2558,6 +2564,13 @@ def get_responses(runtime, expedition_id: str):
                 'pending': bool(reset.get('pending')),
                 'totalSessions': db.count('elearning_responses', [(field, '==', value)]),
             }
+    else:
+        durations = [
+            max(0, float(r.get('updated_at', 0)) - float(r.get('started_at', 0)))
+            for r in rows
+            if r.get('started_at') and r.get('updated_at')
+        ]
+        median_sec = round(median(durations)) if durations else 0
     course = {'id': exp['id'], 'title': exp.get('title', ''), 'defaultLanguage': exp.get('defaultLanguage', 'nl'), 'modules': exp.get('modules', [])}
     if academy:
         share = exp.get('share') or {}
@@ -2840,10 +2853,7 @@ def export_responses_csv(runtime, expedition_id: str, extension='csv', *, locale
             raise model.ElearningError('Another download is being prepared. Try again in a moment.', 429)
         try:
             scoped = reporting.filter_responses(_report_rows(db, exp, request.args, stamp), request.args, stamp)
-            presentation_times = None
-            if extension == 'xlsx' and any(row.get('meeting') for row in scoped):
-                from lecture_processor.services import elearning_live
-                presentation_times = elearning_live.meeting_step_seconds(db, exp, scoped)
+            presentation_times = _presentation_times(db, exp, scoped) if extension == 'xlsx' else None
             buf, media, filename = reporting.export_file(exp, scoped, extension, stamp, request.args,
                                                          locale=locale, presentation_times=presentation_times)
         finally:
@@ -2934,11 +2944,13 @@ def outline_results(runtime, expedition_id):
                                    for row in rows))
     ids = [step['id'] for module in course.get('modules', []) for step in module.get('steps', [])]
     rows = store.list('elearning_responses', *reporting.response_scope(course), limit=None,
-                      fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds'))
+                      fields=('visitedStepIds', 'activeTimeDisclosure', 'stepSeconds', 'cohort', 'meeting', 'liveSessionCode'))
     visits = Counter()
     samples = {sid: [] for sid in ids}
     for row in rows:
         visits.update(set(row.get('visitedStepIds') or []))
+        if reporting.meeting_id(row):
+            continue
         for sid, seconds in reporting.measured_seconds(row).items():
             if sid in samples:
                 samples[sid].append(seconds)

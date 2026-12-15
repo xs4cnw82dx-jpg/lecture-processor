@@ -269,7 +269,7 @@ def copy_version(runtime, expedition_id, version_id):
     kept = db.get(_path(expedition_id, version_id))
     if not kept or kept.get('expedition_id') != expedition_id:
         raise model.ElearningError('This version is no longer available.', 404)
-    content = model.normalize_expedition_payload(versions.unpack(kept['content']))
+    content = model.normalize_expedition_payload(versions.unpack(kept['content']), step_estimates=True)
     model.require_unique_structure(content)
     options = studio.request_json()
     language = options.get('interfaceLanguage') if isinstance(options, dict) else ''
@@ -287,7 +287,7 @@ def copy_version(runtime, expedition_id, version_id):
             if isinstance(ref, dict) and ref.get('kind') == 'asset' and ref.get('assetId') not in available:
                 ref.update(kind='none', assetId='', staticPath='')
         # Language overrides without a picture fall away.
-        content = model.normalize_expedition_payload(content)
+        content = model.normalize_expedition_payload(content, step_estimates=True)
 
     new_eid = model.new_id('exp')
     ts = studio.now()
