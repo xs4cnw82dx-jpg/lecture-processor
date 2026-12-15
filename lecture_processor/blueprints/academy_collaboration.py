@@ -322,21 +322,23 @@ def update_estimate(expedition_id, module_id, step_id=None):
     if body.get('previousMinutes') is not None:
         model.validated_estimate(body['previousMinutes'])
 
-    def item(items, key, missing):
+    def item(items, key):
         matches = [entry for entry in items if entry.get('id') == key]
-        if not matches:
-            raise model.ElearningError(missing, 404)
         if len(matches) > 1:
             raise model.ElearningError('Two items have the same ID. Give each station, step and block its own ID.', 409)
-        return matches[0]
+        return matches[0] if matches else None
 
     def changes(course):
         if course.get('deliveryMode') == 'presentation':
             raise model.ElearningError('Estimated times apply only to e-learning.', 409)
         modules = deepcopy(course.get('modules') or [])
-        target = item(modules, module_id, 'Station not found.')
+        target = item(modules, module_id)
+        if target is None:
+            raise model.ElearningError('Station not found.', 404)
         if step_id is not None:
-            target = item(target.get('steps') or [], step_id, 'Step not found.')
+            target = item(target.get('steps') or [], step_id)
+            if target is None:
+                raise model.ElearningError('Step not found.', 404)
         current = target.get('estimatedMinutes')
         if current == minutes:
             return {}
